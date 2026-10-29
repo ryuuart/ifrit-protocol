@@ -227,15 +227,6 @@ to zero, while CSS floors a non-clipping item at its content, the longest
 unbreakable word for text. A test should find a box with stated height H
 in an over-full column keeping the smaller of H and its content height.
 
-## A text leaf's alignment goes stale when only its parent changes
-
-The rule that a text leaf aligned to stretch is laid out at its start
-reads the parent's `alignItems` only when the leaf's own style is
-written, so a describe that changes only the parent's alignment or
-direction leaves the child where it was. A test should find a parent
-changed from centred to stretched items moving its text child to the
-start edge.
-
 ## The box page says a box's main axis is a row
 
 `reference/pages/elements/box.md` says a box lays out as a row unless it
@@ -384,3 +375,12 @@ its content size with no word said; the layout reports are meant to say
 when a declaration can do nothing. A test should find a `flexGrow(1)`
 child under a content-sized column reported once, naming the parent, and
 nothing said once the parent has a definite height.
+## An arranging operator reads a box child at the container's width
+
+Under an arranging operator a box child with no stated width is measured
+at the container's full width in the flex pre-pass, so an operator that
+places by size, as the chart's anchored marks do, is handed that width,
+while an operator is meant to read every child's natural size, as CSS
+grid and absolute positioning do; a text leaf is special-cased to its
+words' extent for this reason. A test should find a box with content and
+no stated width under a size-placing scheme placed at its content width.
