@@ -501,9 +501,10 @@ struct Composer::Impl : detail::CascadeRoot,
    * has fit (LayoutReports.cpp). */
   void reportLayoutOverflow(detail::Instance& inst);
   /** Holds every text leaf CSS's automatic minimum floors at its lines
-   *  out of shrinking, and lets every other one shrink as it states, over
+   *  out of shrinking, lets every other one shrink as it states, and lays
+   *  each out at the cross-axis alignment its container calls for, over
    *  @p inst and everything under it. */
-  void floorTextAtItsLines(detail::Instance& inst);
+  void settleTextItems(detail::Instance& inst);
   /** AN EXTENT THAT DOES NOT BOUND: the depth a leaf that grows down the
    *  page is laid out in, and the measure an unconstrained one is measured
    *  at. One value rather than a large number spelled per call site,

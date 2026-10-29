@@ -350,14 +350,16 @@ TEST(ComposeFeed, ARowTakesTheRuleOfTheStyleItNames) {
   const SkRect loud = require(themed.composer.bounds(feed::rowKey(1)));
 
   // The same feed under a sheet that names another class sets the row in
-  // the font in force, which is what proves the rule was read.
+  // the font in force, which is what proves the rule was read. A row
+  // stretches across the feed's column either way, so its line's height
+  // is what the size shows in.
   Host plain;
   plain.composer.render(describe(
       StyleSheet{rule(".quiet").font(sigil::weave::Type{.size = 30})}));
   plain.frame();
   const SkRect quiet = require(plain.composer.bounds(feed::rowKey(1)));
-  EXPECT_GT(quiet.width(), 0.0f);
-  EXPECT_GT(loud.width(), quiet.width());
+  EXPECT_GT(quiet.height(), 0.0f);
+  EXPECT_GT(loud.height(), quiet.height());
 }
 
 TEST(ComposeReconcile, TwoSeedsShakeIndependentlyOnScreen) {

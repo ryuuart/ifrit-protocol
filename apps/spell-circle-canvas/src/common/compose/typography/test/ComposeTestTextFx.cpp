@@ -452,11 +452,13 @@ TEST(ComposeTextFx, StackedTracksAddTheirOffsets) {
         },
         /*reach=*/80.0f);
   };
-  host.composer.render(
-      box().padding(10).children({text(u8"I", whiteStyle(40))
-                                      .key("k")
-                                      .textFx({.effect = shove(30)})
-                                      .textFx({.effect = shove(30)})}));
+  host.composer.render(box()
+                           .padding(10)
+                           .alignItems(Align::Start)
+                           .children({text(u8"I", whiteStyle(40))
+                                          .key("k")
+                                          .textFx({.effect = shove(30)})
+                                          .textFx({.effect = shove(30)})}));
   host.frame();
   auto b = host.composer.bounds("k");
   ASSERT_TRUE(b.has_value());

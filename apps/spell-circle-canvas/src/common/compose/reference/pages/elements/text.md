@@ -70,6 +70,11 @@ paragraph overload takes a pointer instead: reuse one pointer across
 renders to keep the shaping caches warm, and hand over a fresh one to
 say the content changed.
 
+**A text leaf is an ordinary flex item.** Down a column whose items
+stretch it fills the column's width and breaks its lines at that measure,
+so `textAlign` places them across the column; `alignSelf(Align::Start)`
+gives it its words' width instead.
+
 A text leaf declares the whole *text leaf* group of verbs — the
 paragraph styling, the threading, the annotations, the span restyles,
 the textFx tracks — and no other node declares them, so writing one on

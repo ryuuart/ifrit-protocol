@@ -1,6 +1,7 @@
 /** @file
- * The floor CSS's automatic minimum gives a text leaf in a column, and
- * the pass that writes it into each such leaf's flex style.
+ * The floor CSS's automatic minimum gives a text leaf in a column, the
+ * alignment a text leaf an arranging operator places is measured at, and
+ * the pass that writes both into each text leaf's flex style.
  */
 
 #include "layout/FlexItems.h"
@@ -42,18 +43,51 @@ bool keepsItsLines(const Instance& inst) {
          linesRunAcrossAColumn(inst);
 }
 
+YGAlign toYogaAlign(Align alignment) {
+  switch (alignment) {
+    case Align::Auto:
+      return YGAlignAuto;
+    case Align::Start:
+      return YGAlignFlexStart;
+    case Align::Center:
+      return YGAlignCenter;
+    case Align::End:
+      return YGAlignFlexEnd;
+    case Align::Stretch:
+      return YGAlignStretch;
+    case Align::Baseline:
+      return YGAlignBaseline;
+  }
+  return YGAlignAuto;
+}
+
+YGAlign crossAlignmentOf(const Instance& inst) {
+  const Align self = inst.computed.layout.alignSelf;
+  if (inst.description->kind != Kind::Text) return toYogaAlign(self);
+  const Instance* container = flexContainerOf(inst);
+  if (!container || !container->description->arranges())
+    return toYogaAlign(self);
+  const Align resolved =
+      self != Align::Auto ? self : container->computed.layout.alignItems;
+  return toYogaAlign(resolved == Align::Stretch ? Align::Start : self);
+}
+
 }  // namespace detail
 
-void Composer::Impl::floorTextAtItsLines(Instance& inst) {
+void Composer::Impl::settleTextItems(Instance& inst) {
   // A leaf's floor reads its container's direction and its own paragraph,
-  // which change without its own style being written again, so the floor
-  // is settled over the whole tree each time layout runs. Writing the
-  // value it already holds leaves the node clean.
-  if (inst.yoga && inst.description->kind == Kind::Text)
+  // and its alignment under an operator reads whether its container
+  // arranges and how it aligns its items, all of which change without the
+  // leaf's own style being written again, so both are settled over the
+  // whole tree each time layout runs. Writing the value a node already
+  // holds leaves it clean.
+  if (inst.yoga && inst.description->kind == Kind::Text) {
     YGNodeStyleSetFlexShrink(
         inst.yoga, keepsItsLines(inst) ? 0.0f : inst.computed.layout.shrink);
+    YGNodeStyleSetAlignSelf(inst.yoga, crossAlignmentOf(inst));
+  }
   for (const auto& child : inst.children)
-    if (child) floorTextAtItsLines(*child);
+    if (child) settleTextItems(*child);
 }
 
 }  // namespace sigil::compose

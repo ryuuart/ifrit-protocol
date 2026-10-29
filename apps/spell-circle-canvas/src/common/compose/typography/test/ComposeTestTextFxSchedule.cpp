@@ -690,16 +690,19 @@ TEST(ComposeTextFx, AHoldOnALoopingCascadeHasNothingToVeto) {
   // the single instant of re-opening (local 0), which is exactly where
   // the existing hold law already blanks.
   const auto tree = [](motion::Duration loop) {
-    return box().padding(10).children(
-        {text(u8"AA BB", whiteStyle(28))
-             .key("p")
-             .textFx({.effect = textFx::hold(textFx::enter(textFx::rise(24))),
-                      .tween = {.duration = 100ms,
-                                .delay = motion::stagger(300ms),
-                                .loop = -1,
-                                .loopDelay = loop - 100ms},
-                      .unit = sigil::weave::Unit::Word,
-                      .progress = 0.25f})});
+    return box()
+        .padding(10)
+        .alignItems(Align::Start)
+        .children({text(u8"AA BB", whiteStyle(28))
+                       .key("p")
+                       .textFx({.effect = textFx::hold(
+                                    textFx::enter(textFx::rise(24))),
+                                .tween = {.duration = 100ms,
+                                          .delay = motion::stagger(300ms),
+                                          .loop = -1,
+                                          .loopDelay = loop - 100ms},
+                                .unit = sigil::weave::Unit::Word,
+                                .progress = 0.25f})});
   };
   const auto rightHalfInk = [](Host& host) {
     auto b = host.composer.bounds("p");

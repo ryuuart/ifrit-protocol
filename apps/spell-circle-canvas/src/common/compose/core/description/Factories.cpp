@@ -63,11 +63,6 @@ Text text(Utf8 utf8, sigil::weave::TextStyle style) {
   detail::TextData& text = e.node()->textData.ensure();
   text.utf8 = utf8.bytes();
   text.style = std::move(style);
-  // The box fits the type: measured text must not stretch on the cross
-  // axis. That demotion is NOT applied here — it happens when layout properties
-  // are written to Yoga, where the alignment this leaf actually resolved to
-  // (its own, or its parent's) is known, so a parent's alignItems(Center)
-  // or alignItems(End) still reaches text leaves untouched.
   return e;
 }
 

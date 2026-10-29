@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "layout/DeriveInternal.h"
 #include "layout/FlexItems.h"
 #include "runtime/ComposeRuntime.h"
 #include "runtime/Place.h"
@@ -277,9 +278,16 @@ void Composer::Impl::reportLayoutOverflow(Instance& inst) {
   // stated minimum height or basis lets a column short of room shrink it
   // below them. The lines are drawn whole whatever box the leaf was given,
   // so a shrunk leaf paints over what the column placed after it.
+  //
+  // A leaf given its box on both axes, stretched across the column with a
+  // stated basis, is never measured by Yoga, so its lines are set at its
+  // box here first, as the painter sets them.
   bool squashed = false;
-  if (linesRunAcrossAColumn(inst) && !keepsItsLines(inst) &&
-      inst.measuredRev == inst.contentRev) {
+  const bool shrinkable = linesRunAcrossAColumn(inst) && !keepsItsLines(inst);
+  if (shrinkable)
+    prepareTextForBox(*this, inst, YGNodeLayoutGetWidth(inst.yoga),
+                      YGNodeLayoutGetHeight(inst.yoga));
+  if (shrinkable && inst.measuredRev == inst.contentRev) {
     const Instance& container = *flexContainerOf(inst);
     const Insets pad = paddingOf(inst);
     const float borderAcross = YGNodeLayoutGetBorder(inst.yoga, YGEdgeLeft) +

@@ -16,13 +16,16 @@ TEST(ComposeKinetic, AStaggeredRiseRevealsHeadFirst) {
   // in the instrument face at 32 px, plus the padding, need the width.
   Host host(300, 200);
   auto tree = [](sigil::motion::Animatable<float> progress) {
-    return box().padding(10).children(
-        {text(u8"IIIIIIIIIIII", whiteStyle(32))
-             .key("k")
-             .textFx({.effect = textFx::enter(textFx::rise(24)),
-                      .tween = {.duration = 200ms,
-                                .delay = sigil::motion::stagger(40ms)},
-                      .progress = std::move(progress)})});
+    return box()
+        .padding(10)
+        .alignItems(Align::Start)
+        .children(
+            {text(u8"IIIIIIIIIIII", whiteStyle(32))
+                 .key("k")
+                 .textFx({.effect = textFx::enter(textFx::rise(24)),
+                          .tween = {.duration = 200ms,
+                                    .delay = sigil::motion::stagger(40ms)},
+                          .progress = std::move(progress)})});
   };
   host.composer.render(tree(0.0f));
   host.frame();
@@ -173,13 +176,18 @@ TEST(ComposeKinetic, AMovingProgressPaintsLive) {
          Host host(300, 200);
          sigil::motion::Animatable<float> progress =
              sigil::motion::animatable(0.0f);
-         host.composer.render(box().padding(10).children(
-             {text(u8"IIIIIIIIIIII", whiteStyle(32))
-                  .key("k")
-                  .textFx({.effect = textFx::enter(textFx::rise(24)),
-                           .tween = {.duration = 200ms,
-                                     .delay = sigil::motion::stagger(40ms)},
-                           .progress = progress})}));
+         host.composer.render(
+             box()
+                 .padding(10)
+                 .alignItems(Align::Start)
+                 .children(
+                     {text(u8"IIIIIIIIIIII", whiteStyle(32))
+                          .key("k")
+                          .textFx(
+                              {.effect = textFx::enter(textFx::rise(24)),
+                               .tween = {.duration = 200ms,
+                                         .delay = sigil::motion::stagger(40ms)},
+                               .progress = progress})}));
          host.frame();
          auto b = host.composer.bounds("k");
          ASSERT_TRUE(b.has_value());
