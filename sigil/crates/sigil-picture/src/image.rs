@@ -1,0 +1,184 @@
+use std::fmt;
+use std::io::Cursor;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+
+use sigil_core::{Error, Result};
+use vello_common::paint::ImageSource;
+
+/// Pixels: straight (unpremultiplied) sRGB, eight bits a channel, four
+/// channels a pixel in R, G, B, A order, rows from the top.
+///
+/// This is the layout a PNG decodes to and the one an array library hands
+/// over, so pixels cross into and out of the renderer without a conversion
+/// an author has to know about. An image is immutable and cheap to copy;
+/// copies share their pixels.
+#[derive(Clone)]
+pub struct Image {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    id: u64,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    source: OnceLock<ImageSource>,
+}
+
+impl Image {
+    /// Wraps straight RGBA8 pixels. The buffer must hold exactly
+    /// `width * height * 4` bytes, and neither side may exceed 65535, the
+    /// largest surface an executor addresses.
+    pub fn from_rgba8(width: u32, height: u32, rgba: Vec<u8>) -> Result<Self> {
+        let expected = width as usize * height as usize * 4;
+        if rgba.len() != expected {
+            return Err(Error::new(format!(
+                "an image {width} by {height} holds {expected} bytes of RGBA, and {} were given",
+                rgba.len()
+            )));
+        }
+        if width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
+            return Err(Error::new(format!(
+                "an image {width} by {height} is larger than 65535 on a side"
+            )));
+        }
+        Ok(Self {
+            inner: Arc::new(Inner {
+                id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+                width,
+                height,
+                rgba,
+                source: OnceLock::new(),
+            }),
+        })
+    }
+
+    /// A number shared by every copy of this image and by no other image
+    /// in the process. An executor keys what it has prepared from the
+    /// pixels on it, since comparing the pixels themselves each frame would
+    /// cost more than the preparation saves.
+    pub fn id(&self) -> u64 {
+        self.inner.id
+    }
+
+    pub fn width(&self) -> u32 {
+        self.inner.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.inner.height
+    }
+
+    /// The pixels, straight RGBA8, row by row from the top.
+    pub fn rgba8(&self) -> &[u8] {
+        &self.inner.rgba
+    }
+
+    /// The pixel at a column and row, straight RGBA8.
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let offset = (y as usize * self.inner.width as usize + x as usize) * 4;
+        let bytes = &self.inner.rgba[offset..offset + 4];
+        [bytes[0], bytes[1], bytes[2], bytes[3]]
+    }
+
+    pub fn from_png(bytes: &[u8]) -> Result<Self> {
+        let refuse = |problem: &dyn fmt::Display| Error::new(format!("not a readable PNG: {problem}"));
+        let mut decoder = png::Decoder::new(Cursor::new(bytes));
+        decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut reader = decoder.read_info().map_err(|problem| refuse(&problem))?;
+        let size = reader
+            .output_buffer_size()
+            .ok_or_else(|| refuse(&"its size overflows memory"))?;
+        let mut buffer = vec![0; size];
+        let frame = reader.next_frame(&mut buffer).map_err(|problem| refuse(&problem))?;
+        buffer.truncate(frame.buffer_size());
+        let rgba = match frame.color_type {
+            png::ColorType::Rgba => buffer,
+            png::ColorType::Rgb => buffer
+                .chunks_exact(3)
+                .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+                .collect(),
+            png::ColorType::Grayscale => buffer.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+            png::ColorType::GrayscaleAlpha => buffer
+                .chunks_exact(2)
+                .flat_map(|va| [va[0], va[0], va[0], va[1]])
+                .collect(),
+            png::ColorType::Indexed => return Err(refuse(&"its palette was not expanded")),
+        };
+        Self::from_rgba8(frame.width, frame.height, rgba)
+    }
+
+    pub fn to_png(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, self.inner.width, self.inner.height);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder
+                .write_header()
+                .expect("writing a PNG header into memory cannot fail");
+            writer
+                .write_image_data(&self.inner.rgba)
+                .expect("the buffer holds exactly the pixels the header declares");
+        }
+        bytes
+    }
+
+    /// The form the CPU executor samples: premultiplied, made once and
+    /// shared by every copy of this image.
+    pub(crate) fn pixmap_source(&self) -> ImageSource {
+        self.inner
+            .source
+            .get_or_init(|| {
+                let data = peniko::ImageData {
+                    data: peniko::Blob::new(Arc::new(self.inner.rgba.clone())),
+                    format: peniko::ImageFormat::Rgba8,
+                    alpha_type: peniko::ImageAlphaType::Alpha,
+                    width: self.inner.width,
+                    height: self.inner.height,
+                };
+                ImageSource::from_peniko_image_data(&data)
+            })
+            .clone()
+    }
+}
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Two images are equal when they are the same size and every byte agrees.
+impl PartialEq for Image {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+            || (self.inner.width == other.inner.width
+                && self.inner.height == other.inner.height
+                && self.inner.rgba == other.inner.rgba)
+    }
+}
+
+impl fmt::Debug for Image {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Image({}x{})", self.inner.width, self.inner.height)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn png_round_trips_every_byte() {
+        let rgba: Vec<u8> = (0..6 * 5 * 4).map(|value| (value * 7 % 256) as u8).collect();
+        let image = Image::from_rgba8(6, 5, rgba).unwrap();
+        let back = Image::from_png(&image.to_png()).unwrap();
+        assert_eq!(back, image);
+        assert_eq!(back.pixel(2, 3), image.pixel(2, 3));
+    }
+
+    #[test]
+    fn a_buffer_of_the_wrong_length_is_refused() {
+        let refusal = Image::from_rgba8(4, 4, vec![0; 60]).unwrap_err();
+        assert!(refusal.message().contains("64 bytes"));
+        assert!(Image::from_png(b"not a png").is_err());
+    }
+}

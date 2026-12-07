@@ -1,0 +1,576 @@
+use std::borrow::Cow;
+use std::ops::Range;
+
+use parley::{
+    Alignment, AlignmentOptions, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight,
+    FontWidth, LineHeight, PositionedLayoutItem, StyleProperty,
+};
+use sigil_core::Color;
+use sigil_picture::kurbo::{Affine, Rect};
+use sigil_picture::{GlyphRun, Paint, Picture};
+
+use crate::Fonts;
+
+/// How text looks, with every property stated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    /// A CSS `font-family` list: names tried in order, generic names
+    /// included.
+    pub family: String,
+    /// The em size in the layout's units.
+    pub size: f32,
+    /// 1 to 1000; 400 is regular and 700 bold.
+    pub weight: f32,
+    pub italic: bool,
+    /// The width of the face as a ratio of normal, for families that carry
+    /// condensed or expanded faces.
+    pub stretch: f32,
+    /// The distance between baselines as a multiple of `size`. `None` uses
+    /// the face's own ascent, descent and line gap.
+    pub line_height: Option<f32>,
+    /// Added after every character, in the layout's units.
+    pub letter_spacing: f32,
+    /// Added after every space, in the layout's units.
+    pub word_spacing: f32,
+    /// A CSS `font-variation-settings` list, such as `"wght" 520, "opsz" 14`.
+    pub variations: String,
+    /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
+    pub features: String,
+    pub color: Color,
+    pub underline: bool,
+    pub strikethrough: bool,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            family: "sans-serif".to_owned(),
+            size: 16.0,
+            weight: 400.0,
+            italic: false,
+            stretch: 1.0,
+            line_height: None,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            variations: String::new(),
+            features: String::new(),
+            color: Color::BLACK,
+            underline: false,
+            strikethrough: false,
+        }
+    }
+}
+
+impl Style {
+    /// This style with whatever `partial` states laid over it.
+    pub fn with(&self, partial: &Partial) -> Style {
+        let mut style = self.clone();
+        macro_rules! lay {
+            ($($field:ident),*) => {
+                $(if let Some(value) = &partial.$field { style.$field = value.clone(); })*
+            };
+        }
+        lay!(
+            family,
+            size,
+            weight,
+            italic,
+            stretch,
+            letter_spacing,
+            word_spacing,
+            variations,
+            features,
+            color,
+            underline,
+            strikethrough
+        );
+        if let Some(line_height) = partial.line_height {
+            style.line_height = Some(line_height);
+        }
+        style
+    }
+}
+
+/// The properties an author wrote, and nothing else. Laid over a [`Style`],
+/// what is `None` here is left as the style has it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Partial {
+    pub family: Option<String>,
+    pub size: Option<f32>,
+    pub weight: Option<f32>,
+    pub italic: Option<bool>,
+    pub stretch: Option<f32>,
+    pub line_height: Option<f32>,
+    pub letter_spacing: Option<f32>,
+    pub word_spacing: Option<f32>,
+    pub variations: Option<String>,
+    pub features: Option<String>,
+    pub color: Option<Color>,
+    pub underline: Option<bool>,
+    pub strikethrough: Option<bool>,
+}
+
+/// A stretch of a paragraph's text styled apart from the rest, by byte
+/// range. Later spans lie over earlier ones.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Span {
+    pub range: Range<usize>,
+    pub style: Partial,
+}
+
+/// Where each line sits in the width it was broken to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    /// The side the paragraph's script starts reading from.
+    #[default]
+    Start,
+    Center,
+    End,
+    Left,
+    Right,
+    /// Both edges flush, the last line excepted.
+    Justify,
+}
+
+/// Text and how it is to be set: a value that compares, so the same
+/// paragraph twice is known to need setting once.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Paragraph {
+    pub text: String,
+    pub style: Style,
+    pub spans: Vec<Span>,
+    pub align: Align,
+    /// The width lines break at. `None` breaks only where the text does.
+    pub width: Option<f32>,
+}
+
+impl Paragraph {
+    pub fn new(text: impl Into<String>, style: Style) -> Self {
+        Self {
+            text: text.into(),
+            style,
+            ..Self::default()
+        }
+    }
+
+    /// Shapes the text, breaks it into lines and positions every glyph.
+    pub fn layout(&self, fonts: &mut Fonts) -> Layout {
+        let Fonts { context, scratch } = fonts;
+        let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
+        push_style(&self.style, |property| builder.push_default(property));
+        for span in &self.spans {
+            let start = span.range.start.min(self.text.len());
+            let end = span.range.end.clamp(start, self.text.len());
+            if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
+                sigil_core::report_once(
+                    "text",
+                    "a span that starts or ends inside a character is not applied",
+                );
+                continue;
+            }
+            push_partial(&span.style, |property| builder.push(property, start..end));
+        }
+        let mut set: parley::Layout<Color> = builder.build(&self.text);
+        set.set_alignment(
+            match self.align {
+                Align::Start => Alignment::Start,
+                Align::Center => Alignment::Center,
+                Align::End => Alignment::End,
+                Align::Left => Alignment::Left,
+                Align::Right => Alignment::Right,
+                Align::Justify => Alignment::Justify,
+            },
+            AlignmentOptions::default(),
+        );
+        set.break_all_lines(self.width);
+        Layout::read(&set)
+    }
+}
+
+fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Color>)) {
+    push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(&style.family))));
+    push(StyleProperty::FontSize(style.size));
+    push(StyleProperty::FontWeight(FontWeight::new(style.weight)));
+    push(StyleProperty::FontStyle(font_style(style.italic)));
+    push(StyleProperty::FontWidth(FontWidth::from_ratio(style.stretch)));
+    push(StyleProperty::LineHeight(line_height(style.line_height)));
+    push(StyleProperty::LetterSpacing(style.letter_spacing));
+    push(StyleProperty::WordSpacing(style.word_spacing));
+    push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(&style.variations))));
+    push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
+    push(StyleProperty::Brush(style.color));
+    push(StyleProperty::Underline(style.underline));
+    push(StyleProperty::Strikethrough(style.strikethrough));
+}
+
+fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a, Color>)) {
+    if let Some(family) = &partial.family {
+        push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(family))));
+    }
+    if let Some(size) = partial.size {
+        push(StyleProperty::FontSize(size));
+    }
+    if let Some(weight) = partial.weight {
+        push(StyleProperty::FontWeight(FontWeight::new(weight)));
+    }
+    if let Some(italic) = partial.italic {
+        push(StyleProperty::FontStyle(font_style(italic)));
+    }
+    if let Some(stretch) = partial.stretch {
+        push(StyleProperty::FontWidth(FontWidth::from_ratio(stretch)));
+    }
+    if let Some(height) = partial.line_height {
+        push(StyleProperty::LineHeight(line_height(Some(height))));
+    }
+    if let Some(spacing) = partial.letter_spacing {
+        push(StyleProperty::LetterSpacing(spacing));
+    }
+    if let Some(spacing) = partial.word_spacing {
+        push(StyleProperty::WordSpacing(spacing));
+    }
+    if let Some(variations) = &partial.variations {
+        push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(variations))));
+    }
+    if let Some(features) = &partial.features {
+        push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
+    }
+    if let Some(color) = partial.color {
+        push(StyleProperty::Brush(color));
+    }
+    if let Some(underline) = partial.underline {
+        push(StyleProperty::Underline(underline));
+    }
+    if let Some(strikethrough) = partial.strikethrough {
+        push(StyleProperty::Strikethrough(strikethrough));
+    }
+}
+
+fn font_style(italic: bool) -> FontStyle {
+    if italic { FontStyle::Italic } else { FontStyle::Normal }
+}
+
+fn line_height(multiple: Option<f32>) -> LineHeight {
+    match multiple {
+        Some(multiple) => LineHeight::FontSizeRelative(multiple),
+        None => LineHeight::MetricsRelative(1.0),
+    }
+}
+
+/// One line of a layout.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    /// The bytes of the paragraph's text this line holds.
+    pub text: Range<usize>,
+    /// Where the line's glyphs sit vertically, from the layout's top.
+    pub baseline: f32,
+    /// The top and bottom of the line's box.
+    pub top: f32,
+    pub bottom: f32,
+    /// Where the line's content starts and how far it runs.
+    pub left: f32,
+    pub width: f32,
+}
+
+/// One glyph as an author addresses it: which run it is in and where in
+/// that run, the byte of text it came from, where it sits and how far it
+/// advances.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glyph {
+    pub run: usize,
+    pub index: usize,
+    pub line: usize,
+    /// The byte in the paragraph's text of the cluster this glyph belongs
+    /// to. Glyphs of one ligature share it.
+    pub text: usize,
+    pub x: f32,
+    pub y: f32,
+    pub advance: f32,
+}
+
+/// Glyphs of one face, size and colour on one line, with the decoration
+/// drawn beneath or through them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub line: usize,
+    /// The glyphs, positioned in the layout's coordinates.
+    pub glyphs: GlyphRun,
+    /// For each glyph, the byte of text its cluster starts at.
+    pub text: Vec<usize>,
+    pub advances: Vec<f32>,
+    /// The underline and strikethrough bars, when the style asks for them.
+    pub decorations: Vec<(Rect, Color)>,
+}
+
+/// Text after setting: lines, and on them runs of positioned glyphs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layout {
+    /// The width of the widest line, trailing spaces excluded.
+    pub width: f32,
+    pub height: f32,
+    pub lines: Vec<Line>,
+    pub runs: Vec<Run>,
+}
+
+impl Layout {
+    fn read(set: &parley::Layout<Color>) -> Layout {
+        let mut layout = Layout {
+            width: set.width(),
+            height: set.height(),
+            ..Layout::default()
+        };
+        for (line_index, line) in set.lines().enumerate() {
+            let metrics = line.metrics();
+            layout.lines.push(Line {
+                text: line.text_range(),
+                baseline: metrics.baseline,
+                top: metrics.block_min_coord,
+                bottom: metrics.block_max_coord,
+                left: metrics.offset,
+                width: metrics.advance - metrics.hanging_advance,
+            });
+
+            // One shaped run can come out as several glyph runs, split where
+            // the style changes. The clusters of a shaped run are walked
+            // once across all of them, so each glyph run takes the clusters
+            // that follow the ones the previous took.
+            let mut walked: Option<(usize, usize)> = None;
+            for item in line.items() {
+                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                    continue;
+                };
+                let run = glyph_run.run();
+                let style = glyph_run.style();
+                let mut glyphs = Vec::new();
+                let mut advances = Vec::new();
+                for glyph in glyph_run.positioned_glyphs() {
+                    glyphs.push(sigil_picture::Glyph {
+                        id: glyph.id,
+                        x: glyph.x,
+                        y: glyph.y,
+                    });
+                    advances.push(glyph.advance);
+                }
+
+                let mut skip = match walked {
+                    Some((index, taken)) if index == run.index() => taken,
+                    _ => 0,
+                };
+                let mut text = Vec::with_capacity(glyphs.len());
+                let mut taken = skip;
+                for cluster in run.visual_clusters() {
+                    if text.len() >= glyphs.len() {
+                        break;
+                    }
+                    let count = cluster.glyphs().count();
+                    if skip >= count && count > 0 {
+                        skip -= count;
+                        continue;
+                    }
+                    if count == 0 && skip > 0 {
+                        continue;
+                    }
+                    for _ in 0..count {
+                        text.push(cluster.text_range().start);
+                    }
+                    taken += count;
+                }
+                text.resize(glyphs.len(), run.text_range().start);
+                walked = Some((run.index(), taken));
+
+                let mut decorations = Vec::new();
+                let metrics = run.font_metrics();
+                let left = f64::from(glyph_run.offset());
+                let right = left + f64::from(glyph_run.advance());
+                let baseline = f64::from(glyph_run.baseline());
+                let mut bar = |offset: f32, size: f32, color: Color| {
+                    let top = baseline - f64::from(offset);
+                    decorations.push((Rect::new(left, top, right, top + f64::from(size)), color));
+                };
+                if let Some(underline) = &style.underline {
+                    bar(
+                        underline.offset.unwrap_or(metrics.underline_offset),
+                        underline.size.unwrap_or(metrics.underline_size),
+                        underline.brush,
+                    );
+                }
+                if let Some(strikethrough) = &style.strikethrough {
+                    bar(
+                        strikethrough.offset.unwrap_or(metrics.strikethrough_offset),
+                        strikethrough.size.unwrap_or(metrics.strikethrough_size),
+                        strikethrough.brush,
+                    );
+                }
+
+                let slant = run
+                    .synthesis()
+                    .skew()
+                    .map(|degrees| Affine::skew(f64::from(degrees).to_radians().tan(), 0.0));
+                layout.runs.push(Run {
+                    line: line_index,
+                    glyphs: GlyphRun {
+                        font: run.font().clone(),
+                        size: run.font_size(),
+                        coords: run.normalized_coords().iter().map(|coord| coord.to_bits()).collect(),
+                        glyphs,
+                        paint: Paint::Solid(style.brush),
+                        transform: Affine::IDENTITY,
+                        glyph_transform: slant,
+                        stroke: None,
+                    },
+                    text,
+                    advances,
+                    decorations,
+                });
+            }
+        }
+        layout
+    }
+
+    /// Every glyph in reading order of the lines, as an author addresses
+    /// one.
+    pub fn glyphs(&self) -> Vec<Glyph> {
+        let mut glyphs = Vec::new();
+        for (run_index, run) in self.runs.iter().enumerate() {
+            for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
+                glyphs.push(Glyph {
+                    run: run_index,
+                    index,
+                    line: run.line,
+                    text: run.text[index],
+                    x: glyph.x,
+                    y: glyph.y,
+                    advance: run.advances[index],
+                });
+            }
+        }
+        glyphs
+    }
+
+    /// Records the whole layout into `picture` with its top-left corner
+    /// where `transform` puts the origin.
+    pub fn draw(&self, picture: &mut Picture, transform: Affine) {
+        for run in &self.runs {
+            let mut glyphs = run.glyphs.clone();
+            glyphs.transform = transform * glyphs.transform;
+            picture.glyphs(glyphs);
+            for (bar, color) in &run.decorations {
+                picture.fill(bar, *color, transform);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A collection holding one face whose letters advance 0.6 em, whose
+    /// space advances 0.3 em, and which sets `ffi` as one glyph.
+    fn fonts() -> Fonts {
+        let mut fonts = Fonts::new();
+        let names = fonts
+            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .unwrap();
+        fonts.set_default(&names[0]).unwrap();
+        fonts
+    }
+
+    fn ten() -> Style {
+        Style {
+            size: 10.0,
+            ..Style::default()
+        }
+    }
+
+    #[test]
+    fn glyphs_sit_where_the_faces_advances_put_them() {
+        let layout = Paragraph::new("ab c", ten()).layout(&mut fonts());
+        let xs: Vec<f32> = layout.glyphs().iter().map(|glyph| glyph.x).collect();
+        assert_eq!(xs, [0.0, 6.0, 12.0, 15.0]);
+        assert_eq!(layout.width, 21.0);
+        assert_eq!(layout.lines.len(), 1);
+    }
+
+    #[test]
+    fn lines_break_at_the_width_and_only_between_words() {
+        let paragraph = Paragraph {
+            width: Some(40.0),
+            ..Paragraph::new("aaa bbb ccc", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let starts: Vec<usize> = layout.lines.iter().map(|line| line.text.start).collect();
+        assert_eq!(starts, [0, 8]);
+        assert_eq!(layout.lines[0].width, 39.0);
+        assert!(layout.lines[1].baseline > layout.lines[0].baseline);
+    }
+
+    #[test]
+    fn a_ligature_is_one_glyph_until_the_feature_is_turned_off() {
+        let set = Paragraph::new("ffi", ten()).layout(&mut fonts());
+        assert_eq!(set.glyphs().len(), 1);
+        assert_eq!(set.width, 15.0);
+
+        let apart = Paragraph::new(
+            "ffi",
+            Style {
+                features: "\"liga\" 0".to_owned(),
+                ..ten()
+            },
+        )
+        .layout(&mut fonts());
+        let text: Vec<usize> = apart.glyphs().iter().map(|glyph| glyph.text).collect();
+        assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_span_restyles_its_range_and_every_glyph_still_knows_its_byte() {
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let paragraph = Paragraph {
+            spans: vec![Span {
+                range: 1..2,
+                style: Partial {
+                    color: Some(red),
+                    ..Partial::default()
+                },
+            }],
+            ..Paragraph::new("abc", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let paints: Vec<&Paint> = layout.runs.iter().map(|run| &run.glyphs.paint).collect();
+        assert_eq!(
+            paints,
+            [&Paint::Solid(Color::BLACK), &Paint::Solid(red), &Paint::Solid(Color::BLACK)]
+        );
+        let text: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
+        assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_layout_records_its_runs_and_its_decorations() {
+        let layout = Paragraph::new(
+            "ab",
+            Style {
+                underline: true,
+                ..ten()
+            },
+        )
+        .layout(&mut fonts());
+        let mut picture = Picture::new();
+        layout.draw(&mut picture, Affine::translate((100.0, 50.0)));
+        let transcript = picture.transcript();
+        let lines: Vec<&str> = transcript.lines().collect();
+        assert_eq!(lines.len(), 2, "{transcript}");
+        assert!(lines[0].starts_with("glyphs 2 size 10 from (0, "), "{transcript}");
+        assert!(lines[0].ends_with("#000000 at (100, 50)"), "{transcript}");
+        assert!(lines[1].starts_with("fill rect (0, "), "{transcript}");
+    }
+
+    #[test]
+    fn the_same_paragraph_twice_is_one_value() {
+        let once = Paragraph::new("ab c", ten());
+        assert_eq!(once, once.clone());
+        let mut fonts = fonts();
+        assert_eq!(once.layout(&mut fonts), once.layout(&mut fonts));
+        assert_ne!(once, Paragraph::new("ab d", ten()));
+    }
+}

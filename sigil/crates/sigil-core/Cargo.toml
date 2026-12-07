@@ -1,0 +1,15 @@
+[package]
+name = "sigil-core"
+description = "The vocabulary every Sigil library shares: colour, time, errors and the reporting door"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+color.workspace = true
+cssparser.workspace = true
+
+[lints]
+workspace = true

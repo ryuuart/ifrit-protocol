@@ -1,0 +1,220 @@
+//! The CPU executor: a picture to pixels on any machine, with no graphics
+//! stack.
+
+use sigil_core::{Color, Error, Result};
+use vello_cpu::{Level, Pixmap, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources};
+
+use crate::replay::{ImageSources, impl_target, replay};
+use crate::{Image, Picture};
+
+impl_target!(CpuTarget, RenderContext, Resources, Pixmaps);
+
+/// The CPU executor samples an image's pixels where they already are.
+pub(crate) struct Pixmaps;
+
+impl ImageSources for Pixmaps {
+    fn source(&mut self, image: &Image) -> vello_common::paint::ImageSource {
+        image.pixmap_source()
+    }
+}
+
+/// How the CPU executor trades speed against reproducibility.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Precision {
+    /// The fastest route the machine offers: its widest vector instructions
+    /// and eight-bit arithmetic. Two machines may disagree in the last bit
+    /// of an antialiased edge.
+    #[default]
+    Fast,
+    /// Scalar float arithmetic on one thread. Slower, and the route a
+    /// picture is rendered by when its pixels are going to be compared,
+    /// because nothing about it depends on which vector instructions the
+    /// machine has or how many cores it has.
+    Reference,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Options {
+    /// Pixels per picture unit. A picture 640 by 360 rendered at 2 is an
+    /// image 1280 by 720.
+    pub scale: f64,
+    /// What the surface holds before the picture is drawn. `None` is
+    /// transparent.
+    pub background: Option<Color>,
+    pub precision: Precision,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            background: None,
+            precision: Precision::Fast,
+        }
+    }
+}
+
+/// Rasterises `picture` onto a surface `width` by `height` picture units.
+pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> Result<Image> {
+    let (pixel_width, pixel_height) = pixel_size(width, height, options.scale)?;
+    let settings = match options.precision {
+        Precision::Fast => RenderSettings::default(),
+        Precision::Reference => RenderSettings {
+            level: Level::fallback(),
+            num_threads: 0,
+        },
+    };
+    let mut context = RenderContext::new_with(pixel_width, pixel_height, settings);
+    let mut resources = Resources::new();
+
+    if let Some(background) = options.background {
+        context.set_paint(vello_cpu::peniko::Color::from(background));
+        context.fill_rect(&kurbo::Rect::new(
+            0.0,
+            0.0,
+            f64::from(pixel_width),
+            f64::from(pixel_height),
+        ));
+    }
+    replay(
+        picture,
+        &mut CpuTarget {
+            context: &mut context,
+            resources: &mut resources,
+            images: &mut Pixmaps,
+        },
+        options.scale,
+    );
+
+    let mut pixmap = Pixmap::new(pixel_width, pixel_height);
+    context.flush();
+    context.render_with(
+        &mut pixmap,
+        &mut resources,
+        RasterizerSettings {
+            render_mode: match options.precision {
+                Precision::Fast => RenderMode::OptimizeSpeed,
+                Precision::Reference => RenderMode::OptimizeQuality,
+            },
+            ..RasterizerSettings::default()
+        },
+    );
+    Image::from_rgba8(
+        u32::from(pixel_width),
+        u32::from(pixel_height),
+        pixmap.take_rgba8(peniko::ImageAlphaType::Alpha),
+    )
+}
+
+/// The surface in whole pixels: each side rounded up so no part of the
+/// picture's extent falls off, and refused when it is empty or larger than
+/// an executor addresses.
+pub(crate) fn pixel_size(width: f64, height: f64, scale: f64) -> Result<(u16, u16)> {
+    let side = |length: f64, name: &str| -> Result<u16> {
+        let pixels = (length * scale).ceil();
+        if !(1.0..=f64::from(u16::MAX)).contains(&pixels) {
+            return Err(Error::new(format!(
+                "a surface {name} of {length} at scale {scale} is {pixels} pixels; it must be between 1 and 65535"
+            )));
+        }
+        Ok(pixels as u16)
+    };
+    Ok((side(width, "width")?, side(height, "height")?))
+}
+
+#[cfg(test)]
+mod tests {
+    use kurbo::{Affine, Circle, Rect};
+
+    use super::*;
+    use crate::{Filter, Layer};
+
+    fn reference() -> Options {
+        Options {
+            precision: Precision::Reference,
+            ..Options::default()
+        }
+    }
+
+    #[test]
+    fn a_fill_covers_its_shape_and_leaves_the_rest_transparent() {
+        let mut picture = Picture::new();
+        picture.fill(
+            &Rect::new(2.0, 1.0, 6.0, 4.0),
+            Color::parse("#ff3366").unwrap(),
+            Affine::IDENTITY,
+        );
+        let image = render(&picture, 8.0, 5.0, &reference()).unwrap();
+
+        assert_eq!((image.width(), image.height()), (8, 5));
+        for y in 0..5 {
+            for x in 0..8 {
+                let inside = (2..6).contains(&x) && (1..4).contains(&y);
+                let expected = if inside { [255, 51, 102, 255] } else { [0, 0, 0, 0] };
+                assert_eq!(image.pixel(x, y), expected, "pixel ({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
+    fn scale_multiplies_the_pixels_and_keeps_the_picture() {
+        let mut picture = Picture::new();
+        picture.fill(&Rect::new(0.0, 0.0, 2.0, 2.0), Color::WHITE, Affine::IDENTITY);
+        let options = Options {
+            scale: 3.0,
+            background: Some(Color::BLACK),
+            ..reference()
+        };
+        let image = render(&picture, 4.0, 4.0, &options).unwrap();
+
+        assert_eq!((image.width(), image.height()), (12, 12));
+        assert_eq!(image.pixel(5, 5), [255, 255, 255, 255]);
+        assert_eq!(image.pixel(6, 6), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_same_picture_rasterises_to_the_same_bytes_every_time() {
+        let mut picture = Picture::new();
+        picture.push(Layer {
+            filter: Some(Filter::Blur { sigma: 3.0 }),
+            opacity: 0.8,
+            ..Layer::default()
+        });
+        picture.fill(
+            &Circle::new((32.0, 32.0), 17.3),
+            Color::parse("#8bd0bd").unwrap(),
+            Affine::rotate(0.3),
+        );
+        picture.pop();
+
+        let first = render(&picture, 64.0, 64.0, &reference()).unwrap();
+        for _ in 0..3 {
+            assert_eq!(render(&picture, 64.0, 64.0, &reference()).unwrap(), first);
+        }
+    }
+
+    #[test]
+    fn a_blur_spreads_ink_beyond_the_shape_it_filters() {
+        let mut picture = Picture::new();
+        picture.push(Layer {
+            filter: Some(Filter::Blur { sigma: 4.0 }),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(24.0, 24.0, 40.0, 40.0), Color::WHITE, Affine::IDENTITY);
+        picture.pop();
+        let image = render(&picture, 64.0, 64.0, &reference()).unwrap();
+
+        let outside = image.pixel(20, 32)[3];
+        let centre = image.pixel(32, 32)[3];
+        assert!(outside > 0, "ink reached past the edge: alpha {outside}");
+        assert!(centre > outside, "the centre {centre} is denser than the spill {outside}");
+        assert_eq!(image.pixel(2, 2)[3], 0, "far corners stay clear");
+    }
+
+    #[test]
+    fn an_empty_or_oversized_surface_is_refused() {
+        let picture = Picture::new();
+        assert!(render(&picture, 0.0, 10.0, &Options::default()).is_err());
+        assert!(render(&picture, 70000.0, 10.0, &Options::default()).is_err());
+    }
+}
