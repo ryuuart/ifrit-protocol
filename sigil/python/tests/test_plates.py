@@ -1,0 +1,39 @@
+import textwrap
+
+from sigil import io, plates
+
+SKETCH = """
+    from sigil import sketch
+    @sketch(size=(30, 20), capture_at=0.1)
+    def box(pen):
+        pen.no_stroke(); pen.fill("{color}"); pen.rect(5, 5, {side}, 10)
+"""
+
+
+def test_a_plate_is_written_once_held_and_missed(tmp_path):
+    path = tmp_path / "box.py"
+    path.write_text(textwrap.dedent(SKETCH.format(color="#ff0000", side=10)))
+    statuses = [plates.check([path])[0].status, plates.check([tmp_path])[0].status]
+    assert statuses == ["new", "match"]
+    assert (tmp_path / "plates" / "box.txt").read_text().splitlines() == [
+        "frame 30 by 20 at 0.1s",
+        "stack",
+        "  source canvas",
+        "surface canvas",
+        "  fill rect (5, 5, 15, 15) #ff0000",
+    ]
+    assert io.image(tmp_path / "plates" / "box.png").pixel(10, 10) == (255, 0, 0, 255)
+
+    path.write_text(textwrap.dedent(SKETCH.format(color="#ff0000", side=12)))
+    changed = plates.check([path])[0]
+    assert changed.status == "changed" and not changed.ok
+    assert "transcript line 5" in changed.detail and "pixels differ" in changed.detail
+    assert (tmp_path / "plates" / "box.actual.png").exists()
+
+    assert plates.check([path], update=True)[0].status == "updated"
+    assert plates.check([path])[0].status == "match"
+    assert not (tmp_path / "plates" / "box.actual.png").exists()
+
+    path.write_text("raise RuntimeError('broken')")
+    failed = plates.check([path])[0]
+    assert failed.status == "failed" and "broken" in failed.detail

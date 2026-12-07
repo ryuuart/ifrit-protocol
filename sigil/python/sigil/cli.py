@@ -1,0 +1,202 @@
+"""The command line: ``python -m sigil`` or ``sigil``.
+
+``render``
+    Writes a still of a sketch, or a run of frames.
+``watch``
+    Runs a sketch and shows it in a browser, reading it again on every save.
+``repl``
+    The same, with a prompt inside the running sketch.
+``plates``
+    Checks sketches against the stills kept beside them.
+``info``
+    Says what this machine draws with.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+__all__ = ["main"]
+
+
+def main(arguments: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="sigil", description="Run and render Sigil sketches.")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    render = commands.add_parser("render", help="write a still or a run of frames")
+    render.add_argument("sketch")
+    render.add_argument("-o", "--out", help="the file to write; frames are numbered before the extension")
+    render.add_argument("--at", type=float, help="seconds on the sketch's clock; its capture_at when left out")
+    render.add_argument("--scale", type=float, help="pixels a unit")
+    render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
+    render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
+    render.add_argument("--fps", type=float, help="steps a second for --frames; the sketch's own when left out")
+    render.add_argument("--transcript", action="store_true", help="print the frame as text instead of drawing it")
+
+    for name, summary in (("watch", "show a sketch and reload it on save"),
+                          ("repl", "show a sketch and open a prompt inside it")):
+        live = commands.add_parser(name, help=summary)
+        live.add_argument("sketch", nargs=None if name == "watch" else "?")
+        live.add_argument("--port", type=int, default=8765, help="the port the preview is served on")
+        live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
+        live.add_argument("--open", action="store_true", help="open the preview in the default browser")
+        live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
+        live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
+        live.add_argument("--scale", type=float)
+        live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
+        live.add_argument("--seconds", type=float, help="stop after this long, for scripts")
+
+    plates = commands.add_parser("plates", help="check sketches against their plates")
+    plates.add_argument("paths", nargs="+", help="sketch files, or folders of them")
+    plates.add_argument("--dir", help="where the plates are; a plates folder beside each sketch when left out")
+    plates.add_argument("--update", action="store_true", help="replace plates that differ")
+
+    commands.add_parser("info", help="say what this machine draws with")
+
+    options = parser.parse_args(arguments)
+    try:
+        return {"render": _render, "watch": _live, "repl": _live, "plates": _plates, "info": _info}[
+            options.command](options)
+    except KeyboardInterrupt:
+        return 130
+
+
+def _render(options) -> int:
+    from . import io, loader
+    from .session import Session
+
+    sketch = loader.load(options.sketch)
+    if options.fps:
+        sketch = sketch.with_settings(fps=options.fps)
+    session = Session(sketch)
+    start = session.settings.capture_at if options.at is None else options.at
+    if options.transcript:
+        sys.stdout.write(session.run_to(start).transcript())
+        return 0
+    out = options.out or sketch.name + ".png"
+    if not options.frames:
+        io.save(session.run_to(start).render(options.target, options.scale), out)
+        print(out)
+        return 0
+    stem, extension = os.path.splitext(out)
+    step = 1.0 / session.settings.fps
+    first = 0.0 if options.at is None else options.at
+    session.run_to(first)
+    for index in range(options.frames):
+        frame = session.frame(first + index * step)
+        io.save(frame.render(options.target, options.scale), f"{stem}_{index + 1:04d}{extension}")
+    print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
+    return 0
+
+
+class _Hosts:
+    """Several hosts driven as one."""
+
+    def __init__(self, hosts: list):
+        self.hosts = hosts
+
+    @property
+    def closed(self) -> bool:
+        return any(host.closed for host in self.hosts)
+
+    def show(self, image, status) -> None:
+        for host in self.hosts:
+            host.show(image, status)
+
+    def events(self) -> list[dict]:
+        return [event for host in self.hosts for event in host.events()]
+
+    def close(self) -> None:
+        for host in self.hosts:
+            host.close()
+
+
+def _live(options) -> int:
+    import time
+
+    from . import loader
+    from .host.file import File
+    from .host.preview import Preview
+    from .live import Live, run
+    from .prompt import Prompt
+
+    if options.sketch:
+        live = Live(options.sketch, target=options.target, scale=options.scale)
+    else:
+        settings = {}
+        if options.size:
+            width, _, height = options.size.lower().partition("x")
+            settings["size"] = (float(width), float(height))
+        live = Live(sketch=loader.empty(**settings), target=options.target, scale=options.scale)
+        live.namespace.update(_prompt_names())
+
+    hosts = []
+    if not options.no_preview:
+        preview = Preview(options.port)
+        hosts.append(preview)
+        print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
+        if options.open:
+            import webbrowser
+
+            webbrowser.open(preview.url)
+    if options.out:
+        hosts.append(File(options.out))
+    if not hosts:
+        print("nothing to show the sketch on: give --out, or leave the preview on", file=sys.stderr)
+        return 2
+    host = _Hosts(hosts)
+
+    prompt = None
+    if options.command == "repl":
+        prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change; "
+                                     "seek(t), pause(), play(), restart() and save(path) drive it. "
+                                     "Ctrl-D leaves.")
+        prompt.start()
+    deadline = None if options.seconds is None else time.monotonic() + options.seconds
+    try:
+        run(live, host, prompt=prompt,
+            until=lambda: (prompt is not None and prompt.closed)
+            or (deadline is not None and time.monotonic() >= deadline))
+    finally:
+        host.close()
+    return 0
+
+
+def _prompt_names() -> dict:
+    """What an empty prompt starts with: the package's own vocabulary."""
+    import math
+
+    import sigil
+    from sigil import compose, compositor, motion
+
+    names = {name: getattr(sigil, name) for name in sigil.__all__}
+    names.update(math=math, compose=compose, compositor=compositor, motion=motion)
+    return names
+
+
+def _plates(options) -> int:
+    from . import plates
+
+    results = plates.check(options.paths, options.dir, options.update)
+    for result in results:
+        print(f"{result.status:8} {result.name}" + (f"  {result.detail}" if result.detail else ""))
+    failed = [result for result in results if not result.ok]
+    print(f"{len(results) - len(failed)} of {len(results)} plates hold")
+    return 1 if failed else 0
+
+
+def _info(options) -> int:
+    import platform
+
+    import sigil
+    from sigil.session import device, has_device
+
+    print(f"sigil {sigil.__version__} on Python {platform.python_version()} ({platform.system()} {platform.machine()})")
+    if has_device():
+        print(f"graphics device: {device().adapter}")
+    else:
+        print("graphics device: none; frames whose composition needs one cannot be drawn here")
+    print("reference rasteriser: CPU, the same pixels on every machine")
+    return 0

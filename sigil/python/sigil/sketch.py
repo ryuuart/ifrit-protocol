@@ -32,7 +32,7 @@ import os
 from dataclasses import dataclass, field, fields, replace
 from typing import Callable, Sequence
 
-__all__ = ["Settings", "Sketch", "sketch", "page", "configure", "HOOKS"]
+__all__ = ["Settings", "Sketch", "as_sketch", "sketch", "page", "configure", "HOOKS"]
 
 #: The names a sketch's hooks go by.
 HOOKS = ("setup", "update", "draw", "describe", "compose", "pointer", "key")
@@ -119,28 +119,56 @@ class Sketch:
         return replace(self, settings=replace(self.settings, **changes))
 
 
+# The attribute a declaration leaves on what it was put over: which hook
+# the object is, and its settings. The object itself is left as it was, so
+# a declared class can still be subclassed and a declared function called.
+_MARK = "__sigil__"
+
+
+def _declare(kind: str, settings: dict):
+    def declare(target):
+        if kind == "sketch" and not (inspect.isclass(target) or callable(target)):
+            raise TypeError("sketch() goes over a class or a function")
+        if kind == "page" and (inspect.isclass(target) or not callable(target)):
+            raise TypeError("page() goes over a function that returns an element")
+        hook = "class" if inspect.isclass(target) else ("describe" if kind == "page" else "draw")
+        read = _settings({"name": getattr(target, "__name__", None), **settings})
+        setattr(target, _MARK, (hook, read))
+        return target
+
+    return declare
+
+
 def sketch(target=None, /, **settings):
     """Declares a sketch: over a class its methods are the hooks, over a function it is ``draw``."""
-
-    def declare(target) -> Sketch:
-        read = _settings({"name": getattr(target, "__name__", None), **settings})
-        if inspect.isclass(target):
-            return Sketch(read, target)
-        if callable(target):
-            return Sketch(read, lambda: _Functions({"draw": target}))
-        raise TypeError("sketch() goes over a class or a function")
-
+    declare = _declare("sketch", settings)
     return declare if target is None else declare(target)
 
 
 def page(target=None, /, **settings):
     """Declares a sketch that is one page: the function under it is ``describe``."""
-
-    def declare(target) -> Sketch:
-        read = _settings({"name": getattr(target, "__name__", None), **settings})
-        return Sketch(read, lambda: _Functions({"describe": target}))
-
+    declare = _declare("page", settings)
     return declare if target is None else declare(target)
+
+
+def declared(target) -> bool:
+    """Whether something was declared a sketch."""
+    return isinstance(target, Sketch) or hasattr(target, _MARK)
+
+
+def as_sketch(target) -> Sketch:
+    """The sketch a declared class or function stands for."""
+    if isinstance(target, Sketch):
+        return target
+    mark = getattr(target, _MARK, None)
+    if mark is None:
+        raise TypeError(f"{target!r} is not a sketch: declare one with @sketch or @page")
+    hook, settings = mark
+    if hook == "class":
+        if settings.name != target.__name__ and _MARK not in vars(target):
+            settings = replace(settings, name=target.__name__)
+        return Sketch(settings, target)
+    return Sketch(settings, lambda: _Functions({hook: target}))
 
 
 # What `configure` was last called with while a sketch file was being read.
@@ -153,28 +181,29 @@ def configure(**settings) -> None:
     _configured.append(settings)
 
 
-def from_namespace(namespace: dict, path: str | None = None, configured: dict | None = None) -> Sketch:
+def from_namespace(namespace: dict, path: str | None = None, configured: dict | None = None,
+                   allow_empty: bool = False) -> Sketch:
     """The sketch a module's namespace declares.
 
-    A :class:`Sketch` made by a decorator is used as it is; when there are
-    several, the one named ``SKETCH`` or else the last one declared wins.
-    Otherwise the functions named like hooks are the sketch.
+    What a decorator declared in this namespace is the sketch; when there
+    are several, the one named ``SKETCH`` or else the last one wins.
+    Otherwise the functions named like hooks are the sketch, looked up
+    each time they are called so that redefining one takes effect.
     """
-    declared = [value for value in namespace.values() if isinstance(value, Sketch)]
-    if isinstance(namespace.get("SKETCH"), Sketch):
-        declared = [namespace["SKETCH"]]
-    if declared:
-        found = declared[-1]
-        return replace(found, path=path, namespace=namespace)
-    if not any(callable(namespace.get(name)) for name in ("draw", "describe", "compose")):
+    home = namespace.get("__name__")
+    found = [value for value in namespace.values()
+             if declared(value) and getattr(value, "__module__", home) == home]
+    if declared(namespace.get("SKETCH")):
+        found = [namespace["SKETCH"]]
+    if found:
+        return replace(as_sketch(found[-1]), path=path, namespace=namespace)
+    if not allow_empty and not any(callable(namespace.get(name)) for name in ("draw", "describe", "compose")):
         where = path or "the namespace"
         raise LookupError(
             f"{where} declares no sketch: put @sketch over a class or a function, "
             "or define draw(pen), describe(ctx) or compose(ctx)")
 
     class _Module:
-        """Hooks looked up in the namespace each time, so a redefinition takes effect."""
-
         def __getattr__(self, name: str):
             if name in HOOKS and callable(namespace.get(name)):
                 return namespace[name]

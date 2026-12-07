@@ -47,6 +47,15 @@ class Node:
         """Whether only a graphics device can evaluate this: shaders, blurs and feedback do."""
         return True
 
+    @property
+    def feeds_back(self) -> bool:
+        """Whether this reads the frame before it, so that frames must be drawn in order."""
+        return any(node.feeds_back for node in self.inputs_of())
+
+    def inputs_of(self) -> tuple["Node", ...]:
+        """The nodes this one is made from."""
+        return ()
+
     def native(self, scale: float = 1.0) -> _native.Node:
         """The composition as the device takes it, with lengths turned into pixels."""
         raise NotImplementedError
@@ -112,6 +121,9 @@ class Stack(Node):
 
     layers: tuple[Layer, ...]
 
+    def inputs_of(self) -> tuple[Node, ...]:
+        return tuple(item.node for item in self.layers)
+
     def sources(self) -> set[str]:
         return set().union(*(item.node.sources() for item in self.layers))
 
@@ -166,6 +178,9 @@ class Shader(Node):
     inputs: tuple[Node, ...] = ()
     uniforms: tuple[tuple[str, object], ...] = ()
 
+    def inputs_of(self) -> tuple[Node, ...]:
+        return self.inputs
+
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))
 
@@ -187,6 +202,9 @@ class Blur(Node):
     input: Node
     sigma: float
 
+    def inputs_of(self) -> tuple[Node, ...]:
+        return (self.input,)
+
     def sources(self) -> set[str]:
         return self.input.sources()
 
@@ -200,6 +218,10 @@ class Blur(Node):
 @dataclass(frozen=True)
 class Previous(Node):
     """The finished frame before this one; transparent on the first frame."""
+
+    @property
+    def feeds_back(self) -> bool:
+        return True
 
     def native(self, scale: float = 1.0) -> _native.Node:
         return _native.Node.previous()

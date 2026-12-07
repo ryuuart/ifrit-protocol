@@ -1,0 +1,105 @@
+import math
+
+import pytest
+
+from sigil import Gradient, Path, Pen, Transform, render_cpu
+
+
+def test_a_pen_records_what_it_is_told_and_draws_nothing():
+    pen = Pen(200, 100)
+    pen.background("#102030")
+    pen.no_stroke()
+    pen.fill("#ff0000")
+    pen.rect(10, 20, 30, 40)
+    pen.stroke("#00ff00")
+    pen.stroke_weight(3)
+    pen.no_fill()
+    pen.circle(100, 50, 20)
+    assert pen.finish().transcript().splitlines() == [
+        "fill rect (0, 0, 200, 100) #102030",
+        "fill rect (10, 20, 40, 60) #ff0000",
+        "stroke path of 6 in (90, 40, 110, 60) #00ff00 width 3",
+    ]
+
+
+def test_push_and_pop_restore_paint_type_and_placement():
+    pen = Pen(100, 100)
+    pen.no_stroke()
+    pen.fill("#111111")
+    with pen.state():
+        pen.fill("#eeeeee")
+        pen.translate(50, 0)
+        pen.rotate(math.pi / 2)
+        pen.square(0, 0, 10)
+    pen.square(0, 0, 10)
+    first, second = pen.finish().transcript().splitlines()
+    assert first == "fill rect (0, 0, 10, 10) #eeeeee under [0 1 -1 0 50 0]"
+    assert second == "fill rect (0, 0, 10, 10) #111111"
+    with pytest.raises(RuntimeError, match="pop\\(\\) without a push"):
+        pen.pop()
+
+
+def test_a_layer_fades_a_group_as_one():
+    pen = Pen(40, 40)
+    pen.no_stroke()
+    pen.fill("#ffffff")
+    with pen.layer(opacity=0.5):
+        pen.rect(0, 0, 30, 30)
+        pen.rect(10, 10, 30, 30)
+    image = render_cpu(pen.finish(), 40, 40)
+    # Where the two squares overlap the group is no more opaque than where
+    # one square stands alone, which is what fading them one by one would not give.
+    assert image.pixel(5, 5) == image.pixel(20, 20)
+    assert image.pixel(5, 5)[3] == 128
+    with pytest.raises(RuntimeError, match="still has a layer"):
+        unfinished = Pen(10, 10)
+        unfinished.picture.push()
+        unfinished._layers += 1
+        unfinished.finish()
+
+
+def test_shapes_cover_what_they_say():
+    pen = Pen(100, 100)
+    pen.no_stroke()
+    pen.fill("#ffffff")
+    pen.arc(50, 50, 80, 80, 0, math.pi / 2, "pie")
+    pen.begin_shape()
+    pen.vertex(0, 0)
+    pen.vertex(20, 0)
+    pen.vertex(0, 20)
+    pen.end_shape(close=True)
+    image = render_cpu(pen.finish(), 100, 100)
+    covered = {name: image.pixel(*point)[3] for name, point in {
+        "inside the quarter": (65, 65), "the opposite quarter": (35, 35),
+        "inside the triangle": (5, 5), "beyond the triangle": (18, 18),
+    }.items()}
+    assert covered == {"inside the quarter": 255, "the opposite quarter": 0,
+                       "inside the triangle": 255, "beyond the triangle": 0}
+
+
+def test_text_is_placed_by_its_alignment(fonts):
+    def left_edge(horizontal, vertical="baseline"):
+        pen = Pen(200, 100, fonts=fonts)
+        pen.text_size(10)
+        pen.text_align(horizontal, vertical)
+        layout = pen.text("abcd", 100, 50)
+        line = pen.finish().transcript().splitlines()[0]
+        return layout.width, line.rsplit(" at ", 1)[1]
+
+    # Four letters at 0.6 em of a 10 unit face are 24 units wide.
+    assert left_edge("left")[0] == pytest.approx(24.0)
+    places = {how: left_edge(*how)[1] for how in [("left",), ("center",), ("right",), ("left", "top")]}
+    assert places[("left",)].startswith("(100,")
+    assert places[("center",)].startswith("(88,")
+    assert places[("right",)].startswith("(76,")
+    assert places[("left", "top")] == "(100, 50)"
+
+
+def test_a_gradient_and_a_transform_reach_the_picture():
+    pen = Pen(100, 100)
+    pen.no_stroke()
+    pen.fill(Gradient.linear(0, 0, 100, 0, [(0, "#000000"), (1, "#ffffff")]))
+    pen.apply(Transform.scale(2))
+    pen.path(Path.rect(0, 0, 50, 50))
+    image = render_cpu(pen.finish(), 100, 100)
+    assert image.pixel(2, 50)[0] < 16 and image.pixel(97, 50)[0] > 120

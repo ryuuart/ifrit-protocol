@@ -151,7 +151,9 @@ struct Slot {
 pub(crate) struct Device {
     gpu: Gpu,
     rasteriser: Rasteriser,
-    compositor: Compositor,
+    /// One compositor a stream of frames, since a composition that reads
+    /// the frame before it must find its own and not another stream's.
+    compositors: HashMap<u64, Compositor>,
     /// The texture each picture source is rasterised into, by source name.
     slots: HashMap<String, Slot>,
     /// Uploaded images by identity, with the frame that last used each.
@@ -168,7 +170,7 @@ impl Device {
         let gpu = Gpu::headless().map_err(failed)?;
         Ok(Self {
             rasteriser: Rasteriser::new(&gpu.device, &gpu.queue, FORMAT),
-            compositor: Compositor::new(&gpu, FORMAT),
+            compositors: HashMap::new(),
             gpu,
             slots: HashMap::new(),
             uploads: HashMap::new(),
@@ -187,9 +189,19 @@ impl Device {
     /// words when it refuses the pass.
     fn check(&mut self, node: &Node) -> PyResult<()> {
         match &node.inner {
-            sigil_compositor::Node::Shader(shader) => self.compositor.check(shader).map_err(refused),
+            sigil_compositor::Node::Shader(shader) => self
+                .compositors
+                .entry(0)
+                .or_insert_with(|| Compositor::new(&self.gpu, FORMAT))
+                .check(shader)
+                .map_err(refused),
             _ => Ok(()),
         }
+    }
+
+    /// Forgets a stream of frames: its previous frame and its compiled passes.
+    fn forget(&mut self, stream: u64) {
+        self.compositors.remove(&stream);
     }
 
     /// Renders one frame and reads it back.
@@ -197,7 +209,13 @@ impl Device {
     /// `sources` maps each name the composition reads to a `Picture`, which
     /// is rasterised at `scale` pixels a unit, or an `Image`. The frame is
     /// `width` by `height` units, so `width * scale` pixels across.
-    #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0))]
+    ///
+    /// `stream` says which run of frames this one belongs to: a composition
+    /// that reads the previous frame reads the last one rendered on the
+    /// same stream. Without `read` the frame is drawn and kept as that
+    /// previous frame but not read back, and nothing is returned.
+    #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0, read=true))]
+    #[allow(clippy::too_many_arguments)]
     fn render(
         &mut self,
         node: &Node,
@@ -206,7 +224,9 @@ impl Device {
         height: f64,
         scale: f64,
         time: f32,
-    ) -> PyResult<Image> {
+        stream: u64,
+        read: bool,
+    ) -> PyResult<Option<Image>> {
         let pixels = |units: f64| (units * scale).ceil();
         let (pixel_width, pixel_height) = (pixels(width), pixels(height));
         if !(pixel_width >= 1.0 && pixel_height >= 1.0 && scale > 0.0) {
@@ -279,7 +299,9 @@ impl Device {
             self.output = Some(Slot { texture, view });
         }
         let output = self.output.as_ref().expect("the output was made above");
-        self.compositor
+        self.compositors
+            .entry(stream)
+            .or_insert_with(|| Compositor::new(&self.gpu, FORMAT))
             .render(
                 &node.inner,
                 &Frame {
@@ -293,9 +315,12 @@ impl Device {
             )
             .map_err(refused)?;
         self.gpu.queue.submit([encoder.finish()]);
+        if !read {
+            return Ok(None);
+        }
         let rgba = self.gpu.read(&output.texture).map_err(failed)?;
         sigil_picture::Image::from_rgba8(pixel_width, pixel_height, rgba)
-            .map(|inner| Image { inner })
+            .map(|inner| Some(Image { inner }))
             .map_err(failed)
     }
 }

@@ -11,20 +11,23 @@ same calls give the same frames on any machine.
 
 from __future__ import annotations
 
+import itertools
 import os
 import pathlib
-from dataclasses import dataclass, field
+import weakref
+from dataclasses import dataclass
 
 from . import _native
 from . import compositor as composition
 from . import text as typesetting
 from .compose import Element, Page
 from .draw import Pen
-from .sketch import Settings, Sketch
+from .sketch import Settings, Sketch, as_sketch
 
 __all__ = ["Context", "Frame", "Pointer", "Session", "device", "has_device"]
 
 _device: _native.Device | None = None
+_streams = itertools.count(1)
 
 
 def device() -> _native.Device:
@@ -33,6 +36,11 @@ def device() -> _native.Device:
     if _device is None:
         _device = _native.Device()
     return _device
+
+
+def _forget(stream: int) -> None:
+    if _device is not None:
+        _device.forget(stream)
 
 
 def has_device() -> bool:
@@ -107,7 +115,9 @@ class Frame:
     surfaces: dict[str, object]
     composition: composition.Node
     scale: float = 1.0
-    extra: dict = field(default_factory=dict)
+    #: Which run of frames this is one of, for a composition that reads
+    #: the frame before it.
+    stream: int = 0
 
     @property
     def needs_device(self) -> bool:
@@ -152,8 +162,14 @@ class Frame:
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
             return device().render(self.composition.native(scale), self.surfaces, self.width, self.height,
-                                   scale, self.time)
+                                   scale, self.time, self.stream)
         return _native.render_cpu(self.picture(), self.width, self.height, scale, None, target != "fast")
+
+    def feed(self, scale: float | None = None) -> None:
+        """Draws the frame on the device only so that the next one can read it back as the frame before."""
+        scale = self.scale if scale is None else scale
+        device().render(self.composition.native(scale), self.surfaces, self.width, self.height,
+                        scale, self.time, self.stream, False)
 
 
 def _indent(text: str) -> str:
@@ -163,7 +179,8 @@ def _indent(text: str) -> str:
 class Session:
     """One sketch, running."""
 
-    def __init__(self, sketch: Sketch, *, start: bool = False):
+    def __init__(self, sketch, *, start: bool = False):
+        sketch = as_sketch(sketch)
         self.sketch = sketch
         self.settings = sketch.settings
         self.fonts = typesetting.Fonts(system=self.settings.system_fonts)
@@ -176,6 +193,8 @@ class Session:
         self.page: Page | None = None
         self._set_up = False
         self._drawn = 0
+        self._stream = next(_streams)
+        weakref.finalize(self, _forget, self._stream)
         if start:
             self.start()
 
@@ -236,7 +255,8 @@ class Session:
         self._drawn += 1
         context.delta = 0.0
         width, height = self.settings.size
-        return Frame(width, height, context.time, context.frame, surfaces, composed, self.settings.scale)
+        return Frame(width, height, context.time, context.frame, surfaces, composed, self.settings.scale,
+                     self._stream)
 
     def _describe(self) -> _native.Picture:
         tree = self.hooks.describe(self.context)
@@ -262,8 +282,11 @@ class Session:
         """Steps the clock evenly at the sketch's frame rate up to ``time`` and returns that frame.
 
         This is how a still is taken of a sketch whose state builds up:
-        every step runs the hooks as a live frame would, with nothing
-        rasterised, so the still does not depend on how fast a machine is.
+        every step runs the hooks as a live frame would, so the still does
+        not depend on how fast a machine is. Nothing is rasterised on the
+        way, except for a composition that reads the frame before it,
+        whose every step is drawn on the device so the last one finds its
+        history there.
         """
         step = 1.0 / self.settings.fps
         if time < self.context.time:
@@ -271,13 +294,16 @@ class Session:
         # Whole steps are counted so that rounding never adds or drops one.
         steps = int((time - self.context.time) / step + 1e-9)
         start = self.context.time
-        frame = None
+        times = [start + index * step for index in range(1, steps + 1)]
         if not self._set_up or self._drawn == 0:
-            frame = self.frame(start)
-        for index in range(1, steps + 1):
-            frame = self.frame(start + index * step)
-        if frame is None or self.context.time < time:
-            frame = self.frame(time)
+            times.insert(0, start)
+        if not times or times[-1] < time - 1e-9:
+            times.append(time)
+        frame = None
+        for moment in times:
+            if frame is not None and frame.composition.feeds_back:
+                frame.feed()
+            frame = self.frame(moment)
         return frame
 
     def render(self, at: float | None = None, target: str = "auto", scale: float | None = None) -> _native.Image:

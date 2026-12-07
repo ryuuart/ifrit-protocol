@@ -60,10 +60,8 @@ def load(path: str | os.PathLike) -> Sketch:
 def empty(**settings) -> Sketch:
     """A sketch with no hooks yet, whose namespace is where a prompt defines them."""
     namespace: dict = {"__name__": "sigil_sketch_prompt"}
-    namespace["draw"] = lambda pen: None
-    found = declaring.from_namespace(namespace, None, settings)
-    del namespace["draw"]
-    return found
+    declaring._settings(settings)
+    return declaring.from_namespace(namespace, None, settings, allow_empty=True)
 
 
 def files(sketch: Sketch) -> set[str]:

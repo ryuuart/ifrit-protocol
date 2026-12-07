@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import os
 
-from . import color, compose, compositor, geometry, io, motion, text
+from . import color, compose, compositor, geometry, io, kit, motion, text
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, parse_color, parse_duration, render_cpu,
     set_reporter,
@@ -36,26 +36,25 @@ from .draw import Pen
 from .geometry import Transform
 from .loader import load
 from .session import Context, Frame, Session, device, has_device
-from .sketch import Settings, Sketch, configure, page, sketch
+from .sketch import Settings, Sketch, as_sketch, configure, declared, page, sketch
 
 __version__ = "0.1.0"
 
 __all__ = [
     "Context", "Frame", "Gradient", "Image", "Path", "Pen", "Picture", "Session", "Settings",
     "Sketch", "Transform", "color", "compare_images", "compose", "compositor", "configure",
-    "device", "geometry", "has_device", "io", "load", "motion", "page", "parse_color",
+    "device", "geometry", "has_device", "io", "kit", "load", "motion", "page", "parse_color",
     "parse_duration", "render", "render_cpu", "set_reporter", "sketch", "text",
 ]
 
 
-def render(target: Sketch | str | os.PathLike, at: float | None = None, *, to: str = "auto",
-           scale: float | None = None) -> Image:
-    """A still of a sketch, given as a :class:`Sketch` or as the path of its file.
+def render(target, at: float | None = None, *, to: str = "auto", scale: float | None = None) -> Image:
+    """A still of a sketch, given as a declared class or function or as the path of its file.
 
     ``at`` is the time on the sketch's clock, the sketch's own
     ``capture_at`` when left out; ``to`` is the render target, as
     :meth:`Frame.render` takes it.
     """
-    if not isinstance(target, Sketch):
+    if not declared(target):
         target = load(target)
     return Session(target).render(at, to, scale)

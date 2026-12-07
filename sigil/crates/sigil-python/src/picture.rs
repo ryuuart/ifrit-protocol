@@ -162,7 +162,7 @@ impl Path {
     }
 
     fn started(&self) -> PyResult<()> {
-        if self.inner.is_empty() {
+        if self.inner.elements().is_empty() {
             return Err(PyValueError::new_err(
                 "a path starts with move_to: there is no point to continue from yet",
             ));
