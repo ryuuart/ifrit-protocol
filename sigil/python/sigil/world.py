@@ -30,8 +30,9 @@ from .draw import Pen
 
 __all__ = [
     "Camera", "Lamp", "Material", "Mesh", "Object", "Scene", "Spot", "Sun", "Texture",
-    "bent", "box", "camera", "cylinder", "facing", "lamp", "material", "relief", "render",
-    "scene", "shape", "sheet", "sphere", "spot", "sun", "texture", "torus", "turn",
+    "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group", "lamp", "lathe", "material",
+    "parametric", "polyhedron", "relief", "render", "scene", "shape", "sheet", "sphere", "spot",
+    "sun", "texture", "torus", "turn",
 ]
 
 Vector = tuple[float, float, float]
@@ -111,6 +112,16 @@ def turn(x: float = 0.0, y: float = 0.0, z: float = 0.0, *, about: Sequence[floa
     turned = _about((1.0, 0.0, 0.0), x)
     turned = _after(turned, _about((0.0, 1.0, 0.0), y))
     return _after(turned, _about((0.0, 0.0, 1.0), z))
+
+
+def _turned(point: Vector, by: Quaternion) -> Vector:
+    """A point carried round by a rotation."""
+    x, y, z, w = by
+    px, py, pz = point
+    # Twice the cross product of the rotation's axis part with the point,
+    # and that again, is all a unit quaternion's turn comes to.
+    tx, ty, tz = 2 * (y * pz - z * py), 2 * (z * px - x * pz), 2 * (x * py - y * px)
+    return (px + w * tx + y * tz - z * ty, py + w * ty + z * tx - x * tz, pz + w * tz + x * ty - y * tx)
 
 
 def _rotation(value) -> Quaternion:
@@ -473,6 +484,18 @@ class Object:
     scale: Vector = (1.0, 1.0, 1.0)
     key: str | None = None
 
+    def placed(self, *, at=None, rotate=None, scale=None, key: str | None = None) -> "Object":
+        """This object somewhere else: what is given replaces where it was, how it was turned and its size."""
+        if scale is not None:
+            scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
+        return replace(
+            self,
+            at=self.at if at is None else _vector(at, "where an object is"),
+            rotation=self.rotation if rotate is None else _rotation(rotate),
+            scale=self.scale if scale is None else scale,
+            key=self.key if key is None else str(key),
+        )
+
     def describe(self, key: str) -> str:
         placed = [f"at {_numbers(self.at)}"]
         if self.rotation != (0.0, 0.0, 0.0, 1.0):
@@ -503,6 +526,38 @@ def shape(mesh: Mesh, *, at=(0.0, 0.0, 0.0), rotate=None, scale=1.0, key: str | 
     return Object(mesh, made, _vector(at, "where an object is"),
                   (0.0, 0.0, 0.0, 1.0) if rotate is None else _rotation(rotate), scale,
                   None if key is None else str(key))
+
+
+def group(*things, at=(0.0, 0.0, 0.0), rotate=None, scale: float = 1.0, key: str | None = None) -> list[Object]:
+    """Objects moved as one body: each keeps its own place within the group, and the group is placed.
+
+    The group is scaled, then turned about its own origin, then moved
+    to ``at``. With a ``key`` each object's key is that of the group, a
+    stroke, and its own.
+    """
+    at = _vector(at, "where a group is")
+    turned = (0.0, 0.0, 0.0, 1.0) if rotate is None else _rotation(rotate)
+    scale = float(scale)
+    placed: list[Object] = []
+
+    def take(thing) -> None:
+        if thing is None:
+            return
+        if isinstance(thing, Object):
+            x, y, z = _turned(tuple(part * scale for part in thing.at), turned)
+            own = thing.key if thing.key is not None else f"#{len(placed)}"
+            placed.append(replace(
+                thing, at=(x + at[0], y + at[1], z + at[2]), rotation=_after(thing.rotation, turned),
+                scale=tuple(part * scale for part in thing.scale),
+                key=thing.key if key is None else f"{key}/{own}"))
+        elif isinstance(thing, (list, tuple)) or hasattr(thing, "__next__"):
+            for inner in thing:
+                take(inner)
+        else:
+            raise TypeError(f"a group is made of objects, not {thing!r}")
+
+    take(things)
+    return placed
 
 
 def _look(made: Material) -> dict:
@@ -583,6 +638,122 @@ def relief(width: float, height: float, depth: Callable[[float, float], float], 
             line.append((x / length, y / length, z / length))
         normals.append(line)
     return shape(Mesh.grid(points, normals), **placed)
+
+
+def _unit(x: float, y: float, z: float, otherwise: Vector = (0.0, 0.0, 1.0)) -> Vector:
+    length = math.sqrt(x * x + y * y + z * z)
+    return (x / length, y / length, z / length) if length > 1e-12 else otherwise
+
+
+def _cross(a: Vector, b: Vector) -> Vector:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, **placed) -> Object:
+    """A shape turned on a lathe: ``profile`` is radius and height pairs from foot to lip, swept about y.
+
+    The outside is the side away from the axis as the profile climbs.
+    The texture wraps once around, its top at the profile's last pair.
+    """
+    profile = [(float(radius), float(height)) for radius, height in profile]
+    if len(profile) < 2 or segments < 3:
+        raise ValueError("a lathe turns a profile of at least two pairs through at least three segments")
+    last = len(profile) - 1
+    positions, normals, uvs, indices = [], [], [], []
+    for index, (radius, height) in enumerate(profile):
+        before, after = profile[max(index - 1, 0)], profile[min(index + 1, last)]
+        # The profile's own normal, in the plane of the axis: its
+        # direction of travel turned a quarter turn away from the axis.
+        out, up, _ = _unit(after[1] - before[1], before[0] - after[0], 0.0, (1.0, 0.0, 0.0))
+        for segment in range(segments + 1):
+            swept = segment / segments * 2.0 * math.pi
+            positions.append((radius * math.cos(swept), height, radius * math.sin(swept)))
+            normals.append((out * math.cos(swept), up, out * math.sin(swept)))
+            uvs.append((segment / segments, 1.0 - index / last))
+    for index in range(last):
+        for segment in range(segments):
+            corner = index * (segments + 1) + segment
+            above = corner + segments + 1
+            indices += [corner, above, corner + 1, above, above + 1, corner + 1]
+    return shape(Mesh.triangles(positions, indices, normals, uvs), **placed)
+
+
+def parametric(point: Callable[[float, float], Sequence[float]], *, columns: int = 64, rows: int = 24,
+               **placed) -> Object:
+    """A surface through ``point(u, v)`` for u and v from 0 to 1, textured edge to edge.
+
+    Its front is the side from which u runs to the right while v runs
+    down. Each point faces the way the surface does there, so a surface
+    that closes on itself shows no seam.
+    """
+    step = 1e-4
+    points, normals = [], []
+    for row in range(rows + 1):
+        line, facing_line = [], []
+        for column in range(columns + 1):
+            u, v = column / columns, row / rows
+            line.append(_vector(point(u, v), "a point of a surface"))
+            right, left = point(u + step, v), point(u - step, v)
+            under, above = point(u, v + step), point(u, v - step)
+            along = (right[0] - left[0], right[1] - left[1], right[2] - left[2])
+            down = (under[0] - above[0], under[1] - above[1], under[2] - above[2])
+            facing_line.append(_unit(*_cross(down, along)))
+        points.append(line)
+        normals.append(facing_line)
+    return shape(Mesh.grid(points, normals), **placed)
+
+
+def polyhedron(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]], **placed) -> Object:
+    """A solid with flat faces; each face lists its corners anticlockwise seen from outside."""
+    points = [_vector(point, "a corner") for point in points]
+    positions, normals, uvs, indices = [], [], [], []
+    for face in faces:
+        if len(face) < 3:
+            raise ValueError("a face has at least three corners")
+        corners = [points[index] for index in face]
+        a, b, c = corners[0], corners[1], corners[2]
+        normal = _unit(*_cross((b[0] - a[0], b[1] - a[1], b[2] - a[2]), (c[0] - a[0], c[1] - a[1], c[2] - a[2])))
+        first = len(positions)
+        for turn_, corner in enumerate(corners):
+            swept = turn_ / len(corners) * 2.0 * math.pi
+            positions.append(corner)
+            normals.append(normal)
+            uvs.append((0.5 + 0.5 * math.cos(swept), 0.5 - 0.5 * math.sin(swept)))
+        for fan in range(1, len(corners) - 1):
+            indices += [first, first + fan, first + fan + 1]
+    return shape(Mesh.triangles(positions, indices, normals, uvs), **placed)
+
+
+def dodecahedron(radius: float, **placed) -> Object:
+    """The regular solid of twelve pentagons, its corners ``radius`` from its centre."""
+    golden = (1.0 + math.sqrt(5.0)) / 2.0
+    small = 1.0 / golden
+    signs = (-1.0, 1.0)
+    corners = [(x, y, z) for x in signs for y in signs for z in signs]
+    corners += [(0.0, y * small, z * golden) for y in signs for z in signs]
+    corners += [(x * small, y * golden, 0.0) for x in signs for y in signs]
+    corners += [(x * golden, 0.0, z * small) for x in signs for z in signs]
+    reach = radius / math.sqrt(3.0)
+    corners = [(x * reach, y * reach, z * reach) for x, y, z in corners]
+    # Each face looks along one corner of the twenty-sided solid this one
+    # is the dual of, and is the five corners furthest that way.
+    outward = [(x, 0.0, z * golden) for x in signs for z in signs]
+    outward += [(x * golden, y, 0.0) for x in signs for y in signs]
+    outward += [(0.0, y * golden, z) for y in signs for z in signs]
+    faces = []
+    for normal in outward:
+        normal = _unit(*normal)
+        reaching = sorted(range(len(corners)), key=lambda index: -sum(a * b for a, b in zip(corners[index], normal)))[:5]
+        across = _unit(*_cross(normal, (0.0, 0.0, 1.0) if abs(normal[2]) < 0.9 else (1.0, 0.0, 0.0)))
+        upward = _cross(normal, across)
+        centre = [sum(corners[index][axis] for index in reaching) / 5.0 for axis in range(3)]
+
+        def around(index: int) -> float:
+            offset = [corners[index][axis] - centre[axis] for axis in range(3)]
+            return math.atan2(sum(a * b for a, b in zip(offset, upward)), sum(a * b for a, b in zip(offset, across)))
+
+        faces.append(sorted(reaching, key=around))
+    return polyhedron(corners, faces, **placed)
 
 
 # -- the scene -------------------------------------------------------------

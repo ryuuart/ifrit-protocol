@@ -3,9 +3,12 @@ import math
 import pytest
 
 import sigil
-from sigil import Session, sketch, world
+from sigil import Session, kit, sketch, world
 from sigil.compositor import source, stack
-from sigil.world import Mesh, bent, box, camera, facing, lamp, material, relief, scene, sheet, sphere, sun, texture, turn
+from sigil.world import (
+    Mesh, bent, box, camera, dodecahedron, facing, group, lamp, lathe, material, parametric, relief,
+    scene, sheet, sphere, sun, texture, turn,
+)
 
 
 def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
@@ -71,6 +74,33 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert normals == [(0.0, 0.0, 1.0)] * 3
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
+
+    # A lathe sweeps its profile about y with the outside away from the
+    # axis; a surface faces the side from which u runs right and v down;
+    # a solid's faces are flat and face outward.
+    _, positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh.lower()
+    assert positions[0] == pytest.approx((1, 0, 0)) and positions[1] == pytest.approx((0, 0, 1))
+    assert normals[0] == pytest.approx((1, 0, 0)) and uvs[0] == (0.0, 1.0) and len(indices) == 4 * 6
+    _, positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh.lower()
+    assert all(normal == pytest.approx((0, 0, 1)) for normal in normals)
+    _, positions, normals, _, indices = dodecahedron(1.0).mesh.lower()
+    assert len(positions) == 12 * 5 and len(indices) == 12 * 3 * 3
+    assert all(math.hypot(*point) == pytest.approx(1.0) for point in positions)
+    assert all(sum(a * b for a, b in zip(point, normal)) > 0.7 for point, normal in zip(positions, normals))
+
+    # A group places its objects as one body: scaled, turned, then moved.
+    arm, hand = group(sphere(1, at=(1, 0, 0), key="arm"), box(1, 1, 1, at=(0, 2, 0)),
+                      at=(0, 0, 5), rotate=(0, 0, math.pi / 2), scale=2, key="body")
+    assert arm.at == pytest.approx((0, 2, 5)) and arm.scale == (2.0, 2.0, 2.0) and arm.key == "body/arm"
+    assert hand.at == pytest.approx((-4, 0, 5)) and hand.key == "body/#1"
+    assert hand.rotation == pytest.approx(turn(0, 0, math.pi / 2))
+    moved = arm.placed(at=(1, 1, 1), key="elsewhere")
+    assert (moved.at, moved.key, moved.scale) == ((1.0, 1.0, 1.0), "elsewhere", arm.scale)
+
+    # A three-point rig is a key in front, a fill across and a light behind.
+    key, fill, back = kit.three_point(0.0, math.radians(30))
+    assert key.direction == pytest.approx((0, -0.5, -math.cos(math.radians(30))))
+    assert fill.direction[0] < 0 and back.direction[2] > 0
 
     # A camera that faces a height sees exactly that height at its target.
     seen = facing(4.0, fov=math.radians(90))

@@ -253,19 +253,31 @@ def _kind(source) -> str:
     return "#text" if isinstance(source, str) else source.tag
 
 
+# A described page measures every box to its border, so that a width is
+# the width that is seen whatever the padding. A page made from HTML is
+# left as CSS has it.
+_DESCRIBED = "*, *::before, *::after { box-sizing: border-box; }"
+
+
 class Page:
-    """A document laid out and styled as CSS says, ``width`` by ``height`` units."""
+    """A document laid out and styled as CSS says, ``width`` by ``height`` units.
+
+    On a page that is described, a box's ``width`` and ``height`` include
+    its padding and border; a page made from HTML markup keeps CSS's own
+    rule, where they do not.
+    """
 
     def __init__(self, width: float, height: float, *, fonts: typesetting.Fonts | None = None,
                  stylesheet: str | None = None, markup: str | None = None):
         self.fonts = fonts or typesetting.default_fonts()
+        self._sheets: dict[str, int] = {}
         if markup is None:
             self.native = _native.Page(int(width), int(height), self.fonts)
+            self.stylesheet(_DESCRIBED)
         else:
             self.native = _native.Page.from_html(markup, int(width), int(height), self.fonts)
         self.width, self.height = self.native.size
         self._mounted: list[_Mounted] = []
-        self._sheets: dict[str, int] = {}
         self._time = 0.0
         self._frame = 0
         if stylesheet:
