@@ -34,7 +34,7 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
         "  #ffffff, metallic 0 roughness 0.5",
     ]
     lowered = made.lower()
-    assert lowered["objects"][0]["material"]["texture"] == "surface page x1"
+    assert lowered["objects"][0]["material"]["texture"] == "drawing surface page x1"
     assert lowered["background"] == pytest.approx((16 / 255, 32 / 255, 48 / 255, 1.0))
 
     with pytest.raises(ValueError, match="two objects in the scene are keyed 'a'"):
@@ -174,6 +174,41 @@ def test_light_falls_on_a_world(needs_device):
     assert image.pixel(12, 32)[0] > image.pixel(52, 32)[0] + 60
 
 
+def test_a_surface_is_lit_as_its_drawings_say(needs_device):
+    # A drawing of heights: a white square raised from black ground.
+    raised = sigil.Pen(64, 64)
+    raised.background("#000000")
+    raised.no_stroke()
+    raised.fill("#ffffff")
+    raised.rect(16, 16, 32, 32)
+    slab = sheet(2, 2, relief=raised, relief_depth=6, relief_shoulder=8, roughness=1.0)
+    assert slab.material.describe() == ("#ffffff, metallic 0 roughness 1, raised 6 where picture 64 by 64 is white, "
+                                        "over a shoulder of 8")
+    lit = lambda direction: world.render(  # noqa: E731
+        scene(slab, sun(direction, illuminance=1500), camera(orthographic=2.0), ambient=0.0,
+              background="#000000", tonemap="none"), {}, 64, 64)
+    from_left, from_above = lit((1, 0, -1)), lit((0, -1, -1))
+    assert from_left.pixel(16, 32)[0] > from_left.pixel(47, 32)[0] + 40
+    assert from_above.pixel(32, 16)[0] > from_above.pixel(32, 47)[0] + 40
+
+    # A drawing of where the surface is metal: its left half. With nothing
+    # around it to mirror, metal under a light is the darker half.
+    metal = sigil.Pen(2, 2)
+    metal.background("#000000")
+    metal.no_stroke()
+    metal.fill("#ffffff")
+    metal.rect(0, 0, 1, 2)
+    plated = sheet(2, 2, metallic_texture=metal, roughness=1.0)
+    assert plated.material.metallic == 1.0
+    image = world.render(scene(plated, sun((0, 0, -1), illuminance=1500), camera(orthographic=2.0), ambient=0.0,
+                               background="#000000", tonemap="none"), {}, 64, 64)
+    assert image.pixel(56, 32)[0] > image.pixel(8, 32)[0] + 25
+    # A map is worked out again only when what it is made from changes.
+    (name, (_, first)), = world._maps.items()
+    world.render(scene(plated, camera(orthographic=2.0)), {}, 64, 64)
+    assert world._maps[name][1] is first
+
+
 def test_a_picture_that_has_not_changed_is_not_drawn_again(needs_device):
     pen = sigil.Pen(16, 16)
     pen.background("#00ff00")
@@ -189,4 +224,4 @@ def test_a_picture_that_has_not_changed_is_not_drawn_again(needs_device):
     assert world._rasters[name][2] is not first
     assert image.pixel(16, 16) == (255, 0, 255, 255)
     world.render(flat(), {}, 32, 32)
-    assert world._rasters == {}
+    assert world._rasters == {} and world._maps == {}

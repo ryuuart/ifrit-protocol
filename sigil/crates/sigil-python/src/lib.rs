@@ -29,5 +29,5 @@ mod _native {
     #[pymodule_export]
     use crate::text::{Fonts, TextLayout, layout_text};
     #[pymodule_export]
-    use crate::world::World;
+    use crate::world::{World, relief_map, surface_map};
 }

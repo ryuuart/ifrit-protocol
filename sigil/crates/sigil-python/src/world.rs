@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
-use sigil_world::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Tonemap};
+use sigil_world::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap};
 
 use crate::convert::{color, failed, refused};
 use crate::picture::Image;
@@ -14,8 +14,9 @@ use crate::picture::Image;
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct World {
     inner: sigil_world::World,
-    /// The image each texture name shows, by the image's identity.
-    shown: HashMap<String, u64>,
+    /// The image each texture name shows, by the image's identity, and
+    /// what its bytes were read as.
+    shown: HashMap<String, (u64, Texel)>,
 }
 
 #[pymethods]
@@ -35,7 +36,9 @@ impl World {
     /// `scene` is a dictionary of `camera`, `background`, `ambient`,
     /// `lights`, `objects`, `bloom` and `tonemap`. `textures` maps every
     /// texture name the scene's materials wear to an `Image`; a name that
-    /// is not in it is forgotten.
+    /// is not in it is forgotten. An image is read as colour where a
+    /// material wears it as its colour or its light, and as numbers where
+    /// one wears it as its surface map or its normals.
     fn render(
         &mut self,
         scene: &Bound<'_, PyDict>,
@@ -45,6 +48,17 @@ impl World {
     ) -> PyResult<Image> {
         let scene = read_scene(scene)?;
         self.inner.resize(width, height).map_err(refused)?;
+        let mut texels: HashMap<&str, Texel> = HashMap::new();
+        for object in &scene.objects {
+            let worn = object.material.colors().map(|name| (name, Texel::Color));
+            for (name, texel) in worn.chain(object.material.data().map(|name| (name, Texel::Data))) {
+                if texels.insert(name, texel).is_some_and(|before| before != texel) {
+                    return Err(PyValueError::new_err(format!(
+                        "the texture '{name}' is worn both as colour and as a map of numbers"
+                    )));
+                }
+            }
+        }
         let mut given = HashMap::with_capacity(textures.len());
         for (name, image) in textures.iter() {
             let name: String = name.extract()?;
@@ -52,12 +66,13 @@ impl World {
                 return Err(PyTypeError::new_err(format!("the texture '{name}' is not an Image")));
             };
             let image = &image.get().inner;
-            if self.shown.get(&name) != Some(&image.id()) {
+            let shown = (image.id(), texels.get(name.as_str()).copied().unwrap_or(Texel::Color));
+            if self.shown.get(&name) != Some(&shown) {
                 self.inner
-                    .set_texture(&name, image.width(), image.height(), image.rgba8().to_vec())
+                    .set_texture(&name, image.width(), image.height(), image.rgba8().to_vec(), shown.1)
                     .map_err(refused)?;
             }
-            given.insert(name, image.id());
+            given.insert(name, shown);
         }
         self.inner.retain_textures(|name| given.contains_key(name));
         self.shown = given;
@@ -66,6 +81,42 @@ impl World {
             .map(|inner| Image { inner })
             .map_err(failed)
     }
+}
+
+/// The map a relief is lit by, from a drawing of how high each point
+/// stands: white is raised by `depth` pixels of the drawing over black,
+/// and a sharp edge is rounded over `shoulder` pixels.
+#[pyfunction]
+#[pyo3(signature = (heights, depth=1.0, shoulder=0.0))]
+pub(crate) fn relief_map(heights: &Image, depth: f32, shoulder: f32) -> PyResult<Image> {
+    let heights = &heights.inner;
+    let normals = sigil_world::relief_normals(heights.width(), heights.height(), heights.rgba8(), depth, shoulder)
+        .map_err(refused)?;
+    sigil_picture::Image::from_rgba8(heights.width(), heights.height(), normals)
+        .map(|inner| Image { inner })
+        .map_err(failed)
+}
+
+/// One map of how rough and how metallic a surface is, from a drawing of
+/// each in which white is fully rough, or fully metal. A drawing left out
+/// counts as white everywhere; the two are the same size.
+#[pyfunction]
+#[pyo3(signature = (roughness=None, metallic=None))]
+pub(crate) fn surface_map(roughness: Option<&Image>, metallic: Option<&Image>) -> PyResult<Image> {
+    let Some(sized) = roughness.or(metallic) else {
+        return Err(PyValueError::new_err("a surface map is made from a drawing of roughness, of metal, or both"));
+    };
+    let (width, height) = (sized.inner.width(), sized.inner.height());
+    let map = sigil_world::surface_map(
+        width,
+        height,
+        roughness.map(|image| image.inner.rgba8()),
+        metallic.map(|image| image.inner.rgba8()),
+    )
+    .map_err(refused)?;
+    sigil_picture::Image::from_rgba8(width, height, map)
+        .map(|inner| Image { inner })
+        .map_err(failed)
 }
 
 /// A value a description must carry under `name`.
@@ -234,6 +285,8 @@ fn read_material(from: &Bound<'_, PyDict>) -> PyResult<Material> {
         emissive_texture: field(from, "emissive_texture")?,
         metallic: field(from, "metallic")?,
         roughness: field(from, "roughness")?,
+        surface_texture: field(from, "surface_texture")?,
+        normal_texture: field(from, "normal_texture")?,
         unlit: field(from, "unlit")?,
         double_sided: field(from, "double_sided")?,
         alpha,

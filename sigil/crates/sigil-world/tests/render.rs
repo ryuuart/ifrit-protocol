@@ -4,7 +4,7 @@
 //! them on a machine that has none; without it a missing device fails.
 
 use sigil_core::Color;
-use sigil_world::{Alpha, Camera, Light, Material, Mesh, Object, Scene, Tonemap, World};
+use sigil_world::{Alpha, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap, World, relief_normals, surface_map};
 
 const SIZE: u32 = 64;
 
@@ -66,7 +66,7 @@ fn a_world_renders_what_a_scene_describes() {
         [255, 0, 0, 255], [0, 255, 0, 255],
         [0, 0, 255, 255], [255, 255, 255, 255],
     ];
-    world.set_texture("quarters", 2, 2, texture.concat()).unwrap();
+    world.set_texture("quarters", 2, 2, texture.concat(), Texel::Color).unwrap();
     let mut scene = flat();
     scene.background = Color::rgb(0.0, 0.0, 0.0);
     scene.objects.push(object(
@@ -88,7 +88,7 @@ fn a_world_renders_what_a_scene_describes() {
 
     // A texture given new pixels shows them on the surface that wears it,
     // and a mesh given point by point is drawn as its triangles say.
-    world.set_texture("quarters", 1, 1, vec![255, 0, 255, 255]).unwrap();
+    world.set_texture("quarters", 1, 1, vec![255, 0, 255, 255], Texel::Color).unwrap();
     let frame = world.render(&scene).unwrap();
     assert!(near(pixel(&frame, 19, 19), [255, 0, 255, 255]), "repainted {:?}", pixel(&frame, 19, 19));
     assert!(near(pixel(&frame, 44, 44), [255, 0, 255, 255]), "repainted {:?}", pixel(&frame, 44, 44));
@@ -110,14 +110,14 @@ fn a_world_renders_what_a_scene_describes() {
     };
     let refused = world.render(&pointed).unwrap_err().to_string();
     assert!(refused.contains("not whole triangles over its 3 points"), "{refused}");
-    world.set_texture("quarters", 2, 2, texture.concat()).unwrap();
+    world.set_texture("quarters", 2, 2, texture.concat(), Texel::Color).unwrap();
     // A scene that was refused changed nothing of what is shown.
     let frame = world.render(&scene).unwrap();
     assert!(near(pixel(&frame, 44, 19), [0, 255, 0, 255]), "after a refusal {:?}", pixel(&frame, 44, 19));
 
     // A texture seen small shows the mean of its pixels, not a few of them.
     let stripes: Vec<u8> = (0..64 * 64).flat_map(|at| if at % 2 == 0 { [255, 255, 255, 255] } else { [0, 0, 0, 255] }).collect();
-    world.set_texture("stripes", 64, 64, stripes).unwrap();
+    world.set_texture("stripes", 64, 64, stripes, Texel::Color).unwrap();
     let mut small = flat();
     small.camera.orthographic = Some(16.0);
     small.objects.push(object(
@@ -156,6 +156,59 @@ fn a_world_renders_what_a_scene_describes() {
     let frame = world.render(&scene).unwrap();
     let (lit, shaded) = (pixel(&frame, 12, 32), pixel(&frame, 52, 32));
     assert!(lit[0] > shaded[0].saturating_add(60), "lit {lit:?} against shaded {shaded:?}");
+
+    // A relief is lit as its drawing stands: under a light from the left,
+    // the left side of a raised square is brighter than its right side,
+    // and under a light from above its top is brighter than its bottom.
+    let raised: Vec<u8> = (0..64 * 64)
+        .flat_map(|at| {
+            let (x, y) = (at % 64, at / 64);
+            let high = (16..48).contains(&x) && (16..48).contains(&y);
+            [if high { 255 } else { 0 }, 0, 0, 255]
+        })
+        .collect();
+    let normals = relief_normals(64, 64, &raised, 6.0, 8.0).unwrap();
+    world.set_texture("raised", 64, 64, normals, Texel::Data).unwrap();
+    let mut scene = flat();
+    scene.ambient.brightness = 0.0;
+    scene.objects.push(object(
+        "slab",
+        Mesh::Rectangle { width: 2.0, height: 2.0 },
+        Material {
+            normal_texture: Some("raised".to_owned()),
+            roughness: 1.0,
+            ..Material::default()
+        },
+    ));
+    let lit_from = |world: &mut World, scene: &mut Scene, direction: [f32; 3]| {
+        scene.lights = vec![Light::Directional {
+            direction,
+            color: Color::WHITE,
+            illuminance: 1500.0,
+            shadows: false,
+        }];
+        world.render(scene).unwrap()
+    };
+    let frame = lit_from(&mut world, &mut scene, [1.0, 0.0, -1.0]);
+    let (left, right) = (pixel(&frame, 16, 32)[0], pixel(&frame, 47, 32)[0]);
+    assert!(left > right.saturating_add(40), "a light from the left: left edge {left}, right edge {right}");
+    let frame = lit_from(&mut world, &mut scene, [0.0, -1.0, -1.0]);
+    let (top, bottom) = (pixel(&frame, 32, 16)[0], pixel(&frame, 32, 47)[0]);
+    assert!(top > bottom.saturating_add(40), "a light from above: top edge {top}, bottom edge {bottom}");
+
+    // A surface map makes one half of a sheet metal: with nothing around
+    // it to mirror, metal under a light is darker than what is not.
+    let metal: Vec<u8> = (0..4).flat_map(|at| [if at % 2 == 0 { 255 } else { 0 }, 0, 0, 255]).collect();
+    world.set_texture("halves", 2, 2, surface_map(2, 2, None, Some(&metal)).unwrap(), Texel::Data).unwrap();
+    scene.objects[0].material = Material {
+        surface_texture: Some("halves".to_owned()),
+        metallic: 1.0,
+        roughness: 1.0,
+        ..Material::default()
+    };
+    let frame = lit_from(&mut world, &mut scene, [0.0, 0.0, -1.0]);
+    let (metal, plain) = (pixel(&frame, 8, 32)[0], pixel(&frame, 56, 32)[0]);
+    assert!(plain > metal.saturating_add(25), "metal {metal} beside what is not {plain}");
 
     // A background with no alpha leaves the frame see-through around a
     // surface, and a see-through surface lets the background show.
@@ -200,7 +253,7 @@ fn a_world_renders_what_a_scene_describes() {
     ));
     let refused = world.render(&scene).unwrap_err().to_string();
     assert!(refused.contains("'nowhere', which has been given no pixels"), "{refused}");
-    assert!(world.set_texture("short", 2, 2, vec![0; 3]).is_err());
+    assert!(world.set_texture("short", 2, 2, vec![0; 3], Texel::Color).is_err());
 
     // A forgotten texture is one a scene can no longer wear, and a frame
     // can change its size between renders.

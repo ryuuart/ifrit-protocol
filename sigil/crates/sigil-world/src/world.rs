@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use bevy::app::{AppLabel, SubApps, TerminalCtrlCHandlerPlugin};
@@ -22,6 +21,7 @@ use bevy::render::{RenderApp, RenderPlugin};
 use bevy::window::ExitCondition;
 use sigil_core::{Error, Result};
 
+use crate::maps::{Texel, decoding, encoded, encoding, with_smaller_levels};
 use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
 /// How many times a frame is rendered again while the renderer is still
@@ -151,17 +151,17 @@ impl World {
         Ok(())
     }
 
-    /// Gives a texture name its pixels: `width * height` of straight sRGB
-    /// red, green, blue and alpha, a byte each, top row first. A name set
-    /// again shows its new pixels from the next render.
-    pub fn set_texture(&mut self, name: &str, width: u32, height: u32, rgba: Vec<u8>) -> Result<()> {
+    /// Gives a texture name its pixels: `width * height` of red, green,
+    /// blue and alpha, a byte each, top row first, read as `texel` says.
+    /// A name set again shows its new pixels from the next render.
+    pub fn set_texture(&mut self, name: &str, width: u32, height: u32, rgba: Vec<u8>, texel: Texel) -> Result<()> {
         if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 {
             return Err(Error::new(format!(
                 "the texture '{name}' is {width} by {height}, which is not what {} bytes hold",
                 rgba.len()
             )));
         }
-        let (data, levels) = with_smaller_levels(width, height, rgba);
+        let (data, levels) = with_smaller_levels(width, height, rgba, texel);
         let mut image = Image::new_uninit(
             Extent3d {
                 width,
@@ -169,7 +169,10 @@ impl World {
                 depth_or_array_layers: 1,
             },
             TextureDimension::D2,
-            TextureFormat::Rgba8UnormSrgb,
+            match texel {
+                Texel::Color => TextureFormat::Rgba8UnormSrgb,
+                Texel::Data => TextureFormat::Rgba8Unorm,
+            },
             RenderAssetUsages::RENDER_WORLD,
         );
         image.data = Some(data);
@@ -193,10 +196,7 @@ impl World {
                 // material itself is seen to have changed.
                 let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
                 for placed in self.objects.values() {
-                    let wears = [&placed.described.material.texture, &placed.described.material.emissive_texture]
-                        .into_iter()
-                        .flatten()
-                        .any(|worn| worn == name);
+                    let wears = placed.described.material.textures().any(|worn| worn == name);
                     if wears && let Some(material) = materials.get_mut(placed.material.id()) {
                         let _ = material.into_inner();
                     }
@@ -317,7 +317,7 @@ impl World {
             if !keys.insert(object.key.as_str()) {
                 return Err(Error::new(format!("two objects in the scene are keyed '{}'", object.key)));
             }
-            for name in [&object.material.texture, &object.material.emissive_texture].into_iter().flatten() {
+            for name in object.material.textures() {
                 if !self.textures.contains_key(name) {
                     return Err(Error::new(format!(
                         "the object '{}' is textured with '{name}', which has been given no pixels",
@@ -401,8 +401,11 @@ impl World {
             };
             let placed = match self.objects.remove(&object.key) {
                 Some(mut placed) => {
-                    if placed.described.mesh != object.mesh {
-                        let mesh = build_mesh(&object.mesh);
+                    let relief = object.material.normal_texture.is_some();
+                    if placed.described.mesh != object.mesh
+                        || placed.described.material.normal_texture.is_some() != relief
+                    {
+                        let mesh = build_mesh(&object.mesh, relief);
                         let _ = world.resource_mut::<Assets<Mesh>>().insert(placed.mesh.id(), mesh);
                     }
                     if placed.described.material != object.material {
@@ -416,7 +419,8 @@ impl World {
                     placed
                 }
                 None => {
-                    let mesh = world.resource_mut::<Assets<Mesh>>().add(build_mesh(&object.mesh));
+                    let mesh = build_mesh(&object.mesh, object.material.normal_texture.is_some());
+                    let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
                     let material = world
                         .resource_mut::<Assets<StandardMaterial>>()
                         .add(build_material(&object.material, &self.textures));
@@ -585,7 +589,22 @@ fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
     Ok(())
 }
 
-fn build_mesh(mesh: &scene::Mesh) -> Mesh {
+/// The mesh the renderer draws. A surface in relief needs to know which
+/// way its texture runs across it at every point, which is worked out
+/// here from the mesh's texture coordinates.
+fn build_mesh(mesh: &scene::Mesh, relief: bool) -> Mesh {
+    let built = unoriented(mesh);
+    if !relief {
+        return built;
+    }
+    // A mesh whose texture coordinates give no direction is drawn smooth.
+    match built.clone().with_generated_tangents() {
+        Ok(oriented) => oriented,
+        Err(_) => built,
+    }
+}
+
+fn unoriented(mesh: &scene::Mesh) -> Mesh {
     match mesh {
         scene::Mesh::Rectangle { width, height } => Rectangle::new(*width, *height).into(),
         scene::Mesh::Box { size } => Cuboid::new(size[0], size[1], size[2]).into(),
@@ -615,6 +634,8 @@ fn build_material(material: &scene::Material, textures: &HashMap<String, Handle<
         emissive_texture: texture(&material.emissive_texture),
         metallic: material.metallic,
         perceptual_roughness: material.roughness,
+        metallic_roughness_texture: texture(&material.surface_texture),
+        normal_map_texture: texture(&material.normal_texture),
         unlit: material.unlit,
         double_sided: material.double_sided,
         cull_mode: if material.double_sided { None } else { Some(bevy::render::render_resource::Face::Back) },
@@ -625,82 +646,4 @@ fn build_material(material: &scene::Material, textures: &HashMap<String, Handle<
         },
         ..default()
     }
-}
-
-/// A texture's pixels followed by each smaller level of it, down to one
-/// pixel, and how many levels that is.
-///
-/// Bevy makes smaller levels in a compute pass over storage textures, which
-/// an sRGB texture cannot be bound as, so the levels are made here. Each
-/// pixel of a level is the mean of the four above it, taken in linear light
-/// and weighted by coverage, so that a see-through edge keeps its colour.
-fn with_smaller_levels(width: u32, height: u32, mut data: Vec<u8>) -> (Vec<u8>, u32) {
-    let (decode, encode) = (decoding(), encoding());
-    let (mut width, mut height) = (width as usize, height as usize);
-    let mut start = 0;
-    let mut levels = 1;
-    while width > 1 || height > 1 {
-        let (below_width, below_height) = ((width / 2).max(1), (height / 2).max(1));
-        let mut below = Vec::with_capacity(below_width * below_height * 4);
-        let above = &data[start..];
-        for y in 0..below_height {
-            let rows = [y * 2, (y * 2 + 1).min(height - 1)];
-            for x in 0..below_width {
-                let columns = [x * 2, (x * 2 + 1).min(width - 1)];
-                let mut sum = [0.0_f32; 4];
-                for row in rows {
-                    for column in columns {
-                        let at = (row * width + column) * 4;
-                        let covered = f32::from(above[at + 3]) / 255.0;
-                        for channel in 0..3 {
-                            sum[channel] += decode[above[at + channel] as usize] * covered;
-                        }
-                        sum[3] += covered;
-                    }
-                }
-                for channel in 0..3 {
-                    let light = if sum[3] > 0.0 { sum[channel] / sum[3] } else { 0.0 };
-                    below.push(encoded(encode, light));
-                }
-                below.push((sum[3] * 0.25 * 255.0).round() as u8);
-            }
-        }
-        start = data.len();
-        data.extend_from_slice(&below);
-        (width, height) = (below_width, below_height);
-        levels += 1;
-    }
-    (data, levels)
-}
-
-/// How finely linear light is divided where it is turned back into sRGB.
-const ENCODING_STEPS: usize = 4096;
-
-/// Linear light for each sRGB byte.
-fn decoding() -> &'static [f32; 256] {
-    static TABLE: OnceLock<[f32; 256]> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        std::array::from_fn(|byte| {
-            let encoded = byte as f32 / 255.0;
-            if encoded <= 0.04045 { encoded / 12.92 } else { ((encoded + 0.055) / 1.055).powf(2.4) }
-        })
-    })
-}
-
-/// The sRGB byte for linear light from nothing to one, in even steps.
-fn encoding() -> &'static [u8] {
-    static TABLE: OnceLock<Vec<u8>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        (0..=ENCODING_STEPS)
-            .map(|step| {
-                let light = step as f32 / ENCODING_STEPS as f32;
-                let encoded = if light <= 0.003_130_8 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 };
-                (encoded * 255.0).round() as u8
-            })
-            .collect()
-    })
-}
-
-fn encoded(table: &[u8], light: f32) -> u8 {
-    table[(light.clamp(0.0, 1.0) * ENCODING_STEPS as f32).round() as usize]
 }

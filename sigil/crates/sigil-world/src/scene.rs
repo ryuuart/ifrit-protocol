@@ -134,6 +134,13 @@ pub struct Material {
     pub emissive_texture: Option<String>,
     pub metallic: f32,
     pub roughness: f32,
+    /// The name of the texture, of numbers and not colour, that says how
+    /// rough the surface is in its green and how metallic in its blue.
+    /// Each is multiplied with the number above it.
+    pub surface_texture: Option<String>,
+    /// The name of the texture, of numbers and not colour, that says
+    /// which way the surface faces at every point, as a relief is lit.
+    pub normal_texture: Option<String>,
     /// An unlit surface shows its colour as it is, whatever the lights.
     pub unlit: bool,
     /// A double sided surface is drawn, and lit, from behind too.
@@ -150,10 +157,29 @@ impl Default for Material {
             emissive_texture: None,
             metallic: 0.0,
             roughness: 0.5,
+            surface_texture: None,
+            normal_texture: None,
             unlit: false,
             double_sided: false,
             alpha: Alpha::Opaque,
         }
+    }
+}
+
+impl Material {
+    /// The names of the textures of colour the material wears.
+    pub fn colors(&self) -> impl Iterator<Item = &str> {
+        [&self.texture, &self.emissive_texture].into_iter().flatten().map(String::as_str)
+    }
+
+    /// The names of the textures of numbers the material wears.
+    pub fn data(&self) -> impl Iterator<Item = &str> {
+        [&self.surface_texture, &self.normal_texture].into_iter().flatten().map(String::as_str)
+    }
+
+    /// The names of every texture the material wears.
+    pub fn textures(&self) -> impl Iterator<Item = &str> {
+        self.colors().chain(self.data())
     }
 }
 

@@ -183,7 +183,9 @@ def world(ctx):
   `sigil.world.group` moves several objects as one body
 - material, on every shape or as `sigil.world.material`: `color`,
   `texture`, `emissive`, `emissive_strength`, `emissive_texture`,
-  `metallic`, `roughness`, `unlit`, `double_sided`, `alpha`
+  `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
+  `relief`, `relief_depth`, `relief_shoulder`, `unlit`, `double_sided`,
+  `alpha`
 - lights: `sun` (lux), `lamp` and `spot` (lumens); `shadows=True` casts
 - cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
   `sigil.world.facing(height)` stands where that many units fill the frame
@@ -196,6 +198,14 @@ in `ctx.surfaces`), a pen, an `Image`, or
 `sigil.world.texture(picture, width, height, density=...)` for a picture
 of its own size. `density` is pixels a unit on top of the frame's scale,
 for a surface the camera comes close to.
+
+**A material's maps are drawings too.** `roughness_texture` and
+`metallic_texture` are drawings in which white is fully rough, or fully
+metal. `relief` is a drawing of heights: white is raised `relief_depth`
+units of the drawing above black, with sharp edges rounded over
+`relief_shoulder`, and the surface is lit as raised. Painting one page
+under several looks, once in its colours and once for each map, makes
+lettering that is raised metal on stone (`sketches/plaque.py`).
 
 An object keeps its identity from frame to frame by `key`, or by its
 place among the objects. What a world wears is rasterised on the CPU and
@@ -315,7 +325,8 @@ python -m sigil info
 
 ## Known limits
 
-- A world's maps are colour and emission; see `crates/sigil-world`.
+- A world has no image-based lighting, and a relief is lit, not
+  displaced; see `crates/sigil-world`.
 - CSS `backdrop-filter`, masks and filters other than blur and drop
   shadow are not drawn; see `crates/sigil-page`.
 - Input is the pointer and keys as a host reports them. Nothing

@@ -115,7 +115,7 @@ run by its path:
 | `letters.py` | text set once and moved glyph by glyph on springs |
 | `afterglow.py` | a composition: feedback of the frame before, a blur, a WGSL lens |
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
-| `plaque.py` | a page as the face of a lit body, a drawing as its glow |
+| `plaque.py` | a page painted as colour, height and metal: raised copper lettering on a lit slab |
 
 ## What stands where the C++ tree's libraries stood
 
