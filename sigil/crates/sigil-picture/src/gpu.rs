@@ -34,7 +34,7 @@ const IMAGE_RETENTION: u64 = 120;
 
 /// The images a device executor has uploaded, each keyed by the image's
 /// identity and bound for the renderer to sample.
-struct Textures {
+pub(crate) struct Textures {
     device: wgpu::Device,
     queue: wgpu::Queue,
     uploaded: HashMap<u64, Uploaded>,

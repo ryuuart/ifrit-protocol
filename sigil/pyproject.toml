@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "sigil-sketch"
+version = "0.1.0"
+description = "Sketches drawn, typeset, laid out and composited from Python over Rust primitives"
+requires-python = ">=3.11"
+license = "LGPL-3.0-or-later"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+]
+
+[project.optional-dependencies]
+# What the adapters in `sigil.io` reach for when a sketch loads data. None of
+# it is needed to draw.
+io = ["numpy", "pillow"]
+test = ["pytest"]
+
+[project.scripts]
+sigil = "sigil.cli:main"
+
+[tool.maturin]
+manifest-path = "crates/sigil-python/Cargo.toml"
+python-source = "python"
+module-name = "sigil._native"
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]

@@ -1,0 +1,87 @@
+"""Reading a sketch out of a Python file.
+
+Each read runs the file in a namespace of its own, so reading a file again
+after an edit gives a sketch that owes nothing to the one before it. The
+modules a sketch imports from beside itself are read afresh too.
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+import sys
+import types
+
+from . import sketch as declaring
+from .sketch import Sketch
+
+__all__ = ["load", "empty", "files"]
+
+_generation = itertools.count(1)
+# For each sketch file, the modules its last read brought in from its own
+# directory, which the next read drops so they are imported anew.
+_brought: dict[str, set[str]] = {}
+
+
+def load(path: str | os.PathLike) -> Sketch:
+    """The sketch a file declares. Raises whatever running the file raises."""
+    path = os.path.abspath(os.fspath(path))
+    with open(path, encoding="utf-8") as file:
+        code = compile(file.read(), path, "exec")
+    directory = os.path.dirname(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    for name in _brought.pop(path, ()):
+        sys.modules.pop(name, None)
+
+    module = types.ModuleType(f"sigil_sketch_{stem}_{next(_generation)}")
+    module.__file__ = path
+    before = set(sys.modules)
+    declaring._configured.clear()
+    # A class that looks itself up by module name, as a dataclass does,
+    # needs the module to be findable while its body runs.
+    sys.modules[module.__name__] = module
+    added = directory not in sys.path
+    if added:
+        sys.path.insert(0, directory)
+    try:
+        exec(code, module.__dict__)
+    finally:
+        if added and directory in sys.path:
+            sys.path.remove(directory)
+        del sys.modules[module.__name__]
+    _brought[path] = {
+        name for name in set(sys.modules) - before
+        if _inside(getattr(sys.modules[name], "__file__", None), directory)
+    }
+    configured = declaring._configured[-1] if declaring._configured else None
+    return declaring.from_namespace(module.__dict__, path, configured)
+
+
+def empty(**settings) -> Sketch:
+    """A sketch with no hooks yet, whose namespace is where a prompt defines them."""
+    namespace: dict = {"__name__": "sigil_sketch_prompt"}
+    namespace["draw"] = lambda pen: None
+    found = declaring.from_namespace(namespace, None, settings)
+    del namespace["draw"]
+    return found
+
+
+def files(sketch: Sketch) -> set[str]:
+    """The files whose change means the sketch should be read again."""
+    if sketch.path is None:
+        return set()
+    found = {sketch.path}
+    for name in _brought.get(sketch.path, ()):
+        module_file = getattr(sys.modules.get(name), "__file__", None)
+        if module_file:
+            found.add(module_file)
+    return found
+
+
+def _inside(file: str | None, directory: str) -> bool:
+    if not file:
+        return False
+    try:
+        return os.path.commonpath([os.path.abspath(file), directory]) == directory
+    except ValueError:
+        return False

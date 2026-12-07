@@ -1,0 +1,30 @@
+//! The Sigil primitives as a Python extension module.
+//!
+//! This is the whole of the boundary between the Rust primitives and the
+//! Python package that authors use. It is deliberately thin: each class
+//! wraps one primitive and each method is one verb of it, taking numbers,
+//! text, bytes and the other wrapped primitives. Everything an author
+//! composes with (a pen, elements, motion, the sketch contract) is Python
+//! built on these.
+
+use pyo3::prelude::*;
+
+mod convert;
+mod device;
+mod page;
+mod picture;
+mod text;
+
+#[pymodule]
+mod _native {
+    #[pymodule_export]
+    use crate::convert::{parse_color, parse_duration, set_reporter};
+    #[pymodule_export]
+    use crate::device::{Device, Node};
+    #[pymodule_export]
+    use crate::page::{Page, check_declaration};
+    #[pymodule_export]
+    use crate::picture::{Gradient, Image, Path, Picture, compare_images, render_cpu};
+    #[pymodule_export]
+    use crate::text::{Fonts, TextLayout, layout_text};
+}

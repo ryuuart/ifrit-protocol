@@ -1,0 +1,16 @@
+[package]
+name = "sigil-world"
+description = "Lit 3D surfaces whose materials are textures other libraries drew, rendered by Bevy into a texture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+bevy.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true

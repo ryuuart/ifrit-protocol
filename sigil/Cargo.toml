@@ -59,12 +59,35 @@ url = "2.5"
 png = "0.18.1"
 pollster = "0.4"
 
-# The 3D side and the window.
-bevy = { version = "0.20.1", default-features = false }
+# The 3D side: Bevy's renderer with no window, no audio, no UI and no
+# asset files of its own, driven one frame at a time.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_asset",
+    "bevy_color",
+    "bevy_camera",
+    "bevy_image",
+    "bevy_mesh",
+    "bevy_light",
+    "bevy_material",
+    "bevy_shader",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_post_process",
+    "bevy_anti_alias",
+    "bevy_mikktspace",
+    "bevy_window",
+    "tonemapping_luts",
+    "ktx2",
+    "zstd_rust",
+    "hdr",
+] }
 
 # The Python surface.
 pyo3 = "0.30.1"
-numpy = "0.30.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

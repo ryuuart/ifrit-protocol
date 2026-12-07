@@ -1,0 +1,575 @@
+use kurbo::{
+    BezPath, Cap, Circle, Ellipse, Join, Line, ParamCurve, ParamCurveArclen, ParamCurveDeriv, Point,
+    Rect, RoundedRect, Shape, Stroke,
+};
+use peniko::{BlendMode, Compose, Extend, Fill, Mix};
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyDict};
+use sigil_picture::{Filter, Layer, Op, Paint, cpu};
+
+use crate::convert::{affine, color, refused};
+
+/// The accuracy arc lengths along a path are measured to, in path units.
+const ARCLEN_ACCURACY: f64 = 1e-3;
+
+/// An outline: straight and curved segments, open or closed.
+#[pyclass(module = "sigil._native", from_py_object)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Path {
+    pub(crate) inner: BezPath,
+}
+
+#[pymethods]
+impl Path {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+
+    #[staticmethod]
+    fn rect(x: f64, y: f64, width: f64, height: f64) -> Self {
+        Self::of(&Rect::new(x, y, x + width, y + height))
+    }
+
+    #[staticmethod]
+    fn rounded_rect(x: f64, y: f64, width: f64, height: f64, radius: f64) -> Self {
+        Self::of(&RoundedRect::new(x, y, x + width, y + height, radius))
+    }
+
+    #[staticmethod]
+    fn circle(x: f64, y: f64, radius: f64) -> Self {
+        Self::of(&Circle::new((x, y), radius))
+    }
+
+    #[staticmethod]
+    fn ellipse(x: f64, y: f64, radius_x: f64, radius_y: f64) -> Self {
+        Self::of(&Ellipse::new((x, y), (radius_x, radius_y), 0.0))
+    }
+
+    #[staticmethod]
+    fn line(x0: f64, y0: f64, x1: f64, y1: f64) -> Self {
+        Self::of(&Line::new((x0, y0), (x1, y1)))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (points, closed=true))]
+    fn polygon(points: Vec<(f64, f64)>, closed: bool) -> Self {
+        let mut inner = BezPath::new();
+        for (index, point) in points.into_iter().enumerate() {
+            if index == 0 {
+                inner.move_to(point);
+            } else {
+                inner.line_to(point);
+            }
+        }
+        if closed && !inner.is_empty() {
+            inner.close_path();
+        }
+        Self { inner }
+    }
+
+    /// A path from the `d` attribute of an SVG `<path>`.
+    #[staticmethod]
+    fn from_svg(data: &str) -> PyResult<Self> {
+        BezPath::from_svg(data)
+            .map(|inner| Self { inner })
+            .map_err(|problem| PyValueError::new_err(format!("that is not SVG path data: {problem}")))
+    }
+
+    fn to_svg(&self) -> String {
+        self.inner.to_svg()
+    }
+
+    fn move_to(&mut self, x: f64, y: f64) {
+        self.inner.move_to((x, y));
+    }
+
+    fn line_to(&mut self, x: f64, y: f64) -> PyResult<()> {
+        self.started()?;
+        self.inner.line_to((x, y));
+        Ok(())
+    }
+
+    fn quad_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) -> PyResult<()> {
+        self.started()?;
+        self.inner.quad_to((cx, cy), (x, y));
+        Ok(())
+    }
+
+    fn curve_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> PyResult<()> {
+        self.started()?;
+        self.inner.curve_to((c1x, c1y), (c2x, c2y), (x, y));
+        Ok(())
+    }
+
+    fn close(&mut self) -> PyResult<()> {
+        self.started()?;
+        self.inner.close_path();
+        Ok(())
+    }
+
+    /// The path's bounding box as `(left, top, right, bottom)`.
+    fn bounds(&self) -> (f64, f64, f64, f64) {
+        let bounds = self.inner.bounding_box();
+        (bounds.x0, bounds.y0, bounds.x1, bounds.y1)
+    }
+
+    fn transformed(&self, transform: [f64; 6]) -> Self {
+        Self {
+            inner: kurbo::Affine::new(transform) * &self.inner,
+        }
+    }
+
+    /// The length of the path, every subpath end to end.
+    fn length(&self) -> f64 {
+        self.inner.segments().map(|segment| segment.arclen(ARCLEN_ACCURACY)).sum()
+    }
+
+    /// The point `distance` along the path and the direction the path is
+    /// heading there, as `(x, y, angle)` with the angle in radians. A
+    /// distance before the start or past the end is held at that end.
+    fn sample(&self, distance: f64) -> PyResult<(f64, f64, f64)> {
+        let mut remaining = distance.max(0.0);
+        let mut last = None;
+        for segment in self.inner.segments() {
+            let length = segment.arclen(ARCLEN_ACCURACY);
+            last = Some(segment);
+            if remaining <= length {
+                let t = segment.inv_arclen(remaining, ARCLEN_ACCURACY);
+                return Ok(at(segment, t));
+            }
+            remaining -= length;
+        }
+        last.map(|segment| at(segment, 1.0))
+            .ok_or_else(|| PyValueError::new_err("an empty path has no points to sample"))
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Path({:?})", self.inner.to_svg())
+    }
+}
+
+impl Path {
+    fn of(shape: &impl Shape) -> Self {
+        Self {
+            inner: shape.to_path(0.01),
+        }
+    }
+
+    fn started(&self) -> PyResult<()> {
+        if self.inner.is_empty() {
+            return Err(PyValueError::new_err(
+                "a path starts with move_to: there is no point to continue from yet",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn at(segment: kurbo::PathSeg, t: f64) -> (f64, f64, f64) {
+    let point: Point = segment.eval(t);
+    let heading = match segment {
+        kurbo::PathSeg::Line(line) => line.p1 - line.p0,
+        kurbo::PathSeg::Quad(quad) => quad.deriv().eval(t).to_vec2(),
+        kurbo::PathSeg::Cubic(cubic) => cubic.deriv().eval(t).to_vec2(),
+    };
+    (point.x, point.y, heading.atan2())
+}
+
+/// A colour that changes across a shape.
+#[pyclass(module = "sigil._native", frozen, from_py_object)]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Gradient {
+    pub(crate) inner: peniko::Gradient,
+}
+
+#[pymethods]
+impl Gradient {
+    /// Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
+    /// `(offset, colour)` with the offset from 0 to 1.
+    #[staticmethod]
+    fn linear(x0: f64, y0: f64, x1: f64, y1: f64, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
+        Self::with(peniko::Gradient::new_linear((x0, y0), (x1, y1)), stops)
+    }
+
+    /// Colours outward from a centre to a radius.
+    #[staticmethod]
+    fn radial(x: f64, y: f64, radius: f32, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
+        Self::with(peniko::Gradient::new_radial((x, y), radius), stops)
+    }
+
+    /// Colours around a centre, between two angles in radians.
+    #[staticmethod]
+    fn sweep(x: f64, y: f64, start: f32, end: f32, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
+        Self::with(peniko::Gradient::new_sweep((x, y), start, end), stops)
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl Gradient {
+    fn with(gradient: peniko::Gradient, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
+        if stops.len() < 2 {
+            return Err(PyValueError::new_err("a gradient needs at least two stops"));
+        }
+        let mut read = Vec::with_capacity(stops.len());
+        for (offset, value) in &stops {
+            read.push((*offset, peniko::Color::from(color(value)?)));
+        }
+        Ok(Self {
+            inner: gradient.with_stops(read.as_slice()),
+        })
+    }
+}
+
+/// Pixels: straight-alpha RGBA, eight bits a channel, rows from the top.
+#[pyclass(module = "sigil._native", frozen, from_py_object)]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Image {
+    pub(crate) inner: sigil_picture::Image,
+}
+
+#[pymethods]
+impl Image {
+    #[staticmethod]
+    fn from_rgba8(width: u32, height: u32, data: Vec<u8>) -> PyResult<Self> {
+        sigil_picture::Image::from_rgba8(width, height, data)
+            .map(|inner| Self { inner })
+            .map_err(refused)
+    }
+
+    #[staticmethod]
+    fn from_png(data: &[u8]) -> PyResult<Self> {
+        sigil_picture::Image::from_png(data)
+            .map(|inner| Self { inner })
+            .map_err(refused)
+    }
+
+    #[getter]
+    fn width(&self) -> u32 {
+        self.inner.width()
+    }
+
+    #[getter]
+    fn height(&self) -> u32 {
+        self.inner.height()
+    }
+
+    fn rgba8<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, self.inner.rgba8())
+    }
+
+    fn to_png<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.to_png())
+    }
+
+    fn pixel(&self, x: u32, y: u32) -> PyResult<(u8, u8, u8, u8)> {
+        if x >= self.inner.width() || y >= self.inner.height() {
+            return Err(PyValueError::new_err(format!(
+                "({x}, {y}) is outside an image of {} by {}",
+                self.inner.width(),
+                self.inner.height()
+            )));
+        }
+        let [r, g, b, a] = self.inner.pixel(x, y);
+        Ok((r, g, b, a))
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Image({}x{})", self.inner.width(), self.inner.height())
+    }
+}
+
+/// What a shape is painted with: a colour, a gradient or an image.
+pub(crate) fn paint(value: &Bound<'_, PyAny>) -> PyResult<Paint> {
+    if let Ok(gradient) = value.cast::<Gradient>() {
+        return Ok(Paint::Gradient(gradient.get().inner.clone()));
+    }
+    if let Ok(image) = value.cast::<Image>() {
+        return Ok(Paint::Image {
+            image: image.get().inner.clone(),
+            extend: Extend::Pad,
+        });
+    }
+    color(value).map(Paint::Solid).map_err(|_| {
+        PyTypeError::new_err("a paint is a colour, a Gradient or an Image")
+    })
+}
+
+fn blend(name: &str) -> PyResult<BlendMode> {
+    let mix = match name {
+        "normal" => Mix::Normal,
+        "multiply" => Mix::Multiply,
+        "screen" => Mix::Screen,
+        "overlay" => Mix::Overlay,
+        "darken" => Mix::Darken,
+        "lighten" => Mix::Lighten,
+        "color-dodge" => Mix::ColorDodge,
+        "color-burn" => Mix::ColorBurn,
+        "hard-light" => Mix::HardLight,
+        "soft-light" => Mix::SoftLight,
+        "difference" => Mix::Difference,
+        "exclusion" => Mix::Exclusion,
+        "hue" => Mix::Hue,
+        "saturation" => Mix::Saturation,
+        "color" => Mix::Color,
+        "luminosity" => Mix::Luminosity,
+        "add" => return Ok(BlendMode::new(Mix::Normal, Compose::Plus)),
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a blend mode: use a CSS mix-blend-mode name, or 'add'"
+            )));
+        }
+    };
+    Ok(BlendMode::new(mix, Compose::SrcOver))
+}
+
+/// A drawing recorded as a list of operations.
+#[pyclass(module = "sigil._native", from_py_object)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Picture {
+    pub(crate) inner: sigil_picture::Picture,
+}
+
+#[pymethods]
+impl Picture {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+
+    #[pyo3(signature = (path, paint, transform=None, even_odd=false, paint_transform=None))]
+    fn fill(
+        &mut self,
+        path: &Path,
+        paint: &Bound<'_, PyAny>,
+        transform: Option<[f64; 6]>,
+        even_odd: bool,
+        paint_transform: Option<[f64; 6]>,
+    ) -> PyResult<()> {
+        self.inner.record(Op::Fill {
+            shape: path.inner.clone(),
+            rule: if even_odd { Fill::EvenOdd } else { Fill::NonZero },
+            paint: self::paint(paint)?,
+            paint_transform: affine(paint_transform),
+            transform: affine(transform),
+        });
+        Ok(())
+    }
+
+    #[pyo3(signature = (path, paint, width=1.0, transform=None, cap="butt", join="miter",
+                        miter_limit=4.0, dash=None, dash_offset=0.0, paint_transform=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn stroke(
+        &mut self,
+        path: &Path,
+        paint: &Bound<'_, PyAny>,
+        width: f64,
+        transform: Option<[f64; 6]>,
+        cap: &str,
+        join: &str,
+        miter_limit: f64,
+        dash: Option<Vec<f64>>,
+        dash_offset: f64,
+        paint_transform: Option<[f64; 6]>,
+    ) -> PyResult<()> {
+        let cap = match cap {
+            "butt" => Cap::Butt,
+            "round" => Cap::Round,
+            "square" => Cap::Square,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "'{other}' is not a line cap: use butt, round or square"
+                )));
+            }
+        };
+        let join = match join {
+            "miter" => Join::Miter,
+            "round" => Join::Round,
+            "bevel" => Join::Bevel,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "'{other}' is not a line join: use miter, round or bevel"
+                )));
+            }
+        };
+        let mut stroke = Stroke::new(width)
+            .with_caps(cap)
+            .with_join(join)
+            .with_miter_limit(miter_limit);
+        if let Some(dash) = dash {
+            stroke = stroke.with_dashes(dash_offset, dash);
+        }
+        self.inner.record(Op::Stroke {
+            shape: path.inner.clone(),
+            stroke,
+            paint: self::paint(paint)?,
+            paint_transform: affine(paint_transform),
+            transform: affine(transform),
+        });
+        Ok(())
+    }
+
+    /// An image with its top-left corner on the origin, one pixel a unit.
+    #[pyo3(signature = (image, transform=None, opacity=1.0))]
+    fn image(&mut self, image: &Image, transform: Option<[f64; 6]>, opacity: f32) {
+        self.inner.image(&image.inner, affine(transform), opacity);
+    }
+
+    /// A rounded rectangle blurred in closed form: a soft shadow with no
+    /// offscreen pass.
+    #[pyo3(signature = (x, y, width, height, radius, sigma, color, transform=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn blurred_rect(
+        &mut self,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        radius: f64,
+        sigma: f64,
+        color: &Bound<'_, PyAny>,
+        transform: Option<[f64; 6]>,
+    ) -> PyResult<()> {
+        self.inner.record(Op::BlurredRect {
+            rect: Rect::new(x, y, x + width, y + height),
+            radius,
+            sigma: sigma.max(0.01),
+            color: self::color(color)?,
+            within: None,
+            inverted: false,
+            transform: affine(transform),
+        });
+        Ok(())
+    }
+
+    /// Opens a layer: what is drawn until the matching `pop` is drawn apart
+    /// and composited as one. `shadow` is `(dx, dy, sigma, colour)`.
+    #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend="normal", blur=None, shadow=None))]
+    fn push(
+        &mut self,
+        clip: Option<&Path>,
+        transform: Option<[f64; 6]>,
+        opacity: f32,
+        blend: &str,
+        blur: Option<f32>,
+        shadow: Option<(f32, f32, f32, Bound<'_, PyAny>)>,
+    ) -> PyResult<()> {
+        let filter = match (blur, shadow) {
+            (Some(_), Some(_)) => {
+                return Err(PyValueError::new_err(
+                    "a layer takes one filter: nest two layers for a blur and a shadow",
+                ));
+            }
+            (Some(sigma), None) => Some(Filter::Blur { sigma }),
+            (None, Some((dx, dy, sigma, color))) => Some(Filter::DropShadow {
+                dx,
+                dy,
+                sigma,
+                color: self::color(&color)?,
+            }),
+            (None, None) => None,
+        };
+        self.inner.push(Layer {
+            clip: clip.map(|clip| clip.inner.clone()),
+            transform: affine(transform),
+            blend: self::blend(blend)?,
+            opacity,
+            filter,
+        });
+        Ok(())
+    }
+
+    fn pop(&mut self) {
+        self.inner.pop();
+    }
+
+    /// Records another picture inside this one, under `transform`.
+    #[pyo3(signature = (other, transform=None))]
+    fn append(&mut self, other: &Picture, transform: Option<[f64; 6]>) {
+        self.inner.append(&other.inner, affine(transform));
+    }
+
+    /// The picture as text, one line an operation.
+    fn transcript(&self) -> String {
+        self.inner.transcript()
+    }
+
+    fn copy(&self) -> Self {
+        self.clone()
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.ops().len()
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+/// Rasterises a picture on the CPU. With `reference` the result is the
+/// same bytes on every machine, which is what a plate is compared against;
+/// without it the machine's vector instructions and cores are used.
+#[pyfunction]
+#[pyo3(signature = (picture, width, height, scale=1.0, background=None, reference=true))]
+pub(crate) fn render_cpu(
+    py: Python<'_>,
+    picture: &Picture,
+    width: f64,
+    height: f64,
+    scale: f64,
+    background: Option<&Bound<'_, PyAny>>,
+    reference: bool,
+) -> PyResult<Image> {
+    let options = cpu::Options {
+        scale,
+        background: background.map(color).transpose()?,
+        precision: if reference { cpu::Precision::Reference } else { cpu::Precision::Fast },
+    };
+    let picture = picture.inner.clone();
+    py.detach(move || cpu::render(&picture, width, height, &options))
+        .map(|inner| Image { inner })
+        .map_err(refused)
+}
+
+/// Compares a candidate image with a reference, pixel by pixel, sorted by
+/// the kind of pixel a difference lands on: `clear` where the reference is
+/// empty, `graze` on edges both images agree are edges, `content`
+/// everywhere else. Each bucket reports `pixels`, `differing`, `max` and
+/// `mean`.
+#[pyfunction]
+pub(crate) fn compare_images<'py>(
+    py: Python<'py>,
+    reference: &Image,
+    candidate: &Image,
+) -> PyResult<Bound<'py, PyDict>> {
+    let comparison =
+        sigil_picture::compare(&reference.inner, &candidate.inner).map_err(refused)?;
+    let report = PyDict::new(py);
+    for (name, bucket) in [
+        ("clear", &comparison.clear),
+        ("graze", &comparison.graze),
+        ("content", &comparison.content),
+    ] {
+        let entry = PyDict::new(py);
+        entry.set_item("pixels", bucket.pixels)?;
+        entry.set_item("differing", bucket.differing)?;
+        entry.set_item("max", bucket.max)?;
+        entry.set_item("mean", bucket.mean)?;
+        report.set_item(name, entry)?;
+    }
+    report.set_item("identical", comparison.identical())?;
+    Ok(report)
+}
