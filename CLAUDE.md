@@ -10,6 +10,27 @@ headless, and publishes what it draws as a texture for another program.
 Python is a first-class authoring language beside C++: a sketch is
 written in either, and the `sigil` package binds the libraries to Python.
 
+## The Rust and Python tree
+
+`sigil/` is the same renderer written again as Rust primitives under one
+Python package, and it is where new work goes. **Python is the language
+sketches are written in and the place the authoring model lives**; Rust
+holds only what must be native (rasterising, shaping, CSS layout, GPU
+composition, 3D rendering), each a crate that knows nothing of the
+others' authoring concerns; the compositor is the one place their
+textures meet. `sigil/README.md` is the canon for how the pieces fit and
+the rules new work follows, `sigil/python/README.md` for authoring, and
+each crate's `README.md` for that primitive. The C++ tree described below
+stays as the record of what was learnt and as the catalogue of sketches
+still to be written in Python; nothing in `sigil/` builds against it.
+
+From `sigil/`: `maturin develop` builds the extension into `.venv`,
+`python -m pytest` runs the package's tests, `cargo test --workspace`
+the primitives', and `python -m sigil render|watch|repl|plates|info` runs
+sketches. When a dependency has what is needed but not quite, fork it and
+pin the fork; never copy its source in. The documentation conventions
+below hold there too.
+
 ## Where the documentation is
 
 **Each library's `README.md` is the canon for that library.** It is

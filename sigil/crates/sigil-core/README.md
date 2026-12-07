@@ -1,0 +1,17 @@
+# sigil-core
+
+The vocabulary every Sigil crate shares, and nothing that draws.
+
+- **`Color`** is straight sRGB with alpha, four `f32`s from 0 to 1. It
+  parses CSS colour text (`Color::parse`), prints as hex (`to_hex`) and
+  compares exactly, so a description that carries one compares too.
+- **`parse_duration`** reads a CSS time (`300ms`, `1.5s`) into seconds.
+- **`Error`** and **`Result`** carry one sentence a person can act on. A
+  crate that refuses what a caller wrote says so in the caller's terms.
+- **`report`** and **`report_once`** are the one door a crate speaks
+  through when it carries on past something it could not do, such as a
+  CSS filter it does not draw. `set_reporter` routes those messages; the
+  Python package sends them to the sketch's host.
+
+A crate that needs to tell another crate something uses these types.
+Anything richer than these belongs to the crate whose domain it is.
