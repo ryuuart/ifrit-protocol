@@ -14,6 +14,7 @@ mod device;
 mod page;
 mod picture;
 mod text;
+mod world;
 
 #[pymodule]
 mod _native {
@@ -27,4 +28,6 @@ mod _native {
     use crate::picture::{Gradient, Image, Path, Picture, compare_images, render_cpu};
     #[pymodule_export]
     use crate::text::{Fonts, TextLayout, layout_text};
+    #[pymodule_export]
+    use crate::world::World;
 }

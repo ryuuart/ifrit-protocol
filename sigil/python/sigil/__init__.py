@@ -8,6 +8,8 @@ The pieces, each a module that stands on its own:
     Text set into lines of positioned glyphs.
 ``sigil.compose``
     Pages described as trees of elements and styled with CSS.
+``sigil.world``
+    Lit scenes in three dimensions whose surfaces wear what the rest drew.
 ``sigil.compositor``
     How finished surfaces are stacked, blurred, shaded and fed back.
 ``sigil.motion``
@@ -27,7 +29,7 @@ from __future__ import annotations
 
 import os
 
-from . import color, compose, compositor, geometry, io, kit, motion, text
+from . import color, compose, compositor, geometry, io, kit, motion, text, world
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, parse_color, parse_duration, render_cpu,
     set_reporter,
@@ -44,7 +46,7 @@ __all__ = [
     "Context", "Frame", "Gradient", "Image", "Path", "Pen", "Picture", "Session", "Settings",
     "Sketch", "Transform", "color", "compare_images", "compose", "compositor", "configure",
     "device", "geometry", "has_device", "io", "kit", "load", "motion", "page", "parse_color",
-    "parse_duration", "render", "render_cpu", "set_reporter", "sketch", "text",
+    "parse_duration", "render", "render_cpu", "set_reporter", "sketch", "text", "world",
 ]
 
 

@@ -1,6 +1,6 @@
 """What a sketch is.
 
-A sketch is a size, a few settings and up to five hooks, every one of
+A sketch is a size, a few settings and a handful of hooks, every one of
 them optional:
 
 ``setup(ctx)``
@@ -14,10 +14,17 @@ them optional:
     Returns the :class:`~sigil.compose.Element` tree of the surface named
     ``page``; it is called every frame and the page changes only where the
     tree does.
+``world(ctx)``
+    Returns the :class:`~sigil.world.Scene` of the surface named
+    ``world``: lit objects in three dimensions, whose materials can wear
+    the canvas, the page and any other surface drawn this frame.
 ``compose(ctx)``
     Returns the :class:`~sigil.compositor.Node` that turns surfaces into
-    the frame. Without it the frame is the background, then the canvas,
-    then the page.
+    the frame. Without it the frame is the background, then the world,
+    the canvas and the page, leaving out what the world wears.
+``pointer(ctx)``, ``key(ctx, name, pressed)``
+    Run when the pointer is pressed or let go, and when a key goes down
+    or comes up.
 
 The hooks are the methods of a class under :func:`sketch`, or a single
 function under :func:`sketch` (its ``draw``) or :func:`page` (its
@@ -35,7 +42,7 @@ from typing import Callable, Sequence
 __all__ = ["Settings", "Sketch", "as_sketch", "sketch", "page", "configure", "HOOKS"]
 
 #: The names a sketch's hooks go by.
-HOOKS = ("setup", "update", "draw", "describe", "compose", "pointer", "key")
+HOOKS = ("setup", "update", "draw", "describe", "world", "compose", "pointer", "key")
 
 
 @dataclass(frozen=True)
@@ -197,11 +204,11 @@ def from_namespace(namespace: dict, path: str | None = None, configured: dict | 
         found = [namespace["SKETCH"]]
     if found:
         return replace(as_sketch(found[-1]), path=path, namespace=namespace)
-    if not allow_empty and not any(callable(namespace.get(name)) for name in ("draw", "describe", "compose")):
+    if not allow_empty and not any(callable(namespace.get(name)) for name in ("draw", "describe", "world", "compose")):
         where = path or "the namespace"
         raise LookupError(
             f"{where} declares no sketch: put @sketch over a class or a function, "
-            "or define draw(pen), describe(ctx) or compose(ctx)")
+            "or define draw(pen), describe(ctx), world(ctx) or compose(ctx)")
 
     class _Module:
         def __getattr__(self, name: str):

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from . import _native
 from . import compositor as composition
 from . import text as typesetting
+from . import world as scenery
 from .compose import Element, Page
 from .draw import Pen
 from .sketch import Settings, Sketch, as_sketch
@@ -119,56 +120,86 @@ class Frame:
     #: the frame before it.
     stream: int = 0
 
+    def worlds(self) -> dict[str, scenery.Scene]:
+        """The scenes among the surfaces the composition reads."""
+        return {name: self.surfaces[name] for name in self.composition.sources()
+                if isinstance(self.surfaces.get(name), scenery.Scene)}
+
     @property
     def needs_device(self) -> bool:
-        return self.composition.needs_device
+        """Whether only a graphics device can draw this frame: a shader, a blur, feedback or a world."""
+        return self.composition.needs_device or bool(self.worlds())
 
     def picture(self) -> _native.Picture:
-        """The whole frame as one picture, when its composition needs no device."""
+        """The whole frame as one picture, when it needs no device."""
+        if self.worlds():
+            raise ValueError("this frame has a world in it, which a graphics device renders, not a picture")
         return composition.flatten(self.composition, self.surfaces, self.width, self.height)
 
     def transcript(self) -> str:
-        """The frame as text: the composition, then what each surface it reads drew."""
+        """The frame as text: the composition, then what each surface it reads drew.
+
+        A world is its scene, and the surfaces the scene wears follow it.
+        """
         parts = [f"frame {self.width:g} by {self.height:g} at {self.time:g}s", self.composition.describe()]
-        for name in sorted(self.composition.sources()):
+        read = set(self.composition.sources())
+        for scene in self.worlds().values():
+            read |= scene.surfaces()
+        for name in sorted(read):
             surface = self.surfaces.get(name)
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
             elif isinstance(surface, _native.Image):
                 parts.append(f"  image {surface.width} by {surface.height}")
+            elif isinstance(surface, scenery.Scene):
+                parts.append(_indent(surface.describe()))
             else:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
+
+    def _drawn(self, scale: float, exact: bool = True) -> dict[str, object]:
+        """The surfaces with every world among them rendered into an image."""
+        scenes = self.worlds()
+        if not scenes:
+            return self.surfaces
+        drawn = dict(self.surfaces)
+        for name, scene in scenes.items():
+            drawn[name] = scenery.render(scene, self.surfaces, self.width, self.height, scale, exact=exact)
+        return drawn
 
     def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
         """Rasterises the frame.
 
         ``cpu`` draws with the reference rasteriser, whose pixels are the
-        same on every machine, and refuses a composition that needs a
-        device; ``device`` draws on the graphics device; ``auto`` takes
-        the reference rasteriser when the composition allows it. ``live``
-        is for showing frames as they come: the device when the machine
-        has one, otherwise the CPU with every core and vector instruction
-        it has, whose pixels can differ in the last bit between machines.
+        same on every machine, and refuses a frame that needs a device;
+        ``device`` draws on the graphics device; ``auto`` takes the
+        reference rasteriser when the frame allows it. ``live`` is for
+        showing frames as they come: the device when the machine has one,
+        otherwise the CPU with every core and vector instruction it has,
+        whose pixels can differ in the last bit between machines.
+
+        What a world wears is rasterised on the CPU whatever the target,
+        by the reference rasteriser unless the target is ``live``.
         """
         scale = self.scale if scale is None else scale
         if target not in ("auto", "cpu", "device", "live"):
             raise ValueError(f"'{target}' is not a render target: use auto, cpu, device or live")
         if target == "cpu" and self.needs_device:
-            raise ValueError("this frame's composition has a shader, a blur or feedback in it, "
-                             "which only a graphics device evaluates: render it with target='device'")
+            raise ValueError("this frame has a shader, a blur, feedback or a world in it, "
+                             "which only a graphics device draws: render it with target='device'")
+        exact = target != "live"
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
-            return device().render(self.composition.native(scale), self.surfaces, self.width, self.height,
-                                   scale, self.time, self.stream)
+            return device().render(self.composition.native(scale), self._drawn(scale, exact), self.width,
+                                   self.height, scale, self.time, self.stream)
         return _native.render_cpu(self.picture(), self.width, self.height, scale, None, target != "fast")
 
     def feed(self, scale: float | None = None) -> None:
         """Draws the frame on the device only so that the next one can read it back as the frame before."""
         scale = self.scale if scale is None else scale
-        device().render(self.composition.native(scale), self.surfaces, self.width, self.height,
+        device().render(self.composition.native(scale), self._drawn(scale), self.width, self.height,
                         scale, self.time, self.stream, False)
 
 
@@ -247,6 +278,12 @@ class Session:
             if callable(self._hook("describe")):
                 surfaces["page"] = self._describe()
             surfaces.update(context.surfaces)
+            if callable(self._hook("world")):
+                context.surfaces = surfaces
+                scene = self.hooks.world(context)
+                if not isinstance(scene, scenery.Scene):
+                    raise TypeError("world() returns a Scene, such as scene(sheet(4, 3, texture='page'))")
+                surfaces["world"] = scene
             composed = self._call("compose", context)
             if composed is None:
                 composed = self._default_composition(surfaces)
@@ -273,8 +310,11 @@ class Session:
         layers: list[composition.Node] = []
         if self.settings.background is not None:
             layers.append(composition.solid(self.settings.background))
-        for name in ("canvas", "page"):
-            if name in surfaces:
+        scene = surfaces.get("world")
+        # A surface the world wears is seen there, not laid over the frame too.
+        worn = scene.surfaces() if isinstance(scene, scenery.Scene) else set()
+        for name in ("world", "canvas", "page"):
+            if name in surfaces and name not in worn:
                 layers.append(composition.source(name))
         return composition.stack(*layers)
 

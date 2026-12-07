@@ -4432,6 +4432,7 @@ dependencies = [
  "sigil-page",
  "sigil-picture",
  "sigil-text",
+ "sigil-world",
  "wgpu",
 ]
 

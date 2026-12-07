@@ -93,7 +93,7 @@ def test_a_composition_that_needs_a_device_says_so_on_the_cpu():
 
     frame = Session(Blurred).frame(0.0)
     assert frame.needs_device
-    with pytest.raises(ValueError, match="only a graphics device evaluates"):
+    with pytest.raises(ValueError, match="only a graphics device draws"):
         frame.render("cpu")
 
 
