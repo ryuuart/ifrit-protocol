@@ -85,6 +85,22 @@ the crate. A word that already holds a soft hyphen is left as its author
 broke it. The soft hyphens are characters of the text that is returned,
 so a span's range is written against that text.
 
+## Wrapping
+
+`Paragraph::wrap` chooses how the breaks of text set to a `width` are
+found, by the names of the CSS `text-wrap` property. `Wrap::Wrap` is
+Parley's own: each line takes all that fits. The other two measure every
+piece of text between two places a line may break and choose over each
+paragraph whole. `Wrap::Balance` keeps the number of lines `Wrap::Wrap`
+makes and narrows them to the narrowest width that still sets that many,
+so a heading's lines come out near one length. `Wrap::Pretty` takes the
+breaks whose lines, the last left out, leave the least room unfilled,
+counting that room squared; a word broken at a line's end costs as much
+as a line left an em short, and a word alone on the last line as much as
+a line left empty. Both count a hyphen in the line it
+ends, and both hand the lines they chose to Parley to make, so alignment
+and justification are still Parley's.
+
 ## Boundary
 
 The crate sets text; it does not decide what a heading is or where a
@@ -96,8 +112,12 @@ the same fonts, not through this crate.
 - Lines run left to right across the page and stack downward. Columns
   that run top to bottom, as Chinese and Japanese are set, are not
   offered.
-- Lines break where Parley breaks them: at the first place that fits.
-  There is no breaking chosen over a whole paragraph.
+- Breaks are chosen over a whole paragraph only for text set to a
+  width. Text set into a flow takes all that fits in each stretch.
+- Text that ends in a line break and is set with `Wrap::Balance` or
+  `Wrap::Pretty` has no empty line after it, where `Wrap::Wrap` gives
+  one.
+- No space is ever narrowed: justified lines are only stretched.
 - A line read right to left that ends where a word broke is given no
   hyphen.
 - A line whose word had to break one place sooner to make room for its

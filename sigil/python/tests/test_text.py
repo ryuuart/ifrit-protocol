@@ -130,3 +130,16 @@ def test_a_word_broken_at_a_line_end_shows_a_hyphen(fonts):
     assert len(layout.glyphs) == len(broken) + 1
     with pytest.raises(ValueError, match="'tlh' is not a language"):
         text.hyphenate("a", "tlh")
+
+
+def test_wrap_chooses_breaks_over_the_whole_paragraph(fonts):
+    # Words are eighteen wide and a space three; four fit in eighty-one.
+    def starts(content, wrap):
+        return [line.start for line in text.layout(content, size=10, width=81, wrap=wrap, fonts=fonts).lines]
+
+    assert starts("aaa bbb ccc ddd eee", "wrap") == [0, 16]
+    assert starts("aaa bbb ccc ddd eee", "balance") == [0, 12]
+    assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "wrap") == [0, 16, 32]
+    assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "pretty") == [0, 16, 28]
+    with pytest.raises(ValueError, match="'even' is not a way to wrap text"):
+        text.layout("a", wrap="even", fonts=fonts)

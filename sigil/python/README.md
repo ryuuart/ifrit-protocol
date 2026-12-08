@@ -145,7 +145,12 @@ A layout keeps what setting found, for an author to use:
   They are characters of the string it returns, so spans and positions
   count them.
 
-`sketches/text_flow.py` uses all of these.
+- **Wrapping.** `wrap=` chooses where text set to a `width` breaks, by
+  the names of CSS `text-wrap`: `"wrap"` fills each line, `"balance"`
+  keeps that many lines and evens them, for a heading, and `"pretty"`
+  leaves the least ragged edge and no word alone on the last line.
+
+`sketches/text_flow.py` uses most of these.
 
 A sketch that must look the same on every machine sets
 `system_fonts=False` and names its fonts in `fonts=`.

@@ -223,13 +223,20 @@ def _style(properties: dict) -> dict:
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-           width: float | None = None, flow=None, fonts: Fonts | None = None, **style) -> Layout:
+           width: float | None = None, flow=None, wrap: str = "wrap", fonts: Fonts | None = None,
+           **style) -> Layout:
     """Sets ``text`` in ``style``.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
     ``width`` is where lines break, and with none a line ends only where
     the text does; ``align`` is one of start, center, end, left, right or
     justify.
+
+    ``wrap`` chooses where text set to a ``width`` breaks, by the names
+    CSS gives ``text-wrap``: ``"wrap"`` lets each line take all that
+    fits; ``"balance"`` keeps that many lines and makes them as near one
+    length as they can be, for a heading; ``"pretty"`` leaves the least
+    ragged edge and no word alone on the last line, for running text.
 
     With a ``flow`` the lines fill the stretches the flow opens, each
     aligned within its own, and ``width`` is not used. A flow is a
@@ -239,5 +246,5 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     or ``None`` where the flow ends.
     """
     spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
-    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow)
+    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow, wrap)
     return Layout(native, text)

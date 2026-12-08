@@ -9,7 +9,7 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::{Block, Fonts, hyphen, units};
+use crate::{Block, Fonts, Wrap, hyphen, units};
 
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +142,9 @@ pub struct Paragraph {
     pub align: Align,
     /// The width lines break at. `None` breaks only where the text does.
     pub width: Option<f32>,
+    /// How the breaks are chosen when the text is set to a `width`. Text
+    /// set into a flow always takes all that fits in each stretch.
+    pub wrap: Wrap,
 }
 
 impl Paragraph {
@@ -155,6 +158,10 @@ impl Paragraph {
 
     /// Shapes the text, breaks it into lines and positions every glyph.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
+        if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap) {
+            let mut set = self.shape(fonts);
+            return self.layout_chosen(&mut set, width);
+        }
         // Only the filling of a flow keeps room for the hyphen of a
         // word broken at a line's end.
         if let (Some(width), true) = (self.width, self.breaks_words()) {

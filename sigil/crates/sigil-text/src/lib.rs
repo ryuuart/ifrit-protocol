@@ -19,9 +19,11 @@ mod layout;
 mod outline;
 mod place;
 mod units;
+mod wrap;
 
 pub use fonts::Fonts;
 pub use layout::{Align, Glyph, Layout, Line, Paragraph, Partial, Run, Span, Style};
 pub use flow::{Block, Exclusions, Flow, Interval};
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
 pub use place::Placed;
+pub use wrap::Wrap;

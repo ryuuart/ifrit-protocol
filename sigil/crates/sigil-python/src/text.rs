@@ -1,7 +1,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Exclusions, Interval, Paragraph, Partial, Placed, Span, Style};
+use sigil_text::{Align, Exclusions, Interval, Paragraph, Partial, Placed, Span, Style, Wrap};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -150,9 +150,10 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// `style` holds the properties of the whole text and each span is
 /// `(start, end, style)` over a range of characters. Positions in the
 /// result count characters too. With `flow` the lines fill the stretches
-/// the flow opens and `width` is not used.
+/// the flow opens and `width` is not used. `wrap` chooses the breaks of
+/// text set to a `width`: wrap, balance or pretty.
 #[pyfunction]
-#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None))]
+#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap"))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text(
     fonts: &mut Fonts,
@@ -162,7 +163,18 @@ pub(crate) fn layout_text(
     align: &str,
     width: Option<f32>,
     flow: Option<&Bound<'_, PyAny>>,
+    wrap: &str,
 ) -> PyResult<TextLayout> {
+    let wrap = match wrap {
+        "wrap" => Wrap::Wrap,
+        "balance" => Wrap::Balance,
+        "pretty" => Wrap::Pretty,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a way to wrap text: use wrap, balance or pretty"
+            )));
+        }
+    };
     let align = match align {
         "start" => Align::Start,
         "center" => Align::Center,
@@ -196,6 +208,7 @@ pub(crate) fn layout_text(
         spans: read,
         align,
         width,
+        wrap,
     };
     let inner = match flow {
         None => paragraph.layout(&mut fonts.inner),
