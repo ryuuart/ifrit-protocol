@@ -163,6 +163,10 @@ impl Flow {
     }
 }
 
+/// A glyph and where to draw it, as Python hands one over: its run and
+/// index, the transform, and a paint or `None` for the layout's own.
+type PlacedGlyph<'py> = (usize, usize, [f64; 6], Option<Bound<'py, PyAny>>);
+
 /// A flow an author wrote: anything with a `width` and a
 /// `band(top, height)` that answers as [`Flow::band`] does.
 struct Authored<'py> {
@@ -501,7 +505,7 @@ impl TextLayout {
     fn draw_placed(
         &self,
         picture: &mut Picture,
-        placed: Vec<(usize, usize, [f64; 6], Option<Bound<'_, PyAny>>)>,
+        placed: Vec<PlacedGlyph<'_>>,
         transform: Option<[f64; 6]>,
     ) -> PyResult<()> {
         let mut read = Vec::with_capacity(placed.len());
