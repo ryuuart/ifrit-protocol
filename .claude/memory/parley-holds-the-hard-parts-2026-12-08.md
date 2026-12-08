@@ -41,4 +41,15 @@ During the review of branch `sigil/text-port` on 2026-12-08 the owner asked "sho
 - So: shaping whole and keeping it, one kept unit per paragraph, breaking again by arithmetic, and a table of pieces for the breaker are all proven. SigilWeave's cache of words shaped alone is proven only for widths (pretext), not for glyphs. Shaping a changed paragraph whole is done by neither; the proven remedy is the window round an edit, and Parley's engine already produces the flags for it (`produce_safe_to_concat_flags`) though the splicing is not written.
 - The most exceptional choice left is a breaker inside a fork of Parley: neither library does that (pretext owns only breaking, glyph owns everything above the shaper). Raised with the owner as the next thing to interrogate; the decision to grow the fork stands until they say otherwise.
 
+**DECIDED 2026-12-08, after seeing that pmndrs/glyph's engine is Rust and more sophisticated at keeping and editing: "Yes but I think we use parley to base things off of still."** Parley stays the base. glyph is a reference to read and to measure against, not a dependency.
+
+**Measured the same day, both engines native, release build, this container, Inter at 16 px, the 1,153 character body at a width of 260 (both engines make 1,150 glyphs and 37 lines).** Medians in microseconds. Parley's column is build, break and reading every glyph's position out; glyph's is its whole step, which also encodes placements for a renderer, run through its own test harness (its source calls that "evidence tooling, not a benchmark protocol").
+- First time: Parley about 270, glyph 611.
+- One word changed: Parley 269 (everything built again), glyph 246 (its window round the edit).
+- Whole text changed: Parley 251, glyph 614.
+- Width changed and breaks move: Parley 20, glyph 127. Breaks hold: Parley 18, glyph 14.
+- Ten bodies as one text (11,539 characters): one word changed costs Parley 2.5 milliseconds and glyph 2.7. glyph's edit grows with the text as Parley's rebuild does.
+- So on this evidence the window round an edit buys no speed over building again at these sizes. What glyph has that we lack is not speed: breaks that cut through shaping are shaped again locally, hyphen and ellipsis are inserted glyphs, a glyph keeps its identity across a change that only moves it, and a change is classed (text, geometry, paint only) so that only what it can affect is done again.
+- To run it again: `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/pmndrs/glyph` (public, read only through the session's git proxy; its fixture fonts arrive as placeholders, so copy a real Inter over `benches/fixtures/fonts/inter-v4.1/Inter-Regular.ttf` and make the bench skip fonts it cannot read), then in `packages/glyph/rust/shaper`: `cargo +1.97.1 run --release --features stage-bench --bin layout-oracle -- bench layout inter start <size> <rounds>`. Its bench takes its own corpus; I patched the clone to read our text, size 16 and width 260, and added a word edit and a whole text change. Nothing of this is in our repository.
+
 See [[text-port-2026-12-08]], [[critical-one-problem-at-a-time]].
