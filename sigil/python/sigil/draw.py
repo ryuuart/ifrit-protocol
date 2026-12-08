@@ -367,7 +367,7 @@ class Pen:
     def text_width(self, content: str) -> float:
         return self.text_layout(content).width
 
-    def text(self, content: str, x: float, y: float, width: float | None = None,
+    def text(self, content, x: float, y: float, width: float | None = None,
              **options) -> typesetting.Layout:
         """Draws text at ``(x, y)`` and returns how it was set.
 
@@ -375,14 +375,24 @@ class Pen:
         ``x`` is the left of that column; without one it is a single line
         placed by :meth:`text_align`. ``options`` are those of
         :meth:`text_layout`.
+
+        ``content`` may be a layout already set, by :meth:`text_layout`
+        or :func:`sigil.text.layout`, which is drawn as it was set: text
+        that does not change is set once and drawn every frame. ``x`` is
+        then the left of what it was set in, as with a ``width``.
         """
-        set_text = self.text_layout(content, width, **options)
+        if isinstance(content, typesetting.Layout):
+            if width is not None or options:
+                raise ValueError("a layout is already set: its width and options were given when it was")
+            set_text = content
+        else:
+            set_text = self.text_layout(content, width, **options)
         horizontal, vertical = self._state.align
         if set_text.vertical and vertical == "baseline":
             # Columns have no baseline to hang from: their top is given.
             vertical = "top"
         left = x
-        if width is None:
+        if width is None and set_text is not content:
             left = x - {"left": 0.0, "center": set_text.width / 2, "right": set_text.width}[horizontal]
         top = y - {"baseline": set_text.baseline, "top": 0.0, "center": set_text.height / 2,
                    "bottom": set_text.height}[vertical]

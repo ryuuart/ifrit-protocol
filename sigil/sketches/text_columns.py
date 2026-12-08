@@ -73,7 +73,7 @@ def text_columns(pen: Pen) -> None:
     with pen.state():
         pen.translate(left, top)
         pen.fill(kit.PALETTE.ash)
-        pen.glyphs(body, [body.rest(glyph) for glyph in body.glyphs])
+        pen.text(body, 0, 0)
 
         each = (width - GAP * (COLUMNS - 1)) / COLUMNS
         pen.no_fill()

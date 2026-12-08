@@ -89,9 +89,10 @@ def text_flow(pen: Pen) -> None:
     pen.text_style(weight=400, letter_spacing=0, line_height=1.42)
     body = pen.text_layout(HYPHENATED, flow=flow)
     pen.fill(kit.PALETTE.ash)
+    pen.text_align("left", "top")
     with pen.state():
         pen.translate(left, top)
-        pen.glyphs(body, [body.rest(glyph) for glyph in body.glyphs])
+        pen.text(body, 0, 0)
 
         # The disc, and the line that rides its rim.
         pen.fill(kit.PALETTE.cell)
