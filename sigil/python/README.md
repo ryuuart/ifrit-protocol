@@ -144,6 +144,14 @@ A layout keeps what setting found, for an author to use:
   the page. Text that reaches the foot of one goes on at the head of the
   next, in one layout whose lines are where the page has them. A shape
   excluded from linked columns is given in the page's coordinates.
+- **Vertical text.** `writing_mode="vertical-rl"` sets columns that read
+  downward and stack from the right, as Chinese and Japanese are set,
+  and `"vertical-lr"` columns that stack from the left. Columns break at
+  `height=`. Han characters and kana stand upright, Latin letters and
+  digits lie on their side, and brackets and punctuation take the forms
+  their face drew for a column. `layout.lines` are the columns, and
+  everything else about a layout holds: glyphs, words, outlines, placed
+  glyphs (`sketches/text_vertical.py`).
 - **Hyphenation.** A soft hyphen (`"\u00ad"`) in the text is a place a
   word may break; a line that ends at one ends in a hyphen, inside its
   width. `sigil.text.hyphenate(text, language)` returns the text with the

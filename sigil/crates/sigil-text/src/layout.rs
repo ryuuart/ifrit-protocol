@@ -9,7 +9,8 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::{Block, Fonts, Wrap, hyphen, units};
+use crate::vertical::with_vertical_forms;
+use crate::{Block, Fonts, Wrap, WritingMode, hyphen, units};
 
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
@@ -157,6 +158,9 @@ pub struct Paragraph {
     /// What stands at the end of the text that is set when not all of it
     /// is: the last of the text gives way until this fits after it.
     pub ellipsis: Option<String>,
+    /// Which way lines run and stack. For vertical text `width` is how
+    /// long a column may be, and the layout's lines are its columns.
+    pub writing_mode: WritingMode,
 }
 
 impl Paragraph {
@@ -191,9 +195,22 @@ impl Paragraph {
     /// The text shaped and styled, with no lines yet.
     pub(crate) fn shape(&self, fonts: &mut Fonts) -> parley::Layout<Color> {
         let Fonts { context, scratch } = fonts;
+        // Vertical text is shaped with the forms a face drew for a column,
+        // under every style that names features of its own.
+        let mut style = self.style.clone();
+        let mut spans = self.spans.clone();
+        if self.writing_mode.is_vertical() {
+            style.features = with_vertical_forms(&style.features);
+            for span in &mut spans {
+                if let Some(features) = &mut span.style.features {
+                    *features = with_vertical_forms(features);
+                }
+            }
+        }
+        let (style, spans) = (&style, &spans);
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
-        push_style(&self.style, |property| builder.push_default(property));
-        for span in &self.spans {
+        push_style(style, |property| builder.push_default(property));
+        for span in spans {
             let start = span.range.start.min(self.text.len());
             let end = span.range.end.clamp(start, self.text.len());
             if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
@@ -365,9 +382,15 @@ pub struct Layout {
     pub clusters: usize,
     /// How many words the paragraph's text holds.
     pub words: usize,
-    /// The byte of the paragraph's text at which the flow it was set in
-    /// ran out of room. `None` when all of the text is set.
+    /// The byte of the paragraph's text from which it is not set, for
+    /// want of room in its flow or of lines. `None` when all of it is.
     pub overflow: Option<usize>,
+    /// Whether the lines are columns that read downward. A column's
+    /// `left` and `width` are then where it stands and how thick it is,
+    /// its `top` and `bottom` where its text starts and ends, and its
+    /// `baseline` the x of the line that glyphs lying on their side
+    /// stand on.
+    pub vertical: bool,
 }
 
 impl Layout {

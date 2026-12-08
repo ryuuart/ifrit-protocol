@@ -4485,6 +4485,7 @@ name = "sigil-text"
 version = "0.1.0"
 dependencies = [
  "hyphenation",
+ "icu_properties",
  "parley",
  "sigil-core",
  "sigil-picture",

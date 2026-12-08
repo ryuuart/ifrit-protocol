@@ -21,6 +21,7 @@ mod layout;
 mod outline;
 mod place;
 mod units;
+mod vertical;
 mod wrap;
 
 pub use fonts::Fonts;
@@ -29,4 +30,5 @@ pub use flow::{Block, Exclusions, Flow, Interval};
 pub use frames::Frames;
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
 pub use place::Placed;
+pub use vertical::WritingMode;
 pub use wrap::Wrap;

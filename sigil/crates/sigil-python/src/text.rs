@@ -1,7 +1,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Exclusions, Frames, Interval, Paragraph, Partial, Placed, Span, Style, Wrap};
+use sigil_text::{Align, Exclusions, Frames, Interval, Paragraph, Partial, Placed, Span, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -226,10 +226,13 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// text set to a `width`: wrap, balance or pretty. `indent` starts the
 /// first line of every paragraph in from the edge, or with `hanging`
 /// every other line. At most `max_lines` lines are set, and `ellipsis`
-/// ends text that is not all set.
+/// ends text that is not all set. `writing_mode` is horizontal-tb,
+/// vertical-rl or vertical-lr; for the vertical two `width` is how long a
+/// column may be.
 #[pyfunction]
 #[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap",
-                    indent=0.0, hanging=false, max_lines=None, ellipsis=None))]
+                    indent=0.0, hanging=false, max_lines=None, ellipsis=None,
+                    writing_mode="horizontal-tb"))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text(
     fonts: &mut Fonts,
@@ -244,7 +247,18 @@ pub(crate) fn layout_text(
     hanging: bool,
     max_lines: Option<usize>,
     ellipsis: Option<String>,
+    writing_mode: &str,
 ) -> PyResult<TextLayout> {
+    let writing_mode = match writing_mode {
+        "horizontal-tb" => WritingMode::HorizontalTb,
+        "vertical-rl" => WritingMode::VerticalRl,
+        "vertical-lr" => WritingMode::VerticalLr,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a writing mode: use horizontal-tb, vertical-rl or vertical-lr"
+            )));
+        }
+    };
     let wrap = match wrap {
         "wrap" => Wrap::Wrap,
         "balance" => Wrap::Balance,
@@ -293,6 +307,7 @@ pub(crate) fn layout_text(
         hanging,
         max_lines,
         ellipsis,
+        writing_mode,
     };
     let inner = match flow {
         None => paragraph.layout(&mut fonts.inner),
@@ -359,6 +374,12 @@ impl TextLayout {
                 )
             })
             .collect()
+    }
+
+    /// Whether the lines are columns that read downward.
+    #[getter]
+    fn vertical(&self) -> bool {
+        self.inner.vertical
     }
 
     /// How many clusters the glyphs belong to between them.

@@ -1,5 +1,6 @@
 import pytest
 
+import conftest
 import sigil
 from sigil import Picture, text
 
@@ -177,3 +178,25 @@ def test_text_runs_from_one_column_into_the_next(fonts):
     assert [(line.left, line.top) for line in layout.lines] == [(5, 100), (60, 40)]
     with pytest.raises(ValueError, match="a frame is one column"):
         text.Flow.frames([(columns, 0, 0)])
+
+
+def test_vertical_text_stands_in_columns_from_the_right(fonts):
+    text.register_font(conftest.FONTS / "HanSans.ttf", fonts)
+    han = "'Sigil Instrument Han Sans', sans-serif"
+    # A Han character and a kana advance a whole em; two fit in a column
+    # of twenty-five.
+    layout = text.layout("\u4e2d\u3042\u4e2d\u3042ab", size=10, line_height=2, height=25, family=han,
+                         writing_mode="vertical-rl", fonts=fonts)
+    assert layout.vertical and (layout.width, layout.height) == (60, 20)
+    assert [(line.left, line.top, line.bottom) for line in layout.lines] == [(40, 0, 20), (20, 0, 20), (0, 0, 12)]
+    first, second = layout.glyphs[0], layout.glyphs[1]
+    assert (first.x, second.y - first.y) == (45, 10)
+    # The Latin letters lie on their side: one baseline across the column,
+    # six apart down it.
+    a, b = layout.glyphs[4], layout.glyphs[5]
+    assert a.x == b.x == layout.lines[2].baseline and b.y - a.y == 6
+
+    with pytest.raises(ValueError, match="give height, not width"):
+        text.layout("a", width=10, writing_mode="vertical-rl", fonts=fonts)
+    with pytest.raises(ValueError, match="'sideways' is not a writing mode"):
+        text.layout("a", writing_mode="sideways", fonts=fonts)

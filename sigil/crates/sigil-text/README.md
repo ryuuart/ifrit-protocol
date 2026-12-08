@@ -131,6 +131,33 @@ follows is. Its glyphs report the byte the text was cut at, which is also
 what `overflow` holds, so every position in the layout is a position in
 the text the caller gave.
 
+## Vertical text
+
+`Paragraph::writing_mode` is `WritingMode::HorizontalTb`, or
+`VerticalRl` for columns that read downward and stack from the right, as
+Chinese and Japanese are set, or `VerticalLr` for columns that stack
+from the left. The names are those of the CSS `writing-mode` property.
+
+Parley sets lines that run across, so a vertical layout is such a layout
+stood on end: `width` is how long a column may be, every line becomes a
+column, and wrapping, hyphens, indents, limits and the ellipsis are what
+they are across. Each glyph then either stands upright, centred across
+its column with its em centred in the room its advance takes down it, or
+is turned a quarter with its line and lies on its side on the line's
+baseline. Which it does is Unicode's vertical orientation for its
+character. A character Unicode turns unless its face has a form drawn
+for a column, as a bracket or a long vowel mark is, stands upright
+exactly when shaping chose that form: the text is shaped with the `vert`
+feature on, and a glyph that is not the face's plain glyph for its
+character is that form.
+
+`Layout::vertical` says the lines are columns. A column's `left` and
+`width` are where it stands and how thick it is, its `top` and `bottom`
+where its text starts and ends, and its `baseline` the x that glyphs
+lying on their side stand on. Glyph positions, outlines and placed
+glyphs are in the same coordinates as ever: a glyph that lies on its side
+carries the quarter turn itself.
+
 ## Boundary
 
 The crate sets text; it does not decide what a heading is or where a
@@ -139,9 +166,14 @@ the same fonts, not through this crate.
 
 ## Known limits
 
-- Lines run left to right across the page and stack downward. Columns
-  that run top to bottom, as Chinese and Japanese are set, are not
-  offered.
+- A glyph that stands upright in a column is placed by its advance
+  across and the em: a face's own table of vertical advances and origins
+  is not read, so a face whose glyphs are not an em tall down the column
+  is spaced as if they were as tall as they are wide. Kerning and
+  proportional widths drawn for columns are not applied.
+- A few characters set side by side across a column, as two digits are
+  in Japanese, are not offered: digits lie on their side.
+- Vertical text is not set into a flow: a flow's bands lie across.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - Text that ends in a line break and is set with `Wrap::Balance` or

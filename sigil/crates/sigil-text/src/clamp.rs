@@ -14,8 +14,16 @@ fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut 
 impl Paragraph {
     /// Shapes the text, breaks it into lines `width` wide and positions
     /// every glyph.
+    ///
+    /// Vertical text is set the same way and then stood on end, so
+    /// `width` is how long its columns may be.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
-        self.clamped(fonts, None)
+        let layout = self.clamped(fonts, None);
+        if self.writing_mode.is_vertical() {
+            layout.upend(&self.text, self.writing_mode)
+        } else {
+            layout
+        }
     }
 
     /// Shapes the text and sets it into `flow`, one line in every stretch
@@ -27,6 +35,8 @@ impl Paragraph {
     /// full width overflows its line. Text the flow has no room for is
     /// left unset and [`Layout::overflow`] says where it starts. A line
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
+    /// A flow's bands lie across, and text set in one is set across
+    /// whatever its `writing_mode`.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         self.clamped(fonts, Some(flow))
     }

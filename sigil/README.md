@@ -209,6 +209,7 @@ run by its path:
 | `letters.py` | text set once and moved glyph by glyph on springs |
 | `text_flow.py` | a paragraph set every frame round a drifting disc, a line along the disc's rim, a title stroked on from its outlines |
 | `text_columns.py` | one hyphenated, indented text through three columns and round a ring that crosses two of them, a balanced heading, an ellipsis where the page ends |
+| `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
 | `afterglow.py` | a composition: feedback of the frame before, a blur, a WGSL lens |
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
 | `plaque.py` | a page painted as colour, height and metal: raised copper lettering on a lit slab |

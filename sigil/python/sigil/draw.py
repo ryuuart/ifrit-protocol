@@ -378,6 +378,9 @@ class Pen:
         """
         set_text = self.text_layout(content, width, **options)
         horizontal, vertical = self._state.align
+        if set_text.vertical and vertical == "baseline":
+            # Columns have no baseline to hang from: their top is given.
+            vertical = "top"
         left = x
         if width is None:
             left = x - {"left": 0.0, "center": set_text.width / 2, "right": set_text.width}[horizontal]

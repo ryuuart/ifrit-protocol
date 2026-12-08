@@ -72,7 +72,13 @@ def register_font(source: str | os.PathLike | bytes, fonts: Fonts | None = None)
 
 
 class Line(NamedTuple):
-    """One line: the characters it holds and where it sits in the layout."""
+    """One line: the characters it holds and where it sits in the layout.
+
+    In vertical text a line is a column: ``left`` and ``width`` are where
+    it stands and how thick it is, ``top`` and ``bottom`` where its text
+    starts and ends, and ``baseline`` the x that glyphs lying on their
+    side stand on.
+    """
 
     start: int
     end: int
@@ -134,6 +140,11 @@ class Layout:
     @property
     def height(self) -> float:
         return self.native.height
+
+    @property
+    def vertical(self) -> bool:
+        """Whether the lines are columns that read downward."""
+        return self.native.vertical
 
     @property
     def baseline(self) -> float:
@@ -225,6 +236,7 @@ def _style(properties: dict) -> dict:
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
            width: float | None = None, flow=None, wrap: str = "wrap", indent: float = 0.0,
            hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
+           writing_mode: str = "horizontal-tb", height: float | None = None,
            fonts: Fonts | None = None, **style) -> Layout:
     """Sets ``text`` in ``style``.
 
@@ -249,6 +261,13 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     end of the text that is set gives way until the ellipsis fits after
     it, whether the text stopped at ``max_lines`` or ran out of flow.
 
+    ``writing_mode`` is ``"horizontal-tb"``, or ``"vertical-rl"`` for
+    columns that read downward and stack from the right, as Chinese and
+    Japanese are set, or ``"vertical-lr"`` for columns that stack from
+    the left. Vertical text breaks its columns at ``height`` and takes no
+    ``width``; each character stands upright or lies on its side as
+    Unicode says it does, and :attr:`Layout.lines` are the columns.
+
     With a ``flow`` the lines fill the stretches the flow opens, each
     aligned within its own, and ``width`` is not used. A flow is a
     :class:`Flow`, or anything with a ``width`` and a
@@ -260,6 +279,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     returns where the band just asked for stands.
     """
     spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
+    if writing_mode != "horizontal-tb":
+        if width is not None:
+            raise ValueError("vertical text breaks its columns at a height: give height, not width")
+        width = height
+    elif height is not None:
+        raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
     native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow, wrap,
-                                 float(indent), bool(hanging), max_lines, ellipsis)
+                                 float(indent), bool(hanging), max_lines, ellipsis, writing_mode)
     return Layout(native, text)
