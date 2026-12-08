@@ -106,3 +106,4 @@
 - [Critical, one problem at a time](critical-one-problem-at-a-time.md) — design sessions: one statement, one example, one question; from the basics …
 - [Text port 2026-12-08](text-port-2026-12-08.md) — branch sigil/text-port pushed 2026-12-08 (not merged), Parley fork pinned for vertical text; open decisions listed
 - [Forks stay ours](forks-stay-ours.md) — STANDING RULE 2026-12-08: push only to the owner's repositories; never pull requests or pushes to upstream projects
+- [Parley holds the hard parts 2026-12-08](parley-holds-the-hard-parts-2026-12-08.md) — DIRECTION: Parley (our fork) does the complicated parts of setting text, sigil-text describes and reads out; line-breaking code in sigil-text moves to the fork; not started
