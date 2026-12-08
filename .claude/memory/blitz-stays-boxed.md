@@ -1,6 +1,6 @@
 ---
 name: blitz-stays-boxed
-description: OWNER PREFERENCE 2026-12-08 — Blitz is only a way to draw web surfaces and must be boxed to that; it must not steer the rest of the dependency chain. Holds the Cargo tests showing what boxing takes; the owner's choice of how is still owed
+description: OWNER PREFERENCE 2026-12-08 — Blitz is only a way to draw web surfaces and must be boxed to that; it must not steer the rest of the dependency chain. DECIDED the same day: the page crate is pulled in externally, outside the workspace. Holds the Cargo tests and what crosses the boundary
 metadata:
   type: feedback
 ---
@@ -19,3 +19,11 @@ The owner said on 2026-12-08, after I reported that the pinned Blitz keeps `sigi
 - Blitz on its own 0.13 beside Parley 0.14.0: Cargo refuses, and it still refuses when Blitz is an optional dependency that is switched off. Parley 0.13 asks for `icu_segmenter ~2.3.0`, Parley 0.14 for `~2.4.0`, and one build holds one 2.x.
 - So anything in the workspace that carries Parley inside fixes Parley's release for the whole workspace. Dropping the patch frees what is in the fork, not the release. Only a page crate outside the workspace, with its own lockfile and its own compiled module, cannot hold text back; fonts would cross as bytes and names, the page would come back as pixels or an encoded picture, not as a `Picture` value.
 - `blitz_dom` re-exports its own `FontContext`, and takes fonts only through `DocumentConfig::font_ctx` or its own `@font-face` loading.
+
+**DECIDED 2026-12-08:** asked whether Blitz is kept but moved out of the workspace or replaced, the owner said: "Yeah it should be pulled in externally. There should be no cost webGPU side right". So the page crate leaves the workspace and is brought in as its own built module. Replacing Blitz was not asked for. Nothing is built yet; do not start until the owner says so.
+
+**What I answered about the GPU, from the code:**
+- No cost on the GPU side, provided the page hands back its drawing and not pixels. I had said "pixels" the turn before; that was wrong and would have cost a second device or an upload per frame.
+- `sigil-page` holds no GPU code today: its dependency tree has no `wgpu` and no `vello_gpu`, only `anyrender` (a trait) and `sigil-picture` with the CPU executor. Blitz paints through `anyrender`'s scene trait into `recorder.rs`, which writes a `sigil_picture::Picture` (a list of `Op`: fill, stroke, glyphs, blurred rectangle, image, layers). "Nothing is rasterised here." Our rasteriser turns the picture into a texture on our one device.
+- The cost is on the CPU at the boundary: two separately built modules cannot pass a Rust value, so a picture must be written as bytes and read back, both ways (`Page::set_canvas` takes one of our pictures into a page). A `Picture` has no byte form today, only `transcript()`, a text for tests. Fonts and images should cross once by identity, not every frame.
+- Accepted with the decision, as I listed them: Python loads a second module; a picture needs a byte form; a changed page costs one write and one read of its drawing per frame; text inside a page may be set by an older Parley than our own text.
