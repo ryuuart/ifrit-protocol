@@ -207,6 +207,7 @@ run by its path:
 | `hello_compose.py` | a page under `@page`: cards laid out by CSS, entering on a tween |
 | `page_of_time.py` | a bare `describe(ctx)` |
 | `letters.py` | text set once and moved glyph by glyph on springs |
+| `text_flow.py` | a paragraph set every frame round a drifting disc, a line along the disc's rim, a title stroked on from its outlines |
 | `afterglow.py` | a composition: feedback of the frame before, a blur, a WGSL lens |
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
 | `plaque.py` | a page painted as colour, height and metal: raised copper lettering on a lit slab |

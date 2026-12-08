@@ -1,10 +1,10 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Paragraph, Partial, Span, Style};
+use sigil_text::{Align, Exclusions, Interval, Paragraph, Partial, Placed, Span, Style};
 
 use crate::convert::{affine, color, refused};
-use crate::picture::{Picture, paint};
+use crate::picture::{Path, Picture, paint};
 
 /// The faces text is set in.
 #[pyclass(module = "sigil._native", unsendable)]
@@ -72,13 +72,80 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
     Ok(partial)
 }
 
+/// A column text is set in, with shapes cut out of it.
+#[pyclass(module = "sigil._native")]
+pub(crate) struct Flow {
+    inner: Exclusions,
+}
+
+#[pymethods]
+impl Flow {
+    /// A column `width` wide, endless unless `height` says where it stops.
+    #[new]
+    #[pyo3(signature = (width, height=None))]
+    fn new(width: f32, height: Option<f32>) -> Self {
+        Self {
+            inner: Exclusions::new(width, height),
+        }
+    }
+
+    /// Cuts a shape out of the column, with `margin` kept clear all round.
+    #[pyo3(signature = (shape, margin=0.0))]
+    fn exclude(&mut self, shape: &Path, margin: f32) {
+        self.inner.exclude(&shape.inner, margin);
+    }
+
+    /// The stretches open to text in one band, each `(start, length)`, or
+    /// `None` below the column's height.
+    fn band(&mut self, top: f32, height: f32) -> Option<Vec<(f32, f32)>> {
+        sigil_text::Flow::band(&mut self.inner, top, height)
+            .map(|open| open.into_iter().map(|stretch| (stretch.start, stretch.length)).collect())
+    }
+}
+
+/// A flow an author wrote: anything with a `width` and a
+/// `band(top, height)` that answers as [`Flow::band`] does.
+struct Authored<'py> {
+    flow: Bound<'py, PyAny>,
+    width: f32,
+    /// What the author's `band` raised, kept until setting is over.
+    raised: Option<PyErr>,
+}
+
+impl sigil_text::Flow for Authored<'_> {
+    fn width(&self) -> f32 {
+        self.width
+    }
+
+    fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>> {
+        if self.raised.is_some() {
+            return None;
+        }
+        let answer = self
+            .flow
+            .call_method1("band", (top, height))
+            .and_then(|answer| answer.extract::<Option<Vec<(f32, f32)>>>());
+        match answer {
+            Ok(open) => open.map(|open| {
+                open.into_iter().map(|(start, length)| Interval { start, length }).collect()
+            }),
+            Err(raised) => {
+                self.raised = Some(raised);
+                None
+            }
+        }
+    }
+}
+
 /// Sets text into lines of positioned glyphs.
 ///
 /// `style` holds the properties of the whole text and each span is
 /// `(start, end, style)` over a range of characters. Positions in the
-/// result count characters too.
+/// result count characters too. With `flow` the lines fill the stretches
+/// the flow opens and `width` is not used.
 #[pyfunction]
-#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None))]
+#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None))]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text(
     fonts: &mut Fonts,
     text: &str,
@@ -86,6 +153,7 @@ pub(crate) fn layout_text(
     spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
     align: &str,
     width: Option<f32>,
+    flow: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<TextLayout> {
     let align = match align {
         "start" => Align::Start,
@@ -121,7 +189,24 @@ pub(crate) fn layout_text(
         align,
         width,
     };
-    let inner = paragraph.layout(&mut fonts.inner);
+    let inner = match flow {
+        None => paragraph.layout(&mut fonts.inner),
+        Some(flow) => match flow.cast::<Flow>() {
+            Ok(column) => paragraph.layout_in(&mut fonts.inner, &mut column.borrow_mut().inner),
+            Err(_) => {
+                let mut authored = Authored {
+                    flow: flow.clone(),
+                    width: flow.getattr("width")?.extract()?,
+                    raised: None,
+                };
+                let layout = paragraph.layout_in(&mut fonts.inner, &mut authored);
+                if let Some(raised) = authored.raised {
+                    return Err(raised);
+                }
+                layout
+            }
+        },
+    };
 
     let mut characters = vec![0; text.len() + 1];
     for (character, start) in starts.iter().enumerate() {
@@ -170,8 +255,29 @@ impl TextLayout {
             .collect()
     }
 
-    /// Each glyph as `(run, index, line, character, x, y, advance)`.
-    fn glyphs(&self) -> Vec<(usize, usize, usize, usize, f32, f32, f32)> {
+    /// How many clusters the glyphs belong to between them.
+    #[getter]
+    fn clusters(&self) -> usize {
+        self.inner.clusters
+    }
+
+    /// How many words the text holds.
+    #[getter]
+    fn words(&self) -> usize {
+        self.inner.words
+    }
+
+    /// The character at which the flow ran out of room, or `None` when all
+    /// of the text is set.
+    #[getter]
+    fn overflow(&self) -> Option<usize> {
+        self.inner.overflow.map(|byte| self.character(byte))
+    }
+
+    /// Each glyph as
+    /// `(run, index, line, character, cluster, word, x, y, advance)`.
+    #[allow(clippy::type_complexity)]
+    fn glyphs(&self) -> Vec<(usize, usize, usize, usize, usize, usize, f32, f32, f32)> {
         self.inner
             .glyphs()
             .into_iter()
@@ -181,6 +287,8 @@ impl TextLayout {
                     glyph.index,
                     glyph.line,
                     self.character(glyph.text),
+                    glyph.cluster,
+                    glyph.word,
                     glyph.x,
                     glyph.y,
                     glyph.advance,
@@ -224,6 +332,58 @@ impl TextLayout {
             }
         }
         Ok(())
+    }
+
+    /// One glyph's outline about its own origin when `run` and `index`
+    /// name it, and otherwise every glyph's as one path in the layout's
+    /// coordinates.
+    #[pyo3(signature = (run=None, index=None))]
+    fn outline(&self, run: Option<usize>, index: Option<usize>) -> PyResult<Path> {
+        let inner = match (run, index) {
+            (Some(run), Some(index)) => self.inner.glyph_outline(run, index).ok_or_else(|| {
+                PyValueError::new_err(format!("glyph {index} of run {run} has no outline to give"))
+            })?,
+            (None, None) => self.inner.outline(),
+            _ => {
+                return Err(PyValueError::new_err(
+                    "an outline is of one glyph, by its run and index, or of the whole layout",
+                ));
+            }
+        };
+        Ok(Path { inner })
+    }
+
+    /// Where each glyph goes when the lines run along `path`, starting
+    /// `start` along it, each `(run, index, transform)`.
+    #[pyo3(signature = (path, start=0.0))]
+    fn along(&self, path: &Path, start: f64) -> Vec<(usize, usize, [f64; 6])> {
+        self.inner
+            .along(&path.inner, start)
+            .into_iter()
+            .map(|placed| (placed.run, placed.index, placed.transform.as_coeffs()))
+            .collect()
+    }
+
+    /// Records glyphs where the caller puts them: each
+    /// `(run, index, transform, paint)`, with `None` for the layout's own
+    /// paint, all under `transform`.
+    #[pyo3(signature = (picture, placed, transform=None))]
+    fn draw_placed(
+        &self,
+        picture: &mut Picture,
+        placed: Vec<(usize, usize, [f64; 6], Option<Bound<'_, PyAny>>)>,
+        transform: Option<[f64; 6]>,
+    ) -> PyResult<()> {
+        let mut read = Vec::with_capacity(placed.len());
+        for (run, index, coefficients, paint) in placed {
+            read.push(Placed {
+                run,
+                index,
+                transform: kurbo::Affine::new(coefficients),
+                paint: paint.as_ref().map(self::paint).transpose()?,
+            });
+        }
+        self.inner.draw_placed(&mut picture.inner, &read, affine(transform)).map_err(refused)
     }
 
     /// Records one glyph with its origin at the origin of `transform`, in

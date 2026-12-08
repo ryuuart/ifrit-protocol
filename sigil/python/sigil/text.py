@@ -2,7 +2,10 @@
 
 :func:`layout` shapes and breaks a string and returns a :class:`Layout`:
 its size, its lines and where every glyph sits. A layout is drawn whole,
-or glyph by glyph when each glyph is to move on its own.
+or glyph by glyph when each glyph is to move on its own: every glyph
+knows its cluster and its word, gives its outline as a path, and is drawn
+wherever a :class:`Placed` puts it. A :class:`Flow` is a column with
+shapes cut out of it, for text that runs round things.
 
 Every position counts characters of the Python string, never bytes.
 """
@@ -13,10 +16,10 @@ import os
 from typing import Iterable, NamedTuple, Sequence
 
 from . import _native
-from ._native import Fonts
+from ._native import Flow, Fonts, Path
 from .geometry import Transform, coefficients
 
-__all__ = ["Fonts", "Layout", "Line", "Glyph", "layout", "default_fonts", "register_font"]
+__all__ = ["Flow", "Fonts", "Layout", "Line", "Glyph", "Placed", "layout", "default_fonts", "register_font"]
 
 #: The properties a text style holds.
 STYLE = (
@@ -77,15 +80,36 @@ class Line(NamedTuple):
 
 
 class Glyph(NamedTuple):
-    """One glyph: which run and line hold it, the character it begins, and its origin."""
+    """One glyph: which run and line hold it, the character it begins, its cluster and word, and its origin.
+
+    ``cluster`` and ``word`` count from the start of the text. A word is
+    a stretch with no white space in it, and white space counts with the
+    word before it.
+    """
 
     run: int
     index: int
     line: int
     character: int
+    cluster: int
+    word: int
     x: float
     y: float
     advance: float
+
+
+class Placed(NamedTuple):
+    """One glyph of a layout and where to draw it.
+
+    ``transform`` puts the glyph's origin on the baseline and turns and
+    scales the glyph about it. ``paint`` of ``None`` keeps the paint the
+    glyph would have had.
+    """
+
+    run: int
+    index: int
+    transform: Transform
+    paint: object = None
 
 
 class Layout:
@@ -118,6 +142,56 @@ class Layout:
             self._glyphs = [Glyph(*glyph) for glyph in self.native.glyphs()]
         return self._glyphs
 
+    @property
+    def words(self) -> list[list[Glyph]]:
+        """The glyphs of each word, in the order the text has its words."""
+        words: list[list[Glyph]] = [[] for _ in range(self.native.words)]
+        for glyph in self.glyphs:
+            words[glyph.word].append(glyph)
+        return words
+
+    @property
+    def clusters(self) -> list[list[Glyph]]:
+        """The glyphs of each cluster, in the order the text has them: a letter with its marks, a ligature."""
+        clusters: list[list[Glyph]] = [[] for _ in range(self.native.clusters)]
+        for glyph in self.glyphs:
+            clusters[glyph.cluster].append(glyph)
+        return clusters
+
+    @property
+    def overflow(self) -> int | None:
+        """The character at which the flow ran out of room, or ``None`` when all of the text is set."""
+        return self.native.overflow
+
+    def rest(self, glyph: Glyph) -> Placed:
+        """Where the layout itself puts a glyph."""
+        return Placed(glyph.run, glyph.index, Transform.translate(glyph.x, glyph.y))
+
+    def outline(self, glyph: Glyph | None = None) -> Path:
+        """One glyph's outline about its own origin, or with none every glyph's in the layout's coordinates."""
+        if glyph is None:
+            return self.native.outline()
+        return self.native.outline(glyph.run, glyph.index)
+
+    def along(self, path: Path, start: float = 0.0) -> list[Placed]:
+        """Where every glyph goes when the lines run along a path, starting ``start`` along it.
+
+        The first line's baseline lies on the path and later lines run
+        beside it. Each glyph is turned to the path where its middle
+        lies; one that falls past the end of an open path is left out.
+        """
+        return [Placed(run, index, Transform(transform))
+                for run, index, transform in self.native.along(path, float(start))]
+
+    def draw_placed(self, picture, placed: Iterable[Placed],
+                    transform: Transform | Sequence[float] | None = None, paint=None) -> None:
+        """Records placed glyphs into a picture, each in its own paint or, having none, in ``paint``."""
+        self.native.draw_placed(
+            picture,
+            [(run, index, coefficients(where), paint if own is None else own)
+             for run, index, where, own in placed],
+            coefficients(transform))
+
     def draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
              stroke_width: float | None = None) -> None:
         """Records the layout into a picture with its top left corner at the transform's origin."""
@@ -145,14 +219,21 @@ def _style(properties: dict) -> dict:
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-           width: float | None = None, fonts: Fonts | None = None, **style) -> Layout:
+           width: float | None = None, flow=None, fonts: Fonts | None = None, **style) -> Layout:
     """Sets ``text`` in ``style``.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
     ``width`` is where lines break, and with none a line ends only where
     the text does; ``align`` is one of start, center, end, left, right or
     justify.
+
+    With a ``flow`` the lines fill the stretches the flow opens, each
+    aligned within its own, and ``width`` is not used. A flow is a
+    :class:`Flow`, or anything with a ``width`` and a
+    ``band(top, height)`` that returns the open stretches of that band
+    as ``(start, length)`` pairs, an empty list for a band with no room,
+    or ``None`` where the flow ends.
     """
     spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
-    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width)
+    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow)
     return Layout(native, text)

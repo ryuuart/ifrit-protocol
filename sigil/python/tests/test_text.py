@@ -1,5 +1,6 @@
 import pytest
 
+import sigil
 from sigil import Picture, text
 
 
@@ -33,3 +34,88 @@ def test_a_glyph_is_drawn_where_the_layout_put_it(fonts):
     from sigil import render_cpu
 
     assert render_cpu(whole, 30, 30) == render_cpu(single, 30, 30)
+
+
+def test_every_glyph_knows_its_cluster_and_its_word(fonts):
+    layout = text.layout("ab  ffi c", size=10, fonts=fonts)
+    assert [glyph.word for glyph in layout.glyphs] == [0, 0, 0, 0, 1, 1, 2]
+    # The ligature is one glyph of one cluster; white space counts with
+    # the word before it.
+    assert [[glyph.character for glyph in word] for word in layout.words] == [[0, 1, 2, 3], [4, 7], [8]]
+    assert len(layout.clusters) == 7 and all(len(cluster) == 1 for cluster in layout.clusters)
+
+
+def test_placed_at_rest_glyphs_draw_what_the_layout_draws(fonts):
+    from sigil import render_cpu
+
+    layout = text.layout("ab c", size=10, fonts=fonts)
+    whole, placed = Picture(), Picture()
+    layout.draw(whole, (1, 0, 0, 1, 5, 7))
+    layout.draw_placed(placed, [layout.rest(glyph) for glyph in layout.glyphs], (1, 0, 0, 1, 5, 7))
+    assert render_cpu(whole, 40, 30) == render_cpu(placed, 40, 30)
+
+    with pytest.raises(ValueError, match="run 0 has no glyph 9"):
+        layout.draw_placed(Picture(), [text.Placed(0, 9, layout.rest(layout.glyphs[0]).transform)])
+
+
+def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(fonts):
+    from sigil import render_cpu
+
+    layout = text.layout("ab", size=20, color="#000", fonts=fonts)
+    drawn, outlined = Picture(), Picture()
+    layout.draw(drawn, (1, 0, 0, 1, 4, 4))
+    outlined.fill(layout.outline(), "#000", (1, 0, 0, 1, 4, 4))
+    report = sigil.compare_images(render_cpu(drawn, 40, 40), render_cpu(outlined, 40, 40))
+    assert report["content"]["max"] <= 8 and report["clear"]["max"] == 0
+
+    left, top, right, bottom = layout.outline(layout.glyphs[1]).bounds()
+    assert 0 <= left < right <= 12 and top < 0 <= bottom + 0.01
+    with pytest.raises(ValueError, match="by its run and index, or of the whole layout"):
+        layout.native.outline(0)
+
+
+def test_text_runs_on_both_sides_of_a_shape_cut_out_of_a_flow(fonts):
+    # Words of three letters are eighteen wide and a space is three.
+    flow = text.Flow(64)
+    flow.exclude(sigil.Path.rect(22, 0, 20, 10))
+    layout = text.layout("aaa bbb ccc ddd eee fff ggg", size=10, line_height=1, flow=flow, fonts=fonts)
+    assert [(line.left, line.top, line.start) for line in layout.lines] == [
+        (0, 0, 0), (42, 0, 4), (0, 10, 8), (0, 20, 20)]
+    assert layout.overflow is None
+
+    short = text.layout("aaa bbb ccc", size=10, line_height=1, flow=text.Flow(20, 20), fonts=fonts)
+    assert len(short.lines) == 2 and short.overflow == 8
+
+
+def test_a_flow_can_be_anything_that_answers_for_a_band(fonts):
+    class Staircase:
+        """Each line starts ten further right than the one above it."""
+
+        width = 50
+
+        def band(self, top, height):
+            return [(top, 50 - top)] if top < 30 else None
+
+    layout = text.layout("aaa bbb ccc ddd eee fff", size=10, line_height=1, flow=Staircase(), fonts=fonts)
+    assert [(line.left, line.start) for line in layout.lines] == [(0, 0), (10, 8), (20, 16)]
+    assert layout.overflow == 20
+
+    class Broken:
+        width = 60
+
+        def band(self, top, height):
+            raise KeyError("no such band")
+
+    with pytest.raises(KeyError, match="no such band"):
+        text.layout("aaa", size=10, flow=Broken(), fonts=fonts)
+
+
+def test_text_along_a_path_is_turned_to_it_and_stops_at_its_end(fonts):
+    layout = text.layout("abc", size=10, fonts=fonts)
+    level = sigil.Path.line(100, 50, 200, 50)
+    assert [tuple(round(value) for value in place.transform.coefficients[4:])
+            for place in layout.along(level)] == [(100, 50), (106, 50), (112, 50)]
+    down = sigil.Path.line(0, 0, 0, 13)
+    turned = layout.along(down)
+    assert len(turned) == 2
+    assert [round(value, 6) for value in turned[0].transform.coefficients[:4]] == [0, 1, -1, 0]

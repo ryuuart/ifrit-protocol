@@ -349,11 +349,16 @@ class Pen:
             raise ValueError(f"'{vertical}' is not a vertical alignment: use baseline, top, center or bottom")
         self._state.align = (horizontal, vertical)
 
-    def text_layout(self, content: str, width: float | None = None, **style) -> typesetting.Layout:
-        """Sets text in the pen's type without drawing it."""
+    def text_layout(self, content: str, width: float | None = None, flow=None, **style) -> typesetting.Layout:
+        """Sets text in the pen's type without drawing it.
+
+        With a ``flow`` the lines fill what the flow leaves open, as
+        :func:`sigil.text.layout` describes.
+        """
         horizontal = self._state.align[0]
         align = {"left": "left", "center": "center", "right": "right"}[horizontal]
-        return typesetting.layout(str(content), width=width, align=align if width is not None else "start",
+        broken = width is not None or flow is not None
+        return typesetting.layout(str(content), width=width, flow=flow, align=align if broken else "start",
                                   fonts=self._fonts, **{**self._state.type, **style})
 
     def text_width(self, content: str) -> float:
@@ -390,6 +395,26 @@ class Pen:
         placed = self._state.transform @ Transform.translate(x, y)
         layout.draw_glyph(self.picture, glyph, placed, self._state.fill if paint is None else paint,
                           transform)
+
+    def glyphs(self, layout: typesetting.Layout, placed, x: float = 0.0, y: float = 0.0) -> None:
+        """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
+
+        ``(x, y)`` is where the layout's top left corner would be. A
+        placed glyph with no paint of its own takes the pen's fill.
+        """
+        where = self._state.transform @ Transform.translate(x, y)
+        layout.draw_placed(self.picture, placed, where, self._state.fill)
+
+    def text_along(self, content, path: Path, start: float = 0.0) -> list:
+        """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
+
+        ``content`` is a string, set in the pen's type, or a layout
+        already set. The baseline lies on the path.
+        """
+        layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
+        placed = layout.along(path, start)
+        layout.draw_placed(self.picture, placed, coefficients(self._state.transform), self._state.fill)
+        return placed
 
     # -- finishing -----------------------------------------------------
 

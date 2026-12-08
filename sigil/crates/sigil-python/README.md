@@ -10,7 +10,7 @@ and the other wrapped classes:
 | Class or function | Wraps |
 | --- | --- |
 | `Path`, `Gradient`, `Picture`, `Image`, `render_cpu`, `compare_images` | `sigil-picture` |
-| `Fonts`, `TextLayout`, `layout_text` | `sigil-text` |
+| `Fonts`, `Flow`, `TextLayout`, `layout_text` | `sigil-text` |
 | `Page`, `check_declaration` | `sigil-page` |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World` | `sigil-world` |

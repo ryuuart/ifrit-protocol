@@ -98,7 +98,8 @@ angles are radians, and state is a stack:
   draws a group apart and composites it as one
 - pictures and images: `image`, `draw`
 - text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
-  `text_width`, `text_layout`, and `glyph` to place one glyph of a layout
+  `text_width`, `text_layout`, `glyph` to place one glyph of a layout,
+  `glyphs` to place many, and `text_along` to run text along a path
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
@@ -113,6 +114,31 @@ by glyph (`sketches/letters.py`). Style keywords are `family`, `size`,
 `word_spacing`, `variations`, `features`, `color`, `underline`,
 `strikethrough`. `sigil.text.register_font` adds a font file or its
 bytes.
+
+A layout keeps what setting found, for an author to use:
+
+- **Units.** Every `sigil.text.Glyph` carries its `cluster` and its
+  `word`, counted from the start of the text, and `layout.words` and
+  `layout.clusters` are the glyphs grouped by them. A word is a stretch
+  with no white space in it; white space counts with the word before.
+- **Placed glyphs.** A `sigil.text.Placed` is a glyph and the transform
+  that puts it somewhere. `layout.rest(glyph)` is where the layout has
+  it, and `pen.glyphs(layout, placed)` draws any list of them, so
+  letters move without the text being set again.
+- **Along a path.** `layout.along(path, start)` is the placement that
+  runs the lines along a curve, and `pen.text_along(content, path)`
+  draws it.
+- **Outlines.** `layout.outline()` is every glyph as one `Path`, and
+  `layout.outline(glyph)` one glyph about its own origin: something to
+  stroke on little by little, to clip by, or to flow other text round.
+- **Flows.** `flow=` sets the lines into something other than a column.
+  A `sigil.text.Flow` is a column with shapes cut out of it
+  (`Flow(width, height).exclude(path, margin)`), and text fills both
+  sides of a shape that stands in the middle. Anything with a `width`
+  and a `band(top, height)` is a flow too. `layout.overflow` is the
+  character the flow ran out of room at.
+
+`sketches/text_flow.py` uses all of these.
 
 A sketch that must look the same on every machine sets
 `system_fonts=False` and names its fonts in `fonts=`.
