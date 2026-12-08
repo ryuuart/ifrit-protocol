@@ -4,7 +4,7 @@ use parley::{BreakReason, YieldData};
 
 use sigil_core::Color;
 
-use crate::{Flow, Fonts, Layout, Paragraph, hyphen};
+use crate::{Flow, Fonts, Layout, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -22,22 +22,7 @@ impl Paragraph {
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     pub(crate) fn set_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let mut set = self.shape(fonts);
-        // A line that ends where a word broke ends in a hyphen, and the
-        // hyphen needs room the breaker did not count. Which lines those
-        // are is only known once they are broken, so the lines are broken
-        // again with that room kept on the first such line, until no line
-        // is left that kept none. Lines above a line do not change when it
-        // does, so every round settles one more.
-        let mut kept: Vec<(usize, f32)> = Vec::new();
-        let mut room = self.fill(&mut set, flow, &kept);
-        if self.breaks_words() {
-            let mut from = 0;
-            while let Some((line, hyphen)) = hyphen::first_broken(&set, &self.text, from) {
-                kept.push((line, hyphen));
-                from = line + 1;
-                room = self.fill(&mut set, flow, &kept);
-            }
-        }
+        let room = self.fill(&mut set, flow);
         let mut layout = Layout::read(&set, &self.text);
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
@@ -51,9 +36,8 @@ impl Paragraph {
     }
 
     /// Breaks `set` into the stretches `flow` opens and says whether the
-    /// flow had room for all of it. `kept` names lines, by their place in
-    /// the layout, that end short of their stretch by a length.
-    fn fill(&self, set: &mut parley::Layout<Color>, flow: &mut dyn Flow, kept: &[(usize, f32)]) -> bool {
+    /// flow had room for all of it.
+    fn fill(&self, set: &mut parley::Layout<Color>, flow: &mut dyn Flow) -> bool {
         let widest = flow.width();
         // A band is asked for before the line that will stand in it has
         // been broken, so its height is a guess: the height of the line
@@ -62,7 +46,6 @@ impl Paragraph {
         let mut pitch = self.style.size * self.style.line_height.unwrap_or(1.0);
         let mut top = 0.0_f32;
         let mut empty = 0;
-        let mut set_lines = 0;
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(widest);
         'bands: while !breaker.is_done() {
@@ -81,18 +64,14 @@ impl Paragraph {
                     if breaker.is_done() {
                         break;
                     }
-                    let short = kept
-                        .iter()
-                        .find(|(line, _)| *line == set_lines + lines)
-                        .map_or(0.0, |(_, length)| *length);
                     let length = stretch.length.min(widest);
-                    if length - short <= 0.0 {
+                    if length <= 0.0 {
                         continue;
                     }
                     let before_line = breaker.state().clone();
                     let state = breaker.state_mut();
                     state.set_line_x(stretch.start);
-                    state.set_line_max_advance(length - short);
+                    state.set_line_max_advance(length);
                     state.set_line_y(f64::from(flow.page_top(top)));
                     let broken = loop {
                         match breaker.break_next() {
@@ -107,7 +86,7 @@ impl Paragraph {
                         break;
                     };
                     let content = line.metrics.advance - line.metrics.hanging_advance;
-                    if content > length - short + 0.5 && length < widest - 0.5 {
+                    if content > length + 0.5 && length < widest - 0.5 {
                         breaker.revert_to(before_line);
                         continue;
                     }
@@ -135,7 +114,6 @@ impl Paragraph {
                     continue;
                 }
                 empty = 0;
-                set_lines += lines;
                 pitch = tallest;
                 top += tallest;
                 if ended {

@@ -31,52 +31,83 @@ pub enum Wrap {
 struct Piece {
     /// How many characters it holds, its trailing white space included.
     characters: u32,
-    /// How wide its marks are.
+    /// How wide its marks are when another piece follows on its line.
     marks: f32,
-    /// How wide the white space after them is: room a line takes only
-    /// when another piece follows on it.
+    /// How wide the white space after its marks is: room a line takes
+    /// only when another piece follows on it.
     space: f32,
-    /// The hyphen's advance, when the piece ends where a word may break.
-    hyphen: Option<f32>,
+    /// How wide its marks are when it ends a line. Where it ends at a soft
+    /// hyphen with text to come, that includes the hyphen Parley ends the
+    /// line with.
+    ending: f32,
+    /// Whether it ends where a word may break.
+    broken: bool,
     /// Whether a line must end after it.
     last: bool,
 }
 
-/// Every piece of the shaped text, found by breaking it at every place a
-/// line may break.
+/// Every piece of the shaped text, measured as it is inside a line and as
+/// it is at a line's end.
+///
+/// Parley reshapes the edges of a line, so a piece set alone on a line can
+/// measure otherwise than the same piece inside one: shaping across the
+/// joint with the next piece is lost, and a piece that ends at a soft
+/// hyphen gains the hyphen. Each piece is therefore measured twice.
 fn pieces(set: &mut parley::Layout<Color>, text: &str) -> Vec<Piece> {
+    // 1. Set the text with no breaks chosen, so every piece is shaped
+    //    joined to its neighbours, and note each cluster's first byte and
+    //    advance.
+    set.break_all_lines(None);
+    let mut clusters: Vec<(usize, f32)> = Vec::new();
+    for line in set.lines() {
+        for run in line.runs() {
+            clusters.extend(run.clusters().map(|cluster| (cluster.text_range().start, cluster.advance())));
+        }
+    }
+    clusters.sort_by_key(|(start, _)| *start);
+    let joined = |bytes: std::ops::Range<usize>| -> f32 {
+        let from = clusters.partition_point(|(start, _)| *start < bytes.start);
+        let to = clusters.partition_point(|(start, _)| *start < bytes.end);
+        clusters[from..to].iter().map(|(_, advance)| advance).sum()
+    };
+
+    // 2. Break the text at every place a line may break, so every piece is
+    //    a line of its own, ended as Parley ends a line there.
     set.break_all_lines(Some(0.0));
     set.lines()
         .map(|line| {
             let range = line.text_range();
             let metrics = line.metrics();
-            let soft = text.get(..range.end).is_some_and(|before| before.ends_with(hyphen::SOFT_HYPHEN));
-            let hyphen = soft
-                .then(|| {
-                    let run = line.runs().last()?;
-                    let coords: Vec<i16> = run.normalized_coords().iter().map(|coord| coord.to_bits()).collect();
-                    hyphen::mark(run.font(), run.font_size(), &coords).map(|(_, advance)| advance)
-                })
-                .flatten();
+            let piece = text.get(range.clone()).unwrap_or_default();
+            let marks_end = range.start + piece.trim_end().len();
+            let last = line.break_reason() != BreakReason::Regular;
+            // 3. Take the joined widths from the first setting by the
+            //    piece's bytes, and the ending width from this one.
             Piece {
-                characters: text.get(range).map_or(0, |piece| piece.chars().count() as u32),
-                marks: metrics.advance - metrics.hanging_advance,
-                space: metrics.hanging_advance,
-                hyphen,
-                last: line.break_reason() != BreakReason::Regular,
+                characters: piece.chars().count() as u32,
+                marks: joined(range.start..marks_end),
+                space: joined(marks_end..range.end),
+                ending: metrics.advance - metrics.hanging_advance,
+                broken: !last && piece.ends_with(hyphen::SOFT_HYPHEN),
+                last,
             }
         })
         .collect()
 }
 
-/// How wide a line of `pieces` is: the white space after its last piece
-/// hangs, and a word broken at its end shows its hyphen.
+/// How wide a line of `pieces` is: every piece but the last as it is when
+/// another follows it, and the last as it is when it ends the line, its
+/// white space hanging.
 fn length(pieces: &[Piece]) -> f32 {
     let Some((end, before)) = pieces.split_last() else {
         return 0.0;
     };
-    let ended = if end.last { 0.0 } else { end.hyphen.unwrap_or(0.0) };
-    before.iter().map(|piece| piece.marks + piece.space).sum::<f32>() + end.marks + ended
+    // 1. Every piece but the last, joined to the one after it: its marks
+    //    and the white space after them.
+    let joined = before.iter().map(|piece| piece.marks + piece.space).sum::<f32>();
+    // 2. The last piece as it ends the line: its marks, with the hyphen
+    //    where a word breaks there, and no white space.
+    joined + end.ending
 }
 
 /// How far lines start in from the edge: the first of a paragraph, or
@@ -163,10 +194,14 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, indent: Indent) -> Vec<usize> {
             if room < -0.01 && line.len() > 1 {
                 break;
             }
+            // A line costs the room it leaves unfilled, squared, and an
+            // em's worth more when it ends where a word broke. The last
+            // line costs nothing unless it holds one piece alone, which
+            // costs as much as a line left empty.
             let cost = if to == count {
                 if line.len() == 1 && start > 0 { width * width } else { 0.0 }
             } else {
-                room.max(0.0).powi(2) + if pieces[to - 1].hyphen.is_some() { em * em } else { 0.0 }
+                room.max(0.0).powi(2) + if pieces[to - 1].broken { em * em } else { 0.0 }
             };
             if best[start] + cost < best[to] {
                 best[to] = best[start] + cost;
@@ -203,12 +238,9 @@ impl Paragraph {
             };
             for (from, to) in spans(&lines) {
                 let line = &paragraph[from..to];
-                // A line that ends in a hyphen is aligned within what the
-                // hyphen leaves.
-                let hyphen = line.last().filter(|piece| !piece.last).and_then(|piece| piece.hyphen);
                 let state = breaker.state_mut();
                 state.set_line_x(0.0);
-                state.set_line_max_advance(width - hyphen.unwrap_or(0.0));
+                state.set_line_max_advance(width);
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
                 if characters == 0 || breaker.break_next_with_length(characters).is_none() {
                     break;
@@ -274,6 +306,45 @@ mod tests {
                     let plain = own.layout(&mut fonts());
                     assert_eq!(chosen.lines, plain.lines, "{text:?} {align:?} {indent} {hanging}");
                     assert_eq!(chosen.glyphs(), plain.glyphs(), "{text:?} {align:?} {indent} {hanging}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_table_measures_each_line_as_the_breaker_makes_it() {
+        let english = crate::hyphenate(
+            "Anfractuous extensive typography considers hyphenation carefully, distributing \
+             syllables across consecutive lines.",
+            "en-us",
+        )
+        .unwrap();
+        for text in [english.as_str(), "aaa|aaa|aaa bbb|bbb ccc|ccc", "aaa bbb\nccc|ccc ddd"] {
+            for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+                for width in [30.0, 45.0, 61.0, 83.0, 120.0] {
+                    let own = paragraph(text, width, wrap);
+                    let mut set = own.shape(&mut fonts());
+                    let table = pieces(&mut set, &own.text);
+                    let layout = own.layout_chosen(&mut set, width);
+                    // Each line is the pieces whose bytes it holds.
+                    let mut ends = Vec::new();
+                    let mut after = own.text.char_indices().map(|(at, _)| at).skip(1).chain([own.text.len()]);
+                    for piece in &table {
+                        ends.push(after.nth(piece.characters as usize - 1).unwrap());
+                    }
+                    let mut from = 0;
+                    for line in &layout.lines {
+                        let to = from + ends[from..].iter().take_while(|end| **end <= line.text.end).count();
+                        let predicted = length(&table[from..to]);
+                        assert!(
+                            (predicted - line.width).abs() < 0.01,
+                            "{text:?} {wrap:?} {width}: line {:?} predicted {predicted}, made {}",
+                            line.text,
+                            line.width
+                        );
+                        from = to;
+                    }
+                    assert_eq!(from, table.len(), "{text:?} {wrap:?} {width}");
                 }
             }
         }

@@ -181,9 +181,8 @@ impl Paragraph {
             let mut set = self.shape(fonts);
             return self.layout_chosen(&mut set, width);
         }
-        // Only the filling of a flow keeps room for the hyphen of a
-        // word broken at a line's end, and room between paragraphs.
-        if self.width.is_some() && self.breaks_words() || self.paragraph_spacing != 0.0 {
+        // Only the filling of a flow keeps room between paragraphs.
+        if self.paragraph_spacing != 0.0 {
             let mut column = Block {
                 width: self.width.unwrap_or(f32::MAX),
                 height: None,
@@ -524,34 +523,17 @@ impl Layout {
                 });
             }
 
-            // A line that ends where a word broke ends in a hyphen, in the
-            // face and the paint of the glyphs it follows. Only text read
-            // left to right is given one.
-            if hyphen::ends_broken(line.break_reason(), text, line.text_range().end)
-                && line.runs().last().is_some_and(|run| !run.is_rtl())
-                && let Some(run) = layout.runs[first_run..].last_mut()
-                && run.upright.is_none()
+            // Parley shapes the end of a line broken at a soft hyphen apart
+            // from the rest of the line, so the hyphen it ends the line with,
+            // and the letters shaped with it, arrive as a glyph run of their
+            // own. That run joins the one before it where nothing else parts
+            // them, so a line's runs part only where its text's style or face
+            // does.
+            let end = line.text_range().end;
+            if line.break_reason() == parley::BreakReason::Regular
+                && text.get(..end).is_some_and(|set| set.ends_with(hyphen::SOFT_HYPHEN))
             {
-                let coords = &run.glyphs.coords;
-                if let Some((id, advance)) = hyphen::mark(&run.glyphs.font, run.glyphs.size, coords) {
-                    let end = run
-                        .glyphs
-                        .glyphs
-                        .last()
-                        .zip(run.advances.last())
-                        .map(|(glyph, advance)| (glyph.x + advance, glyph.y));
-                    if let Some((x, y)) = end {
-                        run.glyphs.glyphs.push(sigil_picture::Glyph { id, x, y });
-                        run.advances.push(advance);
-                        run.text.push(line.text_range().end - hyphen::SOFT_HYPHEN.len_utf8());
-                        for (bar, _) in &mut run.decorations {
-                            bar.x1 += f64::from(advance);
-                        }
-                        if let Some(line) = layout.lines.last_mut() {
-                            line.width += advance;
-                        }
-                    }
-                }
+                join_line_end(&mut layout.runs, first_run, end - hyphen::SOFT_HYPHEN.len_utf8());
             }
         }
         units::number(&mut layout, text);
@@ -591,6 +573,47 @@ impl Layout {
                 picture.fill(bar, *color, transform);
             }
         }
+    }
+}
+
+/// Joins the last run of a line, which holds the soft hyphen at byte
+/// `soft`, to the run before it, when both are in one face, size, paint and
+/// slant, lie across, and the second starts where the first ends, its
+/// decorations included. `first` is the line's first run.
+fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
+    let [.., before, end] = &runs[first..] else {
+        return;
+    };
+    let (a, b) = (&before.glyphs, &end.glyphs);
+    let adjoining = |left: f32, right: f32| (left - right).abs() < 0.01;
+    let joins = end.text.contains(&soft)
+        && before.upright.is_none()
+        && end.upright.is_none()
+        && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke)
+            == (&b.font, b.size, &b.coords, &b.paint, b.transform, b.glyph_transform, &b.stroke)
+        && match (a.glyphs.last().zip(before.advances.last()), b.glyphs.first()) {
+            (Some((last, advance)), Some(next)) => adjoining(last.x + advance, next.x) && last.y == next.y,
+            _ => false,
+        }
+        && before.decorations.len() == end.decorations.len()
+        && before.decorations.iter().zip(&end.decorations).all(|((left, colour), (right, other))| {
+            let level = left.y0 == right.y0 && left.y1 == right.y1;
+            colour == other && level && adjoining(left.x1 as f32, right.x0 as f32)
+        });
+    if !joins {
+        return;
+    }
+    let Some(end) = runs.pop() else {
+        return;
+    };
+    let Some(before) = runs.last_mut() else {
+        return;
+    };
+    before.glyphs.glyphs.extend(end.glyphs.glyphs);
+    before.text.extend(end.text);
+    before.advances.extend(end.advances);
+    for ((bar, _), (other, _)) in before.decorations.iter_mut().zip(&end.decorations) {
+        bar.x1 = other.x1;
     }
 }
 

@@ -128,7 +128,10 @@ def test_a_word_broken_at_a_line_end_shows_a_hyphen(fonts):
     # Letters advance six and the hyphen four.
     layout = text.layout(broken, size=10, width=50, fonts=fonts)
     assert [(line.start, line.end, line.width) for line in layout.lines] == [(0, 10, 46), (10, 14, 24)]
-    assert len(layout.glyphs) == len(broken) + 1
+    # The hyphen is the glyph of the soft hyphen it stands for, last on its
+    # line, so every character still has one glyph.
+    assert len(layout.glyphs) == len(broken)
+    assert [(glyph.character, glyph.advance) for glyph in layout.glyphs if glyph.line == 0][-1] == (9, 4)
     with pytest.raises(ValueError, match="'tlh' is not a language"):
         text.hyphenate("a", "tlh")
 

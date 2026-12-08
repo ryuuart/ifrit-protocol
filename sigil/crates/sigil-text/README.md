@@ -87,11 +87,15 @@ room for is left unset, and `Layout::overflow` is the byte it starts at.
 
 A soft hyphen (U+00AD, `SOFT_HYPHEN`) in the text is a place a word may
 break. Where the word stays whole it shows nothing. Where a line ends at
-one, the line ends in a hyphen: the face's own, in the paint of the
-glyphs it follows, counted in the line's width and kept inside the width
-the line was given, so a word breaks one place sooner when its hyphen
-would not fit. The hyphen is a glyph of the layout like any other, in the
-cluster of the soft hyphen it stands for.
+one, Parley ends the line in a hyphen: the soft hyphen's glyph becomes the
+face's U+2010, else its U+002D, shaped with the letter before it, in the
+soft hyphen's own paint. Parley counts the hyphen in the line's width
+when it asks whether the line fits, so a word breaks one place sooner
+when its hyphen would not fit, and alignment and justification take it
+as part of the line. The hyphen is a glyph of the layout like any other,
+in the cluster of the soft hyphen it stands for, and in the same run as
+the letters before it unless their style or face differs. A line read
+right to left gets one too, at its left end.
 
 `hyphenate(text, language)` returns the text with a soft hyphen at every
 place the language's rules let a word break. The language is a tag such
@@ -112,9 +116,11 @@ so a heading's lines come out near one length. `Wrap::Pretty` takes the
 breaks whose lines, the last left out, leave the least room unfilled,
 counting that room squared; a word broken at a line's end costs as much
 as a line left an em short, and a word alone on the last line as much as
-a line left empty. Both count a hyphen in the line it
-ends, and both hand the lines they chose to Parley to make, so alignment
-and justification are still Parley's.
+a line left empty. Both measure each piece twice, as it is when
+another follows it on a line and as it is when it ends one, which for a
+word broken at a soft hyphen includes the hyphen; and both hand the lines
+they chose to Parley to make, so alignment and justification are still
+Parley's.
 
 ## Indents and limits
 
@@ -173,7 +179,9 @@ carries the quarter turn itself.
 
 The crate sets text; it does not decide what a heading is or where a
 paragraph sits. Text inside a CSS page is set by the page's engine with
-the same fonts, not through this crate.
+the same fonts, not through this crate, and by a Parley of the engine's
+own: a line of a page that ends at a soft hyphen gets none of the
+hyphens described here.
 
 ## Known limits
 
@@ -186,11 +194,11 @@ the same fonts, not through this crate.
   `Wrap::Pretty` has no empty line after it, where `Wrap::Wrap` gives
   one.
 - No space is ever narrowed: justified lines are only stretched.
-- A line read right to left that ends where a word broke is given no
-  hyphen.
-- A line whose word had to break one place sooner to make room for its
-  hyphen, and found no such place, ends at a space short of its width by
-  the hyphen's advance.
+- The hyphen comes from the face of the run at the line's end, with no
+  fallback: a line whose soft hyphen fell to a face with neither U+2010
+  nor U+002D ends in no hyphen.
+- In a vertical column the hyphen lies on its side, as the soft hyphen
+  itself does, even where the characters before it stand upright.
 - A word is what white space parts, so text written without spaces is
   one word a stretch.
 - A flow's stretches lie along x. A line that runs in another direction
