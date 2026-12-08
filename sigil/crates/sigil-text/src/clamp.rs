@@ -76,7 +76,26 @@ impl Paragraph {
             .chain(std::iter::once(unset))
             .collect();
         let (mut fits, mut too_long) = (0, ends.len());
-        let mut best = self.ended(ends[0], ellipsis, fonts, again(&mut flow));
+        let mut best = None;
+        // The last line that is set fitted where it stands, so it still
+        // fits once it has lost as much from its end as the ellipsis is
+        // wide. That is nearly always within a few characters of the
+        // answer, and is where the halving starts when it holds.
+        if let Some(guess) = self.room_for(ellipsis, &whole, unset, fonts)
+            && let Ok(at) = ends.binary_search(&guess)
+        {
+            let tried = self.ended(guess, ellipsis, fonts, again(&mut flow));
+            if tried.0 {
+                fits = at;
+                best = Some(tried);
+            } else {
+                too_long = at;
+            }
+        }
+        let mut best = match best {
+            Some(best) => best,
+            None => self.ended(ends[0], ellipsis, fonts, again(&mut flow)),
+        };
         while too_long - fits > 1 {
             let middle = (fits + too_long) / 2;
             let tried = self.ended(ends[middle], ellipsis, fonts, again(&mut flow));
@@ -88,6 +107,30 @@ impl Paragraph {
             }
         }
         best.1
+    }
+
+    /// The byte the last line set before `unset` can be cut at to lose as
+    /// much from its end as `ellipsis` is wide, when its glyphs say.
+    fn room_for(&self, ellipsis: &str, whole: &Layout, unset: usize, fonts: &mut Fonts) -> Option<usize> {
+        let line = whole.lines.iter().rposition(|line| line.text.start < unset)?;
+        let mark = Paragraph::new(ellipsis, self.style.clone()).set(fonts).width;
+        let limit = whole.lines[line].left + whole.lines[line].width - mark;
+        let last = whole
+            .runs
+            .iter()
+            .filter(|run| run.line == line)
+            .flat_map(|run| {
+                run.glyphs
+                    .glyphs
+                    .iter()
+                    .zip(&run.advances)
+                    .zip(&run.text)
+                    .filter(|((glyph, advance), _)| glyph.x + **advance <= limit)
+                    .map(|(_, byte)| *byte)
+            })
+            .max()?;
+        let after = self.text.get(last..)?.chars().next()?.len_utf8();
+        Some((last + after).min(unset))
     }
 
     /// The text up to byte `end` set with `ellipsis` after it, and
