@@ -199,6 +199,11 @@ hyphens described here.
   nor U+002D ends in no hyphen.
 - In a vertical column the hyphen lies on its side, as the soft hyphen
   itself does, even where the characters before it stand upright.
+- The hyphen stands at the end of its line, which is the end of its word
+  only where the word reads the way its paragraph does. A word that
+  reads the other way has it on its far side, as a hyphen typed there
+  would be: Latin `abc` broken at the end of a line of a right-to-left
+  paragraph shows `‐abc`.
 - A word is what white space parts, so text written without spaces is
   one word a stretch.
 - A flow's stretches lie along x. A line that runs in another direction
