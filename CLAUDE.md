@@ -25,11 +25,14 @@ stays as the record of what was learnt and as the catalogue of sketches
 still to be written in Python; nothing in `sigil/` builds against it.
 
 From `sigil/`: `maturin develop` builds the extension into `.venv`,
-`python -m pytest` runs the package's tests, `cargo test --workspace`
-the primitives', and `python -m sigil render|watch|repl|plates|info` runs
-sketches. When a dependency has what is needed but not quite, fork it and
-pin the fork; never copy its source in. The documentation conventions
-below hold there too.
+`cargo build --release` in `engines/blitz` builds the page engine, a
+library outside the workspace that pages load at run time and the tests
+of pages need, `python -m pytest` runs the package's tests,
+`cargo test --workspace` the primitives', and
+`python -m sigil render|watch|repl|plates|info` runs sketches. When a
+dependency has what is needed but not quite, fork it and pin the fork;
+never copy its source in. The documentation conventions below hold there
+too.
 
 ## Where the documentation is
 

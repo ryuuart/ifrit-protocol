@@ -215,6 +215,15 @@ transitions run across frames on the sketch's clock.
 On a described page a box's width includes its padding and border. A
 page made from HTML keeps CSS's own rule.
 
+A page is laid out by the page engine, a library built apart from the
+package and not carried in its wheel. `sigil.has_page_engine()` says
+whether it can be loaded. Without it, whatever makes a page (a
+`describe` hook, `sigil.compose.Page`) raises `RuntimeError` with where
+the engine was looked for and how to build it. It is looked for at the
+file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
+where `cargo build --release` in `sigil/engines/blitz` puts it in a
+checkout.
+
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame, and

@@ -16,10 +16,22 @@ sketch.py ── sigil (Python): pen, elements, scenes, compositions, motion,
            ├─ sigil-picture     a drawing as a value; CPU and GPU rasterisers
            ├─ sigil-text        fonts and text set into positioned glyphs
            ├─ sigil-page        a CSS document painted into a picture
+           │     └─ sigil-page-interface ─ the page engine, a library
+           │                                built apart (engines/blitz)
            ├─ sigil-compositor  named textures combined into one frame
            ├─ sigil-world       a lit 3D scene rendered into a texture
            └─ sigil-core        colour, time, errors, reporting
 ```
+
+The page engine is the one piece outside the workspace. Blitz, which joins
+Stylo, Taffy and Parley into a web document, depends on releases of its
+own, among them its own Parley; Cargo builds one release of some of those
+crates per build, so Blitz linked in would fix them for every crate here.
+It is built instead as its own dynamic library under `engines/blitz`
+(`sigil-page-blitz`), with its own lock file, and `sigil-page` loads it at
+run time. The two meet only in `crates/sigil-page-interface`: C-layout
+values and tables of C functions, which both compile from the same source.
+Blitz is in none of the workspace's builds.
 
 The diagram is the tree as it stands. Where it departs from the rules
 below is listed under *What does not follow the rules yet*.
@@ -41,6 +53,7 @@ Rust 1.97 or newer and Python 3.11 or newer. From this directory:
 python3 -m venv .venv
 .venv/bin/pip install maturin pytest numpy pillow
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv
+(cd engines/blitz && cargo build --release)   # the page engine, built apart
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
 .venv/bin/python -m sigil info       # what this machine draws with
@@ -50,6 +63,15 @@ cargo test --workspace               # the primitives' tests
 needs no rebuild; editing a crate does. Tests that need a graphics device
 skip themselves on a machine without one (Python) or when `SIGIL_NO_GPU`
 is set (Rust). A software Vulkan such as llvmpipe is a device.
+
+Tests that make a page need the engine library. Without it they skip
+themselves (Python) or fail saying how to build it, unless
+`SIGIL_NO_PAGE_ENGINE` is set, which skips them (Rust). The package finds
+an engine library placed beside its extension, `SIGIL_PAGE_ENGINE` names
+one anywhere, and a checkout finds the one `engines/blitz` builds. The
+wheel does not carry the engine library: without one, a sketch that makes
+a page fails with where the engine was looked for, and
+`sigil.has_page_engine()` says beforehand whether it is there.
 
 ## The rules new work follows
 
@@ -151,7 +173,11 @@ those is reproduced within the limit, and the limit is the work queue.
 
 Comments and documentation follow the repository's conventions: they
 describe the code beside them, cite nothing, carry no measurements and no
-history. `unsafe` is denied across the workspace.
+history. `unsafe` is denied across the workspace, with one exception:
+the modules of `sigil-page` that cross into the page engine (its loader,
+the safe wrapper over the engine's table, and the functions the engine
+calls back), where each `unsafe` block names the interface rule it relies
+on. The engine itself is outside the workspace.
 
 ## What does not follow the rules yet
 
@@ -160,9 +186,9 @@ in no fixed order. New work follows the rules and does not extend what is
 listed here.
 
 - `sigil-picture` keeps its own operation list, a replay walk and two
-  sparse-strip executors, and `sigil-page` translates Blitz's paint calls
-  into that list. The rule puts `anyrender::Scene` and classic Vello
-  there.
+  sparse-strip executors. The page engine reduces Blitz's `anyrender`
+  calls to the interface's, and `sigil-page` builds a `Picture` from
+  them. The rule puts `anyrender::Scene` and classic Vello there.
 - `sigil-core`'s colour, `sigil-world`'s scene values and `sigil-text`'s
   layout structs stand beside types that `color`, Bevy and Parley already
   have.
@@ -187,8 +213,9 @@ listed here.
 - Whether the element tree starts on `bevy_ui`, which is entities laid
   out by Taffy, or on a Taffy tree of our own.
 - Which decoder video uses.
-- How one set of fonts serves both Bevy's text and Blitz, which depend on
-  different releases of Parley.
+- How the faces a sketch registers reach Bevy's own text, which depends
+  on a release of Parley of its own. The page engine takes them as the
+  files' bytes.
 
 ## The sketches
 
