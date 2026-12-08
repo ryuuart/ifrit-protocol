@@ -1,0 +1,11 @@
+[package]
+name = "sigil-page-interface"
+description = "The C-layout values and function tables a page engine and its taker exchange across a dynamic library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
