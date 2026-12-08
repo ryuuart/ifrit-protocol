@@ -10,6 +10,11 @@ repository.workspace = true
 [lib]
 name = "_native"
 crate-type = ["cdylib"]
+# The extension is tested from Python. A test binary of it would have to
+# find the interpreter's own library to start, which a machine whose
+# Python is not on the loader's path cannot.
+test = false
+doctest = false
 
 [dependencies]
 sigil-core.workspace = true
