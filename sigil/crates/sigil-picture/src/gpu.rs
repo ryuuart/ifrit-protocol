@@ -228,8 +228,17 @@ impl Headless {
         }))
         .map_err(|problem| Error::new(format!("this machine offers no graphics adapter: {problem}")))?;
         let info = adapter.get_info();
+        // A device is given the smallest limits every adapter meets unless
+        // more is asked for: a picture may be drawn as large as this
+        // adapter can make a texture and read one back.
+        let offered = adapter.limits();
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("sigil headless"),
+            required_limits: wgpu::Limits {
+                max_texture_dimension_2d: offered.max_texture_dimension_2d,
+                max_buffer_size: offered.max_buffer_size,
+                ..wgpu::Limits::default()
+            },
             ..wgpu::DeviceDescriptor::default()
         }))
         .map_err(|problem| {
