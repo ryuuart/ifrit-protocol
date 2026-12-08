@@ -1,9 +1,17 @@
 ---
 name: parley-holds-the-hard-parts-2026-12-08
-description: "DIRECTION 2026-12-08 for sigil-text — the owner's model: Parley (our fork) handles the complicated parts of setting text, sigil-text only describes text and pulls results out for drawing. Line-breaking logic now written in sigil-text is to move into the fork"
+description: "DIRECTION 2026-12-08 for sigil-text, as it ended that day — Parley stays the base and does shaping and line building; ONE chooser in sigil-text decides where each line ends and tells Parley; the fork stays small. Supersedes the same day's earlier plan to move line breaking into the fork. Holds the measurements against pretext and pmndrs/glyph"
 metadata:
   type: project
 ---
+
+**WHERE THIS ENDED, 2026-12-08 (read this first; what follows is the day in order, and its earlier parts are superseded where they say line breaking moves into the fork):**
+- Parley stays the base ("Yes but I think we use parley to base things off of still").
+- The code that decides where a line ends lives in `sigil-text`, in ONE chooser over a table of pieces; Parley is told each line's place, room and length and builds it. The owner, after I reversed my own advice: "I believe it. I'll have to concede there. This means we basically extend off parley which is using it as intended I believe." The fork stays at its one commit unless something later proves to need it.
+- A changed paragraph is shaped again whole (accepted). Built layouts are to be kept between frames, one per paragraph.
+- Hyphen and ellipsis are glyphs `sigil-text` adds beside Parley's line at reading out; Parley's own cursor and hit testing do not know them, and pages made by Blitz get none of it (both accepted limitations I listed).
+- Proven by a throwaway probe the same day (test face, size 10): shaped once; pieces found by breaking at no width; a greedy chooser with room kept for the hyphen; each line told with `set_line_x`, `set_line_max_advance(room - hyphen)` and `break_next_with_length(characters)`. Start, centre and justify all come out right inside a band that starts at 40 and is 80 wide, the hyphen lands at the line's end inside its room, a soft hyphen shows nothing where no line ends, and setting again for a moved shape shapes nothing. So aligning inside a band needs no change to the fork.
+- Still open: who keeps the shaped text between frames (the author as a value, or `layout()` remembering; I recommend the latter). Not built: any of it. Do not start until the owner says so.
 
 During the review of branch `sigil/text-port` on 2026-12-08 the owner asked "shouldn't we centralize everything at parley?" and, after I laid out the split and its cost, said: "My assumption was parley handles the complicated stuff, ours just pulls results from parley out to use for drawing and describing. That makes sense to me as a consumer."
 
@@ -20,7 +28,7 @@ During the review of branch `sigil/text-port` on 2026-12-08 the owner asked "sho
 - Its breaker (`BreakLines`, `BreakerState`, `YieldData`) hands control back after every line so the caller sets where the next line goes; it also yields `MaxHeightExceeded` when a line outgrows `set_line_max_height`, which our filler does not use (it guesses a band's height and retries).
 - `parley_engine` has explicit `Analyzer` → `Analysis` and `Shaper` → `ShapedText` stages, and a `parley::Layout` can be broken into lines any number of times without being shaped again. Nothing in Parley keeps shaped text between layouts.
 
-**How to apply:** a text feature that decides anything about a line starts in the fork (`~/REI/parley`, branch `sigil/vertical`, remote `fork`), never in `sigil-text`. Proposed order, not yet confirmed: hyphen, ellipsis, then balance and pretty; study Parley's line, alignment and cursor code before promising vertical columns. Do not start the move until the owner says so: they are still working through what the library does ("I've been directing you to write code but now I want to understand what we're doing").
+**How to apply (SUPERSEDED later the same day, see the top):** as first agreed, a text feature that decides anything about a line was to start in the fork (`~/REI/parley`, branch `sigil/vertical`, remote `fork`). As it ended, it starts in the one chooser in `sigil-text`; only what must change shaped glyphs or Parley's line data goes to the fork, and is walked through with the owner. Do not start the move until the owner says so: they are still working through what the library does ("I've been directing you to write code but now I want to understand what we're doing").
 
 **Still open:** who holds shaped text between frames (the author as a value, or `layout()` remembering it; I recommended the latter with the split explicit in Rust), unanswered.
 
