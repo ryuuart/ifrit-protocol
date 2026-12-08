@@ -33,7 +33,7 @@ wgpu = "30"
 
 # Text: shaping, line breaking and font matching, from a fork of Parley that
 # shapes the characters standing upright in a vertical column top to bottom.
-parley = { git = "https://github.com/ryuuart/parley", rev = "a4e91476efc911a6f12f4af3af47921c46c08d52", default-features = false, features = ["std", "system", "complex-scripts"] }
+parley = { git = "https://github.com/ryuuart/parley", rev = "d2a21f4fb7f63bac66f33014a28bd9e9556c1874", default-features = false, features = ["std", "system", "complex-scripts"] }
 # Reads a glyph's outline out of a face, at the release the shaper reads
 # faces with.
 skrifa = { version = "0.50", default-features = false, features = ["std"] }
