@@ -14,6 +14,7 @@ sigil-core = { path = "crates/sigil-core" }
 sigil-picture = { path = "crates/sigil-picture" }
 sigil-text = { path = "crates/sigil-text" }
 sigil-page = { path = "crates/sigil-page" }
+sigil-page-interface = { path = "crates/sigil-page-interface" }
 sigil-compositor = { path = "crates/sigil-compositor" }
 sigil-world = { path = "crates/sigil-world" }
 
@@ -30,36 +31,20 @@ vello_gpu = "0.5.0"
 fearless_simd = { version = "1.3.0", features = ["force_support_fallback"] }
 wgpu = "30"
 
-# Text: shaping, line breaking and font matching. The release is the one the
-# page engine below is built on, so that both share one font collection.
-parley = { version = "0.13", default-features = false, features = ["std", "system", "complex-scripts"] }
+# Text: shaping, line breaking and font matching, from a fork of Parley that
+# shapes the characters standing upright in a vertical column top to bottom.
+parley = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4", default-features = false, features = ["std", "system", "complex-scripts"] }
 # Reads a glyph's outline out of a face, at the release the shaper reads
 # faces with.
 skrifa = { version = "0.49", default-features = false, features = ["std"] }
 hyphenation = { version = "0.8.4", features = ["embed_all"] }
 icu_properties = { version = "2.3", features = ["compiled_data"] }
 
-# The page: a document whose CSS is parsed and cascaded by Stylo, laid out by
-# Taffy and set by Parley, painted through `anyrender`'s scene trait.
-blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = [
-    "svg",
-    "woff",
-    "custom-widget",
-    "text-transform-icu",
-    "floats",
-] }
-blitz-html = "=0.3.0-beta.6"
-blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "custom-widget"] }
-blitz-traits = "=0.3.0-beta.6"
-anyrender = "0.15.1"
-
-# Stylo and the crates it parses with, at the releases the page engine uses,
-# so that a declaration is checked by the parser that will later cascade it.
-style = { package = "stylo", version = "0.24.0" }
-style_traits = { package = "stylo_traits", version = "0.24.0" }
-selectors = "0.43.0"
+# The CSS tokenizer sigil-core reads a length of time with.
 cssparser = "0.38.0"
-url = "2.5"
+
+# The page engine is a dynamic library built apart, loaded at run time.
+libloading = "0.8.9"
 
 png = "0.18.1"
 pollster = "0.4"
@@ -110,13 +95,3 @@ opt-level = 3
 
 [profile.release]
 lto = "thin"
-
-# Parley from a fork that shapes the characters standing upright in a
-# vertical column top to bottom. Its crates are taken together so that one
-# release of each is built.
-[patch.crates-io]
-parley = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
-parley_engine = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
-parley_data = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
-parley_emoji = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
-fontique = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }

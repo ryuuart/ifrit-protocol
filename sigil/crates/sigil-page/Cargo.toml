@@ -11,16 +11,8 @@ repository.workspace = true
 sigil-core.workspace = true
 sigil-picture.workspace = true
 sigil-text.workspace = true
-blitz-dom.workspace = true
-blitz-html.workspace = true
-blitz-paint.workspace = true
-blitz-traits.workspace = true
-anyrender.workspace = true
-style.workspace = true
-style_traits.workspace = true
-selectors.workspace = true
-cssparser.workspace = true
-url.workspace = true
+sigil-page-interface.workspace = true
+libloading.workspace = true
 
 [lints]
 workspace = true

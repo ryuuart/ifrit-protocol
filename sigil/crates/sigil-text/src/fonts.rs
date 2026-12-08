@@ -54,10 +54,10 @@ impl Fonts {
         let registered = self.context.collection.register_fonts(file.clone(), None);
         let mut names = Vec::new();
         for (family, _) in registered {
-            if let Some(name) = self.context.collection.family_name(family) {
-                if !names.iter().any(|known| known == name) {
-                    names.push(name.to_owned());
-                }
+            if let Some(name) = self.context.collection.family_name(family)
+                && !names.iter().any(|known| known == name)
+            {
+                names.push(name.to_owned());
             }
         }
         if names.is_empty() {
