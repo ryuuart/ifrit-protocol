@@ -97,11 +97,9 @@ impl Paragraph {
                     let broken = loop {
                         match breaker.break_next() {
                             Some(YieldData::LineBreak(line)) => break Some(line),
-                            // A box out of the flow takes no room here.
-                            Some(YieldData::InlineBoxBreak(_)) => {
-                                let at = breaker.state().line_x();
-                                breaker.state_mut().append_inline_box_to_line(at, 0.0, 0.0);
-                            }
+                            // A floated box takes no room on the line: the
+                            // breaker goes on past it as if it were not there.
+                            Some(YieldData::FloatedBox(_)) => {}
                             Some(YieldData::MaxHeightExceeded(_)) | None => break None,
                         }
                     };
