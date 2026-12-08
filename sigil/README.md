@@ -88,8 +88,9 @@ a primitive or in Python.
 shapes and breaks lines, Stylo parses and cascades CSS, Taffy lays out,
 Blitz joins those into a document, wgpu drives the device, Bevy renders
 3D. Read the dependency before writing code. When a crate has what is
-needed but not quite, the fix is a fork pinned in `Cargo.toml` and offered
-upstream, never a copy of its source in this tree. What is written here
+needed but not quite, the fix is a fork of our own pinned in `Cargo.toml`,
+never a copy of its source in this tree and never a pull request to the
+crate's own repository. What is written here
 anyway says in its comment what was found and why it did not serve.
 
 **A type a proven crate already has is used as it is,** in signatures
