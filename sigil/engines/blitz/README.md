@@ -113,8 +113,9 @@ thread-local, one per thread that has laid out a page; Stylo keeps its
 atoms and preferences in process-wide statics and its style sharing and
 Bloom filters in thread-locals, and the SVG parser loads the machine's
 fonts into a process-wide database the first time a page parses SVG,
-whatever `system` was, and sets SVG text from those fonts. A thread-local's destructor keeps
-the library mapped until that thread exits.
+whatever `system` was, and sets SVG text from those fonts. A
+thread-local's destructor keeps the library mapped until that thread
+exits.
 
 ## Fixing Blitz
 
