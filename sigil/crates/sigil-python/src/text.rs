@@ -151,9 +151,13 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// `(start, end, style)` over a range of characters. Positions in the
 /// result count characters too. With `flow` the lines fill the stretches
 /// the flow opens and `width` is not used. `wrap` chooses the breaks of
-/// text set to a `width`: wrap, balance or pretty.
+/// text set to a `width`: wrap, balance or pretty. `indent` starts the
+/// first line of every paragraph in from the edge, or with `hanging`
+/// every other line. At most `max_lines` lines are set, and `ellipsis`
+/// ends text that is not all set.
 #[pyfunction]
-#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap"))]
+#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap",
+                    indent=0.0, hanging=false, max_lines=None, ellipsis=None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text(
     fonts: &mut Fonts,
@@ -164,6 +168,10 @@ pub(crate) fn layout_text(
     width: Option<f32>,
     flow: Option<&Bound<'_, PyAny>>,
     wrap: &str,
+    indent: f32,
+    hanging: bool,
+    max_lines: Option<usize>,
+    ellipsis: Option<String>,
 ) -> PyResult<TextLayout> {
     let wrap = match wrap {
         "wrap" => Wrap::Wrap,
@@ -209,6 +217,10 @@ pub(crate) fn layout_text(
         align,
         width,
         wrap,
+        indent,
+        hanging,
+        max_lines,
+        ellipsis,
     };
     let inner = match flow {
         None => paragraph.layout(&mut fonts.inner),

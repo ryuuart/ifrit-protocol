@@ -349,33 +349,34 @@ class Pen:
             raise ValueError(f"'{vertical}' is not a vertical alignment: use baseline, top, center or bottom")
         self._state.align = (horizontal, vertical)
 
-    def text_layout(self, content: str, width: float | None = None, flow=None, wrap: str = "wrap",
-                    **style) -> typesetting.Layout:
+    def text_layout(self, content: str, width: float | None = None, **options) -> typesetting.Layout:
         """Sets text in the pen's type without drawing it.
 
-        With a ``flow`` the lines fill what the flow leaves open, and
-        ``wrap`` chooses the breaks of text set to a ``width``, as
-        :func:`sigil.text.layout` describes.
+        ``options`` are those of :func:`sigil.text.layout`: a ``flow``
+        to fill, how to ``wrap``, an ``indent``, ``max_lines`` and an
+        ``ellipsis``, and any style property to set this text apart from
+        the pen's type.
         """
         horizontal = self._state.align[0]
         align = {"left": "left", "center": "center", "right": "right"}[horizontal]
-        broken = width is not None or flow is not None
-        return typesetting.layout(str(content), width=width, flow=flow, wrap=wrap,
-                                  align=align if broken else "start",
-                                  fonts=self._fonts, **{**self._state.type, **style})
+        broken = width is not None or options.get("flow") is not None
+        options.setdefault("align", align if broken else "start")
+        return typesetting.layout(str(content), width=width, fonts=self._fonts,
+                                  **{**self._state.type, **options})
 
     def text_width(self, content: str) -> float:
         return self.text_layout(content).width
 
     def text(self, content: str, x: float, y: float, width: float | None = None,
-             wrap: str = "wrap") -> typesetting.Layout:
+             **options) -> typesetting.Layout:
         """Draws text at ``(x, y)`` and returns how it was set.
 
         With a ``width`` the text is broken into lines that wide and
         ``x`` is the left of that column; without one it is a single line
-        placed by :meth:`text_align`.
+        placed by :meth:`text_align`. ``options`` are those of
+        :meth:`text_layout`.
         """
-        set_text = self.text_layout(content, width, wrap=wrap)
+        set_text = self.text_layout(content, width, **options)
         horizontal, vertical = self._state.align
         left = x
         if width is None:

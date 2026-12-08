@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use parley::{
     Alignment, AlignmentOptions, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight,
-    FontWidth, LineHeight, PositionedLayoutItem, StyleProperty,
+    FontWidth, IndentOptions, LineHeight, PositionedLayoutItem, StyleProperty,
 };
 use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
@@ -145,6 +145,18 @@ pub struct Paragraph {
     /// How the breaks are chosen when the text is set to a `width`. Text
     /// set into a flow always takes all that fits in each stretch.
     pub wrap: Wrap,
+    /// How far the first line of every paragraph of the text starts in
+    /// from the edge. A line break in the text ends a paragraph.
+    pub indent: f32,
+    /// Whether the indent is taken by every line but a paragraph's first
+    /// instead, which is what a bullet or a number hangs into.
+    pub hanging: bool,
+    /// The most lines that are set. Text past them is left unset and
+    /// [`Layout::overflow`] says where it starts.
+    pub max_lines: Option<usize>,
+    /// What stands at the end of the text that is set when not all of it
+    /// is: the last of the text gives way until this fits after it.
+    pub ellipsis: Option<String>,
 }
 
 impl Paragraph {
@@ -156,8 +168,9 @@ impl Paragraph {
         }
     }
 
-    /// Shapes the text, breaks it into lines and positions every glyph.
-    pub fn layout(&self, fonts: &mut Fonts) -> Layout {
+    /// Shapes the text, breaks it into lines and positions every glyph,
+    /// all of it however many lines that takes.
+    pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
         if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap) {
             let mut set = self.shape(fonts);
             return self.layout_chosen(&mut set, width);
@@ -166,7 +179,7 @@ impl Paragraph {
         // word broken at a line's end.
         if let (Some(width), true) = (self.width, self.breaks_words()) {
             let mut column = Block { width, height: None };
-            let mut layout = self.layout_in(fonts, &mut column);
+            let mut layout = self.set_in(fonts, &mut column);
             layout.width = width;
             return layout;
         }
@@ -203,6 +216,13 @@ impl Paragraph {
                 Align::Justify => Alignment::Justify,
             },
             AlignmentOptions::default(),
+        );
+        set.set_text_indent(
+            self.indent,
+            IndentOptions {
+                each_line: true,
+                hanging: self.hanging,
+            },
         );
         set
     }

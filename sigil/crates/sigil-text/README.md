@@ -101,6 +101,27 @@ a line left empty. Both count a hyphen in the line it
 ends, and both hand the lines they chose to Parley to make, so alignment
 and justification are still Parley's.
 
+## Indents and limits
+
+A line break in the text ends a paragraph. `Paragraph::indent` starts the
+first line of every paragraph in from the edge by that much, and with
+`hanging` every line but the first takes it instead. Either way the
+indent is room the line does not have, under every way of wrapping and
+in a flow.
+
+`Paragraph::max_lines` is the most lines that are set. Lines past it are
+left out of the layout, whose height is that of the lines that remain,
+and `Layout::overflow` is the byte the unset text starts at, as it is
+when a flow runs out of room.
+
+`Paragraph::ellipsis` is what stands at the end of the text that is set
+when not all of it is, for either reason. The end of the text gives way a
+character at a time, white space before the cut going with it, until the
+ellipsis fits after what is left; the ellipsis is set as the text it
+follows is. Its glyphs report the byte the text was cut at, which is also
+what `overflow` holds, so every position in the layout is a position in
+the text the caller gave.
+
 ## Boundary
 
 The crate sets text; it does not decide what a heading is or where a

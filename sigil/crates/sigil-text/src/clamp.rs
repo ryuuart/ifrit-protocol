@@ -1,0 +1,231 @@
+//! Text that is not all set: the lines past a limit left out, and what
+//! stands at the end of the text that remains.
+
+use crate::{Flow, Fonts, Layout, Paragraph, Span};
+
+/// The same flow lent once more, for text that is set more than once.
+fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
+    match flow {
+        Some(flow) => Some(&mut **flow),
+        None => None,
+    }
+}
+
+impl Paragraph {
+    /// Shapes the text, breaks it into lines `width` wide and positions
+    /// every glyph.
+    pub fn layout(&self, fonts: &mut Fonts) -> Layout {
+        self.clamped(fonts, None)
+    }
+
+    /// Shapes the text and sets it into `flow`, one line in every stretch
+    /// of every band the flow opens, going down. The paragraph's own
+    /// `width` is not used: the flow says how wide each line is.
+    ///
+    /// Each line is aligned within its own stretch. A word wider than a
+    /// stretch waits for a wider one, and a word wider than the flow's
+    /// full width overflows its line. Text the flow has no room for is
+    /// left unset and [`Layout::overflow`] says where it starts. A line
+    /// that ends at a soft hyphen ends in a hyphen, within its stretch.
+    pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
+        self.clamped(fonts, Some(flow))
+    }
+
+    /// The text set whole, however many lines that takes.
+    fn whole(&self, fonts: &mut Fonts, flow: Option<&mut dyn Flow>) -> Layout {
+        match flow {
+            Some(flow) => self.set_in(fonts, flow),
+            None => self.set(fonts),
+        }
+    }
+
+    /// The byte at which text that does not all fit stops being set.
+    fn unset_from(&self, layout: &Layout) -> Option<usize> {
+        let past = self
+            .max_lines
+            .and_then(|most| layout.lines.get(most))
+            .map(|line| line.text.start);
+        match (past, layout.overflow) {
+            (Some(past), Some(overflow)) => Some(past.min(overflow)),
+            (past, overflow) => past.or(overflow),
+        }
+    }
+
+    fn clamped(&self, fonts: &mut Fonts, mut flow: Option<&mut dyn Flow>) -> Layout {
+        let mut whole = self.whole(fonts, again(&mut flow));
+        let Some(unset) = self.unset_from(&whole) else {
+            return whole;
+        };
+        let Some(ellipsis) = self.ellipsis.as_deref().filter(|ellipsis| !ellipsis.is_empty()) else {
+            if let Some(most) = self.max_lines {
+                whole.lines.truncate(most);
+                whole.runs.retain(|run| run.line < most);
+                whole.height = whole.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
+            }
+            whole.overflow = Some(unset);
+            return whole;
+        };
+
+        // The text gives way a character at a time from where it stopped
+        // fitting until what is left fits with the ellipsis after it.
+        // Fitting only gets easier as text goes, so the longest text that
+        // fits is found by halving.
+        let ends: Vec<usize> = self.text[..unset]
+            .char_indices()
+            .map(|(at, _)| at)
+            .chain(std::iter::once(unset))
+            .collect();
+        let (mut fits, mut too_long) = (0, ends.len());
+        let mut best = self.ended(ends[0], ellipsis, fonts, again(&mut flow));
+        while too_long - fits > 1 {
+            let middle = (fits + too_long) / 2;
+            let tried = self.ended(ends[middle], ellipsis, fonts, again(&mut flow));
+            if tried.0 {
+                fits = middle;
+                best = tried;
+            } else {
+                too_long = middle;
+            }
+        }
+        best.1
+    }
+
+    /// The text up to byte `end` set with `ellipsis` after it, and
+    /// whether all of that fits.
+    fn ended(
+        &self,
+        end: usize,
+        ellipsis: &str,
+        fonts: &mut Fonts,
+        flow: Option<&mut dyn Flow>,
+    ) -> (bool, Layout) {
+        let kept = self.text[..end].trim_end();
+        let end = kept.len();
+        let text = format!("{kept}{ellipsis}");
+        // The ellipsis is set as the text it follows is.
+        let spans = self
+            .spans
+            .iter()
+            .filter(|span| span.range.start < end.max(1))
+            .map(|span| Span {
+                range: span.range.start..if span.range.end >= end { text.len() } else { span.range.end },
+                style: span.style.clone(),
+            })
+            .collect();
+        let shortened = Paragraph {
+            text,
+            spans,
+            max_lines: None,
+            ellipsis: None,
+            ..self.clone()
+        };
+        let mut layout = shortened.whole(fonts, flow);
+        let fits = shortened.unset_from(&layout).is_none()
+            && self.max_lines.is_none_or(|most| layout.lines.len() <= most);
+        // Every position is one of the text as it was given: the
+        // ellipsis stands at the byte the text was cut at.
+        for run in &mut layout.runs {
+            for byte in &mut run.text {
+                *byte = (*byte).min(end);
+            }
+        }
+        for line in &mut layout.lines {
+            line.text = line.text.start.min(end)..line.text.end.min(end);
+        }
+        layout.overflow = Some(end);
+        (fits, layout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Block, Fonts, Paragraph, Style};
+
+    /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
+    /// full stop 0.4 em.
+    fn fonts() -> Fonts {
+        let mut fonts = Fonts::new();
+        let names = fonts
+            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .unwrap();
+        fonts.set_default(&names[0]).unwrap();
+        fonts
+    }
+
+    fn paragraph(text: &str) -> Paragraph {
+        let style = Style {
+            size: 10.0,
+            line_height: Some(1.0),
+            ..Style::default()
+        };
+        Paragraph {
+            width: Some(40.0),
+            ..Paragraph::new(text, style)
+        }
+    }
+
+    #[test]
+    fn lines_past_the_most_are_left_unset() {
+        let clamped = Paragraph {
+            max_lines: Some(2),
+            ..paragraph("aaa bbb ccc ddd eee fff")
+        }
+        .layout(&mut fonts());
+        assert_eq!(clamped.lines.len(), 2);
+        assert_eq!((clamped.height, clamped.overflow), (20.0, Some(16)));
+        assert!(clamped.runs.iter().all(|run| run.line < 2));
+        // Text that fits is not marked.
+        let whole = Paragraph {
+            max_lines: Some(3),
+            ellipsis: Some("...".into()),
+            ..paragraph("aaa bbb ccc ddd eee fff")
+        }
+        .layout(&mut fonts());
+        assert_eq!((whole.lines.len(), whole.overflow), (3, None));
+    }
+
+    #[test]
+    fn the_end_of_the_text_gives_way_to_an_ellipsis_that_fits() {
+        // Two words and a space are thirty-nine wide of forty. Three full
+        // stops are twelve, so the second line keeps "ccc d" and no more.
+        let marked = Paragraph {
+            max_lines: Some(2),
+            ellipsis: Some("...".into()),
+            ..paragraph("aaa bbb ccc ddd eee fff")
+        }
+        .layout(&mut fonts());
+        assert_eq!(marked.lines.len(), 2);
+        assert_eq!(marked.overflow, Some(13));
+        assert_eq!(marked.lines[1].width, 18.0 + 3.0 + 6.0 + 12.0);
+        // The ellipsis stands at the byte the text was cut at.
+        let last = marked.glyphs().last().unwrap().text;
+        assert_eq!(last, 13);
+
+        // A flow that runs out of room ends the same way.
+        let mut block = Block {
+            width: 40.0,
+            height: Some(20.0),
+        };
+        let flowed = Paragraph {
+            ellipsis: Some("...".into()),
+            ..paragraph("aaa bbb ccc ddd eee fff")
+        }
+        .layout_in(&mut fonts(), &mut block);
+        assert_eq!(flowed.lines, marked.lines);
+    }
+
+    #[test]
+    fn an_indent_moves_the_first_line_of_each_paragraph_or_every_other() {
+        let lefts = |hanging| {
+            let layout = Paragraph {
+                indent: 7.0,
+                hanging,
+                ..paragraph("aaa bbb ccc\nddd eee fff")
+            }
+            .layout(&mut fonts());
+            layout.lines.iter().map(|line| (line.left, line.text.start)).collect::<Vec<_>>()
+        };
+        assert_eq!(lefts(false), [(7.0, 0), (0.0, 4), (7.0, 12), (0.0, 16)]);
+        assert_eq!(lefts(true), [(0.0, 0), (7.0, 8), (0.0, 12), (7.0, 20)]);
+    }
+}

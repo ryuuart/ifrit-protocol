@@ -164,7 +164,7 @@ class Layout:
 
     @property
     def overflow(self) -> int | None:
-        """The character at which the flow ran out of room, or ``None`` when all of the text is set."""
+        """The character from which the text is not set, for want of room or of lines, or ``None`` when all of it is."""
         return self.native.overflow
 
     def rest(self, glyph: Glyph) -> Placed:
@@ -223,8 +223,9 @@ def _style(properties: dict) -> dict:
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-           width: float | None = None, flow=None, wrap: str = "wrap", fonts: Fonts | None = None,
-           **style) -> Layout:
+           width: float | None = None, flow=None, wrap: str = "wrap", indent: float = 0.0,
+           hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
+           fonts: Fonts | None = None, **style) -> Layout:
     """Sets ``text`` in ``style``.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
@@ -238,6 +239,16 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     length as they can be, for a heading; ``"pretty"`` leaves the least
     ragged edge and no word alone on the last line, for running text.
 
+    ``indent`` starts the first line of every paragraph in from the edge;
+    a line break in the text ends a paragraph. With ``hanging`` every
+    line but the first takes the indent instead, which is what a bullet
+    hangs into.
+
+    ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
+    then says where the text left unset starts. With an ``ellipsis`` the
+    end of the text that is set gives way until the ellipsis fits after
+    it, whether the text stopped at ``max_lines`` or ran out of flow.
+
     With a ``flow`` the lines fill the stretches the flow opens, each
     aligned within its own, and ``width`` is not used. A flow is a
     :class:`Flow`, or anything with a ``width`` and a
@@ -246,5 +257,6 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     or ``None`` where the flow ends.
     """
     spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
-    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow, wrap)
+    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow, wrap,
+                                 float(indent), bool(hanging), max_lines, ellipsis)
     return Layout(native, text)

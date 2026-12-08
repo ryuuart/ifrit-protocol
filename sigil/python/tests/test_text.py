@@ -143,3 +143,18 @@ def test_wrap_chooses_breaks_over_the_whole_paragraph(fonts):
     assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "pretty") == [0, 16, 28]
     with pytest.raises(ValueError, match="'even' is not a way to wrap text"):
         text.layout("a", wrap="even", fonts=fonts)
+
+
+def test_text_is_indented_clamped_and_ended_with_an_ellipsis(fonts):
+    # Words are eighteen wide, a space three and a full stop four.
+    indented = text.layout("aaa bbb ccc\nddd eee fff", size=10, width=40, indent=7, fonts=fonts)
+    assert [line.left for line in indented.lines] == [7, 0, 7, 0]
+    hung = text.layout("aaa bbb ccc", size=10, width=40, indent=7, hanging=True, fonts=fonts)
+    assert [line.left for line in hung.lines] == [0, 7]
+
+    words = "aaa bbb ccc ddd eee fff"
+    clamped = text.layout(words, size=10, width=40, max_lines=2, fonts=fonts)
+    assert (len(clamped.lines), clamped.overflow) == (2, 16)
+    ended = text.layout(words, size=10, width=40, max_lines=2, ellipsis="...", fonts=fonts)
+    assert (len(ended.lines), ended.overflow) == (2, 13)
+    assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]

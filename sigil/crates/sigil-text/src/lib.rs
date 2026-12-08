@@ -11,6 +11,7 @@
 
 mod along;
 mod band;
+mod clamp;
 mod fill;
 mod flow;
 mod fonts;

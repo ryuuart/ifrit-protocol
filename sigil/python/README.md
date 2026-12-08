@@ -150,6 +150,15 @@ A layout keeps what setting found, for an author to use:
   keeps that many lines and evens them, for a heading, and `"pretty"`
   leaves the least ragged edge and no word alone on the last line.
 
+- **Indents.** `indent=` starts the first line of every paragraph in
+  from the edge, and with `hanging=True` every other line instead. A
+  line break in the text ends a paragraph.
+- **Clamping.** `max_lines=` is the most lines that are set;
+  `layout.overflow` is then the character the unset text starts at.
+  `ellipsis="…"` ends text that is not all set, for want of lines or
+  because its flow ran out, with the end of what is set giving way until
+  the ellipsis fits.
+
 `sketches/text_flow.py` uses most of these.
 
 A sketch that must look the same on every machine sets

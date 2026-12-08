@@ -79,14 +79,30 @@ fn length(pieces: &[Piece]) -> f32 {
     before.iter().map(|piece| piece.marks + piece.space).sum::<f32>() + end.marks + ended
 }
 
+/// How far lines start in from the edge: the first of a paragraph, or
+/// every other.
+#[derive(Clone, Copy)]
+struct Indent {
+    amount: f32,
+    hanging: bool,
+}
+
+impl Indent {
+    /// The indent of a line that is, or is not, its paragraph's first.
+    fn of(self, first: bool) -> f32 {
+        if first != self.hanging { self.amount } else { 0.0 }
+    }
+}
+
 /// The lines of one paragraph when each takes all that fits in `width`,
 /// as how many pieces each holds.
-fn greedy(pieces: &[Piece], width: f32) -> Vec<usize> {
+fn greedy(pieces: &[Piece], width: f32, indent: Indent) -> Vec<usize> {
     let mut lines = Vec::new();
     let mut from = 0;
     while from < pieces.len() {
         let mut to = from + 1;
-        while to < pieces.len() && length(&pieces[from..=to]) <= width + 0.01 {
+        let room = width - indent.of(from == 0);
+        while to < pieces.len() && length(&pieces[from..=to]) <= room + 0.01 {
             to += 1;
         }
         lines.push(to - from);
@@ -97,17 +113,18 @@ fn greedy(pieces: &[Piece], width: f32) -> Vec<usize> {
 
 /// The narrowest width that still sets the paragraph in as few lines as
 /// `width` does, found to within a hundredth of a unit.
-fn balanced(pieces: &[Piece], width: f32) -> Vec<usize> {
-    let lines = greedy(pieces, width);
+fn balanced(pieces: &[Piece], width: f32, indent: Indent) -> Vec<usize> {
+    let lines = greedy(pieces, width, indent);
     let (mut narrow, mut wide) = (0.0_f32, width);
     let mut best = lines.clone();
     while wide - narrow > 0.01 {
         let middle = (narrow + wide) / 2.0;
-        let tried = greedy(pieces, middle);
+        let tried = greedy(pieces, middle, indent);
         // A width so narrow that a piece overflows it sets as few lines
         // as any, so the lines must also fit.
         let fits = tried.len() <= lines.len() && spans(&tried).all(|(from, to)| {
-            to - from == 1 && length(&pieces[from..to]) > width || length(&pieces[from..to]) <= middle + 0.01
+            let long = length(&pieces[from..to]) + indent.of(from == 0);
+            to - from == 1 && long > width || long <= middle + 0.01
         });
         if fits {
             wide = middle;
@@ -132,7 +149,7 @@ fn spans(lines: &[usize]) -> impl Iterator<Item = (usize, usize)> + '_ {
 /// the room each line but the last leaves, squared, as what a line costs.
 /// A word broken at a line's end costs as much as a line left `em` short,
 /// and a word alone on the last line as much as a line left empty.
-fn pretty(pieces: &[Piece], width: f32, em: f32) -> Vec<usize> {
+fn pretty(pieces: &[Piece], width: f32, em: f32, indent: Indent) -> Vec<usize> {
     let count = pieces.len();
     // best[to] is the least the lines of pieces[..to] can cost, and
     // from[to] where the last of those lines starts.
@@ -142,7 +159,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32) -> Vec<usize> {
     for to in 1..=count {
         for start in (0..to).rev() {
             let line = &pieces[start..to];
-            let room = width - length(line);
+            let room = width - indent.of(start == 0) - length(line);
             if room < -0.01 && line.len() > 1 {
                 break;
             }
@@ -175,10 +192,14 @@ impl Paragraph {
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(width);
         for paragraph in pieces.split_inclusive(|piece| piece.last) {
+            let indent = Indent {
+                amount: self.indent,
+                hanging: self.hanging,
+            };
             let lines = match self.wrap {
-                Wrap::Wrap => greedy(paragraph, width),
-                Wrap::Balance => balanced(paragraph, width),
-                Wrap::Pretty => pretty(paragraph, width, self.style.size),
+                Wrap::Wrap => greedy(paragraph, width, indent),
+                Wrap::Balance => balanced(paragraph, width, indent),
+                Wrap::Pretty => pretty(paragraph, width, self.style.size, indent),
             };
             for (from, to) in spans(&lines) {
                 let line = &paragraph[from..to];
@@ -238,15 +259,19 @@ mod tests {
     fn lines_handed_to_the_breaker_are_the_lines_it_makes_itself() {
         for align in [Align::Start, Align::End, Align::Justify] {
             for text in ["aaa bbb ccc ddd eee", "aaa bbb\nccc ddd eee fff", "aaa|aaa|aaa bbb", "a"] {
-                let own = Paragraph {
-                    align,
-                    ..paragraph(text, 50.0, Wrap::Wrap)
-                };
-                let mut set = own.shape(&mut fonts());
-                let chosen = own.layout_chosen(&mut set, 50.0);
-                let plain = own.layout(&mut fonts());
-                assert_eq!(chosen.lines, plain.lines, "{text:?} {align:?}");
-                assert_eq!(chosen.glyphs(), plain.glyphs(), "{text:?} {align:?}");
+                for (indent, hanging) in [(0.0, false), (7.0, false), (7.0, true)] {
+                    let own = Paragraph {
+                        align,
+                        indent,
+                        hanging,
+                        ..paragraph(text, 50.0, Wrap::Wrap)
+                    };
+                    let mut set = own.shape(&mut fonts());
+                    let chosen = own.layout_chosen(&mut set, 50.0);
+                    let plain = own.layout(&mut fonts());
+                    assert_eq!(chosen.lines, plain.lines, "{text:?} {align:?} {indent} {hanging}");
+                    assert_eq!(chosen.glyphs(), plain.glyphs(), "{text:?} {align:?} {indent} {hanging}");
+                }
             }
         }
     }

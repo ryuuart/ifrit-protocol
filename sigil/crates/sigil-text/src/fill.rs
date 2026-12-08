@@ -20,7 +20,7 @@ impl Paragraph {
     /// full width overflows its line. Text the flow has no room for is
     /// left unset and [`Layout::overflow`] says where it starts. A line
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
-    pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
+    pub(crate) fn set_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let mut set = self.shape(fonts);
         // A line that ends where a word broke ends in a hyphen, and the
         // hyphen needs room the breaker did not count. Which lines those
