@@ -2,7 +2,9 @@
 
 use parley::{BreakReason, YieldData};
 
-use crate::{Flow, Fonts, Layout, Paragraph};
+use sigil_core::Color;
+
+use crate::{Flow, Fonts, Layout, Paragraph, hyphen};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -16,93 +18,25 @@ impl Paragraph {
     /// Each line is aligned within its own stretch. A word wider than a
     /// stretch waits for a wider one, and a word wider than the flow's
     /// full width overflows its line. Text the flow has no room for is
-    /// left unset and [`Layout::overflow`] says where it starts.
+    /// left unset and [`Layout::overflow`] says where it starts. A line
+    /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let mut set = self.shape(fonts);
-        let widest = flow.width();
-        // A band is asked for before the line that will stand in it has
-        // been broken, so its height is a guess: the height of the line
-        // before, and the em for the first. A line that comes out taller
-        // is broken again in a band of its real height.
-        let mut pitch = self.style.size * self.style.line_height.unwrap_or(1.0);
-        let mut top = 0.0_f32;
-        let mut empty = 0;
-        let mut room = true;
-        {
-            let mut breaker = set.break_lines();
-            breaker.state_mut().set_layout_max_advance(widest);
-            'bands: while !breaker.is_done() {
-                let mut height = pitch;
-                let mut retried = 0;
-                loop {
-                    let Some(stretches) = flow.band(top, height) else {
-                        room = false;
-                        break 'bands;
-                    };
-                    let before_band = breaker.state().clone();
-                    let mut tallest = 0.0_f32;
-                    let mut lines = 0;
-                    for stretch in stretches {
-                        if breaker.is_done() {
-                            break;
-                        }
-                        let length = stretch.length.min(widest);
-                        if length <= 0.0 {
-                            continue;
-                        }
-                        let before_line = breaker.state().clone();
-                        let state = breaker.state_mut();
-                        state.set_line_x(stretch.start);
-                        state.set_line_max_advance(length);
-                        state.set_line_y(f64::from(top));
-                        let broken = loop {
-                            match breaker.break_next() {
-                                Some(YieldData::LineBreak(line)) => break Some(line),
-                                // A box out of the flow takes no room here.
-                                Some(YieldData::InlineBoxBreak(_)) => {
-                                    let at = breaker.state().line_x();
-                                    breaker.state_mut().append_inline_box_to_line(at, 0.0, 0.0);
-                                }
-                                Some(YieldData::MaxHeightExceeded(_)) | None => break None,
-                            }
-                        };
-                        let Some(line) = broken else {
-                            break;
-                        };
-                        let content = line.metrics.advance - line.metrics.hanging_advance;
-                        if content > length + 0.5 && length < widest - 0.5 {
-                            breaker.revert_to(before_line);
-                            continue;
-                        }
-                        tallest = tallest.max(line.metrics.line_height);
-                        lines += 1;
-                        if line.reason == BreakReason::Explicit {
-                            break;
-                        }
-                    }
-                    if lines == 0 {
-                        breaker.revert_to(before_band);
-                        empty += 1;
-                        if empty > EMPTY_BANDS {
-                            room = false;
-                            break 'bands;
-                        }
-                        top += height;
-                        continue 'bands;
-                    }
-                    if tallest > height + 0.01 && retried < 3 {
-                        breaker.revert_to(before_band);
-                        height = tallest;
-                        retried += 1;
-                        continue;
-                    }
-                    empty = 0;
-                    pitch = tallest;
-                    top += tallest;
-                    break;
-                }
+        // A line that ends where a word broke ends in a hyphen, and the
+        // hyphen needs room the breaker did not count. Which lines those
+        // are is only known once they are broken, so the lines are broken
+        // again with that room kept on the first such line, until no line
+        // is left that kept none. Lines above a line do not change when it
+        // does, so every round settles one more.
+        let mut kept: Vec<(usize, f32)> = Vec::new();
+        let mut room = self.fill(&mut set, flow, &kept);
+        if self.breaks_words() {
+            let mut from = 0;
+            while let Some((line, hyphen)) = hyphen::first_broken(&set, &self.text, from) {
+                kept.push((line, hyphen));
+                from = line + 1;
+                room = self.fill(&mut set, flow, &kept);
             }
-            breaker.finish();
         }
         let mut layout = Layout::read(&set, &self.text);
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
@@ -114,6 +48,101 @@ impl Paragraph {
             }
         }
         layout
+    }
+
+    /// Breaks `set` into the stretches `flow` opens and says whether the
+    /// flow had room for all of it. `kept` names lines, by their place in
+    /// the layout, that end short of their stretch by a length.
+    fn fill(&self, set: &mut parley::Layout<Color>, flow: &mut dyn Flow, kept: &[(usize, f32)]) -> bool {
+        let widest = flow.width();
+        // A band is asked for before the line that will stand in it has
+        // been broken, so its height is a guess: the height of the line
+        // before, and the em for the first. A line that comes out taller
+        // is broken again in a band of its real height.
+        let mut pitch = self.style.size * self.style.line_height.unwrap_or(1.0);
+        let mut top = 0.0_f32;
+        let mut empty = 0;
+        let mut set_lines = 0;
+        let mut breaker = set.break_lines();
+        breaker.state_mut().set_layout_max_advance(widest);
+        'bands: while !breaker.is_done() {
+            let mut height = pitch;
+            let mut retried = 0;
+            loop {
+                let Some(stretches) = flow.band(top, height) else {
+                    breaker.finish();
+                    return false;
+                };
+                let before_band = breaker.state().clone();
+                let mut tallest = 0.0_f32;
+                let mut lines = 0;
+                for stretch in stretches {
+                    if breaker.is_done() {
+                        break;
+                    }
+                    let short = kept
+                        .iter()
+                        .find(|(line, _)| *line == set_lines + lines)
+                        .map_or(0.0, |(_, length)| *length);
+                    let length = stretch.length.min(widest);
+                    if length - short <= 0.0 {
+                        continue;
+                    }
+                    let before_line = breaker.state().clone();
+                    let state = breaker.state_mut();
+                    state.set_line_x(stretch.start);
+                    state.set_line_max_advance(length - short);
+                    state.set_line_y(f64::from(top));
+                    let broken = loop {
+                        match breaker.break_next() {
+                            Some(YieldData::LineBreak(line)) => break Some(line),
+                            // A box out of the flow takes no room here.
+                            Some(YieldData::InlineBoxBreak(_)) => {
+                                let at = breaker.state().line_x();
+                                breaker.state_mut().append_inline_box_to_line(at, 0.0, 0.0);
+                            }
+                            Some(YieldData::MaxHeightExceeded(_)) | None => break None,
+                        }
+                    };
+                    let Some(line) = broken else {
+                        break;
+                    };
+                    let content = line.metrics.advance - line.metrics.hanging_advance;
+                    if content > length - short + 0.5 && length < widest - 0.5 {
+                        breaker.revert_to(before_line);
+                        continue;
+                    }
+                    tallest = tallest.max(line.metrics.line_height);
+                    lines += 1;
+                    if line.reason == BreakReason::Explicit {
+                        break;
+                    }
+                }
+                if lines == 0 {
+                    breaker.revert_to(before_band);
+                    empty += 1;
+                    if empty > EMPTY_BANDS {
+                        breaker.finish();
+                        return false;
+                    }
+                    top += height;
+                    continue 'bands;
+                }
+                if tallest > height + 0.01 && retried < 3 {
+                    breaker.revert_to(before_band);
+                    height = tallest;
+                    retried += 1;
+                    continue;
+                }
+                empty = 0;
+                set_lines += lines;
+                pitch = tallest;
+                top += tallest;
+                break;
+            }
+        }
+        breaker.finish();
+        true
     }
 }
 

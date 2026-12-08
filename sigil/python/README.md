@@ -138,6 +138,13 @@ A layout keeps what setting found, for an author to use:
   and a `band(top, height)` is a flow too. `layout.overflow` is the
   character the flow ran out of room at.
 
+- **Hyphenation.** A soft hyphen (`"\u00ad"`) in the text is a place a
+  word may break; a line that ends at one ends in a hyphen, inside its
+  width. `sigil.text.hyphenate(text, language)` returns the text with the
+  soft hyphens the language's rules give, `en-us` unless told otherwise.
+  They are characters of the string it returns, so spans and positions
+  count them.
+
 `sketches/text_flow.py` uses all of these.
 
 A sketch that must look the same on every machine sets

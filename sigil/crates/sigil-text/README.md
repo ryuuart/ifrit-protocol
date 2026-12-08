@@ -68,6 +68,23 @@ A word wider than a stretch waits for a wider one. Text the flow has no
 room for is left unset, and `Layout::overflow` is the byte it starts at,
 which is where a second flow would take up.
 
+## Hyphenation
+
+A soft hyphen (U+00AD, `SOFT_HYPHEN`) in the text is a place a word may
+break. Where the word stays whole it shows nothing. Where a line ends at
+one, the line ends in a hyphen: the face's own, in the paint of the
+glyphs it follows, counted in the line's width and kept inside the width
+the line was given, so a word breaks one place sooner when its hyphen
+would not fit. The hyphen is a glyph of the layout like any other, in the
+cluster of the soft hyphen it stands for.
+
+`hyphenate(text, language)` returns the text with a soft hyphen at every
+place the language's rules let a word break. The language is a tag such
+as `en-us`, `en-gb`, `de-1996` or `fr`; the rules for each ship inside
+the crate. A word that already holds a soft hyphen is left as its author
+broke it. The soft hyphens are characters of the text that is returned,
+so a span's range is written against that text.
+
 ## Boundary
 
 The crate sets text; it does not decide what a heading is or where a
@@ -80,7 +97,12 @@ the same fonts, not through this crate.
   that run top to bottom, as Chinese and Japanese are set, are not
   offered.
 - Lines break where Parley breaks them: at the first place that fits.
-  There is no hyphenation and no breaking chosen over a whole paragraph.
+  There is no breaking chosen over a whole paragraph.
+- A line read right to left that ends where a word broke is given no
+  hyphen.
+- A line whose word had to break one place sooner to make room for its
+  hyphen, and found no such place, ends at a space short of its width by
+  the hyphen's advance.
 - A word is what white space parts, so text written without spaces is
   one word a stretch.
 - A flow's stretches lie along x. A line that runs in another direction

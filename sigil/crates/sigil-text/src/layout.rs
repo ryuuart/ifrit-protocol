@@ -9,7 +9,7 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::{Fonts, units};
+use crate::{Block, Fonts, hyphen, units};
 
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
@@ -155,6 +155,14 @@ impl Paragraph {
 
     /// Shapes the text, breaks it into lines and positions every glyph.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
+        // Only the filling of a flow keeps room for the hyphen of a
+        // word broken at a line's end.
+        if let (Some(width), true) = (self.width, self.breaks_words()) {
+            let mut column = Block { width, height: None };
+            let mut layout = self.layout_in(fonts, &mut column);
+            layout.width = width;
+            return layout;
+        }
         let mut set = self.shape(fonts);
         set.break_all_lines(self.width);
         Layout::read(&set, &self.text)
@@ -344,6 +352,7 @@ impl Layout {
         };
         for (line_index, line) in set.lines().enumerate() {
             let metrics = line.metrics();
+            let first_run = layout.runs.len();
             layout.lines.push(Line {
                 text: line.text_range(),
                 baseline: metrics.baseline,
@@ -447,6 +456,35 @@ impl Layout {
                     advances,
                     decorations,
                 });
+            }
+
+            // A line that ends where a word broke ends in a hyphen, in the
+            // face and the paint of the glyphs it follows. Only text read
+            // left to right is given one.
+            if hyphen::ends_broken(line.break_reason(), text, line.text_range().end)
+                && line.runs().last().is_some_and(|run| !run.is_rtl())
+                && let Some(run) = layout.runs[first_run..].last_mut()
+            {
+                let coords = &run.glyphs.coords;
+                if let Some((id, advance)) = hyphen::mark(&run.glyphs.font, run.glyphs.size, coords) {
+                    let end = run
+                        .glyphs
+                        .glyphs
+                        .last()
+                        .zip(run.advances.last())
+                        .map(|(glyph, advance)| (glyph.x + advance, glyph.y));
+                    if let Some((x, y)) = end {
+                        run.glyphs.glyphs.push(sigil_picture::Glyph { id, x, y });
+                        run.advances.push(advance);
+                        run.text.push(line.text_range().end - hyphen::SOFT_HYPHEN.len_utf8());
+                        for (bar, _) in &mut run.decorations {
+                            bar.x1 += f64::from(advance);
+                        }
+                        if let Some(line) = layout.lines.last_mut() {
+                            line.width += advance;
+                        }
+                    }
+                }
             }
         }
         units::number(&mut layout, text);

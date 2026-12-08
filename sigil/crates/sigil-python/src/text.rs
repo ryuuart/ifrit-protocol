@@ -137,6 +137,14 @@ impl sigil_text::Flow for Authored<'_> {
     }
 }
 
+/// `text` with a soft hyphen wherever the rules of `language` let a word
+/// break.
+#[pyfunction]
+#[pyo3(signature = (text, language="en-us"))]
+pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
+    sigil_text::hyphenate(text, language).map_err(refused)
+}
+
 /// Sets text into lines of positioned glyphs.
 ///
 /// `style` holds the properties of the whole text and each span is

@@ -119,3 +119,14 @@ def test_text_along_a_path_is_turned_to_it_and_stops_at_its_end(fonts):
     turned = layout.along(down)
     assert len(turned) == 2
     assert [round(value, 6) for value in turned[0].transform.coefficients[:4]] == [0, 1, -1, 0]
+
+
+def test_a_word_broken_at_a_line_end_shows_a_hyphen(fonts):
+    broken = text.hyphenate("hyphenation")
+    assert broken.split("\u00ad") == ["hy", "phen", "a", "tion"]
+    # Letters advance six and the hyphen four.
+    layout = text.layout(broken, size=10, width=50, fonts=fonts)
+    assert [(line.start, line.end, line.width) for line in layout.lines] == [(0, 10, 46), (10, 14, 24)]
+    assert len(layout.glyphs) == len(broken) + 1
+    with pytest.raises(ValueError, match="'tlh' is not a language"):
+        text.hyphenate("a", "tlh")

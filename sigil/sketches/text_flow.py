@@ -38,6 +38,8 @@ BODY = (
     "and a cluster to their name, as places a caller chose, and as curves."
 )
 
+HYPHENATED = typesetting.hyphenate(BODY)
+
 
 def drift(time: float) -> tuple[float, float]:
     """The middle of the disc, in the column's own coordinates."""
@@ -85,7 +87,7 @@ def text_flow(pen: Pen) -> None:
     flow.exclude(disc, MARGIN)
     pen.text_font(kit.SANS, 17)
     pen.text_style(weight=400, letter_spacing=0, line_height=1.42)
-    body = pen.text_layout(BODY, flow=flow)
+    body = pen.text_layout(HYPHENATED, flow=flow)
     pen.fill(kit.PALETTE.ash)
     with pen.state():
         pen.translate(left, top)

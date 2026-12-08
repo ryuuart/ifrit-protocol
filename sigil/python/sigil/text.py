@@ -7,6 +7,10 @@ knows its cluster and its word, gives its outline as a path, and is drawn
 wherever a :class:`Placed` puts it. A :class:`Flow` is a column with
 shapes cut out of it, for text that runs round things.
 
+A soft hyphen (``"\u00ad"``) in the text is a place a word may break: it
+shows nothing unless a line ends there, and then the line ends in a
+hyphen. :func:`hyphenate` puts them where a language breaks its words.
+
 Every position counts characters of the Python string, never bytes.
 """
 
@@ -16,10 +20,10 @@ import os
 from typing import Iterable, NamedTuple, Sequence
 
 from . import _native
-from ._native import Flow, Fonts, Path
+from ._native import Flow, Fonts, Path, hyphenate
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "Fonts", "Layout", "Line", "Glyph", "Placed", "layout", "default_fonts", "register_font"]
+__all__ = ["Flow", "Fonts", "Layout", "Line", "Glyph", "Placed", "layout", "hyphenate", "default_fonts", "register_font"]
 
 #: The properties a text style holds.
 STYLE = (
