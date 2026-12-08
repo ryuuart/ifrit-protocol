@@ -4,11 +4,22 @@
 //! Parley's. This crate is the adapter around it: [`Fonts`] holds the faces
 //! an author registered, a [`Paragraph`] is the comparable description of
 //! some text and how it is styled, and a [`Layout`] is the result, as glyph
-//! runs a picture records and as per-glyph positions an author can move one
-//! at a time.
+//! runs a picture records and as glyphs an author can address one at a
+//! time: each knows its cluster and its word, gives its outline, and can be
+//! drawn wherever a [`Placed`] puts it. A [`Flow`] says where lines may go
+//! when that is not the full width of a column.
 
+mod along;
+mod band;
+mod fill;
+mod flow;
 mod fonts;
 mod layout;
+mod outline;
+mod place;
+mod units;
 
 pub use fonts::Fonts;
 pub use layout::{Align, Glyph, Layout, Line, Paragraph, Partial, Run, Span, Style};
+pub use flow::{Block, Exclusions, Flow, Interval};
+pub use place::Placed;

@@ -9,7 +9,7 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::Fonts;
+use crate::{Fonts, units};
 
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
@@ -155,6 +155,13 @@ impl Paragraph {
 
     /// Shapes the text, breaks it into lines and positions every glyph.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
+        let mut set = self.shape(fonts);
+        set.break_all_lines(self.width);
+        Layout::read(&set, &self.text)
+    }
+
+    /// The text shaped and styled, with no lines yet.
+    pub(crate) fn shape(&self, fonts: &mut Fonts) -> parley::Layout<Color> {
         let Fonts { context, scratch } = fonts;
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
         push_style(&self.style, |property| builder.push_default(property));
@@ -182,8 +189,7 @@ impl Paragraph {
             },
             AlignmentOptions::default(),
         );
-        set.break_all_lines(self.width);
-        Layout::read(&set)
+        set
     }
 }
 
@@ -282,6 +288,13 @@ pub struct Glyph {
     /// The byte in the paragraph's text of the cluster this glyph belongs
     /// to. Glyphs of one ligature share it.
     pub text: usize,
+    /// Which cluster of the paragraph this glyph belongs to, counted in
+    /// reading order from the start of the text.
+    pub cluster: usize,
+    /// Which word of the paragraph this glyph belongs to. A word is a
+    /// stretch of text with no white space in it, and white space counts
+    /// with the word before it.
+    pub word: usize,
     pub x: f32,
     pub y: f32,
     pub advance: f32,
@@ -296,6 +309,10 @@ pub struct Run {
     pub glyphs: GlyphRun,
     /// For each glyph, the byte of text its cluster starts at.
     pub text: Vec<usize>,
+    /// For each glyph, which cluster of the paragraph it belongs to.
+    pub clusters: Vec<usize>,
+    /// For each glyph, which word of the paragraph it belongs to.
+    pub words: Vec<usize>,
     pub advances: Vec<f32>,
     /// The underline and strikethrough bars, when the style asks for them.
     pub decorations: Vec<(Rect, Color)>,
@@ -309,10 +326,17 @@ pub struct Layout {
     pub height: f32,
     pub lines: Vec<Line>,
     pub runs: Vec<Run>,
+    /// How many clusters the glyphs belong to between them.
+    pub clusters: usize,
+    /// How many words the paragraph's text holds.
+    pub words: usize,
+    /// The byte of the paragraph's text at which the flow it was set in
+    /// ran out of room. `None` when all of the text is set.
+    pub overflow: Option<usize>,
 }
 
 impl Layout {
-    fn read(set: &parley::Layout<Color>) -> Layout {
+    pub(crate) fn read(set: &parley::Layout<Color>, text: &str) -> Layout {
         let mut layout = Layout {
             width: set.width(),
             height: set.height(),
@@ -325,7 +349,7 @@ impl Layout {
                 baseline: metrics.baseline,
                 top: metrics.block_min_coord,
                 bottom: metrics.block_max_coord,
-                left: metrics.offset,
+                left: metrics.offset + metrics.inline_min_coord,
                 width: metrics.advance - metrics.hanging_advance,
             });
 
@@ -418,11 +442,14 @@ impl Layout {
                         stroke: None,
                     },
                     text,
+                    clusters: Vec::new(),
+                    words: Vec::new(),
                     advances,
                     decorations,
                 });
             }
         }
+        units::number(&mut layout, text);
         layout
     }
 
@@ -437,6 +464,8 @@ impl Layout {
                     index,
                     line: run.line,
                     text: run.text[index],
+                    cluster: run.clusters[index],
+                    word: run.words[index],
                     x: glyph.x,
                     y: glyph.y,
                     advance: run.advances[index],
@@ -543,6 +572,38 @@ mod tests {
         );
         let text: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
         assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn every_glyph_knows_its_cluster_and_its_word() {
+        let layout = Paragraph::new("ab  ffi c", ten()).layout(&mut fonts());
+        let glyphs = layout.glyphs();
+        let clusters: Vec<usize> = glyphs.iter().map(|glyph| glyph.cluster).collect();
+        let words: Vec<usize> = glyphs.iter().map(|glyph| glyph.word).collect();
+        // The ligature is one cluster, and white space counts with the
+        // word before it.
+        assert_eq!(clusters, [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(words, [0, 0, 0, 0, 1, 1, 2]);
+        assert_eq!((layout.clusters, layout.words), (7, 3));
+    }
+
+    #[test]
+    fn a_word_keeps_its_number_across_a_line_break_and_a_span() {
+        let paragraph = Paragraph {
+            width: Some(40.0),
+            spans: vec![Span {
+                range: 9..10,
+                style: Partial {
+                    weight: Some(700.0),
+                    ..Partial::default()
+                },
+            }],
+            ..Paragraph::new("aaa bbb ccc", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let last: Vec<usize> =
+            layout.glyphs().iter().filter(|glyph| glyph.line == 1).map(|glyph| glyph.word).collect();
+        assert_eq!(last, [2, 2, 2]);
     }
 
     #[test]

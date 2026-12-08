@@ -11,6 +11,7 @@ repository.workspace = true
 sigil-core.workspace = true
 sigil-picture.workspace = true
 parley.workspace = true
+skrifa.workspace = true
 
 [lints]
 workspace = true

@@ -4,7 +4,9 @@ Fonts, and text set into lines of positioned glyphs.
 
 Shaping, bidirectional reordering, font matching and line breaking are
 Parley's. This crate is the adapter that makes text one more thing a
-picture records:
+picture records, and that keeps what Parley found within an author's
+reach: every glyph, the cluster and the word it belongs to, its outline,
+and where each line may go.
 
 - **`Fonts`** holds the faces a caller registered from bytes, and the
   machine's own when made with `Fonts::system`. `set_default` names the
@@ -13,10 +15,58 @@ picture records:
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`.
 - A **`Layout`** is the result: `Line`s with their baselines, `Run`s the
-  picture records as glyph runs, and `glyphs()`, each glyph's position
-  and advance, so an author can draw them one at a time and move each.
+  picture records as glyph runs, and `glyphs()`, each glyph's position,
+  advance, cluster and word.
 
 `Layout::draw` records the whole layout into a picture under a transform.
+
+## Units
+
+Every glyph carries the number of its **cluster** and of its **word**,
+both counted from the start of the text in reading order, so an author
+moves a word or a letter by asking for the glyphs that share a number.
+The numbers come from the text and not from where glyphs landed: a word
+keeps its number however the lines break and whichever way its script
+reads. A word is a stretch of text with no white space in it, and white
+space counts with the word before it. `Layout::clusters` and
+`Layout::words` are how many there are.
+
+## Glyphs placed by the caller
+
+A layout says where every glyph rests. `Layout::rest` gives that as a
+**`Placed`**, a glyph and the transform that puts its origin on the
+baseline somewhere, and `Layout::draw_placed` records any list of them,
+each in its own paint when it names one. Moving letters is changing
+those transforms and drawing again; the text is not set again.
+
+`Layout::along` is the placement that runs the layout's lines along a
+curve: the first baseline on the curve itself, later lines beside it,
+each glyph turned to the curve where its middle lies.
+
+## Outlines
+
+`Layout::glyph_outline` is one glyph as a path about its own origin, and
+`Layout::outline` every glyph as one path in the layout's coordinates,
+read from the face at the size and variation the run was shaped at. A
+path is what a stroke draws on little by little, what a clip cuts by,
+and what other text flows round.
+
+## Flows
+
+A line is not always the full width of a rectangle. A **`Flow`** is
+asked, one band at a time going down, which stretches of that band are
+open, and `Paragraph::layout_in` puts a line in each stretch, aligned
+within it.
+
+- **`Block`** is a column, endless or of a height.
+- **`Exclusions`** is a column with shapes cut out of it. A shape is any
+  path, filled by the non-zero rule, so a hole in it stays open to text;
+  a margin stands text off by that distance in every direction.
+- A flow of a caller's own implements the one question, `Flow::band`.
+
+A word wider than a stretch waits for a wider one. Text the flow has no
+room for is left unset, and `Layout::overflow` is the byte it starts at,
+which is where a second flow would take up.
 
 ## Boundary
 
@@ -26,6 +76,17 @@ the same fonts, not through this crate.
 
 ## Known limits
 
+- Lines run left to right across the page and stack downward. Columns
+  that run top to bottom, as Chinese and Japanese are set, are not
+  offered.
+- Lines break where Parley breaks them: at the first place that fits.
+  There is no hyphenation and no breaking chosen over a whole paragraph.
+- A word is what white space parts, so text written without spaces is
+  one word a stretch.
+- A flow's stretches lie along x. A line that runs in another direction
+  is a layout placed with `Layout::along`.
+- Decorations are drawn with whole lines only: glyphs placed one by one
+  carry no underline.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
 - A font file's bytes are the caller's to load.
