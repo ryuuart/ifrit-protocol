@@ -139,18 +139,22 @@ the text the caller gave.
 Chinese and Japanese are set, or `VerticalLr` for columns that stack
 from the left. The names are those of the CSS `writing-mode` property.
 
-Parley sets lines that run across, so a vertical layout is such a layout
+Parley sets lines along one axis, so a vertical layout is such a layout
 stood on end: `width` is how long a column may be, every line becomes a
 column, and wrapping, hyphens, indents, limits and the ellipsis are what
-they are across. Each glyph then either stands upright, centred across
-its column with its em centred in the room its advance takes down it, or
+they are across. Each glyph then either stands upright in its column or
 is turned a quarter with its line and lies on its side on the line's
 baseline. Which it does is Unicode's vertical orientation for its
-character. A character Unicode turns unless its face has a form drawn
-for a column, as a bracket or a long vowel mark is, stands upright
-exactly when shaping chose that form: the text is shaped with the `vert`
-feature on, and a glyph that is not the face's plain glyph for its
-character is that form.
+character.
+
+The characters that stand are shaped top to bottom, in runs of their
+own, by the fork of Parley this workspace pins. They take the forms their
+face drew for a column, as a bracket or a full stop has, the face's own
+advances down the column, which is what the columns are broken by, and
+the face's own place for each glyph across and down from where it
+starts; a face with no such tables is given what its horizontal ones
+imply. A character Unicode turns unless its face has a form for a column,
+and whose face has none, lies on its side in the room it was given.
 
 `Layout::vertical` says the lines are columns. A column's `left` and
 `width` are where it stands and how thick it is, its `top` and `bottom`
@@ -167,11 +171,6 @@ the same fonts, not through this crate.
 
 ## Known limits
 
-- A glyph that stands upright in a column is placed by its advance
-  across and the em: a face's own table of vertical advances and origins
-  is not read, so a face whose glyphs are not an em tall down the column
-  is spaced as if they were as tall as they are wide. Kerning and
-  proportional widths drawn for columns are not applied.
 - A few characters set side by side across a column, as two digits are
   in Japanese, are not offered: digits lie on their side.
 - Vertical text is not set into a flow: a flow's bands lie across.

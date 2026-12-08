@@ -1,10 +1,12 @@
 //! Text set in columns that read downward.
 //!
-//! Parley sets lines that run across. A vertical layout is such a layout
+//! Parley sets lines along one axis. A vertical layout is such a layout
 //! stood on end: each line becomes a column, and every glyph is either
 //! turned a quarter with its line, as Latin letters lie on their side in
-//! a column, or stood upright in the column's middle, as Han characters
-//! and kana do. Which a character does is Unicode's own answer for it.
+//! a column, or stands upright in the column's middle, as Han characters
+//! and kana do. Which a character does is Unicode's own answer for it,
+//! and the runs that stand were shaped top to bottom, so their advances
+//! and the place of each glyph are the face's own for a column.
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::VerticalOrientation;
@@ -34,56 +36,37 @@ impl WritingMode {
     }
 }
 
-/// The feature that swaps a glyph for the form its face drew for a column.
-pub(crate) const VERTICAL_FORMS: &str = "\"vert\"";
-
-/// `features` with the vertical forms asked for as well.
-pub(crate) fn with_vertical_forms(features: &str) -> String {
-    if features.trim().is_empty() {
-        VERTICAL_FORMS.to_owned()
-    } else {
-        format!("{features}, {VERTICAL_FORMS}")
-    }
-}
-
 /// What a face says about the glyphs of one run.
 struct Face<'a> {
     font: Option<FontRef<'a>>,
-    /// How far the baseline is below the top of the em, for a glyph stood
-    /// upright in a column.
-    ascent: f32,
     size: f32,
+    coords: Vec<NormalizedCoord>,
 }
 
 impl<'a> Face<'a> {
     fn of(run: &'a Run) -> Self {
-        let size = run.glyphs.size;
-        let font = FontRef::from_index(run.glyphs.font.data.as_ref(), run.glyphs.font.index).ok();
-        let coords: Vec<NormalizedCoord> =
-            run.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect();
-        let ascent = font
-            .as_ref()
-            .map(|font| font.metrics(Size::new(size), LocationRef::new(&coords)))
-            .filter(|metrics| metrics.ascent - metrics.descent > 0.0)
-            .map_or(size * 0.88, |metrics| size * metrics.ascent / (metrics.ascent - metrics.descent));
-        Self { font, ascent, size }
+        Self {
+            font: FontRef::from_index(run.glyphs.font.data.as_ref(), run.glyphs.font.index).ok(),
+            size: run.glyphs.size,
+            coords: run.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect(),
+        }
     }
 
-    /// Whether `glyph`, shaped from `character`, stands upright in a
-    /// column. A character Unicode turns unless its face has a form drawn
-    /// for a column stands upright exactly when shaping chose that form.
-    fn upright(&self, character: char, glyph: u32) -> bool {
+    /// How far `glyph` advances across, when it was shaped for a column
+    /// and has no form for one. Unicode turns such a character, a bracket
+    /// or a long dash, unless its face drew it for a column, and shaping
+    /// chose that form exactly when the glyph is not the face's plain one.
+    fn lying(&self, character: char, glyph: u32) -> Option<f32> {
         let orientation = CodePointMapData::<VerticalOrientation>::new().get(character);
-        if orientation == VerticalOrientation::Upright || orientation == VerticalOrientation::TransformedUpright {
-            return true;
-        }
         if orientation != VerticalOrientation::TransformedRotated {
-            return false;
+            return None;
         }
-        self.font
-            .as_ref()
-            .and_then(|font| font.charmap().map(character))
-            .is_some_and(|plain| plain.to_u32() != glyph)
+        let font = self.font.as_ref()?;
+        let plain = font.charmap().map(character)?;
+        if plain.to_u32() != glyph {
+            return None;
+        }
+        font.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords)).advance_width(plain)
     }
 }
 
@@ -113,7 +96,9 @@ impl Layout {
             };
             let across_baseline = self.lines[run.line].baseline;
             let face = Face::of(run);
-            let stands: Vec<bool> = run
+            // How far across a glyph advances when it lies on its side in
+            // a run that stands, and `None` for one that stands.
+            let lying: Vec<Option<f32>> = run
                 .glyphs
                 .glyphs
                 .iter()
@@ -121,15 +106,16 @@ impl Layout {
                 .map(|(glyph, byte)| {
                     text.get(*byte..)
                         .and_then(|rest| rest.chars().next())
-                        .is_some_and(|character| face.upright(character, glyph.id))
+                        .and_then(|character| face.lying(character, glyph.id))
                 })
                 .collect();
+            let stands = |index: usize| run.upright.is_some() && lying[index].is_none();
 
             let mut from = 0;
             let mut first = true;
-            while from < stands.len() {
-                let upright = stands[from];
-                let to = from + stands[from..].iter().take_while(|stand| **stand == upright).count();
+            while from < run.glyphs.glyphs.len() {
+                let upright = stands(from);
+                let to = from + (from..run.glyphs.glyphs.len()).take_while(|index| stands(*index) == upright).count();
                 let mut part = Run {
                     line: run.line,
                     glyphs: run.glyphs.clone(),
@@ -138,17 +124,19 @@ impl Layout {
                     words: run.words[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
                     decorations: Vec::new(),
+                    upright: None,
                 };
-                part.glyphs.glyphs = run.glyphs.glyphs[from..to]
-                    .iter()
-                    .zip(&run.advances[from..to])
-                    .map(|(glyph, advance)| {
-                        let (x, y) = if upright {
-                            // Centred across the column, its em centred in
-                            // the room its advance takes down it.
-                            (middle - advance / 2.0, glyph.x + (advance - face.size) / 2.0 + face.ascent)
-                        } else {
-                            (baseline - (glyph.y - across_baseline), glyph.x)
+                part.glyphs.glyphs = (from..to)
+                    .map(|index| {
+                        let glyph = &run.glyphs.glyphs[index];
+                        let (x, y) = match (&run.upright, lying[index]) {
+                            // Where the face puts it, from the column's
+                            // middle and the point the glyph starts at.
+                            (Some(offsets), None) => (middle + offsets[index].0, glyph.x + offsets[index].1),
+                            // On its side in the room it was given down
+                            // the column, centred in it.
+                            (Some(_), Some(across)) => (baseline, glyph.x + (run.advances[index] - across) / 2.0),
+                            (None, _) => (baseline - (glyph.y - across_baseline), glyph.x),
                         };
                         sigil_picture::Glyph { id: glyph.id, x, y }
                     })

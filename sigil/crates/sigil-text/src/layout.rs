@@ -9,7 +9,6 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::vertical::with_vertical_forms;
 use crate::{Block, Fonts, Wrap, WritingMode, hyphen, units};
 
 /// How text looks, with every property stated.
@@ -203,22 +202,12 @@ impl Paragraph {
     /// The text shaped and styled, with no lines yet.
     pub(crate) fn shape(&self, fonts: &mut Fonts) -> parley::Layout<Color> {
         let Fonts { context, scratch } = fonts;
-        // Vertical text is shaped with the forms a face drew for a column,
-        // under every style that names features of its own.
-        let mut style = self.style.clone();
-        let mut spans = self.spans.clone();
-        if self.writing_mode.is_vertical() {
-            style.features = with_vertical_forms(&style.features);
-            for span in &mut spans {
-                if let Some(features) = &mut span.style.features {
-                    *features = with_vertical_forms(features);
-                }
-            }
-        }
-        let (style, spans) = (&style, &spans);
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
-        push_style(style, |property| builder.push_default(property));
-        for span in spans {
+        // Characters that stand upright in a column are shaped top to
+        // bottom, with the forms and the advances their face has for one.
+        builder.set_vertical(self.writing_mode.is_vertical());
+        push_style(&self.style, |property| builder.push_default(property));
+        for span in &self.spans {
             let start = span.range.start.min(self.text.len());
             let end = span.range.end.clamp(start, self.text.len());
             if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
@@ -376,6 +365,10 @@ pub struct Run {
     pub advances: Vec<f32>,
     /// The underline and strikethrough bars, when the style asks for them.
     pub decorations: Vec<(Rect, Color)>,
+    /// For a run shaped top to bottom, to stand upright in a column: how
+    /// far across and down the column each glyph's origin is from the
+    /// point at the column's middle where the glyph starts.
+    pub(crate) upright: Option<Vec<(f32, f32)>>,
 }
 
 /// Text after setting: lines, and on them runs of positioned glyphs.
@@ -433,12 +426,26 @@ impl Layout {
                 let style = glyph_run.style();
                 let mut glyphs = Vec::new();
                 let mut advances = Vec::new();
-                for glyph in glyph_run.positioned_glyphs() {
-                    glyphs.push(sigil_picture::Glyph {
-                        id: glyph.id,
-                        x: glyph.x,
-                        y: glyph.y,
-                    });
+                // An upright run keeps where each glyph starts along the
+                // line apart from the glyph's offset from that point,
+                // which only means something once the line is a column.
+                let mut upright = run.is_upright().then(Vec::new);
+                for (glyph, raw) in glyph_run.positioned_glyphs().zip(glyph_run.glyphs()) {
+                    match &mut upright {
+                        Some(offsets) => {
+                            glyphs.push(sigil_picture::Glyph {
+                                id: glyph.id,
+                                x: glyph.x - raw.x,
+                                y: glyph.y - raw.y,
+                            });
+                            offsets.push((raw.x, raw.y));
+                        }
+                        None => glyphs.push(sigil_picture::Glyph {
+                            id: glyph.id,
+                            x: glyph.x,
+                            y: glyph.y,
+                        }),
+                    }
                     advances.push(glyph.advance);
                 }
 
@@ -513,6 +520,7 @@ impl Layout {
                     words: Vec::new(),
                     advances,
                     decorations,
+                    upright,
                 });
             }
 
@@ -522,6 +530,7 @@ impl Layout {
             if hyphen::ends_broken(line.break_reason(), text, line.text_range().end)
                 && line.runs().last().is_some_and(|run| !run.is_rtl())
                 && let Some(run) = layout.runs[first_run..].last_mut()
+                && run.upright.is_none()
             {
                 let coords = &run.glyphs.coords;
                 if let Some((id, advance)) = hyphen::mark(&run.glyphs.font, run.glyphs.size, coords) {

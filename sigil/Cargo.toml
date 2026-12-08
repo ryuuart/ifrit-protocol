@@ -110,3 +110,13 @@ opt-level = 3
 
 [profile.release]
 lto = "thin"
+
+# Parley from a fork that shapes the characters standing upright in a
+# vertical column top to bottom. Its crates are taken together so that one
+# release of each is built.
+[patch.crates-io]
+parley = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
+parley_engine = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
+parley_data = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
+parley_emoji = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
+fontique = { git = "https://github.com/ryuuart/parley", rev = "c8a7c0d989765a3646b629bec1b2594bad935ec4" }
