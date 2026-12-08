@@ -1,0 +1,130 @@
+//! WGSL assembled around an author's `shade` function.
+
+use std::fmt::Write as _;
+
+use sigil_core::{Error, Result};
+
+use crate::Uniform;
+
+/// The vertex stage and the declarations every pass shares.
+const PRELUDE: &str = "\
+struct Frame { resolution: vec2<f32>, time: f32, }
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var linear_sampler: sampler;
+
+struct Corner { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f32>, }
+
+@vertex fn vertex(@builtin(vertex_index) index: u32) -> Corner {
+    let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    var out: Corner;
+    out.position = vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+    out.uv = vec2<f32>(corner.x, 1.0 - corner.y);
+    return out;
+}
+
+fn sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    return textureSampleLevel(texture, linear_sampler, uv, 0.0);
+}
+";
+
+const FRAGMENT: &str = "
+@fragment fn fragment(corner: Corner) -> @location(0) vec4<f32> {
+    return shade(corner.uv);
+}
+";
+
+/// The whole module for a pass with `inputs` textures and these uniforms.
+pub(crate) fn assemble(body: &str, inputs: usize, uniforms: &[(String, Uniform)]) -> Result<String> {
+    let mut source = String::from(PRELUDE);
+    source.push_str("struct Params {\n");
+    if uniforms.is_empty() {
+        source.push_str("    unused: f32,\n");
+    }
+    for (name, uniform) in uniforms {
+        if !is_identifier(name) {
+            return Err(Error::new(format!(
+                "'{name}' cannot name a shader uniform: use letters, digits and underscores, \
+                 starting with a letter"
+            )));
+        }
+        let _ = writeln!(source, "    {name}: {},", wgsl_type(uniform));
+    }
+    source.push_str("}\n@group(0) @binding(2) var<uniform> params: Params;\n");
+    for index in 0..inputs {
+        let _ = writeln!(
+            source,
+            "@group(0) @binding({}) var input{index}: texture_2d<f32>;",
+            3 + index
+        );
+    }
+    source.push_str(body);
+    source.push_str(FRAGMENT);
+    Ok(source)
+}
+
+fn is_identifier(name: &str) -> bool {
+    let mut characters = name.chars();
+    characters.next().is_some_and(|first| first.is_ascii_alphabetic())
+        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn wgsl_type(uniform: &Uniform) -> &'static str {
+    match uniform {
+        Uniform::Float(_) => "f32",
+        Uniform::Vec2(_) => "vec2<f32>",
+        Uniform::Vec3(_) => "vec3<f32>",
+        Uniform::Vec4(_) => "vec4<f32>",
+    }
+}
+
+/// The bytes of a `Params` struct holding these uniforms, laid out as WGSL
+/// lays out a struct in a uniform buffer: each member on its alignment, the
+/// whole rounded up to sixteen bytes.
+pub(crate) fn pack(uniforms: &[(String, Uniform)]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for (_, uniform) in uniforms {
+        let (values, alignment): (&[f32], usize) = match uniform {
+            Uniform::Float(value) => (std::slice::from_ref(value), 4),
+            Uniform::Vec2(values) => (values, 8),
+            Uniform::Vec3(values) => (values, 16),
+            Uniform::Vec4(values) => (values, 16),
+        };
+        bytes.resize(bytes.len().next_multiple_of(alignment), 0);
+        for value in values {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    bytes.resize(bytes.len().next_multiple_of(16).max(16), 0);
+    bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uniforms_are_packed_where_wgsl_reads_them() {
+        let uniforms = vec![
+            ("a".to_owned(), Uniform::Float(1.0)),
+            ("b".to_owned(), Uniform::Vec2([2.0, 3.0])),
+            ("c".to_owned(), Uniform::Vec3([4.0, 5.0, 6.0])),
+            ("d".to_owned(), Uniform::Float(7.0)),
+            ("e".to_owned(), Uniform::Vec4([8.0, 9.0, 10.0, 11.0])),
+        ];
+        let floats: Vec<f32> = pack(&uniforms)
+            .chunks_exact(4)
+            .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+            .collect();
+        assert_eq!(
+            floats,
+            [1.0, 0.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]
+        );
+        assert_eq!(pack(&[]).len(), 16);
+    }
+
+    #[test]
+    fn a_uniform_name_that_is_not_an_identifier_is_refused() {
+        let refused = assemble("", 0, &[("my speed".to_owned(), Uniform::Float(1.0))]).unwrap_err();
+        assert!(refused.message().starts_with("'my speed' cannot name a shader uniform"));
+    }
+}

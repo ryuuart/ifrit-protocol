@@ -1,0 +1,27 @@
+[package]
+name = "sigil-python"
+description = "The Sigil primitives as a Python extension module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+sigil-core.workspace = true
+sigil-picture = { workspace = true, features = ["gpu"] }
+sigil-text.workspace = true
+sigil-page.workspace = true
+sigil-compositor.workspace = true
+sigil-world.workspace = true
+kurbo.workspace = true
+peniko.workspace = true
+wgpu.workspace = true
+pyo3.workspace = true
+
+[lints]
+workspace = true

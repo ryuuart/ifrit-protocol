@@ -1,0 +1,16 @@
+[package]
+name = "sigil-text"
+description = "Fonts, and text set into lines of positioned glyphs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+sigil-picture.workspace = true
+parley.workspace = true
+
+[lints]
+workspace = true

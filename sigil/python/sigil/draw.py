@@ -1,0 +1,400 @@
+"""Drawing with a pen.
+
+A :class:`Pen` records what it is told to draw into a
+:class:`~sigil.Picture`: nothing is rasterised here, so a pen can be used
+anywhere, and what it recorded can be read back as text, drawn on a page,
+or handed to the compositor.
+
+The pen keeps a current fill, stroke, type and transform, in the way a
+p5.js sketch expects: set them, then draw. Lengths are in the surface's
+units with y running down, angles are in radians, and a circle is given
+by its diameter.
+"""
+
+from __future__ import annotations
+
+import math
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from typing import Iterator, Sequence
+
+from . import text as typesetting
+from ._native import Gradient, Image, Path, Picture
+from .geometry import IDENTITY, Transform, coefficients
+
+__all__ = ["Pen", "Picture", "Path", "Gradient", "Image"]
+
+
+@dataclass
+class _State:
+    fill: object | None = "#ffffff"
+    stroke: object | None = "#000000"
+    weight: float = 1.0
+    cap: str = "butt"
+    join: str = "miter"
+    miter_limit: float = 4.0
+    dash: tuple[float, ...] | None = None
+    dash_offset: float = 0.0
+    transform: Transform = IDENTITY
+    type: dict = field(default_factory=lambda: {"size": 16.0})
+    align: tuple[str, str] = ("left", "baseline")
+    even_odd: bool = False
+
+
+class Pen:
+    """Records drawing into a picture ``width`` by ``height`` units."""
+
+    def __init__(self, width: float, height: float, *, time: float = 0.0, frame: int = 0,
+                 fonts: typesetting.Fonts | None = None, picture: Picture | None = None):
+        self.width = float(width)
+        self.height = float(height)
+        #: Seconds on the clock of whatever is being drawn.
+        self.time = float(time)
+        #: How many frames were drawn before this one.
+        self.frame = frame
+        self.picture = Picture() if picture is None else picture
+        self._fonts = fonts
+        self._state = _State()
+        self._saved: list[_State] = []
+        self._layers = 0
+        self._shape: Path | None = None
+        self._shape_begun = False
+
+    # -- the surface ---------------------------------------------------
+
+    def background(self, paint) -> None:
+        """Covers the whole surface, whatever the transform."""
+        self.picture.fill(Path.rect(0, 0, self.width, self.height), paint)
+
+    # -- paint ---------------------------------------------------------
+
+    def fill(self, paint) -> None:
+        """What shapes and text are filled with: a colour, a gradient or an image."""
+        self._state.fill = paint
+
+    def no_fill(self) -> None:
+        self._state.fill = None
+
+    def stroke(self, paint) -> None:
+        """What outlines are drawn with."""
+        self._state.stroke = paint
+
+    def no_stroke(self) -> None:
+        self._state.stroke = None
+
+    def stroke_weight(self, weight: float) -> None:
+        self._state.weight = float(weight)
+
+    def stroke_cap(self, cap: str) -> None:
+        """How an open outline ends: butt, round or square."""
+        self._state.cap = cap
+
+    def stroke_join(self, join: str, miter_limit: float = 4.0) -> None:
+        """How an outline turns a corner: miter, round or bevel."""
+        self._state.join = join
+        self._state.miter_limit = miter_limit
+
+    def dash(self, pattern: Sequence[float] | None, offset: float = 0.0) -> None:
+        """Lengths of dash and gap in turn along an outline; ``None`` draws it solid."""
+        self._state.dash = None if pattern is None else tuple(float(length) for length in pattern)
+        self._state.dash_offset = offset
+
+    def fill_rule(self, rule: str) -> None:
+        """Which parts of a self-crossing shape are inside: nonzero or evenodd."""
+        if rule not in ("nonzero", "evenodd"):
+            raise ValueError(f"'{rule}' is not a fill rule: use nonzero or evenodd")
+        self._state.even_odd = rule == "evenodd"
+
+    # -- placement -----------------------------------------------------
+
+    def translate(self, x: float, y: float) -> None:
+        self._state.transform = self._state.transform @ Transform.translate(x, y)
+
+    def rotate(self, angle: float) -> None:
+        self._state.transform = self._state.transform @ Transform.rotate(angle)
+
+    def scale(self, x: float, y: float | None = None) -> None:
+        self._state.transform = self._state.transform @ Transform.scale(x, y)
+
+    def apply(self, transform: Transform | Sequence[float]) -> None:
+        """Places what is drawn next by ``transform`` inside the current placement."""
+        self._state.transform = self._state.transform @ Transform(coefficients(transform))
+
+    def reset_transform(self) -> None:
+        self._state.transform = IDENTITY
+
+    @property
+    def transform(self) -> Transform:
+        return self._state.transform
+
+    def push(self) -> None:
+        """Remembers the paint, type and placement, to be restored by :meth:`pop`."""
+        self._saved.append(replace(self._state, type=dict(self._state.type)))
+
+    def pop(self) -> None:
+        if not self._saved:
+            raise RuntimeError("pop() without a push() before it")
+        self._state = self._saved.pop()
+
+    @contextmanager
+    def state(self) -> Iterator["Pen"]:
+        """``with pen.state():`` restores paint, type and placement on the way out."""
+        self.push()
+        try:
+            yield self
+        finally:
+            self.pop()
+
+    @contextmanager
+    def layer(self, *, opacity: float = 1.0, blend: str = "normal", blur: float | None = None,
+              shadow: tuple | None = None, clip: Path | None = None) -> Iterator["Pen"]:
+        """Draws what is inside the ``with`` apart, then composites it as one.
+
+        ``opacity`` fades the group as a whole, so overlapping shapes
+        inside it do not show through each other; ``blend`` is a CSS
+        mix-blend-mode name or ``"add"``; ``blur`` is a Gaussian sigma;
+        ``shadow`` is ``(dx, dy, sigma, colour)``; ``clip`` is a path, in
+        the current placement, outside which nothing is drawn. A layer
+        takes a blur or a shadow, not both.
+        """
+        self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow)
+        self._layers += 1
+        try:
+            yield self
+        finally:
+            self._layers -= 1
+            self.picture.pop()
+
+    # -- shapes --------------------------------------------------------
+
+    def path(self, path: Path) -> None:
+        """Fills and strokes a path with the current paint."""
+        state = self._state
+        transform = coefficients(state.transform)
+        if state.fill is not None:
+            self.picture.fill(path, state.fill, transform, state.even_odd)
+        if state.stroke is not None and state.weight > 0.0:
+            self.picture.stroke(path, state.stroke, state.weight, transform, state.cap, state.join,
+                                state.miter_limit, None if state.dash is None else list(state.dash),
+                                state.dash_offset)
+
+    def rect(self, x: float, y: float, width: float, height: float, radius: float = 0.0) -> None:
+        if radius > 0.0:
+            self.path(Path.rounded_rect(x, y, width, height, radius))
+        else:
+            self.path(Path.rect(x, y, width, height))
+
+    def square(self, x: float, y: float, side: float, radius: float = 0.0) -> None:
+        self.rect(x, y, side, side, radius)
+
+    def circle(self, x: float, y: float, diameter: float) -> None:
+        self.path(Path.circle(x, y, diameter / 2))
+
+    def ellipse(self, x: float, y: float, width: float, height: float | None = None) -> None:
+        """An ellipse centred on ``(x, y)``, ``width`` across and ``height`` tall."""
+        height = width if height is None else height
+        self.path(Path.ellipse(x, y, width / 2, height / 2))
+
+    def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
+        state = self._state
+        if state.stroke is not None and state.weight > 0.0:
+            self.picture.stroke(Path.line(x0, y0, x1, y1), state.stroke, state.weight,
+                                coefficients(state.transform), state.cap, state.join, state.miter_limit,
+                                None if state.dash is None else list(state.dash), state.dash_offset)
+
+    def point(self, x: float, y: float) -> None:
+        """A dot as wide as the stroke, in the stroke's paint."""
+        state = self._state
+        if state.stroke is not None and state.weight > 0.0:
+            self.picture.fill(Path.circle(x, y, state.weight / 2), state.stroke, coefficients(state.transform))
+
+    def triangle(self, x0: float, y0: float, x1: float, y1: float, x2: float, y2: float) -> None:
+        self.path(Path.polygon([(x0, y0), (x1, y1), (x2, y2)]))
+
+    def quad(self, x0: float, y0: float, x1: float, y1: float, x2: float, y2: float,
+             x3: float, y3: float) -> None:
+        self.path(Path.polygon([(x0, y0), (x1, y1), (x2, y2), (x3, y3)]))
+
+    def polygon(self, points: Sequence[tuple[float, float]], closed: bool = True) -> None:
+        self.path(Path.polygon([(float(x), float(y)) for x, y in points], closed))
+
+    def arc(self, x: float, y: float, width: float, height: float, start: float, stop: float,
+            mode: str = "open") -> None:
+        """Part of an ellipse centred on ``(x, y)``, from the angle ``start`` to ``stop``.
+
+        ``mode`` says how the two ends meet: ``open`` leaves them apart,
+        ``chord`` joins them with a line, ``pie`` joins both to the centre.
+        """
+        if mode not in ("open", "chord", "pie"):
+            raise ValueError(f"'{mode}' is not an arc mode: use open, chord or pie")
+        radius_x, radius_y = width / 2, height / 2
+        sweep = stop - start
+        if abs(sweep) >= math.tau:
+            self.ellipse(x, y, width, height)
+            return
+        path = Path()
+        # An arc is built from pieces of at most a quarter turn, each one
+        # cubic curve, which is as close to an ellipse as a picture needs.
+        pieces = max(1, math.ceil(abs(sweep) / (math.pi / 2)))
+        step = sweep / pieces
+        handle = 4 / 3 * math.tan(step / 4)
+        angle = start
+        if mode == "pie":
+            path.move_to(x, y)
+            path.line_to(x + radius_x * math.cos(angle), y + radius_y * math.sin(angle))
+        else:
+            path.move_to(x + radius_x * math.cos(angle), y + radius_y * math.sin(angle))
+        for _ in range(pieces):
+            after = angle + step
+            cos0, sin0, cos1, sin1 = math.cos(angle), math.sin(angle), math.cos(after), math.sin(after)
+            path.curve_to(
+                x + radius_x * (cos0 - handle * sin0), y + radius_y * (sin0 + handle * cos0),
+                x + radius_x * (cos1 + handle * sin1), y + radius_y * (sin1 - handle * cos1),
+                x + radius_x * cos1, y + radius_y * sin1,
+            )
+            angle = after
+        if mode != "open":
+            path.close()
+        self.path(path)
+
+    def bezier(self, x0: float, y0: float, c0x: float, c0y: float, c1x: float, c1y: float,
+               x1: float, y1: float) -> None:
+        path = Path()
+        path.move_to(x0, y0)
+        path.curve_to(c0x, c0y, c1x, c1y, x1, y1)
+        self.path(path)
+
+    def begin_shape(self) -> None:
+        """Starts a shape made of the vertices that follow, until :meth:`end_shape`."""
+        self._shape = Path()
+        self._shape_begun = False
+
+    def vertex(self, x: float, y: float) -> None:
+        shape = self._open_shape()
+        if self._shape_begun:
+            shape.line_to(x, y)
+        else:
+            shape.move_to(x, y)
+            self._shape_begun = True
+
+    def quadratic_vertex(self, cx: float, cy: float, x: float, y: float) -> None:
+        self._open_shape().quad_to(cx, cy, x, y)
+
+    def bezier_vertex(self, c0x: float, c0y: float, c1x: float, c1y: float, x: float, y: float) -> None:
+        self._open_shape().curve_to(c0x, c0y, c1x, c1y, x, y)
+
+    def end_shape(self, close: bool = False) -> None:
+        shape = self._open_shape()
+        self._shape = None
+        if not self._shape_begun:
+            return
+        if close:
+            shape.close()
+        self.path(shape)
+
+    def _open_shape(self) -> Path:
+        if self._shape is None:
+            raise RuntimeError("a vertex needs begin_shape() before it")
+        return self._shape
+
+    # -- pictures and images -------------------------------------------
+
+    def image(self, image: Image, x: float = 0.0, y: float = 0.0, width: float | None = None,
+              height: float | None = None, opacity: float = 1.0) -> None:
+        """Draws an image with its top left corner at ``(x, y)``, stretched to a size if one is given."""
+        if width is None and height is None:
+            width, height = image.width, image.height
+        elif width is None:
+            width = image.width * height / image.height
+        elif height is None:
+            height = image.height * width / image.width
+        placed = self._state.transform @ Transform.translate(x, y) @ Transform.scale(
+            width / image.width, height / image.height)
+        self.picture.image(image, coefficients(placed), opacity)
+
+    def draw(self, picture: Picture, x: float = 0.0, y: float = 0.0) -> None:
+        """Draws another picture with its origin at ``(x, y)``."""
+        self.picture.append(picture, coefficients(self._state.transform @ Transform.translate(x, y)))
+
+    # -- type ----------------------------------------------------------
+
+    def text_font(self, family: str, size: float | None = None) -> None:
+        """The family text is set in, as a CSS family list."""
+        self._state.type["family"] = family
+        if size is not None:
+            self._state.type["size"] = float(size)
+
+    def text_size(self, size: float) -> None:
+        self._state.type["size"] = float(size)
+
+    def text_style(self, **style) -> None:
+        """Sets any of the text style properties: weight, italic, letter_spacing and the rest."""
+        for name, value in style.items():
+            if name not in typesetting.STYLE or name == "color":
+                raise ValueError(f"'{name}' is not a text style a pen keeps: the fill is the text's colour")
+            if value is None:
+                self._state.type.pop(name, None)
+            else:
+                self._state.type[name] = value
+
+    def text_align(self, horizontal: str, vertical: str = "baseline") -> None:
+        """Which point of the text ``text()`` is given.
+
+        Across: left, center or right. Down: baseline (of the first
+        line), top, center or bottom.
+        """
+        if horizontal not in ("left", "center", "right"):
+            raise ValueError(f"'{horizontal}' is not a horizontal alignment: use left, center or right")
+        if vertical not in ("baseline", "top", "center", "bottom"):
+            raise ValueError(f"'{vertical}' is not a vertical alignment: use baseline, top, center or bottom")
+        self._state.align = (horizontal, vertical)
+
+    def text_layout(self, content: str, width: float | None = None, **style) -> typesetting.Layout:
+        """Sets text in the pen's type without drawing it."""
+        horizontal = self._state.align[0]
+        align = {"left": "left", "center": "center", "right": "right"}[horizontal]
+        return typesetting.layout(str(content), width=width, align=align if width is not None else "start",
+                                  fonts=self._fonts, **{**self._state.type, **style})
+
+    def text_width(self, content: str) -> float:
+        return self.text_layout(content).width
+
+    def text(self, content: str, x: float, y: float, width: float | None = None) -> typesetting.Layout:
+        """Draws text at ``(x, y)`` and returns how it was set.
+
+        With a ``width`` the text is broken into lines that wide and
+        ``x`` is the left of that column; without one it is a single line
+        placed by :meth:`text_align`.
+        """
+        set_text = self.text_layout(content, width)
+        horizontal, vertical = self._state.align
+        left = x
+        if width is None:
+            left = x - {"left": 0.0, "center": set_text.width / 2, "right": set_text.width}[horizontal]
+        top = y - {"baseline": set_text.baseline, "top": 0.0, "center": set_text.height / 2,
+                   "bottom": set_text.height}[vertical]
+        placed = self._state.transform @ Transform.translate(left, top)
+        if self._state.fill is not None:
+            set_text.draw(self.picture, placed, self._state.fill)
+        if self._state.stroke is not None and self._state.weight > 0.0 and self._state.fill is None:
+            set_text.draw(self.picture, placed, self._state.stroke, self._state.weight)
+        return set_text
+
+    def glyph(self, layout: typesetting.Layout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
+              transform: Transform | None = None, paint=None) -> None:
+        """Draws one glyph of a layout whose top left corner is at ``(x, y)``.
+
+        ``transform`` turns and scales the glyph about its own origin on
+        the baseline, which is what moves letters one at a time.
+        """
+        placed = self._state.transform @ Transform.translate(x, y)
+        layout.draw_glyph(self.picture, glyph, placed, self._state.fill if paint is None else paint,
+                          transform)
+
+    # -- finishing -----------------------------------------------------
+
+    def finish(self) -> Picture:
+        """The picture, once every layer and shape opened on the pen is closed."""
+        if self._layers or self._shape is not None:
+            raise RuntimeError("the pen still has a layer or a shape open")
+        return self.picture

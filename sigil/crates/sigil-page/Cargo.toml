@@ -1,0 +1,26 @@
+[package]
+name = "sigil-page"
+description = "A document styled by CSS, laid out and set, and painted into a picture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+sigil-picture.workspace = true
+sigil-text.workspace = true
+blitz-dom.workspace = true
+blitz-html.workspace = true
+blitz-paint.workspace = true
+blitz-traits.workspace = true
+anyrender.workspace = true
+style.workspace = true
+style_traits.workspace = true
+selectors.workspace = true
+cssparser.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

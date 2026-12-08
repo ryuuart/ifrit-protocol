@@ -1,0 +1,29 @@
+[package]
+name = "sigil-picture"
+description = "A drawing recorded as a comparable value, and the executors that turn one into pixels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# The wgpu executor. Off by default so that recording, comparing and the CPU
+# executor build and test on a machine with no graphics stack at all.
+gpu = ["dep:vello_gpu", "dep:wgpu", "dep:pollster"]
+
+[dependencies]
+sigil-core.workspace = true
+kurbo.workspace = true
+peniko.workspace = true
+vello_common.workspace = true
+vello_cpu.workspace = true
+fearless_simd.workspace = true
+vello_gpu = { workspace = true, optional = true }
+wgpu = { workspace = true, optional = true }
+pollster = { workspace = true, optional = true }
+png.workspace = true
+
+[lints]
+workspace = true

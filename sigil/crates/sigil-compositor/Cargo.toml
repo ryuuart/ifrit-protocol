@@ -1,0 +1,17 @@
+[package]
+name = "sigil-compositor"
+description = "Textures from any library composed into one frame: layers, blends, blurs, shader passes and feedback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+kurbo.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+
+[lints]
+workspace = true
