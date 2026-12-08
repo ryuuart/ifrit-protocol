@@ -1,6 +1,6 @@
 ---
 name: blitz-stays-boxed
-description: OWNER PREFERENCE 2026-12-08 — Blitz is only a way to draw web surfaces and must be boxed to that; it must not steer the rest of the dependency chain. DECIDED the same day: the page crate is pulled in externally, outside the workspace. Holds the Cargo tests and what crosses the boundary
+description: DECIDED 2026-12-08 — Blitz sits behind a boundary of our own and is built apart, with no impact on the rest of the build, the way Ultralight was held; the owner chose this knowing the cost. Holds the Cargo tests, what crosses the boundary, and the accepted limitations. Not built yet
 metadata:
   type: feedback
 ---
@@ -36,3 +36,15 @@ The owner said on 2026-12-08, after I reported that the pinned Blitz keeps `sigi
 - CORRECTION to what I said one turn earlier: a picture needs NO byte form if the boundary is those calls. Blitz calls in, the `Picture` is built on our side, and a canvas inside a page never crosses (the page asks us to draw canvas N here).
 - What an external module still costs: about 36 C-shaped functions with paths, brushes, gradients and glyph runs flattened at each call; unsafe code on both sides, kept in step with Blitz's painter trait; two builds and two dependency locks, a second binary in the wheel; fonts registered twice from the same bytes.
 - The cheap alternative: stay in one build, let Blitz compile against the registry's Parley instead of our fork, hand it fonts as bytes. Cargo accepts that when both are the same release. It frees the fork's contents but Blitz still fixes the Parley release; pinned to its main branch it followed 0.14.0 within six days, pinned to published releases it has not yet. The font seam is the same work an external module would need first, so it is a step toward going external, not away from it. That is what I recommended, with the external module kept for the day the release tie blocks us.
+
+**FINAL WORD THAT DAY, after the costs and the cheap alternative were laid out:** "I guess I only want blitz behind a boundary but without any impact kind of like ultralight". Take it as decided: Blitz is built apart, as its own module with its own dependency lock, behind a boundary we write; nothing of Blitz stays in our build. The cheap alternative (Blitz in the build, off our fork) was offered and not taken; do not bring it back.
+
+**What "no impact" comes to, as I put it to them:**
+- Our build holds no Blitz, Stylo, Taffy or html5ever. Measured: the Python extension's tree is 474 crates and about 109 are there for the page crate alone.
+- No crate of ours has its Parley, or anything else, fixed by Blitz.
+- A small crate of ours keeps our half of the boundary: it loads the module, offers `Page`, and turns the painter calls into a `Picture`. With the module absent, pages are unavailable and everything else builds and runs, as the Ultralight targets switched themselves off without the SDK. (I stated this as what "like Ultralight" implies; they did not object or confirm.)
+- Unlike Ultralight, nobody ships the module to us: we write both halves of the boundary (the 9 painter calls in, the 27 `Page` calls out, plus `check_declaration`) and build the module ourselves.
+
+**Accepted limitations, as listed to the owner:** we write and keep the boundary, with unsafe code on both sides; two builds, and a second binary in the Python package; text inside a page is set by Blitz's own Parley, which may be older than ours and has none of our fork; fonts are registered twice from the same bytes.
+
+**Still theirs to decide:** where the module's project lives and what it and the boundary are called (names are the owner's); the order of work, which I asked.
