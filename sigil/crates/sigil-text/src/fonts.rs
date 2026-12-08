@@ -4,6 +4,8 @@ use parley::fontique::{Blob, Collection, CollectionOptions, GenericFamily, Sourc
 use parley::{FontContext, LayoutContext};
 use sigil_core::{Color, Error, Result};
 
+use crate::FontSources;
+
 /// The faces text is set in, and the scratch space setting reuses.
 ///
 /// A collection starts empty or with the machine's installed fonts. Text
@@ -11,11 +13,13 @@ use sigil_core::{Color, Error, Result};
 /// with its faces registered from bytes; what a machine has installed is
 /// then never consulted.
 ///
-/// Cloning the font context out of a collection shares the faces, so a face
-/// registered afterwards is seen by every holder.
+/// [`Fonts::sources`] hands out what the collection holds, as files and
+/// names, to a holder that keeps faces of its own; a file registered
+/// afterwards is seen through it too.
 pub struct Fonts {
     pub(crate) context: FontContext,
     pub(crate) scratch: LayoutContext<Color>,
+    sources: FontSources,
 }
 
 impl Fonts {
@@ -39,13 +43,15 @@ impl Fonts {
                 source_cache: SourceCache::default(),
             },
             scratch: LayoutContext::new(),
+            sources: FontSources::new(system_fonts),
         }
     }
 
     /// Adds every face in a font file and returns the family names it
     /// brought, each once, in the order the file lists them.
     pub fn register(&mut self, bytes: Vec<u8>) -> Result<Vec<String>> {
-        let registered = self.context.collection.register_fonts(Blob::from(bytes), None);
+        let file = Blob::from(bytes);
+        let registered = self.context.collection.register_fonts(file.clone(), None);
         let mut names = Vec::new();
         for (family, _) in registered {
             if let Some(name) = self.context.collection.family_name(family) {
@@ -57,6 +63,7 @@ impl Fonts {
         if names.is_empty() {
             return Err(Error::new("the bytes hold no font face that can be read"));
         }
+        self.sources.add_file(file);
         Ok(names)
     }
 
@@ -72,6 +79,7 @@ impl Fonts {
         for generic in GENERIC_FAMILIES {
             self.context.collection.set_generic_families(generic, std::iter::once(id));
         }
+        self.sources.set_default_family(family);
         Ok(())
     }
 
@@ -83,10 +91,10 @@ impl Fonts {
         names
     }
 
-    /// The font context another Parley consumer sets text with. It shares
-    /// this collection's faces.
-    pub fn context(&self) -> FontContext {
-        self.context.clone()
+    /// What the collection holds, now and as it grows, for a holder that
+    /// keeps faces of its own.
+    pub fn sources(&self) -> FontSources {
+        self.sources.clone()
     }
 }
 
@@ -117,3 +125,46 @@ const GENERIC_FAMILIES: [GenericFamily; 13] = [
     GenericFamily::Math,
     GenericFamily::FangSong,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SANS: &[u8] = include_bytes!("../../../assets/fonts/Sans.ttf");
+
+    #[test]
+    fn sources_show_what_the_collection_holds_as_it_grows() {
+        let mut fonts = Fonts::new();
+        let sources = fonts.sources();
+        let shared = sources.clone();
+        assert!(!sources.system());
+        assert!(Fonts::system().sources().system());
+        assert_ne!(Fonts::new().sources().identity(), sources.identity());
+        assert_eq!((sources.revision(), sources.files().len()), (0, 0));
+
+        let bytes = SANS.to_vec();
+        let address = bytes.as_ptr();
+        let names = fonts.register(bytes).unwrap();
+        assert!(fonts.register(b"not a font".to_vec()).is_err());
+        assert!(fonts.set_default("Nowhere").is_err());
+        assert_eq!(sources.revision(), 1);
+        fonts.set_default(&names[0]).unwrap();
+
+        assert_eq!(shared.identity(), sources.identity());
+        assert_eq!(shared.revision(), 2);
+        assert_eq!(shared.default_family().as_deref(), Some(names[0].as_str()));
+        let files = shared.files();
+        assert_eq!(files.len(), 1);
+        let (identity, file) = &files[0];
+        assert_eq!(*identity, file.id());
+        assert_eq!(identity >> 63, 0);
+        assert_eq!(file.data().as_ptr(), address, "the registered bytes, not a copy");
+    }
+
+    #[test]
+    fn a_collection_goes_to_another_thread() {
+        fn sendable<T: Send>() {}
+        sendable::<Fonts>();
+        sendable::<FontSources>();
+    }
+}

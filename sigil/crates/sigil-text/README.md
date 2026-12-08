@@ -10,8 +10,14 @@ and where each line may go.
 
 - **`Fonts`** holds the faces a caller registered from bytes, and the
   machine's own when made with `Fonts::system`. `set_default` names the
-  family text falls back to. One collection is shared with `sigil-page`,
-  so a paragraph and a page resolve a family to the same face.
+  family text falls back to.
+- **`FontSources`**, from `Fonts::sources`, is what a collection holds,
+  for a holder that keeps faces of its own: each registered file with its
+  identity, as the very bytes the collection was given, the default
+  family, whether installed fonts are found, and a revision that grows
+  with every change. A clone shares, so the holder sees later
+  registrations too. `sigil-page` hands these files to its page engine,
+  so a paragraph and a page are set from the same faces.
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`.
 - A **`Layout`** is the result: `Line`s with their baselines, `Run`s the

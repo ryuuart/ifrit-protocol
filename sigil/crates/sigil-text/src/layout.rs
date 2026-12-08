@@ -201,7 +201,7 @@ impl Paragraph {
 
     /// The text shaped and styled, with no lines yet.
     pub(crate) fn shape(&self, fonts: &mut Fonts) -> parley::Layout<Color> {
-        let Fonts { context, scratch } = fonts;
+        let Fonts { context, scratch, .. } = fonts;
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
