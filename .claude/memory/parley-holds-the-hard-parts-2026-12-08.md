@@ -7,7 +7,7 @@ metadata:
 
 During the review of branch `sigil/text-port` on 2026-12-08 the owner asked "shouldn't we centralize everything at parley?" and, after I laid out the split and its cost, said: "My assumption was parley handles the complicated stuff, ours just pulls results from parley out to use for drawing and describing. That makes sense to me as a consumer."
 
-**My reading (not their words):** this is a yes to moving the line-breaking features into our Parley fork, knowing the fork grows past its one commit and is carried across every Parley release by hand, since it is never offered upstream ([[forks-stay-ours]]). They did not say "I accept the fork cost" in those words.
+**CONFIRMED the same day:** "Yeah we should grow the fork since it's more established." The fork grows past its one commit and is carried across every Parley release by hand, since it is never offered upstream ([[forks-stay-ours]]). Every change to it is walked through with the owner ([[walk-through-fork-changes]]).
 
 **The dividing rule I proposed and they did not object to:** what fits on a line and how it ends is Parley's; where a line may go is described by us and handed to Parley; reading the result is ours.
 - To the fork: a hyphen at a line's end, the ellipsis and the line limit, `balance` and `pretty`, columns that read downward (shaping is already there; standing the layout on end is not), and the loop that walks a flow's bands.
