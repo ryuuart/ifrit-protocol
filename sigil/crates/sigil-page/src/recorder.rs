@@ -31,6 +31,7 @@ impl<'a> Recorder<'a> {
         fonts: &'a mut Mirror,
     ) -> Self {
         images.begin();
+        fonts.begin();
         Self {
             picture: Picture::new(),
             images,

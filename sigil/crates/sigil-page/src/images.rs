@@ -7,11 +7,7 @@ use sigil_core::Result;
 use sigil_page_interface::{image_alpha, image_format};
 use sigil_picture::Image;
 
-use crate::convert;
-
-/// How many paints an image the document stopped drawing is kept for, so an
-/// image that flickers out for a frame is not converted again.
-const IMAGE_RETENTION: u64 = 120;
+use crate::{RETENTION, convert};
 
 /// Converted images by the identity the engine gives their pixels, each
 /// with the paint it was last drawn in.
@@ -39,7 +35,7 @@ impl Images {
     pub(crate) fn begin(&mut self) {
         self.paint += 1;
         let paint = self.paint;
-        self.known.retain(|_, (_, last)| paint - *last <= IMAGE_RETENTION);
+        self.known.retain(|_, (_, last)| paint - *last <= RETENTION);
     }
 
     /// The picture's image for what the engine lent: converted the first
@@ -100,7 +96,7 @@ mod tests {
         let again = images.get(Lent { pixels: &[9, 9, 9, 9], ..lent }).unwrap().unwrap();
         assert_eq!(again.id(), image.id(), "the same identity is not converted again");
 
-        for _ in 0..=IMAGE_RETENTION {
+        for _ in 0..=RETENTION {
             images.begin();
         }
         let fresh = images.get(Lent { pixels: &[9, 9, 9, 255], ..lent }).unwrap().unwrap();

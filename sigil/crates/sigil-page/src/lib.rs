@@ -38,6 +38,11 @@ mod reply;
 #[allow(unsafe_code)]
 mod sink;
 
+/// How many paints an image or a copied font file the page stopped drawing
+/// with is kept for, so one that drops out for a frame is not made again.
+/// A picture already recorded holds its own share, so dropping is safe.
+const RETENTION: u64 = 120;
+
 pub use css::check_declaration;
 pub use loader::{available, set_engine_directory};
 pub use page::{Node, Page};

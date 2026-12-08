@@ -14,6 +14,7 @@ use sigil_picture::Font;
 use sigil_picture::peniko::Blob;
 use sigil_text::FontSources;
 
+use crate::RETENTION;
 use crate::engine::{self, Engine};
 
 /// The top bit of a font's identity, set for a file the engine found
@@ -37,8 +38,8 @@ pub(crate) struct Mirror {
     registered: HashMap<u64, Blob<u8>>,
     /// How many of the collection's files have been sent.
     sent: usize,
-    /// Copies of files the engine found itself, by its identity for them.
-    found: HashMap<u64, Blob<u8>>,
+    /// Copies of files the engine found itself.
+    found: Found,
 }
 
 impl Mirror {
@@ -54,7 +55,7 @@ impl Mirror {
             default_family: None,
             registered: HashMap::new(),
             sent: 0,
-            found: HashMap::new(),
+            found: Found::default(),
         }));
         MIRRORS.with_borrow_mut(|mirrors| {
             mirrors.retain(|_, mirror| mirror.strong_count() > 0);
@@ -91,6 +92,12 @@ impl Mirror {
         Ok(())
     }
 
+    /// Marks the start of one paint, by any page set in these fonts, and
+    /// forgets copies of found files not drawn with lately.
+    pub(crate) fn begin(&mut self) {
+        self.found.begin();
+    }
+
     /// The face a glyph run is set in. A registered file is the
     /// collection's own blob; a file the engine found is copied the first
     /// time it is seen and kept.
@@ -102,8 +109,58 @@ impl Mirror {
                 ))
             })?
         } else {
-            self.found.entry(identity).or_insert_with(|| Blob::from(file.to_vec())).clone()
+            self.found.get(identity, file)
         };
         Ok(Font::new(blob, index))
+    }
+}
+
+/// Copies of font files the engine found itself, by the engine's identity
+/// for them, each with the paint it was last drawn with. The engine can
+/// give the same file a new identity once nothing holds it, so a copy not
+/// drawn with for [`RETENTION`] paints is dropped.
+#[derive(Debug, Default)]
+struct Found {
+    copies: HashMap<u64, (Blob<u8>, u64)>,
+    paint: u64,
+}
+
+impl Found {
+    fn begin(&mut self) {
+        self.paint += 1;
+        let paint = self.paint;
+        self.copies.retain(|_, (_, last)| paint - *last <= RETENTION);
+    }
+
+    /// The copy of `file`, made the first time `identity` is seen.
+    fn get(&mut self, identity: u64, file: &[u8]) -> Blob<u8> {
+        let paint = self.paint;
+        let (copy, last) = self.copies.entry(identity).or_insert_with(|| (Blob::from(file.to_vec()), paint));
+        *last = paint;
+        copy.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_found_font_is_kept_while_it_is_drawn_with_and_dropped_after_the_retention() {
+        let identity = FOUND | 3;
+        let mut found = Found::default();
+        found.begin();
+        let first = found.get(identity, b"face");
+        for _ in 0..=RETENTION * 2 {
+            found.begin();
+            assert_eq!(found.get(identity, b"other").id(), first.id(), "kept while drawn with");
+        }
+        for _ in 0..RETENTION {
+            found.begin();
+        }
+        assert_eq!(found.copies.len(), 1, "kept through the retention");
+        found.begin();
+        assert!(found.copies.is_empty(), "dropped once the retention has passed");
+        assert_ne!(found.get(identity, b"face").id(), first.id());
     }
 }

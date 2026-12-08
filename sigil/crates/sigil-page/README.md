@@ -63,7 +63,10 @@ fills, strokes, glyph runs, blurred rectangles and layers, each value
 converted by name from the interface's numbers, a number this side does
 not know being a failure. A canvas element's place in the paint order is
 where its picture is appended. Images are converted to straight RGBA once
-per identity and kept for 120 paints after they were last drawn.
+per identity and kept for 120 paints after they were last drawn. A font
+file the engine found itself is copied once per identity and kept by the
+same rule, counting the paints of every page set in the same fonts; the
+files the collection registered are its own and are not copied.
 
 ## Fonts
 
