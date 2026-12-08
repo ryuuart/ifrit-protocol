@@ -116,6 +116,7 @@ run by its path:
 | `afterglow.py` | a composition: feedback of the frame before, a blur, a WGSL lens |
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
 | `plaque.py` | a page painted as colour, height and metal: raised copper lettering on a lit slab |
+| `pipeline.py` | a pen drawing worn by a lit slab, the rendered scene laid out as a figure in a page, the page stacked over a pen backdrop |
 
 ## What stands where the C++ tree's libraries stood
 
