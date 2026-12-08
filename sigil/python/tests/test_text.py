@@ -150,6 +150,8 @@ def test_text_is_indented_clamped_and_ended_with_an_ellipsis(fonts):
     # Words are eighteen wide, a space three and a full stop four.
     indented = text.layout("aaa bbb ccc\nddd eee fff", size=10, width=40, indent=7, fonts=fonts)
     assert [line.left for line in indented.lines] == [7, 0, 7, 0]
+    apart = text.layout("aaa bbb ccc\nddd", size=10, line_height=1, width=40, paragraph_spacing=5, fonts=fonts)
+    assert [line.top for line in apart.lines] == [0, 10, 25]
     hung = text.layout("aaa bbb ccc", size=10, width=40, indent=7, hanging=True, fonts=fonts)
     assert [line.left for line in hung.lines] == [0, 7]
 

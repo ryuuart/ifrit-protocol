@@ -116,7 +116,8 @@ A line break in the text ends a paragraph. `Paragraph::indent` starts the
 first line of every paragraph in from the edge by that much, and with
 `hanging` every line but the first takes it instead. Either way the
 indent is room the line does not have, under every way of wrapping and
-in a flow.
+in a flow. `Paragraph::paragraph_spacing` is the room left between one
+paragraph and the next, besides what their lines take.
 
 `Paragraph::max_lines` is the most lines that are set. Lines past it are
 left out of the layout, whose height is that of the lines that remain,

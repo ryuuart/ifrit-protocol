@@ -228,11 +228,12 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// every other line. At most `max_lines` lines are set, and `ellipsis`
 /// ends text that is not all set. `writing_mode` is horizontal-tb,
 /// vertical-rl or vertical-lr; for the vertical two `width` is how long a
-/// column may be.
+/// column may be. `paragraph_spacing` is the room between one paragraph
+/// and the next.
 #[pyfunction]
 #[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap",
                     indent=0.0, hanging=false, max_lines=None, ellipsis=None,
-                    writing_mode="horizontal-tb"))]
+                    writing_mode="horizontal-tb", paragraph_spacing=0.0))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text(
     fonts: &mut Fonts,
@@ -248,6 +249,7 @@ pub(crate) fn layout_text(
     max_lines: Option<usize>,
     ellipsis: Option<String>,
     writing_mode: &str,
+    paragraph_spacing: f32,
 ) -> PyResult<TextLayout> {
     let writing_mode = match writing_mode {
         "horizontal-tb" => WritingMode::HorizontalTb,
@@ -308,6 +310,7 @@ pub(crate) fn layout_text(
         max_lines,
         ellipsis,
         writing_mode,
+        paragraph_spacing,
     };
     let inner = match flow {
         None => paragraph.layout(&mut fonts.inner),

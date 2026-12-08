@@ -237,6 +237,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
            width: float | None = None, flow=None, wrap: str = "wrap", indent: float = 0.0,
            hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
            writing_mode: str = "horizontal-tb", height: float | None = None,
+           paragraph_spacing: float = 0.0,
            fonts: Fonts | None = None, **style) -> Layout:
     """Sets ``text`` in ``style``.
 
@@ -254,7 +255,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``indent`` starts the first line of every paragraph in from the edge;
     a line break in the text ends a paragraph. With ``hanging`` every
     line but the first takes the indent instead, which is what a bullet
-    hangs into.
+    hangs into. ``paragraph_spacing`` is the room left between one
+    paragraph and the next.
 
     ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
     then says where the text left unset starts. With an ``ellipsis`` the
@@ -286,5 +288,6 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     elif height is not None:
         raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
     native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow, wrap,
-                                 float(indent), bool(hanging), max_lines, ellipsis, writing_mode)
+                                 float(indent), bool(hanging), max_lines, ellipsis, writing_mode,
+                                 float(paragraph_spacing))
     return Layout(native, text)

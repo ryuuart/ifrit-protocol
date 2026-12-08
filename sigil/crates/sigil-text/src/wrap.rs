@@ -214,10 +214,13 @@ impl Paragraph {
                     break;
                 }
             }
+            let below = breaker.state().line_y() + f64::from(self.paragraph_spacing);
+            breaker.state_mut().set_line_y(below);
         }
         breaker.finish();
         let mut layout = Layout::read(set, &self.text);
         layout.width = width;
+        layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
         layout
     }
 }

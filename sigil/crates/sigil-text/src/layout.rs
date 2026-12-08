@@ -152,6 +152,9 @@ pub struct Paragraph {
     /// Whether the indent is taken by every line but a paragraph's first
     /// instead, which is what a bullet or a number hangs into.
     pub hanging: bool,
+    /// The room left between one paragraph of the text and the next,
+    /// besides what their lines take.
+    pub paragraph_spacing: f32,
     /// The most lines that are set. Text past them is left unset and
     /// [`Layout::overflow`] says where it starts.
     pub max_lines: Option<usize>,
@@ -180,11 +183,16 @@ impl Paragraph {
             return self.layout_chosen(&mut set, width);
         }
         // Only the filling of a flow keeps room for the hyphen of a
-        // word broken at a line's end.
-        if let (Some(width), true) = (self.width, self.breaks_words()) {
-            let mut column = Block { width, height: None };
+        // word broken at a line's end, and room between paragraphs.
+        if self.width.is_some() && self.breaks_words() || self.paragraph_spacing != 0.0 {
+            let mut column = Block {
+                width: self.width.unwrap_or(f32::MAX),
+                height: None,
+            };
             let mut layout = self.set_in(fonts, &mut column);
-            layout.width = width;
+            if let Some(width) = self.width {
+                layout.width = width;
+            }
             return layout;
         }
         let mut set = self.shape(fonts);

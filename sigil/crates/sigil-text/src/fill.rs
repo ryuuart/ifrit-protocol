@@ -76,6 +76,7 @@ impl Paragraph {
                 let before_band = breaker.state().clone();
                 let mut tallest = 0.0_f32;
                 let mut lines = 0;
+                let mut ended = false;
                 for stretch in stretches {
                     if breaker.is_done() {
                         break;
@@ -115,6 +116,7 @@ impl Paragraph {
                     tallest = tallest.max(line.metrics.line_height);
                     lines += 1;
                     if line.reason == BreakReason::Explicit {
+                        ended = true;
                         break;
                     }
                 }
@@ -138,6 +140,9 @@ impl Paragraph {
                 set_lines += lines;
                 pitch = tallest;
                 top += tallest;
+                if ended {
+                    top += self.paragraph_spacing;
+                }
                 break;
             }
         }

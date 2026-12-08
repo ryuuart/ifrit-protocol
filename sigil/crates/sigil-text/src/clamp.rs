@@ -268,6 +268,31 @@ mod tests {
     }
 
     #[test]
+    fn paragraphs_stand_apart_by_their_spacing_however_they_are_wrapped() {
+        use crate::{Align, Wrap};
+        for wrap in [Wrap::Wrap, Wrap::Pretty] {
+            for width in [Some(40.0), None] {
+                let layout = Paragraph {
+                    paragraph_spacing: 5.0,
+                    wrap,
+                    width,
+                    align: Align::End,
+                    ..paragraph("aaa bbb ccc\nddd\neee")
+                }
+                .layout(&mut fonts());
+                let tops: Vec<f32> = layout.lines.iter().map(|line| line.top).collect();
+                let expected: &[f32] = if width.is_some() { &[0.0, 10.0, 25.0, 40.0] } else { &[0.0, 15.0, 30.0] };
+                assert_eq!(tops, expected, "{wrap:?} {width:?}");
+                assert_eq!(layout.height, expected[expected.len() - 1] + 10.0);
+                // Lines with no width to break at are still aligned to
+                // the longest of them.
+                let right: Vec<f32> = layout.lines.iter().map(|line| line.left + line.width).collect();
+                assert!(right.iter().all(|edge| (edge - right[0]).abs() < 0.01), "{right:?}");
+            }
+        }
+    }
+
+    #[test]
     fn an_indent_moves_the_first_line_of_each_paragraph_or_every_other() {
         let lefts = |hanging| {
             let layout = Paragraph {
