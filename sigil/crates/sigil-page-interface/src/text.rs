@@ -22,7 +22,10 @@ pub struct Glyph {
 pub struct Font {
     /// The same number on every call for the same bytes, and a different
     /// number for different bytes, so a taker loads a font once and keys
-    /// what it made by this number.
+    /// what it made by this number. For a file the taker registered it is
+    /// the number the taker registered it under, whose top bit is clear;
+    /// for a file the engine found itself, such as an installed font, it
+    /// is a number of the engine's own with the top bit set.
     pub identity: u64,
     /// The whole font file, borrowed for the length of the call.
     pub file: Bytes,

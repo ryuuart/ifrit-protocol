@@ -41,10 +41,14 @@ each half reads what it is handed and converts it into its own types.
   `match`, never by casting another crate's discriminant, and an unknown
   number is reported, not used.
 - **Identities.** An `Image` or `Font` carries a number that is the same on
-  every call for the same bytes, so the taker converts each once.
+  every call for the same bytes, so the taker converts each once. A font
+  file the taker registered comes back under the taker's own number, whose
+  top bit is clear; one the engine found itself carries a number with the
+  top bit set.
 - **Failure is reported, not unwound.** A function that fails returns false
   or null after calling `reply.text` once with the reason. No function
-  unwinds across the boundary: an engine catches a panic and reports it.
+  unwinds across the boundary: an engine catches a panic and reports it,
+  and fails every later call on that page with the same reason.
 - **The version is checked first.** The table's `version` must equal
   `VERSION`; a taker refuses any other and reads nothing past it.
 - **One symbol.** An engine library exports `ENTRY` and nothing else the

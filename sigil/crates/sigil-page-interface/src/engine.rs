@@ -70,6 +70,10 @@ pub struct Page {
 /// it names that node for as long as the node is in the page, and is
 /// meaningless to any other page.
 ///
+/// A page whose function panicked is not used again: the engine fails
+/// every later call on it with the first reason, and honours only
+/// `page_release`.
+///
 /// The taker calls one page's functions, and those of the fonts it was
 /// made with, from one thread at a time. It releases a [`Fonts`] only
 /// after every page made with it is released, and releases each pointer
@@ -84,8 +88,10 @@ pub struct Engine {
     pub fonts_create: unsafe extern "C" fn(system: bool, reply: *const Reply) -> *mut Fonts,
     /// Releases fonts made by `fonts_create`.
     pub fonts_release: unsafe extern "C" fn(fonts: *mut Fonts),
-    /// Adds the faces in a font file. The engine copies the bytes;
-    /// `identity` is the same number for the same bytes on every call.
+    /// Adds the faces in a font file. The engine copies the bytes.
+    /// `identity` is the taker's number for these bytes, the same on every
+    /// call for the same bytes and with its top bit clear; a glyph run set
+    /// in one of these faces carries it back as its font's identity.
     pub fonts_register: unsafe extern "C" fn(
         fonts: *mut Fonts,
         identity: u64,
@@ -110,7 +116,8 @@ pub struct Engine {
     /// Lays the page out at a new size.
     pub page_resize:
         unsafe extern "C" fn(page: *mut Page, width: u32, height: u32, reply: *const Reply) -> bool,
-    /// Writes the root element's node to `node`.
+    /// Writes to `node` the node content is appended to: the document's
+    /// body, or its root element when it has no body.
     pub page_root:
         unsafe extern "C" fn(page: *mut Page, node: *mut u64, reply: *const Reply) -> bool,
     /// Makes an element with tag `tag`, not yet in the document, and
