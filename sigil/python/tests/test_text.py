@@ -158,3 +158,22 @@ def test_text_is_indented_clamped_and_ended_with_an_ellipsis(fonts):
     ended = text.layout(words, size=10, width=40, max_lines=2, ellipsis="...", fonts=fonts)
     assert (len(ended.lines), ended.overflow) == (2, 13)
     assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]
+
+
+def test_text_runs_from_one_column_into_the_next(fonts):
+    # Two columns of forty with ten between, twenty tall: two words to a
+    # line and two lines to a column.
+    words = "aaa bbb ccc ddd eee fff ggg hhh iii"
+    columns = text.Flow.columns(2, 90, 20, gap=10)
+    layout = text.layout(words, size=10, line_height=1, flow=columns, fonts=fonts)
+    assert [(line.left, line.top) for line in layout.lines] == [(0, 0), (0, 10), (50, 0), (50, 10)]
+    assert layout.overflow == 32
+
+    # Frames stand anywhere on the page, and a shape is cut out of the
+    # frames it reaches.
+    frames = text.Flow.frames([(text.Flow(40, 10), 5, 100), (text.Flow(40), 60, 30)])
+    frames.exclude(sigil.Path.rect(60, 30, 40, 10))
+    layout = text.layout("aaa bbb ccc ddd", size=10, line_height=1, flow=frames, fonts=fonts)
+    assert [(line.left, line.top) for line in layout.lines] == [(5, 100), (60, 40)]
+    with pytest.raises(ValueError, match="a frame is one column"):
+        text.Flow.frames([(columns, 0, 0)])

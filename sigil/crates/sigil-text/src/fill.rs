@@ -92,7 +92,7 @@ impl Paragraph {
                     let state = breaker.state_mut();
                     state.set_line_x(stretch.start);
                     state.set_line_max_advance(length - short);
-                    state.set_line_y(f64::from(top));
+                    state.set_line_y(f64::from(flow.page_top(top)));
                     let broken = loop {
                         match breaker.break_next() {
                             Some(YieldData::LineBreak(line)) => break Some(line),

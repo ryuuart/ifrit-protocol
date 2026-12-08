@@ -1,7 +1,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Exclusions, Interval, Paragraph, Partial, Placed, Span, Style, Wrap};
+use sigil_text::{Align, Exclusions, Frames, Interval, Paragraph, Partial, Placed, Span, Style, Wrap};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -72,10 +72,25 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
     Ok(partial)
 }
 
-/// A column text is set in, with shapes cut out of it.
+/// Where text is set: a column with shapes cut out of it, or several such
+/// columns the text fills one after another.
 #[pyclass(module = "sigil._native")]
 pub(crate) struct Flow {
-    inner: Exclusions,
+    inner: Column,
+}
+
+enum Column {
+    One(Exclusions),
+    Several(Frames),
+}
+
+impl Flow {
+    fn flow(&mut self) -> &mut dyn sigil_text::Flow {
+        match &mut self.inner {
+            Column::One(column) => column,
+            Column::Several(frames) => frames,
+        }
+    }
 }
 
 #[pymethods]
@@ -85,21 +100,66 @@ impl Flow {
     #[pyo3(signature = (width, height=None))]
     fn new(width: f32, height: Option<f32>) -> Self {
         Self {
-            inner: Exclusions::new(width, height),
+            inner: Column::One(Exclusions::new(width, height)),
         }
     }
 
-    /// Cuts a shape out of the column, with `margin` kept clear all round.
+    /// `count` columns side by side, each `height` tall, sharing `width`
+    /// with `gap` between one and the next.
+    #[staticmethod]
+    #[pyo3(signature = (count, width, height, gap=0.0))]
+    fn columns(count: usize, width: f32, height: f32, gap: f32) -> Self {
+        Self {
+            inner: Column::Several(Frames::columns(count, width, height, gap)),
+        }
+    }
+
+    /// Columns the text fills one after another, each `(flow, x, y)` with
+    /// the column's top left corner at `(x, y)` on the page.
+    #[staticmethod]
+    fn frames(frames: Vec<(PyRef<'_, Flow>, f32, f32)>) -> PyResult<Self> {
+        let mut chain = Frames::new();
+        for (frame, x, y) in &frames {
+            let Column::One(column) = &frame.inner else {
+                return Err(PyValueError::new_err(
+                    "a frame is one column: columns already linked are not linked again",
+                ));
+            };
+            chain.push(column.clone(), *x, *y);
+        }
+        Ok(Self {
+            inner: Column::Several(chain),
+        })
+    }
+
+    /// The widest a line can be.
+    #[getter]
+    fn width(&mut self) -> f32 {
+        self.flow().width()
+    }
+
+    /// Cuts a shape out, with `margin` kept clear all round. For linked
+    /// columns the shape is in the page's coordinates and is cut out of
+    /// every column it reaches.
     #[pyo3(signature = (shape, margin=0.0))]
     fn exclude(&mut self, shape: &Path, margin: f32) {
-        self.inner.exclude(&shape.inner, margin);
+        match &mut self.inner {
+            Column::One(column) => column.exclude(&shape.inner, margin),
+            Column::Several(frames) => frames.exclude(&shape.inner, margin),
+        }
     }
 
     /// The stretches open to text in one band, each `(start, length)`, or
-    /// `None` below the column's height.
+    /// `None` where the flow ends.
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<(f32, f32)>> {
-        sigil_text::Flow::band(&mut self.inner, top, height)
+        self.flow()
+            .band(top, height)
             .map(|open| open.into_iter().map(|stretch| (stretch.start, stretch.length)).collect())
+    }
+
+    /// Where the top of the band last asked for stands on the page.
+    fn page_top(&mut self, top: f32) -> f32 {
+        self.flow().page_top(top)
     }
 }
 
@@ -108,6 +168,8 @@ impl Flow {
 struct Authored<'py> {
     flow: Bound<'py, PyAny>,
     width: f32,
+    /// Whether the author wrote a `page_top` too.
+    places: bool,
     /// What the author's `band` raised, kept until setting is over.
     raised: Option<PyErr>,
 }
@@ -134,6 +196,16 @@ impl sigil_text::Flow for Authored<'_> {
                 None
             }
         }
+    }
+
+    fn page_top(&self, top: f32) -> f32 {
+        if !self.places {
+            return top;
+        }
+        self.flow
+            .call_method1("page_top", (top,))
+            .and_then(|answer| answer.extract::<f32>())
+            .unwrap_or(top)
     }
 }
 
@@ -225,11 +297,12 @@ pub(crate) fn layout_text(
     let inner = match flow {
         None => paragraph.layout(&mut fonts.inner),
         Some(flow) => match flow.cast::<Flow>() {
-            Ok(column) => paragraph.layout_in(&mut fonts.inner, &mut column.borrow_mut().inner),
+            Ok(column) => paragraph.layout_in(&mut fonts.inner, column.borrow_mut().flow()),
             Err(_) => {
                 let mut authored = Authored {
                     flow: flow.clone(),
                     width: flow.getattr("width")?.extract()?,
+                    places: flow.hasattr("page_top")?,
                     raised: None,
                 };
                 let layout = paragraph.layout_in(&mut fonts.inner, &mut authored);

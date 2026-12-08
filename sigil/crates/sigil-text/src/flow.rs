@@ -30,6 +30,14 @@ pub trait Flow {
     /// one down. `None` is the end of the flow: what is not yet set stays
     /// unset.
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>>;
+
+    /// Where the top of the band last asked for, `top` down the flow,
+    /// stands on the page. A flow that is one column answers `top`; one
+    /// that is several columns end to end answers where that column put
+    /// it.
+    fn page_top(&self, top: f32) -> f32 {
+        top
+    }
 }
 
 /// A column: every band is its full width, down to its height when it has

@@ -62,11 +62,20 @@ within it.
 - **`Exclusions`** is a column with shapes cut out of it. A shape is any
   path, filled by the non-zero rule, so a hole in it stays open to text;
   a margin stands text off by that distance in every direction.
+- **`Frames`** is several such columns the text fills one after
+  another: `Frames::columns` side by side, or `Frames::push` anywhere on
+  the page. Text that reaches the foot of one goes on at the head of the
+  next, and the layout's lines are where the page has them. A shape cut
+  out of frames is given in the page's coordinates.
 - A flow of a caller's own implements the one question, `Flow::band`.
 
+The depth a band is asked for at is how far down the text has come, and
+it only grows. A flow whose bands stand elsewhere on the page, as the
+second of two columns does, also answers `Flow::page_top`: where the band
+it was last asked for stands.
+
 A word wider than a stretch waits for a wider one. Text the flow has no
-room for is left unset, and `Layout::overflow` is the byte it starts at,
-which is where a second flow would take up.
+room for is left unset, and `Layout::overflow` is the byte it starts at.
 
 ## Hyphenation
 

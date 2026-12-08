@@ -254,7 +254,10 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     :class:`Flow`, or anything with a ``width`` and a
     ``band(top, height)`` that returns the open stretches of that band
     as ``(start, length)`` pairs, an empty list for a band with no room,
-    or ``None`` where the flow ends.
+    or ``None`` where the flow ends. ``top`` is how far down the text
+    has come and only grows; a flow that puts its bands elsewhere on the
+    page, as linked columns do, also has a ``page_top(top)`` that
+    returns where the band just asked for stands.
     """
     spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
     native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width, flow, wrap,
