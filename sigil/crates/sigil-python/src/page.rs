@@ -1,7 +1,9 @@
 use pyo3::prelude::*;
 use sigil_page::Node;
 
-use crate::convert::refused;
+use std::path::PathBuf;
+
+use crate::convert::{failed, refused};
 use crate::picture::Picture;
 use crate::text::Fonts;
 
@@ -13,18 +15,18 @@ pub(crate) struct Page {
 
 #[pymethods]
 impl Page {
+    /// An empty page. Raises when the page engine cannot be loaded.
     #[new]
-    fn new(width: u32, height: u32, fonts: &Fonts) -> Self {
-        Self {
-            inner: sigil_page::Page::new(width, height, &fonts.inner),
-        }
+    fn new(width: u32, height: u32, fonts: &Fonts) -> PyResult<Self> {
+        let inner = sigil_page::Page::new(width, height, &fonts.inner).map_err(failed)?;
+        Ok(Self { inner })
     }
 
+    /// A page parsed from HTML. Raises when the page engine cannot be loaded.
     #[staticmethod]
-    fn from_html(html: &str, width: u32, height: u32, fonts: &Fonts) -> Self {
-        Self {
-            inner: sigil_page::Page::from_html(html, width, height, &fonts.inner),
-        }
+    fn from_html(html: &str, width: u32, height: u32, fonts: &Fonts) -> PyResult<Self> {
+        let inner = sigil_page::Page::from_html(html, width, height, &fonts.inner).map_err(failed)?;
+        Ok(Self { inner })
     }
 
     #[getter]
@@ -137,7 +139,21 @@ impl Page {
 }
 
 /// Checks one CSS declaration with the parser that cascades a page's styles.
+/// Raises too when the page engine cannot be loaded.
 #[pyfunction]
 pub(crate) fn check_declaration(property: &str, value: &str) -> PyResult<()> {
     sigil_page::check_declaration(property, value).map_err(refused)
+}
+
+/// Whether the page engine library can be found and loaded.
+#[pyfunction]
+pub(crate) fn has_page_engine() -> bool {
+    sigil_page::available()
+}
+
+/// Names a directory the page engine library may be found in, after the
+/// file `SIGIL_PAGE_ENGINE` names.
+#[pyfunction]
+pub(crate) fn set_page_engine_directory(directory: PathBuf) {
+    sigil_page::set_engine_directory(directory);
 }

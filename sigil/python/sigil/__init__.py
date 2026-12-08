@@ -29,10 +29,15 @@ from __future__ import annotations
 
 import os
 
+from . import _native
+
+# An engine library placed beside the extension is found there.
+_native.set_page_engine_directory(os.path.dirname(_native.__file__))
+
 from . import color, compose, compositor, geometry, io, kit, motion, text, world
 from ._native import (
-    Gradient, Image, Path, Picture, compare_images, parse_color, parse_duration, render_cpu,
-    set_reporter,
+    Gradient, Image, Path, Picture, compare_images, has_page_engine, parse_color, parse_duration,
+    render_cpu, set_reporter,
 )
 from .draw import Pen
 from .geometry import Transform
@@ -45,7 +50,7 @@ __version__ = "0.1.0"
 __all__ = [
     "Context", "Frame", "Gradient", "Image", "Path", "Pen", "Picture", "Session", "Settings",
     "Sketch", "Transform", "color", "compare_images", "compose", "compositor", "configure",
-    "device", "geometry", "has_device", "io", "kit", "load", "motion", "page", "parse_color",
+    "device", "geometry", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page", "parse_color",
     "parse_duration", "render", "render_cpu", "set_reporter", "sketch", "text", "world",
 ]
 

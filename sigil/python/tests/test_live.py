@@ -47,7 +47,7 @@ def write(path, source, later=0):
     return path
 
 
-def test_every_way_of_writing_a_sketch_loads_to_the_same_frame(tmp_path):
+def test_every_way_of_writing_a_sketch_loads_to_the_same_frame(tmp_path, needs_page_engine):
     drawn = {}
     for name, source in FORMS.items():
         sketch = loader.load(write(tmp_path / "form.py", source))

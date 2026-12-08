@@ -5,7 +5,7 @@ from sigil import Session, sketch, page, compose
 from sigil.compositor import layer, previous, solid, source, stack
 
 
-def test_hooks_run_in_order_and_surfaces_are_named(fonts):
+def test_hooks_run_in_order_and_surfaces_are_named(fonts, needs_page_engine):
     calls = []
 
     @sketch(size=(100, 50), background="#000000", system_fonts=False)
@@ -63,7 +63,7 @@ def test_a_still_is_reached_by_even_steps_whatever_came_before():
         first.run_to(0.1)
 
 
-def test_a_function_is_a_sketch_and_stays_a_function():
+def test_a_function_is_a_sketch_and_stays_a_function(needs_page_engine):
     @sketch(size=(20, 20))
     def dot(pen):
         pen.no_stroke()

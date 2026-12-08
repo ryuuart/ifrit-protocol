@@ -23,7 +23,7 @@ mod _native {
     #[pymodule_export]
     use crate::device::{Device, Node};
     #[pymodule_export]
-    use crate::page::{Page, check_declaration};
+    use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
     #[pymodule_export]
     use crate::picture::{Gradient, Image, Path, Picture, compare_images, render_cpu};
     #[pymodule_export]

@@ -23,3 +23,9 @@ def fonts():
 def needs_device():
     if not sigil.has_device():
         pytest.skip("this machine has no graphics device")
+
+
+@pytest.fixture
+def needs_page_engine():
+    if not sigil.has_page_engine():
+        pytest.skip("the page engine is not built")

@@ -9,7 +9,7 @@ from conftest import SKETCHES
 FILES = sorted(path for path in SKETCHES.glob("*.py") if not path.name.startswith("_"))
 
 
-def test_every_sketch_in_the_catalogue_draws_its_still():
+def test_every_sketch_in_the_catalogue_draws_its_still(needs_page_engine):
     assert FILES, "the catalogue is empty"
     failures = {}
     for path in FILES:
