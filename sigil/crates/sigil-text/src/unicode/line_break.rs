@@ -120,4 +120,14 @@ mod tests {
             }]
         );
     }
+
+    #[test]
+    fn thai_breaks_between_the_words_of_the_dictionary() {
+        // ภาษา ไทย ง่าย นิด เดียว, written with no spaces between them.
+        let text = "ภาษาไทยง่ายนิดเดียว";
+        let offsets: Vec<usize> = line_breaks(text, &LineBreakRules::default())
+            .map(|entry| entry.offset)
+            .collect();
+        assert_eq!(offsets, [12, 21, 33, 42, 57]);
+    }
 }
