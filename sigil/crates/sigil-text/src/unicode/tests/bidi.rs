@@ -49,6 +49,35 @@ fn the_base_direction_decides_the_level_of_what_has_none() {
     );
     assert_eq!(runs.last().unwrap().1, level(1));
 
+    let automatic_right_to_left: Vec<_> = levels("...", BaseDirection::AutoRightToLeft).runs().collect();
+    assert_eq!(
+        automatic_right_to_left,
+        [(0..3, level(1))],
+        "no strong character: the automatic direction's fallback applies"
+    );
     let neutral: Vec<_> = levels("...", BaseDirection::Auto).runs().collect();
     assert_eq!(neutral, [(0..3, level(0))], "no strong character: left to right");
+}
+
+#[test]
+fn an_automatic_right_to_left_base_falls_back_paragraph_by_paragraph() {
+    let base = BaseDirection::AutoRightToLeft;
+    assert_eq!(
+        levels("plain latin", base),
+        Levels::Uniform {
+            level: level(0),
+            length: 11
+        },
+        "a strong left-to-right character decides"
+    );
+    // The first paragraph has a strong character and the second none; the
+    // digits of a right-to-left paragraph sit a level above it.
+    let runs: Vec<_> = levels("abc\n12 ..", base).runs().collect();
+    assert_eq!(runs, [(0..4, level(0)), (4..6, level(2)), (6..9, level(1))]);
+    // A carriage return and line feed end one paragraph, at its level.
+    let runs: Vec<_> = levels("..\r\nabc", base).runs().collect();
+    assert_eq!(runs, [(0..4, level(1)), (4..7, level(0))]);
+    // A strong character inside an isolate does not decide.
+    let isolated = "\u{2066}abc\u{2069}";
+    assert_eq!(levels(isolated, base).at(0), level(1));
 }
