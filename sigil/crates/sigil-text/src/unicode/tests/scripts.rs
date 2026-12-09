@@ -82,3 +82,14 @@ fn a_text_with_no_script_of_its_own_is_one_common_run() {
         "the emoji is Common and joins Latin"
     );
 }
+
+#[test]
+fn a_character_no_script_claims_joins_the_run_around_it() {
+    // Not assigned, and for private use: neither has a script of its own.
+    assert_eq!(script_of('\u{0378}'), Script::Common);
+    assert_eq!(script_of('\u{E000}'), Script::Common);
+    let runs: Vec<ScriptRun> = script_runs("a\u{0378}b").collect();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].range, 0..4);
+    assert_eq!(runs[0].script, script_of('a'));
+}

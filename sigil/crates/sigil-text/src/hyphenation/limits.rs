@@ -38,13 +38,13 @@ impl Default for Limits {
 impl Limits {
     /// Whether `word` is offered to the hyphenator at all.
     ///
-    /// It must be at least the minimum word length, and longer than the
-    /// characters kept before and after together; and if it begins with an
-    /// upper-case letter, capitalised words must be allowed.
+    /// It must be at least the minimum word length, and long enough to hold
+    /// the characters kept before and after a point together; and if it
+    /// begins with an upper-case letter, capitalised words must be allowed.
     pub fn admits_word(&self, word: &str) -> bool {
         let length = word.chars().count();
         let long_enough =
-            length >= self.minimum_word_length && length > self.minimum_letters_before + self.minimum_letters_after;
+            length >= self.minimum_word_length && length >= self.minimum_letters_before + self.minimum_letters_after;
         let capitalized = word.chars().next().is_some_and(is_upper_case);
         long_enough && (self.capitalized_words || !capitalized)
     }
@@ -80,12 +80,12 @@ mod tests {
         };
         // Each word with whether it is admitted and which of its character
         // boundaries are kept.
-        let table: [(Limits, &str, bool, &[usize]); 11] = [
+        let table: [(Limits, &str, bool, &[usize]); 12] = [
             (Limits::default(), "hyphenation", true, &[2, 3, 4, 5, 6, 7, 8]),
             (Limits::default(), "four", false, &[]),
-            // Five characters reach the minimum length but are not longer
-            // than two before and three after together.
-            (Limits::default(), "fives", false, &[2]),
+            // Five characters hold two before and three after exactly, so
+            // the word is offered and its one point is kept.
+            (Limits::default(), "fives", true, &[2]),
             (Limits::default(), "sixths", true, &[2, 3]),
             (Limits::default(), "Paris!", true, &[2, 3]),
             (without_capitals, "Paris!", false, &[2, 3]),
@@ -94,7 +94,8 @@ mod tests {
             (Limits::default(), "übersetzen", true, &[3, 4, 5, 6, 7, 8]),
             // A letter outside the Basic Multilingual Plane is one character.
             (Limits::default(), "𝐚𝐛𝐜𝐝𝐞𝐟", true, &[8, 12]),
-            (short, "ab", false, &[1]),
+            (short, "a", false, &[]),
+            (short, "ab", true, &[1]),
             (short, "abc", true, &[1, 2]),
         ];
         for (limits, word, admitted, kept) in table {

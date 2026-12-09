@@ -14,10 +14,14 @@ use icu_locale_core::subtags::{self, script};
 use icu_properties::props::Script;
 use icu_properties::{CodePointMapData, PropertyNamesShort};
 
-/// The script a character is written in. A character no script claims is
-/// [`Script::Unknown`], which counts as a script of its own.
+/// The script a character is written in. A character no script claims (one
+/// not assigned, one for private use) answers [`Script::Common`], so it
+/// joins the run around it and never opens a run of its own.
 pub fn script_of(character: char) -> Script {
-    CodePointMapData::<Script>::new().get(character)
+    match CodePointMapData::<Script>::new().get(character) {
+        Script::Unknown => Script::Common,
+        script => script,
+    }
 }
 
 /// Whether a script is one of its own, rather than Common or Inherited,
