@@ -6,10 +6,10 @@ Shaping, bidirectional reordering, font matching and line breaking are
 Parley's. This crate is the adapter that makes text one more thing a
 picture records:
 
-- **`Fonts`** holds the faces a caller registered from bytes, and the
-  machine's own when made with `Fonts::system`. `set_default` names the
-  family text falls back to. One collection is shared with `sigil-page`,
-  so a paragraph and a page resolve a family to the same face.
+- **`Fonts`** is the fonts installed on this machine, searched when it
+  is made. `families` lists them and `has` asks about one. A style names
+  a family, and a generic name such as `sans-serif` resolves the way the
+  machine resolves it.
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`.
 - A **`Layout`** is the result: `Line`s with their baselines, `Run`s the
@@ -22,10 +22,14 @@ picture records:
 
 The crate sets text; it does not decide what a heading is or where a
 paragraph sits. Text inside a CSS page is set by the page's engine with
-the same fonts, not through this crate.
+the same machine's fonts, found by that engine's own search, not through
+this crate.
 
 ## Known limits
 
 - A span that starts or ends inside a character is not applied, and is
   reported once.
-- A font file's bytes are the caller's to load.
+- A font is found only when it is installed on the machine; nothing
+  registers a font file.
+- The tests name the family `Sigil Instrument Sans`, which the
+  workspace's `assets/fonts/install.py` installs.

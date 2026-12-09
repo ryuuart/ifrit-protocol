@@ -464,19 +464,22 @@ impl Layout {
 mod tests {
     use super::*;
 
-    /// A collection holding one face whose letters advance 0.6 em, whose
-    /// space advances 0.3 em, and which sets `ffi` as one glyph.
+    /// The instrument face: its letters advance 0.6 em, its space advances
+    /// 0.3 em, and it sets `ffi` as one glyph.
+    const INSTRUMENT: &str = "Sigil Instrument Sans";
+
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
-        let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
-            .unwrap();
-        fonts.set_default(&names[0]).unwrap();
+        assert!(
+            fonts.has(INSTRUMENT),
+            "the font '{INSTRUMENT}' is not installed: run `python assets/fonts/install.py`"
+        );
         fonts
     }
 
     fn ten() -> Style {
         Style {
+            family: INSTRUMENT.to_owned(),
             size: 10.0,
             ..Style::default()
         }

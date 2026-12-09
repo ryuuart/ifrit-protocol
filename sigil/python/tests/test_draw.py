@@ -77,9 +77,10 @@ def test_shapes_cover_what_they_say():
                        "inside the triangle": 255, "beyond the triangle": 0}
 
 
-def test_text_is_placed_by_its_alignment(fonts):
+def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(horizontal, vertical="baseline"):
-        pen = Pen(200, 100, fonts=fonts)
+        pen = Pen(200, 100)
+        pen.text_font(instrument)
         pen.text_size(10)
         pen.text_align(horizontal, vertical)
         layout = pen.text("abcd", 100, 50)

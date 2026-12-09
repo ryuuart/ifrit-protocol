@@ -37,7 +37,7 @@ from __future__ import annotations
 import inspect
 import os
 from dataclasses import dataclass, field, fields, replace
-from typing import Callable, Sequence
+from typing import Callable
 
 __all__ = ["Settings", "Sketch", "as_sketch", "sketch", "page", "configure", "HOOKS"]
 
@@ -63,13 +63,6 @@ class Settings:
     scale: float = 1.0
     #: CSS for the page surface.
     stylesheet: str | None = None
-    #: Font files to register, as paths beside the sketch file.
-    fonts: Sequence[str | os.PathLike] = ()
-    #: Whether the machine's own fonts can be used. A sketch that must
-    #: look the same on every machine turns this off and names its fonts.
-    system_fonts: bool = True
-    #: The family text falls back to when a style names none that exists.
-    default_font: str | None = None
     name: str | None = None
     tags: tuple[str, ...] = ()
 

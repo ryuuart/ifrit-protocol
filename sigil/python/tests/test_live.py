@@ -26,7 +26,7 @@ FORMS = {
     """,
     "a page": """
         from sigil import page, compose
-        @page(size=(20, 20), system_fonts=False)
+        @page(size=(20, 20))
         def sheet(ctx):
             return compose.div(width=20, height=20, background="#ff0000")
     """,

@@ -10,11 +10,12 @@ use blitz_dom::{
 };
 use blitz_html::{HtmlDocument, HtmlProvider};
 use blitz_traits::shell::{ColorScheme, Viewport};
+use parley::FontContext;
+use parley::fontique::{Collection, CollectionOptions, SourceCache};
 use sigil_core::{Error, Result};
 use sigil_picture::Picture;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::peniko::{Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
-use sigil_text::Fonts;
 
 use crate::css::check_declaration;
 use crate::recorder::{Images, Recorder};
@@ -22,6 +23,30 @@ use crate::recorder::{Images, Recorder};
 /// What a page adds beneath an author's styles: the document fills the page
 /// edge to edge, where a browser would leave a margin around the body.
 const PAGE_STYLES: &str = "html, body { margin: 0; height: 100%; }";
+
+thread_local! {
+    /// The fonts installed on this machine, searched once for every page
+    /// made on this thread. Documents that each opened a collection of
+    /// their own would load a face once a document, and the same text on
+    /// two pages would paint as pictures that do not compare equal.
+    static FONTS: FontContext = installed_fonts();
+}
+
+fn installed_fonts() -> FontContext {
+    let mut fonts = FontContext {
+        collection: Collection::new(CollectionOptions {
+            shared: true,
+            system_fonts: true,
+        }),
+        source_cache: SourceCache::new_shared(),
+    };
+    // The face list markers are drawn in, which a document adds only to a
+    // collection it opens for itself.
+    fonts
+        .collection
+        .register_fonts(Blob::new(Arc::new(blitz_dom::BULLET_FONT) as _), None);
+    fonts
+}
 
 /// One node of a page: an element or a run of text. A node is a handle; it
 /// stays valid until it is removed.
@@ -65,16 +90,17 @@ pub struct Page {
 
 impl Page {
     /// An empty page: a body with nothing in it.
-    pub fn new(width: u32, height: u32, fonts: &Fonts) -> Self {
-        Self::from_html("<!DOCTYPE html><html><head></head><body></body></html>", width, height, fonts)
+    pub fn new(width: u32, height: u32) -> Self {
+        Self::from_html("<!DOCTYPE html><html><head></head><body></body></html>", width, height)
     }
 
     /// A page parsed from HTML, `<style>` elements included. Anything the
-    /// markup names by URL is not fetched.
-    pub fn from_html(html: &str, width: u32, height: u32, fonts: &Fonts) -> Self {
+    /// markup names by URL is not fetched. A family the styles name is
+    /// found among the fonts installed on this machine.
+    pub fn from_html(html: &str, width: u32, height: u32) -> Self {
         let config = DocumentConfig {
             viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
-            font_ctx: Some(fonts.context()),
+            font_ctx: Some(FONTS.with(FontContext::clone)),
             html_parser_provider: Some(Arc::new(HtmlProvider)),
             ua_stylesheets: vec![
                 UserAgentStylesheet::default_sheet(),
@@ -383,15 +409,26 @@ mod tests {
 
     use super::*;
 
-    /// A collection holding one face whose letters advance 0.6 em and whose
-    /// space advances 0.3 em.
-    fn fonts() -> Fonts {
-        let mut fonts = Fonts::new();
-        let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
-            .unwrap();
-        fonts.set_default(&names[0]).unwrap();
-        fonts
+    /// The instrument face: its letters advance 0.6 em and its space
+    /// advances 0.3 em.
+    const INSTRUMENT: &str = "Sigil Instrument Sans";
+
+    /// Sets every page of these tests in the instrument face.
+    fn instrumented(mut page: Page) -> Page {
+        assert!(
+            sigil_text::Fonts::new().has(INSTRUMENT),
+            "the font '{INSTRUMENT}' is not installed: run `python assets/fonts/install.py`"
+        );
+        page.add_stylesheet(&format!("body {{ font-family: '{INSTRUMENT}'; }}")).unwrap();
+        page
+    }
+
+    fn marked_up(html: &str, width: u32, height: u32) -> Page {
+        instrumented(Page::from_html(html, width, height))
+    }
+
+    fn empty(width: u32, height: u32) -> Page {
+        instrumented(Page::new(width, height))
     }
 
     fn painted(page: &mut Page) -> String {
@@ -401,7 +438,7 @@ mod tests {
 
     #[test]
     fn a_document_paints_as_a_picture_that_says_what_its_css_asked_for() {
-        let mut page = Page::from_html(
+        let mut page = marked_up(
             r#"<style>
                  .card { margin: 20px; padding: 10px; width: 120px; background: #204060;
                          border-radius: 8px; color: white; font-size: 10px;
@@ -412,7 +449,6 @@ mod tests {
                <div class="card">ab c<div class="row"><div class="dot"></div><div class="dot" style="filter: blur(2px)"></div></div></div>"#,
             200,
             120,
-            &fonts(),
         );
         assert_eq!(
             painted(&mut page),
@@ -429,15 +465,13 @@ mod tests {
 
     #[test]
     fn nodes_built_one_at_a_time_paint_what_the_same_markup_paints() {
-        let fonts = fonts();
-        let mut parsed = Page::from_html(
+        let mut parsed = marked_up(
             r#"<div id="box" style="margin: 10px; width: 60px; font-size: 10px">ab</div>"#,
             100,
             50,
-            &fonts,
         );
 
-        let mut built = Page::new(100, 50, &fonts);
+        let mut built = empty(100, 50);
         let element = built.create_element("div");
         let text = built.create_text("ab");
         built.set_attribute(element, "id", "box").unwrap();
@@ -456,7 +490,7 @@ mod tests {
 
     #[test]
     fn a_declaration_css_refuses_is_refused_with_the_reason_and_changes_nothing() {
-        let mut page = Page::new(100, 50, &fonts());
+        let mut page = empty(100, 50);
         let element = page.create_element("div");
         page.append(page.root(), element).unwrap();
         page.set_style(element, "width", "40px").unwrap();
@@ -477,11 +511,10 @@ mod tests {
 
     #[test]
     fn a_style_sheet_styles_what_it_selects_until_it_is_removed() {
-        let mut page = Page::from_html(
+        let mut page = marked_up(
             r#"<div class="dot" style="width: 10px; height: 10px"></div>"#,
             100,
             50,
-            &fonts(),
         );
         let plain = painted(&mut page);
         let sheet = page.add_stylesheet(".dot { background: #f5d66e; }").unwrap();
@@ -495,11 +528,10 @@ mod tests {
 
     #[test]
     fn a_transition_advances_with_the_time_update_is_given() {
-        let mut page = Page::from_html(
+        let mut page = marked_up(
             r#"<div id="fade" style="width: 10px; height: 10px; transition: opacity 2s linear"></div>"#,
             100,
             50,
-            &fonts(),
         );
         let fade = page.query("#fade").unwrap().unwrap();
         page.update(10.0);
@@ -517,12 +549,11 @@ mod tests {
 
     #[test]
     fn a_canvas_draws_its_picture_in_its_box_and_in_its_turn() {
-        let mut page = Page::from_html(
+        let mut page = marked_up(
             r#"<div id="canvas" style="margin: 10px; width: 40px; height: 20px"></div>
                <div style="width: 5px; height: 5px; background: #204060"></div>"#,
             100,
             50,
-            &fonts(),
         );
         let canvas = page.query("#canvas").unwrap().unwrap();
         let mut picture = Picture::new();
@@ -543,11 +574,10 @@ mod tests {
 
     #[test]
     fn text_breaks_at_the_width_of_the_box_it_is_in() {
-        let mut page = Page::from_html(
+        let mut page = marked_up(
             r#"<div style="width: 40px; font-size: 10px; line-height: 12px">aaa bbb ccc</div>"#,
             100,
             50,
-            &fonts(),
         );
         let transcript = painted(&mut page);
         let runs: Vec<&str> = transcript.lines().filter(|line| line.starts_with("glyphs")).collect();

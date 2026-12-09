@@ -263,7 +263,7 @@ def sheet() -> Element:
 @sketch(size=SIZE, background=kit.PALETTE.ground, capture_at=0.0)
 class BloomSpecimen:
     def setup(self, ctx) -> None:
-        self.sheet = Page(*SIZE, fonts=ctx.fonts, stylesheet=STYLESHEET)
+        self.sheet = Page(*SIZE, stylesheet=STYLESHEET)
 
     def update(self, ctx) -> None:
         ctx.surfaces["sheet"] = self.sheet.picture(sheet(), ctx.time)

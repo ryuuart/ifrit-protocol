@@ -63,14 +63,12 @@ Without `compose`, the frame is the background, then the world, the
 canvas and the page, leaving out any surface the world wears.
 
 `ctx` is a `sigil.session.Context`: `width`, `height`, `time`, `delta`,
-`frame`, `pointer`, `keys`, `fonts`, and `ctx.pen()` for a pen on this
-frame's clock, `ctx.asset(...)` for a path beside the sketch,
-`ctx.font(...)` to register a font file, `ctx.surfaces[name] = picture`
-to add a surface of its own name.
+`frame`, `pointer`, `keys`, and `ctx.pen()` for a pen on this frame's
+clock, `ctx.asset(...)` for a path beside the sketch,
+`ctx.surfaces[name] = picture` to add a surface of its own name.
 
 Settings (`sigil.Settings`): `size`, `background`, `capture_at`,
-`duration`, `fps`, `scale`, `stylesheet`, `fonts`, `system_fonts`,
-`default_font`, `name`, `tags`.
+`duration`, `fps`, `scale`, `stylesheet`, `name`, `tags`.
 
 ### Time
 
@@ -111,11 +109,13 @@ text and returns a `Layout`: its `width`, `height`, `lines`, and
 by glyph (`sketches/letters.py`). Style keywords are `family`, `size`,
 `weight`, `italic`, `stretch`, `line_height`, `letter_spacing`,
 `word_spacing`, `variations`, `features`, `color`, `underline`,
-`strikethrough`. `sigil.text.register_font` adds a font file or its
-bytes.
+`strikethrough`.
 
-A sketch that must look the same on every machine sets
-`system_fonts=False` and names its fonts in `fonts=`.
+`family` names a font installed on this machine, in a pen, a layout or a
+page's CSS alike. `sigil.text.families()` lists the families the machine
+has and `sigil.text.installed(name)` asks about one. A sketch never loads
+a font file: a machine that must show a sketch's type has its fonts
+installed.
 
 ## Pages: `sigil.compose`
 

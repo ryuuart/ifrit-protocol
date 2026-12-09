@@ -62,7 +62,7 @@ def face(look: str) -> Element:
 class Plaque:
     def setup(self, ctx):
         # A page for each look, at the plaque's own size, beside the frame's.
-        self.pages = {look: Page(*PAGE, fonts=ctx.fonts) for look in LOOKS}
+        self.pages = {look: Page(*PAGE) for look in LOOKS}
 
     def world(self, ctx):
         painted = {look: texture(page.picture(face(look), ctx.time), *PAGE, density=2)

@@ -3,7 +3,6 @@ use sigil_page::Node;
 
 use crate::convert::refused;
 use crate::picture::Picture;
-use crate::text::Fonts;
 
 /// A document styled by CSS. Nodes are the numbers the page hands out.
 #[pyclass(module = "sigil._native", unsendable)]
@@ -14,16 +13,16 @@ pub(crate) struct Page {
 #[pymethods]
 impl Page {
     #[new]
-    fn new(width: u32, height: u32, fonts: &Fonts) -> Self {
+    fn new(width: u32, height: u32) -> Self {
         Self {
-            inner: sigil_page::Page::new(width, height, &fonts.inner),
+            inner: sigil_page::Page::new(width, height),
         }
     }
 
     #[staticmethod]
-    fn from_html(html: &str, width: u32, height: u32, fonts: &Fonts) -> Self {
+    fn from_html(html: &str, width: u32, height: u32) -> Self {
         Self {
-            inner: sigil_page::Page::from_html(html, width, height, &fonts.inner),
+            inner: sigil_page::Page::from_html(html, width, height),
         }
     }
 

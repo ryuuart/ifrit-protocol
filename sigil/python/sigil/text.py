@@ -9,14 +9,13 @@ Every position counts characters of the Python string, never bytes.
 
 from __future__ import annotations
 
-import os
+import threading
 from typing import Iterable, NamedTuple, Sequence
 
 from . import _native
-from ._native import Fonts
 from .geometry import Transform, coefficients
 
-__all__ = ["Fonts", "Layout", "Line", "Glyph", "layout", "default_fonts", "register_font"]
+__all__ = ["Layout", "Line", "Glyph", "layout", "families", "installed"]
 
 #: The properties a text style holds.
 STYLE = (
@@ -24,44 +23,25 @@ STYLE = (
     "word_spacing", "variations", "features", "color", "underline", "strikethrough",
 )
 
-_default: Fonts | None = None
-_current: list[Fonts] = []
+_machine = threading.local()
 
 
-def default_fonts() -> Fonts:
-    """The faces text is set in when no sketch is running: the machine's own."""
-    global _default
-    if _current:
-        return _current[-1]
-    if _default is None:
-        _default = Fonts(system=True)
-    return _default
+def _fonts() -> _native.Fonts:
+    """The machine's fonts, searched once for each thread that sets text."""
+    fonts = getattr(_machine, "fonts", None)
+    if fonts is None:
+        fonts = _machine.fonts = _native.Fonts()
+    return fonts
 
 
-class _Using:
-    """Makes a collection of faces the one text is set in, inside a ``with``."""
-
-    def __init__(self, fonts: Fonts):
-        self.fonts = fonts
-
-    def __enter__(self) -> Fonts:
-        _current.append(self.fonts)
-        return self.fonts
-
-    def __exit__(self, *problem) -> None:
-        _current.pop()
+def families() -> list[str]:
+    """Every font family installed on this machine, sorted."""
+    return _fonts().families()
 
 
-def using(fonts: Fonts) -> _Using:
-    return _Using(fonts)
-
-
-def register_font(source: str | os.PathLike | bytes, fonts: Fonts | None = None) -> list[str]:
-    """Adds the faces of a font file, or of a font file's bytes, and names their families."""
-    if not isinstance(source, (bytes, bytearray, memoryview)):
-        with open(source, "rb") as file:
-            source = file.read()
-    return (fonts or default_fonts()).register(bytes(source))
+def installed(family: str) -> bool:
+    """Whether a family of exactly this name is installed on this machine."""
+    return _fonts().has(family)
 
 
 class Line(NamedTuple):
@@ -145,8 +125,8 @@ def _style(properties: dict) -> dict:
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-           width: float | None = None, fonts: Fonts | None = None, **style) -> Layout:
-    """Sets ``text`` in ``style``.
+           width: float | None = None, **style) -> Layout:
+    """Sets ``text`` in ``style``, in the fonts installed on this machine.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
     ``width`` is where lines break, and with none a line ends only where
@@ -154,5 +134,5 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     justify.
     """
     spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
-    native = _native.layout_text(fonts or default_fonts(), text, _style(style), spans, align, width)
+    native = _native.layout_text(_fonts(), text, _style(style), spans, align, width)
     return Layout(native, text)

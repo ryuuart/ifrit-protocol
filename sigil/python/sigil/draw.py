@@ -45,7 +45,7 @@ class Pen:
     """Records drawing into a picture ``width`` by ``height`` units."""
 
     def __init__(self, width: float, height: float, *, time: float = 0.0, frame: int = 0,
-                 fonts: typesetting.Fonts | None = None, picture: Picture | None = None):
+                 picture: Picture | None = None):
         self.width = float(width)
         self.height = float(height)
         #: Seconds on the clock of whatever is being drawn.
@@ -53,7 +53,6 @@ class Pen:
         #: How many frames were drawn before this one.
         self.frame = frame
         self.picture = Picture() if picture is None else picture
-        self._fonts = fonts
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
@@ -354,7 +353,7 @@ class Pen:
         horizontal = self._state.align[0]
         align = {"left": "left", "center": "center", "right": "right"}[horizontal]
         return typesetting.layout(str(content), width=width, align=align if width is not None else "start",
-                                  fonts=self._fonts, **{**self._state.type, **style})
+                                  **{**self._state.type, **style})
 
     def text_width(self, content: str) -> float:
         return self.text_layout(content).width

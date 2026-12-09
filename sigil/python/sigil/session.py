@@ -1,6 +1,6 @@
 """A sketch being run.
 
-A :class:`Session` owns one sketch's clock, state, fonts and page, and
+A :class:`Session` owns one sketch's clock, state and page, and
 turns a moment of it into a :class:`Frame`: the surfaces the sketch drew
 and the composition that joins them. A frame is still a description;
 :meth:`Session.render` rasterises one.
@@ -19,7 +19,6 @@ from dataclasses import dataclass
 
 from . import _native
 from . import compositor as composition
-from . import text as typesetting
 from . import world as scenery
 from .compose import Element, Page
 from .draw import Pen
@@ -66,7 +65,7 @@ class Pointer:
 class Context:
     """What a sketch's hooks are told about the moment they run in."""
 
-    def __init__(self, settings: Settings, fonts: typesetting.Fonts, path: str | None):
+    def __init__(self, settings: Settings, path: str | None):
         self.settings = settings
         self.width, self.height = settings.size
         #: Seconds on the sketch's clock.
@@ -75,7 +74,6 @@ class Context:
         self.delta = 0.0
         #: How many frames came before this one.
         self.frame = 0
-        self.fonts = fonts
         self.path = path
         self.pointer = Pointer()
         self.keys: set[str] = set()
@@ -89,7 +87,7 @@ class Context:
     def pen(self, width: float | None = None, height: float | None = None) -> Pen:
         """A pen on this frame's clock, the frame's size unless told otherwise."""
         return Pen(self.width if width is None else width, self.height if height is None else height,
-                   time=self.time, frame=self.frame, fonts=self.fonts)
+                   time=self.time, frame=self.frame)
 
     def asset(self, *parts: str | os.PathLike) -> pathlib.Path:
         """A path beside the sketch's file."""
@@ -97,12 +95,6 @@ class Context:
         found = base.joinpath(*parts)
         self.assets.add(found)
         return found
-
-    def font(self, source: str | os.PathLike | bytes) -> list[str]:
-        """Registers a font file beside the sketch, or a font's bytes, and names its families."""
-        if not isinstance(source, (bytes, bytearray, memoryview)):
-            source = self.asset(source)
-        return typesetting.register_font(source, self.fonts)
 
 
 @dataclass
@@ -214,12 +206,7 @@ class Session:
         sketch = as_sketch(sketch)
         self.sketch = sketch
         self.settings = sketch.settings
-        self.fonts = typesetting.Fonts(system=self.settings.system_fonts)
-        self.context = Context(self.settings, self.fonts, sketch.path)
-        for font in self.settings.fonts:
-            self.context.font(font)
-        if self.settings.default_font:
-            self.fonts.set_default(self.settings.default_font)
+        self.context = Context(self.settings, sketch.path)
         self.hooks = None
         self.page: Page | None = None
         self._set_up = False
@@ -243,9 +230,8 @@ class Session:
         """Makes the sketch's hooks and runs ``setup``; done on the first frame if not before."""
         if self._set_up:
             return
-        with typesetting.using(self.fonts):
-            self.hooks = self.sketch.make()
-            self._call("setup", self.context)
+        self.hooks = self.sketch.make()
+        self._call("setup", self.context)
         self._set_up = True
 
     def _hook(self, name: str):
@@ -268,27 +254,26 @@ class Session:
             context.time = float(time)
         context.frame = self._drawn
         context.surfaces = {}
-        with typesetting.using(self.fonts):
-            self._call("update", context)
-            surfaces: dict[str, object] = {}
-            if callable(self._hook("draw")):
-                pen = context.pen()
-                self.hooks.draw(pen)
-                surfaces["canvas"] = pen.finish()
-            if callable(self._hook("describe")):
-                surfaces["page"] = self._describe()
-            surfaces.update(context.surfaces)
-            if callable(self._hook("world")):
-                context.surfaces = surfaces
-                scene = self.hooks.world(context)
-                if not isinstance(scene, scenery.Scene):
-                    raise TypeError("world() returns a Scene, such as scene(sheet(4, 3, texture='page'))")
-                surfaces["world"] = scene
-            composed = self._call("compose", context)
-            if composed is None:
-                composed = self._default_composition(surfaces)
-            elif not isinstance(composed, composition.Node):
-                raise TypeError("compose() returns a composition node, such as stack(source('canvas'))")
+        self._call("update", context)
+        surfaces: dict[str, object] = {}
+        if callable(self._hook("draw")):
+            pen = context.pen()
+            self.hooks.draw(pen)
+            surfaces["canvas"] = pen.finish()
+        if callable(self._hook("describe")):
+            surfaces["page"] = self._describe()
+        surfaces.update(context.surfaces)
+        if callable(self._hook("world")):
+            context.surfaces = surfaces
+            scene = self.hooks.world(context)
+            if not isinstance(scene, scenery.Scene):
+                raise TypeError("world() returns a Scene, such as scene(sheet(4, 3, texture='page'))")
+            surfaces["world"] = scene
+        composed = self._call("compose", context)
+        if composed is None:
+            composed = self._default_composition(surfaces)
+        elif not isinstance(composed, composition.Node):
+            raise TypeError("compose() returns a composition node, such as stack(source('canvas'))")
         self._drawn += 1
         context.delta = 0.0
         width, height = self.settings.size
@@ -301,7 +286,7 @@ class Session:
             raise TypeError("describe() returns an Element, such as column(h1('Hello'))")
         if self.page is None:
             width, height = self.settings.size
-            self.page = Page(width, height, fonts=self.fonts, stylesheet=self.settings.stylesheet)
+            self.page = Page(width, height, stylesheet=self.settings.stylesheet)
         self.page.render(tree)
         self.page.update(self.context.time, self.context.frame)
         return self.page.paint()
@@ -360,8 +345,7 @@ class Session:
         if pressed is not None:
             pointer.pressed = pressed
         if self._set_up and pointer.pressed != was:
-            with typesetting.using(self.fonts):
-                self._call("pointer", self.context)
+            self._call("pointer", self.context)
 
     def key(self, name: str, pressed: bool = True) -> None:
         """Tells the sketch a key went down or came up, and calls its ``key`` hook."""
@@ -370,5 +354,4 @@ class Session:
         else:
             self.context.keys.discard(name)
         if self._set_up:
-            with typesetting.using(self.fonts):
-                self._call("key", self.context, name, pressed)
+            self._call("key", self.context, name, pressed)

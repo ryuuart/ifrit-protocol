@@ -41,6 +41,7 @@ Rust 1.97 or newer and Python 3.11 or newer. From this directory:
 python3 -m venv .venv
 .venv/bin/pip install maturin pytest numpy pillow
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv
+.venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
 .venv/bin/python -m sigil info       # what this machine draws with
@@ -50,6 +51,12 @@ cargo test --workspace               # the primitives' tests
 needs no rebuild; editing a crate does. Tests that need a graphics device
 skip themselves on a machine without one (Python) or when `SIGIL_NO_GPU`
 is set (Rust). A software Vulkan such as llvmpipe is a device.
+
+A test that reads exact advances names an instrument family, a font in
+`assets/fonts` made to have one known property, and fails with the
+command to run when the machine does not have it.
+`assets/fonts/install.py` copies those fonts into the current user's font
+directory on Linux and macOS, and `--remove` deletes them again.
 
 ## The rules new work follows
 
@@ -148,9 +155,11 @@ Python libraries and cross as bytes and numbers.
 
 **Fonts are the system's.** A sketch names font families and never hands
 over a font file. Fonts are installed on the machine and each engine
-finds them by its own search: Blitz by the collection it opens for
-itself, the pen by the same search, Bevy's controls by Bevy's. A machine
-that must reproduce a sketch's type has the sketch's fonts installed.
+finds them by its own search: a page through the one collection
+`sigil-page` opens over the machine's fonts and gives every Blitz
+document, the pen by the same search in `sigil-text`, Bevy's controls by
+Bevy's. A machine that must reproduce a sketch's type has the sketch's
+fonts installed, and the tests' own fonts are installed the same way.
 
 **The pen is ours.** The Processing-style drawing verbs live in
 `sigil.draw` and are maintained here. libprocessing offers the same over
@@ -199,9 +208,6 @@ listed here.
   unless it stacks one.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
-- Fonts are handed over: a sketch's settings list font files, a context
-  registers them, a page and a pen take a collection, and `sigil-page`
-  gives Blitz that collection where Blitz would search the system itself.
 - No host opens a window; the browser preview is the only live one.
 - Several modules are far longer than a file that holds one idea.
 
@@ -211,9 +217,6 @@ listed here.
   behind the rest. `ffmpeg-next` and `gstreamer` link system libraries
   and seek in process, which is the more capable kind; `ffmpeg-sidecar`
   drives an FFmpeg program, links nothing and restarts to seek.
-- Where a test that compares type exactly gets its font once none is
-  handed over: installed on the test machine by a setup step, or
-  registered by the test harness alone.
 
 ## The sketches
 

@@ -25,6 +25,11 @@ is and what a property resolved to.
 that will later cascade it, so a caller can refuse a mistake where it was
 written.
 
+A page's text is set in the fonts installed on this machine. Every page
+made on one thread shares one collection over them, so the same text on
+two pages paints as pictures that compare equal. A style sheet names a
+family; nothing hands a page a font file.
+
 ## Boundary
 
 A page holds no authoring model. What an element is, which keyword

@@ -3,10 +3,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::{Align, Paragraph, Partial, Span, Style};
 
-use crate::convert::{affine, color, refused};
+use crate::convert::{affine, color};
 use crate::picture::{Picture, paint};
 
-/// The faces text is set in.
+/// The fonts installed on this machine.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct Fonts {
     pub(crate) inner: sigil_text::Fonts,
@@ -14,30 +14,21 @@ pub(crate) struct Fonts {
 
 #[pymethods]
 impl Fonts {
-    /// An empty collection, or with `system` one that also finds the fonts
-    /// installed on this machine.
     #[new]
-    #[pyo3(signature = (system=false))]
-    fn new(system: bool) -> Self {
+    fn new() -> Self {
         Self {
-            inner: if system { sigil_text::Fonts::system() } else { sigil_text::Fonts::new() },
+            inner: sigil_text::Fonts::new(),
         }
     }
 
-    /// Adds every face in a font file and returns the family names it
-    /// brought.
-    fn register(&mut self, data: Vec<u8>) -> PyResult<Vec<String>> {
-        self.inner.register(data).map_err(refused)
-    }
-
-    /// Makes `family` what `serif`, `sans-serif`, `monospace` and the other
-    /// generic names resolve to.
-    fn set_default(&mut self, family: &str) -> PyResult<()> {
-        self.inner.set_default(family).map_err(refused)
-    }
-
+    /// Every family name the machine has, sorted.
     fn families(&mut self) -> Vec<String> {
         self.inner.families()
+    }
+
+    /// Whether a family of exactly this name is installed.
+    fn has(&mut self, family: &str) -> bool {
+        self.inner.has(family)
     }
 }
 

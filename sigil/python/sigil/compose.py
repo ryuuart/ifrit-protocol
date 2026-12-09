@@ -26,7 +26,6 @@ import os
 from typing import Callable, Iterable, Iterator
 
 from . import _native
-from . import text as typesetting
 from .color import css as color_text
 from .draw import Pen
 from .geometry import Transform
@@ -267,15 +266,14 @@ class Page:
     rule, where they do not.
     """
 
-    def __init__(self, width: float, height: float, *, fonts: typesetting.Fonts | None = None,
-                 stylesheet: str | None = None, markup: str | None = None):
-        self.fonts = fonts or typesetting.default_fonts()
+    def __init__(self, width: float, height: float, *, stylesheet: str | None = None,
+                 markup: str | None = None):
         self._sheets: dict[str, int] = {}
         if markup is None:
-            self.native = _native.Page(int(width), int(height), self.fonts)
+            self.native = _native.Page(int(width), int(height))
             self.stylesheet(_DESCRIBED)
         else:
-            self.native = _native.Page.from_html(markup, int(width), int(height), self.fonts)
+            self.native = _native.Page.from_html(markup, int(width), int(height))
         self.width, self.height = self.native.size
         self._mounted: list[_Mounted] = []
         self._time = 0.0
@@ -284,13 +282,12 @@ class Page:
             self.stylesheet(stylesheet)
 
     @classmethod
-    def from_html(cls, markup: str | os.PathLike, width: float, height: float, *,
-                  fonts: typesetting.Fonts | None = None) -> "Page":
+    def from_html(cls, markup: str | os.PathLike, width: float, height: float) -> "Page":
         """A page from HTML markup, or from the HTML file at a path."""
         if not isinstance(markup, str) or (not markup.lstrip().startswith("<") and os.path.exists(markup)):
             with open(markup, encoding="utf-8") as file:
                 markup = file.read()
-        return cls(width, height, fonts=fonts, markup=markup)
+        return cls(width, height, markup=markup)
 
     def stylesheet(self, css: str) -> None:
         """Adds a style sheet; adding the same text again changes nothing."""
@@ -436,7 +433,7 @@ class Page:
             bounds = _box(self.native.bounds(mounted.node))
             if bounds is None or bounds[2] <= 0 or bounds[3] <= 0:
                 continue
-            pen = Pen(bounds[2], bounds[3], time=self._time, frame=frame, fonts=self.fonts)
+            pen = Pen(bounds[2], bounds[3], time=self._time, frame=frame)
             mounted.source.draw(pen)
             self.native.set_canvas(mounted.node, pen.finish())
 

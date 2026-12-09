@@ -21,16 +21,16 @@ def test_keyword_arguments_become_css_declarations():
     assert {given: declaration(*given) for given in table} == table
 
 
-def test_a_description_lays_out_as_css_says(fonts):
-    page = Page(200, 100, fonts=fonts)
+def test_a_description_lays_out_as_css_says():
+    page = Page(200, 100)
     page.render(row(div(id="a", width=30, height=20), div(id="b", flex_grow=1, height=20), gap=10, padding=5))
     page.update()
     assert page.bounds("#a") == (5, 5, 30, 20)
     assert page.bounds("#b") == (45, 5, 150, 20)
 
 
-def test_rendering_again_changes_only_what_differs(fonts):
-    page = Page(200, 100, fonts=fonts)
+def test_rendering_again_changes_only_what_differs():
+    page = Page(200, 100)
     refs = {name: Ref() for name in "abc"}
 
     def tree(order, wide):
@@ -54,8 +54,8 @@ def test_rendering_again_changes_only_what_differs(fonts):
     assert page.count("div") == 2
 
 
-def test_text_and_styles_follow_the_description(fonts):
-    page = Page(200, 100, fonts=fonts, stylesheet=".note { color: rgb(1, 2, 3); }")
+def test_text_and_styles_follow_the_description(instrument):
+    page = Page(200, 100, stylesheet=f"body {{ font-family: '{instrument}'; }} .note {{ color: rgb(1, 2, 3); }}")
     page.render(column(p("one", id="line", class_="note", font_size=10), text("tail")))
     page.update()
     assert page.style("#line", "color") == "rgb(1, 2, 3)"
@@ -71,15 +71,15 @@ def test_text_and_styles_follow_the_description(fonts):
     assert page.style("#line", "font-size") == "16px"
 
 
-def test_a_declaration_css_does_not_take_is_refused_by_name(fonts):
-    page = Page(100, 100, fonts=fonts)
+def test_a_declaration_css_does_not_take_is_refused_by_name():
+    page = Page(100, 100)
     with pytest.raises(ValueError, match="on <div>: 'purple-ish' is not a value 'color' takes"):
         page.render(div(color="purple-ish"))
     with pytest.raises(ValueError, match="'colour' is not a CSS property"):
         page.render(div(colour="red"))
 
 
-def test_a_canvas_is_drawn_by_a_pen_the_size_layout_gave_it(fonts):
+def test_a_canvas_is_drawn_by_a_pen_the_size_layout_gave_it():
     seen = []
 
     def draw(pen):
@@ -88,15 +88,15 @@ def test_a_canvas_is_drawn_by_a_pen_the_size_layout_gave_it(fonts):
         pen.fill("#ff0000")
         pen.rect(0, 0, pen.width, pen.height)
 
-    page = Page(200, 100, fonts=fonts)
+    page = Page(200, 100)
     page.render(column(div(height=10), canvas(draw, width=50, height=30)))
     page.update(2.5)
     assert seen == [(50, 30, 2.5)]
     assert "fill rect (0, 0, 50, 30) #ff0000 at (0, 10)" in page.paint().transcript()
 
 
-def test_markup_is_a_child_like_any_other(fonts):
-    page = Page(200, 100, fonts=fonts)
+def test_markup_is_a_child_like_any_other():
+    page = Page(200, 100)
     page.render(html("<b id='bold'>x</b><i>y</i>", id="host"))
     page.update()
     assert page.count("#host b") == 1 and page.count("#host i") == 1
@@ -105,8 +105,8 @@ def test_markup_is_a_child_like_any_other(fonts):
     assert page.count("#host i") == 0
 
 
-def test_css_transitions_run_on_the_callers_clock(fonts):
-    page = Page(200, 100, fonts=fonts)
+def test_css_transitions_run_on_the_callers_clock():
+    page = Page(200, 100)
     page.render(div(id="box", width=10, height=10, transition="width 1s linear"))
     page.update(0.0)
     page.render(div(id="box", width=110, height=10, transition="width 1s linear"))

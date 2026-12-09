@@ -6,17 +6,16 @@ import sigil
 from sigil import text
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-FONTS = ROOT / "assets" / "fonts"
 SKETCHES = ROOT / "sketches"
 
 
 @pytest.fixture
-def fonts():
-    """A collection holding one face whose letters advance 0.6 em and whose space advances 0.3 em."""
-    collection = text.Fonts(system=False)
-    families = text.register_font(FONTS / "Sans.ttf", collection)
-    collection.set_default(families[0])
-    return collection
+def instrument():
+    """The family whose letters advance 0.6 em and whose space advances 0.3 em."""
+    family = "Sigil Instrument Sans"
+    if not text.installed(family):
+        pytest.fail(f"the font '{family}' is not installed: run `python assets/fonts/install.py`")
+    return family
 
 
 @pytest.fixture

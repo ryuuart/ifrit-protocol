@@ -48,17 +48,17 @@ def mark() -> Element:
     )
 
 
-def pictured(tree: Element, size: tuple[float, float], fonts):
+def pictured(tree: Element, size: tuple[float, float]):
     """A tree laid out on a page of its own size, as a picture a pen can draw."""
-    return Page(*size, fonts=fonts, stylesheet=kit.stylesheet(spacious=False)).picture(tree)
+    return Page(*size, stylesheet=kit.stylesheet(spacious=False)).picture(tree)
 
 
 @sketch(size=(740, 370), capture_at=0.0, background=kit.PALETTE.ground)
 class ComposeStamps:
     def setup(self, ctx) -> None:
         # Nothing on the cards or the tip moves, so each is laid out once.
-        self.cards = [pictured(card(label, accent), CARD, ctx.fonts) for label, accent in CARDS]
-        self.tip = pictured(mark(), MARK, ctx.fonts)
+        self.cards = [pictured(card(label, accent), CARD) for label, accent in CARDS]
+        self.tip = pictured(mark(), MARK)
 
     def stamp(self, pen: Pen, x: float, y: float, pressure: float) -> None:
         """The tip centred on a point of the stroke, as wide as the pressure makes it."""

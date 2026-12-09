@@ -5,10 +5,10 @@ from sigil import Session, sketch, page, compose
 from sigil.compositor import layer, previous, solid, source, stack
 
 
-def test_hooks_run_in_order_and_surfaces_are_named(fonts):
+def test_hooks_run_in_order_and_surfaces_are_named():
     calls = []
 
-    @sketch(size=(100, 50), background="#000000", system_fonts=False)
+    @sketch(size=(100, 50), background="#000000")
     class Ordered:
         def setup(self, ctx):
             calls.append(("setup", ctx.time))
@@ -70,7 +70,7 @@ def test_a_function_is_a_sketch_and_stays_a_function():
         pen.fill("#ff0000")
         pen.rect(0, 0, 10, 10)
 
-    @page(size=(20, 20), system_fonts=False)
+    @page(size=(20, 20))
     def sheet(ctx):
         return compose.div(width=10, height=10, background="#00ff00")
 
