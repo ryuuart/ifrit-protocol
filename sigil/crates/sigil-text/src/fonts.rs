@@ -24,9 +24,9 @@ use crate::shaped::Store;
 /// nothing; only its lines are broken and read again. What names a kept
 /// text is what shaping reads: its text, style and spans, and whether it is
 /// set in columns. The texts kept are those set most recently, up to a
-/// budget each weighs against by its text's length. Registering a face or setting the default
-/// family forgets them all, since either can change the face a text
-/// resolves to. Two collections share nothing.
+/// budget each weighs against by its text's length. Registering a face or
+/// setting the default family forgets them all, since either can change
+/// the face a text resolves to. Two collections share nothing.
 pub struct Fonts {
     pub(crate) context: FontContext,
     pub(crate) scratch: LayoutContext<Color>,
