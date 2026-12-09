@@ -71,6 +71,13 @@ how a layer was drawn and depends on no maker and on no maker's engine:
 `sigil-compositor` is a wgpu library that takes pictures, and a host
 presents what it makes.
 
+**The session is the stage and the clock.** A `Session` owns a sketch's
+time and state and turns a moment into a frame. It reads no clock of its
+own. A host (a headless render, the browser preview, a Bevy window)
+drives it at the host's pace and presents what comes back, so no host
+owns a sketch's time and the same calls give the same frames under any
+of them.
+
 **Rust is primitives, Python is the frontend.** A primitive is something
 that cannot be written in Python at the pace of a frame. It takes plain
 values and returns plain values or pixels. What an element is, what a
@@ -109,24 +116,35 @@ through the same trait. Classic Vello's `anyrender` backend ignores a
 layer's filter, so blur and shadow are compositor passes over a layer,
 not effects inside a drawing.
 
-**Bevy is the host.** Windows, input, the application's own interface
-and 3D are Bevy's. A scene description maps onto Bevy's components.
-Bevy's own facilities are used before a plugin, and a plugin before code
-here: readback and screenshots, fullscreen and 2D materials,
-post-processing, environment lighting, parallax for relief, camera
-controllers.
+**Bevy is the window host and the 3D.** Windows, input and 3D are
+Bevy's. A scene description maps onto Bevy's components. Bevy's own
+facilities are used before a plugin, and a plugin before code here:
+readback and screenshots, fullscreen and 2D materials, post-processing,
+environment lighting, parallax for relief, camera controllers.
+
+**`bevy_ui` is the controls and nothing else.** The sliders, toggles and
+pickers a host shows for a scene or a sketch are Bevy's own UI. Sigil
+builds no UI framework and none on top of it: no maker draws through
+`bevy_ui`, and a sketch's picture never depends on it.
 
 **Blitz is for web content.** HTML and CSS documents go through Blitz.
 Sigil's own components are a different maker: entities placed by a Taffy
-tree and styled by rules of our own. Layout, style and paint are separate
+tree of our own, on Taffy directly, and styled by rules of our own. Layout, style and paint are separate
 systems over those entities (one writes rectangles, one writes computed
 values, each element chooses what paints it) and never one object that
 owns all three.
 
 **Assets that end on the GPU load in Rust; text and data load in
 Python.** Images, video and the like are decoded and uploaded natively,
-through the host's asset loading. Text, tables, arrays and network data
-come in through Python libraries and cross as bytes and numbers.
+through the host's asset loading, and video is read and written through
+a Rust crate. Text, tables, arrays and network data come in through
+Python libraries and cross as bytes and numbers.
+
+**Fonts are the system's.** A sketch names font families and never hands
+over a font file. Fonts are installed on the machine and each engine
+finds them by its own search: Blitz by the collection it opens for
+itself, the pen by the same search, Bevy's controls by Bevy's. A machine
+that must reproduce a sketch's type has the sketch's fonts installed.
 
 **The pen is ours.** The Processing-style drawing verbs live in
 `sigil.draw` and are maintained here. libprocessing offers the same over
@@ -173,21 +191,22 @@ listed here.
   passes the image in. A box cannot name a surface.
 - A composition a sketch writes itself loses the sketch's background
   unless it stacks one.
-- `sigil.io` decodes images in Python, and nothing loads video.
+- `sigil.io` decodes images in Python, and nothing reads or writes
+  video.
+- Fonts are handed over: a sketch's settings list font files, a context
+  registers them, a page and a pen take a collection, and `sigil-page`
+  gives Blitz that collection where Blitz would search the system itself.
+- No host opens a window; the browser preview is the only live one.
 - Several modules are far longer than a file that holds one idea.
 
 ## Decisions still open
 
-- Who owns the frame loop when a window is open: Python as the process,
-  handing its main thread to Bevy and called back each frame, or a Rust
-  host that embeds Python.
-- The interface toolkit inside Bevy: Bevy's own (`bevy_ui` with
-  `bevy_feathers`) or `bevy_egui`.
-- Whether the element tree starts on `bevy_ui`, which is entities laid
-  out by Taffy, or on a Taffy tree of our own.
-- Which decoder video uses.
-- How one set of fonts serves both Bevy's text and Blitz, which depend on
-  different releases of Parley.
+- Which crate video goes through. `ffmpeg-sidecar` drives an FFmpeg
+  program, links nothing and both reads and writes; `ffmpeg-next` and
+  `gstreamer` link system libraries and seek in process.
+- Where a test that compares type exactly gets its font once none is
+  handed over: installed on the test machine by a setup step, or
+  registered by the test harness alone.
 
 ## The sketches
 
