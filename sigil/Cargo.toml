@@ -38,7 +38,7 @@ parley = { git = "https://github.com/ryuuart/parley", rev = "d2a21f4fb7f63bac66f
 # faces with.
 skrifa = { version = "0.50", default-features = false, features = ["std"] }
 hyphenation = { version = "0.8.4", features = ["embed_all"] }
-icu_properties = { version = "2.4", features = ["compiled_data"] }
+icu_properties = { version = "2.4", features = ["compiled_data", "unicode_bidi"] }
 
 # Text set by this tree's own engine: a shaper called one word at a time,
 # the registry of faces with matching and fallback, and what Unicode says
@@ -49,7 +49,9 @@ fontique = { version = "0.14.0", default-features = false, features = ["std", "s
 icu_segmenter = { version = "2.4", features = ["compiled_data"] }
 icu_casemap = { version = "2.4", features = ["compiled_data"] }
 icu_locale_core = "2.4"
-unicode-bidi = "0.3.18"
+# The bidirectional algorithm reads its character classes from
+# icu_properties, so its own copy of the tables is left out.
+unicode-bidi = { version = "0.3.18", default-features = false, features = ["std"] }
 hashbrown = "0.17.2"
 smallvec = "1.16"
 
