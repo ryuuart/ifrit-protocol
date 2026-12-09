@@ -98,3 +98,13 @@ Briefs live in `.claude/memory/briefs/text-engine/`. Each later brief leaves a `
 
 **Suspected defects in SigilWeave from that reading, NOT yet read a second time and NOT in the findings queue**: `distributeInFrame` moves intervals by interval number but runs by band (`Blocks.cpp` ~391); distribution assumes columns stack right to left (~361); `PARITY.md` line 37 against `InitialLetter.cpp:191` on a negative sink; `axisIsAdvanceInvariant` samples two positions of 1024 glyphs (`FontContext.cpp` ~490); the tint on shader paints skips a clamp and `alphaScale` above 1 applies only when tinted (`Choreograph.cpp` 124-133, 257-260); warichu breaks again greedily where `warichuSplit` chose a word (`Beside.cpp` 95-122); a reading's baseline ignores descent (`Beside.cpp` 51-53, low confidence); the glyph wrap may miss an outline's closing segment (`InitialLetter.cpp` ~256, unverified). One refuting read settles these together with whatever the other digest reports.
 
+**Stage D (`brief-tabs-hanging-mojikumi.md`) and stage E (`brief-vertical.md`); both leave `<<WORKTREE>>` and `<<BRANCH>>` to fill.** Decided:
+- Mojikumi, tsume and the hanging table are `LayoutOptions`, layout-wide as in SigilWeave; the room is worked out at each gap from the two characters and the span's size (nothing about them is settled at shaping).
+- A tab takes the nearest stop ahead (SigilWeave takes the first in list order; the two agree on every ascending list).
+- Hanging is placement only: no breaker lets a mark hang to win a line. A limit shared with SigilWeave.
+- `vertical-lr`: column order is the flow's (`Columns` and `Exclusions::columns`, right to left by default); `WritingMode` stays two-valued. SigilWeave has no left-to-right columns and no test of them.
+- Tate-chu-yoko metrics stay `FaceMetrics`; they differ from Skia's only on a face that sets the typographic-metrics flag with typographic and horizontal-header metrics unequal, has a zero horizontal header, or is moved by variations or hinting. No instrument face does.
+- The vertical stage copies `VerticalFeatures.ttf` and `make_vertical_features_font.py` from SigilWeave's test assets into `sigil/assets/fonts/`; no vertical test needs a machine's face.
+
+**More suspected defects from that reading, with the eight above handed to one refuting read (2026-12-09)**; its confirmed entries are appended to the findings queue after the layout branch merges.
+
