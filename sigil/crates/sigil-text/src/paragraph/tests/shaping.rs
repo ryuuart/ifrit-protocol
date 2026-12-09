@@ -190,3 +190,40 @@ fn another_collection_or_revision_restarts_the_frontier() {
     assert_eq!(paragraph.shaped().len(), 1);
     assert_eq!(paragraph.shaped()[0].segments()[0].shaped.face, other.face(&Style::default().shaping).unwrap());
 }
+
+#[test]
+fn a_word_is_cut_where_its_script_its_direction_or_its_face_changes() {
+    let mut fonts = testing::fonts();
+    let marks = fonts
+        .face(&super::face(testing::MARKS_FAMILY).shaping)
+        .unwrap();
+    // Sans does not map the horned O, and Marks, registered later, does: the
+    // word is three segments, the middle one in Marks.
+    let mut paragraph = Paragraph::new("a\u{01A0}b", sans(16.0));
+    paragraph.shape(&mut fonts);
+    let segments = paragraph.shaped()[0].segments();
+    let cuts: Vec<std::ops::Range<usize>> = segments.iter().map(|segment| segment.text.clone()).collect();
+    assert_eq!(cuts, [0..1, 1..3, 3..4]);
+    assert_eq!(segments[1].shaped.face, marks);
+    assert_eq!(segments[1].offset, segments[0].shaped.advance);
+
+    // Latin and Arabic joined in one word: another script, another level.
+    let mut paragraph = Paragraph::new("ab\u{0644}\u{0627}", sans(16.0));
+    paragraph.shape(&mut fonts);
+    assert_eq!(paragraph.words().len(), 1);
+    let segments = paragraph.shaped()[0].segments();
+    let cuts: Vec<std::ops::Range<usize>> = segments.iter().map(|segment| segment.text.clone()).collect();
+    assert_eq!(cuts, [0..2, 2..6]);
+    let width: f32 = segments.iter().map(|segment| segment.shaped.advance).sum();
+    assert_eq!(paragraph.shaped()[0].width, width);
+}
+
+#[test]
+fn a_collection_with_no_face_shapes_nothing_and_fails_nothing() {
+    let mut fonts = Fonts::new();
+    let mut paragraph = Paragraph::new("no faces at all", sans(16.0));
+    paragraph.shape(&mut fonts);
+    assert_eq!(paragraph.shaped().len(), 4);
+    assert!(paragraph.shaped().iter().all(|word| word.width == 0.0 && word.segments().is_empty()));
+    assert!(paragraph.strut(&mut fonts).is_none());
+}
