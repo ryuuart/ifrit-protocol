@@ -5,7 +5,8 @@ use icu_locale_core::langid;
 use sigil_core::Color;
 use sigil_picture::Paint;
 
-use crate::style::{Decoration, Family, Partial, ShapingStyle, Style, feature, variation};
+use crate::style::{Decoration, Family, Partial, ShapingStyle, Style, VerticalForm, feature, variation};
+use crate::unicode::TextTransform;
 
 #[test]
 fn a_chained_axis_is_set_in_place_in_the_order_first_named() {
@@ -256,6 +257,20 @@ fn only_a_field_that_can_move_a_glyph_reshapes() {
         (
             Partial {
                 variations: vec![variation(b"wght", 700.0)],
+                ..Partial::default()
+            },
+            true,
+        ),
+        (
+            Partial {
+                transform: Some(TextTransform::Uppercase),
+                ..Partial::default()
+            },
+            true,
+        ),
+        (
+            Partial {
+                vertical_form: Some(VerticalForm::Upright),
                 ..Partial::default()
             },
             true,

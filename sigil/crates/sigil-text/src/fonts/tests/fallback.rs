@@ -103,3 +103,33 @@ fn what_inherits_a_face_is_marks_joiners_selectors_and_space() {
     assert!(!inherits_face('中'));
     assert!(!inherits_face('-'));
 }
+
+#[test]
+fn a_resolver_chooses_first_and_none_leaves_the_stock_search() {
+    // The resolver hands 中 to the second Han face, which the stock search
+    // would never reach, and declines the kana, which the stock search then
+    // gives the first.
+    let mut fonts = testing::fonts();
+    let sans = family(&mut fonts, SANS_FAMILY);
+    let han_sans = family(&mut fonts, HAN_SANS_FAMILY);
+    let han_serif = family(&mut fonts, HAN_SERIF_FAMILY);
+    assert_eq!(fonts.resolve(&sans, '中', Script::Han, None), han_sans);
+    let before = fonts.revision();
+
+    let chosen = han_serif.clone();
+    fonts.set_fallback_resolver(move |_: &Face, character: char, _: Script, _: Option<&_>| {
+        (character == '中').then(|| chosen.clone())
+    });
+    assert_ne!(fonts.revision(), before, "text shaped before is shaped again");
+    assert_eq!(
+        fonts.resolve(&sans, '中', Script::Han, None),
+        han_serif,
+        "the answer kept before the resolver was set is dropped"
+    );
+    assert_eq!(fonts.resolve(&sans, '\u{3042}', Script::Hiragana, None), han_sans);
+    // A character the primary maps never reaches the resolver.
+    assert_eq!(fonts.resolve(&sans, 'a', Script::Latin, None), sans);
+
+    fonts.clear_fallback_resolver();
+    assert_eq!(fonts.resolve(&sans, '中', Script::Han, None), han_sans);
+}

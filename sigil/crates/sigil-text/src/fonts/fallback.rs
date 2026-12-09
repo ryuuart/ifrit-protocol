@@ -1,5 +1,5 @@
 //! The face each character is set in when the face a style asked for does
-//! not map it.
+//! not map it, and the seam through which a caller chooses that face.
 
 use std::ops::Range;
 
@@ -16,8 +16,10 @@ impl Fonts {
     /// The face to set `character` in, when `primary` is the face asked for
     /// and the text is in `script` and `language`.
     ///
-    /// The primary when it maps the character; otherwise the first face
-    /// that does, asked of in order: the machine's fallback families for
+    /// The primary when it maps the character; otherwise the face the
+    /// [resolver](Fonts::set_fallback_resolver) chooses, when one is set
+    /// and it chooses one; otherwise the first face that maps it, asked of
+    /// in order: the machine's fallback families for
     /// the script and language, when this collection finds the machine's
     /// fonts, then every registered family in the order first registered,
     /// each at its face nearest the primary's own weight, width and slant.
@@ -46,6 +48,7 @@ impl Fonts {
         {
             return primary.clone();
         }
+        let identifier = language;
         let language = language.and_then(|language| self.languages.tags(language).fallback);
         let key = (primary.id(), character, language);
         if let Some(face) = self.fallback.resolved.get(&key) {
@@ -54,7 +57,13 @@ impl Fonts {
         let face = if primary.glyph(character).is_some() {
             primary.clone()
         } else {
-            self.search_fallback(primary, character, script, language)
+            let chosen = self
+                .fallback
+                .resolver
+                .as_mut()
+                .and_then(|resolver| resolver.resolve(primary, character, script, identifier));
+            chosen
+                .or_else(|| self.search_fallback(primary, character, script, language))
                 .unwrap_or_else(|| primary.clone())
         };
         // A character the primary does not map may fall back differently
@@ -105,12 +114,8 @@ impl Fonts {
         runs
     }
 
-    /// The first face after the primary that maps `character`.
-    ///
-    /// This is the one place a fallback face is chosen. A resolver supplied
-    /// by a caller, with its own family lists or script preferences, would
-    /// be asked here, with these same four arguments, answering a face or
-    /// none; every answer, whoever gives it, is kept by [`Fonts::resolve`].
+    /// The first face after the primary that maps `character`, by the
+    /// stock search.
     fn search_fallback(
         &mut self,
         primary: &Face,
@@ -160,6 +165,65 @@ impl Fonts {
     pub fn fallback_searches(&self) -> u64 {
         self.fallback.searches
     }
+
+    /// Hands the choice of a fallback face to `resolver`: asked first, each
+    /// time a character the primary does not map is resolved and no answer
+    /// is kept for it, and its answer kept as any other is. A resolver that
+    /// answers `None` leaves the character to the stock search.
+    ///
+    /// Every answer kept so far is dropped, and the [revision](Fonts::revision)
+    /// moves, so text shaped under the answers before is shaped again.
+    pub fn set_fallback_resolver(&mut self, resolver: impl FallbackResolver + 'static) {
+        self.fallback.resolver = Some(Box::new(resolver));
+        self.fallback.clear();
+        self.fallback.resolver_changes += 1;
+    }
+
+    /// Returns the choice of every fallback face to the stock search,
+    /// dropping the answers kept and moving the revision as setting a
+    /// resolver does.
+    pub fn clear_fallback_resolver(&mut self) {
+        if self.fallback.resolver.take().is_some() {
+            self.fallback.clear();
+            self.fallback.resolver_changes += 1;
+        }
+    }
+}
+
+/// A caller's choice of the face a character is set in when the face its
+/// style asked for does not map it: a family list of the caller's own, a
+/// preference by script or by language.
+///
+/// It is asked only when no answer is kept for the primary, the character
+/// and the language, and what it answers is kept. A closure with the same
+/// arguments is one. It must answer the same question the same way each
+/// time it is asked, or text shaped before and after a purge would differ.
+pub trait FallbackResolver: Send {
+    /// The face to set `character` in, when `primary` does not map it and
+    /// the text is in `script` and `language`; `None` leaves the choice to
+    /// the stock search.
+    fn resolve(
+        &mut self,
+        primary: &Face,
+        character: char,
+        script: Script,
+        language: Option<&LanguageIdentifier>,
+    ) -> Option<Face>;
+}
+
+impl<F> FallbackResolver for F
+where
+    F: FnMut(&Face, char, Script, Option<&LanguageIdentifier>) -> Option<Face> + Send,
+{
+    fn resolve(
+        &mut self,
+        primary: &Face,
+        character: char,
+        script: Script,
+        language: Option<&LanguageIdentifier>,
+    ) -> Option<Face> {
+        self(primary, character, script, language)
+    }
 }
 
 /// Whether `character` is set in the face of the character before it
@@ -182,13 +246,18 @@ pub fn inherits_face(character: char) -> bool {
     )
 }
 
-/// The faces characters fell back to, by primary, character and language.
+/// The faces characters fell back to, by primary, character and language,
+/// and the caller's resolver that chooses them first.
 #[derive(Default)]
 pub(crate) struct FallbackMemo {
     resolved: HashMap<(FaceId, char, Option<Language>), Face>,
     /// For each primary, the ASCII characters it maps, one bit each.
     ascii: HashMap<FaceId, u128>,
     searches: u64,
+    resolver: Option<Box<dyn FallbackResolver>>,
+    /// How many times a resolver was set or cleared, which moves the
+    /// collection's revision.
+    pub(crate) resolver_changes: u64,
 }
 
 impl FallbackMemo {

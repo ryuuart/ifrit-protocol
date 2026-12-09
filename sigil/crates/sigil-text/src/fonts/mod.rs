@@ -17,7 +17,7 @@ pub(crate) mod script;
 mod sources;
 
 pub use face::{Face, FaceId};
-pub use fallback::inherits_face;
+pub use fallback::{FallbackResolver, inherits_face};
 pub use metrics::{DecorationLine, FaceMetrics};
 pub use registry::Fonts;
 pub use sources::FontSources;
