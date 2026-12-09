@@ -16,8 +16,8 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 | 0 | Old engine moved to `src/over_parley/`; base crates added | landed 730d113 |
 | 1 | `unicode/`: line breaks with mandatory flag and strictness, graphemes, words, sentences, script runs, bidirectional levels and visual order, vertical orientation, full width, case mapping, character classes | landed 9241f68; every ported `UnicodeTest` case agrees under ICU4X; bidi classes read from ICU; open: SigilWeave's fourth base direction (automatic, right to left when no strong character) is not there yet |
 | 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | landed 1029247 (merge of 4fc32c6); `FlowTest` 12 of 13 (the last needs layout: no run sits inside an exclusion), `FlowShapeTest` 7 of 7, the 3 `placeAt` cases; a path's margin is exact for the flattened polygon (a disc swept along each edge) where SigilWeave unions a stroke |
-| 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | running |
-| 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | running |
+| 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | landed 1a9cdfb (merge of 7090145); shaper cases on the instrument faces agree (Arabic joining and lam-alef, Devanagari conjuncts, cuneiform clusters, variable axis, horizontal scale, letter spacing a cluster, cache identity); left for later: emoji (machine faces), vertical features (the face is only in the C++ tree: copy `VerticalFeatures.ttf` and its generator into `sigil/assets/fonts` at the vertical stage), optical kerning, the caller's fallback resolver made public |
+| 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | landed a1b6347 (merge of a81dd47); `KitTest` pattern cases agree on SigilWeave's own table; follow-up running: one language type, lenient table loading, the fourth base direction |
 | 4 | `paragraph/`: Paragraph, spans, Word, analysis, lazy shaping into segments, hyphenation seam and patterns, kinsoku filter, placeholders | |
 | 5 | `block/`, `layout/`, `breaking/greedy`, `place/`, `paint/`: blocks and their styles, interval sequence, greedy breaker, placement and alignment, Layout, line metrics, draw into a Picture | |
 | 6 | `overflow/` and justification: line clamp, ellipsis, the three justification passes, hyphen rules | |
@@ -53,3 +53,16 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 - `Contour::of(&BezPath) -> Vec<Contour>`, `length`, `closed`, `at(distance)`: an arc-length table, a lookup is a binary search.
 - Flows: `impl Flow for kurbo::Rect`, `Columns(Rect)`, `LineSet(Vec<Vec<Interval>>)`, `Outline::new(&BezPath).with(..)`, `Exclusions::new(bounds)` / `::columns(bounds)` with `.exclude(Exclusion)` and `.minimum_interval(..)`; `Axis { Lines, Columns }`.
 - `Exclusion::new(shape).margin(..).offset(..)`; `trait FlowShape { occupied(&self, axis, band, margin) -> Vec<Range<f64>>; bounds() }` implemented for `kurbo::Rect`, `kurbo::Circle`, `Filled` (a path with its fill rule; `Filled::oval`), `Coverage` (an image's alpha above a threshold); `ellipse(Rect)`.
+
+**`hyphenation`**
+- `trait Hyphenator { fn break_points(&self, word, language) -> Vec<usize> }`: the seam; a paragraph holds an `Arc<dyn Hyphenator>`.
+- `Limits { minimum_word_length, minimum_letters_before, minimum_letters_after, capitalized_words }` with `admits_word`, `keeps_point`: the two decisions analysis makes; lengths count characters.
+- `Patterns::parse(language, tex_table) -> Result<Patterns>`: Liang's method over a table in TeX's format. `Dictionaries::new()`: the embedded tables of the `hyphenation` crate, read on first use. `soften(text, &hyphenator, language, &limits) -> String`.
+
+**`style`**, **`fonts`**, **`shape`**
+- `Style { shaping: ShapingStyle, paint: PaintStyle }` with chained setters; `Partial`; `Family { Default, Named, Generic }`; `parse_features`, `parse_variations`, `feature`, `variation`; `Decoration` and its kinds.
+- `Fonts` (`new`, `system`, `register`, `set_default`, `families`, `sources`, `identity`, `revision`, `purge`, `face(&ShapingStyle) -> Option<Face>`, `resolve(primary, char, script, language) -> Face`, `face_runs`, `shape(&ShapeRequest) -> Arc<Shaped>`, `shape_counts`, `purge_shapes`), `Face` / `FaceId`, `FaceMetrics::of(&face, size)`, `DecorationLine`, `FontSources`.
+- `ShapeRequest::new(text, &face, &style, script, direction)`, `Direction { LeftToRight, RightToLeft, TopToBottom }`, `Shaped { face, size, scale_x, vertical, glyphs, advances, clusters, advance }`.
+
+## Corrections to what I said earlier
+- I told the owner the stock English hyphenation "can find more points, never different ones" than SigilWeave's table. That repeated SigilWeave's own comment unprobed; the hyphenation stage measured it and it is false (see the design note). Say so in the next report.
