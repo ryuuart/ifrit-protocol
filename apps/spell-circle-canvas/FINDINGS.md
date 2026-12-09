@@ -384,3 +384,229 @@ while an operator is meant to read every child's natural size, as CSS
 grid and absolute positioning do; a text leaf is special-cased to its
 words' extent for this reason. A test should find a box with content and
 no stated width under a size-placing scheme placed at its content width.
+
+## A hyphenation limit hides the hyphen but still ends the line inside the word
+
+`HyphenationOptions::consecutiveLimit` and `lastWordOfBlock` are applied
+only when a line is placed: `hyphenAllowedHere` in
+`src/sigilweave/layout/Greedy.cpp` is consulted from the greedy breaker's
+line flush, and `placeBreaks` in `src/sigilweave/layout/KnuthPlass.cpp`
+clears the hyphen of a line whose break a limit forbids. In both the line
+still ends at that break, so the word is split across two lines with no
+hyphen drawn; the optimizing breaker does not read either limit while it
+chooses breaks, and scores the forbidden break with the hyphen's width and
+penalty before placement drops the glyph. The limits are meant to decide
+which hyphenation opportunities a line takes, so a forbidden break is not
+taken: the greedy breaker should end the line before the whole word, as it
+already does for the zone, and the optimizing breaker should not make the
+break a candidate. A test, under both breakers, should set a block whose
+last word is `extra­ordinarily` (one soft hyphen) at 110 px in the test
+face with `lastWordOfBlock = false` and find both halves on one line; and
+set a run of soft-hyphenated words at a measure where the unlimited setting
+ends three lines in a row between the pieces of a word, with
+`consecutiveLimit = 1`, and find no two lines in a row ending between the
+pieces of a word, whether or not a hyphen is drawn there.
+
+## A block whose hyphenation is off, and a degraded block, still break words without the hyphen
+
+`layoutParagraph` in `src/sigilweave/layout/LineBreak.cpp` decides whether
+a soft hyphen or a pattern point opens a break from the layout's own
+`HyphenationOptions::enabled`, so a block whose style turns hyphenation off
+over a hyphenating layout, and a block the candidate floor hands to the
+greedy breaker (which turns it off on that block's copy of the setting),
+keep every opportunity in the word list. Both breakers still break there,
+the flag suppressing only the hyphen's width and glyph, so the word is
+split across lines with no hyphen. Turning hyphenation off is meant to
+remove the opportunity and not just the glyph, so the word wraps or
+overflows whole, and a degrade is meant to drop the hyphens with the rest
+of the costly setting. A test should set `extra­ordinarily` (one soft
+hyphen) at 110 px under a layout with hyphenation on and a block style with it off, under both
+breakers, and find the word whole on one line; and set the same word in a
+block that a candidate floor of 1 degrades and find it never split between
+its halves.
+
+## lastWordOfBlock protects only the last break point of the last word
+
+Both breakers forbid a break under `lastWordOfBlock = false` when the
+piece after it is the block's last word piece (`endWordIndex + 1 >=
+block.endWord` in `src/sigilweave/layout/Greedy.cpp`, the same test in
+`placeBreaks` in `src/sigilweave/layout/KnuthPlass.cpp`), so a last word
+with two or more hyphenation opportunities may still break at every one but
+its final one. The option is meant to keep the block's last word whole. A
+test should end a block with `hy­phen­ation` (two soft hyphens) at a
+measure that holds `hy-` beside the words before it but not the whole word,
+with `lastWordOfBlock = false`, and find all three pieces on one line under
+both breakers.
+
+## The optimizing breaker fits a block's last line to the measure without its last-line indent
+
+`knuthPlassBlock` in `src/sigilweave/layout/KnuthPlass.cpp` scores every
+candidate line, the block's final one included, against the interval's
+full length, and `placeBreaks` then sets the final line in that length less
+`IndentOptions::lastLine`; a final line whose natural width falls between
+the two is accepted at a ratio of zero and placed running past the end of
+its interval. The greedy breaker fits the final line against the shortened
+measure, and the indent is meant to be part of the measure the last line is
+set in. A test should set a ragged block under the optimizing breaker with
+`indent.lastLine = 40` at a measure where the final line, unindented, is
+wider than the measure less 40 px, and find every run of the final line
+ending within its interval.
+
+## A frame's last line of a block that continues is set as the block's last line by the settled optimizing breaker
+
+When the geometry runs out before a block does, `knuthPlassBlock` in
+`src/sigilweave/layout/KnuthPlass.cpp` keeps the path that placed the most
+words, so its break list ends at the frame's last line, and `placeBreaks`
+treats the last entry of any list as the block's final line: that line is
+set at `JustificationOptions::lastLineAlignment` rather than justified,
+takes `IndentOptions::lastLine`, and draws no hyphen when it ends at a
+hyphenation point. The greedy breaker and the live composer, which decides
+every break of the block before it places one, do not. Only a
+paragraph-final or hard-break-final line is meant to be set as a last line.
+A test should set a justified block of six lines into a frame three lines
+deep under the optimizing breaker without `live`, and find the third line
+justified to the measure, standing at the start indent, and drawing the
+hyphen glyph when it ends at a soft hyphen.
+
+## A block resumed in the next frame indents its first line there again
+
+`layoutParagraph` in `src/sigilweave/layout/LineBreak.cpp` resumes a block
+part-way by moving its first word to the resume point and dropping its air,
+but opens it like any other block, so `IntervalSequence` in
+`src/sigilweave/layout/ParagraphLayoutInternal.h` counts the resumed line
+as the block's line zero, adds `IndentOptions::firstLine` to it and asks
+the geometry for it as the block's first line. The first-line indent is
+meant for the block's own first line only, in whichever frame that line
+falls. A test should set a block with `indent.firstLine = 24` into a frame
+that holds two of its lines, lay the next frame out from
+`firstUnplacedWord`, and find that frame's first line starting at 0 px,
+under both breakers.
+
+## A live block reuses breaks decided at a wider measure within the same whole pixel
+
+`knuthPlassBlock` in `src/sigilweave/layout/KnuthPlass.cpp` decides a live
+block's breaks at the interval's exact length but keeps them under that
+length taken down to the whole pixel (`quantisedMeasure`), so breaks
+decided at 300.9 px are reused at 300.1 px: a ragged line wider than
+300.1 px then runs past its interval, and which breaks a measure gets
+depends on which measure inside its pixel was asked first. Kept breaks are
+meant to be decided at the whole pixel below the measure, so a line is
+never broken for a measure wider than the one it is set in and a measure
+between two seen ones is set as the narrower would be. A test should
+compose a live ragged block at N + 0.9 px and then at N + 0.1 px, with N
+chosen so that one line's natural width lies between the two, and find at
+the second measure every line ending within its interval and the same line
+breaks as a settled layout at N px.
+
+## A kept break list places a block in the intervals it was first set in
+
+`ChosenBreak::interval` records the absolute index of the interval each
+line occupied, and `placeBreaks` in `src/sigilweave/layout/KnuthPlass.cpp`
+places a kept list at those indices, while `BreakKey` in
+`src/sigilweave/layout/ParagraphLayoutInternal.h` does not hold the
+interval the block starts at. A block reused from a different start — a
+second frame of a chain whose block, once the first frame grows deeper,
+lands part-way down the first; a block after one whose own breaks were
+decided afresh at a different line count — is placed over the lines before
+it, or leaves lines empty. Break decisions are meant to be a function of
+the words, the setting, the measure and the first word, so a kept list is
+meant to be placed from the interval the block starts at now. A test should,
+live and at one width, lay the second block of a two-block text out alone
+from its first word, then lay the whole text out from word 0 in a frame
+deep enough for both, and find every line of the second block below the
+first block's last line, no line holding runs of both.
+
+## A live block's kept breaks ignore the mojikumi table and tsume
+
+`breakSetting` in `src/sigilweave/layout/KnuthPlass.cpp` folds into the
+kept-break key every field of the setting the optimizing breaker reads
+except `ParagraphLayoutOptions::mojikumi` and `tsume`, while the room they
+put after each word is part of every candidate line's width
+(`LinePrefixSums::ensureTo` in
+`src/sigilweave/layout/KnuthPlassPrefix.h`). A live text whose tsume or
+table changes at an unchanged measure is placed from breaks decided under
+the old ones. The key is meant to hold everything about the setting a break
+decision reads. A test should compose a live full-width passage with tsume
+0 and then with tsume 0.25 at the same measure, and find the second layout
+reusing no block and breaking as a settled layout under tsume 0.25 does.
+
+## The ellipsis is fitted to the geometry's last interval, not to the line it ends
+
+`applyEllipsis` in `src/sigilweave/layout/Ellipsis.cpp` takes the last
+interval the geometry yields to be the one the last placed line sits in: it
+trims that line against the end of that interval, sets the marker after the
+line's last run, and names that interval on the marker. The fill can stop
+before the geometry does — a block ends in the left part of a band an
+exclusion splits and the next block finds no band, keeps retract lines, a
+block starts in the next frame — and then the marker can stand past the end
+of its own interval, over the exclusion, or be measured against a band of
+another length. The marker is meant to end inside the interval of the last
+placed line, that line trimmed as far as it needs. A test should set two
+blocks into an exclusion flow whose last band an exclusion splits in two,
+the first block's last line filling the left part and the second block left
+unplaced, with an ellipsis, and find the marker ending within the left part
+and reporting that interval's index.
+
+## A line ending in an inserted hyphen hangs the letter before it, not the hyphen
+
+`placeWords` in `src/sigilweave/layout/Placement.cpp` looks the line's end
+up in `ParagraphLayoutOptions::hanging` by the last character of the last
+word's text and measures it by that word's last glyph, so when the line
+ends at a hyphenation break the hyphen drawn after the word, which is the
+line's last glyph, is never asked about. The stock Latin table hangs the
+hyphen by 0.55 of its advance, and a hanging table is meant to hang the
+character that ends the line. A test should set a justified passage with
+`kit::hanging::latin()` at a measure where a line ends at a soft hyphen,
+and find that line's hyphen glyph ending 0.55 of its own advance past the
+measure.
+
+## An exclusion's margin misses the edge that closes an open sub-path
+
+`PathFlowShape` in `src/sigilweave/layout/FlowShape.cpp` reads an open
+sub-path as closed for its fill, but builds the margin by stroking the path
+as given, and the stroke of an open contour follows its drawn segments and
+caps their two ends without the closing edge, so the band within the margin
+of that edge, away from its ends, is left to the text. The margin is meant
+to be every point within that distance of the region the path encloses. A
+test should exclude an open semicircular arc 200 px across with a margin of
+20 px and find the free intervals of a band 5 px beyond its chord the same
+as those of the same arc closed.
+
+## The strike-out band's comment and its code disagree on which edge the font metric names
+
+`resolveDecorationBand` in `src/sigilweave/decoration/Decoration.cpp`
+states beside the strikethrough case that the font's strike-out position is
+the distance from the baseline to the band's bottom, and then sets
+`ResolvedDecorationBand::position`, which is the band's near edge, the top
+along a line, to that value. If the comment is right the strike stands one
+thickness lower than the face asks; if the code is right the comment is
+wrong. The band is meant to stand where the face's own strike-out metrics
+put it. A test should resolve a strikethrough in a face whose table states
+the strike-out stroke's top and size, at a known size, and find the band's
+near edge at that top and its thickness that size, the comment then saying
+which edge the metric names.
+
+## A word exactly as long as the two letter limits together is never hyphenated
+
+`Paragraph::openPatternBreaks` in
+`src/sigilweave/paragraph/ParagraphAnalysis.cpp` asks the hyphenator only
+about a word longer than `minimumLettersBefore + minimumLettersAfter`, and
+then holds every point it answers to both limits again. A word exactly that
+long with its one point between the two runs of letters is refused: under
+the default limits of 5, 2 and 3 no five-letter word is ever broken, though
+the minimum word length says only shorter words are never broken. A test
+should hand the analysis a hyphenator that answers offset 2 for `about`,
+under the default limits, and find the word list carrying an opportunity
+after `ab`.
+
+## A code point with no script answers Unknown and starts a script run of its own
+
+`scriptOf` in `src/sigilweave/unicode/Unicode.cpp` returns ICU's script
+code as it comes, which for an unassigned code point (and a private-use
+one) is `USCRIPT_UNKNOWN`, while the function is meant to answer
+`kCommonScript` for an unassigned code point. `isSpecificScript` counts
+Unknown as a specific script, so `itemize` ends the run before such a code
+point and opens one for it, and `shaperScript` hands the shaper the Unknown
+tag rather than the default rules. A test should find `scriptOf(U+0378)`
+equal to `kCommonScript` and `itemize` over `a`, U+0378, `b` answering one
+Latin run.
