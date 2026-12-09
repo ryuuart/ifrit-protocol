@@ -571,3 +571,42 @@ to be every point within that distance of the region the path encloses. A
 test should exclude an open semicircular arc 200 px across with a margin of
 20 px and find the free intervals of a band 5 px beyond its chord the same
 as those of the same arc closed.
+
+## The strike-out band's comment and its code disagree on which edge the font metric names
+
+`resolveDecorationBand` in `src/sigilweave/decoration/Decoration.cpp`
+states beside the strikethrough case that the font's strike-out position is
+the distance from the baseline to the band's bottom, and then sets
+`ResolvedDecorationBand::position`, which is the band's near edge, the top
+along a line, to that value. If the comment is right the strike stands one
+thickness lower than the face asks; if the code is right the comment is
+wrong. The band is meant to stand where the face's own strike-out metrics
+put it. A test should resolve a strikethrough in a face whose table states
+the strike-out stroke's top and size, at a known size, and find the band's
+near edge at that top and its thickness that size, the comment then saying
+which edge the metric names.
+
+## A word exactly as long as the two letter limits together is never hyphenated
+
+`Paragraph::openPatternBreaks` in
+`src/sigilweave/paragraph/ParagraphAnalysis.cpp` asks the hyphenator only
+about a word longer than `minimumLettersBefore + minimumLettersAfter`, and
+then holds every point it answers to both limits again. A word exactly that
+long with its one point between the two runs of letters is refused: under
+the default limits of 5, 2 and 3 no five-letter word is ever broken, though
+the minimum word length says only shorter words are never broken. A test
+should hand the analysis a hyphenator that answers offset 2 for `about`,
+under the default limits, and find the word list carrying an opportunity
+after `ab`.
+
+## A code point with no script answers Unknown and starts a script run of its own
+
+`scriptOf` in `src/sigilweave/unicode/Unicode.cpp` returns ICU's script
+code as it comes, which for an unassigned code point (and a private-use
+one) is `USCRIPT_UNKNOWN`, while the function is meant to answer
+`kCommonScript` for an unassigned code point. `isSpecificScript` counts
+Unknown as a specific script, so `itemize` ends the run before such a code
+point and opens one for it, and `shaperScript` hands the shaper the Unknown
+tag rather than the default rules. A test should find `scriptOf(U+0378)`
+equal to `kCommonScript` and `itemize` over `a`, U+0378, `b` answering one
+Latin run.
