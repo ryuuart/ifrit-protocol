@@ -7,7 +7,7 @@ metadata:
 
 Design: [[text-engine-design]]. Direction: [[text-engine-after-sigilweave-2026-12-09]]. Branch `sigil/text-port`; push only there.
 
-How a stage runs: I brief one Opus agent (effort high) per stage in a side worktree under `/home/user/wt/<stage>` on branch `text/<stage>`, with the shared target directory `/home/user/ifrit-protocol/sigil/target`; it commits there; I read its diff, probe what it claims, merge into `sigil/text-port`, run the one verification pass (clippy, Rust tests, Python tests, plates when the surface moved) and push. At most three agents at once. The plan-usage tool is not available in the cloud session, so width stays modest.
+How a stage runs: I brief one Opus agent (effort high) per stage in a side worktree under `/home/user/wt/<stage>` on branch `text/<stage>`, with its own target directory (the default `sigil/target` inside the worktree); it commits there; I read its diff, probe what it claims, merge into `sigil/text-port`, run the one verification pass (clippy, Rust tests, Python tests, plates when the surface moved) and push. At most three agents at once. The plan-usage tool is not available in the cloud session, so width stays modest.
 
 ## Stages
 
