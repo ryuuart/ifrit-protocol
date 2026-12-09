@@ -9,6 +9,8 @@ use crate::fonts::Face;
 /// y pointing down the page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceMetrics {
+    /// The em size the face is measured at.
+    pub size: f32,
     /// How far the face reaches above the baseline, positive.
     pub ascent: f32,
     /// How far the face reaches below the baseline, positive.
@@ -73,6 +75,7 @@ impl FaceMetrics {
                 })
         };
         Self {
+            size,
             ascent: line.ascender.to_f32() * scale,
             descent: -line.descender.to_f32() * scale,
             leading: line.line_gap.to_f32() * scale,

@@ -7,7 +7,8 @@ use harfrust::font::Variation;
 use icu_locale_core::LanguageIdentifier;
 use sigil_picture::Paint;
 
-use crate::style::{Decoration, Family, PaintStyle, ShapingStyle};
+use crate::style::{Decoration, Family, PaintStyle, ShapingStyle, VerticalForm};
+use crate::unicode::TextTransform;
 
 /// The style of a run of text, split by who reads it.
 ///
@@ -83,6 +84,17 @@ impl Style {
     /// by the same calls in any number of repeats keep one order.
     pub fn variation(mut self, variation: Variation) -> Self {
         self.shaping.set_variation(variation);
+        self
+    }
+
+    /// Shows the text in another case; the text itself keeps its own.
+    pub fn transform(mut self, transform: TextTransform) -> Self {
+        self.shaping.transform = transform;
+        self
+    }
+
+    pub fn vertical_form(mut self, form: VerticalForm) -> Self {
+        self.shaping.vertical_form = form;
         self
     }
 

@@ -7,12 +7,13 @@ use harfrust::Feature;
 use harfrust::font::Variation;
 use icu_locale_core::LanguageIdentifier;
 
-use crate::style::Family;
+use crate::style::{Family, VerticalForm};
 use crate::style::bits::{Bitwise, BitwiseSlice};
+use crate::unicode::TextTransform;
 
 /// Everything about a style that can move a glyph: the face it is set in,
 /// its size, its tracking and condensation, its language, features and
-/// axes.
+/// axes, the case it is shown in and how it stands in a column.
 ///
 /// A change to any field but `word_spacing` shapes the text it covers
 /// again. Anything that only changes how placed glyphs are painted belongs
@@ -52,6 +53,12 @@ pub struct ShapingStyle {
     /// slant chose theirs, so an axis named here wins. Order matters to a
     /// style's identity: keep one order wherever a style is built.
     pub variations: Vec<Variation>,
+    /// The case the text is shown in. The text keeps its own case; what is
+    /// shaped is the text mapped, under the style's language.
+    pub transform: TextTransform,
+    /// How the text stands in a vertical column; a horizontal paragraph
+    /// reads none of it.
+    pub vertical_form: VerticalForm,
 }
 
 impl Default for ShapingStyle {
@@ -68,6 +75,8 @@ impl Default for ShapingStyle {
             language: None,
             features: Vec::new(),
             variations: Vec::new(),
+            transform: TextTransform::None,
+            vertical_form: VerticalForm::Auto,
         }
     }
 }
@@ -100,6 +109,8 @@ impl ShapingStyle {
         &Option<LanguageIdentifier>,
         FeatureList<'_>,
         BitwiseSlice<'_, Variation>,
+        TextTransform,
+        VerticalForm,
     ) {
         (
             &self.family,
@@ -110,6 +121,8 @@ impl ShapingStyle {
             &self.language,
             FeatureList(&self.features),
             BitwiseSlice(&self.variations),
+            self.transform,
+            self.vertical_form,
         )
     }
 }

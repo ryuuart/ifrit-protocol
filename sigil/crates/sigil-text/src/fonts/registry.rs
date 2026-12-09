@@ -131,11 +131,12 @@ impl Fonts {
         self.sources.identity()
     }
 
-    /// A number that grows each time a face is registered or the default
-    /// family is named: either can change the face a style resolves to, so
-    /// text shaped at an earlier revision is shaped again.
+    /// A number that grows each time a face is registered, the default
+    /// family is named or the fallback resolver is set or cleared: each can
+    /// change the face a character resolves to, so text shaped at an
+    /// earlier revision is shaped again.
     pub fn revision(&self) -> u64 {
-        self.sources.revision()
+        self.sources.revision() + self.fallback.resolver_changes
     }
 
     /// The family [`Family::Default`](crate::style::Family::Default) names:

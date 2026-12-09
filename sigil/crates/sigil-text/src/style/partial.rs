@@ -7,7 +7,8 @@ use harfrust::font::Variation;
 use icu_locale_core::LanguageIdentifier;
 use sigil_picture::Paint;
 
-use crate::style::{Decoration, Family, Style};
+use crate::style::{Decoration, Family, Style, VerticalForm};
+use crate::unicode::TextTransform;
 
 /// The fields of a style a span states, each `None` where it states
 /// nothing and the style it lies over stands.
@@ -31,6 +32,8 @@ pub struct Partial {
     pub features: Option<Vec<Feature>>,
     /// Axes set over those beneath, each in place; empty states none.
     pub variations: Vec<Variation>,
+    pub transform: Option<TextTransform>,
+    pub vertical_form: Option<VerticalForm>,
     pub fill: Option<Paint>,
     pub baseline_shift: Option<f32>,
     pub decorations: Option<Vec<Decoration>>,
@@ -60,6 +63,8 @@ impl Partial {
             || self.language.is_some()
             || self.features.is_some()
             || !self.variations.is_empty()
+            || self.transform.is_some()
+            || self.vertical_form.is_some()
     }
 
     /// Folds `over` into this partial: every field `over` states replaces
@@ -86,6 +91,8 @@ impl Partial {
                 None => self.variations.push(*variation),
             }
         }
+        take(&mut self.transform, &over.transform);
+        take(&mut self.vertical_form, &over.vertical_form);
         take(&mut self.fill, &over.fill);
         take(&mut self.baseline_shift, &over.baseline_shift);
         take(&mut self.decorations, &over.decorations);
@@ -130,6 +137,12 @@ impl Style {
         }
         for variation in &partial.variations {
             shaping.set_variation(*variation);
+        }
+        if let Some(transform) = partial.transform {
+            shaping.transform = transform;
+        }
+        if let Some(form) = partial.vertical_form {
+            shaping.vertical_form = form;
         }
         if let Some(fill) = &partial.fill {
             paint.fill = fill.clone();
