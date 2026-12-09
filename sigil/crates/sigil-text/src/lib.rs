@@ -1,13 +1,15 @@
 //! Fonts, and text set into lines of positioned glyphs.
 //!
-//! The crate's surface is [`over_parley`]'s: text shaped, broken into lines
-//! and placed by Parley, behind an adapter of this crate's own.
+//! The crate's surface is text shaped, broken into lines and placed by
+//! Parley, behind an adapter of this crate's own.
 //!
 //! Beside it stands an engine of the crate's own, one module a stage, in
 //! the order text passes through them:
 //!
 //! - [`unicode`]: what Unicode says of a text before any font or style is
 //!   involved (where lines may break, scripts, directions, case).
+//! - [`hyphenation`]: where a word may be broken with a hyphen, for the
+//!   language it is set in.
 //! - [`style`]: how text is styled, split into what the shaper reads and
 //!   what only the painter reads.
 //! - [`fonts`]: the faces text is set in, the face each character falls
@@ -19,6 +21,7 @@
 
 pub mod flow;
 pub mod fonts;
+pub mod hyphenation;
 mod over_parley;
 pub mod shape;
 pub mod style;
