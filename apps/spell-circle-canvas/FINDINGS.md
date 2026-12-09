@@ -610,3 +610,15 @@ point and opens one for it, and `shaperScript` hands the shaper the Unknown
 tag rather than the default rules. A test should find `scriptOf(U+0378)`
 equal to `kCommonScript` and `itemize` over `a`, U+0378, `b` answering one
 Latin run.
+
+## Word spacing opens a gap inside a word at a typed soft hyphen
+
+`Paragraph::shapeWordContent` in
+`src/sigilweave/paragraph/ParagraphShaping.cpp` takes a word's glue from
+the end of its content, which for a word that ends in a typed soft hyphen
+leaves the soft hyphen itself as the glue's text; that text is not empty,
+so the style's `wordSpacing` is added to its zero advance, and two pieces
+of one word set on the same line stand a word space apart. Word spacing is
+meant to widen the gaps between words. A test should set `co­operate` (one
+soft hyphen) with `wordSpacing = 10` at a measure that holds the whole word
+and find the second piece starting where the first one's advance ends.

@@ -112,6 +112,7 @@ Results match except where SigilWeave's code contradicts its own documentation; 
 - hanging at a line's end asks about the drawn hyphen when the line ends in one;
 - a word exactly as long as its two letter limits together is offered to the hyphenator (built in `hyphenation::Limits`);
 - a character no script claims answers Common (built in `unicode::script_of`);
+- a typed soft hyphen is no glue: word spacing adds nothing between two pieces of one word (SigilWeave shapes the soft hyphen as the glue's text and adds the style's word spacing to it; read by me in `ParagraphShaping.cpp`, entered in the findings);
 - an exclusion's margin covers the edge that closes an open sub-path (built in `flow`).
 
 Read and found not to be defects, so nothing departs: case mapping passes the span's language (only an untagged span differs: the process's locale there, the root locale here); the bidirectional fast path agrees with the full algorithm when the text holds explicit left-to-right controls. Undetermined: whether the strike-out metric names the band's top or bottom (the face's table says the top of the stroke; build that in the decoration stage).
