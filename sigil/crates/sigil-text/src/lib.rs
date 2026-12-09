@@ -3,10 +3,15 @@
 //! The crate's surface is [`over_parley`]'s: text shaped, broken into lines
 //! and placed by Parley, behind an adapter of this crate's own.
 //!
-//! Beside it grows an engine of the crate's own, one module a stage:
-//! [`unicode`] is what Unicode says of a text before any font or style is
-//! involved (where lines may break, scripts, directions, case).
+//! Beside it stands an engine of the crate's own, one module a stage, in
+//! the order text passes through them:
+//!
+//! - [`unicode`]: what Unicode says of a text before any font or style is
+//!   involved (where lines may break, scripts, directions, case).
+//! - [`flow`]: where lines may go: the bands a layout asks about and the
+//!   line slots a flow hands out for each, straight or along a contour.
 
+pub mod flow;
 mod over_parley;
 pub mod unicode;
 
