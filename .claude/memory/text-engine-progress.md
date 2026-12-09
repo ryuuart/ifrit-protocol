@@ -14,9 +14,10 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 | # | Stage | Status |
 |---|---|---|
 | 0 | Old engine moved to `src/over_parley/`; base crates added | landed 730d113 |
-| 1 | `unicode/`: line breaks with mandatory flag and strictness, graphemes, words, sentences, script runs, bidirectional levels and visual order, vertical orientation, full width, case mapping, character classes | |
-| 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | |
-| 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | |
+| 1 | `unicode/`: line breaks with mandatory flag and strictness, graphemes, words, sentences, script runs, bidirectional levels and visual order, vertical orientation, full width, case mapping, character classes | landed 9241f68; every ported `UnicodeTest` case agrees under ICU4X; bidi classes read from ICU; open: SigilWeave's fourth base direction (automatic, right to left when no strong character) is not there yet |
+| 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | running |
+| 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | running |
+| 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | running |
 | 4 | `paragraph/`: Paragraph, spans, Word, analysis, lazy shaping into segments, hyphenation seam and patterns, kinsoku filter, placeholders | |
 | 5 | `block/`, `layout/`, `breaking/greedy`, `place/`, `paint/`: blocks and their styles, interval sequence, greedy breaker, placement and alignment, Layout, line metrics, draw into a Picture | |
 | 6 | `overflow/` and justification: line clamp, ellipsis, the three justification passes, hyphen rules | |
@@ -35,3 +36,12 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 ## Public names for the owner's review
 
 (filled as stages land: name, what it is, why it is shaped so)
+
+**`unicode`** (a leaf; positions are byte offsets)
+- `LineBreak { offset, mandatory }`, `LineBreakRules { strictness, word_break, language }`, `line_breaks(text, &rules)`: an iterator; the rules use ICU's own enums and are owned so a paragraph stores and compares them, in place of SigilWeave's locale string (`"ja@lb=strict"`).
+- `grapheme_boundaries`, `word_boundaries`, `sentence_starts`: iterators of offsets.
+- `ScriptRun { range, script }`, `script_runs`, `script_of`, `is_specific`, `shaper_script`: scripts are ICU's type, never an integer code.
+- `BaseDirection { Auto, LeftToRight, RightToLeft }`, `levels(text, base) -> Levels` (`Uniform { level, length } | Mixed(Vec<Level>)`), `visual_order(&levels) -> VisualOrder` (`Logical | Reordered`): the common all-left-to-right answers allocate nothing.
+- `Orientation { Upright, Sideways }`, `orientation(char)`; `is_full_width(char)`.
+- `TextTransform { None, Uppercase, Lowercase, Capitalize }` with `apply(text, language, opens_word) -> Cow<str>`.
+- `is_white_space`, `is_hard_line_break`, `inherits_face`, `is_letter`, `is_upper_case`, `TAB`, `SOFT_HYPHEN`, `OBJECT_REPLACEMENT`; `line_start_prohibited()`, `line_end_prohibited()` (the listings a kinsoku table is made from).
