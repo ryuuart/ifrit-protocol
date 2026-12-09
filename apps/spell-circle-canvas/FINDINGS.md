@@ -481,3 +481,51 @@ falls. A test should set a block with `indent.firstLine = 24` into a frame
 that holds two of its lines, lay the next frame out from
 `firstUnplacedWord`, and find that frame's first line starting at 0 px,
 under both breakers.
+
+## A live block reuses breaks decided at a wider measure within the same whole pixel
+
+`knuthPlassBlock` in `src/sigilweave/layout/KnuthPlass.cpp` decides a live
+block's breaks at the interval's exact length but keeps them under that
+length taken down to the whole pixel (`quantisedMeasure`), so breaks
+decided at 300.9 px are reused at 300.1 px: a ragged line wider than
+300.1 px then runs past its interval, and which breaks a measure gets
+depends on which measure inside its pixel was asked first. Kept breaks are
+meant to be decided at the whole pixel below the measure, so a line is
+never broken for a measure wider than the one it is set in and a measure
+between two seen ones is set as the narrower would be. A test should
+compose a live ragged block at N + 0.9 px and then at N + 0.1 px, with N
+chosen so that one line's natural width lies between the two, and find at
+the second measure every line ending within its interval and the same line
+breaks as a settled layout at N px.
+
+## A kept break list places a block in the intervals it was first set in
+
+`ChosenBreak::interval` records the absolute index of the interval each
+line occupied, and `placeBreaks` in `src/sigilweave/layout/KnuthPlass.cpp`
+places a kept list at those indices, while `BreakKey` in
+`src/sigilweave/layout/ParagraphLayoutInternal.h` does not hold the
+interval the block starts at. A block reused from a different start — a
+second frame of a chain whose block, once the first frame grows deeper,
+lands part-way down the first; a block after one whose own breaks were
+decided afresh at a different line count — is placed over the lines before
+it, or leaves lines empty. Break decisions are meant to be a function of
+the words, the setting, the measure and the first word, so a kept list is
+meant to be placed from the interval the block starts at now. A test should,
+live and at one width, lay the second block of a two-block text out alone
+from its first word, then lay the whole text out from word 0 in a frame
+deep enough for both, and find every line of the second block below the
+first block's last line, no line holding runs of both.
+
+## A live block's kept breaks ignore the mojikumi table and tsume
+
+`breakSetting` in `src/sigilweave/layout/KnuthPlass.cpp` folds into the
+kept-break key every field of the setting the optimizing breaker reads
+except `ParagraphLayoutOptions::mojikumi` and `tsume`, while the room they
+put after each word is part of every candidate line's width
+(`LinePrefixSums::ensureTo` in
+`src/sigilweave/layout/KnuthPlassPrefix.h`). A live text whose tsume or
+table changes at an unchanged measure is placed from breaks decided under
+the old ones. The key is meant to hold everything about the setting a break
+decision reads. A test should compose a live full-width passage with tsume
+0 and then with tsume 0.25 at the same measure, and find the second layout
+reusing no block and breaking as a settled layout under tsume 0.25 does.
