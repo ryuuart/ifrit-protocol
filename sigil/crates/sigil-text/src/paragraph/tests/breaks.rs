@@ -277,3 +277,12 @@ fn an_empty_paragraph_has_no_words() {
     assert!(paragraph.words().is_empty() && paragraph.shaped().is_empty());
     assert_eq!(paragraph.natural_width(&mut fonts), 0.0);
 }
+
+#[test]
+fn an_object_replacement_character_with_no_record_is_text() {
+    let mut paragraph = Paragraph::new("a\u{FFFC}b c", sans(16.0));
+    paragraph.analyse();
+    assert!(paragraph.words().iter().all(|word| word.placeholder.is_none()));
+    // Its line-break class still breaks on either side of it.
+    assert_eq!(contents(&paragraph), ["a", "\u{FFFC}", "b", "c"]);
+}
