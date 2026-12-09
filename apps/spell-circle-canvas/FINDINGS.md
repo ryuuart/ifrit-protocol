@@ -384,3 +384,56 @@ while an operator is meant to read every child's natural size, as CSS
 grid and absolute positioning do; a text leaf is special-cased to its
 words' extent for this reason. A test should find a box with content and
 no stated width under a size-placing scheme placed at its content width.
+
+## A hyphenation limit hides the hyphen but still ends the line inside the word
+
+`HyphenationOptions::consecutiveLimit` and `lastWordOfBlock` are applied
+only when a line is placed: `hyphenAllowedHere` in
+`src/sigilweave/layout/Greedy.cpp` is consulted from the greedy breaker's
+line flush, and `placeBreaks` in `src/sigilweave/layout/KnuthPlass.cpp`
+clears the hyphen of a line whose break a limit forbids. In both the line
+still ends at that break, so the word is split across two lines with no
+hyphen drawn; the optimizing breaker does not read either limit while it
+chooses breaks, and scores the forbidden break with the hyphen's width and
+penalty before placement drops the glyph. The limits are meant to decide
+which hyphenation opportunities a line takes, so a forbidden break is not
+taken: the greedy breaker should end the line before the whole word, as it
+already does for the zone, and the optimizing breaker should not make the
+break a candidate. A test, under both breakers, should set a block whose
+last word is `extra­ordinarily` (one soft hyphen) at 110 px in the test
+face with `lastWordOfBlock = false` and find both halves on one line; and
+set a run of soft-hyphenated words at a measure where the unlimited setting
+ends three lines in a row between the pieces of a word, with
+`consecutiveLimit = 1`, and find no two lines in a row ending between the
+pieces of a word, whether or not a hyphen is drawn there.
+
+## A block whose hyphenation is off, and a degraded block, still break words without the hyphen
+
+`layoutParagraph` in `src/sigilweave/layout/LineBreak.cpp` decides whether
+a soft hyphen or a pattern point opens a break from the layout's own
+`HyphenationOptions::enabled`, so a block whose style turns hyphenation off
+over a hyphenating layout, and a block the candidate floor hands to the
+greedy breaker (which turns it off on that block's copy of the setting),
+keep every opportunity in the word list. Both breakers still break there,
+the flag suppressing only the hyphen's width and glyph, so the word is
+split across lines with no hyphen. Turning hyphenation off is meant to
+remove the opportunity and not just the glyph, so the word wraps or
+overflows whole, and a degrade is meant to drop the hyphens with the rest
+of the costly setting. A test should set `extra­ordinarily` at 110 px under
+a layout with hyphenation on and a block style with it off, under both
+breakers, and find the word whole on one line; and set the same word in a
+block that a candidate floor of 1 degrades and find it never split between
+its halves.
+
+## lastWordOfBlock protects only the last break point of the last word
+
+Both breakers forbid a break under `lastWordOfBlock = false` when the
+piece after it is the block's last word piece (`endWordIndex + 1 >=
+block.endWord` in `src/sigilweave/layout/Greedy.cpp`, the same test in
+`placeBreaks` in `src/sigilweave/layout/KnuthPlass.cpp`), so a last word
+with two or more hyphenation opportunities may still break at every one but
+its final one. The option is meant to keep the block's last word whole. A
+test should end a block with `hy­phen­ation` (two soft hyphens) at a
+measure that holds `hy-` beside the words before it but not the whole word,
+with `lastWordOfBlock = false`, and find all three pieces on one line under
+both breakers.
