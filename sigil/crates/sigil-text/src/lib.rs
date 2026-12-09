@@ -16,6 +16,8 @@
 //!   back to, and what a face measures.
 //! - [`shape`]: a segment of one face, script and direction as glyphs,
 //!   shaped once for every request that reads alike.
+//! - [`paragraph`]: text with its styles and settings cut into words
+//!   without a font, and the words shaped lazily, in order, into segments.
 //! - [`flow`]: where lines may go: the bands a layout asks about and the
 //!   line slots a flow hands out for each, straight or along a contour.
 
@@ -23,6 +25,7 @@ pub mod flow;
 pub mod fonts;
 pub mod hyphenation;
 mod over_parley;
+pub mod paragraph;
 pub mod shape;
 pub mod style;
 #[cfg(test)]
