@@ -99,6 +99,12 @@ needed but not quite, the fix is a fork pinned in `Cargo.toml` and offered
 upstream, never a copy of its source in this tree. What is written here
 anyway says in its comment what was found and why it did not serve.
 
+**A system library is used when it does more.** Where a library
+installed on the machine does more than a self-contained crate (a
+decoder that seeks in process, the machine's fonts, a platform's media
+stack), it is the dependency, and the README of the crate that needs it
+says what to install. Being self-contained is no reason to do less.
+
 **A type a proven crate already has is used as it is,** in signatures
 too: colours from `color`, curves from `kurbo`, brushes and images from
 `peniko`, a recorded drawing from `anyrender`, cameras, lights, meshes
@@ -201,9 +207,10 @@ listed here.
 
 ## Decisions still open
 
-- Which crate video goes through. `ffmpeg-sidecar` drives an FFmpeg
-  program, links nothing and both reads and writes; `ffmpeg-next` and
-  `gstreamer` link system libraries and seek in process.
+- Which crate video goes through, when video is taken up; it waits
+  behind the rest. `ffmpeg-next` and `gstreamer` link system libraries
+  and seek in process, which is the more capable kind; `ffmpeg-sidecar`
+  drives an FFmpeg program, links nothing and restarts to seek.
 - Where a test that compares type exactly gets its font once none is
   handed over: installed on the test machine by a setup step, or
   registered by the test harness alone.
