@@ -54,3 +54,15 @@ rule (opus) resumes in the next session unless the user says otherwise.
 **Effort (owner, 2026-09-22):** every subagent runs at `effort: "high"` — the Agent tool and workflow `agent()` both take it; the reshape workflow passes `EFFORT` (default high, overridable by `args.effort`).
 
 **Model (owner, evening 2026-09-22):** Opus 5.5 — the model id is `claude-opus-5-5` (the CLI from 2.1.280 knows it; the Agent tool enum does not, so pass the id through the workflow `model` string). Still effort high.
+
+2026-12-09 (owner, during the sigil-text rebuild on `sigil/text-port`, in reply to a status where I was
+reading SigilWeave sources and drafting briefs myself): "Please use more opus agents as we approach
+usage max. Even analysis and thinking. Your role is to triage and report and decide". What was asked:
+as the plan's usage limit nears, hand Opus agents the reading, analysis and thinking as well as the
+implementing. My reading of it: I no longer read specification sources, digest them, draft briefs
+from them or review diffs line by line in my own context; an Opus agent does each and hands back a
+short report, and I triage the reports, decide, merge and report to the owner. Keep my own turns few
+and small (each one re-reads this session's long context on the costlier model). Still `model: "opus"`,
+`effort: "high"`. Scope as given: "as we approach usage max"; I am treating it as the rule for the rest
+of this campaign.
+
