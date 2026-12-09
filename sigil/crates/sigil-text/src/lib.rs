@@ -8,11 +8,22 @@
 //!
 //! - [`unicode`]: what Unicode says of a text before any font or style is
 //!   involved (where lines may break, scripts, directions, case).
+//! - [`style`]: how text is styled, split into what the shaper reads and
+//!   what only the painter reads.
+//! - [`fonts`]: the faces text is set in, the face each character falls
+//!   back to, and what a face measures.
+//! - [`shape`]: a segment of one face, script and direction as glyphs,
+//!   shaped once for every request that reads alike.
 //! - [`flow`]: where lines may go: the bands a layout asks about and the
 //!   line slots a flow hands out for each, straight or along a contour.
 
 pub mod flow;
+pub mod fonts;
 mod over_parley;
+pub mod shape;
+pub mod style;
+#[cfg(test)]
+mod testing;
 pub mod unicode;
 
 pub use over_parley::{

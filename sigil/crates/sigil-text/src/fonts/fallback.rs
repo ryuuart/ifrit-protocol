@@ -1,0 +1,190 @@
+//! The face each character is set in when the face a style asked for does
+//! not map it.
+
+use std::ops::Range;
+
+use fontique::{FallbackKey, Language};
+use hashbrown::HashMap;
+use icu_properties::props::{GeneralCategory, Script, WhiteSpace};
+use icu_properties::{CodePointMapData, CodePointSetData};
+
+use crate::fonts::script::iso15924;
+use crate::fonts::{Face, FaceId, Fonts};
+
+impl Fonts {
+    /// The face to set `character` in, when `primary` is the face asked for
+    /// and the text is in `script` and `language`.
+    ///
+    /// The primary when it maps the character; otherwise the first face
+    /// that does, asked of in order: the machine's fallback families for
+    /// the script and language, when this collection finds the machine's
+    /// fonts, then every registered family in the order first registered,
+    /// each at its face nearest the primary's own weight, width and slant.
+    /// When none maps it, the primary, which then draws the face's own
+    /// missing glyph.
+    ///
+    /// The answer is kept for the primary, the character and the language,
+    /// and an ASCII character the primary maps is kept in a table of the
+    /// primary's own, so a warm pass over Latin text asks nothing.
+    pub fn resolve(&mut self, primary: &Face, character: char, script: Script, language: Option<Language>) -> Face {
+        let ascii = u32::from(character) < 128;
+        let bit = 1u128 << (u32::from(character) & 127);
+        if ascii
+            && self
+                .fallback
+                .ascii
+                .get(&primary.id())
+                .is_some_and(|mapped| mapped & bit != 0)
+        {
+            return primary.clone();
+        }
+        let key = (primary.id(), character, language);
+        if let Some(face) = self.fallback.resolved.get(&key) {
+            return face.clone();
+        }
+        let face = if primary.glyph(character).is_some() {
+            primary.clone()
+        } else {
+            self.search_fallback(primary, character, script, language)
+                .unwrap_or_else(|| primary.clone())
+        };
+        // A character the primary does not map may fall back differently
+        // by language, so only the primary's own answers go in the table
+        // that does not key on language.
+        if ascii && face == *primary {
+            *self.fallback.ascii.entry(primary.id()).or_default() |= bit;
+        }
+        self.fallback.resolved.insert(key, face.clone());
+        face
+    }
+
+    /// `text` cut where the face its characters resolve to changes, each
+    /// piece with its face, in text order.
+    ///
+    /// A character that [inherits its face](inherits_face) takes the face of
+    /// the character before it, so a mark stays with its base and a space
+    /// with the word it follows; one at the start takes the face of the
+    /// first character after it. Text of nothing but such characters is
+    /// set in the primary.
+    pub fn face_runs(
+        &mut self,
+        text: &str,
+        primary: &Face,
+        script: Script,
+        language: Option<Language>,
+    ) -> Vec<(Range<usize>, Face)> {
+        let mut runs = Vec::new();
+        let mut start = 0;
+        let mut current: Option<Face> = None;
+        for (at, character) in text.char_indices() {
+            if inherits_face(character) {
+                continue;
+            }
+            let face = self.resolve(primary, character, script, language);
+            match current.take() {
+                Some(previous) if previous != face => {
+                    runs.push((start..at, previous));
+                    start = at;
+                }
+                _ => {}
+            }
+            current = Some(face);
+        }
+        if !text.is_empty() {
+            runs.push((start..text.len(), current.unwrap_or_else(|| primary.clone())));
+        }
+        runs
+    }
+
+    /// The first face after the primary that maps `character`.
+    ///
+    /// This is the one place a fallback face is chosen. A resolver supplied
+    /// by a caller, with its own family lists or script preferences, would
+    /// be asked here, with these same four arguments, answering a face or
+    /// none; every answer, whoever gives it, is kept by [`Fonts::resolve`].
+    fn search_fallback(
+        &mut self,
+        primary: &Face,
+        character: char,
+        script: Script,
+        language: Option<Language>,
+    ) -> Option<Face> {
+        self.fallback.searches += 1;
+        let mut families = Vec::new();
+        if self.sources().system() {
+            let script = fontique::Script::from_bytes(iso15924(script));
+            families.extend(
+                self.collection
+                    .fallback_families(FallbackKey::new(script, language.as_ref())),
+            );
+        }
+        families.extend(self.registered.iter().copied());
+        let wanted = primary.attributes();
+        for id in families {
+            let Some(family) = self.collection.family(id) else {
+                continue;
+            };
+            let Some(info) = family.match_font(wanted.width, wanted.style, wanted.weight, true) else {
+                continue;
+            };
+            let Some(file) = info.load(Some(&mut self.source_cache)) else {
+                continue;
+            };
+            let maps = info
+                .charmap_index()
+                .charmap(file.as_ref())
+                .and_then(|map| map.map(character))
+                .is_some();
+            if !maps {
+                continue;
+            }
+            let attributes = fontique::Attributes::new(info.width(), info.style(), info.weight());
+            if let Some(face) = self.faces.face(&file, info.index(), attributes, [], None, false) {
+                return Some(face);
+            }
+        }
+        None
+    }
+
+    /// How many times a character was looked for beyond its primary: each
+    /// is a walk of the fallback families, which the memo exists to spare.
+    pub fn fallback_searches(&self) -> u64 {
+        self.fallback.searches
+    }
+}
+
+/// Whether `character` is set in the face of the character before it
+/// rather than choosing a face of its own: a mark, a joiner, a variation
+/// selector, white space, a control or a format character.
+pub fn inherits_face(character: char) -> bool {
+    if matches!(character, '\u{200C}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}') {
+        return true;
+    }
+    if CodePointSetData::new::<WhiteSpace>().contains(character) {
+        return true;
+    }
+    matches!(
+        CodePointMapData::<GeneralCategory>::new().get(character),
+        GeneralCategory::NonspacingMark
+            | GeneralCategory::EnclosingMark
+            | GeneralCategory::SpacingMark
+            | GeneralCategory::Control
+            | GeneralCategory::Format
+    )
+}
+
+/// The faces characters fell back to, by primary, character and language.
+#[derive(Default)]
+pub(crate) struct FallbackMemo {
+    resolved: HashMap<(FaceId, char, Option<Language>), Face>,
+    /// For each primary, the ASCII characters it maps, one bit each.
+    ascii: HashMap<FaceId, u128>,
+    searches: u64,
+}
+
+impl FallbackMemo {
+    pub(crate) fn clear(&mut self) {
+        self.resolved.clear();
+        self.ascii.clear();
+    }
+}
