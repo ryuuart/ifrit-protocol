@@ -51,7 +51,7 @@ impl Coverage {
     pub fn new(image: Image, bounds: Rect, threshold: f32) -> Self {
         Self {
             image,
-            bounds,
+            bounds: bounds.abs(),
             threshold,
             raster: Mutex::new(None),
         }
@@ -82,7 +82,7 @@ impl Coverage {
     /// The image drawn into an alpha raster round its bounds grown by
     /// `margin` and a pixel, thresholded, and measured.
     fn rasterise(&self, margin: f64) -> Option<Raster> {
-        let area = self.bounds.abs().inflate(margin + 1.0, margin + 1.0);
+        let area = self.bounds.inflate(margin + 1.0, margin + 1.0);
         if area.width() <= 0.0 || area.height() <= 0.0 {
             return None;
         }
@@ -110,7 +110,7 @@ impl Coverage {
     /// four nearest pixels and held at its edges inside the bounds, and
     /// nothing outside them.
     fn alpha_at(&self, x: f64, y: f64) -> u8 {
-        let bounds = self.bounds.abs();
+        let bounds = self.bounds;
         let (columns, rows) = (self.image.width(), self.image.height());
         if columns == 0 || rows == 0 || x < bounds.x0 || x >= bounds.x1 || y < bounds.y0 || y >= bounds.y1 {
             return 0;
