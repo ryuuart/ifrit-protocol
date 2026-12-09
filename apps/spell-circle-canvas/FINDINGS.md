@@ -529,3 +529,45 @@ the old ones. The key is meant to hold everything about the setting a break
 decision reads. A test should compose a live full-width passage with tsume
 0 and then with tsume 0.25 at the same measure, and find the second layout
 reusing no block and breaking as a settled layout under tsume 0.25 does.
+
+## The ellipsis is fitted to the geometry's last interval, not to the line it ends
+
+`applyEllipsis` in `src/sigilweave/layout/Ellipsis.cpp` takes the last
+interval the geometry yields to be the one the last placed line sits in: it
+trims that line against the end of that interval, sets the marker after the
+line's last run, and names that interval on the marker. The fill can stop
+before the geometry does — a block ends in the left part of a band an
+exclusion splits and the next block finds no band, keeps retract lines, a
+block starts in the next frame — and then the marker can stand past the end
+of its own interval, over the exclusion, or be measured against a band of
+another length. The marker is meant to end inside the interval of the last
+placed line, that line trimmed as far as it needs. A test should set two
+blocks into an exclusion flow whose last band an exclusion splits in two,
+the first block's last line filling the left part and the second block left
+unplaced, with an ellipsis, and find the marker ending within the left part
+and reporting that interval's index.
+
+## A line ending in an inserted hyphen hangs the letter before it, not the hyphen
+
+`placeWords` in `src/sigilweave/layout/Placement.cpp` looks the line's end
+up in `ParagraphLayoutOptions::hanging` by the last character of the last
+word's text and measures it by that word's last glyph, so when the line
+ends at a hyphenation break the hyphen drawn after the word, which is the
+line's last glyph, is never asked about. The stock Latin table hangs the
+hyphen by 0.55 of its advance, and a hanging table is meant to hang the
+character that ends the line. A test should set a justified passage with
+`kit::hanging::latin()` at a measure where a line ends at a soft hyphen,
+and find that line's hyphen glyph ending 0.55 of its own advance past the
+measure.
+
+## An exclusion's margin misses the edge that closes an open sub-path
+
+`PathFlowShape` in `src/sigilweave/layout/FlowShape.cpp` reads an open
+sub-path as closed for its fill, but builds the margin by stroking the path
+as given, and the stroke of an open contour follows its drawn segments and
+caps their two ends without the closing edge, so the band within the margin
+of that edge, away from its ends, is left to the text. The margin is meant
+to be every point within that distance of the region the path encloses. A
+test should exclude an open semicircular arc 200 px across with a margin of
+20 px and find the free intervals of a band 5 px beyond its chord the same
+as those of the same arc closed.
