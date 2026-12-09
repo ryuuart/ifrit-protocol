@@ -4,9 +4,9 @@
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use fontique::Language;
 use harfrust::Feature;
 use hashbrown::{Equivalent, HashMap};
+use icu_locale_core::LanguageIdentifier;
 use icu_properties::props::Script;
 
 use crate::fonts::{FaceId, Fonts};
@@ -64,7 +64,10 @@ impl Fonts {
             return Arc::clone(shaped);
         }
         self.shapes.misses += 1;
-        let shaped = Arc::new(self.shaper.shape(request));
+        let language = request
+            .language
+            .and_then(|language| self.languages.tags(language).shaping.as_ref());
+        let shaped = Arc::new(self.shaper.shape(request, language));
         if self.shapes.map.len() >= MAX_ENTRIES {
             self.shapes.map.clear();
         }
@@ -95,7 +98,7 @@ struct ShapeKey {
     lengths: [u32; 3],
     script: Script,
     direction: Direction,
-    language: Option<Language>,
+    language: Option<LanguageIdentifier>,
     features: Box<[Feature]>,
     text: Box<str>,
 }
@@ -108,7 +111,7 @@ struct ShapeKeyRef<'a> {
     lengths: [u32; 3],
     script: Script,
     direction: Direction,
-    language: Option<Language>,
+    language: Option<&'a LanguageIdentifier>,
     features: FeatureList<'a>,
     text: &'a str,
 }
@@ -136,7 +139,7 @@ impl<'a> ShapeKeyRef<'a> {
             lengths: self.lengths,
             script: self.script,
             direction: self.direction,
-            language: self.language,
+            language: self.language.cloned(),
             features: self.features.0.into(),
             text: self.text.into(),
         }
@@ -150,7 +153,7 @@ impl ShapeKey {
             lengths: self.lengths,
             script: self.script,
             direction: self.direction,
-            language: self.language,
+            language: self.language.as_ref(),
             features: FeatureList(&self.features),
             text: &self.text,
         }

@@ -29,6 +29,9 @@ pub mod style;
 mod testing;
 pub mod unicode;
 
+/// A language a text is set in, as BCP 47 identifies it: what every stage
+/// of the engine takes, so a caller needs no other crate to name one.
+pub use icu_locale_core::LanguageIdentifier;
 pub use over_parley::{
     Align, Block, Exclusions, Flow, FontSources, Fonts, Frames, Glyph, Interval, Layout, Line, Paragraph, Partial,
     Placed, Run, SOFT_HYPHEN, Span, Style, Wrap, WritingMode, hyphenate,

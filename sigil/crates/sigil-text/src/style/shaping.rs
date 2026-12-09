@@ -2,9 +2,10 @@
 
 use std::hash::{Hash, Hasher};
 
-use fontique::{FontStyle, FontWeight, FontWidth, Language};
+use fontique::{FontStyle, FontWeight, FontWidth};
 use harfrust::Feature;
 use harfrust::font::Variation;
+use icu_locale_core::LanguageIdentifier;
 
 use crate::style::Family;
 use crate::style::bits::{Bitwise, BitwiseSlice};
@@ -44,7 +45,7 @@ pub struct ShapingStyle {
     pub scale_x: f32,
     /// The language the text is in, which chooses fallback faces and the
     /// face's localised forms. `None` states none.
-    pub language: Option<Language>,
+    pub language: Option<LanguageIdentifier>,
     /// OpenType features, each over the whole of a shaped segment.
     pub features: Vec<Feature>,
     /// Positions on the face's axes, applied after the weight, width and
@@ -96,7 +97,7 @@ impl ShapingStyle {
         u32,
         (u8, Option<u32>),
         [u32; 4],
-        &Option<Language>,
+        &Option<LanguageIdentifier>,
         FeatureList<'_>,
         BitwiseSlice<'_, Variation>,
     ) {

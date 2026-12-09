@@ -9,6 +9,7 @@
 
 mod face;
 mod fallback;
+mod language;
 mod matching;
 mod metrics;
 mod registry;

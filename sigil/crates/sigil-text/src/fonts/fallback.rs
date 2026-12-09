@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use fontique::{FallbackKey, Language};
 use hashbrown::HashMap;
+use icu_locale_core::LanguageIdentifier;
 use icu_properties::props::{GeneralCategory, Script, WhiteSpace};
 use icu_properties::{CodePointMapData, CodePointSetData};
 
@@ -23,10 +24,17 @@ impl Fonts {
     /// When none maps it, the primary, which then draws the face's own
     /// missing glyph.
     ///
-    /// The answer is kept for the primary, the character and the language,
-    /// and an ASCII character the primary maps is kept in a table of the
-    /// primary's own, so a warm pass over Latin text asks nothing.
-    pub fn resolve(&mut self, primary: &Face, character: char, script: Script, language: Option<Language>) -> Face {
+    /// The answer is kept for the primary, the character and the
+    /// language's language, script and region (fallback has no use for a
+    /// variant), and an ASCII character the primary maps is kept in a table
+    /// of the primary's own, so a warm pass over Latin text asks nothing.
+    pub fn resolve(
+        &mut self,
+        primary: &Face,
+        character: char,
+        script: Script,
+        language: Option<&LanguageIdentifier>,
+    ) -> Face {
         let ascii = u32::from(character) < 128;
         let bit = 1u128 << (u32::from(character) & 127);
         if ascii
@@ -38,6 +46,7 @@ impl Fonts {
         {
             return primary.clone();
         }
+        let language = language.and_then(|language| self.languages.tags(language).fallback);
         let key = (primary.id(), character, language);
         if let Some(face) = self.fallback.resolved.get(&key) {
             return face.clone();
@@ -71,7 +80,7 @@ impl Fonts {
         text: &str,
         primary: &Face,
         script: Script,
-        language: Option<Language>,
+        language: Option<&LanguageIdentifier>,
     ) -> Vec<(Range<usize>, Face)> {
         let mut runs = Vec::new();
         let mut start = 0;
