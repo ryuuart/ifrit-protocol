@@ -113,3 +113,4 @@
 - [Text engine after SigilWeave](text-engine-after-sigilweave-2026-12-09.md) — OWNER 2026-12-09: stop steering Parley, build our own text architecture after SigilWeave, one responsibility a file, annotated, explore Slang; drive, do not roadblock
 - [text-engine-design](text-engine-design.md) — DESIGN of the sigil-text rebuild after SigilWeave: base crates, module map, names, rules for implementing agents
 - [text-engine-progress](text-engine-progress.md) — PROGRESS of the sigil-text rebuild: stage list, what landed, Slang finding, public names for the owner's review
+- [text-engine-consumers](text-engine-consumers.md) — who uses the old sigil-text surface (sigil-page, the binding, sigil.text, sketches, tests) and what the new Layout must serve at the flip

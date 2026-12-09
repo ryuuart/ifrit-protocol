@@ -18,7 +18,7 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 | 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | landed 1029247 (merge of 4fc32c6); `FlowTest` 12 of 13 (the last needs layout: no run sits inside an exclusion), `FlowShapeTest` 7 of 7, the 3 `placeAt` cases; a path's margin is exact for the flattened polygon (a disc swept along each edge) where SigilWeave unions a stroke |
 | 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | landed 1a9cdfb (merge of 7090145); shaper cases on the instrument faces agree (Arabic joining and lam-alef, Devanagari conjuncts, cuneiform clusters, variable axis, horizontal scale, letter spacing a cluster, cache identity); left for later: emoji (machine faces), vertical features (the face is only in the C++ tree: copy `VerticalFeatures.ttf` and its generator into `sigil/assets/fonts` at the vertical stage), optical kerning, the caller's fallback resolver made public |
 | 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | landed a1b6347 (merge of a81dd47); `KitTest` pattern cases agree on SigilWeave's own table; follow-ups landed with it (3c85bb9): a TeX table loads with its unmatchable entries left out and counted (every table of the `hyphenation` crate parses; Indic and Thai tables mostly skip, their patterns hold combining marks), one language type across the crate, the fourth base direction |
-| 4 | `paragraph/`: Paragraph, spans, Word, analysis, lazy shaping into segments, hyphenation seam and patterns, kinsoku filter, placeholders | |
+| 4 | `paragraph/`: Paragraph, spans, Word, analysis, lazy shaping into segments, hyphenation seam and patterns, kinsoku filter, placeholders | running in `/home/user/wt/paragraph` (branch `text/paragraph`); brief in the session scratchpad |
 | 5 | `block/`, `layout/`, `breaking/greedy`, `place/`, `paint/`: blocks and their styles, interval sequence, greedy breaker, placement and alignment, Layout, line metrics, draw into a Picture | |
 | 6 | `overflow/` and justification: line clamp, ellipsis, the three justification passes, hyphen rules | |
 | 7 | `breaking/` Knuth and Plass, balance, scores, kept breaks and the live composer, candidate floor and degrade | |
@@ -27,7 +27,7 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 | 10 | The flip: Python binding and `sigil.text` on the new engine, sketches, plates; `over_parley/` and Parley removed; READMEs | |
 | 11 | Frames and story: resume, keeps, first baseline, distribution; initial letters; placeholders; beside and warichu | |
 | 12 | Decorations, paint layers, choreography read-outs, queries and selectors, rich text and type sheets, text transform, optical kerning, paragraph retention, incremental edits | |
-| 13 | (second reading running in `/home/user/wt/findings`, branch `text/findings`) SigilWeave defects confirmed by a second reading and entered in `apps/spell-circle-canvas/FINDINGS.md`; `PARITY.md` for the crate; the API list for the owner | |
+| 13 | Second reading done and merged (ac2f345): 15 entries in `apps/spell-circle-canvas/FINDINGS.md` (10 of 13 suspects confirmed, 3 more found beside them, 2 refuted, the strike-out one undetermined); the verdicts are in the design note's departures section. Still to do at the end: `PARITY.md` for the crate; the API list for the owner | partly |
 
 ## Slang (reported to the owner as found, 2026-12-09)
 
@@ -68,3 +68,6 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 
 ## Corrections to what I said earlier
 - I told the owner the stock English hyphenation "can find more points, never different ones" than SigilWeave's table. That repeated SigilWeave's own comment unprobed; the hyphenation stage measured it and it is false (see the design note). Say so in the next report.
+
+## Who consumes the old surface (inventory 2026-12-09, for the flip)
+See [[text-engine-consumers]].

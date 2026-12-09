@@ -99,17 +99,24 @@ Names follow the repository: full words, no invented abbreviations, a name says 
 
 ## Where this engine departs from SigilWeave on purpose
 
-Results match except where SigilWeave's code contradicts its own documentation; there the documented intent is built and the difference is written into the crate's `PARITY.md`. Known so far (read from the C++, not yet confirmed by a C++ test):
+Results match except where SigilWeave's code contradicts its own documentation; there the documented intent is built and the difference is written into the crate's `PARITY.md`. Each of these was confirmed by a second reading of the C++ (2026-12-09) and is entered in `apps/spell-circle-canvas/FINDINGS.md` with the test that would show it; none is covered by a SigilWeave test:
 
-- hyphenation limits (`consecutive`, last word of a block, a block with hyphenation off, the degrade) must refuse the *break*, not only hide the hyphen;
-- Knuth and Plass must score the last line against the measure less the last-line indent;
-- a frame's last line of a block that continues is not the block's last line;
-- a block resumed in the next frame does not take the first-line indent again;
-- kept breaks are reused only at a measure no wider than they were made for;
-- the ellipsis measures against the last placed line's interval;
-- hanging at a line's end considers a drawn hyphen.
+- a hyphen break a block's rules refuse (the consecutive limit, the last word of a block) is not taken: the whole word goes to the next line, as with the zone; SigilWeave hides the hyphen and still ends the line inside the word, under both breakers;
+- "the last word of a block may not be broken" protects every hyphenation point of that word, not only its last;
+- a block whose hyphenation is off, and a block degraded to the greedy breaker, break at no hyphenation point (SigilWeave decides the opportunities from the layout-wide setting only);
+- Knuth and Plass scores a block's last line against the measure less the last-line indent;
+- the last line a frame holds of a block that continues is not the block's last line (SigilWeave's settled optimizing breaker sets it as one);
+- a block resumed in the next frame does not take the first-line indent again (its bands are asked for as lines after the first);
+- kept breaks are decided at the whole pixel below the measure, so they are never reused at a measure narrower than they were made for; a kept list is placed from the interval the block starts at now (SigilWeave keeps absolute interval indices); the key holds everything a break decision reads, the mojikumi table and tsume included;
+- the ellipsis is fitted to the interval of the last placed line, not the flow's last interval;
+- hanging at a line's end asks about the drawn hyphen when the line ends in one;
+- a word exactly as long as its two letter limits together is offered to the hyphenator (built in `hyphenation::Limits`);
+- a character no script claims answers Common (built in `unicode::script_of`);
+- an exclusion's margin covers the edge that closes an open sub-path (built in `flow`).
 
-Accepted and shared with SigilWeave: no kerning or ligature across a word's edge, including an untaken hyphenation point; bidirectional reordering is by word, with the glue of the visually left word; tab stops on straight left-to-right horizontal intervals only.
+Read and found not to be defects, so nothing departs: case mapping passes the span's language (only an untagged span differs: the process's locale there, the root locale here); the bidirectional fast path agrees with the full algorithm when the text holds explicit left-to-right controls. Undetermined: whether the strike-out metric names the band's top or bottom (the face's table says the top of the stroke; build that in the decoration stage).
+
+Accepted and shared with SigilWeave: no kerning or ligature across a word's edge, including an untaken hyphenation point; bidirectional reordering is by word, with the glue of the visually left word; tab stops on straight left-to-right horizontal intervals only. A word that carries punctuation ("hyphenation,") gets no pattern points, in SigilWeave's hyphenator and in both of ours; nothing in SigilWeave documents another intent, so it is kept for parity and listed for the owner to decide (TeX hyphenates the run of letters).
 
 Different by design: a boundary between spans that differ only in paint does not cut a shaped segment, where SigilWeave cuts at every span boundary and so loses the kerning pair or ligature under a colour change. In realtime work a paint boundary moves through the text frame by frame; were it to cut, a word's width, and with it the line breaks, would move with the colour. A ligature that straddles a paint boundary takes the paint of its first character. On the instrument faces the results are the same unless a boundary splits a ligature.
 
