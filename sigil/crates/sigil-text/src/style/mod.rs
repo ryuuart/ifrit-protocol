@@ -20,6 +20,7 @@ pub use family::Family;
 pub use paint::{Decoration, DecorationKind, DecorationSide, DecorationSpan, PaintStyle};
 pub use partial::Partial;
 pub use settings::{feature, parse_features, parse_variations, variation};
+pub(crate) use shaping::FeatureList;
 pub use shaping::ShapingStyle;
 pub use text::Style;
 

@@ -8,9 +8,17 @@
 //!
 //! - [`style`]: how text is styled, split into what the shaper reads and
 //!   what only the painter reads.
+//! - [`fonts`]: the faces text is set in, the face each character falls
+//!   back to, and what a face measures.
+//! - [`shape`]: a segment of one face, script and direction as glyphs,
+//!   shaped once for every request that reads alike.
 
+pub mod fonts;
 mod over_parley;
+pub mod shape;
 pub mod style;
+#[cfg(test)]
+mod testing;
 
 pub use over_parley::{
     Align, Block, Exclusions, Flow, FontSources, Fonts, Frames, Glyph, Interval, Layout, Line, Paragraph, Partial,
