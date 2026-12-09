@@ -111,6 +111,8 @@ Results match except where SigilWeave's code contradicts its own documentation; 
 
 Accepted and shared with SigilWeave: no kerning or ligature across a word's edge, including an untaken hyphenation point; bidirectional reordering is by word, with the glue of the visually left word; tab stops on straight left-to-right horizontal intervals only.
 
+Different by design: a boundary between spans that differ only in paint does not cut a shaped segment, where SigilWeave cuts at every span boundary and so loses the kerning pair or ligature under a colour change. In realtime work a paint boundary moves through the text frame by frame; were it to cut, a word's width, and with it the line breaks, would move with the colour. A ligature that straddles a paint boundary takes the paint of its first character. On the instrument faces the results are the same unless a boundary splits a ligature.
+
 Different by choice of crate: the stock hyphenation tables are the `hyphenation` crate's (SigilWeave ships an English table of its own that it calls a subset of the TeX one; it is not, about one word in twelve of a sample breaks at a point the full table does not give, so stock English points differ; SigilWeave's table still loads through `hyphenation::Patterns` and gives SigilWeave's points); segmentation is ICU4X where SigilWeave uses ICU4C.
 
 ## Rules for an implementing agent

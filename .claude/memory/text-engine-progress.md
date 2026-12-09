@@ -14,10 +14,10 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 | # | Stage | Status |
 |---|---|---|
 | 0 | Old engine moved to `src/over_parley/`; base crates added | landed 730d113 |
-| 1 | `unicode/`: line breaks with mandatory flag and strictness, graphemes, words, sentences, script runs, bidirectional levels and visual order, vertical orientation, full width, case mapping, character classes | landed 9241f68; every ported `UnicodeTest` case agrees under ICU4X; bidi classes read from ICU; open: SigilWeave's fourth base direction (automatic, right to left when no strong character) is not there yet |
+| 1 | `unicode/`: line breaks with mandatory flag and strictness, graphemes, words, sentences, script runs, bidirectional levels and visual order, vertical orientation, full width, case mapping, character classes | landed 9241f68; every ported `UnicodeTest` case agrees under ICU4X; bidi classes read from ICU; the fourth base direction (automatic, right to left when no strong character) added with the hyphenation follow-ups; a line feed after a carriage return takes the carriage return's level |
 | 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | landed 1029247 (merge of 4fc32c6); `FlowTest` 12 of 13 (the last needs layout: no run sits inside an exclusion), `FlowShapeTest` 7 of 7, the 3 `placeAt` cases; a path's margin is exact for the flattened polygon (a disc swept along each edge) where SigilWeave unions a stroke |
 | 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | landed 1a9cdfb (merge of 7090145); shaper cases on the instrument faces agree (Arabic joining and lam-alef, Devanagari conjuncts, cuneiform clusters, variable axis, horizontal scale, letter spacing a cluster, cache identity); left for later: emoji (machine faces), vertical features (the face is only in the C++ tree: copy `VerticalFeatures.ttf` and its generator into `sigil/assets/fonts` at the vertical stage), optical kerning, the caller's fallback resolver made public |
-| 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | landed a1b6347 (merge of a81dd47); `KitTest` pattern cases agree on SigilWeave's own table; follow-up running: one language type, lenient table loading, the fourth base direction |
+| 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | landed a1b6347 (merge of a81dd47); `KitTest` pattern cases agree on SigilWeave's own table; follow-ups landed with it (3c85bb9): a TeX table loads with its unmatchable entries left out and counted (every table of the `hyphenation` crate parses; Indic and Thai tables mostly skip, their patterns hold combining marks), one language type across the crate, the fourth base direction |
 | 4 | `paragraph/`: Paragraph, spans, Word, analysis, lazy shaping into segments, hyphenation seam and patterns, kinsoku filter, placeholders | |
 | 5 | `block/`, `layout/`, `breaking/greedy`, `place/`, `paint/`: blocks and their styles, interval sequence, greedy breaker, placement and alignment, Layout, line metrics, draw into a Picture | |
 | 6 | `overflow/` and justification: line clamp, ellipsis, the three justification passes, hyphen rules | |
@@ -27,7 +27,7 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 | 10 | The flip: Python binding and `sigil.text` on the new engine, sketches, plates; `over_parley/` and Parley removed; READMEs | |
 | 11 | Frames and story: resume, keeps, first baseline, distribution; initial letters; placeholders; beside and warichu | |
 | 12 | Decorations, paint layers, choreography read-outs, queries and selectors, rich text and type sheets, text transform, optical kerning, paragraph retention, incremental edits | |
-| 13 | SigilWeave defects confirmed by a second reading and entered in `apps/spell-circle-canvas/FINDINGS.md`; `PARITY.md` for the crate; the API list for the owner | |
+| 13 | (second reading running in `/home/user/wt/findings`, branch `text/findings`) SigilWeave defects confirmed by a second reading and entered in `apps/spell-circle-canvas/FINDINGS.md`; `PARITY.md` for the crate; the API list for the owner | |
 
 ## Slang (reported to the owner as found, 2026-12-09)
 
@@ -41,7 +41,7 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 - `LineBreak { offset, mandatory }`, `LineBreakRules { strictness, word_break, language }`, `line_breaks(text, &rules)`: an iterator; the rules use ICU's own enums and are owned so a paragraph stores and compares them, in place of SigilWeave's locale string (`"ja@lb=strict"`).
 - `grapheme_boundaries`, `word_boundaries`, `sentence_starts`: iterators of offsets.
 - `ScriptRun { range, script }`, `script_runs`, `script_of`, `is_specific`, `shaper_script`: scripts are ICU's type, never an integer code.
-- `BaseDirection { Auto, LeftToRight, RightToLeft }`, `levels(text, base) -> Levels` (`Uniform { level, length } | Mixed(Vec<Level>)`), `visual_order(&levels) -> VisualOrder` (`Logical | Reordered`): the common all-left-to-right answers allocate nothing.
+- `BaseDirection { Auto, AutoRightToLeft, LeftToRight, RightToLeft }`, `levels(text, base) -> Levels` (`Uniform { level, length } | Mixed(Vec<Level>)`), `visual_order(&levels) -> VisualOrder` (`Logical | Reordered`): the common all-left-to-right answers allocate nothing.
 - `Orientation { Upright, Sideways }`, `orientation(char)`; `is_full_width(char)`.
 - `TextTransform { None, Uppercase, Lowercase, Capitalize }` with `apply(text, language, opens_word) -> Cow<str>`.
 - `is_white_space`, `is_hard_line_break`, `inherits_face`, `is_letter`, `is_upper_case`, `TAB`, `SOFT_HYPHEN`, `OBJECT_REPLACEMENT`; `line_start_prohibited()`, `line_end_prohibited()` (the listings a kinsoku table is made from).
@@ -57,7 +57,9 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 **`hyphenation`**
 - `trait Hyphenator { fn break_points(&self, word, language) -> Vec<usize> }`: the seam; a paragraph holds an `Arc<dyn Hyphenator>`.
 - `Limits { minimum_word_length, minimum_letters_before, minimum_letters_after, capitalized_words }` with `admits_word`, `keeps_point`: the two decisions analysis makes; lengths count characters.
-- `Patterns::parse(language, tex_table) -> Result<Patterns>`: Liang's method over a table in TeX's format. `Dictionaries::new()`: the embedded tables of the `hyphenation` crate, read on first use. `soften(text, &hyphenator, language, &limits) -> String`.
+- `Patterns::parse(language, tex_table) -> Result<Patterns>`: Liang's method over a table in TeX's format; `pattern_count()`, `skipped()` (entries left out because they hold a character no word can match). `Dictionaries::new()`: the embedded tables of the `hyphenation` crate, read on first use. `soften(text, &hyphenator, language, &limits) -> String`.
+
+**crate root**: `LanguageIdentifier` (ICU's, re-exported): the one language type in every public signature; it can say `de-1901`, which fontique's cannot. `Fonts` works out the tags its crates read once for each identifier.
 
 **`style`**, **`fonts`**, **`shape`**
 - `Style { shaping: ShapingStyle, paint: PaintStyle }` with chained setters; `Partial`; `Family { Default, Named, Generic }`; `parse_features`, `parse_variations`, `feature`, `variation`; `Decoration` and its kinds.
