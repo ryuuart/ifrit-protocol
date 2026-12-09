@@ -160,6 +160,27 @@ mod tests {
     }
 
     #[test]
+    fn a_margin_grows_an_even_odd_ring_outwards_and_shrinks_its_hole() {
+        use sigil_picture::kurbo::Circle;
+        let mut ring = Circle::new((200.0, 150.0), 100.0).to_path(1e-3);
+        ring.extend(Circle::new((200.0, 150.0), 50.0).to_path(1e-3));
+        let shape = Filled::new(&ring, Fill::EvenOdd);
+        // Through the centre the ring is [100, 150] and [250, 300]; ten of
+        // margin takes ten more on every side of each, the hole's included.
+        let grown = shape.occupied(Axis::Lines, 149.0..151.0, 10.0);
+        let wanted = [90.0..160.0, 240.0..310.0];
+        assert_eq!(grown.len(), 2, "{grown:?}");
+        for (given, wanted) in grown.iter().zip(wanted) {
+            // Within the flattening tolerance and the band's own depth.
+            assert!(
+                (given.start - wanted.start).abs() <= FLATTEN_TOLERANCE + 0.1
+                    && (given.end - wanted.end).abs() <= FLATTEN_TOLERANCE + 0.1,
+                "{grown:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_round_ellipse_is_a_circle_and_a_long_one_is_its_outline() {
         let round = ellipse(Rect::new(0.0, 0.0, 50.0, 50.0));
         assert_eq!(round.occupied(Axis::Lines, 20.0..30.0, 0.0), [0.0..50.0]);
