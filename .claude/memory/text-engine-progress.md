@@ -81,3 +81,20 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 
 ## Who consumes the old surface (inventory 2026-12-09, for the flip)
 See [[text-engine-consumers]].
+
+## Briefs drafted ahead, and what I decided from their hand-backs (2026-12-09)
+
+Briefs live in `.claude/memory/briefs/text-engine/`. Each later brief leaves a `<<LAYOUT>>` (and for stage F a `<<PAINT>>`) section and its worktree path to fill in when its stage launches.
+
+**Stage F (`brief-layers-queries-choreography.md`) and stage G (`brief-frames-keeps-initials-beside.md`, cut into G1 frames, first baseline, distribution, reserved band, keeps, the chain; G2 initial letters and ruby/warichu, which needs only G1's resumed pass).** Decided:
+- Python side (authoring model, arithmetic over arrays Rust returns): queries by regex, word ranges, marker sets, selectors, the per-glyph fade/tint/angle maths, shadow/glow/outline presets, the layout guard and labels, the story and cascading block styles. SigilWeave has no hit testing, carets or selection rectangles. Rust owes it: a batch `set_paints`, and read-out fields for sentence, span, interval and pen, the cluster's text range, the bidi level.
+- One draw that takes a style index and a transform a glyph, in place of SigilWeave's three paths (style-per-glyph draw, choreography batches, placed-glyph draw).
+- Frames: a `layout_frames` chain that measures the next frame itself (no `nextMeasure` option); distribution reads which way lines stack from the flow.
+- A story in Rust is one `Paragraph` with many blocks through a chain of frames; several paragraphs through one chain is Python's threading.
+- The highlight's default fill follows SigilWeave's code (alpha set to a quarter of full, whatever the text's alpha); the Rust doc in `style/paint.rs` is corrected at the decoration stage.
+- One initial letter a pass, as SigilWeave, at first; a block's style carrying its own is for the owner's list.
+- For the owner's list: whether `sigil_picture::GlyphRun` takes a transform a glyph (today every turned glyph is a run of its own); it changes the picture crate's CPU and GPU executors and the GPU side cannot be checked in the container.
+- Not ported: the material resolver and the Skia atlas details.
+
+**Suspected defects in SigilWeave from that reading, NOT yet read a second time and NOT in the findings queue**: `distributeInFrame` moves intervals by interval number but runs by band (`Blocks.cpp` ~391); distribution assumes columns stack right to left (~361); `PARITY.md` line 37 against `InitialLetter.cpp:191` on a negative sink; `axisIsAdvanceInvariant` samples two positions of 1024 glyphs (`FontContext.cpp` ~490); the tint on shader paints skips a clamp and `alphaScale` above 1 applies only when tinted (`Choreograph.cpp` 124-133, 257-260); warichu breaks again greedily where `warichuSplit` chose a word (`Beside.cpp` 95-122); a reading's baseline ignores descent (`Beside.cpp` 51-53, low confidence); the glyph wrap may miss an outline's closing segment (`InitialLetter.cpp` ~256, unverified). One refuting read settles these together with whatever the other digest reports.
+
