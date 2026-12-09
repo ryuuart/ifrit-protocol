@@ -419,8 +419,8 @@ the flag suppressing only the hyphen's width and glyph, so the word is
 split across lines with no hyphen. Turning hyphenation off is meant to
 remove the opportunity and not just the glyph, so the word wraps or
 overflows whole, and a degrade is meant to drop the hyphens with the rest
-of the costly setting. A test should set `extra­ordinarily` at 110 px under
-a layout with hyphenation on and a block style with it off, under both
+of the costly setting. A test should set `extra­ordinarily` (one soft
+hyphen) at 110 px under a layout with hyphenation on and a block style with it off, under both
 breakers, and find the word whole on one line; and set the same word in a
 block that a candidate floor of 1 degrades and find it never split between
 its halves.
@@ -437,3 +437,47 @@ test should end a block with `hy­phen­ation` (two soft hyphens) at a
 measure that holds `hy-` beside the words before it but not the whole word,
 with `lastWordOfBlock = false`, and find all three pieces on one line under
 both breakers.
+
+## The optimizing breaker fits a block's last line to the measure without its last-line indent
+
+`knuthPlassBlock` in `src/sigilweave/layout/KnuthPlass.cpp` scores every
+candidate line, the block's final one included, against the interval's
+full length, and `placeBreaks` then sets the final line in that length less
+`IndentOptions::lastLine`; a final line whose natural width falls between
+the two is accepted at a ratio of zero and placed running past the end of
+its interval. The greedy breaker fits the final line against the shortened
+measure, and the indent is meant to be part of the measure the last line is
+set in. A test should set a ragged block under the optimizing breaker with
+`indent.lastLine = 40` at a measure where the final line, unindented, is
+wider than the measure less 40 px, and find every run of the final line
+ending within its interval.
+
+## A frame's last line of a block that continues is set as the block's last line by the settled optimizing breaker
+
+When the geometry runs out before a block does, `knuthPlassBlock` in
+`src/sigilweave/layout/KnuthPlass.cpp` keeps the path that placed the most
+words, so its break list ends at the frame's last line, and `placeBreaks`
+treats the last entry of any list as the block's final line: that line is
+set at `JustificationOptions::lastLineAlignment` rather than justified,
+takes `IndentOptions::lastLine`, and draws no hyphen when it ends at a
+hyphenation point. The greedy breaker and the live composer, which decides
+every break of the block before it places one, do not. Only a
+paragraph-final or hard-break-final line is meant to be set as a last line.
+A test should set a justified block of six lines into a frame three lines
+deep under the optimizing breaker without `live`, and find the third line
+justified to the measure, standing at the start indent, and drawing the
+hyphen glyph when it ends at a soft hyphen.
+
+## A block resumed in the next frame indents its first line there again
+
+`layoutParagraph` in `src/sigilweave/layout/LineBreak.cpp` resumes a block
+part-way by moving its first word to the resume point and dropping its air,
+but opens it like any other block, so `IntervalSequence` in
+`src/sigilweave/layout/ParagraphLayoutInternal.h` counts the resumed line
+as the block's line zero, adds `IndentOptions::firstLine` to it and asks
+the geometry for it as the block's first line. The first-line indent is
+meant for the block's own first line only, in whichever frame that line
+falls. A test should set a block with `indent.firstLine = 24` into a frame
+that holds two of its lines, lay the next frame out from
+`firstUnplacedWord`, and find that frame's first line starting at 0 px,
+under both breakers.
