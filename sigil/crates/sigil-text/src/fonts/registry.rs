@@ -9,6 +9,7 @@ use sigil_core::{Error, Result};
 use crate::fonts::FontSources;
 use crate::fonts::face::FaceTable;
 use crate::fonts::fallback::FallbackMemo;
+use crate::fonts::language::LanguageMemo;
 use crate::fonts::matching::MatchMemo;
 use crate::shape::{ShapeCache, Shaper};
 
@@ -34,6 +35,8 @@ pub struct Fonts {
     pub(crate) faces: FaceTable,
     pub(crate) matched: MatchMemo,
     pub(crate) fallback: FallbackMemo,
+    /// What fontique and harfrust call each language text was set in.
+    pub(crate) languages: LanguageMemo,
     pub(crate) shaper: Shaper,
     pub(crate) shapes: ShapeCache,
 }
@@ -62,6 +65,7 @@ impl Fonts {
             faces: FaceTable::default(),
             matched: MatchMemo::default(),
             fallback: FallbackMemo::default(),
+            languages: LanguageMemo::default(),
             shaper: Shaper::default(),
             shapes: ShapeCache::default(),
         }

@@ -2,10 +2,10 @@
 
 use std::hash::{Hash, Hasher};
 
-use fontique::Language;
-use harfrust::{Buffer, ClusterLevel, Feature, GlyphId, ShapeOptions, ShapePlan, ShaperFont, Tag};
+use harfrust::{Buffer, ClusterLevel, Feature, GlyphId, Language, ShapeOptions, ShapePlan, ShaperFont, Tag};
 use hashbrown::hash_map::EntryRef;
 use hashbrown::{Equivalent, HashMap};
+use icu_locale_core::LanguageIdentifier;
 use icu_properties::props::Script;
 use sigil_picture::Glyph;
 
@@ -31,7 +31,8 @@ impl Default for Shaper {
 }
 
 impl Shaper {
-    /// The request's text as glyphs.
+    /// The request's text as glyphs, with `language` the request's
+    /// language as harfrust names it.
     ///
     /// The shaper's positions come back in the face's design units with y
     /// pointing up, and are turned into the request's units with y pointing
@@ -45,7 +46,7 @@ impl Shaper {
     /// 3. The pen starts at zero and moves forward by each advance: across
     ///    a line the glyphs already come in the order they sit, so right to
     ///    left text needs no reversal; down a column the pen is y.
-    pub(crate) fn shape(&mut self, request: &ShapeRequest<'_>) -> Shaped {
+    pub(crate) fn shape(&mut self, request: &ShapeRequest<'_>, language: Option<&Language>) -> Shaped {
         let face = request.face;
         let vertical = request.direction.is_vertical();
         let mut shaped = Shaped::empty(face.clone(), request.size, request.scale_x, vertical);
@@ -53,9 +54,6 @@ impl Shaper {
             return shaped;
         }
         let script = harfrust::Script::from_iso15924_tag(Tag::new(&iso15924(request.script)));
-        let language = request
-            .language
-            .and_then(|language| harfrust::Language::new(language.as_str()));
         let direction = match request.direction {
             Direction::LeftToRight => harfrust::Direction::LeftToRight,
             Direction::RightToLeft => harfrust::Direction::RightToLeft,
@@ -72,7 +70,7 @@ impl Shaper {
         let plan: &ShapePlan = match self.plans.entry_ref(&probe) {
             EntryRef::Occupied(plan) => plan.into_mut(),
             EntryRef::Vacant(vacant) => {
-                let plan = ShapePlan::new(face.instance(), direction, script, language.as_ref(), request.features);
+                let plan = ShapePlan::new(face.instance(), direction, script, language, request.features);
                 vacant.insert_with_key(probe.to_owned(), plan)
             }
         };
@@ -82,7 +80,7 @@ impl Shaper {
         buffer.push_str(request.text);
         buffer.set_direction(direction);
         buffer.set_script(script);
-        buffer.set_language(language);
+        buffer.set_language(language.cloned());
         buffer.set_cluster_level(ClusterLevel::MonotoneGraphemes);
         let font = ShaperFont::new(face.instance());
         let options = ShapeOptions::new().plan(Some(plan)).features(request.features);
@@ -138,7 +136,7 @@ struct PlanKey {
     face: FaceId,
     direction: Direction,
     script: Script,
-    language: Option<Language>,
+    language: Option<LanguageIdentifier>,
     features: Box<[Feature]>,
 }
 
@@ -149,7 +147,7 @@ struct PlanKeyRef<'a> {
     face: FaceId,
     direction: Direction,
     script: Script,
-    language: Option<Language>,
+    language: Option<&'a LanguageIdentifier>,
     features: FeatureList<'a>,
 }
 
@@ -159,7 +157,7 @@ impl PlanKey {
             face: self.face,
             direction: self.direction,
             script: self.script,
-            language: self.language,
+            language: self.language.as_ref(),
             features: FeatureList(&self.features),
         }
     }
@@ -171,7 +169,7 @@ impl PlanKeyRef<'_> {
             face: self.face,
             direction: self.direction,
             script: self.script,
-            language: self.language,
+            language: self.language.cloned(),
             features: self.features.0.into(),
         }
     }

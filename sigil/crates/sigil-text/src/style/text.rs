@@ -1,9 +1,10 @@
 //! A text's whole style: what the shaper reads beside what only the
 //! painter reads, and the chained settings a style is built with.
 
-use fontique::{FontStyle, FontWeight, FontWidth, Language};
+use fontique::{FontStyle, FontWeight, FontWidth};
 use harfrust::Feature;
 use harfrust::font::Variation;
+use icu_locale_core::LanguageIdentifier;
 use sigil_picture::Paint;
 
 use crate::style::{Decoration, Family, PaintStyle, ShapingStyle};
@@ -67,7 +68,7 @@ impl Style {
         self
     }
 
-    pub fn language(mut self, language: Language) -> Self {
+    pub fn language(mut self, language: LanguageIdentifier) -> Self {
         self.shaping.language = Some(language);
         self
     }

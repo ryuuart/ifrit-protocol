@@ -1,9 +1,10 @@
 //! A style stated in part: every field optional, so a span says only what
 //! it changes.
 
-use fontique::{FontStyle, FontWeight, FontWidth, Language};
+use fontique::{FontStyle, FontWeight, FontWidth};
 use harfrust::Feature;
 use harfrust::font::Variation;
+use icu_locale_core::LanguageIdentifier;
 use sigil_picture::Paint;
 
 use crate::style::{Decoration, Family, Style};
@@ -26,7 +27,7 @@ pub struct Partial {
     pub word_spacing: Option<f32>,
     pub scale_x: Option<f32>,
     /// `Some(None)` states that the text is in no language in particular.
-    pub language: Option<Option<Language>>,
+    pub language: Option<Option<LanguageIdentifier>>,
     pub features: Option<Vec<Feature>>,
     /// Axes set over those beneath, each in place; empty states none.
     pub variations: Vec<Variation>,
@@ -121,8 +122,8 @@ impl Style {
         if let Some(scale) = partial.scale_x {
             shaping.scale_x = scale;
         }
-        if let Some(language) = partial.language {
-            shaping.language = language;
+        if let Some(language) = &partial.language {
+            shaping.language.clone_from(language);
         }
         if let Some(features) = &partial.features {
             shaping.features.clone_from(features);

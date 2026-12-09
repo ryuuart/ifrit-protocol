@@ -1,6 +1,7 @@
 use std::hash::BuildHasher;
 
-use fontique::{FontWeight, Language};
+use fontique::FontWeight;
+use icu_locale_core::langid;
 use sigil_core::Color;
 use sigil_picture::Paint;
 
@@ -145,7 +146,7 @@ fn a_merge_copies_fields_and_sets_axes_in_place() {
 
 #[test]
 fn the_shaping_controls_and_the_decorations_land_on_the_style() {
-    let japanese = Language::parse("ja").unwrap();
+    let japanese = langid!("ja");
     let style = Style::default().with(&Partial {
         language: Some(Some(japanese)),
         features: Some(vec![feature(b"smcp", 1)]),
@@ -153,7 +154,7 @@ fn the_shaping_controls_and_the_decorations_land_on_the_style() {
         decorations: Some(vec![Decoration::underline()]),
         ..Partial::default()
     });
-    assert_eq!(style.shaping.language, Some(japanese));
+    assert_eq!(style.shaping.language, Some(langid!("ja")));
     assert_eq!(style.shaping.features, [feature(b"smcp", 1)]);
     assert_eq!(style.shaping.word_spacing, 3.0);
     assert_eq!(style.paint.decorations, [Decoration::underline()]);
@@ -240,7 +241,7 @@ fn only_a_field_that_can_move_a_glyph_reshapes() {
         ),
         (
             Partial {
-                language: Some(Language::parse("ja").ok()),
+                language: Some(Some(langid!("ja"))),
                 ..Partial::default()
             },
             true,

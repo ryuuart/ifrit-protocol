@@ -1,4 +1,4 @@
-use fontique::Language;
+use icu_locale_core::langid;
 use icu_properties::props::Script;
 
 use crate::fonts::{Face, Fonts, inherits_face};
@@ -44,8 +44,8 @@ fn a_resolved_fallback_is_kept_by_the_language_it_was_asked_for() {
     // searched for once; asking again searches no more.
     let mut fonts = testing::fonts();
     let sans = family(&mut fonts, SANS_FAMILY);
-    let simplified = Language::parse("zh-Hans").ok();
-    let traditional = Language::parse("zh-Hant").ok();
+    let simplified = Some(&langid!("zh-Hans"));
+    let traditional = Some(&langid!("zh-Hant"));
     let hans = fonts.resolve(&sans, '中', Script::Han, simplified);
     let hant = fonts.resolve(&sans, '中', Script::Han, traditional);
     assert_eq!(fonts.fallback_searches(), 2);

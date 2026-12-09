@@ -1,7 +1,7 @@
 //! What one segment of text is shaped from.
 
-use fontique::Language;
 use harfrust::Feature;
+use icu_locale_core::LanguageIdentifier;
 use icu_properties::props::Script;
 
 use crate::fonts::Face;
@@ -47,7 +47,7 @@ pub struct ShapeRequest<'a> {
     /// The way the glyphs follow one another.
     pub direction: Direction,
     /// The language, which picks a face's forms for it where it has them.
-    pub language: Option<Language>,
+    pub language: Option<&'a LanguageIdentifier>,
     /// OpenType features switched on or off over the whole segment.
     pub features: &'a [Feature],
     /// Space added after each cluster, in the units of `size`, never
@@ -67,7 +67,7 @@ impl<'a> ShapeRequest<'a> {
             size: style.size,
             script,
             direction,
-            language: style.language,
+            language: style.language.as_ref(),
             features: &style.features,
             letter_spacing: style.letter_spacing,
             scale_x: style.scale_x,

@@ -18,6 +18,9 @@ pub enum BaseDirection {
     /// when there is none.
     #[default]
     Auto,
+    /// The first character with a strong direction decides; right to left
+    /// when there is none.
+    AutoRightToLeft,
     /// Left to right, whatever the text.
     LeftToRight,
     /// Right to left, whatever the text.
@@ -97,23 +100,36 @@ impl Levels {
 
 /// The embedding levels of `text` read in the direction `base` asks for.
 ///
-/// Each paragraph of the text (a paragraph separator or line feed ends
-/// one) is resolved on its own, and the white space before a segment
-/// separator or at a paragraph's end takes the paragraph's level. Under a
-/// left-to-right or automatic base, a text with no character that
-/// [forces right to left](forces_right_to_left) is uniform at level 0
-/// without the algorithm being run.
+/// Each paragraph of the text (a paragraph separator, a line feed, or a
+/// carriage return alone or before a line feed ends one) is resolved on
+/// its own, and the white space before a segment
+/// separator or at a paragraph's end takes the paragraph's level. A text
+/// with no character that [forces right to left](forces_right_to_left) is
+/// uniform at level 0 without the algorithm being run under a
+/// left-to-right or automatic base, and under
+/// [`AutoRightToLeft`](BaseDirection::AutoRightToLeft) when each of its
+/// paragraphs has a character with a strong direction.
 pub fn levels(text: &str, base: BaseDirection) -> Levels {
     let uniform = |level| Levels::Uniform {
         level,
         length: text.len(),
     };
     let paragraph_level = match base {
-        BaseDirection::Auto => None,
+        BaseDirection::Auto | BaseDirection::AutoRightToLeft => None,
         BaseDirection::LeftToRight => Some(Level::ltr()),
         BaseDirection::RightToLeft => Some(Level::rtl()),
     };
-    if text.is_empty() || (base != BaseDirection::RightToLeft && !text.chars().any(forces_right_to_left)) {
+    if text.is_empty() {
+        return uniform(Level::ltr());
+    }
+    let left_to_right_throughout = match base {
+        BaseDirection::Auto | BaseDirection::LeftToRight => !text.chars().any(forces_right_to_left),
+        BaseDirection::AutoRightToLeft => {
+            !text.chars().any(forces_right_to_left) && every_paragraph_has_a_strong_character(text)
+        }
+        BaseDirection::RightToLeft => false,
+    };
+    if left_to_right_throughout {
         return uniform(Level::ltr());
     }
 
@@ -121,7 +137,7 @@ pub fn levels(text: &str, base: BaseDirection) -> Levels {
     let info = BidiInfo::new_with_data_source(&data, text, paragraph_level);
     // Lines are not yet known, so each paragraph is taken as one line for
     // the rule that returns trailing white space to the paragraph's level.
-    let levels = match info.paragraphs.as_slice() {
+    let mut levels = match info.paragraphs.as_slice() {
         [paragraph] => info.reordered_levels(paragraph, paragraph.range.clone()),
         paragraphs => {
             let mut levels = info.levels.clone();
@@ -132,10 +148,71 @@ pub fn levels(text: &str, base: BaseDirection) -> Levels {
             levels
         }
     };
+    for paragraph in &info.paragraphs {
+        let range = paragraph.range.clone();
+        // A line feed after a carriage return ends the paragraph the
+        // carriage return ended, so it takes the carriage return's level,
+        // where the algorithm would make it a paragraph of its own.
+        if follows_carriage_return(text, &range) {
+            levels[range.start] = levels[range.start - 1];
+            continue;
+        }
+        // The algorithm falls back to left to right for a paragraph with
+        // no strong character; under a base that falls back to right to
+        // left, such a paragraph is resolved again on its own at level 1.
+        if base == BaseDirection::AutoRightToLeft && !every_paragraph_has_a_strong_character(&text[range.clone()]) {
+            let alone = BidiInfo::new_with_data_source(&data, &text[range.clone()], Some(Level::rtl()));
+            let resolved = alone.reordered_levels(&alone.paragraphs[0], 0..range.len());
+            levels[range].copy_from_slice(&resolved);
+        }
+    }
     match levels.first() {
         Some(&first) if levels.iter().all(|&level| level == first) => uniform(first),
         _ => Levels::Mixed(levels),
     }
+}
+
+/// Whether `range` of `text` is a paragraph made of a line feed alone
+/// right after a carriage return.
+fn follows_carriage_return(text: &str, range: &Range<usize>) -> bool {
+    &text[range.clone()] == "\n" && text[..range.start].ends_with('\r')
+}
+
+/// Whether each paragraph of `text` has a character whose direction is
+/// strong (left to right, right to left or Arabic letter) outside any
+/// isolate, which is what decides an automatic paragraph's direction. A
+/// carriage return and line feed together end one paragraph.
+fn every_paragraph_has_a_strong_character(text: &str) -> bool {
+    let data = CodePointMapData::<BidiClass>::new();
+    let mut isolates = 0usize;
+    let mut strong = false;
+    let mut paragraph_open = false;
+    let mut previous = None;
+    for character in text.chars() {
+        let after_carriage_return = previous == Some('\r');
+        previous = Some(character);
+        if character == '\n' && after_carriage_return {
+            continue;
+        }
+        paragraph_open = true;
+        match data.get(character) {
+            BidiClass::LeftToRightIsolate | BidiClass::RightToLeftIsolate | BidiClass::FirstStrongIsolate => {
+                isolates += 1;
+            }
+            BidiClass::PopDirectionalIsolate => isolates = isolates.saturating_sub(1),
+            BidiClass::LeftToRight | BidiClass::RightToLeft | BidiClass::ArabicLetter if isolates == 0 => {
+                strong = true;
+            }
+            BidiClass::ParagraphSeparator => {
+                if !strong {
+                    return false;
+                }
+                (isolates, strong, paragraph_open) = (0, false, false);
+            }
+            _ => {}
+        }
+    }
+    strong || !paragraph_open
 }
 
 /// The order in which a line's items are seen, given the level of each in

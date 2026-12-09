@@ -24,8 +24,10 @@ use crate::unicode::{is_letter, is_white_space, lowercase_character};
 const EDGE: char = '.';
 
 /// One entry of a table as read from its token: the lower-cased letters
-/// and the values that go with them, or what is wrong with the token.
-type Entry<Value> = std::result::Result<(Box<[char]>, Box<[Value]>), &'static str>;
+/// and the values that go with them; `None` for an entry that holds a
+/// character no word given points can hold, so it can never match; or what
+/// is wrong with the token.
+type Entry<Value> = std::result::Result<Option<(Box<[char]>, Box<[Value]>)>, &'static str>;
 
 /// A table of hyphenation patterns and exceptions for one language.
 ///
@@ -44,21 +46,30 @@ pub struct Patterns {
     /// The most letters any pattern holds, past which no piece of a word
     /// is looked up.
     longest: usize,
+    /// How many patterns and exceptions were left out because they can
+    /// never match.
+    skipped: usize,
 }
 
 impl Patterns {
     /// Reads `table` as the patterns and exceptions of `language`.
     ///
-    /// Fails, saying where, if a pattern holds a character that is neither
-    /// a letter, a digit nor a full stop, two digits in a row or no letter
-    /// at all; if an exception holds a character that is neither a letter
-    /// nor a hyphen, or a hyphen that does not stand between two letters;
-    /// or if the table holds neither a pattern nor an exception. A pattern
-    /// that repeats another's letters replaces it.
+    /// A pattern holding a character that is neither a letter, a digit nor
+    /// a full stop, or an exception holding one that is neither a letter nor
+    /// a hyphen (an apostrophe, a combining mark), is left out and counted
+    /// in [`skipped`](Self::skipped): a word holding such a character gets
+    /// no points, so the entry could never match. A pattern that repeats
+    /// another's letters replaces it.
+    ///
+    /// Fails, saying where, if a pattern holds two digits in a row or
+    /// nothing but digits; if an exception holds a hyphen that does not
+    /// stand between two of its characters; or if the table holds no
+    /// pattern and no exception that can match.
     pub fn parse(language: LanguageIdentifier, table: &str) -> Result<Self> {
         let mut patterns = HashMap::new();
         let mut exceptions = HashMap::new();
         let mut in_exceptions = false;
+        let mut skipped = 0;
         // A comment ends at a line feed or a carriage return; lines are
         // counted by line feeds alone.
         let mut line_number = 1;
@@ -73,11 +84,15 @@ impl Patterns {
                 if token == "exceptions" {
                     in_exceptions = true;
                 } else if in_exceptions {
-                    let (letters, breaks) = read_exception(token).map_err(wrong)?;
-                    exceptions.insert(letters, breaks);
+                    match read_exception(token).map_err(wrong)? {
+                        Some((letters, breaks)) => _ = exceptions.insert(letters, breaks),
+                        None => skipped += 1,
+                    }
                 } else {
-                    let (letters, weights) = read_pattern(token).map_err(wrong)?;
-                    patterns.insert(letters, weights);
+                    match read_pattern(token).map_err(wrong)? {
+                        Some((letters, weights)) => _ = patterns.insert(letters, weights),
+                        None => skipped += 1,
+                    }
                 }
             }
             if line.ends_with('\n') {
@@ -86,7 +101,8 @@ impl Patterns {
         }
         if patterns.is_empty() && exceptions.is_empty() {
             return Err(Error::new(format!(
-                "the hyphenation table for {language} holds no pattern and no exception"
+                "the hyphenation table for {language} holds no pattern and no exception that can match \
+                 ({skipped} left out for holding a character that is not a letter)"
             )));
         }
         let longest = patterns.keys().map(|letters| letters.len()).max().unwrap_or(0);
@@ -95,6 +111,7 @@ impl Patterns {
             patterns,
             exceptions,
             longest,
+            skipped,
         })
     }
 
@@ -108,6 +125,12 @@ impl Patterns {
     pub fn pattern_count(&self) -> usize {
         self.patterns.len()
     }
+
+    /// How many patterns and exceptions of the text were left out because
+    /// they hold a character that is not a letter and so can never match.
+    pub fn skipped(&self) -> usize {
+        self.skipped
+    }
 }
 
 impl fmt::Debug for Patterns {
@@ -118,6 +141,7 @@ impl fmt::Debug for Patterns {
             .field("language", &format_args!("{}", self.language))
             .field("patterns", &self.patterns.len())
             .field("exceptions", &self.exceptions.len())
+            .field("skipped", &self.skipped)
             .finish()
     }
 }
@@ -128,6 +152,7 @@ fn read_pattern(token: &str) -> Entry<u8> {
     let mut letters = Vec::new();
     let mut weights = vec![0];
     let mut after_digit = false;
+    let mut matchable = true;
     for character in token.chars() {
         if character.is_ascii_digit() {
             if after_digit {
@@ -139,17 +164,15 @@ fn read_pattern(token: &str) -> Entry<u8> {
             after_digit = true;
             continue;
         }
-        if character != EDGE && !is_letter(character) {
-            return Err("a character that is neither a letter, a digit nor a full stop");
-        }
+        matchable &= character == EDGE || is_letter(character);
         letters.push(lowercase_character(character));
         weights.push(0);
         after_digit = false;
     }
     if letters.is_empty() {
-        return Err("no letter");
+        return Err("nothing but digits");
     }
-    Ok((letters.into(), weights.into()))
+    Ok(matchable.then(|| (letters.into(), weights.into())))
 }
 
 /// One exception: its letters, lower-cased, and the index of each letter a
@@ -157,22 +180,22 @@ fn read_pattern(token: &str) -> Entry<u8> {
 fn read_exception(token: &str) -> Entry<usize> {
     let mut letters = Vec::new();
     let mut breaks = Vec::new();
+    let mut matchable = true;
     for character in token.chars() {
         if character == '-' {
             if letters.is_empty() || breaks.last() == Some(&letters.len()) {
-                return Err("a hyphen that does not stand between two letters");
+                return Err("a hyphen that does not stand between two characters");
             }
             breaks.push(letters.len());
-        } else if is_letter(character) {
-            letters.push(lowercase_character(character));
         } else {
-            return Err("a character that is neither a letter nor a hyphen");
+            matchable &= is_letter(character);
+            letters.push(lowercase_character(character));
         }
     }
     if breaks.last() == Some(&letters.len()) {
-        return Err("a hyphen that does not stand between two letters");
+        return Err("a hyphen that does not stand between two characters");
     }
-    Ok((letters.into(), breaks.into()))
+    Ok(matchable.then(|| (letters.into(), breaks.into())))
 }
 
 impl Hyphenator for Patterns {
@@ -257,18 +280,17 @@ mod tests {
     #[test]
     fn a_table_that_does_not_parse_says_what_and_where() {
         let table = [
+            ("a1b\nc12d", "'c12d' on line 2", "two digits in a row"),
+            ("1a\n\n3", "'3' on line 3", "nothing but digits"),
+            ("exceptions -table", "'-table'", "does not stand between two characters"),
             (
-                "a1b\nc'4d",
-                "'c'4d' on line 2",
-                "neither a letter, a digit nor a full stop",
+                "exceptions ta--ble",
+                "'ta--ble'",
+                "does not stand between two characters",
             ),
-            ("a12b", "'a12b' on line 1", "two digits in a row"),
-            ("1a\n\n3", "'3' on line 3", "no letter"),
-            ("a1b exceptions ta-ble2", "'ta-ble2'", "neither a letter nor a hyphen"),
-            ("exceptions -table", "'-table'", "does not stand between two letters"),
-            ("exceptions ta--ble", "'ta--ble'", "does not stand between two letters"),
-            ("exceptions table-", "'table-'", "does not stand between two letters"),
+            ("exceptions l'ex-", "'l'ex-'", "does not stand between two characters"),
             ("% only a comment\n", "holds no pattern", "no exception"),
+            ("1j' 2l'1 exceptions aujourd'hui", "holds no pattern", "3 left out"),
         ];
         for (text, place, problem) in table {
             let message = Patterns::parse(langid!("en"), text).unwrap_err().to_string();
@@ -280,6 +302,18 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_that_can_never_match_is_left_out_and_counted() {
+        // An apostrophe, a hyphen inside a pattern, a digit inside an
+        // exception and a combining mark: none can stand in a word that
+        // gets points.
+        let table = "1j' a1b 2l'1 c-1d e\u{301}1f\nexceptions ta-ble l'ex-cep-tion ta-ble2";
+        let patterns = Patterns::parse(langid!("fr"), table).unwrap();
+        assert_eq!((patterns.pattern_count(), patterns.skipped()), (1, 6));
+        assert_eq!(patterns.break_points("aabb", Some(&langid!("fr"))), [2]);
+        assert_eq!(patterns.break_points("table", Some(&langid!("fr"))), [2]);
+    }
+
+    #[test]
     fn a_place_is_weighed_by_the_greatest_pattern_laid_over_it() {
         // "b1c" opens the place before "c" and "ab2c" over it closes it
         // again; "c3d" opens the place after "c".
@@ -287,7 +321,7 @@ mod tests {
         assert_eq!(patterns.break_points("abcde", Some(&langid!("en"))), [3]);
         assert_eq!(
             format!("{patterns:?}"),
-            "Patterns { language: en, patterns: 3, exceptions: 0 }"
+            "Patterns { language: en, patterns: 3, exceptions: 0, skipped: 0 }"
         );
     }
 
