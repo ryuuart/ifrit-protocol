@@ -15,7 +15,7 @@ How a stage runs: I brief one Opus agent (effort high) per stage in a side workt
 |---|---|---|
 | 0 | Old engine moved to `src/over_parley/`; base crates added | landed 730d113 |
 | 1 | `unicode/`: line breaks with mandatory flag and strictness, graphemes, words, sentences, script runs, bidirectional levels and visual order, vertical orientation, full width, case mapping, character classes | landed 9241f68; every ported `UnicodeTest` case agrees under ICU4X; bidi classes read from ICU; open: SigilWeave's fourth base direction (automatic, right to left when no strong character) is not there yet |
-| 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | running |
+| 2 | `flow/`: Band, Interval, Contour, Flow, Rect, Columns, LineSet, Outline, Exclusions with shapes and margins | landed 1029247 (merge of 4fc32c6); `FlowTest` 12 of 13 (the last needs layout: no run sits inside an exclusion), `FlowShapeTest` 7 of 7, the 3 `placeAt` cases; a path's margin is exact for the flattened polygon (a disc swept along each edge) where SigilWeave unions a stroke |
 | 3 | `style/`, `fonts/`, `shape/`: styles, Fonts and Face, matching, fallback, metrics, the shaper over harfrust, Shaped, the cache | running |
 | 3b | `hyphenation/`: the Hyphenator seam, limits, Liang's method over a TeX table, the embedded dictionaries, soft-hyphen insertion | running |
 | 4 | `paragraph/`: Paragraph, spans, Word, analysis, lazy shaping into segments, hyphenation seam and patterns, kinsoku filter, placeholders | |
@@ -45,3 +45,11 @@ No stage of line breaking is a kernel: analysis, shaping and both breakers are r
 - `Orientation { Upright, Sideways }`, `orientation(char)`; `is_full_width(char)`.
 - `TextTransform { None, Uppercase, Lowercase, Capitalize }` with `apply(text, language, opens_word) -> Cow<str>`.
 - `is_white_space`, `is_hard_line_break`, `inherits_face`, `is_letter`, `is_upper_case`, `TAB`, `SOFT_HYPHEN`, `OBJECT_REPLACEMENT`; `line_start_prohibited()`, `line_end_prohibited()` (the listings a kinsoku table is made from).
+
+**`flow`** (page geometry in kurbo's f64; lengths in f32)
+- `Band { index, start, depth, ascent, block, line_in_block }`, `Band::uniform(index, depth, ascent)`: the request as a plain value.
+- `trait Flow { fn band(&self, &Band) -> Option<Vec<Interval>>; fn uniform(&self) -> bool }`: `&self` is what makes a flow answer from the request alone; `None` ends the flow, an empty list is a band with no room.
+- `Interval::{Straight { origin, direction, length }, Curved { contour, start, wrap, scale, length }}` with `line`, `column`, `along`, `length`, `place(pen, phase, rotation_steps) -> Placement`, `place_within(..) -> Option<Placement>`; `Placement { point, tangent }`.
+- `Contour::of(&BezPath) -> Vec<Contour>`, `length`, `closed`, `at(distance)`: an arc-length table, a lookup is a binary search.
+- Flows: `impl Flow for kurbo::Rect`, `Columns(Rect)`, `LineSet(Vec<Vec<Interval>>)`, `Outline::new(&BezPath).with(..)`, `Exclusions::new(bounds)` / `::columns(bounds)` with `.exclude(Exclusion)` and `.minimum_interval(..)`; `Axis { Lines, Columns }`.
+- `Exclusion::new(shape).margin(..).offset(..)`; `trait FlowShape { occupied(&self, axis, band, margin) -> Vec<Range<f64>>; bounds() }` implemented for `kurbo::Rect`, `kurbo::Circle`, `Filled` (a path with its fill rule; `Filled::oval`), `Coverage` (an image's alpha above a threshold); `ellipse(Rect)`.
