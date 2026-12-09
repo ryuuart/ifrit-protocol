@@ -5,8 +5,10 @@ use parley::{FontContext, LayoutContext};
 use sigil_core::{Color, Error, Result};
 
 use crate::FontSources;
+use crate::shaped::Store;
 
-/// The faces text is set in, and the scratch space setting reuses.
+/// The faces text is set in, the scratch space setting reuses, and the
+/// texts already shaped in them.
 ///
 /// A collection starts empty or with the machine's installed fonts. Text
 /// that must look the same on every machine is set from an empty collection
@@ -16,9 +18,19 @@ use crate::FontSources;
 /// [`Fonts::sources`] hands out what the collection holds, as files and
 /// names, to a holder that keeps faces of its own; a file registered
 /// afterwards is seen through it too.
+///
+/// A text set in these faces is shaped once and kept, so setting it again,
+/// at another width, in another flow or with another alignment, shapes
+/// nothing; only its lines are broken and read again. What names a kept
+/// text is what shaping reads: its text, style and spans, and whether it is
+/// set in columns. The texts kept are those set most recently, up to a
+/// budget each weighs against by its text's length. Registering a face or setting the default
+/// family forgets them all, since either can change the face a text
+/// resolves to. Two collections share nothing.
 pub struct Fonts {
     pub(crate) context: FontContext,
     pub(crate) scratch: LayoutContext<Color>,
+    pub(crate) kept: Store,
     sources: FontSources,
 }
 
@@ -43,6 +55,7 @@ impl Fonts {
                 source_cache: SourceCache::default(),
             },
             scratch: LayoutContext::new(),
+            kept: Store::default(),
             sources: FontSources::new(system_fonts),
         }
     }
@@ -64,6 +77,7 @@ impl Fonts {
             return Err(Error::new("the bytes hold no font face that can be read"));
         }
         self.sources.add_file(file);
+        self.kept.empty();
         Ok(names)
     }
 
@@ -80,6 +94,7 @@ impl Fonts {
             self.context.collection.set_generic_families(generic, std::iter::once(id));
         }
         self.sources.set_default_family(family);
+        self.kept.empty();
         Ok(())
     }
 

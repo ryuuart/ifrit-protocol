@@ -11,9 +11,10 @@ use crate::{Flow, Fonts, Layout, Paragraph};
 const EMPTY_BANDS: usize = 4096;
 
 impl Paragraph {
-    /// Shapes the text and sets it into `flow`, one line in every stretch
-    /// of every band the flow opens, going down. The paragraph's own
-    /// `width` is not used: the flow says how wide each line is.
+    /// Sets the text, shaped as `fonts` keeps it, into `flow`, one line in
+    /// every stretch of every band the flow opens, going down. The
+    /// paragraph's own `width` is not used: the flow says how wide each
+    /// line is.
     ///
     /// Each line is aligned within its own stretch. A word wider than a
     /// stretch waits for a wider one, and a word wider than the flow's
@@ -21,9 +22,10 @@ impl Paragraph {
     /// left unset and [`Layout::overflow`] says where it starts. A line
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     pub(crate) fn set_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        let mut set = self.shape(fonts);
-        let room = self.fill(&mut set, flow);
-        let mut layout = Layout::read(&set, &self.text);
+        let (room, mut layout) = fonts.shaped(self, |shaped| {
+            let room = self.fill(&mut shaped.layout, flow);
+            (room, Layout::read(&shaped.layout, &self.text))
+        });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
         if !room {

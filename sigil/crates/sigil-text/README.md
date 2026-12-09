@@ -26,6 +26,42 @@ and where each line may go.
 
 `Layout::draw` records the whole layout into a picture under a transform.
 
+## Shaping once
+
+Setting text is shaping it, then breaking it into lines and reading
+them. Shaping is kept: a `Fonts` holds the texts it shaped most recently, so
+setting the same text again, at another width, wrapped another way, in
+another flow, with another alignment or indent, with other limits or
+another ellipsis, shapes nothing. Breaking the lines and reading them is
+done on every call to `Paragraph::layout` and `Paragraph::layout_in`.
+
+- **What is kept** is the text shaped, and for text set with
+  `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
+  are taken with no alignment and no indent so they serve any.
+- **What names it** is exactly what shaping reads: the text, the
+  `Style`, the `Span`s, and whether the writing mode is vertical. Two
+  paragraphs whose four are equal, numbers by their bits, share what is
+  kept; any other difference does not reach shaping. A text is found by
+  a hash of the four and then compared with them in full, so another
+  text's shaping is never handed back.
+- **When it goes.** Each kept text weighs its text's bytes and a fixed
+  share besides, and when what is kept weighs more than a budget the
+  text set longest ago goes first. A text heavier than the whole budget
+  is not kept. `Fonts::register` and `Fonts::set_default` forget
+  everything kept, since either can change the face a text resolves to.
+
+Limits:
+
+- Text that changes every frame is shaped every frame, and each version
+  is kept until newer texts push it out.
+- A changed colour, underline or strikethrough is a changed style, and
+  shapes again.
+- Each text the ellipsis is tried with is a text of its own, shaped and
+  kept as any other.
+- Fonts installed on the machine while a collection is in use are not
+  noticed by a text already kept: it keeps the faces it was shaped in.
+- Two `Fonts` share nothing: a text set in each is shaped in each.
+
 ## Units
 
 Every glyph carries the number of its **cluster** and of its **word**,

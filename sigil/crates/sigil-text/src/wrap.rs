@@ -8,6 +8,7 @@
 use parley::BreakReason;
 use sigil_core::Color;
 
+use crate::shaped::Shaped;
 use crate::{Layout, Paragraph, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
@@ -28,7 +29,7 @@ pub enum Wrap {
 
 /// The text between two places a line may break.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Piece {
+pub(crate) struct Piece {
     /// How many characters it holds, its trailing white space included.
     characters: u32,
     /// How wide its marks are when another piece follows on its line.
@@ -53,7 +54,7 @@ struct Piece {
 /// measure otherwise than the same piece inside one: shaping across the
 /// joint with the next piece is lost, and a piece that ends at a soft
 /// hyphen gains the hyphen. Each piece is therefore measured twice.
-fn pieces(set: &mut parley::Layout<Color>, text: &str) -> Vec<Piece> {
+pub(crate) fn pieces(set: &mut parley::Layout<Color>, text: &str) -> Vec<Piece> {
     // 1. Set the text with no breaks chosen, so every piece is shaped
     //    joined to its neighbours, and note each cluster's first byte and
     //    advance.
@@ -220,10 +221,12 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, indent: Indent) -> Vec<usize> {
 }
 
 impl Paragraph {
-    /// Sets the text in lines `width` wide with breaks chosen over each
-    /// paragraph whole, as [`Paragraph::wrap`] asks.
-    pub(crate) fn layout_chosen(&self, set: &mut parley::Layout<Color>, width: f32) -> Layout {
-        let pieces = pieces(set, &self.text);
+    /// Sets the shaped text in lines `width` wide with breaks chosen over
+    /// each paragraph whole, as [`Paragraph::wrap`] asks.
+    pub(crate) fn layout_chosen(&self, shaped: &mut Shaped, width: f32) -> Layout {
+        let (set, pieces) = shaped.measured(&self.text);
+        // Measuring may have left no alignment or indent set.
+        self.arrange(set);
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(width);
         for paragraph in pieces.split_inclusive(|piece| piece.last) {
@@ -301,8 +304,7 @@ mod tests {
                         hanging,
                         ..paragraph(text, 50.0, Wrap::Wrap)
                     };
-                    let mut set = own.shape(&mut fonts());
-                    let chosen = own.layout_chosen(&mut set, 50.0);
+                    let chosen = fonts().shaped(&own, |shaped| own.layout_chosen(shaped, 50.0));
                     let plain = own.layout(&mut fonts());
                     assert_eq!(chosen.lines, plain.lines, "{text:?} {align:?} {indent} {hanging}");
                     assert_eq!(chosen.glyphs(), plain.glyphs(), "{text:?} {align:?} {indent} {hanging}");
@@ -323,9 +325,10 @@ mod tests {
             for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
                 for width in [30.0, 45.0, 61.0, 83.0, 120.0] {
                     let own = paragraph(text, width, wrap);
-                    let mut set = own.shape(&mut fonts());
-                    let table = pieces(&mut set, &own.text);
-                    let layout = own.layout_chosen(&mut set, width);
+                    let (table, layout) = fonts().shaped(&own, |shaped| {
+                        let table = shaped.measured(&own.text).1.to_vec();
+                        (table, own.layout_chosen(shaped, width))
+                    });
                     // Each line is the pieces whose bytes it holds.
                     let mut ends = Vec::new();
                     let mut after = own.text.char_indices().map(|(at, _)| at).skip(1).chain([own.text.len()]);

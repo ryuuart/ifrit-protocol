@@ -2,8 +2,9 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight,
-    FontWidth, IndentOptions, LineHeight, PositionedLayoutItem, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontVariations,
+    FontWeight, FontWidth, IndentOptions, LayoutContext, LineHeight, PositionedLayoutItem,
+    StyleProperty,
 };
 use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
@@ -174,12 +175,12 @@ impl Paragraph {
         }
     }
 
-    /// Shapes the text, breaks it into lines and positions every glyph,
-    /// all of it however many lines that takes.
+    /// Breaks the text into lines and positions every glyph, all of it
+    /// however many lines that takes, from the text shaped as `fonts`
+    /// keeps it.
     pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
         if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap) {
-            let mut set = self.shape(fonts);
-            return self.layout_chosen(&mut set, width);
+            return fonts.shaped(self, |shaped| self.layout_chosen(shaped, width));
         }
         // Only the filling of a flow keeps room between paragraphs.
         if self.paragraph_spacing != 0.0 {
@@ -193,14 +194,15 @@ impl Paragraph {
             }
             return layout;
         }
-        let mut set = self.shape(fonts);
-        set.break_all_lines(self.width);
-        Layout::read(&set, &self.text)
+        fonts.shaped(self, |shaped| {
+            shaped.layout.break_all_lines(self.width);
+            Layout::read(&shaped.layout, &self.text)
+        })
     }
 
-    /// The text shaped and styled, with no lines yet.
-    pub(crate) fn shape(&self, fonts: &mut Fonts) -> parley::Layout<Color> {
-        let Fonts { context, scratch, .. } = fonts;
+    /// The text shaped and styled, with no lines yet and nothing set on it
+    /// that is not read while shaping: what a kept text holds.
+    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Color>) -> parley::Layout<Color> {
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
@@ -218,7 +220,12 @@ impl Paragraph {
             }
             push_partial(&span.style, |property| builder.push(property, start..end));
         }
-        let mut set: parley::Layout<Color> = builder.build(&self.text);
+        builder.build(&self.text)
+    }
+
+    /// Sets on shaped text what lines are broken by and placed with but
+    /// shaping never reads: the alignment and the indent.
+    pub(crate) fn arrange(&self, set: &mut parley::Layout<Color>) {
         set.set_alignment(
             match self.align {
                 Align::Start => Alignment::Start,
@@ -237,7 +244,6 @@ impl Paragraph {
                 hanging: self.hanging,
             },
         );
-        set
     }
 }
 

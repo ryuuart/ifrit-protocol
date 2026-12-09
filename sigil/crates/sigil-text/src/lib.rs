@@ -20,6 +20,7 @@ mod hyphen;
 mod layout;
 mod outline;
 mod place;
+mod shaped;
 mod sources;
 mod units;
 mod vertical;

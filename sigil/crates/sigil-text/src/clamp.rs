@@ -15,6 +15,12 @@ impl Paragraph {
     /// Shapes the text, breaks it into lines `width` wide and positions
     /// every glyph.
     ///
+    /// The text is shaped once in `fonts` and kept there: setting a
+    /// paragraph whose text, style, spans and writing mode, vertical or not,
+    /// are those of one set before shapes nothing, whatever its width, wrap,
+    /// alignment, indent or limits. Breaking the lines and reading them is
+    /// done on every call.
+    ///
     /// Vertical text is set the same way and then stood on end, so
     /// `width` is how long its columns may be.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
@@ -36,7 +42,8 @@ impl Paragraph {
     /// left unset and [`Layout::overflow`] says where it starts. A line
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     /// A flow's bands lie across, and text set in one is set across
-    /// whatever its `writing_mode`.
+    /// whatever its `writing_mode`. The text is shaped once in `fonts` and
+    /// kept, as [`Paragraph::layout`] keeps it.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         self.clamped(fonts, Some(flow))
     }
