@@ -8,7 +8,7 @@
 
 use sigil_picture::kurbo::{Affine, BezPath};
 
-use crate::{Exclusions, Flow, Interval};
+use crate::over_parley::{Exclusions, Flow, Interval};
 
 /// One column of a chain and where its top left corner is on the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,13 +114,13 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::*;
-    use crate::{Fonts, Paragraph, Style};
+    use crate::over_parley::{Fonts, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         fonts

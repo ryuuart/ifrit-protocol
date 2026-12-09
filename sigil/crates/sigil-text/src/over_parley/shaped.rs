@@ -12,8 +12,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
-use crate::wrap::{Piece, pieces};
-use crate::{Fonts, Paragraph, Partial, Span, Style};
+use crate::over_parley::wrap::{Piece, pieces};
+use crate::over_parley::{Fonts, Paragraph, Partial, Span, Style};
 
 /// How much the kept texts of one [`Fonts`] may weigh together, in the
 /// units a kept text is weighed in. A behavioural constant: it bounds the
@@ -287,16 +287,16 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::BUDGET;
-    use crate::{Align, Block, Exclusions, Fonts, Layout, Paragraph, Partial, Span, Style, Wrap, WritingMode};
+    use crate::over_parley::{Align, Block, Exclusions, Fonts, Layout, Paragraph, Partial, Span, Style, Wrap, WritingMode};
 
     /// A face of Latin letters, and one of a Han character and a kana, with
     /// the Latin face the default.
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
         let latin = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
-        fonts.register(include_bytes!("../../../assets/fonts/HanSans.ttf").to_vec()).unwrap();
+        fonts.register(include_bytes!("../../../../assets/fonts/HanSans.ttf").to_vec()).unwrap();
         fonts.set_default(&latin[0]).unwrap();
         fonts
     }
@@ -353,13 +353,13 @@ mod tests {
 
     #[test]
     fn a_kept_text_sets_as_a_text_shaped_afresh() {
-        let hyphenated = crate::hyphenate(
+        let hyphenated = crate::over_parley::hyphenate(
             "Anfractuous extensive typography considers hyphenation carefully, distributing \
              syllables across consecutive lines.\nA second paragraph follows it here.",
             "en-us",
         )
         .unwrap();
-        let plain = hyphenated.replace(crate::SOFT_HYPHEN, "");
+        let plain = hyphenated.replace(crate::over_parley::SOFT_HYPHEN, "");
         let base = Paragraph {
             width: Some(90.0),
             ..Paragraph::new(hyphenated.as_str(), style())
@@ -474,7 +474,7 @@ mod tests {
         assert_eq!(built(Paragraph { writing_mode: WritingMode::VerticalLr, ..upright }, &mut fonts), 6);
         assert_eq!(built(base.clone(), &mut fonts), 6);
         // Registering a face or naming the default forgets what was kept.
-        let names = fonts.register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec()).unwrap();
+        let names = fonts.register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec()).unwrap();
         assert_eq!(built(base.clone(), &mut fonts), 7);
         fonts.set_default(&names[0]).unwrap();
         assert_eq!(built(base.clone(), &mut fonts), 8);

@@ -8,7 +8,7 @@ use sigil_core::{Error, Result};
 use sigil_picture::kurbo::Affine;
 use sigil_picture::{Glyph, Paint, Picture};
 
-use crate::Layout;
+use crate::over_parley::Layout;
 
 /// One glyph of a layout and where to draw it.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,12 +67,12 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Fonts, Paragraph, Style};
+    use crate::over_parley::{Fonts, Paragraph, Style};
 
     fn layout() -> Layout {
         let mut fonts = Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         Paragraph::new(

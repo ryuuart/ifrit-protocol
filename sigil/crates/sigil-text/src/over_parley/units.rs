@@ -4,7 +4,7 @@
 //! a word keeps its number however the lines break and whichever way its
 //! script reads.
 
-use crate::Layout;
+use crate::over_parley::Layout;
 
 /// For every byte of `text`, and one past the last, the number of the word
 /// it lies in, and how many words there are.

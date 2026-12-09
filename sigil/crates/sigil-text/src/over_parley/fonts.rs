@@ -4,8 +4,8 @@ use parley::fontique::{Blob, Collection, CollectionOptions, GenericFamily, Sourc
 use parley::{FontContext, LayoutContext};
 use sigil_core::{Color, Error, Result};
 
-use crate::FontSources;
-use crate::shaped::Store;
+use crate::over_parley::FontSources;
+use crate::over_parley::shaped::Store;
 
 /// The faces text is set in, the scratch space setting reuses, and the
 /// texts already shaped in them.
@@ -145,7 +145,7 @@ const GENERIC_FAMILIES: [GenericFamily; 13] = [
 mod tests {
     use super::*;
 
-    const SANS: &[u8] = include_bytes!("../../../assets/fonts/Sans.ttf");
+    const SANS: &[u8] = include_bytes!("../../../../assets/fonts/Sans.ttf");
 
     #[test]
     fn sources_show_what_the_collection_holds_as_it_grows() {

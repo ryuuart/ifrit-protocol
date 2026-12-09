@@ -97,25 +97,25 @@ mod tests {
     }
 
     /// One face whose letters advance 0.6 em and whose hyphen 0.4 em.
-    fn fonts() -> crate::Fonts {
-        let mut fonts = crate::Fonts::new();
+    fn fonts() -> crate::over_parley::Fonts {
+        let mut fonts = crate::over_parley::Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         fonts
     }
 
-    fn set(text: &str, width: f32, align: crate::Align) -> crate::Layout {
-        let style = crate::Style {
+    fn set(text: &str, width: f32, align: crate::over_parley::Align) -> crate::over_parley::Layout {
+        let style = crate::over_parley::Style {
             size: 10.0,
             line_height: Some(1.0),
-            ..crate::Style::default()
+            ..crate::over_parley::Style::default()
         };
-        crate::Paragraph {
+        crate::over_parley::Paragraph {
             width: Some(width),
             align,
-            ..crate::Paragraph::new(text.replace('|', "\u{ad}"), style)
+            ..crate::over_parley::Paragraph::new(text.replace('|', "\u{ad}"), style)
         }
         .layout(&mut fonts())
     }
@@ -124,28 +124,28 @@ mod tests {
     fn a_line_that_ends_where_a_word_broke_ends_in_a_hyphen_inside_its_width() {
         // Letters advance six and the hyphen four: six letters and the
         // hyphen are forty wide.
-        let roomy = set("aaa|aaa|aaa", 50.0, crate::Align::Start);
+        let roomy = set("aaa|aaa|aaa", 50.0, crate::over_parley::Align::Start);
         let ends: Vec<usize> = roomy.lines.iter().map(|line| line.text.end).collect();
         assert_eq!(ends, [10, 13]);
         // The hyphen ends the line's one run, in the cluster of its soft
         // hyphen.
-        let broken: Vec<&crate::Run> = roomy.runs.iter().filter(|run| run.line == 0).collect();
+        let broken: Vec<&crate::over_parley::Run> = roomy.runs.iter().filter(|run| run.line == 0).collect();
         assert_eq!(broken.len(), 1);
         assert_eq!(broken[0].glyphs.glyphs.last().unwrap().x, 36.0);
         assert_eq!(broken[0].text.last(), Some(&8));
         assert_eq!(roomy.lines[0].width, 40.0);
         // The same word in one line shows no hyphen at all.
-        let whole = set("aaa|aaa", 100.0, crate::Align::Start);
+        let whole = set("aaa|aaa", 100.0, crate::over_parley::Align::Start);
         assert_eq!((whole.lines.len(), whole.lines[0].width), (1, 36.0));
 
         // Six letters fit in thirty-nine and their hyphen does not, so
         // the word breaks one place sooner.
-        let tight = set("aaa|aaa|aaa", 39.0, crate::Align::Start);
+        let tight = set("aaa|aaa|aaa", 39.0, crate::over_parley::Align::Start);
         assert_eq!((tight.lines[0].text.end, tight.lines[0].width), (5, 22.0));
 
         // A line aligned to the end carries its hyphen to the edge and no
         // further.
-        let ended = set("aaa|aaa|aaa", 50.0, crate::Align::End);
+        let ended = set("aaa|aaa|aaa", 50.0, crate::over_parley::Align::End);
         let line = &ended.lines[0];
         assert_eq!((line.left, line.width), (10.0, 40.0));
     }

@@ -38,7 +38,20 @@ parley = { git = "https://github.com/ryuuart/parley", rev = "d2a21f4fb7f63bac66f
 # faces with.
 skrifa = { version = "0.50", default-features = false, features = ["std"] }
 hyphenation = { version = "0.8.4", features = ["embed_all"] }
-icu_properties = { version = "2.3", features = ["compiled_data"] }
+icu_properties = { version = "2.4", features = ["compiled_data"] }
+
+# Text set by this tree's own engine: a shaper called one word at a time,
+# the registry of faces with matching and fallback, and what Unicode says
+# of a text before any font is involved (where a line may break, which
+# script and direction each stretch is in, how case maps).
+harfrust = "0.16.2"
+fontique = { version = "0.14.0", default-features = false, features = ["std", "system"] }
+icu_segmenter = { version = "2.4", features = ["compiled_data"] }
+icu_casemap = { version = "2.4", features = ["compiled_data"] }
+icu_locale_core = "2.4"
+unicode-bidi = "0.3.18"
+hashbrown = "0.17.2"
+smallvec = "1.16"
 
 # The CSS tokenizer sigil-core reads a length of time with.
 cssparser = "0.38.0"

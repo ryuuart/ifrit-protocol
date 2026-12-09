@@ -2,7 +2,7 @@
 
 use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, ParamCurveDeriv, PathSeg, Vec2};
 
-use crate::{Layout, Placed};
+use crate::over_parley::{Layout, Placed};
 
 /// How closely a length along a curve is measured.
 const ACCURACY: f64 = 1e-3;
@@ -108,12 +108,12 @@ mod tests {
     use sigil_picture::kurbo::{Circle, Line, Shape};
 
     use super::*;
-    use crate::{Fonts, Paragraph, Style};
+    use crate::over_parley::{Fonts, Paragraph, Style};
 
     fn layout(text: &str) -> Layout {
         let mut fonts = Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         Paragraph::new(

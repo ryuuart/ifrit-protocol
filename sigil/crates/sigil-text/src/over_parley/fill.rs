@@ -4,7 +4,7 @@ use parley::{BreakReason, YieldData};
 
 use sigil_core::Color;
 
-use crate::{Flow, Fonts, Layout, Paragraph};
+use crate::over_parley::{Flow, Fonts, Layout, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -133,13 +133,13 @@ impl Paragraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use crate::{Align, Block, Exclusions, Fonts, Paragraph, Style};
+    use crate::over_parley::{Align, Block, Exclusions, Fonts, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         fonts

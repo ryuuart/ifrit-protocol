@@ -14,7 +14,7 @@ use sigil_picture::kurbo::{Affine, Rect};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::{Layout, Run};
+use crate::over_parley::{Layout, Run};
 
 /// Which way lines run and stack. The names are those of the CSS
 /// `writing-mode` property.
@@ -169,7 +169,7 @@ impl Layout {
             .lines
             .iter()
             .zip(&columns)
-            .map(|(line, (left, baseline, _))| crate::Line {
+            .map(|(line, (left, baseline, _))| crate::over_parley::Line {
                 text: line.text.clone(),
                 baseline: *baseline,
                 top: line.left,
@@ -196,16 +196,16 @@ mod tests {
     use sigil_picture::kurbo::Shape;
 
     use super::*;
-    use crate::{Fonts, Paragraph, Style};
+    use crate::over_parley::{Fonts, Paragraph, Style};
 
     /// A face of Latin letters that advance 0.6 em and one of a Han
     /// character and a kana that advance a whole em.
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
         let latin = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
-        fonts.register(include_bytes!("../../../assets/fonts/HanSans.ttf").to_vec()).unwrap();
+        fonts.register(include_bytes!("../../../../assets/fonts/HanSans.ttf").to_vec()).unwrap();
         fonts.set_default(&latin[0]).unwrap();
         fonts
     }

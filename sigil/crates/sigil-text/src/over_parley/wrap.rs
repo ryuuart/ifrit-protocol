@@ -8,8 +8,8 @@
 use parley::BreakReason;
 use sigil_core::Color;
 
-use crate::shaped::Shaped;
-use crate::{Layout, Paragraph, hyphen};
+use crate::over_parley::shaped::Shaped;
+use crate::over_parley::{Layout, Paragraph, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -263,14 +263,14 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Align, Fonts, Style};
+    use crate::over_parley::{Align, Fonts, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// hyphen 0.4 em.
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         fonts
@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn the_table_measures_each_line_as_the_breaker_makes_it() {
-        let english = crate::hyphenate(
+        let english = crate::over_parley::hyphenate(
             "Anfractuous extensive typography considers hyphenation carefully, distributing \
              syllables across consecutive lines.",
             "en-us",

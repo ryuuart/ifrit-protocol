@@ -1,7 +1,7 @@
 //! Text that is not all set: the lines past a limit left out, and what
 //! stands at the end of the text that remains.
 
-use crate::{Flow, Fonts, Layout, Paragraph, Span};
+use crate::over_parley::{Flow, Fonts, Layout, Paragraph, Span};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -199,14 +199,14 @@ impl Paragraph {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Block, Fonts, Paragraph, Style};
+    use crate::over_parley::{Block, Fonts, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// full stop 0.4 em.
     fn fonts() -> Fonts {
         let mut fonts = Fonts::new();
         let names = fonts
-            .register(include_bytes!("../../../assets/fonts/Sans.ttf").to_vec())
+            .register(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec())
             .unwrap();
         fonts.set_default(&names[0]).unwrap();
         fonts
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn paragraphs_stand_apart_by_their_spacing_however_they_are_wrapped() {
-        use crate::{Align, Wrap};
+        use crate::over_parley::{Align, Wrap};
         for wrap in [Wrap::Wrap, Wrap::Pretty] {
             for width in [Some(40.0), None] {
                 let layout = Paragraph {

@@ -8,7 +8,7 @@
 
 use sigil_picture::kurbo::{BezPath, Join, Stroke, StrokeOpts, stroke};
 
-use crate::band::{Edges, merge};
+use crate::over_parley::band::{Edges, merge};
 
 /// A stretch of a band open to text: where it starts along x and how long
 /// it is.
