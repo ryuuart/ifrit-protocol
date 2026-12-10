@@ -188,7 +188,8 @@ and `sigil.page` is the Python model over it. Sigil's own components,
 `sigil.elements`, are a different maker whose model is Python's too: Python holds the tree,
 reconciles it, and resolves each element's style, by rules of our own, to
 plain box values; Rust lays those boxes out on Taffy directly
-(`sigil-layout`) and returns rectangles; each element then paints at its rectangle through the drawing verbs.
+(`sigil-layout`) and returns rectangles, or another layout a sketch gives
+the composer places them by its own rule; each element then paints at its rectangle through the drawing verbs.
 Layout, style and paint are separate steps with plain values between
 them, never one object that owns all three, so a sketch can move an
 element between where layout put it and where it is painted.

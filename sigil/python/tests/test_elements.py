@@ -285,3 +285,47 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
     assert composer.bounds("quarter") == (0, 8, 100, 8)
     with pytest.raises(TypeError, match="'level' is not something a box declares"):
         box(level=1)
+
+
+def test_a_composer_places_by_whatever_layout_it_is_given(instrument):
+    from sigil.elements import Layout, Place
+
+    class Fan(Layout):
+        """Every element at its declared size, or its content's; children fanned out by a step from the corner."""
+
+        def __init__(self, step):
+            self.step = step
+            self.told = []
+
+        def mounted(self, placed):
+            self.told.append(("mounted", placed.key))
+
+        def released(self, placed):
+            self.told.append(("released", placed.key))
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+            self.fan(root)
+
+        def fan(self, placed):
+            for index, child in enumerate(placed.children):
+                kind = child.element.kind
+                size = kind.measure(child, None, None, float("inf"), float("inf")) if kind.measured else (
+                    float(child.element.layout.get("width", "0px")[:-2]), float(child.element.layout.get("height", "0px")[:-2]))
+                child.place = Place(index * self.step[0], index * self.step[1], *size)
+                self.fan(child)
+
+    fan = Fan((10, 5))
+    composer = Composer(100, 50, layout=fan, family=instrument, size=10, line_height=1.0)
+    composer.render([box(text("abc", key="label"), key="a", width=20, height=20, fill="#ff0000"),
+                     box(key="b", width=20, height=20)])
+    assert composer.bounds("a") == (0, 0, 20, 20)
+    assert composer.bounds("b") == (10, 5, 20, 20)
+    assert composer.bounds("label") == (0, 0, 18, 10)
+    assert composer.hit(25, 20) is composer.find("b")
+    assert "#ff0000" in composer.paint().transcript()
+
+    composer.render([box(key="b", width=20, height=20)])
+    assert composer.bounds("b") == (0, 0, 20, 20)
+    assert fan.told == [("mounted", None), ("mounted", "a"), ("mounted", "label"), ("mounted", "b"),
+                        ("released", "label"), ("released", "a")]

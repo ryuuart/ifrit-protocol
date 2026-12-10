@@ -23,7 +23,11 @@ containers, grids and blocks, and every element is given a rectangle.
 where layout put an element, move it, or paint it itself, between one step
 and the next.
 
-Layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
+Where elements stand is a :class:`Layout`'s to decide, and that is open
+too: a composer is given its layout, and :class:`BoxLayout` is the one it
+has when given none.
+
+That layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
 ``flex_grow``, ``grid_template_columns`` and the rest, a number being a
 length in the surface's units. This is not a page: there is no style sheet,
 no cascade and no HTML here. A document styled by CSS is a
@@ -33,9 +37,10 @@ no cascade and no HTML here. A document styled by CSS is a
 from .composer import Composer, Placed
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .kind import Kind
+from .layout import BoxLayout, Layout, Place
 from .style import INHERITED, LAYOUT, PAINT
 
 __all__ = [
-    "Composer", "Element", "INHERITED", "Kind", "LAYOUT", "PAINT", "Placed",
+    "BoxLayout", "Composer", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
     "box", "canvas", "column", "each", "grid", "image", "row", "text",
 ]

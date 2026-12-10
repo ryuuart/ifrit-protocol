@@ -368,6 +368,35 @@ so a sketch can stand between any two:
   `function(graphics, placed)` draws with the box's top left corner at
   the origin, and `placed.paint_own(graphics)` is the usual painting.
 
+Where elements stand is not the composer's to decide. The composer is a
+reconciler: it mounts descriptions, keeps what did not change, and paints
+what is placed. Placing is the work of a `sigil.elements.Layout`, given
+when the composer is made, `Composer(width, height, layout=...)`, and the
+set is open. With none it is `sigil.elements.BoxLayout`, CSS's boxes over
+Taffy, which reads the layout declarations above. A layout is told what
+is mounted, restated, reordered and let go (`mounted`, `stated`,
+`ordered`, `remeasure`, `released`), and `arrange(root, width, height)`
+gives every placed element its `place`, a `sigil.elements.Place`: a
+rectangle from the corner of the box it is in, with its padding and
+border. A layout that places by another rule (a ring, a packing, a
+solver of constraints, positions read from data) is a class with an
+`arrange` of its own, and a place may say more than a rectangle for a
+kind or a sketch that reads it:
+
+```python
+from sigil.elements import Composer, Layout, Place
+
+class Ring(Layout):
+    def arrange(self, root, width, height):
+        root.place = Place(0, 0, width, height)
+        for index, child in enumerate(root.children):
+            angle = math.tau * index / len(root.children)
+            child.place = Place(width / 2 + 100 * math.cos(angle) - 20,
+                                height / 2 + 100 * math.sin(angle) - 20, 40, 40)
+
+composer = Composer(480, 480, layout=Ring())
+```
+
 What an element is belongs to its `sigil.elements.Kind`, and the set is
 open. A kind states the `layout` its elements start from, the names its
 elements may declare beside layout and type (`declares`), and three
