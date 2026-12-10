@@ -1,0 +1,419 @@
+//! The line to a running sketch.
+//!
+//! A sketch run by `python -m sigil watch` or `repl` serves its frames and
+//! takes its input over HTTP on this machine. A [`Link`] asks for each new
+//! frame on one thread and posts input on another, so the window's own
+//! loop never waits on the sketch: it takes whatever frames have arrived
+//! and hands over whatever input happened.
+//!
+//! `GET /frame?after=N&pixels=rgba8` waits for a frame newer than frame
+//! `N`. It answers 200 with straight RGBA8 pixels, row after row from the
+//! top, `X-Frame` the frame's number, `X-Width` and `X-Height` the pixel
+//! counts, and `X-Status` the sketch's status as percent-encoded JSON; or
+//! 204 when no frame came in time. `POST /event` takes one JSON object.
+
+use std::fmt;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::thread;
+use std::time::Duration;
+
+use percent_encoding::percent_decode_str;
+use serde::{Deserialize, Serialize};
+
+/// The largest frame taken: the pixels of a 8192 by 8192 surface.
+const LARGEST_BODY: u64 = 8192 * 8192 * 4;
+
+/// How long a refused or broken request waits before the next one, so a
+/// sketch that is not up yet, or is being restarted, is found again.
+const RETRY: Duration = Duration::from_millis(300);
+
+/// What a sketch says of itself with every frame.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Status {
+    #[serde(default)]
+    pub name: String,
+    /// The frame's width in the sketch's units.
+    pub width: f32,
+    /// The frame's height in the sketch's units.
+    pub height: f32,
+    /// Seconds on the sketch's clock.
+    #[serde(default)]
+    pub time: f64,
+    #[serde(default)]
+    pub playing: bool,
+    /// What went wrong last, or `None` while all is well.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// One frame of the sketch.
+#[derive(Clone, PartialEq)]
+pub struct Frame {
+    pub index: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Straight RGBA8, `width * height * 4` bytes, or empty when only the
+    /// status changed and the pixels on show stand.
+    pub pixels: Vec<u8>,
+    pub status: Status,
+}
+
+impl fmt::Debug for Frame {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Frame")
+            .field("index", &self.index)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What arrives from the sketch.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Arrival {
+    Frame(Frame),
+    /// The sketch stopped answering, with the reason; frames resume on
+    /// their own when it answers again.
+    Lost(String),
+}
+
+/// Input as the sketch takes it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Input {
+    /// The pointer, in the sketch's units from its top left corner.
+    Pointer {
+        x: f32,
+        y: f32,
+        pressed: bool,
+        inside: bool,
+    },
+    /// A key, named as a browser's `KeyboardEvent.key` names it.
+    Key { key: String, pressed: bool },
+    /// `toggle` pauses or plays the sketch's clock; `restart` starts the
+    /// sketch again from its setup.
+    Command { name: &'static str },
+}
+
+/// Both directions of a running sketch.
+#[derive(Debug)]
+pub struct Link {
+    arrivals: Receiver<Arrival>,
+    inputs: Sender<Input>,
+}
+
+impl Link {
+    /// Starts asking the sketch at `url` (such as `http://127.0.0.1:8765/`)
+    /// for frames. Nothing is checked here: a sketch that is not there is
+    /// an [`Arrival::Lost`].
+    pub fn open(url: &str) -> Self {
+        let base = url.trim_end_matches('/').to_owned();
+        let (arrived, arrivals) = channel();
+        let (inputs, taken) = channel();
+        let frames_base = base.clone();
+        thread::Builder::new()
+            .name("sigil frames".into())
+            .spawn(move || ask(&frames_base, &arrived))
+            .expect("the system starts a thread");
+        thread::Builder::new()
+            .name("sigil input".into())
+            .spawn(move || post(&base, &taken))
+            .expect("the system starts a thread");
+        Self { arrivals, inputs }
+    }
+
+    /// The newest frame that arrived since the last call, and whether the
+    /// sketch was lost after it. Frames older than the newest are skipped:
+    /// a window shows the present.
+    pub fn take(&self) -> (Option<Frame>, Option<String>) {
+        let mut newest: Option<Frame> = None;
+        let mut lost = None;
+        loop {
+            match self.arrivals.try_recv() {
+                Ok(Arrival::Frame(mut frame)) => {
+                    lost = None;
+                    if frame.pixels.is_empty()
+                        && let Some(before) = newest.take()
+                    {
+                        // A status alone does not hide the pixels that came just before it.
+                        frame.width = before.width;
+                        frame.height = before.height;
+                        frame.pixels = before.pixels;
+                    }
+                    newest = Some(frame);
+                }
+                Ok(Arrival::Lost(reason)) => lost = Some(reason),
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return (newest, lost),
+            }
+        }
+    }
+
+    /// Hands input to the sketch. It is posted in the order given.
+    pub fn send(&self, input: Input) {
+        // The posting thread ends only with the process.
+        let _ = self.inputs.send(input);
+    }
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(30)))
+        .build()
+        .into()
+}
+
+fn ask(base: &str, arrived: &Sender<Arrival>) {
+    let agent = agent();
+    let mut after = 0u64;
+    let mut lost = false;
+    loop {
+        match frame(&agent, base, after) {
+            Ok(Some(frame)) => {
+                lost = false;
+                // A sketch started again counts its frames from one.
+                after = frame.index;
+                if arrived.send(Arrival::Frame(frame)).is_err() {
+                    return;
+                }
+            }
+            Ok(None) => lost = false,
+            Err(reason) => {
+                if !lost && arrived.send(Arrival::Lost(reason)).is_err() {
+                    return;
+                }
+                lost = true;
+                after = 0;
+                thread::sleep(RETRY);
+            }
+        }
+    }
+}
+
+/// One request for a frame after `after`: the frame, or `None` when none came in time.
+fn frame(agent: &ureq::Agent, base: &str, after: u64) -> Result<Option<Frame>, String> {
+    let mut reply = agent
+        .get(format!("{base}/frame?after={after}&pixels=rgba8"))
+        .call()
+        .map_err(|problem| problem.to_string())?;
+    if reply.status().as_u16() == 204 {
+        return Ok(None);
+    }
+    let header = |name: &str| -> Result<String, String> {
+        reply
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| format!("the sketch's reply has no {name}"))
+    };
+    let index: u64 = number(&header("X-Frame")?, "X-Frame")?;
+    let status = header("X-Status")?;
+    let status = percent_decode_str(&status)
+        .decode_utf8()
+        .map_err(|problem| format!("the sketch's status is not UTF-8: {problem}"))?;
+    let status: Status =
+        serde_json::from_str(&status).map_err(|problem| format!("the sketch's status does not read: {problem}"))?;
+    let size = (header("X-Width"), header("X-Height"));
+    let pixels = reply
+        .body_mut()
+        .with_config()
+        .limit(LARGEST_BODY)
+        .read_to_vec()
+        .map_err(|problem| problem.to_string())?;
+    let (width, height) = if pixels.is_empty() {
+        (0, 0)
+    } else {
+        let width: u32 = number(&size.0?, "X-Width")?;
+        let height: u32 = number(&size.1?, "X-Height")?;
+        if u64::from(width) * u64::from(height) * 4 != pixels.len() as u64 {
+            return Err(format!(
+                "the sketch sent {} bytes for a frame of {width} by {height}",
+                pixels.len()
+            ));
+        }
+        (width, height)
+    };
+    Ok(Some(Frame {
+        index,
+        width,
+        height,
+        pixels,
+        status,
+    }))
+}
+
+fn number<T: std::str::FromStr>(text: &str, name: &str) -> Result<T, String> {
+    text.trim()
+        .parse()
+        .map_err(|_| format!("the sketch's {name} is '{text}', not a number"))
+}
+
+fn post(base: &str, taken: &Receiver<Input>) {
+    let agent = agent();
+    let url = format!("{base}/event");
+    while let Ok(mut input) = taken.recv() {
+        // Of a run of pointer positions only the last matters, unless the
+        // button or the edge changed between them.
+        while let Input::Pointer { pressed, inside, .. } = input {
+            match taken.try_recv() {
+                Ok(Input::Pointer {
+                    x,
+                    y,
+                    pressed: next_pressed,
+                    inside: next_inside,
+                }) if next_pressed == pressed && next_inside == inside => {
+                    input = Input::Pointer { x, y, pressed, inside };
+                }
+                Ok(other) => {
+                    send(&agent, &url, &input);
+                    input = other;
+                }
+                Err(_) => break,
+            }
+        }
+        send(&agent, &url, &input);
+    }
+}
+
+fn send(agent: &ureq::Agent, url: &str, input: &Input) {
+    let body = serde_json::to_string(input).expect("input is plain values");
+    // Input given while the sketch is away is input the sketch never saw.
+    let _ = agent.post(url).send(body.as_str());
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+
+    use super::*;
+
+    /// A sketch's endpoint in miniature: it serves `frames` in order, then
+    /// answers 204, and keeps the bodies posted to it.
+    fn serve(frames: Vec<(u64, u32, u32, Vec<u8>, &'static str)>) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let kept = posted.clone();
+        thread::spawn(move || {
+            let mut frames = frames.into_iter();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                let mut length = 0usize;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                if request.starts_with("POST /event") {
+                    let mut body = vec![0; length];
+                    reader.read_exact(&mut body).unwrap();
+                    kept.lock().unwrap().push(String::from_utf8(body).unwrap());
+                    stream
+                        .write_all(b"HTTP/1.0 204 No Content\r\nContent-Length: 0\r\n\r\n")
+                        .unwrap();
+                } else if let Some((index, width, height, pixels, status)) = frames.next() {
+                    assert!(request.contains("pixels=rgba8"), "{request}");
+                    let head = format!(
+                        "HTTP/1.0 200 OK\r\nContent-Length: {}\r\nX-Frame: {index}\r\nX-Width: {width}\r\n\
+                         X-Height: {height}\r\nX-Status: {status}\r\n\r\n",
+                        pixels.len()
+                    );
+                    stream.write_all(head.as_bytes()).unwrap();
+                    stream.write_all(&pixels).unwrap();
+                } else {
+                    thread::sleep(Duration::from_millis(20));
+                    stream
+                        .write_all(b"HTTP/1.0 204 No Content\r\nContent-Length: 0\r\n\r\n")
+                        .unwrap();
+                }
+            }
+        });
+        (url, posted)
+    }
+
+    fn within<T>(mut found: impl FnMut() -> Option<T>) -> T {
+        let start = Instant::now();
+        loop {
+            if let Some(value) = found() {
+                return value;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "nothing arrived in ten seconds");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn the_newest_frame_is_taken_and_a_status_alone_keeps_its_pixels() {
+        let status = "%7B%22name%22%3A%20%22dot%22%2C%20%22width%22%3A%202.0%2C%20%22height%22%3A%201.0%2C%20\
+                      %22time%22%3A%200.5%2C%20%22playing%22%3A%20true%2C%20%22error%22%3A%20null%7D";
+        let failed = "%7B%22width%22%3A%202.0%2C%20%22height%22%3A%201.0%2C%20%22error%22%3A%20%22drawing%20failed%22%7D";
+        let red = vec![255, 0, 0, 255, 255, 0, 0, 255];
+        let blue = vec![0, 0, 255, 255, 0, 0, 255, 255];
+        let (url, _) = serve(vec![
+            (1, 2, 1, red, status),
+            (2, 2, 1, blue.clone(), status),
+            (3, 0, 0, Vec::new(), failed),
+        ]);
+        let link = Link::open(&url);
+        let mut last = None;
+        let frame = within(|| {
+            last = link.take().0.or(last.take());
+            last.clone().filter(|frame: &Frame| frame.index == 3)
+        });
+        assert_eq!((frame.width, frame.height), (2, 1));
+        assert_eq!(frame.pixels, blue);
+        assert_eq!(frame.status.error.as_deref(), Some("drawing failed"));
+        assert_eq!(frame.status.name, "");
+    }
+
+    #[test]
+    fn a_sketch_that_is_not_there_is_lost_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let link = Link::open(&url);
+        let reason = within(|| link.take().1);
+        assert!(!reason.is_empty());
+        thread::sleep(RETRY * 3);
+        assert_eq!(link.take(), (None, None));
+    }
+
+    #[test]
+    fn input_is_posted_in_order_as_the_sketch_reads_it() {
+        let (url, posted) = serve(Vec::new());
+        let link = Link::open(&url);
+        link.send(Input::Key {
+            key: "ArrowLeft".into(),
+            pressed: true,
+        });
+        link.send(Input::Pointer {
+            x: 3.5,
+            y: 4.0,
+            pressed: true,
+            inside: true,
+        });
+        link.send(Input::Command { name: "restart" });
+        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 3));
+        assert_eq!(
+            posted,
+            [
+                r#"{"type":"key","key":"ArrowLeft","pressed":true}"#,
+                r#"{"type":"pointer","x":3.5,"y":4.0,"pressed":true,"inside":true}"#,
+                r#"{"type":"command","name":"restart"}"#,
+            ]
+        );
+    }
+}

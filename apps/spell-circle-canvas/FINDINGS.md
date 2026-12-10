@@ -634,3 +634,16 @@ class at the prompt runs it in place, and evidently means the short
 spelling to work. A test should type `@sketch(size=(10, 10))` over a
 class at a prompt started with no file and assert that class is the one
 running.
+
+## sigil live: a failure in `draw` after a reload is shown for one frame only
+
+`sigil/python/sigil/live.py` puts the code that last drew back when a new
+version raises in `update` or `draw`, and the next frame, drawn by that
+code, clears `Live.error` because the error does not start with
+"reading". A host is handed the error in one status and its absence in
+the next, so the preview and the window show it for one frame while the
+terminal keeps it. The guide says the last code that worked runs on "with
+the error under the frame", and evidently means the error to stay until a
+new version draws. A test should reload a version whose `draw` raises,
+step twice, and assert `live.error` still names the failure, then reload
+a version that draws and assert it is `None`.

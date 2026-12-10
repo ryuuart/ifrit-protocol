@@ -54,6 +54,7 @@ python3 -m venv .venv
 .venv/bin/pip install maturin pytest numpy pillow
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
+(cd hosts/window && cargo build --release)    # the window host, built apart; optional
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
@@ -234,7 +235,8 @@ listed here.
 - Every hand-off between makers is a copy through the CPU.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
-- No host opens a window; the browser preview is the only live one.
+- The window host, `hosts/window`, shows frames it is sent as pixels: it shares no device with a
+  sketch, and nothing in it is a control over one.
 - Sigil's own components do not exist: `sigil.compose` over Blitz is the
   only element tree, and no crate lays boxes out on Taffy directly.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
@@ -264,6 +266,7 @@ run by its path:
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
 .venv/bin/python -m sigil watch sketches/hello_compose.py     # live, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
+hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
 ```
 
 Every sketch is a class under `@sketch`. One that draws only with verbs
@@ -318,8 +321,9 @@ and drops their machinery:
 - A world's frame and what a world wears travel between the two GPU
   stacks through the CPU: Bevy opens its own device. Sharing one device
   (`sigil_compositor::Gpu::from_device` takes a host's) removes the copies.
-- The live host is a browser preview over a local socket and a file that
-  is rewritten each frame. There is no native window yet.
+- The live hosts are a browser preview over a local socket, a file that
+  is rewritten each frame, and a window (`hosts/window`) that takes
+  frames over the same socket. Each frame reaches them through the CPU.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
 - Audio, video and capture devices are not adapted yet.

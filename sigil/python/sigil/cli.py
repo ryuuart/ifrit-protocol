@@ -59,6 +59,10 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--scale", type=float)
         live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
         live.add_argument("--seconds", type=float, help="stop after this long, for scripts")
+        if name != "repl":
+            live.add_argument("--until-eof", action="store_true",
+                              help="stop when standard input ends, for a program that started this one "
+                                   "and holds the other end")
 
     new = commands.add_parser("new", help="keep a starter sketch in the sketchbook")
     new.add_argument("name")
@@ -213,10 +217,28 @@ def _live(options) -> int:
                                      "Ctrl-D leaves.")
         prompt.start()
     deadline = None if options.seconds is None else time.monotonic() + options.seconds
+    ended = None
+    if getattr(options, "until_eof", False):
+        import threading
+
+        # Whoever started this process holds the other end of its input: the
+        # input ending means that program is gone, however it went.
+        ended = threading.Event()
+
+        def wait() -> None:
+            try:
+                while sys.stdin.buffer.read(4096):
+                    pass
+            except (OSError, ValueError):
+                pass
+            ended.set()
+
+        threading.Thread(target=wait, name="sigil input end", daemon=True).start()
     try:
         run(live, host, prompt=prompt,
             until=lambda: (prompt is not None and prompt.closed)
-            or (deadline is not None and time.monotonic() >= deadline))
+            or (deadline is not None and time.monotonic() >= deadline)
+            or (ended is not None and ended.is_set()))
     finally:
         host.close()
     return 0

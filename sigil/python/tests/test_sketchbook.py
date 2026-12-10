@@ -155,3 +155,16 @@ def test_a_prompt_keeps_what_was_declared_and_opens_another(tmp_path, book):
     run(live, File(tmp_path / "latest.png"), fps=200, prompt=prompt, until=lambda: prompt.closed)
     assert live.path == sketchbook.path("other") and live.session.sketch.name == "Other"
     assert sigil.io.image(tmp_path / "latest.png").width == 30
+
+
+def test_a_watch_started_by_another_program_stops_when_its_input_ends(book):
+    import subprocess
+    import sys
+
+    sketchbook.new("held")
+    watch = subprocess.Popen([sys.executable, "-m", "sigil", "watch", "held", "--port", "0", "--target", "cpu",
+                              "--until-eof"], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert b"showing" in watch.stderr.readline()
+    assert watch.poll() is None
+    watch.stdin.close()
+    assert watch.wait(timeout=20) == 0

@@ -1,9 +1,27 @@
-"""A host that shows a running sketch in a web browser.
+"""A host that shows a running sketch in a web browser, or to any program that asks as the browser does.
 
 The server listens on this machine only. The page it serves asks for each
 new frame as a PNG, draws it, and sends pointer and key input back, so a
 browser tab is the sketch's window on any system with no windowing code
 here at all.
+
+What the page says is what any other viewer says:
+
+``GET /frame?after=N``
+    Waits for a frame newer than frame ``N`` and answers 200 with it, or
+    204 when none came within five seconds. ``X-Frame`` is the frame's
+    number and ``X-Status`` the sketch's status as percent-encoded JSON:
+    its ``name``, ``width`` and ``height`` in units, ``time``,
+    ``playing``, ``generation`` and ``error``. The body is a PNG. With
+    ``&pixels=rgba8`` it is instead the frame's pixels, four bytes each,
+    row after row from the top, colour not multiplied by alpha, with
+    ``X-Width`` and ``X-Height`` their counts. The body is empty when
+    only the status changed and no frame has been drawn yet.
+``POST /event``
+    Takes one JSON object: ``{"type": "pointer", "x", "y", "pressed",
+    "inside"}`` in the sketch's units, ``{"type": "key", "key",
+    "pressed"}`` with the key named as a browser names it, or
+    ``{"type": "command", "name": "toggle" | "restart"}``.
 """
 
 from __future__ import annotations
@@ -99,7 +117,9 @@ class Preview:
         self.closed = False
         self._ready = threading.Condition()
         self._index = 0
-        self._png = b""
+        self._image: Image | None = None
+        # The frame on show in each form asked for so far: encoded once, served to every asker.
+        self._encoded: dict[str, bytes] = {}
         self._status = "{}"
         self._events: list[dict] = []
         self._events_lock = threading.Lock()
@@ -115,7 +135,8 @@ class Preview:
                     self._reply(200, "text/html; charset=utf-8", _PAGE.encode())
                 elif parsed.path == "/frame":
                     query = urllib.parse.parse_qs(parsed.query)
-                    preview._serve_frame(self, int(query.get("after", ["0"])[0]))
+                    preview._serve_frame(self, int(query.get("after", ["0"])[0]),
+                                         query.get("pixels", ["png"])[0])
                 else:
                     self._reply(404, "text/plain", b"not found")
 
@@ -147,27 +168,40 @@ class Preview:
         self._thread = threading.Thread(target=self._server.serve_forever, name="sigil preview", daemon=True)
         self._thread.start()
 
-    def _serve_frame(self, handler, after: int) -> None:
+    def _serve_frame(self, handler, after: int, form: str) -> None:
+        if form not in ("png", "rgba8"):
+            handler._reply(400, "text/plain", b"pixels is png or rgba8")
+            return
         with self._ready:
             self._ready.wait_for(lambda: self._index > after or self.closed, timeout=5.0)
             if self._index <= after:
                 handler._reply(204, "image/png", b"")
                 return
-            index, png, status = self._index, self._png, self._status
+            index, image, status = self._index, self._image, self._status
+            if image is None:
+                body = b""
+            elif form in self._encoded:
+                body = self._encoded[form]
+            else:
+                body = self._encoded[form] = bytes(image.to_png() if form == "png" else image.rgba8())
+        headers = {"X-Frame": str(index), "X-Status": urllib.parse.quote(status)}
+        if form == "rgba8" and image is not None:
+            headers.update({"X-Width": str(image.width), "X-Height": str(image.height)})
         try:
-            handler._reply(200, "image/png", png,
-                           {"X-Frame": str(index), "X-Status": urllib.parse.quote(status)})
+            handler._reply(200, "image/png" if form == "png" else "application/octet-stream", body, headers)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
     def show(self, image: Image | None, status: dict) -> None:
         """Publishes a frame, or with no image the status alone over the frame that stands."""
-        png = self._png if image is None else bytes(image.to_png())
         text = json.dumps(status)
         with self._ready:
             if image is None and text == self._status:
                 return
-            self._png, self._status = png, text
+            if image is not None:
+                self._image = image
+                self._encoded = {}
+            self._status = text
             self._index += 1
             self._ready.notify_all()
 

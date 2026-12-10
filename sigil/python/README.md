@@ -469,6 +469,12 @@ one. `save_sketch(name)` keeps the sketch in the sketchbook and
 
 The hosts are `sigil.host.preview.Preview` (a local web page) and
 `sigil.host.file.File` (the latest frame as a PNG, rewritten in place).
+The preview's server answers any program that asks as its page does: a
+frame as a PNG or as raw pixels, and input posted back. `sigil-window`,
+the program built from `hosts/window`, is such a program, and shows a
+sketch in a window of its own. `watch --until-eof` stops when its
+standard input ends, which is how a program that started it takes it
+along when it goes.
 
 ## The sketchbook: `sigil.sketchbook`
 
@@ -543,6 +549,7 @@ numbers.
 python -m sigil render SKETCH [-o OUT] [--at T] [--scale S] [--target auto|cpu|device]
                               [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--target T] [--scale S]
+                              [--until-eof]
 python -m sigil repl  [SKETCH] [--size WxH]
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new    NAME [--size WxH] [--replace]
@@ -568,5 +575,6 @@ engine was found and where the sketchbook is.
   beside it is read afresh instead, so an instance of one of its classes
   keeps its old code until a restart; and a file that now declares a
   sketch class under another name starts that class from `setup`.
-- The live preview sends PNG frames to a browser: it shows a sketch
-  as it is edited, not at the pace of a native window.
+- The live preview sends each frame to a browser or a window through
+  the CPU: it shows a sketch as it is edited, not at the pace of a
+  window that shares the sketch's device.

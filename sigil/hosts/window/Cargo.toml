@@ -1,0 +1,62 @@
+[package]
+name = "sigil-host-window"
+description = "A window that shows a running Sigil sketch, as a program apart from the Python package"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "LGPL-3.0-or-later"
+repository = "https://github.com/ryuuart/ifrit-protocol"
+publish = false
+
+# Its own workspace root: the window and its input are features of Bevy that
+# the workspace's crates are built without, and a shared resolution would
+# turn them on for the Python extension too.
+[workspace]
+
+[[bin]]
+name = "sigil-window"
+path = "src/main.rs"
+
+[dependencies]
+# The window, its input, a sprite to show the frame on and text to show a
+# failure in. No audio, no 3D, no gamepads, no asset files.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "multi_threaded",
+    "bevy_asset",
+    "bevy_color",
+    "bevy_log",
+    "bevy_window",
+    "bevy_winit",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_sprite",
+    "bevy_sprite_render",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_ui_render",
+    "default_font",
+    "x11",
+    "wayland",
+] }
+# The sketch is reached over HTTP on this machine, one blocking request at
+# a time on threads of their own.
+ureq = { version = "3", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+percent-encoding = "2"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

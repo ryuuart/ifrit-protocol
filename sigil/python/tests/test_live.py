@@ -171,3 +171,29 @@ def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys)
     assert io.image(tmp_path / "out.png").pixel(5, 5) == (0, 0, 255, 255)
     assert io.image(out).pixel(5, 5) == (0, 0, 255, 255)
     assert not live.clock.playing and live.clock.time == 3.0
+
+
+def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
+    import json
+    import urllib.parse
+    import urllib.request
+
+    from sigil import Image, io
+    from sigil.host.preview import Preview
+
+    image = Image.from_rgba8(4, 2, bytes([255, 0, 0, 255]) * 8)
+    preview = Preview(0)
+    try:
+        preview.show(image, {"name": "dot", "width": 4.0, "height": 2.0})
+        with urllib.request.urlopen(preview.url + "frame?after=0&pixels=rgba8") as reply:
+            pixels = reply.read()
+            assert (reply.headers["X-Frame"], reply.headers["X-Width"], reply.headers["X-Height"]) == ("1", "4", "2")
+            assert json.loads(urllib.parse.unquote(reply.headers["X-Status"]))["name"] == "dot"
+        assert pixels == bytes([255, 0, 0, 255]) * 8
+        with urllib.request.urlopen(preview.url + "frame?after=0") as reply:
+            assert io.image(reply.read()).pixel(3, 1) == (255, 0, 0, 255)
+        event = {"type": "key", "key": "a", "pressed": True}
+        urllib.request.urlopen(urllib.request.Request(preview.url + "event", json.dumps(event).encode())).close()
+        assert preview.events() == [event] and preview.events() == []
+    finally:
+        preview.close()

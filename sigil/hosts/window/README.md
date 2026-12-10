@@ -1,0 +1,98 @@
+# sigil-host-window
+
+A window that shows a running sketch: the program `sigil-window`. It is
+one of the places a sketch's frames can go, beside the browser preview
+and a file, and it is a program apart from the Python package. The
+package does not need it, does not carry it, and knows nothing of it;
+the window knows only the address a running sketch serves on.
+
+```text
+sigil-window SKETCH [--python PROGRAM]
+sigil-window --connect URL
+```
+
+- `sigil-window SKETCH` runs the sketch and shows it. `SKETCH` is a file,
+  a folder holding a file of its own name, or the name of a sketch the
+  sketchbook keeps. It is run as `PROGRAM -m sigil watch SKETCH`, where
+  `PROGRAM` is the `--python` given, or else the program `SIGIL_PYTHON`
+  names, or else `python3`: a Python that has the `sigil` package, such
+  as a virtual environment's. The sketch is read again whenever its file
+  is saved, as `watch` does, and what it prints and what goes wrong in it
+  goes to the terminal the window was started from. Closing the window
+  stops the sketch, and so does the window's process ending in any other
+  way; the sketch's process ending closes the window.
+- `sigil-window --connect URL` shows a sketch that is already running
+  under `python -m sigil watch` or `repl`, at the address that command
+  printed. Closing the window leaves the sketch running. A sketch that
+  stops answering is waited for, and its frames resume when it is back.
+
+The frame is fitted inside the window with its proportions kept, and the
+window opens at the sketch's own size. The pointer and the keys go to the
+sketch: the pointer in the sketch's units from its top left corner, with
+the left button as its press, and each key under the name a browser's
+`KeyboardEvent.key` gives it (`"a"`, `"Enter"`, `"ArrowLeft"`, `" "`).
+Two chords are the window's own and are not passed on: Ctrl+R starts the
+sketch again from its `setup`, and Ctrl+Space pauses or plays its clock.
+When the sketch fails to load, the failure is written over the bottom of
+the frame and the last frame that drew stays up behind it.
+
+## Building
+
+```sh
+cargo build --release
+```
+
+from `sigil/hosts/window`. The program lands at
+`target/release/sigil-window`. It is its own workspace root with its own
+`Cargo.lock` and `target/`, because the window and its input are features
+of Bevy that the workspace's crates are built without, and one shared
+resolution would turn them on for the Python extension too.
+
+It needs a graphics device, which a software Vulkan such as llvmpipe is,
+and an X11 or Wayland display.
+
+## What crosses
+
+The sketch serves HTTP on this machine only. The window asks and posts;
+it holds no state of the sketch's.
+
+- `GET /frame?after=N&pixels=rgba8` waits for a frame newer than frame
+  `N` and answers 200 with straight RGBA8 pixels, row after row from the
+  top. `X-Frame` is the frame's number, `X-Width` and `X-Height` the
+  pixel counts, and `X-Status` the sketch's status as percent-encoded
+  JSON: `name`, `width` and `height` in units, `time`, `playing`,
+  `error`. It answers 204 when no frame came in time, and an empty body
+  when only the status changed.
+- `POST /event` takes one JSON object: a pointer position with `pressed`
+  and `inside`, a key with `pressed`, or a command, `toggle` or
+  `restart`.
+
+## The pieces
+
+- `src/link.rs` is the line to the sketch: one thread asks for frames
+  and one posts input, so the window's loop never waits on the sketch.
+  Of the frames that arrived since it last looked, the window takes the
+  newest. Of a run of pointer positions with the same button state, the
+  last is posted.
+- `src/backend.rs` starts the sketch's process and ends it. The sketch
+  is started with `--until-eof` and this program holds the other end of
+  its input, so the sketch stops when this program is gone however it
+  went.
+- `src/main.rs` is the Bevy app: a sprite the frame is uploaded to, a
+  text node for a failure, and the systems that carry input across.
+
+## Known limits
+
+- Every frame crosses as pixels through the CPU and is uploaded again.
+  The window opens a device of its own and shares nothing with the
+  sketch's.
+- The window shows one sketch and has no controls beyond its two chords:
+  it does not list the sketchbook, pick a sketch or edit one.
+- Only the left button and the pointer's position cross; the wheel,
+  touch and gamepads do not.
+
+## Tests
+
+`cargo test` runs the link against an endpoint of its own in the test,
+and the placement of the frame, the names of keys and the command line
+as plain functions. Nothing in the tests opens a window.
