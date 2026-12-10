@@ -86,8 +86,7 @@ def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
 
 def test_text_runs_on_both_sides_of_a_shape_cut_out_of_a_flow(instrument):
     # Words of three letters are eighteen wide and a space is three.
-    flow = text.Flow(64)
-    flow.exclude(sigil.Path.rect(22, 0, 20, 10))
+    flow = text.Flow(64).exclude(sigil.Path.rect(22, 0, 20, 10))
     layout = text.layout("aaa bbb ccc ddd eee fff ggg", size=10, line_height=1, flow=flow, family=instrument)
     assert [(line.left, line.top, line.start) for line in layout.lines] == [
         (0, 0, 0), (42, 0, 4), (0, 10, 8), (0, 20, 20)]
@@ -186,8 +185,8 @@ def test_text_runs_from_one_column_into_the_next(instrument):
 
     # Frames stand anywhere on the page, and a shape is cut out of the
     # frames it reaches.
-    frames = text.Flow.frames([(text.Flow(40, 10), 5, 100), (text.Flow(40), 60, 30)])
-    frames.exclude(sigil.Path.rect(60, 30, 40, 10))
+    frames = text.Flow.frames([(text.Flow(40, 10), 5, 100), (text.Flow(40), 60, 30)]).exclude(
+        sigil.Path.rect(60, 30, 40, 10))
     layout = text.layout("aaa bbb ccc ddd", size=10, line_height=1, flow=frames, family=instrument)
     assert [(line.left, line.top) for line in layout.lines] == [(5, 100), (60, 40)]
     with pytest.raises(ValueError, match="a frame is one column"):

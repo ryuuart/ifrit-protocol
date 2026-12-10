@@ -64,8 +64,7 @@ def text_columns(pen: Pen) -> None:
     pen.text(HEADING, left, 52, width * 0.72, wrap="balance")
 
     x, y, radius = ring(pen.time)
-    flow = typesetting.Flow.columns(COLUMNS, width, height, GAP)
-    flow.exclude(Path.circle(x, y, radius), 12)
+    flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
 
     pen.text_font(kit.SANS, 15)
     pen.text_style(weight=400, letter_spacing=0, line_height=1.45)

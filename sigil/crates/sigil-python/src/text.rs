@@ -129,15 +129,16 @@ impl Flow {
         self.flow().width()
     }
 
-    /// Cuts a shape out, with `margin` kept clear all round. For linked
-    /// columns the shape is in the page's coordinates and is cut out of
-    /// every column it reaches.
+    /// Cuts a shape out, with `margin` kept clear all round, and returns
+    /// this flow. For linked columns the shape is in the page's
+    /// coordinates and is cut out of every column it reaches.
     #[pyo3(signature = (shape, margin=0.0))]
-    fn exclude(&mut self, shape: &Path, margin: f32) {
-        match &mut self.inner {
+    fn exclude<'py>(mut flow: PyRefMut<'py, Self>, shape: &Path, margin: f32) -> PyRefMut<'py, Self> {
+        match &mut flow.inner {
             Column::One(column) => column.exclude(&shape.inner, margin),
             Column::Several(frames) => frames.exclude(&shape.inner, margin),
         }
+        flow
     }
 
     /// The stretches open to text in one band, each `(start, length)`, or

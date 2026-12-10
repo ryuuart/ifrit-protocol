@@ -83,8 +83,7 @@ def text_flow(pen: Pen) -> None:
 
     # The body: set into the column with the disc cut out of it.
     disc = Path.circle(x, y, RADIUS)
-    flow = typesetting.Flow(width, height)
-    flow.exclude(disc, MARGIN)
+    flow = typesetting.Flow(width, height).exclude(disc, MARGIN)
     pen.text_font(kit.SANS, 17)
     pen.text_style(weight=400, letter_spacing=0, line_height=1.42)
     body = pen.text_layout(HYPHENATED, flow=flow)
