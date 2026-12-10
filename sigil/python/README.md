@@ -489,6 +489,7 @@ import sigil
 from sigil import sketchbook
 
 sketchbook.new("orbit")                      # a starter sketch; gives its file
+sketchbook.new()                             # the same, named for today: sketch_251231a, then b
 sketchbook.save("drafts/plaque.py")          # a copy of a file, under its own name
 sketchbook.save("drafts/plaque.py", "plaque-2", replace=True)
 sketchbook.keep("dot", source)               # text made on the fly, as a sketch
@@ -510,7 +511,8 @@ sigil.render("orbit", at=2.0)
 - `sigil.sketchbook.find(target)` is the rule every loader follows: a
   file, then a folder holding a file of its own name, then a kept name.
   `sigil.sketchbook.entries()` lists what is kept without running any of
-  it, and `sigil.sketchbook.directory()` says where.
+  it, each entry with the first line of its file's docstring as its
+  `summary`, and `sigil.sketchbook.directory()` says where.
 
 At a prompt, `save_sketch(name)` keeps the text of the file the sketch
 was read from, if it was read from one, followed by the statements typed
@@ -552,7 +554,7 @@ python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [-
                               [--until-eof]
 python -m sigil repl  [SKETCH] [--size WxH]
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
-python -m sigil new    NAME [--size WxH] [--replace]
+python -m sigil new   [NAME] [--size WxH] [--replace]
 python -m sigil save   SKETCH [NAME] [--replace]
 python -m sigil list
 python -m sigil plates PATHS... [--dir DIR] [--update]
@@ -560,7 +562,9 @@ python -m sigil info
 ```
 
 `SKETCH` is a file, a folder holding a file of its own name, or the name
-of a sketch the sketchbook keeps. `info` also says whether the page
+of a sketch the sketchbook keeps. `new` with no name makes one from
+today's date, and `list` gives each sketch's name, when it last changed
+and the first line of its docstring. `info` also says whether the page
 engine was found and where the sketchbook is.
 
 ## Known limits
