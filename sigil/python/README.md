@@ -2,7 +2,7 @@
 
 Sketches drawn, typeset, laid out, lit and composited from Python.
 
-Everything an author writes with is in this package and is Python: a pen,
+Everything an author writes with is in this package and is Python: a graphics,
 elements, scenes, compositions, motion, the sketch contract, the session
 that runs one, live reload, the prompt, plates. Under it `sigil._native`
 holds the Rust primitives, one thin class each. This file is the canon
@@ -11,88 +11,156 @@ the package by `tests/test_readme.py`.
 
 ## A sketch
 
-A sketch is a size, a few settings and a handful of hooks, every one
-optional. Three ways to write one, all the same sketch underneath:
+A sketch is a class under `@sketch`:
 
 ```python
 from math import sin
 
-from sigil import sketch
+from sigil import kit, sketch
 
-@sketch(size=(640, 360), background="#0e1013")
-def hello(pen):                       # a function under @sketch is `draw`
-    pen.no_stroke()
-    pen.fill("#efb87e")
-    pen.circle(320 + 200 * sin(pen.time), 180, 60)
+@sketch(size=(640, 360))
+class Hello:
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear(kit.PALETTE.ground)
+        canvas.no_stroke()
+        canvas.fill("#efb87e")
+        canvas.circle(320 + 200 * sin(self.context.clock.time), 180, 60)
 ```
 
-```python
-from sigil import page
-from sigil.compose import column, h1, p
+The decorator's keywords are the sketch's settings (`sigil.Settings`),
+and a keyword that is not one is refused: `size`, `capture_at`,
+`duration`, `fps`, `scale`, `step`, `name`, `tags`.
 
-@page(size=(640, 360), background="#0e1013")
-def hello(ctx):                       # a function under @page is `describe`
-    return column(h1("Hello"), p(f"{ctx.time:.1f} seconds in"), padding=40, color="#ede9e0")
-```
+The class's methods are its lifecycle. Every one is optional and none
+takes an argument:
 
-```python
-from sigil import configure
-
-configure(size=(640, 360), background="#0e1013")
-
-def setup(ctx): ...                   # plain functions named like hooks
-def update(ctx): ...
-def draw(pen): ...
-```
-
-A class under `@sketch` has the hooks as methods and keeps its state on
-`self`.
-
-| Hook | What it does | The surface it makes |
+| Method | Runs | What it does |
 | --- | --- | --- |
-| `setup(ctx)` | runs once before the first frame, and again after a reload | |
-| `update(ctx)` | runs once a frame before anything is drawn; state moves here | |
-| `draw(pen)` | draws with a `sigil.draw.Pen` | `canvas` |
-| `describe(ctx)` | returns a tree of `sigil.compose.Element`s, reconciled each frame | `page` |
-| `world(ctx)` | returns a `sigil.world.Scene` | `world` |
-| `compose(ctx)` | returns the `sigil.compositor.Node` that joins surfaces into the frame | |
-| `pointer(ctx)` | runs when the pointer is pressed or let go | |
-| `key(ctx, name, pressed)` | runs when a key goes down or comes up | |
+| `setup(self)` | once, before the first frame | makes the sketch's data and the makers it draws with |
+| `update(self)` | once for every step of the clock | changes the data |
+| `draw(self)` | once for every frame shown | views the data, changes none of it, and returns what is shown |
+| `finish(self)` | when the sketch is restarted or closed | closes what `setup` opened |
 
-Without `compose`, the frame is the background, then the world, the
-canvas and the page, leaving out any surface the world wears.
+A class that defines `describe`, `world`, `compose`, `pointer` or `key`
+is refused where it is declared, with what to write instead.
 
-`ctx` is a `sigil.session.Context`: `width`, `height`, `time`, `delta`,
-`frame`, `pointer`, `keys`, and `ctx.pen()` for a pen on this frame's
-clock, `ctx.asset(...)` for a path beside the sketch,
-`ctx.surfaces[name] = picture` to add a surface of its own name.
+### What a sketch is given
 
-Settings (`sigil.Settings`): `size`, `background`, `capture_at`,
-`duration`, `fps`, `scale`, `stylesheet`, `name`, `tags`.
+Before `setup` runs, the instance finds `self.context`, a
+`sigil.context.Context`. The context only holds its parts, and each part
+is a class that works with no sketch at all:
+
+- `clock`, a `sigil.clock.Clock`: `time` (seconds on the sketch's
+  clock), `delta`, `frame` (how many frames were shown before this one),
+  `step`, and `alpha`, how far the moment shown is past the last step as
+  a fraction of one.
+- `pointer`, a `sigil.pointer.Pointer`: `x`, `y`, `pressed`, `inside`,
+  `just_pressed`, `just_released`.
+- `keys`, a `sigil.keys.Keys`: `pressed(name)`, `just_pressed(name)`,
+  `just_released(name)`, and `held`.
+- `size`, a `sigil.size.Size`: the frame's `(width, height)`, also
+  `.width` and `.height`.
+- `canvas`: a frame-sized `sigil.Graphics` the session lends. It is wiped
+  to transparent, with its transform and paint put back as a new one has
+  them, before every `draw`.
+
+### What `draw` shows
+
+When `draw` returns nothing, the frame is the canvas. Otherwise it
+returns a maker, or a composition of makers. A maker is an object the
+sketch holds, made in `setup`:
+
+- `sigil.Graphics(width, height)`, a surface drawn on with verbs;
+- `sigil.compose.Page(width, height, stylesheet=...)`, a document, handed
+  its tree with `page.render(tree)` in every `draw`;
+- `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
+  scene with `world.render(scene)` in every `draw`.
+
+One maker shows another by being passed to it: a page shows a world or a
+graphics with `sigil.compose.image(maker)`, a world wears a page or a
+graphics with `sigil.world.texture(maker)`. A maker that would show
+itself, directly or through others, is refused when the frame is
+painted.
+
+```python
+from sigil import Graphics, sketch
+from sigil.compose import Page, image, row, text
+from sigil.compositor import layer, solid, stack
+from sigil.world import World, camera, scene, sheet, sun, texture
+
+@sketch(size=(1100, 660))
+class Pipeline:
+    def setup(self):
+        self.dial = Graphics(512, 512)
+        self.view = World(500, 400, scale=2.0)
+        self.page = Page(1100, 660)
+
+    def draw(self):
+        self.dial.clear("#f1ead9")
+        self.dial.circle(256, 256, 400)
+        self.view.render(scene(sheet(2, 2, texture=texture(self.dial, density=2)),
+                               sun((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
+        self.page.render(row(image(self.view), text("The page shows the world.")))
+        backdrop = self.context.canvas
+        backdrop.circle(680, 330, 900)
+        return stack(solid("#0d1117"), layer(backdrop, opacity=0.16), self.page)
+```
+
+Whoever paints what `draw` returned gives every maker in it the clock's
+time, so a page's CSS transitions run on the sketch's clock. When `draw`
+returns nothing, leaves the canvas empty and the instance holds makers of
+its own, the sketch is told once that `draw` probably meant to return
+them.
 
 ### Time
 
 The clock is the caller's. Nothing reads the time of day, so the same
-calls give the same frames on any machine. `Session.run_to(time)` steps
-evenly at the sketch's `fps`, running the hooks as a live frame would, so
-a still of a sketch whose state builds up does not depend on how fast a
-machine is. A live host keeps time across reloads.
+calls give the same frames on any machine. The session owns a fixed step,
+`step` seconds long, one frame at `fps` unless set. Moving the clock to a
+time runs `update` once for every whole step that passed, each with
+`clock.delta` the step and `clock.time` at that step; then `draw` runs
+once at the moment shown, with `clock.alpha` set. When the time passed
+falls short of a whole step by no more than `sigil.clock.TOLERANCE` of
+one, that step is taken, so frames shown at the step's own pace run one
+step each and never none then two. No step is taken before the first
+frame.
+
+`Session.run_to(time)` moves the clock a frame at a time at the sketch's
+`fps`, drawing every frame on the way as a live host would, so a still of
+a sketch whose state builds up does not depend on how fast a machine is.
+A live host keeps time across reloads, and moves the clock at most
+`sigil.live.CATCH_UP` seconds for one shown frame, so a stall is not
+followed by every step it missed.
+
+### Input
+
+A host tells the session where the pointer is with `Session.pointer(x, y,
+pressed)` and which keys go down and up with `Session.key(name,
+pressed)`. A sketch reads them in `update`. A press or a release belongs
+to the first step after it: `just_pressed` is true in exactly that
+`update`, however many frames or steps come between, and still true if
+the pointer was let go before the step came. `draw` sees no edges.
 
 ## Drawing: `sigil.draw`
 
-A `Pen` records into a `Picture`. Lengths are units with y running down,
-angles are radians, and state is a stack:
+A `Graphics` is a surface and the verbs that draw on it, recorded into a
+`Picture`. Lengths are units with y running down, angles are radians, and
+state is a stack:
+
+- the surface: `clear()` wipes it to transparent and `clear(color)` to a
+  colour, and either puts the transform back
 
 - paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_weight`,
   `stroke_cap`, `stroke_join`, `dash`, `fill_rule`; a paint is a CSS
   colour, numbers, a `Gradient` or an `Image`
 - transform: `translate`, `rotate`, `scale`, `apply`, `reset_transform`,
-  `push`, `pop`, and `with pen.state():`
-- shapes: `background`, `rect`, `square`, `circle`, `ellipse`, `line`,
+  `push`, `pop`, and `with graphics.state():`
+- shapes: `rect`, `square`, `circle`, `ellipse`, `line`,
   `point`, `triangle`, `quad`, `polygon`, `arc`, `bezier`, `path`, and
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
   `end_shape`
-- layers: `with pen.layer(opacity=, blend=, blur=, shadow=, clip=):`
+- layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=):`
   draws a group apart and composites it as one
 - pictures and images: `image`, `draw`
 - text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
@@ -101,7 +169,7 @@ angles are radians, and state is a stack:
   string, set there and then, or a layout already set, so text that does
   not change is set once and drawn every frame; `text_layout` sets text
   without drawing it, and the layout it returns says how wide the text
-  is. The pen's verbs are the one way to draw text
+  is. These verbs are the one way to draw text
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
@@ -128,10 +196,10 @@ A layout keeps what setting found, for an author to use:
   with no white space in it; white space counts with the word before.
 - **Placed glyphs.** A `sigil.text.Placed` is a glyph and the transform
   that puts it somewhere. `layout.rest(glyph)` is where the layout has
-  it, and `pen.glyphs(layout, placed)` draws any list of them, so
+  it, and `graphics.glyphs(layout, placed)` draws any list of them, so
   letters move without the text being set again.
 - **Along a path.** `layout.along(path, start)` is the placement that
-  runs the lines along a curve, and `pen.text_along(content, path)`
+  runs the lines along a curve, and `graphics.text_along(content, path)`
   draws it.
 - **Outlines.** `layout.outline()` is every glyph as one `Path`, and
   `layout.outline(glyph)` one glyph about its own origin: something to
@@ -181,7 +249,7 @@ A layout keeps what setting found, for an author to use:
 
 `sketches/text_flow.py` uses most of these.
 
-`family` names a font installed on this machine, in a pen, a layout or a
+`family` names a font installed on this machine, in a graphics, a layout or a
 page's CSS alike. `sigil.text.families()` lists the families the machine
 has and `sigil.text.installed(name)` asks about one. A sketch never loads
 a font file: a machine that must show a sketch's type has its fonts
@@ -205,26 +273,30 @@ element, the value and the property. `class_`, `id`, `key`, `attrs`,
 `style` and `ref` are the element's own: a `sigil.compose.Ref` passed as
 `ref` answers `bounds()` and `style(property)` after layout.
 
-`describe` is called every frame and the page changes only where the tree
-does. Children keep their identity by `key`, then by position, so CSS
-transitions run across frames on the sketch's clock.
+`sigil.compose.Page` is the document and a maker. A sketch makes one in
+`setup`, `Page(width, height, stylesheet=...)`, hands it the whole tree
+with `page.render(tree)` in every `draw`, and shows it by returning it or
+stacking it. The page changes only where the tree does. Children keep
+their identity by `key`, then by position, so CSS transitions run across
+frames on the sketch's clock, from the frame the tree changed in.
 
-- `sigil.compose.canvas(draw, **style)` is an element a pen draws,
-  sized by layout.
-- `sigil.compose.image(image, **style)` shows an `Image`.
+- `sigil.compose.canvas(draw, **style)` is an element drawn by
+  `draw(graphics)` on a `sigil.Graphics` the size layout gave it.
+- `sigil.compose.image(source, **style)` shows an `Image`, or a maker (a
+  graphics, another page, a world) painted at the page's time.
 - `sigil.compose.html(markup)` takes a fragment of HTML as written.
-- `sigil.compose.Page` is the document itself, for a page of another
-  size than the frame: `Page(width, height).picture(tree, seconds)`
-  returns its picture, and `bounds(selector)`, `style(selector, property)`
-  and `count(selector)` ask it questions. `Page.from_html` reads markup.
+- A page answers questions about the tree it was last handed:
+  `bounds(selector)`, `style(selector, property)` and `count(selector)`.
+  `Page.picture(tree, seconds)` paints one on its own, and
+  `Page.from_html` reads markup.
 
 On a described page a box's width includes its padding and border. A
 page made from HTML keeps CSS's own rule.
 
 A page is laid out by the page engine, a library built apart from the
 package and not carried in its wheel. `sigil.has_page_engine()` says
-whether it can be loaded. Without it, whatever makes a page (a
-`describe` hook, `sigil.compose.Page`) raises `RuntimeError` with where
+whether it can be loaded. Without it, making a `sigil.compose.Page`
+raises `RuntimeError` with where
 the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
 where `cargo build --release` in `sigil/engines/blitz` puts it in a
@@ -238,18 +310,28 @@ type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
 ## Worlds: `sigil.world`
 
 A scene is values: a camera, lights and objects. Units are the scene's
-own, x right, y up, z toward the viewer; angles are radians.
+own, x right, y up, z toward the viewer; angles are radians. A
+`sigil.world.World` is the maker that shows one: the sketch makes it in
+`setup`, hands it a scene with `world.render(scene)` in `draw`, and shows
+it like any other maker. It keeps its renderer and what it last
+rasterised, so it is held, not made anew each frame.
 
 ```python
-from sigil.world import scene, sheet, sphere, sun, facing
+from sigil.world import World, facing, scene, sheet, sphere, sun
 
-def world(ctx):
-    return scene(
-        sheet(6.4, 3.6, texture="page", rotate=(0, 0.4, 0), roughness=0.6),
-        sphere(0.5, at=(2.2, -1.2, 1.0), color="#dd8844", metallic=0.9, roughness=0.2),
-        sun((-0.4, -0.6, -1.0), illuminance=6000),
-        facing(4.4),
-    )
+    def setup(self):
+        self.page = Page(640, 360)
+        self.world = World(640, 360)
+
+    def draw(self):
+        self.page.render(...)
+        self.world.render(scene(
+            sheet(6.4, 3.6, texture=self.page, rotate=(0, 0.4, 0), roughness=0.6),
+            sphere(0.5, at=(2.2, -1.2, 1.0), color="#dd8844", metallic=0.9, roughness=0.2),
+            sun((-0.4, -0.6, -1.0), illuminance=6000),
+            facing(4.4),
+        ))
+        return self.world
 ```
 
 - shapes: `sheet`, `box`, `sphere`, `cylinder`, `torus`, `bent` (a
@@ -272,11 +354,13 @@ def world(ctx):
   composition puts under it), `ambient`, `bloom`, `tonemap`
 
 **A texture is where the rest of a sketch comes in.** `texture=` takes
-the name of a surface the sketch drew (`"page"`, `"canvas"`, or one put
-in `ctx.surfaces`), a pen, an `Image`, or
-`sigil.world.texture(picture, width, height, density=...)` for a picture
-of its own size. `density` is pixels a unit on top of the frame's scale,
-for a surface the camera comes close to.
+a maker (a graphics, a page, another world), painted at its own size
+whenever the world is, an `Image`, or `sigil.world.texture(source,
+density=...)`; a bare picture is `texture(picture, width, height)`.
+`density` is pixels a unit on top of the frame's scale, for a surface
+the camera comes close to. `World(width, height, scale=...)` renders at
+`scale` pixels a unit on top of the scale of whatever shows it, for a
+world shown as a small figure that should stay sharp.
 
 **A material's maps are drawings too.** `roughness_texture` and
 `metallic_texture` are drawings in which white is fully rough, or fully
@@ -294,27 +378,34 @@ A world needs a graphics device.
 
 ## Composition: `sigil.compositor`
 
-A composition is a value that says how surfaces become the frame:
+A composition is a value that says how what the makers made becomes the
+frame. `draw` returns one, built from the makers themselves:
 
 ```python
-from sigil.compositor import layer, previous, shader, solid, source, stack
+from sigil.compositor import layer, previous, shader, solid, stack
 
-def compose(ctx):
-    head = source("canvas")
-    return stack(solid("#0b0e14"), layer(previous(), opacity=0.93),
-                 layer(head.blurred(14), blend="add"), head)
+    def draw(self):
+        head = self.context.canvas
+        head.circle(320, 180, 22)
+        return stack(solid("#0b0e14"), layer(previous(), opacity=0.93),
+                     layer(head, blur=14, blend="add"), head)
 ```
 
-`source(name)` reads a surface, `solid(color)` fills the frame,
-`stack(...)` layers bottom to top, `layer(node, opacity=, blend=,
-transform=)` places one, `node.blurred(sigma)` blurs, `previous()` is the
-frame before, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
+A maker in a composition is stretched over the frame. `solid(color)`
+fills the frame, `stack(...)` layers makers and nodes bottom to top,
+`layer(maker_or_node, opacity=, blend=, transform=, blur=)` places one,
+`node.blurred(sigma)` blurs a node, `previous()` is the last finished
+frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
 `fn shade(uv: vec2<f32>) -> vec4<f32>` over its inputs (`input0`,
 `input1`, read with `sample(input0, uv)`) and uniforms (`params.name`).
 Blends are `normal`, `add`, `multiply` and `screen`.
 
-Stacks of sources and solids flatten into one picture and need no
-device. A blur, a shader or `previous()` does.
+Painted, each maker in a composition is a surface under a name (`canvas`
+for the lent canvas, else its kind: `graphics`, `page 2`, `world`), which
+is what a frame's transcript shows. Stacks of graphics, pages and solids
+flatten into one picture and need no device. A blur, a shader, a world or
+`previous()` does. A composition that reads `previous()` is drawn on the
+device at every frame of `Session.run_to`, so a still has its history.
 
 ## Motion: `sigil.motion`
 
@@ -336,7 +427,7 @@ image = sigil.render("sketches/plaque.py", at=2.0)       # a still
 sigil.io.save(image, "plaque.png")
 
 session = sigil.Session(sigil.load("sketches/bounce.py"))
-frame = session.run_to(1.5)                               # a Frame: surfaces and a composition
+frame = session.run_to(1.5)                               # a Frame: what the makers made, composed
 print(frame.transcript())                                 # the frame as text
 frame.render("cpu")                                       # pixels
 ```
@@ -354,17 +445,25 @@ A `Frame` is still a description. `frame.render(target)` rasterises it:
 
 ## Live: `sigil.live`, `sigil.prompt`
 
-`python -m sigil watch SKETCH` shows a sketch in a browser tab and
-reloads it when its file, or a file it imports or asked for with
-`ctx.asset`, is saved. A file that fails to load or a hook that raises
-leaves the last good version on screen with the error under it; time
-carries on across reloads.
+`python -m sigil watch SKETCH` shows a sketch in a browser tab and reads
+it again when its file, or a file it imports from beside itself, is
+saved. Saving does not start the sketch again: the running instance
+keeps its data and its clock and takes the new code, and `setup` does
+not run. Every class the file defines is changed in place, so instances
+of the file's helper classes take their new methods too and stay
+instances of the class the file names. Only a restart (the preview's
+button, `restart()` at the prompt) runs `finish`, makes a new instance
+and runs `setup`. A file that fails to load, or a new version that raises
+in `update` or `draw`, leaves the last code that worked running, with the
+error under the frame; time carries on across reloads.
 
 `python -m sigil repl [SKETCH]` does the same with a prompt in the
 terminal. Statements run between frames, inside the sketch's own
-namespace, so redefining `draw` changes the next frame. The prompt also
-knows `session`, `ctx`, `seek(t)`, `pause()`, `play()`, `restart()` and
-`save(path)`. With no sketch it starts from an empty one.
+namespace, so changing a name the sketch reads, or the running instance,
+shows in the next frame, and declaring a new sketch class runs it in its
+place. The prompt also knows `sketch` (the running instance), `session`,
+`seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`. With no
+sketch it starts from an empty one.
 
 The hosts are `sigil.host.preview.Preview` (a local web page) and
 `sigil.host.file.File` (the latest frame as a PNG, rewritten in place).
@@ -410,5 +509,9 @@ python -m sigil info
   shadow are not drawn; see `crates/sigil-page`.
 - Input is the pointer and keys as a host reports them. Nothing
   hit-tests an element of a page or a surface in a world.
+- Saving changes the classes of the sketch's own file in place. A module
+  beside it is read afresh instead, so an instance of one of its classes
+  keeps its old code until a restart; and a file that now declares a
+  sketch class under another name starts that class from `setup`.
 - The live preview sends PNG frames to a browser: it shows a sketch
   as it is edited, not at the pace of a native window.

@@ -7,7 +7,7 @@ A **`Picture`** is a list of operations (`Op`): fills, strokes, glyph
 runs, images, and layers pushed and popped. It has no size and no
 resolution. It compares with `==`, and `transcript()` prints it as text a
 person can read and a test can compare. Everything that draws ends as a
-picture: a pen's strokes, a typeset paragraph, a painted page.
+picture: a graphics' strokes, a typeset paragraph, a painted page.
 
 Geometry and brushes are `kurbo`'s and `peniko`'s, re-exported, so a
 caller spells one vocabulary. A `Layer` groups what is drawn inside it
@@ -38,7 +38,7 @@ frame be checked against a reference within a stated tolerance.
 ## Boundary
 
 A picture knows nothing of where its operations came from. Text shaping
-is `sigil-text`'s, layout is `sigil-page`'s, and what an author's pen
+is `sigil-text`'s, layout is `sigil-page`'s, and what an author's graphics
 looks like is Python's. Decoding beyond PNG is the caller's: Python's
 image libraries hand pixels in.
 

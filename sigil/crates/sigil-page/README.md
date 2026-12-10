@@ -9,7 +9,7 @@ C-layout tables of `sigil-page-interface`. The engine in this tree is
 and cascades the CSS, Taffy lays out blocks, flex and grid, and Parley
 sets the text. Nothing the engine depends on is part of a build of this
 crate. This crate loads the engine and makes a document one more source
-of a `sigil_picture::Picture`, so one rasteriser serves a page and a pen,
+of a `sigil_picture::Picture`, so one rasteriser serves a page and a graphics,
 and a page is verified the way any picture is.
 
 A **`Page`** is built and changed node by node (`create_element`,
@@ -22,7 +22,7 @@ returns the picture. A **`Node`** is the number the engine gave an
 element or a run of text.
 
 `set_canvas` gives an element a picture of its own, drawn inside its
-content box: this is how a pen's drawing sits in the flow of a page. The
+content box: this is how a graphics sits in the flow of a page. The
 engine lays out the box and says where it is painted; the picture stays
 on this side, and goes when the element is removed. `query`, `bounds`
 and `style` ask the laid-out document where an element is and what a

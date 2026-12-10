@@ -31,20 +31,20 @@ def test_every_name_the_guide_spells_exists():
             missing.append(name)
     assert missing == []
 
-    # The hooks, the settings, the pen's verbs and the render targets the
-    # guide lists are the ones the package has.
+    # The lifecycle, the settings, the verbs of a graphics and the shapes
+    # the guide lists are the ones the package has.
     import sigil
-    from sigil.sketch import HOOKS
+    from sigil.sketch import LIFECYCLE
 
-    for hook in HOOKS:
-        assert f"`{hook}(" in text, hook
+    for method in LIFECYCLE:
+        assert f"`{method}(self)`" in text, method
     for setting in sigil.Settings.__dataclass_fields__:
         assert f"`{setting}`" in text, setting
     drawing = text.split("## Drawing")[1].split("## Text")[0]
     for verb in re.findall(r"`(\w+)`", drawing):
-        if verb not in ("Pen", "Picture", "Gradient", "Image", "translate", "scale", "rotate", "skew",
+        if verb not in ("Graphics", "Picture", "Gradient", "Image", "translate", "scale", "rotate", "skew",
                         "inverse", "apply"):
-            assert hasattr(sigil.Pen, verb), verb
+            assert hasattr(sigil.Graphics, verb), verb
     worlds = text.split("## Worlds")[1].split("## Composition")[0]
     for shape in re.findall(r"- shapes: (.*?)\n- placement", worlds, re.S)[0].split("`")[1::2]:
         assert hasattr(sigil.world, shape.split(".")[-1]), shape

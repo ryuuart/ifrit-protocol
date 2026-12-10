@@ -8,7 +8,7 @@ shaping, CSS layout, GPU composition and 3D rendering, each as a crate that
 knows nothing of the others' authoring concerns.
 
 ```
-sketch.py ── sigil (Python): pen, elements, scenes, compositions, motion,
+sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motion,
      │        the sketch contract, sessions, live reload, prompt, plates
      │
      └─ sigil._native (crates/sigil-python): one thin class a primitive
@@ -83,12 +83,12 @@ directory on Linux and macOS, and `--remove` deletes them again.
 ## The rules new work follows
 
 **Makers stay separate and meet as pictures.** Nothing unifies how things
-are drawn. A pen, a web page, an element tree, a lit scene and anything a
+are drawn. A graphics, a web page, an element tree, a lit scene and anything a
 sketch brings from outside are each a maker: it draws in its own way and
 hands over a picture of itself for a size and a time. A picture is
 pixels, which every maker can give, or a texture on a device the taker
 shares, which costs no copy. A maker may take another's picture as its
-input, so makers form a pipeline: a scene wears a pen's drawing, a page
+input, so makers form a pipeline: a scene wears a graphics' drawing, a page
 shows a scene as a flat figure. No maker reaches into another, and a new
 way of drawing is a new maker, never a change to an existing one.
 `sketches/pipeline.py` is this rule as a sketch.
@@ -168,7 +168,7 @@ and `sigil.compose` is the Python model over it. Sigil's own components
 are a different maker whose model is Python's too: Python holds the tree,
 reconciles it, and resolves each element's style, by rules of our own, to
 plain box values; Rust lays those boxes out on Taffy directly and returns
-rectangles; each element then paints at its rectangle through the pen.
+rectangles; each element then paints at its rectangle through the drawing verbs.
 Layout, style and paint are separate steps with plain values between
 them, never one object that owns all three, so a sketch can move an
 element between where layout put it and where it is painted.
@@ -183,13 +183,13 @@ Python libraries and cross as bytes and numbers.
 over a font file. Fonts are installed on the machine and each engine
 finds them by its own search: a page through the one collection
 `sigil-page` opens over the machine's fonts and gives every Blitz
-document, the pen by the same search in `sigil-text`, Bevy's controls by
+document, the drawing verbs by the same search in `sigil-text`, Bevy's controls by
 Bevy's. A machine that must reproduce a sketch's type has the sketch's
 fonts installed, and the tests' own fonts are installed the same way.
 
-**The pen is ours.** The Processing-style drawing verbs live in
-`sigil.draw` and are maintained here. libprocessing offers the same over
-Bevy but pins a fork of Bevy and an unreleased pyo3, so its crates cannot
+**The drawing verbs are ours.** The Processing-style verbs of
+`sigil.Graphics` live in `sigil.draw` and are maintained here.
+libprocessing offers the same over Bevy but pins a fork of Bevy and an unreleased pyo3, so its crates cannot
 join an app built on released ones. Its Python package can still be a
 maker in a sketch, by drawing offscreen and handing over pixels.
 
@@ -232,10 +232,6 @@ listed here.
   device of its own. With Bevy as the host, the world is a plugin in the
   host's app.
 - Every hand-off between makers is a copy through the CPU.
-- A page shows a scene only when the sketch renders the scene itself and
-  passes the image in. A box cannot name a surface.
-- A composition a sketch writes itself loses the sketch's background
-  unless it stacks one.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
 - No host opens a window; the browser preview is the only live one.
@@ -270,20 +266,35 @@ run by its path:
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
 ```
 
+Every sketch is a class under `@sketch`. One that draws only with verbs
+draws on the canvas the session lends and returns nothing; one that shows
+a page or a world holds it and returns it.
+
 | Sketch | What it shows |
 | --- | --- |
-| `hello.py` | a function under `@sketch`: a pen, a circle, a greeting |
-| `bounce.py` | plain `setup`/`update`/`draw` functions, state, a pointer hook |
-| `hello_compose.py` | a page under `@page`: cards laid out by CSS, entering on a tween |
-| `page_of_time.py` | a bare `describe(ctx)` |
+| `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
+| `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
+| `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
 | `letters.py` | text set once and moved glyph by glyph on springs |
 | `text_flow.py` | a paragraph set every frame round a drifting disc, a line along the disc's rim, a title stroked on from its outlines |
 | `text_columns.py` | one hyphenated, indented text through three columns and round a ring that crosses two of them, a balanced heading, an ellipsis where the page ends |
 | `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
+| `hello_compose.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
+| `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
+| `document.py` | one document tree in two voices it inherits from a style sheet |
+| `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |
+| `data_garden.py` | a table read with `csv`, ranked and plotted on canvases inside a page |
+| `entrances.py` | staggered entrances on tweens, and a cursor a CSS transition carries |
+| `timeline.py` | a title sequence on one timeline of labels, tweens and cues |
+| `springs.py` | springs stepped by the session's clock, and oscillators read from it |
+| `compose_stamps.py` | pages painted once and placed on the canvas like shapes, one stamped along a line as a brush tip |
+| `numpy_bridge.py` | arrays from NumPy drawn whole: a field as one path, a reaction stepped once a step as one image |
 | `afterglow.py` | a composition: feedback of the frame before, a blur, a WGSL lens |
+| `liquid_glass.py` | three shaders over two graphics: a field of lines, glass that bends it, filaments |
+| `bloom_specimen.py` | a bloom built from shader passes over a graphics a cell, laid out by a page |
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
-| `plaque.py` | a page painted as colour, height and metal: raised copper lettering on a lit slab |
-| `pipeline.py` | a pen drawing worn by a lit slab, the rendered scene laid out as a figure in a page, the page stacked over a pen backdrop |
+| `plaque.py` | three pages worn by a world as colour, height and metal: raised copper lettering on a lit slab |
+| `pipeline.py` | a graphics worn by a world, the world shown as a figure in a page, the page stacked over the canvas |
 
 ## What stands where the C++ tree's libraries stood
 
@@ -309,6 +320,6 @@ and drops their machinery:
   (`sigil_compositor::Gpu::from_device` takes a host's) removes the copies.
 - The live host is a browser preview over a local socket and a file that
   is rewritten each frame. There is no native window yet.
-- Pointer and key input reach a sketch's hooks; nothing hit-tests a page
-  or a surface in a world.
+- Pointer and key input reach a sketch through `self.context`; nothing
+  hit-tests a page or a surface in a world.
 - Audio, video and capture devices are not adapted yet.

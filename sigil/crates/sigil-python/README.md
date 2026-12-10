@@ -26,7 +26,7 @@ the caller's terms; a failure of the machine is a `RuntimeError`.
 
 ## Boundary
 
-Nothing an author composes with is defined here. A pen, an element, a
+Nothing an author composes with is defined here. A graphics, an element, a
 scene, a composition, a sketch and a session are Python
 (`python/sigil`), built on these classes. A method that would need a
 model of its own belongs in a primitive or in Python.
