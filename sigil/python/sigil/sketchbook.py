@@ -17,10 +17,13 @@ still.
 
 from __future__ import annotations
 
+import ast
+import datetime
 import inspect
 import os
 import re
 import shutil
+import string
 import sys
 from dataclasses import dataclass
 
@@ -68,6 +71,8 @@ class Entry:
     still: str | None
     #: When its file last changed, in seconds since the epoch.
     modified: float
+    #: The first line of its file's docstring, or nothing when it has none that can be read.
+    summary: str = ""
 
 
 def directory() -> str:
@@ -97,7 +102,7 @@ def name_of(file: str | os.PathLike | None) -> str | None:
 
 
 def entries() -> list[Entry]:
-    """The kept sketches, by name. No sketch is run to list it."""
+    """The kept sketches, by name. No sketch is run to list it: its summary is read from its text."""
     book = directory()
     found = []
     for name in sorted(os.listdir(book)) if os.path.isdir(book) else ():
@@ -105,7 +110,8 @@ def entries() -> list[Entry]:
         if not (_NAME.match(name) and os.path.isfile(file)):
             continue
         still = os.path.join(book, name, name + ".png")
-        found.append(Entry(name, file, still if os.path.isfile(still) else None, os.stat(file).st_mtime))
+        found.append(Entry(name, file, still if os.path.isfile(still) else None, os.stat(file).st_mtime,
+                           _summary(file)))
     return found
 
 
@@ -126,8 +132,14 @@ def find(target: str | os.PathLike) -> str:
     raise FileNotFoundError(f"{target} is neither a file nor a sketch kept in {directory()} (kept: {kept})")
 
 
-def new(name: str, size: tuple[float, float] = (640, 420), *, replace: bool = False) -> str:
-    """Keeps a starter sketch under a name and gives its file."""
+def new(name: str | None = None, size: tuple[float, float] = (640, 420), *, replace: bool = False) -> str:
+    """Keeps a starter sketch under a name and gives its file.
+
+    With no name the sketch is named for today and the first letter no
+    kept sketch has taken: ``sketch_251231a``, then ``sketch_251231b``.
+    """
+    if name is None:
+        name = _dated()
     made = "".join(part[:1].upper() + part[1:] for part in re.split(r"[-_]+", name) if part)
     if not made.isidentifier():
         made = "Sketch"
@@ -191,6 +203,25 @@ def keep(name: str, source: str, *, beside: str | os.PathLike | None = None, rep
     if still is not None:
         _write(os.path.splitext(kept)[0] + ".png", still)
     return kept
+
+
+def _dated() -> str:
+    day = datetime.date.today().strftime("%y%m%d")
+    for letter in string.ascii_lowercase:
+        name = f"sketch_{day}{letter}"
+        if not os.path.exists(path(name)):
+            return name
+    raise FileExistsError(f"every name from sketch_{day}a to sketch_{day}z is kept in {directory()}: "
+                          "give this sketch a name")
+
+
+def _summary(file: str) -> str:
+    try:
+        with open(file, encoding="utf-8") as text:
+            docstring = ast.get_docstring(ast.parse(text.read()))
+    except (OSError, SyntaxError, ValueError):
+        return ""
+    return docstring.strip().splitlines()[0] if docstring and docstring.strip() else ""
 
 
 def _still(sketch: Sketch) -> bytes | None:

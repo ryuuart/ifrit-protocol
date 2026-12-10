@@ -98,6 +98,26 @@ def test_a_new_sketch_and_text_kept_on_the_fly_run(book):
     assert [entry.name for entry in sketchbook.entries()] == ["copy", "first-try", "typed"]
 
 
+def test_a_sketch_given_no_name_is_named_for_today_and_the_next_free_letter(book):
+    import datetime
+
+    day = datetime.date.today().strftime("%y%m%d")
+    assert [sketchbook.new(), sketchbook.new()] == [
+        sketchbook.path(f"sketch_{day}a"), sketchbook.path(f"sketch_{day}b")]
+    assert sigil.load(f"sketch_{day}b").name == f"Sketch{day}b"
+
+
+def test_a_kept_sketch_is_listed_with_the_first_line_of_its_docstring_unrun(book, capsys):
+    sketchbook.keep("told", '"""A dot.\n\nAnd more."""\nimport sigil\n@sigil.sketch(size=(8, 8))\nclass Told:\n    pass\n')
+    sketchbook.keep("mute", "import sigil\n@sigil.sketch(size=(8, 8))\nclass Mute:\n    pass\n")
+    # Edited in place into something that no longer parses, a kept sketch is still listed.
+    open(sketchbook.path("mute"), "w").write("def broken(:\n")
+    assert [(entry.name, entry.summary) for entry in sketchbook.entries()] == [("mute", ""), ("told", "A dot.")]
+    assert cli.main(["list"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split()[0] == "mute" and lines[1].startswith("told  ") and lines[1].endswith("  A dot.")
+
+
 def test_a_sketch_that_cannot_draw_its_still_is_kept_without_one(book):
     kept = sketchbook.keep("broken", "import sigil\n@sigil.sketch(size=(8, 8))\nclass Broken:\n"
                                      "    def draw(self):\n        raise RuntimeError('no engine here')\n")
@@ -107,6 +127,7 @@ def test_a_sketch_that_cannot_draw_its_still_is_kept_without_one(book):
 def test_the_command_line_takes_kept_names(tmp_path, book, capsys):
     assert cli.main(["new", "one", "--size", "40x30"]) == 0
     assert cli.main(["new", "one"]) == 2
+    assert cli.main(["new"]) == 0
     assert cli.main(["save", sketchbook.path("one"), "two"]) == 0
     assert cli.main(["list"]) == 0
     out = tmp_path / "one.png"

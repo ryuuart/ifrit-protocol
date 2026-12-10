@@ -7,13 +7,15 @@
 ``repl``
     The same, with a prompt inside the running sketch.
 ``new``
-    Keeps a starter sketch in the sketchbook under a name.
+    Keeps a starter sketch in the sketchbook under a name, or under one
+    made from today's date.
 ``save``
     Keeps a copy of a sketch file in the sketchbook.
 ``open``
     Runs a sketch as ``watch`` does and opens its preview in the browser.
 ``list``
-    Names the sketches the sketchbook keeps.
+    Names the sketches the sketchbook keeps, each with when it last changed
+    and the first line of its docstring.
 ``plates``
     Checks sketches against the stills kept beside them.
 ``info``
@@ -65,7 +67,7 @@ def main(arguments: list[str] | None = None) -> int:
                                    "and holds the other end")
 
     new = commands.add_parser("new", help="keep a starter sketch in the sketchbook")
-    new.add_argument("name")
+    new.add_argument("name", nargs="?", help="the name to keep it under; one made from today's date when left out")
     new.add_argument("--size", default="640x420", help="WIDTHxHEIGHT of the sketch")
     new.add_argument("--replace", action="store_true", help="write over a sketch already kept under the name")
 
@@ -119,9 +121,10 @@ def _list(options) -> int:
     from . import sketchbook
 
     kept = sketchbook.entries()
+    width = max((len(entry.name) for entry in kept), default=0)
     for entry in kept:
         changed = time.strftime("%Y-%m-%d %H:%M", time.localtime(entry.modified))
-        print(f"{entry.name:24} {changed}  {entry.path}")
+        print(f"{entry.name:{width}}  {changed}  {entry.summary}".rstrip())
     print(f"{len(kept)} sketch{'' if len(kept) == 1 else 'es'} kept in {sketchbook.directory()}", file=sys.stderr)
     return 0
 
