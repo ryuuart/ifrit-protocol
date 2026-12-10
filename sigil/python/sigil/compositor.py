@@ -22,10 +22,7 @@ from . import _native
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
-__all__ = [
-    "Node", "Source", "Solid", "Layer", "Stack", "Shader", "Blur", "Previous",
-    "source", "solid", "layer", "stack", "shader", "previous", "BLENDS",
-]
+__all__ = ["Node", "source", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
 
 #: The ways a layer combines with what is beneath it.
 BLENDS = ("normal", "add", "multiply", "screen")

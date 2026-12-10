@@ -29,10 +29,9 @@ from . import _native
 from .draw import Pen
 
 __all__ = [
-    "Camera", "Lamp", "Material", "Mesh", "Object", "Scene", "Spot", "Sun", "Texture",
-    "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group", "lamp", "lathe", "material",
-    "parametric", "polyhedron", "relief", "render", "scene", "shape", "sheet", "sphere", "spot",
-    "sun", "texture", "torus", "turn",
+    "Mesh", "Object", "Scene", "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group",
+    "lamp", "lathe", "material", "parametric", "polyhedron", "relief", "render", "scene", "shape",
+    "sheet", "sphere", "spot", "sun", "texture", "torus", "turn",
 ]
 
 Vector = tuple[float, float, float]
