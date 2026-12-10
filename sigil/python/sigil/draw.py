@@ -363,9 +363,6 @@ class Pen:
         return typesetting.layout(str(content), width=width,
                                   **{**self._state.type, **options})
 
-    def text_width(self, content: str) -> float:
-        return self.text_layout(content).width
-
     def text(self, content, x: float, y: float, width: float | None = None,
              **options) -> typesetting.Layout:
         """Draws text at ``(x, y)`` and returns how it was set.

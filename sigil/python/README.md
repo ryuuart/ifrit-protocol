@@ -96,10 +96,12 @@ angles are radians, and state is a stack:
   draws a group apart and composites it as one
 - pictures and images: `image`, `draw`
 - text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
-  `text_width`, `text_layout`, `glyph` to place one glyph of a layout,
-  `glyphs` to place many, and `text_along` to run text along a path.
-  `text` draws a string, set there and then, or a layout already set,
-  so text that does not change is set once and drawn every frame
+  `text_layout`, `glyph` to place one glyph of a layout, `glyphs` to
+  place many, and `text_along` to run text along a path. `text` draws a
+  string, set there and then, or a layout already set, so text that does
+  not change is set once and drawn every frame; `text_layout` sets text
+  without drawing it, and its `width` is how wide the text is. The pen's
+  verbs are the one way to draw text
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
