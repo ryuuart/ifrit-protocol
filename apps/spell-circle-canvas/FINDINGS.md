@@ -622,3 +622,15 @@ of one word set on the same line stand a word space apart. Word spacing is
 meant to widen the gaps between words. A test should set `co­operate` (one
 soft hyphen) with `wordSpacing = 10` at a measure that holds the whole word
 and find the second piece starting where the first one's advance ends.
+## sigil prompt: `sketch` names the running instance, so a sketch cannot be declared with `@sketch`
+
+`sigil/python/sigil/prompt.py` puts the running instance in the prompt's
+namespace as `sketch` before every statement, over the package's
+decorator of the same name that `python -m sigil repl` with no file
+starts with. `@sketch(size=...)` typed there raises
+`TypeError: 'Blank' object is not callable`; only `import sigil` and
+`@sigil.sketch(...)` declares one. The guide says declaring a new sketch
+class at the prompt runs it in place, and evidently means the short
+spelling to work. A test should type `@sketch(size=(10, 10))` over a
+class at a prompt started with no file and assert that class is the one
+running.

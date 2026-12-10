@@ -20,6 +20,8 @@ The pieces, each a module that stands on its own:
     Adapters from files, bytes, arrays and Pillow images.
 ``sigil.sketch``, ``sigil.session``
     What a sketch is, and one being run.
+``sigil.sketchbook``
+    Sketches kept by name in a folder of the user's.
 ``sigil.clock``, ``sigil.pointer``, ``sigil.keys``, ``sigil.size``, ``sigil.context``
     What a running sketch is given, each part on its own.
 
@@ -36,13 +38,12 @@ from . import _native
 # An engine library placed beside the extension is found there.
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
-from . import color, compose, compositor, geometry, io, kit, motion, text, world
+from . import color, compose, compositor, geometry, io, kit, motion, sketchbook, text, world
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
 from .draw import Graphics
 from .geometry import Transform
-from .loader import load
 from .session import Frame, Session, device, has_device
 from .sketch import Settings, Sketch, as_sketch, declared, sketch
 
@@ -52,8 +53,14 @@ __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
     "Sketch", "Transform", "color", "compare_images", "compose", "compositor",
     "device", "geometry", "has_device", "has_page_engine", "io", "kit", "load", "motion", "render",
-    "render_cpu", "set_reporter", "sketch", "text", "world",
+    "render_cpu", "set_reporter", "sketch", "sketchbook", "text", "world",
 ]
+
+
+def load(path):
+    """The sketch a file declares, given as the file, as a folder holding a file of its own name, or as
+    the name of a sketch the sketchbook keeps. Raises whatever running the file raises."""
+    return sketchbook.load(path)
 
 
 def render(target, at: float | None = None, *, to: str = "auto", scale: float | None = None) -> Image:

@@ -24,15 +24,27 @@ _generation = itertools.count(1)
 _brought: dict[str, set[str]] = {}
 
 
-def load(path: str | os.PathLike) -> Sketch:
-    """The sketch a file declares. Raises whatever running the file raises."""
+def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
+    """The sketch a file declares. Raises whatever running the file raises.
+
+    With ``source``, the sketch that text would declare were it the file's:
+    the file is not opened and need not exist, and what the text imports
+    from beside itself is looked for in the file's directory.
+    """
     path = os.path.abspath(os.fspath(path))
-    with open(path, encoding="utf-8") as file:
-        code = compile(file.read(), path, "exec")
+    if source is None:
+        with open(path, encoding="utf-8") as file:
+            source = file.read()
+    code = compile(source, path, "exec")
     directory = os.path.dirname(path)
     stem = os.path.splitext(os.path.basename(path))[0]
     for name in _brought.pop(path, ()):
         sys.modules.pop(name, None)
+    # A module another sketch brought in from its own directory would answer
+    # for a module of the same name beside this one, so it is dropped too.
+    for name in set().union(*_brought.values()):
+        if not _inside(getattr(sys.modules.get(name), "__file__", None), directory):
+            sys.modules.pop(name, None)
 
     module = types.ModuleType(f"sigil_sketch_{stem}_{next(_generation)}")
     module.__file__ = path

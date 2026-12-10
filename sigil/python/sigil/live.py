@@ -160,6 +160,21 @@ class Live:
         self._load()
         return True
 
+    def open(self, path: str | os.PathLike) -> None:
+        """Runs another sketch file in place of the one running, from its ``setup`` at time zero.
+
+        Raises whatever reading the file raises, and the sketch that was
+        running runs on.
+        """
+        path = os.path.abspath(os.fspath(path))
+        sketch = loader.load(path)
+        self.path = path
+        self.clock.time = 0.0
+        self._undo = None
+        self._start(sketch)
+        watched = loader.files(sketch) | {path}
+        self._stamps = {file: _stamp(file) for file in watched}
+
     def restart(self) -> None:
         """Finishes the running instance and starts a new one from ``setup``, at time zero."""
         self.clock.time = 0.0

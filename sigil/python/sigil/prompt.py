@@ -6,17 +6,61 @@ between two frames, on the loop's thread, in the namespace of the sketch
 itself. Assigning to one of the sketch's names, changing the running
 instance (``sketch``), or giving its class a new method shows in the next
 frame; declaring a new sketch class runs it in place of the old one.
+
+The prompt remembers the statements that declared something: imports,
+functions, classes and assignments to plain names. ``save_sketch`` keeps
+them in the sketchbook as a sketch file, after the text of the file the
+sketch was read from when it was read from one. Statements that only
+drove the session (``seek(2)``, ``sketch.count = 0``) are not part of it.
 """
 
 from __future__ import annotations
 
+import ast
 import codeop
+import os
 import queue
 import sys
 import threading
 import traceback
 
-__all__ = ["Prompt"]
+__all__ = ["Prompt", "vocabulary"]
+
+
+def vocabulary() -> dict:
+    """The names a prompt with no sketch file starts with: the package's own, and ``math``."""
+    import math
+
+    import sigil
+
+    names = {name: getattr(sigil, name) for name in sigil.__all__}
+    names["math"] = math
+    return names
+
+
+def _declares(statement: ast.stmt) -> bool:
+    """Whether a statement belongs in a sketch's file: it binds names a file would hold."""
+    if isinstance(statement, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return True
+    if isinstance(statement, ast.Assign):
+        return all(isinstance(target, ast.Name) for target in statement.targets)
+    if isinstance(statement, (ast.AnnAssign, ast.AugAssign)):
+        return isinstance(statement.target, ast.Name)
+    return False
+
+
+def _bound(tree: ast.Module) -> set[str]:
+    """The names a module's top level binds."""
+    names: set[str] = set()
+    for statement in tree.body:
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            names.update((alias.asname or alias.name).split(".")[0] for alias in statement.names)
+        elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(statement.name)
+        else:
+            names.update(node.id for node in ast.walk(statement)
+                         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store))
+    return names
 
 
 class Prompt:
@@ -29,6 +73,12 @@ class Prompt:
         self._pending: queue.Queue = queue.Queue()
         self._compile = codeop.CommandCompiler()
         self._banner = banner
+        #: The statements run so far that declared something, as typed.
+        self.typed: list[str] = []
+        # The name the sketch was last kept under or opened by.
+        from . import sketchbook
+
+        self._kept: str | None = sketchbook.name_of(live.path)
         self._thread = threading.Thread(target=self._reading, name="sigil prompt", daemon=True)
 
     def start(self) -> None:
@@ -65,7 +115,7 @@ class Prompt:
                 continue
             lines = []
             done = threading.Event()
-            self._pending.put((code, done))
+            self._pending.put((code, done, source))
             # The next prompt waits for the statement to run, so what it
             # prints comes before the prompt and not through it.
             done.wait()
@@ -95,23 +145,74 @@ class Prompt:
             io.save(live.image, path)
             return path
 
+        def save_sketch(name: str | None = None, replace: bool = False) -> str:
+            """Keeps the sketch in the sketchbook: its file's text, if it has one, then what was declared here.
+
+            With no name, the one it was last kept under or opened by.
+            """
+            from . import sketchbook
+
+            name = name or self._kept
+            if name is None:
+                raise ValueError("give the sketch a name: save_sketch('name')")
+            kept = sketchbook.keep(name, self.source(), beside=live.path, replace=replace or name == self._kept)
+            self._kept = name
+            if live.path is not None and os.path.samefile(live.path, kept):
+                # The file now holds what was typed, and the running sketch reads it again.
+                self.typed.clear()
+            return kept
+
+        def open_sketch(name: str) -> str:
+            """Runs a kept sketch, or a sketch file, in place of the one running, from its ``setup``."""
+            from . import sketchbook
+
+            file = sketchbook.find(name)
+            live.open(file)
+            self.typed.clear()
+            self._kept = sketchbook.name_of(file)
+            return file
+
         return {
             "live": live, "session": live.session, "sketch": live.session.instance,
             "seek": seek, "pause": pause, "play": play, "restart": live.restart, "save": save,
+            "save_sketch": save_sketch, "open_sketch": open_sketch,
         }
+
+    def source(self) -> str:
+        """The sketch as a file would hold it: the file it was read from, then what was declared here.
+
+        A sketch started at the prompt has no file, so its text opens with
+        the imports of the starting names its statements read.
+        """
+        typed = "\n\n".join(self.typed)
+        if self.live.path is not None:
+            with open(self.live.path, encoding="utf-8") as file:
+                base = file.read().rstrip("\n")
+            return base + ("\n\n\n" + typed if typed else "") + "\n"
+        tree = ast.parse(typed)
+        read = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+        # ``sketch`` at the prompt is the running instance, never the package's decorator.
+        wanted = sorted((read & set(vocabulary())) - _bound(tree) - {"sketch"})
+        imports = ["import math"] if "math" in wanted else []
+        package = [name for name in wanted if name != "math"]
+        if package:
+            imports.append("from sigil import " + ", ".join(package))
+        return ("\n".join(imports) + "\n\n\n" if imports else "") + typed + "\n"
 
     def drain(self) -> bool:
         """Runs what was typed since the last call; says whether anything ran."""
         ran = False
         while True:
             try:
-                code, done = self._pending.get_nowait()
+                code, done, source = self._pending.get_nowait()
             except queue.Empty:
                 return ran
             namespace = self.live.namespace
             namespace.update(self.names())
             try:
                 exec(code, namespace)
+                if all(_declares(statement) for statement in ast.parse(source).body):
+                    self.typed.append(source.strip("\n"))
             except SystemExit:
                 self.closed = True
             except BaseException:

@@ -462,11 +462,58 @@ terminal. Statements run between frames, inside the sketch's own
 namespace, so changing a name the sketch reads, or the running instance,
 shows in the next frame, and declaring a new sketch class runs it in its
 place. The prompt also knows `sketch` (the running instance), `session`,
-`seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`. With no
-sketch it starts from an empty one.
+`seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`, which
+writes the frame on show as a PNG. With no sketch it starts from an empty
+one. `save_sketch(name)` keeps the sketch in the sketchbook and
+`open_sketch(name)` runs a kept sketch or a sketch file in its place.
 
 The hosts are `sigil.host.preview.Preview` (a local web page) and
 `sigil.host.file.File` (the latest frame as a PNG, rewritten in place).
+
+## The sketchbook: `sigil.sketchbook`
+
+The sketchbook is a folder of sketches kept by name, one folder a sketch:
+`NAME/NAME.py`, the modules it imports from beside itself, and
+`NAME/NAME.png`, a still of it. It is the folder `SIGIL_SKETCHBOOK` names,
+or else `sigil/sketches` under `XDG_DATA_HOME` (`~/.local/share` when
+unset). A kept sketch is an ordinary file, edited in place.
+
+```python
+import sigil
+from sigil import sketchbook
+
+sketchbook.new("orbit")                      # a starter sketch; gives its file
+sketchbook.save("drafts/plaque.py")          # a copy of a file, under its own name
+sketchbook.save("drafts/plaque.py", "plaque-2", replace=True)
+sketchbook.keep("dot", source)               # text made on the fly, as a sketch
+[entry.name for entry in sketchbook.entries()]
+
+sigil.load("orbit")                          # a kept name, wherever a file goes
+sigil.render("orbit", at=2.0)
+```
+
+- `sigil.sketchbook.save(script, name=None, replace=False)` copies a
+  sketch file and the modules it imports from beside itself. Other files
+  the sketch reads (images, data) are not found and are copied by hand.
+- `sigil.sketchbook.keep(name, source, beside=None, replace=False)` keeps
+  text. Both run the sketch once to see that it declares one; neither
+  needs the page engine or a device, and a sketch whose still cannot be
+  drawn is kept without one.
+- A kept name is not written over unless `replace` is true; replacing
+  leaves the other files of its folder as they were.
+- `sigil.sketchbook.find(target)` is the rule every loader follows: a
+  file, then a folder holding a file of its own name, then a kept name.
+  `sigil.sketchbook.entries()` lists what is kept without running any of
+  it, and `sigil.sketchbook.directory()` says where.
+
+At a prompt, `save_sketch(name)` keeps the text of the file the sketch
+was read from, if it was read from one, followed by the statements typed
+that declared something: imports, functions, classes and assignments to
+plain names. Statements that drove the session (`seek(2)`,
+`sketch.count = 0`) are left out. A sketch started at an empty prompt
+is kept with the imports of the starting names its statements read. With
+no name, `save_sketch()` keeps under the name the sketch was opened by or
+last kept under.
 
 ## Plates: `sigil.plates`
 
@@ -497,9 +544,17 @@ python -m sigil render SKETCH [-o OUT] [--at T] [--scale S] [--target auto|cpu|d
                               [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--target T] [--scale S]
 python -m sigil repl  [SKETCH] [--size WxH]
+python -m sigil open   SKETCH                       watch, with the preview opened in the browser
+python -m sigil new    NAME [--size WxH] [--replace]
+python -m sigil save   SKETCH [NAME] [--replace]
+python -m sigil list
 python -m sigil plates PATHS... [--dir DIR] [--update]
 python -m sigil info
 ```
+
+`SKETCH` is a file, a folder holding a file of its own name, or the name
+of a sketch the sketchbook keeps. `info` also says whether the page
+engine was found and where the sketchbook is.
 
 ## Known limits
 
