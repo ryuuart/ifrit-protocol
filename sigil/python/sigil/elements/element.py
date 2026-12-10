@@ -1,4 +1,4 @@
-"""Elements: descriptions of what a composer mounts.
+"""Elements: descriptions of what a tree mounts.
 
 An element is a value. It holds what was declared and nothing that was
 computed, so two built from the same arguments are equal, and a function
@@ -19,7 +19,7 @@ class Element:
     """One node of a description: a kind, its children and its declarations.
 
     ``key`` names the element among its siblings: across descriptions the
-    element with a key is the same one wherever it moves, and a composer
+    element with a key is the same one wherever it moves, and a tree
     answers questions by it. ``paint`` replaces how this one element's own
     box is painted: a function of a graphics, whose origin is the box's top
     left corner, and the :class:`~sigil.elements.Placed` being painted.

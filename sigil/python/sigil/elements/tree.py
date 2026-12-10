@@ -1,6 +1,6 @@
-"""The composer: where a description is mounted, and from where it is painted.
+"""The tree: where descriptions are mounted, and from where they are painted.
 
-A :class:`Composer` is a reconciler. It keeps one :class:`Placed` for
+A :class:`Tree` is a reconciler. It keeps one :class:`Placed` for
 every element of the last description, and describing again changes only
 what differs: a child with a key is the same child wherever it moves, one
 without is the next of its kind, and what is no longer described is let
@@ -23,10 +23,10 @@ from .kind import TEXT
 from .layout import BoxLayout, Layout, Place
 from .style import ROOT
 
-__all__ = ["Composer", "Placed"]
+__all__ = ["Tree", "Placed"]
 
 class Placed:
-    """An element where the composer mounted it, and after layout where it stands.
+    """An element where the tree mounted it, and after layout where it stands.
 
     A placed element outlives the description it came from: the next
     description that has the same child at the same place, or with the same
@@ -34,16 +34,16 @@ class Placed:
     """
 
     __slots__ = ("element", "parent", "children", "offset", "inherited", "depends", "state", "handle",
-                 "place", "_composer", "_origin")
+                 "place", "_tree", "_origin")
 
-    def __init__(self, composer: "Composer", element: Element, parent: "Placed | None"):
+    def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
         self.element = element
         self.parent = parent
         self.children: list[Placed] = []
         #: How far, across and down, the element and everything in it is
-        #: painted from where layout put it. It lasts until the tree is
-        #: described again.
+        #: painted from where layout put it. It lasts until a description is
+        #: rendered again.
         self.offset = (0.0, 0.0)
         #: The type and ink in force here: what the element states, over
         #: what the element it is in has.
@@ -59,7 +59,7 @@ class Placed:
         #: box it is in. A sketch reads :attr:`bounds`, which is this on
         #: the surface and is brought up to date first.
         self.place = Place()
-        self._composer = composer
+        self._tree = tree
         self._origin = (0.0, 0.0)
 
     @property
@@ -68,20 +68,20 @@ class Placed:
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the element's box, border included, on the composer's surface."""
-        self._composer.lay_out()
+        """``(x, y, width, height)`` of the element's box, border included, on the surface."""
+        self._tree.lay_out()
         return (self._origin[0], self._origin[1], self.place.width, self.place.height)
 
     @property
     def padding(self) -> tuple[float, float, float, float]:
         """The padding layout resolved, as ``(top, right, bottom, left)``."""
-        self._composer.lay_out()
+        self._tree.lay_out()
         return self.place.padding
 
     @property
     def border(self) -> tuple[float, float, float, float]:
         """The border widths layout resolved, as ``(top, right, bottom, left)``."""
-        self._composer.lay_out()
+        self._tree.lay_out()
         return self.place.border
 
     @property
@@ -98,7 +98,7 @@ class Placed:
 
     @property
     def content(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the room inside the border and padding, on the composer's surface."""
+        """``(x, y, width, height)`` of the room inside the border and padding, on the surface."""
         x, y, width, height = self.inner
         return (self._origin[0] + x, self._origin[1] + y, width, height)
 
@@ -119,11 +119,11 @@ class Placed:
 
         The element keeps its children and its place; ``None`` takes a
         declaration back, and ``content`` replaces what the element shows,
-        such as a text's string. This is how a tree described once is
-        changed afterwards. A later description of the whole tree states
+        such as a text's string. This is how what was described once is
+        changed afterwards. A later description given to the tree states
         everything again, this element included.
         """
-        self._composer._restate(self, self.element.restated(content=content, **declared))
+        self._tree._restate(self, self.element.restated(content=content, **declared))
 
     def paint_own(self, graphics: Graphics) -> None:
         """Paints the element's own box as its kind does, with the box's top left corner at the origin.
@@ -138,14 +138,14 @@ class Placed:
         return f"<placed {self.element!r}>"
 
 
-class Composer:
+class Tree:
     """A surface ``width`` by ``height`` that a description is mounted on, laid out in and painted from.
 
     ``layout`` is what places the elements, a
     :class:`~sigil.elements.Layout`; with none it is a
     :class:`~sigil.elements.BoxLayout`, CSS's boxes. ``declared`` are
     declarations of the surface itself, which is a box holding the
-    described tree: its ``padding``, its ``fill``, the ``ink`` and type
+    described elements: its ``padding``, its ``fill``, the ``ink`` and type
     everything is set in unless it says otherwise.
     """
 
@@ -168,9 +168,9 @@ class Composer:
 
     # -- description to what is mounted ------------------------------------------
 
-    def render(self, tree) -> None:
+    def render(self, description) -> None:
         """Makes what is mounted match a description, changing only what differs."""
-        surface = box(tree, **{"width": self.width, "height": self.height, **self._declared})
+        surface = box(description, **{"width": self.width, "height": self.height, **self._declared})
         self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface], ROOT)[0]
         for placed in self._walk(self._root):
             placed.offset = (0.0, 0.0)
@@ -277,17 +277,17 @@ class Composer:
             painting.subtree(graphics, self._root)
         return graphics.finish()
 
-    def picture(self, tree=None) -> _native.Picture:
+    def picture(self, description=None) -> _native.Picture:
         """Renders a description if one is given, and paints what is mounted."""
-        if tree is not None:
-            self.render(tree)
+        if description is not None:
+            self.render(description)
         return self.paint()
 
     # -- asking where things are ---------------------------------------
 
     @property
     def root(self) -> Placed | None:
-        """The surface itself as a placed element, whose children are the described tree."""
+        """The surface itself as a placed element, whose children are what was described."""
         return self._root
 
     def find(self, key) -> Placed | None:

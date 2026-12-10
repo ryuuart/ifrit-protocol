@@ -74,8 +74,8 @@ sketch holds, made in `setup`:
 - `sigil.Graphics(width, height)`, a surface drawn on with verbs;
 - `sigil.page.Page(width, height, stylesheet=...)`, a document, handed
   its tree with `page.render(tree)` in every `draw`;
-- `sigil.elements.Composer(width, height)`, a tree of Sigil's own
-  elements, handed its tree with `composer.render(tree)`;
+- `sigil.elements.Tree(width, height)`, a tree of Sigil's own
+  elements, handed their description with `tree.render(description)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
   scene with `world.render(scene)` in every `draw`.
 
@@ -314,13 +314,13 @@ positional, lists and generators among them are opened, and a string is
 text. A component is any function from data to an element:
 
 ```python
-from sigil.elements import Composer, box, row, text
+from sigil.elements import Tree, box, row, text
 
 def channel(c):
     return row(text(c.label), key=c.id, padding=12, fill="#203040")
 
-composer = Composer(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
-composer.render([text("Signal", size=24), box((channel(c) for c in channels), gap=8)])
+tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
+tree.render([text("Signal", size=24), box((channel(c) for c in channels), gap=8)])
 ```
 
 Keyword arguments are declarations, of three sets:
@@ -343,20 +343,20 @@ Keyword arguments are declarations, of three sets:
 What an element cannot declare is refused where it is written, naming the
 element. `key` names an element among its siblings.
 
-`sigil.elements.Composer(width, height, **declared)` is the surface and a
-maker. A sketch makes one in `setup`, hands it the whole tree with
-`composer.render(tree)` in `draw`, and returns or stacks it. Describing
+`sigil.elements.Tree(width, height, **declared)` is the surface and a
+maker. A sketch makes one in `setup`, hands it the whole description
+with `tree.render(description)` in `draw`, and returns or stacks it. Describing
 again changes only what differs: a child with a key is the same child
 wherever it moves, one without is the next of its kind in order.
 
 Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:
 
-- `composer.find(key)` is the `sigil.elements.Placed` element:
+- `tree.find(key)` is the `sigil.elements.Placed` element:
   its `bounds` and `content` rectangles on the surface, its `children`,
   and for text its `text`, the `sigil.text.Layout` with every glyph.
-  `composer.bounds(key)` is the rectangle alone, and
-  `composer.hit(x, y)` the topmost element with a key at a point.
+  `tree.bounds(key)` is the rectangle alone, and
+  `tree.hit(x, y)` the topmost element with a key at a point.
 - `placed.offset = (dx, dy)` paints an element and what is in it away
   from where layout put it, moving no sibling, until the tree is
   described again.
@@ -368,10 +368,10 @@ so a sketch can stand between any two:
   `function(graphics, placed)` draws with the box's top left corner at
   the origin, and `placed.paint_own(graphics)` is the usual painting.
 
-Where elements stand is not the composer's to decide. The composer is a
+Where elements stand is not the tree's to decide. The tree is a
 reconciler: it mounts descriptions, keeps what did not change, and paints
 what is placed. Placing is the work of a `sigil.elements.Layout`, given
-when the composer is made, `Composer(width, height, layout=...)`, and the
+when the tree is made, `Tree(width, height, layout=...)`, and the
 set is open. With none it is `sigil.elements.BoxLayout`, CSS's boxes over
 Taffy, which reads the layout declarations above. A layout is told what
 is mounted, restated, reordered and let go (`mounted`, `stated`,
@@ -384,7 +384,7 @@ solver of constraints, positions read from data) is a class with an
 kind or a sketch that reads it:
 
 ```python
-from sigil.elements import Composer, Layout, Place
+from sigil.elements import Tree, Layout, Place
 
 class Ring(Layout):
     def arrange(self, root, width, height):
@@ -394,13 +394,13 @@ class Ring(Layout):
             child.place = Place(width / 2 + 100 * math.cos(angle) - 20,
                                 height / 2 + 100 * math.sin(angle) - 20, 40, 40)
 
-composer = Composer(480, 480, layout=Ring())
+tree = Tree(480, 480, layout=Ring())
 ```
 
 What an element is belongs to its `sigil.elements.Kind`, and the set is
 open. A kind states the `layout` its elements start from, the names its
 elements may declare beside layout and type (`declares`), and three
-methods the composer calls: `depends(placed)`, what the size of its
+methods the tree calls: `depends(placed)`, what the size of its
 content depends on; `measure(placed, known_width, known_height, width,
 height)`, that size, for a kind that is `measured`; and
 `paint(graphics, placed)`. The box, text, canvas and image are kinds

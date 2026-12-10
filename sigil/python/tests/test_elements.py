@@ -1,7 +1,7 @@
 import pytest
 
 from sigil import Graphics
-from sigil.elements import PAINT, Composer, Element, Kind, LAYOUT, Placed, box, canvas, each, grid, image, row, text
+from sigil.elements import PAINT, Tree, Element, Kind, LAYOUT, Placed, box, canvas, each, grid, image, row, text
 from sigil.elements.style import length
 
 
@@ -34,87 +34,87 @@ def test_elements_are_values_and_children_are_flattened():
     def channel(name):
         return row(text(name), key=name, gap=4)
 
-    tree = box("heading", [channel("a"), None], each(["b"], channel), padding=8)
-    assert [child.kind.name for child in tree.children] == ["text", "row", "row"]
-    assert tree.children[0].content == "heading"
-    assert tree == box("heading", channel("a"), channel("b"), padding=8)
-    assert tree != box("heading", channel("a"), channel("b"), padding=9)
+    described = box("heading", [channel("a"), None], each(["b"], channel), padding=8)
+    assert [child.kind.name for child in described.children] == ["text", "row", "row"]
+    assert described.children[0].content == "heading"
+    assert described == box("heading", channel("a"), channel("b"), padding=8)
+    assert described != box("heading", channel("a"), channel("b"), padding=9)
 
 
 def test_a_description_is_laid_out_as_boxes():
-    composer = Composer(200, 100)
-    composer.render(row(box(key="a", width=30, height=20), box(key="b", flex_grow=1, height=20),
+    tree = Tree(200, 100)
+    tree.render(row(box(key="a", width=30, height=20), box(key="b", flex_grow=1, height=20),
                         gap=10, padding=5, key="row"))
-    assert composer.bounds("row") == (0, 0, 200, 30)
-    assert composer.bounds("a") == (5, 5, 30, 20)
-    assert composer.bounds("b") == (45, 5, 150, 20)
-    assert composer.find("a").content == (5, 5, 30, 20)
-    assert composer.bounds("missing") is None
+    assert tree.bounds("row") == (0, 0, 200, 30)
+    assert tree.bounds("a") == (5, 5, 30, 20)
+    assert tree.bounds("b") == (45, 5, 150, 20)
+    assert tree.find("a").content == (5, 5, 30, 20)
+    assert tree.bounds("missing") is None
 
-    composer.render(grid((box(key=name, height=10) for name in "abc"), grid_template_columns="1fr 1fr", gap=20))
-    assert [composer.bounds(name) for name in "abc"] == [(0, 0, 90, 10), (110, 0, 90, 10), (0, 30, 90, 10)]
+    tree.render(grid((box(key=name, height=10) for name in "abc"), grid_template_columns="1fr 1fr", gap=20))
+    assert [tree.bounds(name) for name in "abc"] == [(0, 0, 90, 10), (110, 0, 90, 10), (0, 30, 90, 10)]
 
 
 def test_describing_again_keeps_what_did_not_change():
-    composer = Composer(200, 100)
+    tree = Tree(200, 100)
 
-    def tree(order, wide):
+    def described(order, wide):
         return row((box(key=name, width=40 if name == wide else 20, height=10) for name in order))
 
-    composer.render(tree("abc", "a"))
-    placed = {name: composer.find(name) for name in "abc"}
-    assert [composer.bounds(name)[0] for name in "abc"] == [0, 40, 60]
+    tree.render(described("abc", "a"))
+    placed = {name: tree.find(name) for name in "abc"}
+    assert [tree.bounds(name)[0] for name in "abc"] == [0, 40, 60]
 
-    composer.render(tree("cab", "b"))
+    tree.render(described("cab", "b"))
     # The same three, moved and restyled, not three new ones.
-    assert {name: composer.find(name) for name in "abc"} == placed
-    assert [composer.bounds(name)[0] for name in "cab"] == [0, 20, 40]
-    assert composer.bounds("a")[2] == 20 and composer.bounds("b")[2] == 40
+    assert {name: tree.find(name) for name in "abc"} == placed
+    assert [tree.bounds(name)[0] for name in "cab"] == [0, 20, 40]
+    assert tree.bounds("a")[2] == 20 and tree.bounds("b")[2] == 40
 
-    composer.render(tree("b", "b"))
-    assert composer.find("b") is placed["b"] and composer.find("a") is None
+    tree.render(described("b", "b"))
+    assert tree.find("b") is placed["b"] and tree.find("a") is None
     # The surface, the row and one box.
-    assert len(composer) == 3
+    assert len(tree) == 3
 
     # Children without keys keep their place by kind and order.
-    composer.render(box(text("one"), box(), text("two")))
-    first = composer.root.children[0].children
-    composer.render(box(text("one"), text("three")))
-    second = composer.root.children[0].children
-    assert second[0] is first[0] and second[1] is first[2] and len(composer) == 4
+    tree.render(box(text("one"), box(), text("two")))
+    first = tree.root.children[0].children
+    tree.render(box(text("one"), text("three")))
+    second = tree.root.children[0].children
+    assert second[0] is first[0] and second[1] is first[2] and len(tree) == 4
 
 
 def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
     # Every letter of the instrument advances 0.6 em and a space 0.3 em.
-    composer = Composer(200, 100, family=instrument, size=10, line_height=1.0)
-    composer.render(box(
+    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0)
+    tree.render(box(
         text("abcde", key="plain"),
         box(text("abcde", key="large"), text("abcde", key="own", size=30), size=20, ink="#ff0000"),
         key="column", align_items="start",
     ))
-    assert composer.bounds("plain") == (0, 0, 30, 10)
+    assert tree.bounds("plain") == (0, 0, 30, 10)
     # The inner box is as wide as its widest text, and stretches the other to it.
-    assert composer.bounds("large") == (0, 10, 90, 20)
-    assert [line.width for line in composer.find("large").text.lines] == [60]
-    assert composer.bounds("own") == (0, 30, 90, 30)
-    assert composer.find("plain").ink == "#000000" and composer.find("own").ink == "#ff0000"
-    assert composer.find("large").text.text == "abcde" and len(composer.find("large").text.glyphs) == 5
+    assert tree.bounds("large") == (0, 10, 90, 20)
+    assert [line.width for line in tree.find("large").text.lines] == [60]
+    assert tree.bounds("own") == (0, 30, 90, 30)
+    assert tree.find("plain").ink == "#000000" and tree.find("own").ink == "#ff0000"
+    assert tree.find("large").text.text == "abcde" and len(tree.find("large").text.glyphs) == 5
 
     # Two words of 30 and a space of 3 do not fit in 40: the text wraps and the box grows down.
-    composer.render(box(text("abcde abcde", key="wrapped"), width=40, key="narrow"))
-    assert composer.bounds("wrapped") == (0, 0, 40, 20)
-    assert [line.width for line in composer.find("wrapped").text.lines] == [30, 30]
-    assert composer.bounds("narrow") == (0, 0, 40, 20)
+    tree.render(box(text("abcde abcde", key="wrapped"), width=40, key="narrow"))
+    assert tree.bounds("wrapped") == (0, 0, 40, 20)
+    assert [line.width for line in tree.find("wrapped").text.lines] == [30, 30]
+    assert tree.bounds("narrow") == (0, 0, 40, 20)
 
     # The same element with other text is the same placed element, measured anew.
-    wrapped = composer.find("wrapped")
-    composer.render(box(text("abcde", key="wrapped"), width=40, key="narrow"))
-    assert composer.find("wrapped") is wrapped and composer.bounds("wrapped") == (0, 0, 40, 10)
+    wrapped = tree.find("wrapped")
+    tree.render(box(text("abcde", key="wrapped"), width=40, key="narrow"))
+    assert tree.find("wrapped") is wrapped and tree.bounds("wrapped") == (0, 0, 40, 10)
 
 
 def test_each_element_paints_at_its_rectangle():
-    composer = Composer(100, 60, fill="#000000")
-    composer.render(row(
+    tree = Tree(100, 60, fill="#000000")
+    tree.render(row(
         box(key="a", width=20, height=20, fill="#ff0000"),
         box(key="b", width=20, height=20, fill="#00ff00", border_width=2, border_color="#0000ff"),
         canvas(lambda graphics: graphics.clear("#ffffff"), key="c", width=20, height=20, padding=5),
@@ -140,7 +140,7 @@ def test_each_element_paints_at_its_rectangle():
     inner = Graphics(10, 10)
     inner.clear("#ffffff")
     expected.draw(inner.finish(), 75, 15)
-    assert composer.paint().transcript() == expected.finish().transcript()
+    assert tree.paint().transcript() == expected.finish().transcript()
 
 
 def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
@@ -153,54 +153,54 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
         graphics.fill("#ffffff")
         graphics.rect(0, 0, 4, 4)
 
-    composer = Composer(100, 40)
-    tree = row(box(key="a", width=20, height=20, fill="#ff0000"),
+    tree = Tree(100, 40)
+    described = row(box(key="a", width=20, height=20, fill="#ff0000"),
                box(key="b", width=20, height=20, fill="#00ff00", paint=marked))
-    composer.render(tree)
-    still = composer.paint()
+    tree.render(described)
+    still = tree.paint()
 
-    composer.find("b").offset = (0, 10)
-    moved = composer.paint()
+    tree.find("b").offset = (0, 10)
+    moved = tree.paint()
     assert moved != still and seen == [(20, 0, 20, 20)] * 2
     # Layout did not move: the offset is paint's alone, and it is hit where it is painted.
-    assert composer.bounds("b") == (20, 0, 20, 20)
-    assert composer.hit(25, 25) is composer.find("b") and composer.hit(25, 5) is None
-    assert composer.hit(5, 5) is composer.find("a") and composer.hit(90, 5) is None
+    assert tree.bounds("b") == (20, 0, 20, 20)
+    assert tree.hit(25, 25) is tree.find("b") and tree.hit(25, 5) is None
+    assert tree.hit(5, 5) is tree.find("a") and tree.hit(90, 5) is None
 
     # Describing again puts the element back where layout has it.
-    composer.render(tree)
-    assert composer.find("b").offset == (0, 0) and composer.paint() == still
+    tree.render(described)
+    assert tree.find("b").offset == (0, 0) and tree.paint() == still
 
 
 def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     dial = Graphics(40, 20)
     dial.clear("#336699")
-    composer = Composer(200, 60)
-    composer.render(row(image(dial, key="natural"), image(dial, key="scaled", width=80), align_items="start"))
-    assert composer.bounds("natural") == (0, 0, 40, 20)
-    assert composer.bounds("scaled") == (40, 0, 80, 40)
-    assert isinstance(composer.find("scaled"), Placed)
+    tree = Tree(200, 60)
+    tree.render(row(image(dial, key="natural"), image(dial, key="scaled", width=80), align_items="start"))
+    assert tree.bounds("natural") == (0, 0, 40, 20)
+    assert tree.bounds("scaled") == (40, 0, 80, 40)
+    assert isinstance(tree.find("scaled"), Placed)
 
-    shown = composer.picture().transcript()
+    shown = tree.picture().transcript()
     assert shown.count("#336699") == 2
 
-    composer.render(image(object(), width=10, height=10))
+    tree.render(image(object(), width=10, height=10))
     with pytest.raises(TypeError, match="an image element shows an image or a maker"):
-        composer.paint()
+        tree.paint()
 
 
-def test_a_composer_is_a_maker_a_session_shows():
+def test_a_tree_is_a_maker_a_session_shows():
     from sigil import sketch
     from sigil.session import Session
 
     @sketch(size=(64, 32))
     class Shown:
         def setup(self):
-            self.composer = Composer(64, 32, fill="#102030")
+            self.tree = Tree(64, 32, fill="#102030")
 
         def draw(self):
-            self.composer.render(box(width=10, height=10, fill="#ffffff"))
-            return self.composer
+            self.tree.render(box(width=10, height=10, fill="#ffffff"))
+            return self.tree
 
     frame = Session(Shown).run_to(0.0)
     image = frame.render("cpu")
@@ -210,29 +210,29 @@ def test_a_composer_is_a_maker_a_session_shows():
 
 
 def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument):
-    composer = Composer(200, 100, family=instrument, size=10, line_height=1.0)
-    composer.render(row(box(text("abc", key="label"), key="a", width=30, height=20), box(key="b", width=30, height=20)))
-    a, label = composer.find("a"), composer.find("label")
+    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0)
+    tree.render(row(box(text("abc", key="label"), key="a", width=30, height=20), box(key="b", width=30, height=20)))
+    a, label = tree.find("a"), tree.find("label")
 
     a.set(width=50, fill="#ff0000", size=20)
-    assert composer.find("a") is a and composer.bounds("a") == (0, 0, 50, 20)
-    assert composer.bounds("b") == (50, 0, 30, 20)
+    assert tree.find("a") is a and tree.bounds("a") == (0, 0, 50, 20)
+    assert tree.bounds("b") == (50, 0, 30, 20)
     # The type an element states reaches the text in it.
-    assert composer.find("label") is label and label.bounds == (0, 0, 50, 20)
+    assert tree.find("label") is label and label.bounds == (0, 0, 50, 20)
     assert [line.width for line in label.text.lines] == [36]
-    assert "#ff0000" in composer.paint().transcript()
+    assert "#ff0000" in tree.paint().transcript()
 
     label.set(content="abcde", size=10)
     assert label.text.text == "abcde" and [line.width for line in label.text.lines] == [30]
     assert label.bounds == (0, 0, 50, 10)
     # Taking a declaration back leaves what was changed inside the element as it is.
     a.set(width=None, fill=None)
-    assert label.text.text == "abcde" and composer.bounds("a") == (0, 0, 30, 20) and "#ff0000" not in composer.paint().transcript()
+    assert label.text.text == "abcde" and tree.bounds("a") == (0, 0, 30, 20) and "#ff0000" not in tree.paint().transcript()
 
-    composer.resize(100, 50)
-    assert composer.root.bounds == (0, 0, 100, 50) and composer.find("a") is a
+    tree.resize(100, 50)
+    assert tree.root.bounds == (0, 0, 100, 50) and tree.find("a") is a
 
-    composer.render(row(box(key="b")))
+    tree.render(row(box(key="b")))
     with pytest.raises(ValueError, match="no longer mounted"):
         a.set(width=10)
 
@@ -262,12 +262,12 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
     def meter(level, **declared):
         return Element(METER, level=level, **declared)
 
-    composer = Composer(200, 50, ink="#00ff00")
-    composer.render(box(meter(0.5, key="half", fill="#222222", padding=2), meter(0.25, key="quarter"),
+    tree = Tree(200, 50, ink="#00ff00")
+    tree.render(box(meter(0.5, key="half", fill="#222222", padding=2), meter(0.25, key="quarter"),
                         align_items="start"))
-    assert composer.bounds("half") == (0, 0, 54, 8)
-    assert composer.find("half").inner == (2, 2, 50, 4)
-    assert composer.bounds("quarter") == (0, 8, 25, 8)
+    assert tree.bounds("half") == (0, 0, 54, 8)
+    assert tree.find("half").inner == (2, 2, 50, 4)
+    assert tree.bounds("quarter") == (0, 8, 25, 8)
 
     expected = Graphics(200, 50)
     expected.no_stroke()
@@ -278,16 +278,16 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
     with expected.state():
         expected.translate(0, 8)
         expected.rect(0, 0, 25, 8)
-    assert composer.paint().transcript() == expected.finish().transcript()
+    assert tree.paint().transcript() == expected.finish().transcript()
 
     # The same placed element measures anew when what its size depends on changes.
-    composer.find("quarter").set(level=1.0)
-    assert composer.bounds("quarter") == (0, 8, 100, 8)
+    tree.find("quarter").set(level=1.0)
+    assert tree.bounds("quarter") == (0, 8, 100, 8)
     with pytest.raises(TypeError, match="'level' is not something a box declares"):
         box(level=1)
 
 
-def test_a_composer_places_by_whatever_layout_it_is_given(instrument):
+def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
     from sigil.elements import Layout, Place
 
     class Fan(Layout):
@@ -316,16 +316,16 @@ def test_a_composer_places_by_whatever_layout_it_is_given(instrument):
                 self.fan(child)
 
     fan = Fan((10, 5))
-    composer = Composer(100, 50, layout=fan, family=instrument, size=10, line_height=1.0)
-    composer.render([box(text("abc", key="label"), key="a", width=20, height=20, fill="#ff0000"),
+    tree = Tree(100, 50, layout=fan, family=instrument, size=10, line_height=1.0)
+    tree.render([box(text("abc", key="label"), key="a", width=20, height=20, fill="#ff0000"),
                      box(key="b", width=20, height=20)])
-    assert composer.bounds("a") == (0, 0, 20, 20)
-    assert composer.bounds("b") == (10, 5, 20, 20)
-    assert composer.bounds("label") == (0, 0, 18, 10)
-    assert composer.hit(25, 20) is composer.find("b")
-    assert "#ff0000" in composer.paint().transcript()
+    assert tree.bounds("a") == (0, 0, 20, 20)
+    assert tree.bounds("b") == (10, 5, 20, 20)
+    assert tree.bounds("label") == (0, 0, 18, 10)
+    assert tree.hit(25, 20) is tree.find("b")
+    assert "#ff0000" in tree.paint().transcript()
 
-    composer.render([box(key="b", width=20, height=20)])
-    assert composer.bounds("b") == (0, 0, 20, 20)
+    tree.render([box(key="b", width=20, height=20)])
+    assert tree.bounds("b") == (0, 0, 20, 20)
     assert fan.told == [("mounted", None), ("mounted", "a"), ("mounted", "label"), ("mounted", "b"),
                         ("released", "label"), ("released", "a")]

@@ -1,4 +1,4 @@
-"""First components: draw() hands a composer a tree, and the sketch moves what layout placed.
+"""First components: draw() hands a tree its description, and the sketch moves what layout placed.
 
 EDIT THESE FIRST
   TITLE — the heading.
@@ -7,7 +7,7 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, motion, sketch
-from sigil.elements import Composer, Element, box, canvas, row, text
+from sigil.elements import Tree, Element, box, canvas, row, text
 
 TITLE = "Hello, Elements."
 CARDS = [
@@ -40,13 +40,13 @@ def card(title: str, detail: str, accent: str, entered: float) -> Element:
 @sketch(size=(900, 360), capture_at=1.1)
 class HelloElements:
     def setup(self):
-        self.composer = Composer(*self.context.size, padding=(36, 44), gap=10,
+        self.tree = Tree(*self.context.size, padding=(36, 44), gap=10,
                                  fill=kit.PALETTE.ground, ink=kit.PALETTE.ink, family=kit.SANS)
 
     def draw(self):
         time = self.context.clock.time
         entered = [motion.tween(time, 0.0, 1.0, "600ms", index * 0.1, "ease-out") for index in range(len(CARDS))]
-        self.composer.render([
+        self.tree.render([
             text(TITLE, size=30, weight=600, letter_spacing=-0.4),
             text("One description. Layout is boxes, paint is the drawing verbs, motion is Python.",
                  size=13, ink=kit.PALETTE.ash),
@@ -56,5 +56,5 @@ class HelloElements:
         # Layout has put every card in its place. Each rises into it: moved
         # here, after layout and before paint, so no sibling shifts.
         for (title, _, _), amount in zip(CARDS, entered):
-            self.composer.find(title).offset = (0, 16 * (1 - amount))
-        return self.composer
+            self.tree.find(title).offset = (0, 16 * (1 - amount))
+        return self.tree

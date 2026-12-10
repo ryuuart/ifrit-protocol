@@ -1,6 +1,6 @@
 """Kinds: what an element is.
 
-A :class:`Kind` answers the three questions the composer asks of an
+A :class:`Kind` answers the three questions the tree asks of an
 element: what its box is before anything is declared, how large its own
 content is, and how it is painted. The kinds this package offers (a box,
 text, a canvas, an image) are written against this interface and nothing
@@ -62,7 +62,7 @@ class Kind:
     def depends(self, placed) -> object:
         """What the size of the element's content depends on.
 
-        The composer compares the answer with the last one: when it
+        The tree compares the answer with the last one: when it
         differs, the content is measured anew and ``placed.state`` starts
         empty.
         """

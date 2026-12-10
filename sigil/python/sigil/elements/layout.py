@@ -1,13 +1,13 @@
 """Layouts: where mounted elements go.
 
-A composer reconciles descriptions and paints; it does not decide where
+A tree reconciles descriptions and paints; it does not decide where
 anything stands. That is a :class:`Layout`'s work, and the set is open:
 :class:`BoxLayout`, CSS's flex, grid and block boxes over Taffy, is one
 written against the interface, and a layout that places by another rule
 (a ring, a packing, a solver of constraints, positions read from data) is
-another. A composer is given the layout it uses when it is made.
+another. A tree is given the layout it uses when it is made.
 
-A layout is told what the composer mounts, restates, reorders and lets
+A layout is told what the tree mounts, restates, reorders and lets
 go, and when asked to :meth:`~Layout.arrange` gives every mounted element
 a :class:`Place`. A place is a rectangle because that is what painting on
 a surface reads; a layout that knows more about where an element stands
@@ -44,9 +44,9 @@ class Place:
 
 
 class Layout:
-    """What a composer asks of whatever places its elements.
+    """What a tree asks of whatever places its elements.
 
-    The composer calls the first five as the mounted tree changes, so a
+    The tree calls the first five as the mounted tree changes, so a
     layout that keeps a structure of its own keeps it in step, and one
     that works the tree out afresh each time ignores them. Each is given
     the :class:`~sigil.elements.Placed` concerned: its ``element`` is the

@@ -4,9 +4,9 @@ An :class:`Element` is a description and draws nothing: a kind, children
 and declarations. A :class:`Kind` is what an element is, and is open: the
 box, text, canvas and image here are kinds written the way a sketch writes
 its own. A component is any function that returns one. A
-:class:`Composer` is where descriptions become boxes with places, and a
-maker: a sketch hands it the whole tree in every ``draw`` and returns it,
-and the composer keeps what did not change. ::
+:class:`Tree` is where descriptions become boxes with places, and a
+maker: a sketch hands it the whole description in every ``draw`` and
+returns it, and the tree keeps what did not change. ::
 
     box(
         text("Signal", size=24),
@@ -24,7 +24,7 @@ where layout put an element, move it, or paint it itself, between one step
 and the next.
 
 Where elements stand is a :class:`Layout`'s to decide, and that is open
-too: a composer is given its layout, and :class:`BoxLayout` is the one it
+too: a tree is given its layout, and :class:`BoxLayout` is the one it
 has when given none.
 
 That layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
@@ -34,13 +34,13 @@ no cascade and no HTML here. A document styled by CSS is a
 :class:`sigil.page.Page`.
 """
 
-from .composer import Composer, Placed
+from .tree import Placed, Tree
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .kind import Kind
 from .layout import BoxLayout, Layout, Place
 from .style import INHERITED, LAYOUT, PAINT
 
 __all__ = [
-    "BoxLayout", "Composer", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
+    "BoxLayout", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
     "box", "canvas", "column", "each", "grid", "image", "row", "text",
 ]
