@@ -1,14 +1,15 @@
-"""A scene in three dimensions, as values.
+"""A scene in three dimensions, as values, and the world that renders one.
 
-A sketch's ``world(ctx)`` hook returns a :class:`Scene`: a camera, lights
-and objects, each object a shape and what it is made of. What an object
-is made of is where the rest of a sketch comes in. A material's
-``texture`` is the name of a surface the sketch drew (``"page"``,
-``"canvas"``), a pen, an image, or a picture with a size, so a page that
-was laid out and typeset is the face of a lit surface.
+A :class:`Scene` is a camera, lights and objects, each object a shape and
+what it is made of. What an object is made of is where the rest of a
+sketch comes in. A material's ``texture`` is another maker (a
+:class:`~sigil.Graphics`, a :class:`~sigil.compose.Page`, another
+:class:`World`), an image, or a picture with a size, so a page that was
+laid out and typeset is the face of a lit surface.
 
-The scene is rendered on the graphics device into the surface named
-``world``, which a composition reads like any other.
+A :class:`World` is the maker: a sketch holds one, hands it a scene with
+:meth:`World.render`, and shows it like any other maker. It is rendered
+on the graphics device when what shows it is painted.
 
 Lengths are in the scene's own units, with x to the right, y up and z
 toward the viewer. Angles are in radians. Light is in the units a
@@ -26,12 +27,11 @@ from dataclasses import dataclass, replace
 from typing import Callable, Iterable, Sequence
 
 from . import _native
-from .draw import Pen
 
 __all__ = [
     "Mesh", "Object", "Scene", "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group",
-    "lamp", "lathe", "material", "parametric", "polyhedron", "relief", "render", "scene", "shape",
-    "sheet", "sphere", "spot", "sun", "texture", "torus", "turn",
+    "lamp", "lathe", "material", "parametric", "polyhedron", "relief", "scene", "shape",
+    "sheet", "sphere", "spot", "sun", "texture", "torus", "turn", "World",
 ]
 
 Vector = tuple[float, float, float]
@@ -275,7 +275,7 @@ def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",
 class Texture:
     """Pixels a material wears, and where they come from."""
 
-    #: The name of a surface the sketch drew, an image, or a picture.
+    #: A maker, an image, or a picture.
     source: object
     #: The size of a picture, in the units it was drawn in.
     width: float | None = None
@@ -285,8 +285,8 @@ class Texture:
     density: float = 1.0
 
     def describe(self) -> str:
-        if isinstance(self.source, str):
-            worn = f"surface {self.source}"
+        if _is_maker(self.source):
+            worn = f"{type(self.source).__name__.lower()} {self.width:g} by {self.height:g}"
         elif isinstance(self.source, _native.Image):
             worn = f"image {self.source.width} by {self.source.height}"
         else:
@@ -294,23 +294,32 @@ class Texture:
         return worn if self.density == 1.0 else f"{worn} at density {self.density:g}"
 
 
+def _is_maker(value) -> bool:
+    return callable(getattr(value, "_paint", None))
+
+
 def texture(source, width: float | None = None, height: float | None = None, *,
             density: float = 1.0) -> Texture:
-    """What a material wears: a surface's name, a pen, an image, or a picture and its size."""
+    """What a material wears: a maker, an image, or a picture and its size.
+
+    A maker is painted, at its own size, whenever the world wearing it is.
+    """
     if isinstance(source, Texture):
         return source if density == 1.0 else replace(source, density=float(density))
     if not density > 0:
         raise ValueError("a texture has more than zero pixels a unit")
-    if isinstance(source, Pen):
-        return Texture(source.finish(), source.width, source.height, float(density))
-    if isinstance(source, (str, _native.Image)):
+    if _is_maker(source):
+        return Texture(source, float(source.width), float(source.height), float(density))
+    if isinstance(source, _native.Image):
         return Texture(source, None, None, float(density))
     if isinstance(source, _native.Picture):
         if width is None or height is None:
             raise TypeError("a picture has no size of its own: give texture(picture, width, height), "
-                            "or the pen that drew it")
+                            "or the graphics that drew it")
         return Texture(source, float(width), float(height), float(density))
-    raise TypeError(f"a texture is a surface's name, a pen, an image or a picture, not {source!r}")
+    if isinstance(source, str):
+        raise TypeError(f"a texture is the maker itself, not the name '{source}': pass the graphics, page or world")
+    raise TypeError(f"a texture is a maker, an image or a picture, not {source!r}")
 
 
 # The builders under names their own arguments do not hide.
@@ -820,9 +829,8 @@ class Scene:
     def _worn(self) -> dict[str, Texture]:
         """Every drawing the scene's materials wear, under the name it is rasterised by.
 
-        A surface is named for itself and so is shared by every object
-        that wears it; anything else is named for the first object that
-        wears it and the part it plays there.
+        A drawing is named for the first object that wears it and the part
+        it plays there, and shared by every object that wears it.
         """
         named: dict[str, Texture] = {}
         seen: dict[tuple, str] = {}
@@ -832,14 +840,33 @@ class Scene:
                     continue
                 identity = _identity(worn)
                 if identity not in seen:
-                    seen[identity] = (f"surface {worn.source} x{worn.density:g}"
-                                      if isinstance(worn.source, str) else f"{key} {part}")
+                    seen[identity] = f"{key} {part}"
                     named[seen[identity]] = worn
         return named
 
-    def _surfaces(self) -> set[str]:
-        """The names of the sketch's surfaces the scene wears."""
-        return {worn.source for worn in self._worn().values() if isinstance(worn.source, str)}
+    def _makers(self) -> list:
+        """The makers the scene's materials wear."""
+        found = []
+        for worn in self._worn().values():
+            if _is_maker(worn.source) and not any(worn.source is seen for seen in found):
+                found.append(worn.source)
+        return found
+
+    def _painted(self, painter) -> "Scene":
+        """This scene with every maker it wears replaced by what the maker made."""
+        def flat(worn: Texture | None) -> Texture | None:
+            if worn is None or not _is_maker(worn.source):
+                return worn
+            return replace(worn, source=painter.content(worn.source))
+
+        objects = []
+        for item in self.objects:
+            made = item.material
+            objects.append(replace(item, material=replace(
+                made, texture=flat(made.texture), emissive_texture=flat(made.emissive_texture),
+                roughness_texture=flat(made.roughness_texture), metallic_texture=flat(made.metallic_texture),
+                relief=flat(made.relief))))
+        return replace(self, objects=tuple(objects))
 
     def _maps(self) -> tuple[dict, dict[str, tuple]]:
         """The scene as the renderer reads it, and the textures it names.
@@ -913,8 +940,7 @@ def _parts(made: Material) -> tuple:
 
 
 def _identity(worn: Texture) -> tuple:
-    source = worn.source if isinstance(worn.source, str) else id(worn.source)
-    return (source, worn.width, worn.height, worn.density)
+    return (id(worn.source), worn.width, worn.height, worn.density)
 
 
 def scene(*things, camera: Camera | None = None, background=None, ambient: float = 80.0,
@@ -953,93 +979,114 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
 
 # -- rendering -------------------------------------------------------------
 
-_world: _native.World | None = None
 
-# What each drawing was last rasterised from, how, and the image that gave,
-# so that a picture that has not changed is not drawn again.
-_rasters: dict[str, tuple] = {}
+class World:
+    """A maker: the scene it was last handed, rendered ``width`` by ``height`` units.
 
-# What each map was last worked out from, and the image that gave.
-_kept_maps: dict[str, tuple] = {}
+    ``scale`` is pixels a unit on top of the scale of whatever shows the
+    world, for a world shown smaller than it should be rendered. A world
+    keeps its renderer, and what it last rasterised and worked out, so
+    that a drawing it wears that has not changed is not drawn again.
+    """
+
+    def __init__(self, width: float, height: float, *, scale: float = 1.0):
+        if not (width > 0 and height > 0 and scale > 0):
+            raise ValueError("a world is more than zero units each way, at more than zero pixels a unit")
+        self.width, self.height, self.scale = float(width), float(height), float(scale)
+        #: The scene shown, as :meth:`render` was last given it.
+        self.scene: Scene | None = None
+        self._renderer: _native.World | None = None
+        # What each drawing was last rasterised from, how, and the image that gave.
+        self._rasters: dict[str, tuple] = {}
+        # What each map was last worked out from, and the image that gave.
+        self._kept_maps: dict[str, tuple] = {}
+
+    def render(self, scene: Scene) -> None:
+        """Sets the scene the world shows from now on."""
+        if not isinstance(scene, Scene):
+            raise TypeError(f"a world renders a Scene, as scene(...) makes one, not {scene!r}")
+        self.scene = scene
+
+    def image(self, scale: float = 1.0, time: float = 0.0) -> _native.Image:
+        """The world rendered on its own, at ``scale`` pixels a unit on top of its own scale."""
+        from .painter import Painter
+
+        return Painter(time, scale).content(self)
+
+    def _paint(self, painter) -> "Staged":
+        if self.scene is None:
+            raise ValueError("a world shown before it was given a scene: call world.render(scene) in draw()")
+        return Staged(self, self.scene._painted(painter))
+
+    def _pixels(self, worn: Texture, name: str, scale: float, exact: bool) -> _native.Image:
+        source = worn.source
+        if isinstance(source, _native.Image):
+            return source
+        how = (worn.width, worn.height, scale * worn.density, exact)
+        drawn = self._rasters.get(name)
+        if drawn is not None and drawn[1] == how and drawn[0] == source:
+            return drawn[2]
+        image = _native.render_cpu(source, worn.width, worn.height, scale * worn.density, None, exact)
+        # The picture is kept as it was when it was drawn, since the one given
+        # can be drawn on further.
+        self._rasters[name] = (source.copy(), how, image)
+        return image
+
+    def _map(self, name: str, made: tuple, drawings: dict[str, _native.Image], scale: float) -> _native.Image:
+        """The image a texture of the scene shows, worked out again only when what it is made from changed."""
+        kind = made[0]
+        if kind == "drawing":
+            return drawings[made[1]]
+        if kind == "surface":
+            given = (None if made[1] is None else drawings[made[1]],
+                     None if made[2] is None else drawings[made[2]])
+        else:
+            # Depth and shoulder are in units of the drawing; the map is in its
+            # pixels, of which there are `scale` a unit.
+            given = (drawings[made[1]], made[2] * scale, made[3] * scale)
+        before = self._kept_maps.get(name)
+        if before is not None and _same(before[0], given):
+            return before[1]
+        image = _native.surface_map(*given) if kind == "surface" else _native.relief_map(*given)
+        self._kept_maps[name] = (given, image)
+        return image
+
+    def _render(self, scene: Scene, scale: float, exact: bool) -> _native.Image:
+        """A scene whose drawings are pictures and images, rendered at ``scale`` pixels a unit.
+
+        A picture is rasterised on the CPU at that scale times its
+        texture's density; with ``exact`` that is the reference
+        rasteriser, whose pixels are the same on every machine.
+        """
+        worn = scene._worn()
+        drawings = {name: self._pixels(texture, name, scale, exact) for name, texture in worn.items()}
+        lowered, textures = scene._maps()
+        images = {}
+        for name, made in textures.items():
+            density = scale * worn[made[1]].density if made[0] == "relief" else scale
+            images[name] = self._map(name, made, drawings, density)
+        for kept, used in ((self._rasters, worn), (self._kept_maps, textures)):
+            for name in [name for name in kept if name not in used]:
+                del kept[name]
+        pixels = (max(1, math.ceil(self.width * scale)), max(1, math.ceil(self.height * scale)))
+        if self._renderer is None:
+            self._renderer = _native.World(*pixels)
+        return self._renderer.render(lowered, images, *pixels)
 
 
-def _renderer(width: int, height: int) -> _native.World:
-    """The process's world renderer, opened the first time a scene is rendered."""
-    global _world
-    if _world is None:
-        _world = _native.World(width, height)
-    return _world
+@dataclass(frozen=True, eq=False)
+class Staged:
+    """A world's scene as painted at one time, every drawing it wears already made."""
 
+    world: World
+    scene: Scene
 
-def _pixels(worn: Texture, name: str, surfaces: dict, width: float, height: float, scale: float,
-            exact: bool) -> _native.Image:
-    source, units = worn.source, (worn.width, worn.height)
-    if isinstance(source, str):
-        if source not in surfaces:
-            raise KeyError(f"the world wears a surface named '{source}' and none was drawn")
-        source, units = surfaces[source], (width, height)
-        if isinstance(source, Scene):
-            raise ValueError("the world cannot wear itself: a material's texture is a surface the sketch drew")
-    if isinstance(source, _native.Image):
-        return source
-    how = (*units, scale * worn.density, exact)
-    drawn = _rasters.get(name)
-    if drawn is not None and drawn[1] == how and drawn[0] == source:
-        return drawn[2]
-    image = _native.render_cpu(source, units[0], units[1], scale * worn.density, None, exact)
-    # The picture is kept as it was when it was drawn, since the one given
-    # can be drawn on further.
-    _rasters[name] = (source.copy(), how, image)
-    return image
+    def image(self, scale: float = 1.0, exact: bool = True) -> _native.Image:
+        """The scene rendered, at ``scale`` pixels a unit on top of the world's own scale."""
+        return self.world._render(self.scene, scale * self.world.scale, exact)
 
 
 def _same(before: tuple, now: tuple) -> bool:
     """Whether two lists of what a map was made from are the same images and the same numbers."""
     return len(before) == len(now) and all(
         was is given if isinstance(given, _native.Image) else was == given for was, given in zip(before, now))
-
-
-def _map(name: str, made: tuple, drawings: dict[str, _native.Image], scale: float) -> _native.Image:
-    """The image a texture of the scene shows, worked out again only when what it is made from changed."""
-    kind = made[0]
-    if kind == "drawing":
-        return drawings[made[1]]
-    if kind == "surface":
-        given = (None if made[1] is None else drawings[made[1]], None if made[2] is None else drawings[made[2]])
-    else:
-        # Depth and shoulder are in units of the drawing; the map is in its
-        # pixels, of which there are `scale` a unit.
-        given = (drawings[made[1]], made[2] * scale, made[3] * scale)
-    before = _kept_maps.get(name)
-    if before is not None and _same(before[0], given):
-        return before[1]
-    image = _native.surface_map(*given) if kind == "surface" else _native.relief_map(*given)
-    _kept_maps[name] = (given, image)
-    return image
-
-
-def render(scene: Scene, surfaces: dict | None = None, width: float = 640.0, height: float = 360.0,
-           scale: float = 1.0, *, exact: bool = True) -> _native.Image:
-    """Renders a scene into an image of ``width`` by ``height`` units at ``scale`` pixels a unit.
-
-    ``surfaces`` are the pictures and images the scene's materials wear
-    by name. A picture is rasterised on the CPU at the frame's scale times
-    its texture's density; with ``exact`` that is the reference
-    rasteriser, whose pixels are the same on every machine.
-    """
-    if not isinstance(scene, Scene):
-        raise TypeError(f"a world is a Scene, as scene(...) makes one, not {scene!r}")
-    surfaces = surfaces or {}
-    worn = scene._worn()
-    drawings = {name: _pixels(texture, name, surfaces, width, height, scale, exact)
-                for name, texture in worn.items()}
-    lowered, textures = scene._maps()
-    images = {}
-    for name, made in textures.items():
-        density = scale * worn[made[1]].density if made[0] == "relief" else scale
-        images[name] = _map(name, made, drawings, density)
-    for kept, used in ((_rasters, worn), (_kept_maps, textures)):
-        for name in [name for name in kept if name not in used]:
-            del kept[name]
-    pixels = (max(1, math.ceil(width * scale)), max(1, math.ceil(height * scale)))
-    return _renderer(*pixels).render(lowered, images, *pixels)

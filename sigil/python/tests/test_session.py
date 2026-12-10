@@ -1,61 +1,168 @@
 import pytest
 
 import sigil
-from sigil import Session, sketch, page, compose
-from sigil.compositor import layer, previous, solid, source, stack
+from sigil import Graphics, Session, compose, sketch
+from sigil.compositor import layer, previous, solid, stack
 
 
-def test_hooks_run_in_order_and_surfaces_are_named(needs_page_engine):
+def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
     calls = []
 
-    @sketch(size=(100, 50), background="#000000")
+    @sketch(size=(100, 50), step=0.25)
     class Ordered:
-        def setup(self, ctx):
-            calls.append(("setup", ctx.time))
+        def setup(self):
+            calls.append(("setup", self.context.size, self.context.clock.time))
 
-        def update(self, ctx):
-            calls.append(("update", ctx.time, round(ctx.delta, 4)))
+        def update(self):
+            clock = self.context.clock
+            calls.append(("update", clock.time, clock.delta))
 
-        def draw(self, pen):
-            calls.append(("draw", pen.width, pen.height, pen.time))
+        def draw(self):
+            clock = self.context.clock
+            calls.append(("draw", clock.time, clock.frame, round(clock.alpha, 6)))
 
-        def describe(self, ctx):
-            calls.append(("describe", ctx.frame))
-            return compose.div(width=10, height=10, background="#ffffff")
+        def finish(self):
+            calls.append(("finish",))
 
     session = Session(Ordered)
-    frame = session.frame(0.0)
-    session.frame(0.5)
+    session.frame(0.0)
+    session.frame(0.6)
     assert calls == [
-        ("setup", 0.0), ("update", 0.0, 0.0), ("draw", 100.0, 50.0, 0.0), ("describe", 0),
-        ("update", 0.5, 0.5), ("draw", 100.0, 50.0, 0.5), ("describe", 1),
+        ("setup", (100.0, 50.0), 0.0),
+        ("draw", 0.0, 0, 0.0),
+        ("update", 0.25, 0.25), ("update", 0.5, 0.25), ("draw", 0.6, 1, 0.4),
     ]
-    assert sorted(frame.surfaces) == ["canvas", "page"]
-    assert str(frame.composition).splitlines() == ["stack", "  solid #000000ff", "  source canvas", "  source page"]
-    assert frame.render("cpu").pixel(5, 5) == (255, 255, 255, 255)
+    assert session.instance.context.size.width == 100.0
+    session.restart()
+    assert calls[-2:] == [("finish",), ("setup", (100.0, 50.0), 0.0)]
+
+
+def test_a_sketch_is_a_class_whose_settings_are_checked():
+    with pytest.raises(TypeError, match="sise is not a sketch setting"):
+        sketch(sise=(1, 1))
+    with pytest.raises(TypeError, match="background is not a sketch setting"):
+        sketch(background="#000")
+    with pytest.raises(TypeError, match="sketch\\(\\) goes over a class"):
+        sketch(size=(10, 10))(lambda: None)
+    with pytest.raises(TypeError, match=r"draw\(\) takes no argument but self"):
+        @sketch(size=(10, 10))
+        class Argued:
+            def draw(self, pen):
+                pass
+
+    @sketch(size=(20, 10), fps=50)
+    class Plain:
+        pass
+
+    settings = Session(Plain).settings
+    assert settings.size == (20.0, 10.0) and settings.update_step == pytest.approx(0.02)
+
+
+@pytest.mark.parametrize("hook, instead", [
+    ("describe", "page.render"), ("world", "world.render"), ("compose", "return the composition"),
+    ("pointer", "self.context.pointer"), ("key", "self.context.keys"),
+])
+def test_an_old_hook_is_refused_with_what_to_write_instead(hook, instead):
+    with pytest.raises(TypeError, match=f"defines {hook}\\(\\).*{instead}"):
+        sketch(size=(10, 10))(type("Old", (), {hook: lambda self, *arguments: None}))
+
+
+def test_draw_returning_nothing_shows_the_canvas_wiped_for_every_frame():
+    @sketch(size=(20, 20))
+    class Once:
+        def draw(self):
+            canvas = self.context.canvas
+            canvas.no_stroke()
+            canvas.fill("#ff0000")
+            if self.context.clock.frame == 0:
+                canvas.translate(10, 0)
+                canvas.fill("#00ff00")
+                canvas.rect(0, 0, 10, 10)
+            canvas.rect(0, 10, 10, 10)
+
+    session = Session(Once)
+    first, second = session.frame(0.0), session.frame(0.1)
+    assert str(first.composition) == "source canvas"
+    assert first.surfaces["canvas"].transcript().splitlines() == [
+        "fill rect (0, 0, 10, 10) #00ff00 at (10, 0)",
+        "fill rect (0, 10, 10, 20) #00ff00 at (10, 0)",
+    ]
+    # The next frame starts transparent, unplaced and with fresh paint.
+    assert second.surfaces["canvas"].transcript().splitlines() == ["fill rect (0, 10, 10, 20) #ff0000"]
+    assert second.render("cpu").pixel(15, 5) == (0, 0, 0, 0)
+
+
+def test_draw_that_holds_makers_and_shows_an_empty_canvas_is_told_once():
+    @sketch(size=(20, 20))
+    class Forgot:
+        def setup(self):
+            self.art = Graphics(20, 20)
+
+        def draw(self):
+            self.art.clear("#ff0000")
+
+    session = Session(Forgot)
+    with pytest.warns(UserWarning, match="returned nothing.*holds art"):
+        session.frame(0.0)
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        session.frame(0.1)
+
+
+def test_makers_in_a_stack_are_painted_at_the_clocks_time(needs_page_engine):
+    @sketch(size=(40, 20))
+    class Layers:
+        def setup(self):
+            self.left = Graphics(40, 20)
+            self.page = compose.Page(40, 20)
+
+        def draw(self):
+            self.left.clear()
+            self.left.no_stroke()
+            self.left.fill("#ff0000")
+            self.left.rect(0, 0, 20, 20)
+            self.page.render(compose.div(width=20, height=20, margin_left=20, background="#0000ff",
+                                         transition="opacity 1s linear", opacity=1 if self.context.clock.time else 0))
+            return stack(solid("#000000"), layer(self.left, opacity=0.5), self.page)
+
+    session = Session(Layers)
+    session.frame(0.0)
+    frame = session.frame(0.5)
+    assert str(frame.composition).splitlines() == [
+        "stack", "  solid #000000ff", "  layer opacity 0.5", "    source graphics", "  source page",
+    ]
+    image = frame.render("cpu")
+    assert image.pixel(5, 5) == (128, 0, 0, 255)
+    # The page's transition began at 0.5 when its tree changed, and is sampled there.
+    assert image.pixel(30, 5) == (0, 0, 0, 255)
+    assert session.frame(1.0).render("cpu").pixel(30, 5)[2] == 128
 
 
 def test_a_still_is_reached_by_even_steps_whatever_came_before():
     def make():
         @sketch(size=(64, 64), fps=50, capture_at=0.33)
         class Falling:
-            def setup(self, ctx):
+            def setup(self):
                 self.y, self.speed, self.steps = 0.0, 0.0, []
 
-            def update(self, ctx):
-                self.steps.append(round(ctx.delta, 6))
-                self.speed += 100 * ctx.delta
-                self.y += self.speed * ctx.delta
+            def update(self):
+                delta = self.context.clock.delta
+                self.steps.append(round(delta, 6))
+                self.speed += 100 * delta
+                self.y += self.speed * delta
 
-            def draw(self, pen):
-                pen.no_stroke()
-                pen.circle(32, self.y, 10)
+            def draw(self):
+                canvas = self.context.canvas
+                canvas.no_stroke()
+                canvas.circle(32, self.y, 10)
 
         return Session(Falling)
 
     first, second = make(), make()
     still = first.render()
-    assert first.hooks.steps == [0.0] + [0.02] * 16 + [0.01]
+    assert first.instance.steps == [0.02] * 16
     assert first.time == pytest.approx(0.33)
     second.frame(0.0)
     assert second.render() == still
@@ -63,33 +170,12 @@ def test_a_still_is_reached_by_even_steps_whatever_came_before():
         first.run_to(0.1)
 
 
-def test_a_function_is_a_sketch_and_stays_a_function(needs_page_engine):
-    @sketch(size=(20, 20))
-    def dot(pen):
-        pen.no_stroke()
-        pen.fill("#ff0000")
-        pen.rect(0, 0, 10, 10)
-
-    @page(size=(20, 20))
-    def sheet(ctx):
-        return compose.div(width=10, height=10, background="#00ff00")
-
-    assert callable(dot) and dot.__name__ == "dot"
-    assert sigil.render(dot).pixel(5, 5) == (255, 0, 0, 255)
-    assert sigil.render(sheet).pixel(5, 5) == (0, 255, 0, 255)
-    assert sigil.render(dot).pixel(15, 15) == (0, 0, 0, 0)
-    with pytest.raises(TypeError, match="is not a sketch setting"):
-        sketch(sise=(1, 1))(lambda pen: None)
-
-
 def test_a_composition_that_needs_a_device_says_so_on_the_cpu():
     @sketch(size=(20, 20))
     class Blurred:
-        def draw(self, pen):
-            pen.rect(5, 5, 10, 10)
-
-        def compose(self, ctx):
-            return source("canvas").blurred(2)
+        def draw(self):
+            self.context.canvas.rect(5, 5, 10, 10)
+            return layer(self.context.canvas, blur=2).node
 
     frame = Session(Blurred).frame(0.0)
     assert frame.needs_device
@@ -101,13 +187,12 @@ def test_each_session_feeds_back_its_own_frames(needs_device):
     def make(color):
         @sketch(size=(40, 10), fps=10, capture_at=0.3)
         class Trail:
-            def draw(self, pen):
-                pen.no_stroke()
-                pen.fill(color)
-                pen.rect(pen.time * 100, 0, 10, 10)
-
-            def compose(self, ctx):
-                return stack(solid("#000000"), previous(), source("canvas"))
+            def draw(self):
+                canvas = self.context.canvas
+                canvas.no_stroke()
+                canvas.fill(color)
+                canvas.rect(self.context.clock.time * 100, 0, 10, 10)
+                return stack(solid("#000000"), previous(), canvas)
 
         return Session(Trail)
 
@@ -118,5 +203,5 @@ def test_each_session_feeds_back_its_own_frames(needs_device):
         red_image, blue_image = red_frame.render(), blue_frame.render()
     assert [red_image.pixel(x, 5) for x in (5, 15, 25, 35)] == [(255, 0, 0, 255)] * 3 + [(0, 0, 0, 255)]
     assert [blue_image.pixel(x, 5) for x in (5, 15, 25, 35)] == [(0, 0, 255, 255)] * 3 + [(0, 0, 0, 255)]
-    # A still steps through every frame on the way, so it has the trail too.
+    # A still draws every frame on the way, so it has the trail too.
     assert make("#ff0000").render().pixel(5, 5) == (255, 0, 0, 255)

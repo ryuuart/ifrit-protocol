@@ -2,7 +2,7 @@
 
 Nothing here is needed to draw. It is what a sketch reaches for when it
 wants to look like the others without deciding every colour and size: the
-palette as values for a pen, the same look as a style sheet for a page,
+palette as values for a graphics, the same look as a style sheet for a page,
 and :func:`page`, the frame of title, subtitle, content and footer.
 """
 
@@ -60,7 +60,7 @@ p {{ margin: 0; }}
 """
 
 
-#: The look's style sheet at its roomier size, for a sketch's ``stylesheet`` setting.
+#: The look's style sheet at its roomier size, for a page's ``stylesheet``.
 STYLESHEET = stylesheet()
 
 

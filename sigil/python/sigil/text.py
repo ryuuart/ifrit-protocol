@@ -1,7 +1,7 @@
 """Text set into lines of positioned glyphs.
 
 :func:`layout` shapes and breaks a string and returns a :class:`Layout`:
-its size, its lines and where every glyph sits. A pen draws a layout
+its size, its lines and where every glyph sits. A graphics draws a layout
 whole, or glyph by glyph when each glyph is to move on its own: every
 glyph knows its cluster and its word, gives its outline as a path, and is
 drawn wherever a :class:`Placed` puts it. A :class:`Flow` is a column with

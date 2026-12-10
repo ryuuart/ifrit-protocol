@@ -150,9 +150,9 @@ def _live(options) -> int:
 
     prompt = None
     if options.command == "repl":
-        prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change; "
-                                     "seek(t), pause(), play(), restart() and save(path) drive it. "
-                                     "Ctrl-D leaves.")
+        prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change and "
+                                     "`sketch` is the running instance; seek(t), pause(), play(), "
+                                     "restart() and save(path) drive it. Ctrl-D leaves.")
         prompt.start()
     deadline = None if options.seconds is None else time.monotonic() + options.seconds
     try:

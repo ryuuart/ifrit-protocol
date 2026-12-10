@@ -1,8 +1,9 @@
 """Reading a sketch out of a Python file.
 
 Each read runs the file in a namespace of its own, so reading a file again
-after an edit gives a sketch that owes nothing to the one before it. The
-modules a sketch imports from beside itself are read afresh too.
+after an edit gives a sketch that owes nothing to the one before it; a
+live host then gives the running sketch that new code. The modules a
+sketch imports from beside itself are read afresh too.
 """
 
 from __future__ import annotations
@@ -36,7 +37,6 @@ def load(path: str | os.PathLike) -> Sketch:
     module = types.ModuleType(f"sigil_sketch_{stem}_{next(_generation)}")
     module.__file__ = path
     before = set(sys.modules)
-    declaring._configured.clear()
     # A class that looks itself up by module name, as a dataclass does,
     # needs the module to be findable while its body runs.
     sys.modules[module.__name__] = module
@@ -53,15 +53,15 @@ def load(path: str | os.PathLike) -> Sketch:
         name for name in set(sys.modules) - before
         if _inside(getattr(sys.modules[name], "__file__", None), directory)
     }
-    configured = declaring._configured[-1] if declaring._configured else None
-    return declaring._from_namespace(module.__dict__, path, configured)
+    return declaring._from_namespace(module.__dict__, path)
 
 
 def empty(**settings) -> Sketch:
-    """A sketch with no hooks yet, whose namespace is where a prompt defines them."""
+    """A sketch whose class has no methods yet, in a namespace where a prompt can declare another."""
     namespace: dict = {"__name__": "sigil_sketch_prompt"}
-    declaring._settings(settings)
-    return declaring._from_namespace(namespace, None, settings, allow_empty=True)
+    blank = type("Blank", (), {"__module__": namespace["__name__"], "__doc__": "A sketch that shows nothing."})
+    namespace["Blank"] = declaring.sketch(**{"name": "sketch", **settings})(blank)
+    return declaring._from_namespace(namespace)
 
 
 def files(sketch: Sketch) -> set[str]:

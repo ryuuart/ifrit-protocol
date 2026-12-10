@@ -1,30 +1,37 @@
 """A sketch being run.
 
-A :class:`Session` owns one sketch's clock, state and page, and
-turns a moment of it into a :class:`Frame`: the surfaces the sketch drew
-and the composition that joins them. A frame is still a description;
-:meth:`Session.render` rasterises one.
+A :class:`Session` owns one sketch's instance, its context and its clock,
+and turns a moment of it into a :class:`Frame`: what ``draw`` returned,
+painted into named surfaces and the composition that joins them. A frame
+is still a description; :meth:`Frame.render` rasterises one.
 
 The clock is the caller's. Nothing here reads the time of day, so the
-same calls give the same frames on any machine.
+same calls give the same frames on any machine. The session owns the
+fixed step: moving the clock runs ``update`` once for every whole step
+passed, then ``draw`` once at the moment shown.
 """
 
 from __future__ import annotations
 
 import itertools
-import os
-import pathlib
+import warnings
 import weakref
 from dataclasses import dataclass
 
 from . import _native
 from . import compositor as composition
-from . import world as scenery
-from .compose import Element, Page
-from .draw import Pen
-from .sketch import Settings, Sketch, as_sketch
+from .clock import Clock
+from .compositor import is_maker
+from .context import Context
+from .draw import Graphics
+from .keys import Keys
+from .painter import Painter
+from .pointer import Pointer
+from .size import Size
+from .sketch import Sketch, as_sketch
+from .world import Staged
 
-__all__ = ["Context", "Frame", "Pointer", "Session", "device", "has_device"]
+__all__ = ["Frame", "Session", "device", "has_device"]
 
 _device: _native.Device | None = None
 _streams = itertools.count(1)
@@ -53,58 +60,14 @@ def has_device() -> bool:
 
 
 @dataclass
-class Pointer:
-    """Where the pointer is on the frame, in units, and whether it is held down."""
-
-    x: float = 0.0
-    y: float = 0.0
-    pressed: bool = False
-    inside: bool = False
-
-
-class Context:
-    """What a sketch's hooks are told about the moment they run in."""
-
-    def __init__(self, settings: Settings, path: str | None):
-        self.settings = settings
-        self.width, self.height = settings.size
-        #: Seconds on the sketch's clock.
-        self.time = 0.0
-        #: Seconds since the frame before; zero on the first.
-        self.delta = 0.0
-        #: How many frames came before this one.
-        self.frame = 0
-        self.path = path
-        self.pointer = Pointer()
-        self.keys: set[str] = set()
-        #: Surfaces drawn this frame beyond the canvas and the page, by
-        #: name; a composition reads them with ``source(name)``.
-        self.surfaces: dict[str, object] = {}
-        #: The files the sketch asked for beside its own, which a live
-        #: host watches along with the sketch.
-        self.assets: set[pathlib.Path] = set()
-
-    def pen(self, width: float | None = None, height: float | None = None) -> Pen:
-        """A pen on this frame's clock, the frame's size unless told otherwise."""
-        return Pen(self.width if width is None else width, self.height if height is None else height,
-                   time=self.time, frame=self.frame)
-
-    def asset(self, *parts: str | os.PathLike) -> pathlib.Path:
-        """A path beside the sketch's file."""
-        base = pathlib.Path(self.path).parent if self.path else pathlib.Path.cwd()
-        found = base.joinpath(*parts)
-        self.assets.add(found)
-        return found
-
-
-@dataclass
 class Frame:
-    """One moment of a sketch: its surfaces and how they are composed."""
+    """One moment of a sketch: what its makers made, and how it is composed."""
 
     width: float
     height: float
     time: float
     index: int
+    #: What each maker shown made, by the name the composition reads it by.
     surfaces: dict[str, object]
     composition: composition.Node
     scale: float = 1.0
@@ -112,10 +75,10 @@ class Frame:
     #: the frame before it.
     stream: int = 0
 
-    def worlds(self) -> dict[str, scenery.Scene]:
-        """The scenes among the surfaces the composition reads."""
+    def worlds(self) -> dict[str, Staged]:
+        """The worlds among the surfaces the composition reads, as staged when the frame was painted."""
         return {name: self.surfaces[name] for name in self.composition.sources()
-                if isinstance(self.surfaces.get(name), scenery.Scene)}
+                if isinstance(self.surfaces.get(name), Staged)}
 
     @property
     def needs_device(self) -> bool:
@@ -129,35 +92,29 @@ class Frame:
         return composition._flatten(self.composition, self.surfaces, self.width, self.height)
 
     def transcript(self) -> str:
-        """The frame as text: the composition, then what each surface it reads drew.
-
-        A world is its scene, and the surfaces the scene wears follow it.
-        """
+        """The frame as text: the composition, then what each maker in it made."""
         parts = [f"frame {self.width:g} by {self.height:g} at {self.time:g}s", self.composition.describe()]
-        read = set(self.composition.sources())
-        for scene in self.worlds().values():
-            read |= scene._surfaces()
-        for name in sorted(read):
+        for name in sorted(self.composition.sources()):
             surface = self.surfaces.get(name)
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
             elif isinstance(surface, _native.Image):
                 parts.append(f"  image {surface.width} by {surface.height}")
-            elif isinstance(surface, scenery.Scene):
-                parts.append(_indent(surface.describe()))
+            elif isinstance(surface, Staged):
+                parts.append(_indent(surface.scene.describe()))
             else:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
     def _drawn(self, scale: float, exact: bool = True) -> dict[str, object]:
         """The surfaces with every world among them rendered into an image."""
-        scenes = self.worlds()
-        if not scenes:
+        staged = self.worlds()
+        if not staged:
             return self.surfaces
         drawn = dict(self.surfaces)
-        for name, scene in scenes.items():
-            drawn[name] = scenery.render(scene, self.surfaces, self.width, self.height, scale, exact=exact)
+        for name, world in staged.items():
+            drawn[name] = world.image(scale, exact)
         return drawn
 
     def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
@@ -203,124 +160,146 @@ class Session:
     """One sketch, running."""
 
     def __init__(self, sketch, *, start: bool = False):
-        sketch = as_sketch(sketch)
-        self.sketch = sketch
-        self.settings = sketch.settings
-        self.context = Context(self.settings, sketch.path)
-        self.hooks = None
-        self.page: Page | None = None
-        self._set_up = False
-        self._drawn = 0
+        self.sketch: Sketch = as_sketch(sketch)
+        self.settings = self.sketch.settings
+        self.context = self._context()
+        #: The instance of the sketch's class, once :meth:`start` made it.
+        self.instance = None
         self._stream = next(_streams)
-        weakref.finalize(self, _forget, self._stream)
+        self._forgetting = weakref.finalize(self, _forget, self._stream)
+        self._warned = False
         if start:
             self.start()
 
-    # -- the clock -------------------------------------------------------
+    def _context(self) -> Context:
+        width, height = self.settings.size
+        return Context(Clock(self.settings.update_step), Pointer(), Keys(), Size(width, height),
+                       Graphics(width, height))
+
+    # -- the lifecycle -----------------------------------------------------
 
     @property
     def time(self) -> float:
-        return self.context.time
+        return self.context.clock.time
 
     @property
     def size(self) -> tuple[float, float]:
         return self.settings.size
 
     def start(self) -> None:
-        """Makes the sketch's hooks and runs ``setup``; done on the first frame if not before."""
-        if self._set_up:
+        """Makes the sketch's instance, gives it the context and runs ``setup``; done on the first frame if not before."""
+        if self.instance is not None:
             return
-        self.hooks = self.sketch.make()
-        self._call("setup", self.context)
-        self._set_up = True
+        instance = self.sketch.make()
+        instance.context = self.context
+        self.instance = instance
+        self._call("setup")
 
-    def _hook(self, name: str):
-        return getattr(self.hooks, name, None)
+    def finish(self) -> None:
+        """Runs ``finish`` and lets the instance go."""
+        if self.instance is not None:
+            try:
+                self._call("finish")
+            finally:
+                self.instance = None
 
-    def _call(self, name: str, *arguments):
-        hook = self._hook(name)
-        return hook(*arguments) if callable(hook) else None
+    def restart(self, sketch: Sketch | None = None) -> None:
+        """Finishes the instance and starts a new one, of ``sketch`` if given, on a clock at zero."""
+        self.finish()
+        if sketch is not None:
+            self.sketch, self.settings = sketch, sketch.settings
+        self.context = self._context()
+        self._forgetting()
+        self._stream = next(_streams)
+        self._forgetting = weakref.finalize(self, _forget, self._stream)
+        self._warned = False
+        self.start()
+
+    def take_settings(self, sketch: Sketch) -> None:
+        """Takes a new version of the running sketch's declaration, keeping the instance and the clock."""
+        self.sketch = sketch
+        if sketch.settings == self.settings:
+            return
+        self.settings = sketch.settings
+        width, height = self.settings.size
+        if Size(width, height) != self.context.size:
+            self.context.size = Size(width, height)
+            self.context.canvas = Graphics(width, height)
+        self.context.clock.restep(self.settings.update_step)
+
+    def _call(self, name: str):
+        method = getattr(self.instance, name, None)
+        return method() if callable(method) else None
+
+    # -- frames -----------------------------------------------------------
 
     def frame(self, time: float | None = None) -> Frame:
         """The frame at a time on the sketch's clock, or at the present time.
 
-        Moving the clock runs ``update`` once with the difference as
-        ``ctx.delta``, however large; :meth:`run_to` moves it in even steps.
+        Moving the clock runs ``update`` once for every whole step passed,
+        each with input edges that arrived since the step before; then
+        ``draw`` runs once and what it returns is painted at the moment
+        shown.
         """
         self.start()
         context = self.context
-        if time is not None:
-            context.delta = float(time) - context.time
-            context.time = float(time)
-        context.frame = self._drawn
-        context.surfaces = {}
-        self._call("update", context)
-        surfaces: dict[str, object] = {}
-        if callable(self._hook("draw")):
-            pen = context.pen()
-            self.hooks.draw(pen)
-            surfaces["canvas"] = pen.finish()
-        if callable(self._hook("describe")):
-            surfaces["page"] = self._describe()
-        surfaces.update(context.surfaces)
-        if callable(self._hook("world")):
-            context.surfaces = surfaces
-            scene = self.hooks.world(context)
-            if not isinstance(scene, scenery.Scene):
-                raise TypeError("world() returns a Scene, such as scene(sheet(4, 3, texture='page'))")
-            surfaces["world"] = scene
-        composed = self._call("compose", context)
-        if composed is None:
-            composed = self._default_composition(surfaces)
-        elif not isinstance(composed, composition.Node):
-            raise TypeError("compose() returns a composition node, such as stack(source('canvas'))")
-        self._drawn += 1
-        context.delta = 0.0
+        clock = context.clock
+        for _ in clock.steps_to(clock.time if time is None else time):
+            context.pointer.latch()
+            context.keys.latch()
+            try:
+                self._call("update")
+            finally:
+                context.pointer.settle()
+                context.keys.settle()
+        canvas = context.canvas
+        canvas._wipe()
+        product = self._call("draw")
+        if product is None:
+            product = canvas
+            self._check_return(canvas)
+        elif not (isinstance(product, composition.Node) or is_maker(product)):
+            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: "
+                            f"a Graphics, a Page, a World, or stack(...) of them, not {product!r}")
+        painter = Painter(clock.time, self.settings.scale, canvas=canvas)
+        composed = painter.composition(product)
         width, height = self.settings.size
-        return Frame(width, height, context.time, context.frame, surfaces, composed, self.settings.scale,
-                     self._stream)
+        frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.scale,
+                      self._stream)
+        clock.frame += 1
+        return frame
 
-    def _describe(self) -> _native.Picture:
-        tree = self.hooks.describe(self.context)
-        if tree is not None and not isinstance(tree, (Element, str, list, tuple)):
-            raise TypeError("describe() returns an Element, such as column(h1('Hello'))")
-        if self.page is None:
-            width, height = self.settings.size
-            self.page = Page(width, height, stylesheet=self.settings.stylesheet)
-        self.page.render(tree)
-        self.page.update(self.context.time, self.context.frame)
-        return self.page.paint()
-
-    def _default_composition(self, surfaces: dict) -> composition.Node:
-        layers: list[composition.Node] = []
-        if self.settings.background is not None:
-            layers.append(composition.solid(self.settings.background))
-        scene = surfaces.get("world")
-        # A surface the world wears is seen there, not laid over the frame too.
-        worn = scene._surfaces() if isinstance(scene, scenery.Scene) else set()
-        for name in ("world", "canvas", "page"):
-            if name in surfaces and name not in worn:
-                layers.append(composition.source(name))
-        return composition.stack(*layers)
+    def _check_return(self, canvas: Graphics) -> None:
+        """Says once when draw() showed an empty canvas while the sketch holds makers of its own."""
+        if self._warned or canvas.picture.transcript():
+            return
+        held = [name for name, value in vars(self.instance).items() if name != "context" and is_maker(value)]
+        if held:
+            self._warned = True
+            warnings.warn(f"{type(self.instance).__name__}.draw() returned nothing, so the frame is the canvas, "
+                          f"which it left empty; it holds {', '.join(held)}: return what should be shown",
+                          stacklevel=3)
 
     def run_to(self, time: float) -> Frame:
-        """Steps the clock evenly at the sketch's frame rate up to ``time`` and returns that frame.
+        """Moves the clock frame by frame at the sketch's ``fps`` up to ``time`` and returns that frame.
 
         This is how a still is taken of a sketch whose state builds up:
-        every step runs the hooks as a live frame would, so the still does
-        not depend on how fast a machine is. Nothing is rasterised on the
-        way, except for a composition that reads the frame before it,
-        whose every step is drawn on the device so the last one finds its
+        every frame on the way is drawn as a live one would be, so the
+        still does not depend on how fast a machine is, and a page's
+        transitions start when its tree changed. Nothing is rasterised on
+        the way, except for a composition that reads the frame before it,
+        whose every frame is drawn on the device so the last one finds its
         history there.
         """
+        clock = self.context.clock
         step = 1.0 / self.settings.fps
-        if time < self.context.time:
+        if time < clock.time:
             raise ValueError("the clock only runs forward: start a new session to go back")
-        # Whole steps are counted so that rounding never adds or drops one.
-        steps = int((time - self.context.time) / step + 1e-9)
-        start = self.context.time
-        times = [start + index * step for index in range(1, steps + 1)]
-        if not self._set_up or self._drawn == 0:
+        # Whole frames are counted so that rounding never adds or drops one.
+        frames = int((time - clock.time) / step + 1e-9)
+        start = clock.time
+        times = [start + index * step for index in range(1, frames + 1)]
+        if self.instance is None or clock.frame == 0:
             times.insert(0, start)
         if not times or times[-1] < time - 1e-9:
             times.append(time)
@@ -338,20 +317,12 @@ class Session:
     # -- input -----------------------------------------------------------
 
     def pointer(self, x: float, y: float, pressed: bool | None = None, inside: bool = True) -> None:
-        """Tells the sketch where the pointer is; a change in ``pressed`` calls its ``pointer`` hook."""
-        pointer = self.context.pointer
-        was = pointer.pressed
-        pointer.x, pointer.y, pointer.inside = float(x), float(y), inside
-        if pressed is not None:
-            pointer.pressed = pressed
-        if self._set_up and pointer.pressed != was:
-            self._call("pointer", self.context)
+        """Tells the sketch where the pointer is, and whether it is held down."""
+        self.context.pointer.move(x, y, pressed, inside)
 
     def key(self, name: str, pressed: bool = True) -> None:
-        """Tells the sketch a key went down or came up, and calls its ``key`` hook."""
+        """Tells the sketch a key went down or came up."""
         if pressed:
-            self.context.keys.add(name)
+            self.context.keys.press(name)
         else:
-            self.context.keys.discard(name)
-        if self._set_up:
-            self._call("key", self.context, name, pressed)
+            self.context.keys.release(name)

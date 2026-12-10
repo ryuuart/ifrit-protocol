@@ -2,10 +2,11 @@
 
 An :class:`Element` is a description: a tag, children, attributes and CSS
 declarations. It draws nothing. A :class:`Page` is where descriptions
-become a laid out, styled document: each call to :meth:`Page.render`
-changes the document only where the new description differs from the last
-one, so a function that returns the whole tree at a time ``t`` can be
-called every frame.
+become a laid out, styled document, and a maker: each call to
+:meth:`Page.render` changes the document only where the new description
+differs from the last one, so a sketch hands its page the whole tree in
+every ``draw``, and whoever paints the page lays it out at the clock's
+time.
 
 Layout and style are CSS. A keyword argument of an element is a CSS
 property with its dashes written as underscores, and its value is CSS
@@ -27,7 +28,7 @@ from typing import Callable, Iterable, Iterator
 
 from . import _native
 from .color import css as color_text
-from .draw import Pen
+from .draw import Graphics
 from .geometry import Transform
 
 __all__ = [
@@ -139,7 +140,7 @@ class Element:
             if value is not None:
                 name, value = _declaration(name, value)
                 self.style[name] = value
-        self.draw: Callable[[Pen], None] | None = None
+        self.draw: Callable[[Graphics], None] | None = None
         self.markup: str | None = None
         self.ref = ref
 
@@ -201,23 +202,39 @@ def text(content, **properties) -> Element:
     return Element("span", str(content), **properties)
 
 
-def canvas(draw: Callable[[Pen], None], **properties) -> Element:
-    """A box drawn by a pen.
+def canvas(draw: Callable[[Graphics], None], **properties) -> Element:
+    """A box drawn on a graphics.
 
-    ``draw(pen)`` is called each frame with a pen as large as the box
-    layout gave the element, and what it draws sits in the page's paint
-    order where the element does.
+    ``draw(graphics)`` is called whenever the page is painted, with a
+    graphics as large as the box layout gave the element, and what it
+    draws sits in the page's paint order where the element does.
     """
     element = Element("div", **properties)
     element.draw = draw
     return element
 
 
-def image(source: _native.Image, **properties) -> Element:
-    """An image stretched over a box that is the image's own size unless styled otherwise."""
+def image(source, **properties) -> Element:
+    """An image or a maker, stretched over a box that is its own size unless styled otherwise.
 
-    def draw(pen: Pen) -> None:
-        pen.image(source, 0, 0, pen.width, pen.height)
+    A maker (a graphics, another page, a world) is painted whenever this
+    page is, at the same time on the clock.
+    """
+    if isinstance(source, _native.Image):
+        def draw(graphics: Graphics) -> None:
+            graphics.image(source, 0, 0, graphics.width, graphics.height)
+    elif callable(getattr(source, "_paint", None)):
+        def draw(graphics: Graphics) -> None:
+            from .painter import Painter
+
+            shown = Painter.current().content(source)
+            if isinstance(shown, _native.Image):
+                graphics.image(shown, 0, 0, graphics.width, graphics.height)
+            else:
+                graphics.scale(graphics.width / source.width, graphics.height / source.height)
+                graphics.draw(shown)
+    else:
+        raise TypeError(f"image() shows an Image or a maker, not {source!r}")
 
     return canvas(draw, **{"width": source.width, "height": source.height, **properties})
 
@@ -259,7 +276,7 @@ _DESCRIBED = "*, *::before, *::after { box-sizing: border-box; }"
 
 
 class Page:
-    """A document laid out and styled as CSS says, ``width`` by ``height`` units.
+    """A document laid out and styled as CSS says, ``width`` by ``height`` units: a maker.
 
     On a page that is described, a box's ``width`` and ``height`` include
     its padding and border; a page made from HTML markup keeps CSS's own
@@ -277,7 +294,8 @@ class Page:
         self.width, self.height = self._native.size
         self._mounted: list[_Mounted] = []
         self._time = 0.0
-        self._frame = 0
+        # Whether style and layout are as of the last description handed over.
+        self._laid_out = False
         if stylesheet:
             self.stylesheet(stylesheet)
 
@@ -304,6 +322,7 @@ class Page:
         """Makes the page's body match a description, changing only what differs."""
         described = list(_flatten([tree]))
         self._mounted = self._reconcile(self._native.root(), self._mounted, described)
+        self._laid_out = False
 
     def _reconcile(self, parent: int, old: list[_Mounted], new: list) -> list[_Mounted]:
         keyed: dict = {}
@@ -421,21 +440,32 @@ class Page:
 
     # -- document to picture --------------------------------------------
 
-    def update(self, seconds: float = 0.0, frame: int = 0) -> None:
+    def update(self, seconds: float = 0.0) -> None:
         """Resolves style and layout as of a time, then draws every canvas.
 
         CSS transitions and animations are sampled at ``seconds``, which
         is the caller's clock and need not move forward evenly.
         """
-        self._time, self._frame = float(seconds), frame
+        self._time = float(seconds)
         self._native.update(self._time)
+        self._laid_out = True
         for mounted in self._canvases(self._mounted):
             bounds = _box(self._native.bounds(mounted.node))
             if bounds is None or bounds[2] <= 0 or bounds[3] <= 0:
                 continue
-            pen = Pen(bounds[2], bounds[3], time=self._time, frame=frame)
-            mounted.source.draw(pen)
-            self._native.set_canvas(mounted.node, pen.finish())
+            graphics = Graphics(bounds[2], bounds[3])
+            mounted.source.draw(graphics)
+            self._native.set_canvas(mounted.node, graphics.finish())
+
+    def _lay_out(self) -> None:
+        """Brings style and layout up to the last description, at the time last painted, for a question."""
+        if not self._laid_out:
+            self._native.update(self._time)
+            self._laid_out = True
+
+    def _paint(self, painter) -> _native.Picture:
+        self.update(painter.time)
+        return self.paint()
 
     def _canvases(self, mounted: list[_Mounted]) -> Iterator[_Mounted]:
         for item in mounted:
@@ -455,23 +485,27 @@ class Page:
         return self._native.paint()
 
     def picture(self, tree=None, seconds: float = 0.0) -> _native.Picture:
-        """Renders a description if one is given, updates, and paints."""
+        """Renders a description if one is given, and paints the page at ``seconds``."""
+        from .painter import Painter
+
         if tree is not None:
             self.render(tree)
-        self.update(seconds)
-        return self.paint()
+        return Painter(seconds).content(self)
 
     # -- asking the document --------------------------------------------
 
     def bounds(self, selector: str) -> tuple[float, float, float, float] | None:
         """``(x, y, width, height)`` of the first element a CSS selector matches."""
+        self._lay_out()
         node = self._native.query(selector)
         return None if node is None else _box(self._native.bounds(node))
 
     def style(self, selector: str, property: str) -> str | None:
         """What a property resolved to on the first element a selector matches."""
+        self._lay_out()
         node = self._native.query(selector)
         return None if node is None else self._native.style(node, property)
 
     def count(self, selector: str) -> int:
+        self._lay_out()
         return len(self._native.query_all(selector))

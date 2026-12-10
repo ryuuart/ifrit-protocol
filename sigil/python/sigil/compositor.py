@@ -1,28 +1,29 @@
-"""Compositions: how finished surfaces become a frame.
+"""Compositions: how what the makers made becomes a frame.
 
-A sketch draws surfaces (a pen's picture, a page, an image, a rendered
-world), each known by a name. A composition says how those are put
-together: stacked with opacity and blending, blurred, run through a
-shader, or fed back from the frame before. It is a description and draws
-nothing; a device evaluates it.
+A sketch holds makers: a :class:`~sigil.Graphics`, a
+:class:`~sigil.compose.Page`, a :class:`~sigil.world.World`. A
+composition says how what they make is put together: stacked with
+opacity and blending, blurred, run through a shader, or fed back from the
+frame before. It takes the makers themselves, is a description, and
+draws nothing; whoever paints it asks each maker for its picture at the
+clock's time, and a device evaluates the rest.
 
-Every node stands for a whole frame. A composition is built from the
-functions here::
+Every node stands for a whole frame, and a maker in one is stretched over
+the frame. A composition is built from the functions here::
 
-    glow = source("canvas").blurred(12)
-    frame = stack(solid("#101418"), source("canvas"), layer(glow, blend="add", opacity=0.6))
+    frame = stack(solid("#101418"), canvas, layer(canvas, blur=12, blend="add", opacity=0.6))
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Sequence
 
 from . import _native
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
-__all__ = ["Node", "source", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
+__all__ = ["Node", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
 
 #: The ways a layer combines with what is beneath it.
 BLENDS = ("normal", "add", "multiply", "screen")
@@ -36,7 +37,7 @@ class Node:
         return Blur(self, float(sigma))
 
     def sources(self) -> set[str]:
-        """The names of the surfaces this composition reads."""
+        """The names of the surfaces this composition reads, once painted."""
         return set()
 
     @property
@@ -65,9 +66,42 @@ class Node:
         return self.describe()
 
 
+@dataclass(frozen=True, eq=False)
+class Shown(Node):
+    """A maker, stretched over the frame, before it is painted."""
+
+    maker: object
+
+    @property
+    def needs_device(self) -> bool:
+        return False
+
+    def describe(self, indent: str = "") -> str:
+        return f"{indent}{type(self.maker).__name__.lower()} {_size(self.maker)}"
+
+
+def _size(maker) -> str:
+    width, height = getattr(maker, "width", None), getattr(maker, "height", None)
+    return "" if width is None else f"{width:g} by {height:g}"
+
+
+def is_maker(value) -> bool:
+    """Whether something makes a picture when a composition is painted."""
+    return callable(getattr(value, "_paint", None))
+
+
+def _node(item) -> Node:
+    """A node, or a maker as the node that shows it."""
+    if isinstance(item, Node):
+        return item
+    if is_maker(item):
+        return Shown(item)
+    raise TypeError(f"a composition is made of makers and nodes, not {item!r}")
+
+
 @dataclass(frozen=True)
 class Source(Node):
-    """A surface the frame supplies under a name, stretched over the frame."""
+    """A surface the frame supplies under a name, stretched over the frame: a maker once painted."""
 
     name: str
 
@@ -237,32 +271,30 @@ def _uniform_text(value) -> str:
     return "(" + ", ".join(f"{part:g}" for part in value) + ")"
 
 
-def source(name: str) -> Source:
-    """The surface a sketch drew under ``name``."""
-    return Source(name)
-
-
 def solid(color: Color) -> Solid:
     """The whole frame in one colour."""
     return Solid(rgba(color))
 
 
-def layer(node: Node, *, opacity: float = 1.0, blend: str = "normal",
-          transform: Transform | None = None) -> Layer:
-    """A node as one layer of a stack."""
+def layer(shown, *, opacity: float = 1.0, blend: str = "normal", transform: Transform | None = None,
+          blur: float | None = None) -> Layer:
+    """A maker or a node as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units."""
     if blend not in BLENDS:
         raise ValueError(f"'{blend}' is not a layer blend: use one of {', '.join(BLENDS)}")
+    node = _node(shown)
+    if blur is not None:
+        node = node.blurred(blur)
     return Layer(node, float(opacity), blend, IDENTITY if transform is None else transform)
 
 
-def stack(*layers: Node | Layer | Iterable) -> Stack:
-    """Layers one over another, the first at the bottom."""
+def stack(*layers) -> Stack:
+    """Makers, nodes and layers one over another, the first at the bottom; lists are taken apart."""
     read: list[Layer] = []
     for item in layers:
         if isinstance(item, Layer):
             read.append(item)
-        elif isinstance(item, Node):
-            read.append(Layer(item))
+        elif isinstance(item, (Node, str)) or is_maker(item):
+            read.append(Layer(_node(item)))
         elif item is None:
             continue
         else:
@@ -270,8 +302,8 @@ def stack(*layers: Node | Layer | Iterable) -> Stack:
     return Stack(tuple(read))
 
 
-def shader(wgsl: str, *inputs: Node, **uniforms) -> Shader:
-    """A WGSL fragment pass over ``inputs``, with each keyword a uniform.
+def shader(wgsl: str, *inputs, **uniforms) -> Shader:
+    """A WGSL fragment pass over ``inputs``, makers or nodes, with each keyword a uniform.
 
     A uniform is a number, two to four numbers, or a colour as CSS text,
     which reaches the shader premultiplied.
@@ -288,7 +320,7 @@ def shader(wgsl: str, *inputs: Node, **uniforms) -> Shader:
             if not 2 <= len(value) <= 4:
                 raise ValueError(f"the uniform '{name}' is a number or two to four numbers")
         read.append((name, value))
-    return Shader(wgsl, tuple(inputs), tuple(read))
+    return Shader(wgsl, tuple(_node(item) for item in inputs), tuple(read))
 
 
 def previous() -> Previous:
@@ -316,7 +348,7 @@ def _flatten_into(node: Node, surfaces: dict, width: float, height: float, pictu
     elif isinstance(node, Source):
         surface = surfaces.get(node.name)
         if surface is None:
-            raise KeyError(f"the composition reads a surface named '{node.name}' and none was drawn")
+            raise KeyError(f"the composition reads a surface named '{node.name}' and none was painted")
         if isinstance(surface, _native.Image):
             stretched = placed @ Transform.scale(width / surface.width, height / surface.height)
             picture.image(surface, stretched.coefficients)

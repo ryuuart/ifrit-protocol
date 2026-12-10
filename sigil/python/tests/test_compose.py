@@ -1,7 +1,7 @@
 import pytest
 
-from sigil import Transform
-from sigil.compose import Page, Ref, _declaration, canvas, column, div, html, p, row, text
+from sigil import Graphics, Transform
+from sigil.compose import Page, Ref, _declaration, canvas, column, div, html, image, p, row, text
 
 
 def test_keyword_arguments_become_css_declarations():
@@ -79,20 +79,40 @@ def test_a_declaration_css_does_not_take_is_refused_by_name(needs_page_engine):
         page.render(div(colour="red"))
 
 
-def test_a_canvas_is_drawn_by_a_pen_the_size_layout_gave_it(needs_page_engine):
+def test_a_canvas_is_drawn_on_a_graphics_the_size_layout_gave_it(needs_page_engine):
     seen = []
 
-    def draw(pen):
-        seen.append((pen.width, pen.height, pen.time))
-        pen.no_stroke()
-        pen.fill("#ff0000")
-        pen.rect(0, 0, pen.width, pen.height)
+    def draw(graphics):
+        seen.append((type(graphics).__name__, graphics.width, graphics.height))
+        graphics.no_stroke()
+        graphics.fill("#ff0000")
+        graphics.rect(0, 0, graphics.width, graphics.height)
 
     page = Page(200, 100)
     page.render(column(div(height=10), canvas(draw, width=50, height=30)))
     page.update(2.5)
-    assert seen == [(50, 30, 2.5)]
+    assert seen == [("Graphics", 50, 30)]
     assert "fill rect (0, 0, 50, 30) #ff0000 at (0, 10)" in page.paint().transcript()
+
+
+def test_a_page_shows_another_maker_at_its_size(needs_page_engine):
+    figure = Graphics(10, 5)
+    figure.no_stroke()
+    figure.fill("#00ff00")
+    figure.rect(0, 0, 10, 5)
+    page = Page(100, 50)
+    page.render(column(image(figure), image(figure, width=40, height=20)))
+    transcript = page.picture().transcript()
+    assert "fill rect (0, 0, 10, 5) #00ff00" in transcript
+    assert "under [4 0 0 4 0 5]" in transcript
+
+
+def test_a_page_answers_questions_about_the_tree_it_was_last_handed(needs_page_engine):
+    page = Page(200, 100)
+    page.render(div(id="box", width=30, height=20))
+    assert page.bounds("#box") == (0, 0, 30, 20)
+    page.render(div(id="box", width=60, height=20))
+    assert page.bounds("#box") == (0, 0, 60, 20)
 
 
 def test_markup_is_a_child_like_any_other(needs_page_engine):

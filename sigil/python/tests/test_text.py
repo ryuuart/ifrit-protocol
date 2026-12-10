@@ -1,7 +1,7 @@
 import pytest
 
 import sigil
-from sigil import Pen, Picture, text
+from sigil import Graphics, Picture, text
 
 
 def test_positions_count_characters_whatever_their_bytes(instrument):
@@ -26,7 +26,7 @@ def test_a_style_property_that_does_not_exist_is_refused(instrument):
 
 
 def _pen(width, height):
-    pen = Pen(width, height)
+    pen = Graphics(width, height)
     pen.text_align("left", "top")
     return pen
 

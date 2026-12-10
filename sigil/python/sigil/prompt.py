@@ -3,8 +3,9 @@
 Lines are read on a thread of their own so the sketch keeps drawing while
 someone types, and each finished statement is run by the frame loop
 between two frames, on the loop's thread, in the namespace of the sketch
-itself. Assigning to one of the sketch's names, or defining a hook again,
-shows in the next frame.
+itself. Assigning to one of the sketch's names, changing the running
+instance (``sketch``), or giving its class a new method shows in the next
+frame; declaring a new sketch class runs it in place of the old one.
 """
 
 from __future__ import annotations
@@ -95,9 +96,8 @@ class Prompt:
             return path
 
         return {
-            "live": live, "session": live.session, "ctx": live.session.context,
-            "self": live.session.hooks, "seek": seek, "pause": pause, "play": play,
-            "restart": live.restart, "save": save,
+            "live": live, "session": live.session, "sketch": live.session.instance,
+            "seek": seek, "pause": pause, "play": play, "restart": live.restart, "save": save,
         }
 
     def drain(self) -> bool:

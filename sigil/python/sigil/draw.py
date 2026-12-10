@@ -1,11 +1,12 @@
-"""Drawing with a pen.
+"""Drawing on a graphics.
 
-A :class:`Pen` records what it is told to draw into a
-:class:`~sigil.Picture`: nothing is rasterised here, so a pen can be used
-anywhere, and what it recorded can be read back as text, drawn on a page,
-or handed to the compositor.
+A :class:`Graphics` is a surface and the verbs that draw on it. It records
+what it is told to draw into a :class:`~sigil.Picture`: nothing is
+rasterised here, so a graphics can be used anywhere, and what it recorded
+can be read back as text, shown on a page, worn by a world, or handed to
+the compositor.
 
-The pen keeps a current fill, stroke, type and transform, in the way a
+A graphics keeps a current fill, stroke, type and transform, in the way a
 p5.js sketch expects: set them, then draw. Lengths are in the surface's
 units with y running down, angles are in radians, and a circle is given
 by its diameter.
@@ -22,7 +23,7 @@ from . import text as typesetting
 from ._native import Image, Path, Picture
 from .geometry import IDENTITY, Transform, coefficients
 
-__all__ = ["Pen"]
+__all__ = ["Graphics"]
 
 
 @dataclass
@@ -41,17 +42,12 @@ class _State:
     even_odd: bool = False
 
 
-class Pen:
-    """Records drawing into a picture ``width`` by ``height`` units."""
+class Graphics:
+    """A surface ``width`` by ``height`` units, recording what is drawn on it into a picture."""
 
-    def __init__(self, width: float, height: float, *, time: float = 0.0, frame: int = 0,
-                 picture: Picture | None = None):
+    def __init__(self, width: float, height: float, *, picture: Picture | None = None):
         self.width = float(width)
         self.height = float(height)
-        #: Seconds on the clock of whatever is being drawn.
-        self.time = float(time)
-        #: How many frames were drawn before this one.
-        self.frame = frame
         self.picture = Picture() if picture is None else picture
         self._state = _State()
         self._saved: list[_State] = []
@@ -61,9 +57,26 @@ class Pen:
 
     # -- the surface ---------------------------------------------------
 
-    def background(self, paint) -> None:
-        """Covers the whole surface, whatever the transform."""
-        self.picture.fill(Path.rect(0, 0, self.width, self.height), paint)
+    def clear(self, color=None) -> None:
+        """Wipes the surface to transparent, or to ``color``, and resets the transform.
+
+        What was drawn before is gone; the fill, stroke and type stay as
+        they were set.
+        """
+        if self._layers or self._shape is not None:
+            raise RuntimeError("clear() inside a layer or a shape: close it first")
+        self.picture = Picture()
+        self._state.transform = IDENTITY
+        if color is not None:
+            self.picture.fill(Path.rect(0, 0, self.width, self.height), color)
+
+    def _wipe(self) -> None:
+        """Wipes the surface and puts every setting back as a new graphics has it."""
+        self._layers = 0
+        self._shape = None
+        self._saved = []
+        self._state = _State()
+        self.clear()
 
     # -- paint ---------------------------------------------------------
 
@@ -136,8 +149,8 @@ class Pen:
         self._state = self._saved.pop()
 
     @contextmanager
-    def state(self) -> Iterator["Pen"]:
-        """``with pen.state():`` restores paint, type and placement on the way out."""
+    def state(self) -> Iterator["Graphics"]:
+        """``with graphics.state():`` restores paint, type and placement on the way out."""
         self.push()
         try:
             yield self
@@ -146,7 +159,7 @@ class Pen:
 
     @contextmanager
     def layer(self, *, opacity: float = 1.0, blend: str = "normal", blur: float | None = None,
-              shadow: tuple | None = None, clip: Path | None = None) -> Iterator["Pen"]:
+              shadow: tuple | None = None, clip: Path | None = None) -> Iterator["Graphics"]:
         """Draws what is inside the ``with`` apart, then composites it as one.
 
         ``opacity`` fades the group as a whole, so overlapping shapes
@@ -330,7 +343,7 @@ class Pen:
         """Sets any of the text style properties: weight, italic, letter_spacing and the rest."""
         for name, value in style.items():
             if name not in typesetting.STYLE or name == "color":
-                raise ValueError(f"'{name}' is not a text style a pen keeps: the fill is the text's colour")
+                raise ValueError(f"'{name}' is not a text style a graphics keeps: the fill is the text's colour")
             if value is None:
                 self._state.type.pop(name, None)
             else:
@@ -349,12 +362,12 @@ class Pen:
         self._state.align = (horizontal, vertical)
 
     def text_layout(self, content: str, width: float | None = None, **options) -> typesetting.Layout:
-        """Sets text in the pen's type without drawing it.
+        """Sets text in the current type without drawing it.
 
         ``options`` are those of :func:`sigil.text.layout`: a ``flow``
         to fill, how to ``wrap``, an ``indent``, ``max_lines`` and an
         ``ellipsis``, and any style property to set this text apart from
-        the pen's type.
+        the current type.
         """
         horizontal = self._state.align[0]
         align = {"left": "left", "center": "center", "right": "right"}[horizontal]
@@ -416,7 +429,7 @@ class Pen:
         """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
 
         ``(x, y)`` is where the layout's top left corner would be. A
-        placed glyph with no paint of its own takes the pen's fill.
+        placed glyph with no paint of its own takes the current fill.
         """
         where = self._state.transform @ Transform.translate(x, y)
         layout._draw_placed(self.picture, placed, where, self._state.fill)
@@ -424,7 +437,7 @@ class Pen:
     def text_along(self, content, path: Path, start: float = 0.0) -> list:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
 
-        ``content`` is a string, set in the pen's type, or a layout
+        ``content`` is a string, set in the current type, or a layout
         already set. The baseline lies on the path.
         """
         layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
@@ -434,8 +447,11 @@ class Pen:
 
     # -- finishing -----------------------------------------------------
 
+    def _paint(self, painter) -> Picture:
+        return self.finish()
+
     def finish(self) -> Picture:
-        """The picture, once every layer and shape opened on the pen is closed."""
+        """The picture, once every layer and shape opened on the graphics is closed."""
         if self._layers or self._shape is not None:
-            raise RuntimeError("the pen still has a layer or a shape open")
+            raise RuntimeError("the graphics still has a layer or a shape open")
         return self.picture

@@ -1,35 +1,21 @@
 """What a sketch is.
 
-A sketch is a size, a few settings and a handful of hooks, every one of
-them optional:
+A sketch is a class under :func:`sketch`. The decorator's keywords are its
+settings; its methods, every one optional and none taking an argument, are
+its lifecycle:
 
-``setup(ctx)``
-    Runs once before the first frame, and again after the file is reloaded.
-``update(ctx)``
-    Runs once a frame before anything is drawn; ``ctx.time`` and
-    ``ctx.delta`` are the clock. State that moves lives here.
-``draw(pen)``
-    Draws the surface named ``canvas`` with a :class:`~sigil.draw.Pen`.
-``describe(ctx)``
-    Returns the :class:`~sigil.compose.Element` tree of the surface named
-    ``page``; it is called every frame and the page changes only where the
-    tree does.
-``world(ctx)``
-    Returns the :class:`~sigil.world.Scene` of the surface named
-    ``world``: lit objects in three dimensions, whose materials can wear
-    the canvas, the page and any other surface drawn this frame.
-``compose(ctx)``
-    Returns the :class:`~sigil.compositor.Node` that turns surfaces into
-    the frame. Without it the frame is the background, then the world,
-    the canvas and the page, leaving out what the world wears.
-``pointer(ctx)``, ``key(ctx, name, pressed)``
-    Run when the pointer is pressed or let go, and when a key goes down
-    or comes up.
-
-The hooks are the methods of a class under :func:`sketch`, or a single
-function under :func:`sketch` (its ``draw``) or :func:`page` (its
-``describe``), or plain functions of those names in a file that calls
-:func:`configure`.
+``setup(self)``
+    Makes the sketch's data and the makers it draws with. Runs once, after
+    ``self.context`` is in place and before the first frame.
+``update(self)``
+    Changes the data. Runs once for every step of the clock.
+``draw(self)``
+    Views the data and changes none of it. Runs once for every frame
+    shown. It returns what is shown: nothing for the canvas lent in
+    ``self.context.canvas``, or a maker, or a composition of makers.
+``finish(self)``
+    Closes what ``setup`` opened. Runs when the sketch is restarted or
+    closed.
 """
 
 from __future__ import annotations
@@ -37,32 +23,40 @@ from __future__ import annotations
 import inspect
 import os
 from dataclasses import dataclass, field, fields, replace
-from typing import Callable
 
-__all__ = ["Settings", "Sketch", "as_sketch", "sketch", "page", "configure", "HOOKS"]
+__all__ = ["Settings", "Sketch", "as_sketch", "declared", "sketch", "LIFECYCLE"]
 
-#: The names a sketch's hooks go by.
-HOOKS = ("setup", "update", "draw", "describe", "world", "compose", "pointer", "key")
+#: The methods a sketch's lifecycle calls, in the order they first run.
+LIFECYCLE = ("setup", "update", "draw", "finish")
+
+# Methods a sketch may not define, and what to write instead.
+_REFUSED = {
+    "describe": "make a sigil.compose.Page in setup(), hand it the tree with page.render(tree) in draw(), "
+                "and return the page from draw()",
+    "world": "make a sigil.world.World in setup(), hand it the scene with world.render(scene) in draw(), "
+             "and return the world from draw()",
+    "compose": "return the composition from draw(): stack(...) or layer(...) of the makers it shows",
+    "pointer": "read self.context.pointer in update(): x, y, pressed, just_pressed, just_released",
+    "key": "read self.context.keys in update(): pressed(name), just_pressed(name), just_released(name)",
+}
 
 
 @dataclass(frozen=True)
 class Settings:
-    """What a sketch declares about itself before any hook runs."""
+    """What a sketch declares about itself before any method runs."""
 
     #: Width and height of the frame, in units.
     size: tuple[float, float] = (640.0, 360.0)
-    #: The colour under everything, or ``None`` for a transparent frame.
-    background: object | None = None
     #: The time a still of the sketch is taken at, in seconds.
     capture_at: float = 0.0
     #: How long the sketch runs before it repeats, if it does.
     duration: float | None = None
-    #: Frames a second on the sketch's own clock when it is stepped.
+    #: Frames a second when the sketch is stepped offline.
     fps: float = 60.0
     #: Pixels a unit when the frame is rasterised.
     scale: float = 1.0
-    #: CSS for the page surface.
-    stylesheet: str | None = None
+    #: Seconds between two runs of ``update``; one frame at ``fps`` when left out.
+    step: float | None = None
     name: str | None = None
     tags: tuple[str, ...] = ()
 
@@ -74,8 +68,15 @@ class Settings:
             raise ValueError("a sketch steps at more than zero frames a second")
         if not self.scale > 0:
             raise ValueError("a sketch is rasterised at more than zero pixels a unit")
+        if self.step is not None and not self.step > 0:
+            raise ValueError("a sketch's step is more than zero seconds")
         object.__setattr__(self, "size", (float(width), float(height)))
         object.__setattr__(self, "tags", tuple(self.tags))
+
+    @property
+    def update_step(self) -> float:
+        """Seconds between two runs of ``update``."""
+        return 1.0 / self.fps if self.step is None else float(self.step)
 
 
 _SETTINGS = {item.name for item in fields(Settings)}
@@ -88,20 +89,13 @@ def _settings(given: dict) -> Settings:
     return Settings(**given)
 
 
-class _Functions:
-    """Hooks that are plain functions, held so they are called like methods."""
-
-    def __init__(self, hooks: dict[str, Callable]):
-        for name, hook in hooks.items():
-            setattr(self, name, hook)
-
-
 @dataclass
 class Sketch:
-    """A sketch as declared: its settings and how to make its hooks."""
+    """A sketch as declared: its settings and its class."""
 
     settings: Settings
-    make: Callable[[], object]
+    #: The class under ``@sketch``.
+    make: type
     #: The file the sketch was read from, when it was read from one.
     path: str | None = None
     #: The module namespace the sketch lives in, when it has one.
@@ -119,94 +113,72 @@ class Sketch:
         return replace(self, settings=replace(self.settings, **changes))
 
 
-# The attribute a declaration leaves on what it was put over: which hook
-# the object is, and its settings. The object itself is left as it was, so
-# a declared class can still be subclassed and a declared function called.
+# The attribute a declaration leaves on the class it was put over: its
+# settings. The class itself is left as it was, so it can still be
+# subclassed and made.
 _MARK = "__sigil__"
 
 
-def _declare(kind: str, settings: dict):
-    def declare(target):
-        if kind == "sketch" and not (inspect.isclass(target) or callable(target)):
-            raise TypeError("sketch() goes over a class or a function")
-        if kind == "page" and (inspect.isclass(target) or not callable(target)):
-            raise TypeError("page() goes over a function that returns an element")
-        hook = "class" if inspect.isclass(target) else ("describe" if kind == "page" else "draw")
-        read = _settings({"name": getattr(target, "__name__", None), **settings})
-        setattr(target, _MARK, (hook, read))
-        return target
-
-    return declare
+def _check(target: type) -> None:
+    for name, instead in _REFUSED.items():
+        if callable(getattr(target, name, None)):
+            raise TypeError(f"{target.__name__} defines {name}(), which a sketch does not have: {instead}")
+    for name in LIFECYCLE:
+        method = getattr(target, name, None)
+        if method is None:
+            continue
+        if not callable(method):
+            raise TypeError(f"{target.__name__}.{name} is a method of the sketch, not {method!r}")
+        parameters = list(inspect.signature(method).parameters.values())[1:]
+        if any(parameter.default is parameter.empty and parameter.kind in (parameter.POSITIONAL_ONLY,
+               parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY) for parameter in parameters):
+            raise TypeError(f"{target.__name__}.{name}() takes no argument but self: "
+                            "the clock, the input, the size and the canvas are in self.context")
 
 
 def sketch(target=None, /, **settings):
-    """Declares a sketch: over a class its methods are the hooks, over a function it is ``draw``."""
-    declare = _declare("sketch", settings)
-    return declare if target is None else declare(target)
+    """Declares a sketch: the class under it, with its settings as keywords.
 
+    The settings are ``size``, ``capture_at``, ``duration``, ``fps``,
+    ``scale``, ``step``, ``name`` and ``tags``; any other is refused.
+    """
+    read = _settings(settings)
 
-def page(target=None, /, **settings):
-    """Declares a sketch that is one page: the function under it is ``describe``."""
-    declare = _declare("page", settings)
+    def declare(declared_class):
+        if not inspect.isclass(declared_class):
+            raise TypeError("sketch() goes over a class whose methods are setup, update, draw and finish")
+        _check(declared_class)
+        setattr(declared_class, _MARK, replace(read, name=read.name or declared_class.__name__))
+        return declared_class
+
     return declare if target is None else declare(target)
 
 
 def declared(target) -> bool:
     """Whether something was declared a sketch."""
-    return isinstance(target, Sketch) or hasattr(target, _MARK)
+    return isinstance(target, Sketch) or (inspect.isclass(target) and _MARK in vars(target))
 
 
 def as_sketch(target) -> Sketch:
-    """The sketch a declared class or function stands for."""
+    """The sketch a declared class stands for."""
     if isinstance(target, Sketch):
         return target
-    mark = getattr(target, _MARK, None)
-    if mark is None:
-        raise TypeError(f"{target!r} is not a sketch: declare one with @sketch or @page")
-    hook, settings = mark
-    if hook == "class":
-        if settings.name != target.__name__ and _MARK not in vars(target):
-            settings = replace(settings, name=target.__name__)
-        return Sketch(settings, target)
-    return Sketch(settings, lambda: _Functions({hook: target}))
+    if not declared(target):
+        raise TypeError(f"{target!r} is not a sketch: put @sketch over a class")
+    return Sketch(vars(target)[_MARK], target)
 
 
-# What `configure` was last called with while a sketch file was being read.
-_configured: list[dict] = []
-
-
-def configure(**settings) -> None:
-    """Sets a sketch's settings from a file whose hooks are plain functions."""
-    _settings(settings)
-    _configured.append(settings)
-
-
-def _from_namespace(namespace: dict, path: str | None = None, configured: dict | None = None,
-                   allow_empty: bool = False) -> Sketch:
+def _from_namespace(namespace: dict, path: str | None = None) -> Sketch:
     """The sketch a module's namespace declares.
 
-    What a decorator declared in this namespace is the sketch; when there
-    are several, the one named ``SKETCH`` or else the last one wins.
-    Otherwise the functions named like hooks are the sketch, looked up
-    each time they are called so that redefining one takes effect.
+    When it declares several, the one named ``SKETCH`` or else the last
+    one wins.
     """
     home = namespace.get("__name__")
     found = [value for value in namespace.values()
              if declared(value) and getattr(value, "__module__", home) == home]
     if declared(namespace.get("SKETCH")):
         found = [namespace["SKETCH"]]
-    if found:
-        return replace(as_sketch(found[-1]), path=path, namespace=namespace)
-    if not allow_empty and not any(callable(namespace.get(name)) for name in ("draw", "describe", "world", "compose")):
-        where = path or "the namespace"
-        raise LookupError(
-            f"{where} declares no sketch: put @sketch over a class or a function, "
-            "or define draw(pen), describe(ctx), world(ctx) or compose(ctx)")
-
-    class _Module:
-        def __getattr__(self, name: str):
-            if name in HOOKS and callable(namespace.get(name)):
-                return namespace[name]
-            raise AttributeError(name)
-
-    return Sketch(_settings(configured or {}), _Module, path, namespace)
+    if not found:
+        raise LookupError(f"{path or 'the namespace'} declares no sketch: put @sketch(size=...) over a class")
+    return replace(as_sketch(found[-1]), path=path, namespace=namespace)

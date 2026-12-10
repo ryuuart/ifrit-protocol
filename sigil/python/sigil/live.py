@@ -1,9 +1,12 @@
 """A sketch kept running while its file is edited.
 
 :class:`Live` reads a sketch file, runs it, and reads it again whenever it
-or anything it imported from beside itself changes. A version that fails
-to load or to draw never replaces one that worked: the last good frame
-stays up and the failure is reported once.
+or anything it imported from beside itself changes. Reading it again does
+not start it again: the running instance keeps its data and its clock and
+takes the new code, and ``setup`` does not run; only :meth:`Live.restart`
+finishes the instance and starts a new one. A version that fails to load
+or to draw never replaces one that worked: the last good code runs on,
+the last good frame stays up, and the failure is reported once.
 
 :func:`run` is the loop a host drives: it reloads, runs what a prompt
 queued, feeds input, draws a frame and hands it to the host, all on the
@@ -17,12 +20,17 @@ import sys
 import time
 import traceback
 
-from . import loader
+from . import loader, reload
 from ._native import Image
 from .session import Session
-from .sketch import Sketch
+from .sketch import Sketch, _from_namespace
 
-__all__ = ["Clock", "Live", "run"]
+__all__ = ["CATCH_UP", "Clock", "Live", "run"]
+
+#: The most seconds the clock moves for one shown frame, so that a stall
+#: (a slow frame, a sleep, a breakpoint) is not followed by every step it
+#: missed.
+CATCH_UP = 0.25
 
 
 class Clock:
@@ -59,37 +67,78 @@ class Live:
         self._report = report or (lambda message: print(message, file=sys.stderr))
         self._stamps: dict[str, float] = {}
         self._dirty = True
+        # What puts the code that last drew back, while a new version has not drawn yet.
+        self._undo = None
         if self.path is not None:
             self._load()
             if self.session is None:
                 # Nothing to fall back on yet, so the first failure is the caller's.
                 raise RuntimeError(self.error or f"{self.path} could not be read")
         else:
-            self._take(sketch or loader.empty())
+            self._start(sketch or loader.empty())
 
     # -- versions ---------------------------------------------------------
 
-    def _take(self, sketch: Sketch) -> None:
+    def _start(self, sketch: Sketch) -> None:
+        """Runs a sketch from its ``setup``, on a clock that starts where the live clock is."""
         session = Session(sketch)
+        session.context.clock.jump(self.clock.time)
         if self.session is not None:
-            session.context.time = self.clock.time
             session.context.pointer = self.session.context.pointer
+            session.context.keys = self.session.context.keys
+            self.session.finish()
         session.start()
         self.session = session
+        self._taken()
+
+    def _taken(self) -> None:
         self.generation += 1
         self.error = None
         self._dirty = True
 
+    def _reload(self, sketch: Sketch) -> None:
+        """Gives the running instance a new version's code, keeping its data and its clock."""
+        session = self.session
+        undo = reload.patch(session.sketch.namespace, sketch.namespace)
+        # The declared class is now the running one where the two share a name.
+        sketch = _from_namespace(sketch.namespace, sketch.path)
+        if not isinstance(session.instance, sketch.make):
+            # The file now declares a different class: there is nothing to give the new code to.
+            self._start(sketch)
+            return
+        previous = session.sketch
+        session.take_settings(sketch)
+
+        def revert() -> None:
+            undo()
+            session.take_settings(previous)
+
+        self._undo = revert
+        self._taken()
+
     def _load(self) -> None:
         try:
-            self._take(loader.load(self.path))
+            sketch = loader.load(self.path)
+            if self.session is None:
+                self._start(sketch)
+            else:
+                self._reload(sketch)
         except Exception:
             self._fail("reading " + os.path.basename(self.path))
         watched = loader.files(self.session.sketch) if self.session else {self.path}
         watched.add(self.path)
-        if self.session:
-            watched.update(str(asset) for asset in self.session.context.assets)
         self._stamps = {file: _stamp(file) for file in watched}
+
+    def adopt(self) -> bool:
+        """Runs a sketch class declared at the prompt in place of the one running; says whether it did."""
+        try:
+            declared = _from_namespace(self.namespace)
+        except LookupError:
+            return False
+        if declared.make is self.session.sketch.make:
+            return False
+        self._start(declared)
+        return True
 
     def _fail(self, doing: str) -> None:
         kind, problem, trace = sys.exc_info()
@@ -112,11 +161,11 @@ class Live:
         return True
 
     def restart(self) -> None:
-        """Starts the sketch again from time zero."""
+        """Finishes the running instance and starts a new one from ``setup``, at time zero."""
         self.clock.time = 0.0
-        sketch = self.session.sketch
-        self.session = None
-        self._take(sketch)
+        self._undo = None
+        self.session.restart()
+        self._taken()
 
     def touch(self) -> None:
         """Says something changed that the next frame should show, though the clock did not move."""
@@ -130,13 +179,13 @@ class Live:
     # -- frames -----------------------------------------------------------
 
     def step(self, elapsed: float) -> Image | None:
-        """Moves the clock by ``elapsed`` seconds of wall time and draws.
+        """Moves the clock by ``elapsed`` seconds of wall time, at most :data:`CATCH_UP`, and draws.
 
         Returns the new image, or ``None`` when there is nothing new to
         show: the clock is paused and nothing changed, or drawing failed
         and the last good image stands.
         """
-        moved = self.clock.tick(elapsed)
+        moved = self.clock.tick(min(elapsed, CATCH_UP))
         if not (moved or self._dirty):
             return None
         self._dirty = False
@@ -145,7 +194,12 @@ class Live:
             self.image = frame.render(self.target, self.scale)
         except Exception:
             self._fail("drawing a frame")
+            if self._undo is not None:
+                self._undo()
+                self._undo = None
+                self._dirty = True
             return None
+        self._undo = None
         if self.error is not None and not self.error.startswith("reading"):
             self.error = None
         return self.image
@@ -181,6 +235,7 @@ def run(live: Live, host, *, fps: float | None = None, prompt=None, until=None) 
         period = 1.0 / (fps or live.session.settings.fps)
         live.poll()
         if prompt is not None and prompt.drain():
+            live.adopt()
             live.touch()
         for event in host.events():
             _deliver(live, event)

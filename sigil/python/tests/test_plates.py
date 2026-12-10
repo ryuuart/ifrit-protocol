@@ -5,8 +5,10 @@ from sigil import io, plates
 SKETCH = """
     from sigil import sketch
     @sketch(size=(30, 20), capture_at=0.1)
-    def box(pen):
-        pen.no_stroke(); pen.fill("{color}"); pen.rect(5, 5, {side}, 10)
+    class Box:
+        def draw(self):
+            canvas = self.context.canvas
+            canvas.no_stroke(); canvas.fill("{color}"); canvas.rect(5, 5, {side}, 10)
 """
 
 
@@ -17,8 +19,7 @@ def test_a_plate_is_written_once_held_and_missed(tmp_path):
     assert statuses == ["new", "match"]
     assert (tmp_path / "plates" / "box.txt").read_text().splitlines() == [
         "frame 30 by 20 at 0.1s",
-        "stack",
-        "  source canvas",
+        "source canvas",
         "surface canvas",
         "  fill rect (5, 5, 15, 15) #ff0000",
     ]
@@ -27,7 +28,7 @@ def test_a_plate_is_written_once_held_and_missed(tmp_path):
     path.write_text(textwrap.dedent(SKETCH.format(color="#ff0000", side=12)))
     changed = plates.check([path])[0]
     assert changed.status == "changed" and not changed.ok
-    assert "transcript line 5" in changed.detail and "pixels differ" in changed.detail
+    assert "transcript line 4" in changed.detail and "pixels differ" in changed.detail
     assert (tmp_path / "plates" / "box.actual.png").exists()
 
     assert plates.check([path], update=True)[0].status == "updated"

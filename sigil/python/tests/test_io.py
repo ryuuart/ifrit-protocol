@@ -1,6 +1,6 @@
 import pytest
 
-from sigil import Image, Pen, io, render_cpu
+from sigil import Graphics, Image, io, render_cpu
 
 
 def test_images_cross_to_and_from_arrays_pillow_and_files(tmp_path):
@@ -34,7 +34,7 @@ def test_images_cross_to_and_from_arrays_pillow_and_files(tmp_path):
 
 def test_an_image_is_a_paint_and_a_thing_to_draw():
     image = Image.from_rgba8(2, 1, bytes([255, 0, 0, 255, 0, 0, 255, 255]))
-    pen = Pen(8, 4)
+    pen = Graphics(8, 4)
     pen.image(image, 0, 0, 8, 4)
     drawn = render_cpu(pen.finish(), 8, 4)
     assert drawn.pixel(1, 2) == (255, 0, 0, 255) and drawn.pixel(6, 2) == (0, 0, 255, 255)

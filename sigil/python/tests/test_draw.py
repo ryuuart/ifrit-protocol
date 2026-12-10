@@ -2,12 +2,12 @@ import math
 
 import pytest
 
-from sigil import Gradient, Path, Pen, Transform, render_cpu
+from sigil import Gradient, Graphics, Path, Transform, render_cpu
 
 
-def test_a_pen_records_what_it_is_told_and_draws_nothing():
-    pen = Pen(200, 100)
-    pen.background("#102030")
+def test_a_graphics_records_what_it_is_told_and_draws_nothing():
+    pen = Graphics(200, 100)
+    pen.clear("#102030")
     pen.no_stroke()
     pen.fill("#ff0000")
     pen.rect(10, 20, 30, 40)
@@ -22,8 +22,26 @@ def test_a_pen_records_what_it_is_told_and_draws_nothing():
     ]
 
 
+def test_clear_wipes_the_surface_and_its_placement_but_not_its_paint():
+    graphics = Graphics(20, 10)
+    graphics.no_stroke()
+    graphics.fill("#ff0000")
+    graphics.translate(5, 0)
+    graphics.rect(0, 0, 2, 2)
+    graphics.clear()
+    graphics.rect(0, 0, 2, 2)
+    assert graphics.finish().transcript().splitlines() == ["fill rect (0, 0, 2, 2) #ff0000"]
+    graphics.translate(5, 0)
+    graphics.clear("#0000ff")
+    assert graphics.finish().transcript().splitlines() == ["fill rect (0, 0, 20, 10) #0000ff"]
+    assert not hasattr(graphics, "background") and not hasattr(graphics, "time")
+    with pytest.raises(RuntimeError, match="clear\\(\\) inside a layer"):
+        with graphics.layer(opacity=0.5):
+            graphics.clear()
+
+
 def test_push_and_pop_restore_paint_type_and_placement():
-    pen = Pen(100, 100)
+    pen = Graphics(100, 100)
     pen.no_stroke()
     pen.fill("#111111")
     with pen.state():
@@ -40,7 +58,7 @@ def test_push_and_pop_restore_paint_type_and_placement():
 
 
 def test_a_layer_fades_a_group_as_one():
-    pen = Pen(40, 40)
+    pen = Graphics(40, 40)
     pen.no_stroke()
     pen.fill("#ffffff")
     with pen.layer(opacity=0.5):
@@ -52,14 +70,14 @@ def test_a_layer_fades_a_group_as_one():
     assert image.pixel(5, 5) == image.pixel(20, 20)
     assert image.pixel(5, 5)[3] == 128
     with pytest.raises(RuntimeError, match="still has a layer"):
-        unfinished = Pen(10, 10)
+        unfinished = Graphics(10, 10)
         unfinished.picture.push()
         unfinished._layers += 1
         unfinished.finish()
 
 
 def test_shapes_cover_what_they_say():
-    pen = Pen(100, 100)
+    pen = Graphics(100, 100)
     pen.no_stroke()
     pen.fill("#ffffff")
     pen.arc(50, 50, 80, 80, 0, math.pi / 2, "pie")
@@ -79,7 +97,7 @@ def test_shapes_cover_what_they_say():
 
 def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(horizontal, vertical="baseline"):
-        pen = Pen(200, 100)
+        pen = Graphics(200, 100)
         pen.text_font(instrument)
         pen.text_size(10)
         pen.text_align(horizontal, vertical)
@@ -98,7 +116,7 @@ def test_text_is_placed_by_its_alignment(instrument):
 
 def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
     def drawn(content, **options):
-        pen = Pen(200, 100)
+        pen = Graphics(200, 100)
         pen.text_font(instrument)
         pen.text_size(10)
         pen.text_align("center", "top")
@@ -115,7 +133,7 @@ def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
 
 
 def test_a_gradient_and_a_transform_reach_the_picture():
-    pen = Pen(100, 100)
+    pen = Graphics(100, 100)
     pen.no_stroke()
     pen.fill(Gradient.linear(0, 0, 100, 0, [(0, "#000000"), (1, "#ffffff")]))
     pen.apply(Transform.scale(2))
