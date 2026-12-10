@@ -19,10 +19,10 @@ from dataclasses import dataclass, field, replace
 from typing import Iterator, Sequence
 
 from . import text as typesetting
-from ._native import Gradient, Image, Path, Picture
+from ._native import Image, Path, Picture
 from .geometry import IDENTITY, Transform, coefficients
 
-__all__ = ["Pen", "Picture", "Path", "Gradient", "Image"]
+__all__ = ["Pen"]
 
 
 @dataclass

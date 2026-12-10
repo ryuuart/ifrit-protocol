@@ -106,6 +106,10 @@ angles are radians, and state is a stack:
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
 
+The values every module shares, `sigil.Path`, `sigil.Picture`,
+`sigil.Gradient` and `sigil.Image`, are imported from the package
+itself, not from the module that uses them.
+
 ## Text: `sigil.text`
 
 `sigil.text.layout(text, width=..., align=..., spans=..., **style)` sets

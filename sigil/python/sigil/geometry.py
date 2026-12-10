@@ -11,9 +11,7 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-from ._native import Path
-
-__all__ = ["Path", "Transform"]
+__all__ = ["Transform"]
 
 
 class Transform:
