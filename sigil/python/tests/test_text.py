@@ -1,7 +1,7 @@
 import pytest
 
 import sigil
-from sigil import Picture, text
+from sigil import Pen, Picture, text
 
 
 def test_positions_count_characters_whatever_their_bytes(instrument):
@@ -25,15 +25,24 @@ def test_a_style_property_that_does_not_exist_is_refused(instrument):
         text.layout("a", colour="#fff", family=instrument)
 
 
+def _pen(width, height):
+    pen = Pen(width, height)
+    pen.text_align("left", "top")
+    return pen
+
+
 def test_a_glyph_is_drawn_where_the_layout_put_it(instrument):
-    layout = text.layout("ab", size=10, family=instrument)
-    whole, single = Picture(), Picture()
-    layout.draw(whole, (1, 0, 0, 1, 5, 7))
-    for glyph in layout.glyphs:
-        layout.draw_glyph(single, glyph, (1, 0, 0, 1, 5, 7))
     from sigil import render_cpu
 
-    assert render_cpu(whole, 30, 30) == render_cpu(single, 30, 30)
+    han = f"'Sigil Instrument Han Sans', '{instrument}'"
+    # Latin in a column lies on its side, which a glyph drawn alone keeps.
+    for layout in (text.layout("ab", size=10, family=instrument),
+                   text.layout("\u4e2dab", size=10, height=30, family=han, writing_mode="vertical-rl")):
+        whole, single = _pen(30, 40), _pen(30, 40)
+        whole.text(layout, 5, 7)
+        for glyph in layout.glyphs:
+            single.glyph(layout, glyph, 5, 7)
+        assert render_cpu(whole.finish(), 30, 40) == render_cpu(single.finish(), 30, 40)
 
 
 def test_every_glyph_knows_its_cluster_and_its_word(instrument):
@@ -49,29 +58,30 @@ def test_placed_at_rest_glyphs_draw_what_the_layout_draws(instrument):
     from sigil import render_cpu
 
     layout = text.layout("ab c", size=10, family=instrument)
-    whole, placed = Picture(), Picture()
-    layout.draw(whole, (1, 0, 0, 1, 5, 7))
-    layout.draw_placed(placed, [layout.rest(glyph) for glyph in layout.glyphs], (1, 0, 0, 1, 5, 7))
-    assert render_cpu(whole, 40, 30) == render_cpu(placed, 40, 30)
+    whole, placed = _pen(40, 30), _pen(40, 30)
+    whole.text(layout, 5, 7)
+    placed.glyphs(layout, [layout.rest(glyph) for glyph in layout.glyphs], 5, 7)
+    assert render_cpu(whole.finish(), 40, 30) == render_cpu(placed.finish(), 40, 30)
 
     with pytest.raises(ValueError, match="run 0 has no glyph 9"):
-        layout.draw_placed(Picture(), [text.Placed(0, 9, layout.rest(layout.glyphs[0]).transform)])
+        _pen(40, 30).glyphs(layout, [text.Placed(0, 9, layout.rest(layout.glyphs[0]).transform)])
 
 
 def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
     from sigil import render_cpu
 
-    layout = text.layout("ab", size=20, color="#000", family=instrument)
-    drawn, outlined = Picture(), Picture()
-    layout.draw(drawn, (1, 0, 0, 1, 4, 4))
+    layout = text.layout("ab", size=20, family=instrument)
+    drawn, outlined = _pen(40, 40), Picture()
+    drawn.fill("#000")
+    drawn.text(layout, 4, 4)
     outlined.fill(layout.outline(), "#000", (1, 0, 0, 1, 4, 4))
-    report = sigil.compare_images(render_cpu(drawn, 40, 40), render_cpu(outlined, 40, 40))
+    report = sigil.compare_images(render_cpu(drawn.finish(), 40, 40), render_cpu(outlined, 40, 40))
     assert report["content"]["max"] <= 8 and report["clear"]["max"] == 0
 
     left, top, right, bottom = layout.outline(layout.glyphs[1]).bounds()
     assert 0 <= left < right <= 12 and top < 0 <= bottom + 0.01
     with pytest.raises(ValueError, match="by its run and index, or of the whole layout"):
-        layout.native.outline(0)
+        layout._native.outline(0)
 
 
 def test_text_runs_on_both_sides_of_a_shape_cut_out_of_a_flow(instrument):

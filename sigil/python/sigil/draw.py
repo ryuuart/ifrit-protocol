@@ -397,9 +397,9 @@ class Pen:
                    "bottom": set_text.height}[vertical]
         placed = self._state.transform @ Transform.translate(left, top)
         if self._state.fill is not None:
-            set_text.draw(self.picture, placed, self._state.fill)
+            set_text._draw(self.picture, placed, self._state.fill)
         if self._state.stroke is not None and self._state.weight > 0.0 and self._state.fill is None:
-            set_text.draw(self.picture, placed, self._state.stroke, self._state.weight)
+            set_text._draw(self.picture, placed, self._state.stroke, self._state.weight)
         return set_text
 
     def glyph(self, layout: typesetting.Layout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
@@ -409,9 +409,11 @@ class Pen:
         ``transform`` turns and scales the glyph about its own origin on
         the baseline, which is what moves letters one at a time.
         """
-        placed = self._state.transform @ Transform.translate(x, y)
-        layout.draw_glyph(self.picture, glyph, placed, self._state.fill if paint is None else paint,
-                          transform)
+        where = Transform.translate(glyph.x, glyph.y)
+        if transform is not None:
+            where = where @ transform
+        layout._draw_placed(self.picture, [typesetting.Placed(glyph.run, glyph.index, where, paint)],
+                            self._state.transform @ Transform.translate(x, y), self._state.fill)
 
     def glyphs(self, layout: typesetting.Layout, placed, x: float = 0.0, y: float = 0.0) -> None:
         """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
@@ -420,7 +422,7 @@ class Pen:
         placed glyph with no paint of its own takes the pen's fill.
         """
         where = self._state.transform @ Transform.translate(x, y)
-        layout.draw_placed(self.picture, placed, where, self._state.fill)
+        layout._draw_placed(self.picture, placed, where, self._state.fill)
 
     def text_along(self, content, path: Path, start: float = 0.0) -> list:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
@@ -430,7 +432,7 @@ class Pen:
         """
         layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
         placed = layout.along(path, start)
-        layout.draw_placed(self.picture, placed, coefficients(self._state.transform), self._state.fill)
+        layout._draw_placed(self.picture, placed, coefficients(self._state.transform), self._state.fill)
         return placed
 
     # -- finishing -----------------------------------------------------

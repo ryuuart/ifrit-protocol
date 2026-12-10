@@ -510,42 +510,6 @@ impl TextLayout {
         }
         self.inner.draw_placed(&mut picture.inner, &read, affine(transform)).map_err(refused)
     }
-
-    /// Records one glyph with its origin at the origin of `transform`, in
-    /// the layout's own paint or in `paint`. Where the layout put that
-    /// origin is the glyph's position in `glyphs()`.
-    #[pyo3(signature = (picture, run, index, transform=None, paint=None))]
-    fn draw_glyph(
-        &self,
-        picture: &mut Picture,
-        run: usize,
-        index: usize,
-        transform: Option<[f64; 6]>,
-        paint: Option<&Bound<'_, PyAny>>,
-    ) -> PyResult<()> {
-        let source = self
-            .inner
-            .runs
-            .get(run)
-            .ok_or_else(|| PyValueError::new_err(format!("the layout has no run {run}")))?;
-        let glyph = source
-            .glyphs
-            .glyphs
-            .get(index)
-            .ok_or_else(|| PyValueError::new_err(format!("run {run} has no glyph {index}")))?;
-        let mut single = source.glyphs.clone();
-        single.glyphs = vec![sigil_picture::Glyph {
-            id: glyph.id,
-            x: 0.0,
-            y: 0.0,
-        }];
-        single.transform = affine(transform);
-        if let Some(paint) = paint {
-            single.paint = self::paint(paint)?;
-        }
-        picture.inner.glyphs(single);
-        Ok(())
-    }
 }
 
 impl TextLayout {

@@ -1,10 +1,10 @@
 """Text set into lines of positioned glyphs.
 
 :func:`layout` shapes and breaks a string and returns a :class:`Layout`:
-its size, its lines and where every glyph sits. A layout is drawn whole,
-or glyph by glyph when each glyph is to move on its own: every glyph
-knows its cluster and its word, gives its outline as a path, and is drawn
-wherever a :class:`Placed` puts it. A :class:`Flow` is a column with
+its size, its lines and where every glyph sits. A pen draws a layout
+whole, or glyph by glyph when each glyph is to move on its own: every
+glyph knows its cluster and its word, gives its outline as a path, and is
+drawn wherever a :class:`Placed` puts it. A :class:`Flow` is a column with
 shapes cut out of it, for text that runs round things.
 
 A soft hyphen (``"\u00ad"``) in the text is a place a word may break: it
@@ -106,26 +106,26 @@ class Placed(NamedTuple):
 class Layout:
     """Text after setting."""
 
-    __slots__ = ("native", "text", "lines", "_glyphs")
+    __slots__ = ("_native", "text", "lines", "_glyphs")
 
     def __init__(self, native: _native.TextLayout, text: str):
-        self.native = native
+        self._native = native
         self.text = text
         self.lines = [Line(*line) for line in native.lines()]
         self._glyphs: list[Glyph] | None = None
 
     @property
     def width(self) -> float:
-        return self.native.width
+        return self._native.width
 
     @property
     def height(self) -> float:
-        return self.native.height
+        return self._native.height
 
     @property
     def vertical(self) -> bool:
         """Whether the lines are columns that read downward."""
-        return self.native.vertical
+        return self._native.vertical
 
     @property
     def baseline(self) -> float:
@@ -135,13 +135,13 @@ class Layout:
     @property
     def glyphs(self) -> list[Glyph]:
         if self._glyphs is None:
-            self._glyphs = [Glyph(*glyph) for glyph in self.native.glyphs()]
+            self._glyphs = [Glyph(*glyph) for glyph in self._native.glyphs()]
         return self._glyphs
 
     @property
     def words(self) -> list[list[Glyph]]:
         """The glyphs of each word, in the order the text has its words."""
-        words: list[list[Glyph]] = [[] for _ in range(self.native.words)]
+        words: list[list[Glyph]] = [[] for _ in range(self._native.words)]
         for glyph in self.glyphs:
             words[glyph.word].append(glyph)
         return words
@@ -149,7 +149,7 @@ class Layout:
     @property
     def clusters(self) -> list[list[Glyph]]:
         """The glyphs of each cluster, in the order the text has them: a letter with its marks, a ligature."""
-        clusters: list[list[Glyph]] = [[] for _ in range(self.native.clusters)]
+        clusters: list[list[Glyph]] = [[] for _ in range(self._native.clusters)]
         for glyph in self.glyphs:
             clusters[glyph.cluster].append(glyph)
         return clusters
@@ -157,7 +157,7 @@ class Layout:
     @property
     def overflow(self) -> int | None:
         """The character from which the text is not set, for want of room or of lines, or ``None`` when all of it is."""
-        return self.native.overflow
+        return self._native.overflow
 
     def rest(self, glyph: Glyph) -> Placed:
         """Where the layout itself puts a glyph."""
@@ -166,8 +166,8 @@ class Layout:
     def outline(self, glyph: Glyph | None = None) -> Path:
         """One glyph's outline about its own origin, or with none every glyph's in the layout's coordinates."""
         if glyph is None:
-            return self.native.outline()
-        return self.native.outline(glyph.run, glyph.index)
+            return self._native.outline()
+        return self._native.outline(glyph.run, glyph.index)
 
     def along(self, path: Path, start: float = 0.0) -> list[Placed]:
         """Where every glyph goes when the lines run along a path, starting ``start`` along it.
@@ -177,34 +177,21 @@ class Layout:
         lies; one that falls past the end of an open path is left out.
         """
         return [Placed(run, index, Transform(transform))
-                for run, index, transform in self.native.along(path, float(start))]
+                for run, index, transform in self._native.along(path, float(start))]
 
-    def draw_placed(self, picture, placed: Iterable[Placed],
-                    transform: Transform | Sequence[float] | None = None, paint=None) -> None:
+    def _draw_placed(self, picture, placed: Iterable[Placed],
+                     transform: Transform | Sequence[float] | None = None, paint=None) -> None:
         """Records placed glyphs into a picture, each in its own paint or, having none, in ``paint``."""
-        self.native.draw_placed(
+        self._native.draw_placed(
             picture,
             [(run, index, coefficients(where), paint if own is None else own)
              for run, index, where, own in placed],
             coefficients(transform))
 
-    def draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
-             stroke_width: float | None = None) -> None:
+    def _draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
+              stroke_width: float | None = None) -> None:
         """Records the layout into a picture with its top left corner at the transform's origin."""
-        self.native.draw(picture, coefficients(transform), paint, stroke_width)
-
-    def draw_glyph(self, picture, glyph: Glyph, transform: Transform | Sequence[float] | None = None,
-                   paint=None, about: Transform | None = None) -> None:
-        """Records one glyph of a layout placed by ``transform``.
-
-        ``about`` turns and scales the glyph about its own origin on the
-        baseline before it is carried to where the layout put it.
-        """
-        placed = Transform() if transform is None else Transform(coefficients(transform))
-        placed = placed @ Transform.translate(glyph.x, glyph.y)
-        if about is not None:
-            placed = placed @ about
-        self.native.draw_glyph(picture, glyph.run, glyph.index, placed.coefficients, paint)
+        self._native.draw(picture, coefficients(transform), paint, stroke_width)
 
 
 def _style(properties: dict) -> dict:
