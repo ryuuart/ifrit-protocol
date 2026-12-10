@@ -8,6 +8,8 @@ The pieces, each a module that stands on its own:
     Text set into lines of positioned glyphs.
 ``sigil.compose``
     Pages described as trees of elements and styled with CSS.
+``sigil.elements``
+    Sigil's own components: elements laid out in boxes and painted by the drawing verbs.
 ``sigil.world``
     Lit scenes in three dimensions whose surfaces wear what other makers made.
 ``sigil.compositor``
@@ -38,7 +40,7 @@ from . import _native
 # An engine library placed beside the extension is found there.
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
-from . import color, compose, compositor, geometry, io, kit, motion, sketchbook, text, world
+from . import color, compose, compositor, elements, geometry, io, kit, motion, sketchbook, text, world
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
@@ -52,7 +54,7 @@ __version__ = "0.1.0"
 __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
     "Sketch", "Transform", "color", "compare_images", "compose", "compositor",
-    "device", "geometry", "has_device", "has_page_engine", "io", "kit", "load", "motion", "render",
+    "device", "elements", "geometry", "has_device", "has_page_engine", "io", "kit", "load", "motion", "render",
     "render_cpu", "set_reporter", "sketch", "sketchbook", "text", "world",
 ]
 

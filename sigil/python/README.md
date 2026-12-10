@@ -74,6 +74,8 @@ sketch holds, made in `setup`:
 - `sigil.Graphics(width, height)`, a surface drawn on with verbs;
 - `sigil.compose.Page(width, height, stylesheet=...)`, a document, handed
   its tree with `page.render(tree)` in every `draw`;
+- `sigil.elements.Composer(width, height)`, a tree of Sigil's own
+  elements, handed its tree with `composer.render(tree)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
   scene with `world.render(scene)` in every `draw`.
 
@@ -301,6 +303,79 @@ the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
 where `cargo build --release` in `sigil/engines/blitz` puts it in a
 checkout.
+
+## Components: `sigil.elements`
+
+Sigil's own components are a tree of elements laid out in boxes and
+painted by the drawing verbs. An element is a function call and a plain
+value: `box(...)` stacks its children downward, `row(...)` runs them
+across, `grid(...)` fills tracks, `text(...)` is text. Children are
+positional, lists and generators among them are opened, and a string is
+text. A component is any function from data to an element:
+
+```python
+from sigil.elements import Composer, box, row, text
+
+def channel(c):
+    return row(text(c.label), key=c.id, padding=12, fill="#203040")
+
+composer = Composer(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
+composer.render([text("Signal", size=24), box((channel(c) for c in channels), gap=8)])
+```
+
+Keyword arguments are declarations, of three sets:
+
+- **Layout** (`sigil.elements.LAYOUT`) is CSS's box model with
+  underscores for hyphens: `width`, `min_height`, `padding`, `margin`,
+  `border_width`, `gap`, `flex_grow`, `align_items`, `justify_content`,
+  `grid_template_columns`, `position`, `inset`, `overflow` and the rest.
+  A number is a length in the surface's units, text is CSS as written
+  (`"50%"`, `"1fr 2fr"`), a tuple is its parts in order.
+- **Paint** (`sigil.elements.PAINT`) is the element's own box: `fill`,
+  anything a graphics fills with; `border_color` with `border_width`;
+  `border_radius`; `opacity`, which fades the element and what is in it
+  as one.
+- **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
+  `align`, and the style properties of `sigil.text.layout` (`family`,
+  `size`, `weight`, `line_height` and the others). An element that states
+  none has the value of the element it is in.
+
+What an element cannot declare is refused where it is written, naming the
+element. `key` names an element among its siblings.
+
+`sigil.elements.Composer(width, height, **declared)` is the surface and a
+maker. A sketch makes one in `setup`, hands it the whole tree with
+`composer.render(tree)` in `draw`, and returns or stacks it. Describing
+again changes only what differs: a child with a key is the same child
+wherever it moves, one without is the next of its kind in order.
+
+Style, layout and paint are three steps with plain values between them,
+so a sketch can stand between any two:
+
+- `composer.find(key)` is the `sigil.elements.Placed` element:
+  its `bounds` and `content` rectangles on the surface, its `children`,
+  and for text its `text`, the `sigil.text.Layout` with every glyph.
+  `composer.bounds(key)` is the rectangle alone, and
+  `composer.hit(x, y)` the topmost element with a key at a point.
+- `placed.offset = (dx, dy)` paints an element and what is in it away
+  from where layout put it, moving no sibling, until the tree is
+  described again.
+- `placed.set(**declared)` states declarations anew on what is mounted,
+  with no new description: a tree described once in `setup` is changed
+  this way afterwards. `None` takes a declaration back and `content=`
+  replaces a text's string.
+- `paint=function` on an element replaces how its own box is painted:
+  `function(graphics, placed)` draws with the box's top left corner at
+  the origin, and `placed.paint_own(graphics)` is the usual painting.
+
+`sigil.elements.canvas(draw, **declared)` is an element drawn by
+`draw(graphics)`, and `sigil.elements.image(source, **declared)` shows an
+`Image` or a maker, as large as its source unless a size is declared.
+
+This is not a page: there is no style sheet, no cascade and no HTML, and
+the page engine is not needed. Text is a leaf: it wraps in its own box
+and does not flow round its siblings. A border is one colour, and an
+uneven one is drawn square.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),

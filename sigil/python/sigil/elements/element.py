@@ -1,0 +1,136 @@
+"""Elements: descriptions of what a composer mounts.
+
+An element is a value. It holds what was declared and nothing that was
+computed, so two built from the same arguments are equal, and a function
+from data to an element is all a component is.
+"""
+
+from __future__ import annotations
+
+from typing import Callable, Iterable, Iterator
+
+from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
+from .style import declarations
+
+__all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
+
+
+class Element:
+    """One node of a description: a kind, its children and its declarations.
+
+    ``key`` names the element among its siblings: across descriptions the
+    element with a key is the same one wherever it moves, and a composer
+    answers questions by it. ``paint`` replaces how this one element's own
+    box is painted: a function of a graphics, whose origin is the box's top
+    left corner, and the :class:`~sigil.elements.Placed` being painted.
+    ``content`` is whatever the kind shows: a text's string, a canvas's
+    function, an image's source. ``options`` are the kind's own settings
+    that are not declarations, such as how a text wraps.
+    """
+
+    __slots__ = ("kind", "children", "key", "layout", "own", "inherited", "content", "options", "painter",
+                 "declared")
+
+    def __init__(self, kind: Kind, children: Iterable = (), *, key=None, paint: Callable | None = None,
+                 content=None, options: dict | None = None, **declared):
+        self.kind = kind
+        self.children = tuple(_flatten(children))
+        self.key = key
+        self.painter = paint
+        self.content = content
+        self.options = dict(options or {})
+        #: Every declaration as it was written.
+        self.declared = declared
+        layout, self.own, self.inherited = declarations(kind, declared)
+        #: The layout declarations as CSS text, the kind's own first.
+        self.layout = {**kind.layout, **layout}
+
+    def restated(self, *, content=None, **declared) -> "Element":
+        """This element with some declarations stated anew, and ``None`` taking one back.
+
+        ``content`` replaces what the element shows. The children, the key
+        and the rest stay.
+        """
+        return Element(self.kind, self.children, key=self.key, paint=self.painter,
+                       content=self.content if content is None else content, options=self.options,
+                       **{**self.declared, **declared})
+
+    def _parts(self) -> tuple:
+        return (self.kind, self.children, self.key, self.layout, self.own, self.inherited,
+                self.content, self.options, self.painter)
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Element) and self._parts() == other._parts()
+
+    __hash__ = None
+
+    def __repr__(self) -> str:
+        key = "" if self.key is None else f" key={self.key!r}"
+        return f"<{self.kind.name}{key} with {len(self.children)} children>"
+
+
+def _flatten(children) -> Iterator[Element]:
+    """Children as given, with lists and generators opened, ``None`` dropped and strings made text."""
+    for child in children:
+        if child is None or child is False:
+            continue
+        if isinstance(child, Element):
+            yield child
+        elif isinstance(child, (str, int, float)):
+            yield text(child)
+        elif isinstance(child, Iterable):
+            yield from _flatten(child)
+        else:
+            raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
+
+
+def box(*children, **declared) -> Element:
+    """A box whose children stack downward."""
+    return Element(BOX, children, **declared)
+
+
+#: A box whose children stack downward, named for what it does.
+column = box
+
+
+def row(*children, **declared) -> Element:
+    """A box whose children run across."""
+    return Element(ROW, children, **declared)
+
+
+def grid(*children, **declared) -> Element:
+    """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
+    return Element(GRID, children, **declared)
+
+
+def text(content, *, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
+         indent: float = 0.0, hanging: bool = False, **declared) -> Element:
+    """Text, set in the type and ink of the element it is in unless it states its own.
+
+    The text breaks into lines at the width layout gives it. ``wrap``,
+    ``max_lines``, ``ellipsis``, ``indent`` and ``hanging`` are those of
+    :func:`sigil.text.layout`.
+    """
+    options = {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent, "hanging": hanging}
+    return Element(TEXT, content=str(content), options=options, **declared)
+
+
+def canvas(draw: Callable, **declared) -> Element:
+    """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content."""
+    if not callable(draw):
+        raise TypeError("canvas takes a function of a graphics")
+    return Element(CANVAS, content=draw, **declared)
+
+
+def image(source, **declared) -> Element:
+    """An image, or what a maker makes, stretched over the element's content.
+
+    With no size declared the element is as large as the source: an
+    image's pixels, or the ``width`` and ``height`` a maker has.
+    """
+    return Element(IMAGE, content=source, **declared)
+
+
+def each(items: Iterable, component: Callable) -> list[Element]:
+    """``component(item)`` for every item: a list of children from a list of data."""
+    return [component(item) for item in items]
