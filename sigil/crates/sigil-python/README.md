@@ -12,6 +12,7 @@ and the other wrapped classes:
 | `Path`, `Gradient`, `Picture`, `Image`, `render_cpu`, `compare_images` | `sigil-picture` |
 | `Fonts`, `Flow`, `TextLayout`, `layout_text`, `hyphenate` | `sigil-text` |
 | `Page`, `check_declaration` | `sigil-page` |
+| `Boxes` | `sigil-layout` |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World` | `sigil-world` |
 | `parse_color`, `parse_duration`, `set_reporter` | `sigil-core` |

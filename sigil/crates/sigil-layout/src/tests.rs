@@ -1,0 +1,181 @@
+use taffy::NodeId;
+
+use crate::{Boxes, Extent, PROPERTIES};
+
+/// A box with the given declarations.
+fn styled(boxes: &mut Boxes, declarations: &[(&str, &str)]) -> NodeId {
+    let node = boxes.create();
+    for (name, value) in declarations {
+        boxes.set(node, name, value).unwrap();
+    }
+    node
+}
+
+fn rect(boxes: &Boxes, node: NodeId) -> (f32, f32, f32, f32) {
+    let layout = boxes.layout(node).unwrap();
+    (layout.location.x, layout.location.y, layout.size.width, layout.size.height)
+}
+
+fn unmeasured(_: u64, _: (Option<f32>, Option<f32>), _: (Extent, Extent)) -> (f32, f32) {
+    (0.0, 0.0)
+}
+
+#[test]
+fn a_row_shares_what_its_fixed_children_leave() {
+    let mut boxes = Boxes::new();
+    let fixed = styled(&mut boxes, &[("width", "30px"), ("height", "20px")]);
+    let growing = styled(&mut boxes, &[("flex-grow", "1"), ("height", "20px")]);
+    let row = styled(
+        &mut boxes,
+        &[("display", "flex"), ("width", "200px"), ("height", "100px"), ("gap", "10px"), ("padding", "5px"),
+          ("align-items", "start")],
+    );
+    boxes.set_children(row, &[fixed, growing]).unwrap();
+    boxes.compute(row, Some(200.0), Some(100.0), unmeasured).unwrap();
+
+    assert_eq!(rect(&boxes, row), (0.0, 0.0, 200.0, 100.0));
+    assert_eq!(rect(&boxes, fixed), (5.0, 5.0, 30.0, 20.0));
+    assert_eq!(rect(&boxes, growing), (45.0, 5.0, 150.0, 20.0));
+    assert_eq!(boxes.layout(row).unwrap().padding.left, 5.0);
+}
+
+#[test]
+fn a_grid_places_children_in_its_tracks() {
+    let mut boxes = Boxes::new();
+    let cells: Vec<NodeId> = (0..3).map(|_| boxes.create()).collect();
+    let wide = styled(&mut boxes, &[("grid-column", "1 / span 2")]);
+    let grid = styled(
+        &mut boxes,
+        &[("display", "grid"), ("width", "300px"), ("grid-template-columns", "100px repeat(2, 1fr)"),
+          ("grid-auto-rows", "40px"), ("gap", "10px 20px")],
+    );
+    boxes.set_children(grid, &[cells[0], cells[1], cells[2], wide]).unwrap();
+    boxes.compute(grid, Some(300.0), None, unmeasured).unwrap();
+
+    assert_eq!(rect(&boxes, cells[0]), (0.0, 0.0, 100.0, 40.0));
+    assert_eq!(rect(&boxes, cells[1]), (120.0, 0.0, 80.0, 40.0));
+    assert_eq!(rect(&boxes, cells[2]), (220.0, 0.0, 80.0, 40.0));
+    assert_eq!(rect(&boxes, wide), (0.0, 50.0, 200.0, 40.0));
+    assert_eq!(rect(&boxes, grid).3, 90.0);
+}
+
+#[test]
+fn a_leaf_with_content_is_asked_its_size_until_it_is_marked() {
+    // Content that is 120 wide on one line and wraps to 60 by 40 when it must.
+    fn wrapping(_: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
+        let width = known.0.unwrap_or(match room.0 {
+            Extent::Within(width) => width.min(120.0),
+            Extent::Least => 60.0,
+            Extent::Most => 120.0,
+        });
+        (width, if width < 120.0 { 40.0 } else { 20.0 })
+    }
+
+    let mut boxes = Boxes::new();
+    let leaf = boxes.create();
+    boxes.set_content(leaf, Some(7)).unwrap();
+    let column = styled(
+        &mut boxes,
+        &[("display", "flex"), ("flex-direction", "column"), ("align-items", "start"), ("width", "200px")],
+    );
+    boxes.set_children(column, &[leaf]).unwrap();
+
+    let mut asked = Vec::new();
+    boxes
+        .compute(column, Some(200.0), None, |content, known, room| {
+            asked.push(content);
+            wrapping(content, known, room)
+        })
+        .unwrap();
+    assert!(!asked.is_empty() && asked.iter().all(|&content| content == 7));
+    assert_eq!(rect(&boxes, leaf), (0.0, 0.0, 120.0, 20.0));
+    assert_eq!(rect(&boxes, column).3, 20.0);
+
+    // Nothing changed, so nothing is asked again.
+    let mut asked_again = 0;
+    boxes
+        .compute(column, Some(200.0), None, |content, known, room| {
+            asked_again += 1;
+            wrapping(content, known, room)
+        })
+        .unwrap();
+    assert_eq!(asked_again, 0);
+
+    // A narrower column wraps the content, and a mark makes the leaf answer anew.
+    boxes.set(column, "width", "80px").unwrap();
+    boxes.mark(leaf).unwrap();
+    boxes.compute(column, Some(80.0), None, wrapping).unwrap();
+    assert_eq!(rect(&boxes, leaf), (0.0, 0.0, 80.0, 40.0));
+}
+
+#[test]
+fn children_are_replaced_whole_and_a_removed_box_is_gone() {
+    let mut boxes = Boxes::new();
+    let (a, b, c) = (
+        styled(&mut boxes, &[("width", "10px"), ("height", "10px")]),
+        styled(&mut boxes, &[("width", "20px"), ("height", "10px")]),
+        styled(&mut boxes, &[("width", "30px"), ("height", "10px")]),
+    );
+    let row = styled(&mut boxes, &[("display", "flex")]);
+    boxes.set_children(row, &[a, b, c]).unwrap();
+    boxes.compute(row, None, None, unmeasured).unwrap();
+    assert_eq!([rect(&boxes, a).0, rect(&boxes, b).0, rect(&boxes, c).0], [0.0, 10.0, 30.0]);
+
+    boxes.set_children(row, &[c, a]).unwrap();
+    boxes.remove(b).unwrap();
+    boxes.compute(row, None, None, unmeasured).unwrap();
+    assert_eq!([rect(&boxes, c).0, rect(&boxes, a).0], [0.0, 30.0]);
+    assert_eq!(rect(&boxes, row).2, 40.0);
+    assert_eq!(boxes.len(), 3);
+
+    assert!(boxes.layout(b).is_err());
+    assert!(boxes.set_children(row, &[a, a]).is_err());
+    assert!(boxes.set_children(row, &[row]).is_err());
+}
+
+#[test]
+fn every_property_takes_a_value_and_goes_back_to_its_default() {
+    let values = |name: &str| -> &str {
+        match name {
+            "display" => "grid",
+            "position" => "absolute",
+            "box-sizing" => "content-box",
+            "overflow" | "overflow-x" | "overflow-y" => "hidden",
+            "aspect-ratio" => "1.5",
+            "flex-grow" | "flex-shrink" => "2",
+            "flex-direction" => "column",
+            "flex-wrap" => "wrap",
+            "align-items" | "align-self" | "justify-items" | "justify-self" => "center",
+            "align-content" | "justify-content" => "space-between",
+            "grid-template-columns" | "grid-template-rows" => "[start] 1fr minmax(10px, 2fr) [end]",
+            "grid-auto-columns" | "grid-auto-rows" => "min-content 20px",
+            "grid-auto-flow" => "column",
+            "grid-column" | "grid-row" => "2 / span 3",
+            "grid-column-start" | "grid-column-end" | "grid-row-start" | "grid-row-end" => "2",
+            "gap" => "4px 8px",
+            "margin" | "padding" | "border-width" | "inset" => "1px 2px 3px 4px",
+            _ => "12px",
+        }
+    };
+    let mut boxes = Boxes::new();
+    let untouched = boxes.create();
+    for name in PROPERTIES {
+        let node = boxes.create();
+        boxes.set(node, name, values(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_ne!(boxes.style(node), boxes.style(untouched), "{name} changed nothing");
+        boxes.reset(node, name).unwrap();
+        assert_eq!(boxes.style(node), boxes.style(untouched), "{name} did not reset");
+    }
+}
+
+#[test]
+fn a_value_or_a_name_that_is_not_css_is_refused_by_name() {
+    let mut boxes = Boxes::new();
+    let node = boxes.create();
+    let refused = |boxes: &mut Boxes, name: &str, value: &str| boxes.set(node, name, value).unwrap_err().to_string();
+
+    assert_eq!(refused(&mut boxes, "width", "12"), "'12' is not a value of 'width'");
+    assert_eq!(refused(&mut boxes, "padding", "1px 2px 3px 4px 5px"), "'1px 2px 3px 4px 5px' is not a value of 'padding'");
+    assert_eq!(refused(&mut boxes, "display", "inline"), "'inline' is not a value of 'display'");
+    assert!(refused(&mut boxes, "colour", "red").starts_with("'colour' is not a layout property"));
+}
