@@ -166,13 +166,17 @@ TEST(ComposeTypeVerbs, EachTypeVerbWritesItsLonghand) {
 }
 
 TEST(ComposeTypeVerbs, WordSpacingWidensTheGapsItInherits) {
+  // The leaf stands at the start of its column, so its box is its words'
+  // width.
   Host host(600, 200);
   const auto tree = [](float spacing) {
-    return box().wordSpacing(spacing).children(
-        {text(u8"one two three four")
-             .fontFamily(sigil::test::instrument::sans())
-             .fontSize(20)
-             .key("words")});
+    return box()
+        .alignItems(Align::Start)
+        .wordSpacing(spacing)
+        .children({text(u8"one two three four")
+                       .fontFamily(sigil::test::instrument::sans())
+                       .fontSize(20)
+                       .key("words")});
   };
   host.composer.render(tree(0));
   host.frame();

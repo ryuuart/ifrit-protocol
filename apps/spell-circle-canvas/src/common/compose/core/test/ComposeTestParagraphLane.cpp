@@ -157,11 +157,24 @@ TEST(ComposeParagraphLane, ALeafSetsItsBlocksInTheParagraphSettingInForce) {
        [] {
          ParagraphBlock vertical;
          vertical.writingMode = sigil::weave::WritingMode::kVerticalRL;
+         // Each leaf stands at the start of its column, so its box is the
+         // extent of its own lines.
          Host across, down;
-         across.composer.render(box().padding(10).children(
-             {text(u8"AAAA").font({.size = 12}).ink({1, 1, 1, 1}).key("t")}));
-         down.composer.render(box().padding(10).paragraph(vertical).children(
-             {text(u8"AAAA").font({.size = 12}).ink({1, 1, 1, 1}).key("t")}));
+         across.composer.render(box()
+                                    .padding(10)
+                                    .alignItems(Align::Start)
+                                    .children({text(u8"AAAA")
+                                                   .font({.size = 12})
+                                                   .ink({1, 1, 1, 1})
+                                                   .key("t")}));
+         down.composer.render(box()
+                                  .padding(10)
+                                  .alignItems(Align::Start)
+                                  .paragraph(vertical)
+                                  .children({text(u8"AAAA")
+                                                 .font({.size = 12})
+                                                 .ink({1, 1, 1, 1})
+                                                 .key("t")}));
          const SkRect a = boxOf(across, "t");
          const SkRect b = boxOf(down, "t");
          EXPECT_GT(a.width(), a.height());
@@ -186,6 +199,7 @@ TEST(ComposeParagraphLane, ALeafSetsItsBlocksInTheParagraphSettingInForce) {
          vertical.composer.render(
              box()
                  .padding(10)
+                 .alignItems(Align::Start)
                  .paragraph(
                      {.writingMode = sigil::weave::WritingMode::kVerticalRL})
                  .children({text(u8"AAAA")

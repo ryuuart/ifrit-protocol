@@ -23,11 +23,11 @@ mod _native {
     #[pymodule_export]
     use crate::device::{Device, Node};
     #[pymodule_export]
-    use crate::page::{Page, check_declaration};
+    use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
     #[pymodule_export]
     use crate::picture::{Gradient, Image, Path, Picture, compare_images, render_cpu};
     #[pymodule_export]
-    use crate::text::{Fonts, TextLayout, layout_text};
+    use crate::text::{Flow, Fonts, TextLayout, hyphenate, layout_text};
     #[pymodule_export]
     use crate::world::{World, relief_map, surface_map};
 }

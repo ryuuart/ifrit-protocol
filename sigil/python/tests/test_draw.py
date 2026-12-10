@@ -96,6 +96,24 @@ def test_text_is_placed_by_its_alignment(instrument):
     assert places[("left", "top")] == "(100, 50)"
 
 
+def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
+    def drawn(content, **options):
+        pen = Pen(200, 100)
+        pen.text_font(instrument)
+        pen.text_size(10)
+        pen.text_align("center", "top")
+        pen.text(content(pen), 100, 50, **options)
+        return pen.finish().transcript()
+
+    once = drawn(lambda pen: pen.text_layout("abcd efgh", 30))
+    assert once.count("glyphs ") == 2
+    # The point is the left of the width the lines were set to, within
+    # which they are centred: twenty-four wide in thirty.
+    assert once.splitlines()[0].endswith("from (3, 8) #ffffff at (100, 50)")
+    with pytest.raises(ValueError, match="a layout is already set"):
+        drawn(lambda pen: pen.text_layout("abcd"), width=30)
+
+
 def test_a_gradient_and_a_transform_reach_the_picture():
     pen = Pen(100, 100)
     pen.no_stroke()

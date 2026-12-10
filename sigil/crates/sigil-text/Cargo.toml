@@ -11,6 +11,17 @@ repository.workspace = true
 sigil-core.workspace = true
 sigil-picture.workspace = true
 parley.workspace = true
+skrifa.workspace = true
+hyphenation.workspace = true
+icu_properties.workspace = true
+harfrust.workspace = true
+fontique.workspace = true
+icu_segmenter.workspace = true
+icu_casemap.workspace = true
+icu_locale_core.workspace = true
+unicode-bidi.workspace = true
+hashbrown.workspace = true
+smallvec.workspace = true
 
 [lints]
 workspace = true

@@ -1,10 +1,10 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Paragraph, Partial, Span, Style};
+use sigil_text::{Align, Exclusions, Frames, Interval, Paragraph, Partial, Placed, Span, Style, Wrap, WritingMode};
 
-use crate::convert::{affine, color};
-use crate::picture::{Picture, paint};
+use crate::convert::{affine, color, refused};
+use crate::picture::{Path, Picture, paint};
 
 /// The fonts installed on this machine.
 #[pyclass(module = "sigil._native", unsendable)]
@@ -63,13 +63,173 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
     Ok(partial)
 }
 
+/// Where text is set: a column with shapes cut out of it, or several such
+/// columns the text fills one after another.
+#[pyclass(module = "sigil._native")]
+pub(crate) struct Flow {
+    inner: Column,
+}
+
+enum Column {
+    One(Exclusions),
+    Several(Frames),
+}
+
+impl Flow {
+    fn flow(&mut self) -> &mut dyn sigil_text::Flow {
+        match &mut self.inner {
+            Column::One(column) => column,
+            Column::Several(frames) => frames,
+        }
+    }
+}
+
+#[pymethods]
+impl Flow {
+    /// A column `width` wide, endless unless `height` says where it stops.
+    #[new]
+    #[pyo3(signature = (width, height=None))]
+    fn new(width: f32, height: Option<f32>) -> Self {
+        Self {
+            inner: Column::One(Exclusions::new(width, height)),
+        }
+    }
+
+    /// `count` columns side by side, each `height` tall, sharing `width`
+    /// with `gap` between one and the next.
+    #[staticmethod]
+    #[pyo3(signature = (count, width, height, gap=0.0))]
+    fn columns(count: usize, width: f32, height: f32, gap: f32) -> Self {
+        Self {
+            inner: Column::Several(Frames::columns(count, width, height, gap)),
+        }
+    }
+
+    /// Columns the text fills one after another, each `(flow, x, y)` with
+    /// the column's top left corner at `(x, y)` on the page.
+    #[staticmethod]
+    fn frames(frames: Vec<(PyRef<'_, Flow>, f32, f32)>) -> PyResult<Self> {
+        let mut chain = Frames::new();
+        for (frame, x, y) in &frames {
+            let Column::One(column) = &frame.inner else {
+                return Err(PyValueError::new_err(
+                    "a frame is one column: columns already linked are not linked again",
+                ));
+            };
+            chain.push(column.clone(), *x, *y);
+        }
+        Ok(Self {
+            inner: Column::Several(chain),
+        })
+    }
+
+    /// The widest a line can be.
+    #[getter]
+    fn width(&mut self) -> f32 {
+        self.flow().width()
+    }
+
+    /// Cuts a shape out, with `margin` kept clear all round. For linked
+    /// columns the shape is in the page's coordinates and is cut out of
+    /// every column it reaches.
+    #[pyo3(signature = (shape, margin=0.0))]
+    fn exclude(&mut self, shape: &Path, margin: f32) {
+        match &mut self.inner {
+            Column::One(column) => column.exclude(&shape.inner, margin),
+            Column::Several(frames) => frames.exclude(&shape.inner, margin),
+        }
+    }
+
+    /// The stretches open to text in one band, each `(start, length)`, or
+    /// `None` where the flow ends.
+    fn band(&mut self, top: f32, height: f32) -> Option<Vec<(f32, f32)>> {
+        self.flow()
+            .band(top, height)
+            .map(|open| open.into_iter().map(|stretch| (stretch.start, stretch.length)).collect())
+    }
+
+    /// Where the top of the band last asked for stands on the page.
+    fn page_top(&mut self, top: f32) -> f32 {
+        self.flow().page_top(top)
+    }
+}
+
+/// A glyph and where to draw it, as Python hands one over: its run and
+/// index, the transform, and a paint or `None` for the layout's own.
+type PlacedGlyph<'py> = (usize, usize, [f64; 6], Option<Bound<'py, PyAny>>);
+
+/// A flow an author wrote: anything with a `width` and a
+/// `band(top, height)` that answers as [`Flow::band`] does.
+struct Authored<'py> {
+    flow: Bound<'py, PyAny>,
+    width: f32,
+    /// Whether the author wrote a `page_top` too.
+    places: bool,
+    /// What the author's `band` raised, kept until setting is over.
+    raised: Option<PyErr>,
+}
+
+impl sigil_text::Flow for Authored<'_> {
+    fn width(&self) -> f32 {
+        self.width
+    }
+
+    fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>> {
+        if self.raised.is_some() {
+            return None;
+        }
+        let answer = self
+            .flow
+            .call_method1("band", (top, height))
+            .and_then(|answer| answer.extract::<Option<Vec<(f32, f32)>>>());
+        match answer {
+            Ok(open) => open.map(|open| {
+                open.into_iter().map(|(start, length)| Interval { start, length }).collect()
+            }),
+            Err(raised) => {
+                self.raised = Some(raised);
+                None
+            }
+        }
+    }
+
+    fn page_top(&self, top: f32) -> f32 {
+        if !self.places {
+            return top;
+        }
+        self.flow
+            .call_method1("page_top", (top,))
+            .and_then(|answer| answer.extract::<f32>())
+            .unwrap_or(top)
+    }
+}
+
+/// `text` with a soft hyphen wherever the rules of `language` let a word
+/// break.
+#[pyfunction]
+#[pyo3(signature = (text, language="en-us"))]
+pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
+    sigil_text::hyphenate(text, language).map_err(refused)
+}
+
 /// Sets text into lines of positioned glyphs.
 ///
 /// `style` holds the properties of the whole text and each span is
 /// `(start, end, style)` over a range of characters. Positions in the
-/// result count characters too.
+/// result count characters too. With `flow` the lines fill the stretches
+/// the flow opens and `width` is not used. `wrap` chooses the breaks of
+/// text set to a `width`: wrap, balance or pretty. `indent` starts the
+/// first line of every paragraph in from the edge, or with `hanging`
+/// every other line. At most `max_lines` lines are set, and `ellipsis`
+/// ends text that is not all set. `writing_mode` is horizontal-tb,
+/// vertical-rl or vertical-lr; for the vertical two `width` is how long a
+/// column may be. `paragraph_spacing` is the room between one paragraph
+/// and the next.
 #[pyfunction]
-#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None))]
+#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap",
+                    indent=0.0, hanging=false, max_lines=None, ellipsis=None,
+                    writing_mode="horizontal-tb", paragraph_spacing=0.0))]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text(
     fonts: &mut Fonts,
     text: &str,
@@ -77,7 +237,35 @@ pub(crate) fn layout_text(
     spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
     align: &str,
     width: Option<f32>,
+    flow: Option<&Bound<'_, PyAny>>,
+    wrap: &str,
+    indent: f32,
+    hanging: bool,
+    max_lines: Option<usize>,
+    ellipsis: Option<String>,
+    writing_mode: &str,
+    paragraph_spacing: f32,
 ) -> PyResult<TextLayout> {
+    let writing_mode = match writing_mode {
+        "horizontal-tb" => WritingMode::HorizontalTb,
+        "vertical-rl" => WritingMode::VerticalRl,
+        "vertical-lr" => WritingMode::VerticalLr,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a writing mode: use horizontal-tb, vertical-rl or vertical-lr"
+            )));
+        }
+    };
+    let wrap = match wrap {
+        "wrap" => Wrap::Wrap,
+        "balance" => Wrap::Balance,
+        "pretty" => Wrap::Pretty,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a way to wrap text: use wrap, balance or pretty"
+            )));
+        }
+    };
     let align = match align {
         "start" => Align::Start,
         "center" => Align::Center,
@@ -111,8 +299,33 @@ pub(crate) fn layout_text(
         spans: read,
         align,
         width,
+        wrap,
+        indent,
+        hanging,
+        max_lines,
+        ellipsis,
+        writing_mode,
+        paragraph_spacing,
     };
-    let inner = paragraph.layout(&mut fonts.inner);
+    let inner = match flow {
+        None => paragraph.layout(&mut fonts.inner),
+        Some(flow) => match flow.cast::<Flow>() {
+            Ok(column) => paragraph.layout_in(&mut fonts.inner, column.borrow_mut().flow()),
+            Err(_) => {
+                let mut authored = Authored {
+                    flow: flow.clone(),
+                    width: flow.getattr("width")?.extract()?,
+                    places: flow.hasattr("page_top")?,
+                    raised: None,
+                };
+                let layout = paragraph.layout_in(&mut fonts.inner, &mut authored);
+                if let Some(raised) = authored.raised {
+                    return Err(raised);
+                }
+                layout
+            }
+        },
+    };
 
     let mut characters = vec![0; text.len() + 1];
     for (character, start) in starts.iter().enumerate() {
@@ -161,8 +374,35 @@ impl TextLayout {
             .collect()
     }
 
-    /// Each glyph as `(run, index, line, character, x, y, advance)`.
-    fn glyphs(&self) -> Vec<(usize, usize, usize, usize, f32, f32, f32)> {
+    /// Whether the lines are columns that read downward.
+    #[getter]
+    fn vertical(&self) -> bool {
+        self.inner.vertical
+    }
+
+    /// How many clusters the glyphs belong to between them.
+    #[getter]
+    fn clusters(&self) -> usize {
+        self.inner.clusters
+    }
+
+    /// How many words the text holds.
+    #[getter]
+    fn words(&self) -> usize {
+        self.inner.words
+    }
+
+    /// The character at which the flow ran out of room, or `None` when all
+    /// of the text is set.
+    #[getter]
+    fn overflow(&self) -> Option<usize> {
+        self.inner.overflow.map(|byte| self.character(byte))
+    }
+
+    /// Each glyph as
+    /// `(run, index, line, character, cluster, word, x, y, advance)`.
+    #[allow(clippy::type_complexity)]
+    fn glyphs(&self) -> Vec<(usize, usize, usize, usize, usize, usize, f32, f32, f32)> {
         self.inner
             .glyphs()
             .into_iter()
@@ -172,6 +412,8 @@ impl TextLayout {
                     glyph.index,
                     glyph.line,
                     self.character(glyph.text),
+                    glyph.cluster,
+                    glyph.word,
                     glyph.x,
                     glyph.y,
                     glyph.advance,
@@ -215,6 +457,58 @@ impl TextLayout {
             }
         }
         Ok(())
+    }
+
+    /// One glyph's outline about its own origin when `run` and `index`
+    /// name it, and otherwise every glyph's as one path in the layout's
+    /// coordinates.
+    #[pyo3(signature = (run=None, index=None))]
+    fn outline(&self, run: Option<usize>, index: Option<usize>) -> PyResult<Path> {
+        let inner = match (run, index) {
+            (Some(run), Some(index)) => self.inner.glyph_outline(run, index).ok_or_else(|| {
+                PyValueError::new_err(format!("glyph {index} of run {run} has no outline to give"))
+            })?,
+            (None, None) => self.inner.outline(),
+            _ => {
+                return Err(PyValueError::new_err(
+                    "an outline is of one glyph, by its run and index, or of the whole layout",
+                ));
+            }
+        };
+        Ok(Path { inner })
+    }
+
+    /// Where each glyph goes when the lines run along `path`, starting
+    /// `start` along it, each `(run, index, transform)`.
+    #[pyo3(signature = (path, start=0.0))]
+    fn along(&self, path: &Path, start: f64) -> Vec<(usize, usize, [f64; 6])> {
+        self.inner
+            .along(&path.inner, start)
+            .into_iter()
+            .map(|placed| (placed.run, placed.index, placed.transform.as_coeffs()))
+            .collect()
+    }
+
+    /// Records glyphs where the caller puts them: each
+    /// `(run, index, transform, paint)`, with `None` for the layout's own
+    /// paint, all under `transform`.
+    #[pyo3(signature = (picture, placed, transform=None))]
+    fn draw_placed(
+        &self,
+        picture: &mut Picture,
+        placed: Vec<PlacedGlyph<'_>>,
+        transform: Option<[f64; 6]>,
+    ) -> PyResult<()> {
+        let mut read = Vec::with_capacity(placed.len());
+        for (run, index, coefficients, paint) in placed {
+            read.push(Placed {
+                run,
+                index,
+                transform: kurbo::Affine::new(coefficients),
+                paint: paint.as_ref().map(self::paint).transpose()?,
+            });
+        }
+        self.inner.draw_placed(&mut picture.inner, &read, affine(transform)).map_err(refused)
     }
 
     /// Records one glyph with its origin at the origin of `transform`, in

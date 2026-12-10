@@ -1,49 +1,25 @@
-use std::sync::OnceLock;
+use sigil_core::Result;
 
-use cssparser::Parser;
-use selectors::matching::QuirksMode;
-use sigil_core::{Error, Result};
-use style::parser::ParserContext;
-use style::properties::{PropertyDeclaration, PropertyId, SourcePropertyDeclaration};
-use style::servo_arc::Arc;
-use style::stylesheets::{CssRuleType, Origin, UrlExtraData};
-use style_traits::ParsingMode;
+use crate::engine::Engine;
 
 /// Checks one CSS declaration with the parser that cascades a page's
 /// styles, so a property that does not exist or a value it cannot take is
 /// refused where it is written, with the reason, instead of being dropped
-/// later without a word.
+/// later without a word. Fails too when the page engine cannot be loaded.
 pub fn check_declaration(property: &str, value: &str) -> Result<()> {
-    static BASE: OnceLock<UrlExtraData> = OnceLock::new();
-    let base = BASE.get_or_init(|| {
-        UrlExtraData(Arc::new(url::Url::parse("about:blank").expect("a constant URL parses")))
-    });
-    let mut context = ParserContext::new(
-        Origin::Author,
-        base,
-        Some(CssRuleType::Style),
-        ParsingMode::DEFAULT,
-        QuirksMode::NoQuirks,
-        Default::default(),
-        None,
-        None,
-        Default::default(),
-    );
-    let id = PropertyId::parse(property, &context)
-        .map_err(|_| Error::new(format!("'{property}' is not a CSS property a page styles")))?;
-    let mut declarations = SourcePropertyDeclaration::default();
-    let mut parser = Parser::new(value);
-    PropertyDeclaration::parse_into(&mut declarations, id, &mut context, &mut parser)
-        .map_err(|_| Error::new(format!("'{value}' is not a value '{property}' takes")))?;
-    Ok(())
+    Engine::get()?.check_declaration(property, value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::ready;
 
     #[test]
     fn a_declaration_is_judged_by_the_parser_that_will_cascade_it() {
+        if !ready() {
+            return;
+        }
         for (property, value) in [
             ("color", "#f5d66e"),
             ("width", "calc(50% - 12px)"),

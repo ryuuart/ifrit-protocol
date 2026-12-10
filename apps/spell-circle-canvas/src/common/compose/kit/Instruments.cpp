@@ -16,10 +16,10 @@ Element restGhost(Text moving, material::Color colour) {
   // paints.
   ghost.ink(colour)
       .textStroke(0.0f, Fill{})
-      // Pinned at the origin so the two copies share one origin, and
-      // absolute so the MOVING copy is what sizes the box around them.
-      .left(0.0f)
-      .top(0.0f);
+      // Pinned to the box's four edges, absolute so the MOVING copy is what
+      // sizes the box, and so set at the measure the moving copy stretches
+      // to: the two share one box and break and align their lines alike.
+      .inset(0.0f);
   return box().children({std::move(ghost), std::move(moving)});
 }
 

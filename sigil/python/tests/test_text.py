@@ -1,5 +1,6 @@
 import pytest
 
+import sigil
 from sigil import Picture, text
 
 
@@ -33,3 +34,172 @@ def test_a_glyph_is_drawn_where_the_layout_put_it(instrument):
     from sigil import render_cpu
 
     assert render_cpu(whole, 30, 30) == render_cpu(single, 30, 30)
+
+
+def test_every_glyph_knows_its_cluster_and_its_word(instrument):
+    layout = text.layout("ab  ffi c", size=10, family=instrument)
+    assert [glyph.word for glyph in layout.glyphs] == [0, 0, 0, 0, 1, 1, 2]
+    # The ligature is one glyph of one cluster; white space counts with
+    # the word before it.
+    assert [[glyph.character for glyph in word] for word in layout.words] == [[0, 1, 2, 3], [4, 7], [8]]
+    assert len(layout.clusters) == 7 and all(len(cluster) == 1 for cluster in layout.clusters)
+
+
+def test_placed_at_rest_glyphs_draw_what_the_layout_draws(instrument):
+    from sigil import render_cpu
+
+    layout = text.layout("ab c", size=10, family=instrument)
+    whole, placed = Picture(), Picture()
+    layout.draw(whole, (1, 0, 0, 1, 5, 7))
+    layout.draw_placed(placed, [layout.rest(glyph) for glyph in layout.glyphs], (1, 0, 0, 1, 5, 7))
+    assert render_cpu(whole, 40, 30) == render_cpu(placed, 40, 30)
+
+    with pytest.raises(ValueError, match="run 0 has no glyph 9"):
+        layout.draw_placed(Picture(), [text.Placed(0, 9, layout.rest(layout.glyphs[0]).transform)])
+
+
+def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
+    from sigil import render_cpu
+
+    layout = text.layout("ab", size=20, color="#000", family=instrument)
+    drawn, outlined = Picture(), Picture()
+    layout.draw(drawn, (1, 0, 0, 1, 4, 4))
+    outlined.fill(layout.outline(), "#000", (1, 0, 0, 1, 4, 4))
+    report = sigil.compare_images(render_cpu(drawn, 40, 40), render_cpu(outlined, 40, 40))
+    assert report["content"]["max"] <= 8 and report["clear"]["max"] == 0
+
+    left, top, right, bottom = layout.outline(layout.glyphs[1]).bounds()
+    assert 0 <= left < right <= 12 and top < 0 <= bottom + 0.01
+    with pytest.raises(ValueError, match="by its run and index, or of the whole layout"):
+        layout.native.outline(0)
+
+
+def test_text_runs_on_both_sides_of_a_shape_cut_out_of_a_flow(instrument):
+    # Words of three letters are eighteen wide and a space is three.
+    flow = text.Flow(64)
+    flow.exclude(sigil.Path.rect(22, 0, 20, 10))
+    layout = text.layout("aaa bbb ccc ddd eee fff ggg", size=10, line_height=1, flow=flow, family=instrument)
+    assert [(line.left, line.top, line.start) for line in layout.lines] == [
+        (0, 0, 0), (42, 0, 4), (0, 10, 8), (0, 20, 20)]
+    assert layout.overflow is None
+
+    short = text.layout("aaa bbb ccc", size=10, line_height=1, flow=text.Flow(20, 20), family=instrument)
+    assert len(short.lines) == 2 and short.overflow == 8
+
+
+def test_a_flow_can_be_anything_that_answers_for_a_band(instrument):
+    class Staircase:
+        """Each line starts ten further right than the one above it."""
+
+        width = 50
+
+        def band(self, top, height):
+            return [(top, 50 - top)] if top < 30 else None
+
+    layout = text.layout("aaa bbb ccc ddd eee fff", size=10, line_height=1, flow=Staircase(), family=instrument)
+    assert [(line.left, line.start) for line in layout.lines] == [(0, 0), (10, 8), (20, 16)]
+    assert layout.overflow == 20
+
+    class Broken:
+        width = 60
+
+        def band(self, top, height):
+            raise KeyError("no such band")
+
+    with pytest.raises(KeyError, match="no such band"):
+        text.layout("aaa", size=10, flow=Broken(), family=instrument)
+
+
+def test_text_along_a_path_is_turned_to_it_and_stops_at_its_end(instrument):
+    layout = text.layout("abc", size=10, family=instrument)
+    level = sigil.Path.line(100, 50, 200, 50)
+    assert [tuple(round(value) for value in place.transform.coefficients[4:])
+            for place in layout.along(level)] == [(100, 50), (106, 50), (112, 50)]
+    down = sigil.Path.line(0, 0, 0, 13)
+    turned = layout.along(down)
+    assert len(turned) == 2
+    assert [round(value, 6) for value in turned[0].transform.coefficients[:4]] == [0, 1, -1, 0]
+
+
+def test_a_word_broken_at_a_line_end_shows_a_hyphen(instrument):
+    broken = text.hyphenate("hyphenation")
+    assert broken.split("\u00ad") == ["hy", "phen", "a", "tion"]
+    # Letters advance six and the hyphen four.
+    layout = text.layout(broken, size=10, width=50, family=instrument)
+    assert [(line.start, line.end, line.width) for line in layout.lines] == [(0, 10, 46), (10, 14, 24)]
+    # The hyphen is the glyph of the soft hyphen it stands for, last on its
+    # line, so every character still has one glyph.
+    assert len(layout.glyphs) == len(broken)
+    assert [(glyph.character, glyph.advance) for glyph in layout.glyphs if glyph.line == 0][-1] == (9, 4)
+    with pytest.raises(ValueError, match="'tlh' is not a language"):
+        text.hyphenate("a", "tlh")
+
+
+def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
+    # Words are eighteen wide and a space three; four fit in eighty-one.
+    def starts(content, wrap):
+        return [line.start for line in text.layout(content, size=10, width=81, wrap=wrap, family=instrument).lines]
+
+    assert starts("aaa bbb ccc ddd eee", "wrap") == [0, 16]
+    assert starts("aaa bbb ccc ddd eee", "balance") == [0, 12]
+    assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "wrap") == [0, 16, 32]
+    assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "pretty") == [0, 16, 28]
+    with pytest.raises(ValueError, match="'even' is not a way to wrap text"):
+        text.layout("a", wrap="even", family=instrument)
+
+
+def test_text_is_indented_clamped_and_ended_with_an_ellipsis(instrument):
+    # Words are eighteen wide, a space three and a full stop four.
+    indented = text.layout("aaa bbb ccc\nddd eee fff", size=10, width=40, indent=7, family=instrument)
+    assert [line.left for line in indented.lines] == [7, 0, 7, 0]
+    apart = text.layout("aaa bbb ccc\nddd", size=10, line_height=1, width=40, paragraph_spacing=5, family=instrument)
+    assert [line.top for line in apart.lines] == [0, 10, 25]
+    hung = text.layout("aaa bbb ccc", size=10, width=40, indent=7, hanging=True, family=instrument)
+    assert [line.left for line in hung.lines] == [0, 7]
+
+    words = "aaa bbb ccc ddd eee fff"
+    clamped = text.layout(words, size=10, width=40, max_lines=2, family=instrument)
+    assert (len(clamped.lines), clamped.overflow) == (2, 16)
+    ended = text.layout(words, size=10, width=40, max_lines=2, ellipsis="...", family=instrument)
+    assert (len(ended.lines), ended.overflow) == (2, 13)
+    assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]
+
+
+def test_text_runs_from_one_column_into_the_next(instrument):
+    # Two columns of forty with ten between, twenty tall: two words to a
+    # line and two lines to a column.
+    words = "aaa bbb ccc ddd eee fff ggg hhh iii"
+    columns = text.Flow.columns(2, 90, 20, gap=10)
+    layout = text.layout(words, size=10, line_height=1, flow=columns, family=instrument)
+    assert [(line.left, line.top) for line in layout.lines] == [(0, 0), (0, 10), (50, 0), (50, 10)]
+    assert layout.overflow == 32
+
+    # Frames stand anywhere on the page, and a shape is cut out of the
+    # frames it reaches.
+    frames = text.Flow.frames([(text.Flow(40, 10), 5, 100), (text.Flow(40), 60, 30)])
+    frames.exclude(sigil.Path.rect(60, 30, 40, 10))
+    layout = text.layout("aaa bbb ccc ddd", size=10, line_height=1, flow=frames, family=instrument)
+    assert [(line.left, line.top) for line in layout.lines] == [(5, 100), (60, 40)]
+    with pytest.raises(ValueError, match="a frame is one column"):
+        text.Flow.frames([(columns, 0, 0)])
+
+
+def test_vertical_text_stands_in_columns_from_the_right(instrument):
+    han = f"'Sigil Instrument Han Sans', '{instrument}'"
+    # A Han character and a kana advance a whole em; two fit in a column
+    # of twenty-five.
+    layout = text.layout("\u4e2d\u3042\u4e2d\u3042ab", size=10, line_height=2, height=25, family=han,
+                         writing_mode="vertical-rl")
+    assert layout.vertical and (layout.width, layout.height) == (60, 20)
+    assert [(line.left, line.top, line.bottom) for line in layout.lines] == [(40, 0, 20), (20, 0, 20), (0, 0, 12)]
+    first, second = layout.glyphs[0], layout.glyphs[1]
+    assert (first.x, second.y - first.y) == (45, 10)
+    # The Latin letters lie on their side: one baseline across the column,
+    # six apart down it.
+    a, b = layout.glyphs[4], layout.glyphs[5]
+    assert a.x == b.x == layout.lines[2].baseline and b.y - a.y == 6
+
+    with pytest.raises(ValueError, match="give height, not width"):
+        text.layout("a", width=10, writing_mode="vertical-rl", family=instrument)
+    with pytest.raises(ValueError, match="'sideways' is not a writing mode"):
+        text.layout("a", writing_mode="sideways", family=instrument)

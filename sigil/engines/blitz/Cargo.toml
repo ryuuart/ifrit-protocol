@@ -1,0 +1,66 @@
+[package]
+name = "sigil-page-blitz"
+description = "A page engine built on Blitz, loaded as a dynamic library through sigil-page-interface"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "LGPL-3.0-or-later"
+repository = "https://github.com/ryuuart/ifrit-protocol"
+publish = false
+
+# Its own workspace root, so that it resolves and locks its dependencies
+# apart from the workspace that loads it.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sigil-page-interface = { path = "../../crates/sigil-page-interface" }
+
+# The engine: Stylo parses and cascades the CSS, Taffy lays out blocks, flex
+# and grid, and Parley sets the text, painted through `anyrender`'s scene
+# trait. Parley comes through `blitz-dom` at the release it names.
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = [
+    "svg",
+    "woff",
+    "custom-widget",
+    "text-transform-icu",
+    "floats",
+    "system-fonts",
+    "complex-scripts",
+] }
+blitz-html = "=0.3.0-beta.6"
+blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "custom-widget"] }
+blitz-traits = "=0.3.0-beta.6"
+anyrender = "0.15.1"
+# Named for the font collection a page is set in, which `blitz-dom` does not
+# re-export; the release is the one `blitz-dom` names, so one is built.
+parley = { version = "0.13", default-features = false, features = ["std"] }
+kurbo = "0.13.1"
+peniko = "0.6.1"
+
+# Stylo and the crates it parses with, at the releases the engine uses, so
+# that a declaration is checked by the parser that will later cascade it.
+style = { package = "stylo", version = "0.24.0" }
+style_traits = { package = "stylo_traits", version = "0.24.0" }
+selectors = "0.43.0"
+cssparser = "0.38.0"
+url = "2.5"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"

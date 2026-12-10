@@ -21,9 +21,12 @@ namespace {
 
 using sigil::weave::LineHeight;
 
+/** @p content keyed "content" on a page that sets the font and the ink and
+ *  aligns it to the start, so a text's box is the extent of its lines. */
 Element page(Element content) {
   return box()
       .padding(10)
+      .alignItems(Align::Start)
       .font({.face = sigil::test::instrument::sans(), .size = 12})
       .ink({1, 1, 1, 1})
       .children({std::move(content).key("content")});
@@ -263,7 +266,8 @@ TEST(ComposeRoles, ARoleResolvesAgainstTheSheetsWhereItLands) {
        }},
       {"AReparentedRoleResolvesAgainstItsNewDocument",
        [] {
-         const Element content = text("AA").role("heading").key("content");
+         const Element content =
+             text("AA").role("heading").alignSelf(Align::Start).key("content");
          const auto documents = [&](bool moveRight) {
            Element left = box().key("left").width(90).applyStyleSheet(
                sigil::compose::StyleSheet{

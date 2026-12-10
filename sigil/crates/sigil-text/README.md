@@ -4,7 +4,9 @@ Fonts, and text set into lines of positioned glyphs.
 
 Shaping, bidirectional reordering, font matching and line breaking are
 Parley's. This crate is the adapter that makes text one more thing a
-picture records:
+picture records, and that keeps what Parley found within an author's
+reach: every glyph, the cluster and the word it belongs to, its outline,
+and where each line may go.
 
 - **`Fonts`** is the fonts installed on this machine, searched when it
   is made. `families` lists them and `has` asks about one. A style names
@@ -13,20 +15,231 @@ picture records:
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`.
 - A **`Layout`** is the result: `Line`s with their baselines, `Run`s the
-  picture records as glyph runs, and `glyphs()`, each glyph's position
-  and advance, so an author can draw them one at a time and move each.
+  picture records as glyph runs, and `glyphs()`, each glyph's position,
+  advance, cluster and word.
 
 `Layout::draw` records the whole layout into a picture under a transform.
+
+## Shaping once
+
+Setting text is shaping it, then breaking it into lines and reading
+them. Shaping is kept: a `Fonts` holds the texts it shaped most recently, so
+setting the same text again, at another width, wrapped another way, in
+another flow, with another alignment or indent, with other limits or
+another ellipsis, shapes nothing. Breaking the lines and reading them is
+done on every call to `Paragraph::layout` and `Paragraph::layout_in`.
+
+- **What is kept** is the text shaped, and for text set with
+  `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
+  are taken with no alignment and no indent so they serve any.
+- **What names it** is exactly what shaping reads: the text, the
+  `Style`, the `Span`s, and whether the writing mode is vertical. Two
+  paragraphs whose four are equal, numbers by their bits, share what is
+  kept; any other difference does not reach shaping. A text is found by
+  a hash of the four and then compared with them in full, so another
+  text's shaping is never handed back.
+- **When it goes.** Each kept text weighs its text's bytes and a fixed
+  share besides, and when what is kept weighs more than a budget the
+  text set longest ago goes first. A text heavier than the whole budget
+  is not kept. A font installed after a `Fonts` was made is not seen by
+  it, so nothing kept is ever set in a face that changed.
+
+Limits:
+
+- Text that changes every frame is shaped every frame, and each version
+  is kept until newer texts push it out.
+- A changed colour, underline or strikethrough is a changed style, and
+  shapes again.
+- Each text the ellipsis is tried with is a text of its own, shaped and
+  kept as any other.
+- Fonts installed on the machine while a collection is in use are not
+  noticed by a text already kept: it keeps the faces it was shaped in.
+- Two `Fonts` share nothing: a text set in each is shaped in each.
+
+## Units
+
+Every glyph carries the number of its **cluster** and of its **word**,
+both counted from the start of the text in reading order, so an author
+moves a word or a letter by asking for the glyphs that share a number.
+The numbers come from the text and not from where glyphs landed: a word
+keeps its number however the lines break and whichever way its script
+reads. A word is a stretch of text with no white space in it, and white
+space counts with the word before it. `Layout::clusters` and
+`Layout::words` are how many there are.
+
+## Glyphs placed by the caller
+
+A layout says where every glyph rests. `Layout::rest` gives that as a
+**`Placed`**, a glyph and the transform that puts its origin on the
+baseline somewhere, and `Layout::draw_placed` records any list of them,
+each in its own paint when it names one. Moving letters is changing
+those transforms and drawing again; the text is not set again.
+
+`Layout::along` is the placement that runs the layout's lines along a
+curve: the first baseline on the curve itself, later lines beside it,
+each glyph turned to the curve where its middle lies.
+
+## Outlines
+
+`Layout::glyph_outline` is one glyph as a path about its own origin, and
+`Layout::outline` every glyph as one path in the layout's coordinates,
+read from the face at the size and variation the run was shaped at. A
+path is what a stroke draws on little by little, what a clip cuts by,
+and what other text flows round.
+
+## Flows
+
+A line is not always the full width of a rectangle. A **`Flow`** is
+asked, one band at a time going down, which stretches of that band are
+open, and `Paragraph::layout_in` puts a line in each stretch, aligned
+within it.
+
+- **`Block`** is a column, endless or of a height.
+- **`Exclusions`** is a column with shapes cut out of it. A shape is any
+  path, filled by the non-zero rule, so a hole in it stays open to text;
+  a margin stands text off by that distance in every direction.
+- **`Frames`** is several such columns the text fills one after
+  another: `Frames::columns` side by side, or `Frames::push` anywhere on
+  the page. Text that reaches the foot of one goes on at the head of the
+  next, and the layout's lines are where the page has them. A shape cut
+  out of frames is given in the page's coordinates.
+- A flow of a caller's own implements the one question, `Flow::band`.
+
+The depth a band is asked for at is how far down the text has come, and
+it only grows. A flow whose bands stand elsewhere on the page, as the
+second of two columns does, also answers `Flow::page_top`: where the band
+it was last asked for stands.
+
+A word wider than a stretch waits for a wider one. Text the flow has no
+room for is left unset, and `Layout::overflow` is the byte it starts at.
+
+## Hyphenation
+
+A soft hyphen (U+00AD, `SOFT_HYPHEN`) in the text is a place a word may
+break. Where the word stays whole it shows nothing. Where a line ends at
+one, Parley ends the line in a hyphen: the soft hyphen's glyph becomes the
+face's U+2010, else its U+002D, shaped with the letter before it, in the
+soft hyphen's own paint. Parley counts the hyphen in the line's width
+when it asks whether the line fits, so a word breaks one place sooner
+when its hyphen would not fit, and alignment and justification take it
+as part of the line. The hyphen is a glyph of the layout like any other,
+in the cluster of the soft hyphen it stands for, and in the same run as
+the letters before it unless their style or face differs. A line read
+right to left gets one too, at its left end.
+
+`hyphenate(text, language)` returns the text with a soft hyphen at every
+place the language's rules let a word break. The language is a tag such
+as `en-us`, `en-gb`, `de-1996` or `fr`; the rules for each ship inside
+the crate. A word that already holds a soft hyphen is left as its author
+broke it. The soft hyphens are characters of the text that is returned,
+so a span's range is written against that text.
+
+## Wrapping
+
+`Paragraph::wrap` chooses how the breaks of text set to a `width` are
+found, by the names of the CSS `text-wrap` property. `Wrap::Wrap` is
+Parley's own: each line takes all that fits. The other two measure every
+piece of text between two places a line may break and choose over each
+paragraph whole. `Wrap::Balance` keeps the number of lines `Wrap::Wrap`
+makes and narrows them to the narrowest width that still sets that many,
+so a heading's lines come out near one length. `Wrap::Pretty` takes the
+breaks whose lines, the last left out, leave the least room unfilled,
+counting that room squared; a word broken at a line's end costs as much
+as a line left an em short, and a word alone on the last line as much as
+a line left empty. Both measure each piece twice, as it is when
+another follows it on a line and as it is when it ends one, which for a
+word broken at a soft hyphen includes the hyphen; and both hand the lines
+they chose to Parley to make, so alignment and justification are still
+Parley's.
+
+## Indents and limits
+
+A line break in the text ends a paragraph. `Paragraph::indent` starts the
+first line of every paragraph in from the edge by that much, and with
+`hanging` every line but the first takes it instead. Either way the
+indent is room the line does not have, under every way of wrapping and
+in a flow. `Paragraph::paragraph_spacing` is the room left between one
+paragraph and the next, besides what their lines take.
+
+`Paragraph::max_lines` is the most lines that are set. Lines past it are
+left out of the layout, whose height is that of the lines that remain,
+and `Layout::overflow` is the byte the unset text starts at, as it is
+when a flow runs out of room.
+
+`Paragraph::ellipsis` is what stands at the end of the text that is set
+when not all of it is, for either reason. The end of the text gives way a
+character at a time, white space before the cut going with it, until the
+ellipsis fits after what is left; the ellipsis is set as the text it
+follows is. Its glyphs report the byte the text was cut at, which is also
+what `overflow` holds, so every position in the layout is a position in
+the text the caller gave.
+
+## Vertical text
+
+`Paragraph::writing_mode` is `WritingMode::HorizontalTb`, or
+`VerticalRl` for columns that read downward and stack from the right, as
+Chinese and Japanese are set, or `VerticalLr` for columns that stack
+from the left. The names are those of the CSS `writing-mode` property.
+
+Parley sets lines along one axis, so a vertical layout is such a layout
+stood on end: `width` is how long a column may be, every line becomes a
+column, and wrapping, hyphens, indents, limits and the ellipsis are what
+they are across. Each glyph then either stands upright in its column or
+is turned a quarter with its line and lies on its side on the line's
+baseline. Which it does is Unicode's vertical orientation for its
+character.
+
+The characters that stand are shaped top to bottom, in runs of their
+own, by the fork of Parley this workspace pins. They take the forms their
+face drew for a column, as a bracket or a full stop has, the face's own
+advances down the column, which is what the columns are broken by, and
+the face's own place for each glyph across and down from where it
+starts; a face with no such tables is given what its horizontal ones
+imply. A character Unicode turns unless its face has a form for a column,
+and whose face has none, lies on its side in the room it was given.
+
+`Layout::vertical` says the lines are columns. A column's `left` and
+`width` are where it stands and how thick it is, its `top` and `bottom`
+where its text starts and ends, and its `baseline` the x that glyphs
+lying on their side stand on. Glyph positions, outlines and placed
+glyphs are in the same coordinates as ever: a glyph that lies on its side
+carries the quarter turn itself.
 
 ## Boundary
 
 The crate sets text; it does not decide what a heading is or where a
 paragraph sits. Text inside a CSS page is set by the page's engine with
 the same machine's fonts, found by that engine's own search, not through
-this crate.
+this crate, and by a Parley of the engine's own: a line of a page that
+ends at a soft hyphen gets none of the hyphens described here.
 
 ## Known limits
 
+- A few characters set side by side across a column, as two digits are
+  in Japanese, are not offered: digits lie on their side.
+- Vertical text is not set into a flow: a flow's bands lie across.
+- Breaks are chosen over a whole paragraph only for text set to a
+  width. Text set into a flow takes all that fits in each stretch.
+- Text that ends in a line break and is set with `Wrap::Balance` or
+  `Wrap::Pretty` has no empty line after it, where `Wrap::Wrap` gives
+  one.
+- No space is ever narrowed: justified lines are only stretched.
+- The hyphen comes from the face of the run at the line's end, with no
+  fallback: a line whose soft hyphen fell to a face with neither U+2010
+  nor U+002D ends in no hyphen.
+- In a vertical column the hyphen lies on its side, as the soft hyphen
+  itself does, even where the characters before it stand upright.
+- The hyphen stands at the end of its line, which is the end of its word
+  only where the word reads the way its paragraph does. A word that
+  reads the other way has it on its far side, as a hyphen typed there
+  would be: Latin `abc` broken at the end of a line of a right-to-left
+  paragraph shows `‐abc`.
+- A word is what white space parts, so text written without spaces is
+  one word a stretch.
+- A flow's stretches lie along x. A line that runs in another direction
+  is a layout placed with `Layout::along`.
+- Decorations are drawn with whole lines only: glyphs placed one by one
+  carry no underline.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
 - A font is found only when it is installed on the machine; nothing

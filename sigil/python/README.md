@@ -96,7 +96,10 @@ angles are radians, and state is a stack:
   draws a group apart and composites it as one
 - pictures and images: `image`, `draw`
 - text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
-  `text_width`, `text_layout`, and `glyph` to place one glyph of a layout
+  `text_width`, `text_layout`, `glyph` to place one glyph of a layout,
+  `glyphs` to place many, and `text_along` to run text along a path.
+  `text` draws a string, set there and then, or a layout already set,
+  so text that does not change is set once and drawn every frame
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
@@ -110,6 +113,67 @@ by glyph (`sketches/letters.py`). Style keywords are `family`, `size`,
 `weight`, `italic`, `stretch`, `line_height`, `letter_spacing`,
 `word_spacing`, `variations`, `features`, `color`, `underline`,
 `strikethrough`.
+
+A layout keeps what setting found, for an author to use:
+
+- **Units.** Every `sigil.text.Glyph` carries its `cluster` and its
+  `word`, counted from the start of the text, and `layout.words` and
+  `layout.clusters` are the glyphs grouped by them. A word is a stretch
+  with no white space in it; white space counts with the word before.
+- **Placed glyphs.** A `sigil.text.Placed` is a glyph and the transform
+  that puts it somewhere. `layout.rest(glyph)` is where the layout has
+  it, and `pen.glyphs(layout, placed)` draws any list of them, so
+  letters move without the text being set again.
+- **Along a path.** `layout.along(path, start)` is the placement that
+  runs the lines along a curve, and `pen.text_along(content, path)`
+  draws it.
+- **Outlines.** `layout.outline()` is every glyph as one `Path`, and
+  `layout.outline(glyph)` one glyph about its own origin: something to
+  stroke on little by little, to clip by, or to flow other text round.
+- **Flows.** `flow=` sets the lines into something other than a column.
+  A `sigil.text.Flow` is a column with shapes cut out of it
+  (`Flow(width, height).exclude(path, margin)`), and text fills both
+  sides of a shape that stands in the middle. Anything with a `width`
+  and a `band(top, height)` is a flow too. `layout.overflow` is the
+  character the flow ran out of room at.
+
+- **Columns and linked frames.** `sigil.text.Flow.columns(count, width,
+  height, gap)` is columns side by side, and
+  `sigil.text.Flow.frames([(flow, x, y), ...])` is columns anywhere on
+  the page. Text that reaches the foot of one goes on at the head of the
+  next, in one layout whose lines are where the page has them. A shape
+  excluded from linked columns is given in the page's coordinates.
+- **Vertical text.** `writing_mode="vertical-rl"` sets columns that read
+  downward and stack from the right, as Chinese and Japanese are set,
+  and `"vertical-lr"` columns that stack from the left. Columns break at
+  `height=`. Han characters and kana stand upright, Latin letters and
+  digits lie on their side, and brackets and punctuation take the forms
+  their face drew for a column. `layout.lines` are the columns, and
+  everything else about a layout holds: glyphs, words, outlines, placed
+  glyphs (`sketches/text_vertical.py`).
+- **Hyphenation.** A soft hyphen (`"\u00ad"`) in the text is a place a
+  word may break; a line that ends at one ends in a hyphen, inside its
+  width. `sigil.text.hyphenate(text, language)` returns the text with the
+  soft hyphens the language's rules give, `en-us` unless told otherwise.
+  They are characters of the string it returns, so spans and positions
+  count them.
+
+- **Wrapping.** `wrap=` chooses where text set to a `width` breaks, by
+  the names of CSS `text-wrap`: `"wrap"` fills each line, `"balance"`
+  keeps that many lines and evens them, for a heading, and `"pretty"`
+  leaves the least ragged edge and no word alone on the last line.
+
+- **Paragraphs.** A line break in the text ends a paragraph. `indent=`
+  starts the first line of every paragraph in from the edge, and with
+  `hanging=True` every other line instead. `paragraph_spacing=` is the
+  room between one paragraph and the next.
+- **Clamping.** `max_lines=` is the most lines that are set;
+  `layout.overflow` is then the character the unset text starts at.
+  `ellipsis="…"` ends text that is not all set, for want of lines or
+  because its flow ran out, with the end of what is set giving way until
+  the ellipsis fits.
+
+`sketches/text_flow.py` uses most of these.
 
 `family` names a font installed on this machine, in a pen, a layout or a
 page's CSS alike. `sigil.text.families()` lists the families the machine
@@ -150,6 +214,15 @@ transitions run across frames on the sketch's clock.
 
 On a described page a box's width includes its padding and border. A
 page made from HTML keeps CSS's own rule.
+
+A page is laid out by the page engine, a library built apart from the
+package and not carried in its wheel. `sigil.has_page_engine()` says
+whether it can be loaded. Without it, whatever makes a page (a
+`describe` hook, `sigil.compose.Page`) raises `RuntimeError` with where
+the engine was looked for and how to build it. It is looked for at the
+file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
+where `cargo build --release` in `sigil/engines/blitz` puts it in a
+checkout.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),

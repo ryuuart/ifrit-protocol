@@ -36,10 +36,12 @@ float widthOf(Host& host, std::string_view key) {
 }
 
 /** A leaf of one word under a root that sets the font and the ink white,
- *  the size @p size, keyed "t". */
+ *  the size @p size, keyed "t". The root aligns its children to the start,
+ *  so the leaf's box is as wide as its words. */
 Element pageWith(Element leaf, float size) {
   return box()
       .padding(10)
+      .alignItems(Align::Start)
       .font({.face = sigil::test::instrument::sans(), .size = size})
       .ink({1, 1, 1, 1})
       .children({std::move(leaf).key("t")});
@@ -79,13 +81,15 @@ TEST(ComposeCascade, ALeafIsSetInTheFontAndInkInForceWhereItLands) {
        [] {
          // Through a box that says nothing: the font and the ink cross it. The
          // leaf itself is keyed, since the box around it is stretched to the
-         // page and says nothing about the type inside it.
+         // page and says nothing about the type inside it, and it stands at
+         // the start so its box is as wide as its words.
          const auto page = [](float size) {
            return box()
                .padding(10)
                .font({.face = sigil::test::instrument::sans(), .size = size})
                .ink({1, 1, 1, 1})
-               .children({box().children({text(u8"AAAA").key("leaf")})});
+               .children({box().children(
+                   {text(u8"AAAA").alignSelf(Align::Start).key("leaf")})});
          };
          Host big, small;
          big.composer.render(page(30));
@@ -102,6 +106,7 @@ TEST(ComposeCascade, ALeafIsSetInTheFontAndInkInForceWhereItLands) {
          host.composer.render(
              box()
                  .padding(10)
+                 .alignItems(Align::Start)
                  .font({.face = sigil::test::instrument::sans(), .size = 12})
                  .ink({1, 1, 1, 1})
                  .children({text(u8"AAAA").key("base"),
@@ -249,21 +254,27 @@ TEST(ComposeCascade,
   // The instrument sans sets wider than the context's default family at
   // one size; a leaf that states the default family under it is set as a
   // leaf under no face is, and a leaf that says nothing keeps the sans.
+  // Each root aligns its leaf to the start, so the leaf is its words' width.
   Host faced, reset, bare;
   faced.composer.render(
       box()
           .padding(10)
+          .alignItems(Align::Start)
           .font({.face = sigil::test::instrument::sans(), .size = 24})
           .children({text(u8"AAAA").key("t")}));
   reset.composer.render(
       box()
           .padding(10)
+          .alignItems(Align::Start)
           .font({.face = sigil::test::instrument::sans(), .size = 24})
           .children({text(u8"AAAA")
                          .font({.face = sigil::weave::defaultFace()})
                          .key("t")}));
-  bare.composer.render(
-      box().padding(10).font({.size = 24}).children({text(u8"AAAA").key("t")}));
+  bare.composer.render(box()
+                           .padding(10)
+                           .alignItems(Align::Start)
+                           .font({.size = 24})
+                           .children({text(u8"AAAA").key("t")}));
   faced.frame();
   reset.frame();
   bare.frame();
@@ -364,6 +375,7 @@ TEST(ComposeCascade, ARangesPartialIsLaidOverTheStyleTheRangeIsSetIn) {
          const auto page = [](Element leaf) {
            return box()
                .padding(10)
+               .alignItems(Align::Start)
                .font({.face = sigil::test::instrument::sans(), .size = 12})
                .ink({1, 1, 1, 1})
                .children({std::move(leaf).key("t")});
@@ -915,7 +927,10 @@ TEST(ComposeElement, ChildrenTakeElementsAndTheRunsEachMakesInOrder) {
          // the same tree as the children added one by one.
          const std::array<int, 2> sizes{20, 30};
          const auto leaf = [](int size, std::string key) {
-           return text("A").font({.size = (float)size}).key(std::move(key));
+           return text("A")
+               .font({.size = (float)size})
+               .alignSelf(Align::Start)
+               .key(std::move(key));
          };
          Element block = box().column().children({
              leaf(10, "a"),

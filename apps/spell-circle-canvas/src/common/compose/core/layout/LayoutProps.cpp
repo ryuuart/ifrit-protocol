@@ -14,24 +14,6 @@ using namespace detail;
 
 namespace {
 
-YGAlign toYogaAlign(Align a) {
-  switch (a) {
-    case Align::Auto:
-      return YGAlignAuto;
-    case Align::Start:
-      return YGAlignFlexStart;
-    case Align::Center:
-      return YGAlignCenter;
-    case Align::End:
-      return YGAlignFlexEnd;
-    case Align::Stretch:
-      return YGAlignStretch;
-    case Align::Baseline:
-      return YGAlignBaseline;
-  }
-  return YGAlignAuto;
-}
-
 YGFlexDirection toYogaFlexDirection(FlexDirection direction) {
   switch (direction) {
     case FlexDirection::Column:
@@ -231,22 +213,13 @@ void Composer::Impl::applyLayoutProps(Instance& inst) {
   YGNodeStyleSetFlexShrink(n, keepsItsLines(inst) ? 0.0f : l.shrink);
   applyDim(l.basis, &YGNodeStyleSetFlexBasis, &YGNodeStyleSetFlexBasisPercent);
   YGNodeStyleSetAlignItems(n, toYogaAlign(l.alignItems));
-  // Measured text must not stretch on the cross axis: a stretched text leaf
-  // is re-measured against a width it did not ask for, and the box stops
-  // fitting the type. Demote a RESOLVED Stretch to Start for text leaves,
-  // while letting any explicit alignment — the node's own or inherited from
-  // the parent — through untouched.
-  Align self = l.alignSelf;
-  if (inst.description->kind == Kind::Text) {
-    // A ROOT has no parent to inherit from, and a parent whose style has
-    // not been written yet stands at the property's own default — which is
-    // Stretch either way, so the two cases answer alike.
-    const Align fromParent =
-        inst.parent ? inst.parent->computed.layout.alignItems : Align::Stretch;
-    const Align resolved = self != Align::Auto ? self : fromParent;
-    if (resolved == Align::Stretch) self = Align::Start;
-  }
-  YGNodeStyleSetAlignSelf(n, toYogaAlign(self));
+  // A text leaf is an ordinary item on the cross axis: aligned to stretch,
+  // it takes its container's cross size and its lines break at that
+  // measure. An unstated alignment is left to Yoga, which reads the
+  // container's at each layout. Under an arranging operator the leaf is
+  // measured at its words, which the layout pass settles again where only
+  // the container moved.
+  YGNodeStyleSetAlignSelf(n, crossAlignmentOf(inst));
   YGNodeStyleSetJustifyContent(n, toYogaJustify(l.justify));
 
   // The node's OWN position type. A stack child's is overwritten right

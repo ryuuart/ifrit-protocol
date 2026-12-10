@@ -1,5 +1,6 @@
 // The box a node is given: the flex line and its spacing, the lengths a
-// box is sized by, the text leaf that measures itself, the bounds a
+// box is sized by, the text leaf that measures itself and stands on its
+// container's cross axis like any item, the bounds a
 // parent's layer is sized by, the placement longhand beside its
 // shorthands, and the hit test that follows paint order, keys and skew.
 
@@ -235,9 +236,14 @@ TEST(ComposeLayout, ATextLeafMeasuresItsContents) {
       {"ASingleLineInARow",
        [] {
          Host host(400, 200);
-         // The text node measured to a plausible single-line extent.
-         host.composer.render(box().row().padding(10).children(
-             {text(u8"Hello compose", styleAt(24)).key("t")}));
+         // The text node measured to a plausible single-line extent; the row
+         // aligns it to the start, so its height is its line's too.
+         host.composer.render(
+             box()
+                 .row()
+                 .alignItems(Align::Start)
+                 .padding(10)
+                 .children({text(u8"Hello compose", styleAt(24)).key("t")}));
          host.frame();
          auto measured = host.composer.bounds("t");
          ASSERT_TRUE(measured.has_value());
@@ -262,11 +268,14 @@ TEST(ComposeLayout, ATextLeafMeasuresItsContents) {
          const float pad = 12.0f;
          Host host(240, 240);
          host.composer.render(
-             box().gap(20).children({text(u8"Hi", whiteStyle(32)).key("bare"),
-                                     text(u8"Hi", whiteStyle(32))
-                                         .key("pad")
-                                         .padding(pad)
-                                         .fill(Fill::color({0, 0, 0.5f, 1}))}));
+             box()
+                 .gap(20)
+                 .alignItems(Align::Start)
+                 .children({text(u8"Hi", whiteStyle(32)).key("bare"),
+                            text(u8"Hi", whiteStyle(32))
+                                .key("pad")
+                                .padding(pad)
+                                .fill(Fill::color({0, 0, 0.5f, 1}))}));
          host.frame();
          const SkRect bare = require(host.composer.bounds("bare"));
          const SkRect padded = require(host.composer.bounds("pad"));
@@ -292,6 +301,258 @@ TEST(ComposeLayout, ATextLeafMeasuresItsContents) {
          EXPECT_NEAR(padded.bottom() - (float)paddedInk.bottom(),
                      bare.bottom() - (float)bareInk.bottom() + pad, 1.0f);
        }},
+  });
+}
+
+// A text leaf is an ordinary flex item on the cross axis. Down a column
+// whose items stretch it fills the column's width, unless its own
+// alignment says start, centre or end, and it breaks its lines at that
+// measure.
+TEST(ComposeLayout, ATextLeafInAColumnFillsItsWidthUnlessItsAlignmentSaysNot) {
+  enum class Placed { Filling, AtStart, Centred, AtEnd };
+  struct AlignmentRow {
+    const char* name;
+    Align columnItems;
+    Align leafSelf;
+    Placed placed;
+  };
+  const AlignmentRow alignments[] = {
+      {"StretchedByTheColumn", Align::Stretch, Align::Auto, Placed::Filling},
+      {"StretchStatedOnTheLeafUnderCentredItems", Align::Center, Align::Stretch,
+       Placed::Filling},
+      {"StartStatedOnTheLeaf", Align::Stretch, Align::Start, Placed::AtStart},
+      {"CenterStatedOnTheLeaf", Align::Stretch, Align::Center, Placed::Centred},
+      {"EndStatedOnTheLeaf", Align::Stretch, Align::End, Placed::AtEnd},
+      {"TheColumnsCentredItems", Align::Center, Align::Auto, Placed::Centred},
+      {"TheColumnsItemsAtTheirEnd", Align::End, Align::Auto, Placed::AtEnd},
+  };
+  const float columnWidth = 200.0f;
+  sigil::compose::test::forEachRow(alignments, [&](const AlignmentRow& row) {
+    Host host(300, 200);
+    host.composer.render(
+        box().children({box()
+                            .width(columnWidth)
+                            .alignItems(row.columnItems)
+                            .children({text(u8"Hi", whiteStyle(24))
+                                           .alignSelf(row.leafSelf)
+                                           .key("leaf")})}));
+    host.frame();
+    const SkRect leaf = require(host.composer.bounds("leaf"));
+    if (row.placed == Placed::Filling) {
+      EXPECT_EQ(leaf.left(), 0.0f);
+      EXPECT_EQ(leaf.width(), columnWidth);
+      return;
+    }
+    // Aligned anywhere but stretch, the leaf is as wide as its words.
+    EXPECT_GT(leaf.width(), 0.0f);
+    EXPECT_LT(leaf.width(), columnWidth / 2);
+    switch (row.placed) {
+      case Placed::AtStart:
+        EXPECT_EQ(leaf.left(), 0.0f);
+        break;
+      case Placed::Centred:
+        EXPECT_NEAR(leaf.centerX(), columnWidth / 2, 0.5f);
+        break;
+      case Placed::AtEnd:
+        EXPECT_EQ(leaf.right(), columnWidth);
+        break;
+      case Placed::Filling:
+        break;
+    }
+  });
+  sigil::compose::test::checkRows({
+      {"AStretchedLeafBreaksItsLinesAtTheColumnsMeasure",
+       [] {
+         Host host(300, 300);
+         host.composer.render(box().children({box().width(120).children(
+             {text(u8"Several words that wrap onto more than one line of "
+                   u8"this narrow column",
+                   whiteStyle(20))
+                  .key("passage")})}));
+         host.frame();
+         const SkRect passage = require(host.composer.bounds("passage"));
+         EXPECT_EQ(passage.width(), 120.0f);
+         const sigil::weave::ParagraphLayout* layout =
+             host.composer.paragraphLayout("passage");
+         ASSERT_NE(layout, nullptr);
+         EXPECT_GT(layout->lineCount, 1) << "the passage did not wrap";
+         // Every line stands inside the column.
+         const SkIRect ink = inkBoundsIn(host, SkRect::MakeWH(300, 300));
+         ASSERT_FALSE(ink.isEmpty());
+         EXPECT_LE(ink.right(), 120);
+         EXPECT_GE(passage.height(), (float)ink.height());
+       }},
+  });
+}
+
+// A leaf stretched across its column is the measure its lines are aligned
+// in, so `textAlign` places them across the column; a leaf aligned to the
+// start is only as wide as its words, and its lines have nowhere to move.
+TEST(ComposeLayout, TextAlignPlacesTheLinesAcrossTheStretchedLeaf) {
+  using sigil::weave::TextAlignment;
+  enum class InkAt { Centre, End, Start };
+  struct TextAlignRow {
+    const char* name;
+    TextAlignment alignment;
+    Align leafSelf;
+    InkAt inkAt;
+  };
+  const float columnWidth = 300.0f;
+  const TextAlignRow rows[] = {
+      {"CentredInTheStretchedLeaf", TextAlignment::kCenter, Align::Auto,
+       InkAt::Centre},
+      {"AtTheEndOfTheStretchedLeaf", TextAlignment::kEnd, Align::Auto,
+       InkAt::End},
+      {"InALeafAtTheStartTheLinesStayAtTheStart", TextAlignment::kCenter,
+       Align::Start, InkAt::Start},
+  };
+  sigil::compose::test::forEachRow(rows, [&](const TextAlignRow& row) {
+    Host host((int)columnWidth, 100);
+    host.composer.render(box().children({text(u8"Hi", whiteStyle(24))
+                                             .textAlign(row.alignment)
+                                             .alignSelf(row.leafSelf)
+                                             .key("leaf")}));
+    host.frame();
+    const SkIRect ink = inkBoundsIn(host, SkRect::MakeWH(columnWidth, 100));
+    ASSERT_FALSE(ink.isEmpty());
+    switch (row.inkAt) {
+      case InkAt::Centre:
+        EXPECT_NEAR((ink.left() + ink.right()) / 2.0f, columnWidth / 2, 3.0f);
+        break;
+      case InkAt::End:
+        EXPECT_GT(ink.right(), columnWidth - 6);
+        break;
+      case InkAt::Start:
+        EXPECT_LT(ink.left(), 6);
+        break;
+    }
+  });
+}
+
+// Where a leaf stands on its line is read off its container at each
+// layout, so a describe that changes only the container's alignment or
+// direction moves a text child whose own description stands.
+TEST(ComposeLayout, AChangeOfTheContainerAloneMovesItsTextChild) {
+  enum class Placed { Filling, Centred, AsWideAsItsWords };
+  struct ChangeRow {
+    const char* name;
+    Element before;
+    Element after;
+    Placed placed;
+  };
+  const float width = 200.0f;
+  const ChangeRow rows[] = {
+      {"FromCentredToStretchedItems",
+       box().width(width).alignItems(Align::Center),
+       box().width(width).alignItems(Align::Stretch), Placed::Filling},
+      {"FromStretchedToCentredItems",
+       box().width(width).alignItems(Align::Stretch),
+       box().width(width).alignItems(Align::Center), Placed::Centred},
+      {"FromAColumnToARow", box().width(width), box().width(width).row(),
+       Placed::AsWideAsItsWords},
+      {"FromARowToAColumn", box().width(width).row(), box().width(width),
+       Placed::Filling},
+  };
+  sigil::compose::test::forEachRow(rows, [&](const ChangeRow& row) {
+    const Element leaf = text(u8"Hi", whiteStyle(24)).key("leaf");
+    Host host(300, 200);
+    host.composer.render(
+        box().children({Element(row.before).children({leaf})}));
+    host.frame();
+    host.composer.render(box().children({Element(row.after).children({leaf})}));
+    host.frame();
+    const SkRect placed = require(host.composer.bounds("leaf"));
+    switch (row.placed) {
+      case Placed::Filling:
+        EXPECT_EQ(placed.left(), 0.0f);
+        EXPECT_EQ(placed.width(), width);
+        break;
+      case Placed::Centred:
+        EXPECT_LT(placed.width(), width / 2);
+        EXPECT_NEAR(placed.centerX(), width / 2, 0.5f);
+        break;
+      case Placed::AsWideAsItsWords:
+        EXPECT_EQ(placed.left(), 0.0f);
+        EXPECT_LT(placed.width(), width / 2);
+        break;
+    }
+  });
+}
+
+// Along a row a text leaf is as wide as its words unless it grows, and
+// across it the leaf stretches to the row's height like any item.
+TEST(ComposeLayout, ATextLeafInARowKeepsItsWordsWidthUnlessItGrows) {
+  struct RowRow {
+    const char* name;
+    Text leaf;
+    bool fillsTheRow;
+  };
+  const RowRow rows[] = {
+      {"AsWideAsItsWords", text(u8"Hi", whiteStyle(24)), false},
+      {"GrowingIntoTheRow", text(u8"Hi", whiteStyle(24)).flexGrow(1), true},
+  };
+  sigil::compose::test::forEachRow(rows, [](const RowRow& row) {
+    Host host(300, 200);
+    host.composer.render(
+        box().children({box().row().width(200).height(80).children(
+            {Text(row.leaf).key("leaf")})}));
+    host.frame();
+    const SkRect leaf = require(host.composer.bounds("leaf"));
+    EXPECT_EQ(leaf.left(), 0.0f);
+    if (row.fillsTheRow)
+      EXPECT_EQ(leaf.width(), 200.0f);
+    else
+      EXPECT_LT(leaf.width(), 100.0f);
+    EXPECT_EQ(leaf.height(), 80.0f) << "the leaf did not stretch down the row";
+  });
+}
+
+namespace {
+
+/** A scheme that places every child at the origin at its measured size. */
+struct AtItsMeasuredSize {
+  void arrange(Arrangement& arrangement) const {
+    for (Arrangement::Child& child : arrangement.children)
+      child.place(geometry::path::Rect::of({0, 0}, child.size));
+  }
+};
+
+}  // namespace
+
+// An arranging operator gives a text leaf its box, so the size it reads
+// for the leaf is its words' extent whatever the container's items say.
+TEST(ComposeLayout, AnOperatorReadsATextLeafAtItsWordsExtent) {
+  struct OperatorRow {
+    const char* name;
+    Align containerItems;
+    Align leafSelf;
+  };
+  const OperatorRow rows[] = {
+      {"UnderStretchedItems", Align::Stretch, Align::Auto},
+      {"UnderCentredItems", Align::Center, Align::Auto},
+      {"StretchStatedOnTheLeaf", Align::Start, Align::Stretch},
+  };
+  Host words(300, 200);
+  words.composer.render(
+      box()
+          .alignItems(Align::Start)
+          .children({text(u8"Hi", whiteStyle(24)).key("leaf")}));
+  words.frame();
+  const SkRect hugging = require(words.composer.bounds("leaf"));
+  sigil::compose::test::forEachRow(rows, [&](const OperatorRow& row) {
+    Host host(300, 200);
+    host.composer.render(
+        box().children({layout(AtItsMeasuredSize{})
+                            .width(200)
+                            .height(100)
+                            .alignItems(row.containerItems)
+                            .children({text(u8"Hi", whiteStyle(24))
+                                           .alignSelf(row.leafSelf)
+                                           .key("leaf")})}));
+    host.frame();
+    const SkRect placed = require(host.composer.bounds("leaf"));
+    EXPECT_EQ(placed.width(), hugging.width());
+    EXPECT_EQ(placed.height(), hugging.height());
   });
 }
 

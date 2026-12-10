@@ -2,14 +2,15 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight,
-    FontWidth, LineHeight, PositionedLayoutItem, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontVariations,
+    FontWeight, FontWidth, IndentOptions, LayoutContext, LineHeight, PositionedLayoutItem,
+    StyleProperty,
 };
 use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::Fonts;
+use crate::over_parley::{Block, Fonts, Wrap, WritingMode, hyphen, units};
 
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +143,27 @@ pub struct Paragraph {
     pub align: Align,
     /// The width lines break at. `None` breaks only where the text does.
     pub width: Option<f32>,
+    /// How the breaks are chosen when the text is set to a `width`. Text
+    /// set into a flow always takes all that fits in each stretch.
+    pub wrap: Wrap,
+    /// How far the first line of every paragraph of the text starts in
+    /// from the edge. A line break in the text ends a paragraph.
+    pub indent: f32,
+    /// Whether the indent is taken by every line but a paragraph's first
+    /// instead, which is what a bullet or a number hangs into.
+    pub hanging: bool,
+    /// The room left between one paragraph of the text and the next,
+    /// besides what their lines take.
+    pub paragraph_spacing: f32,
+    /// The most lines that are set. Text past them is left unset and
+    /// [`Layout::overflow`] says where it starts.
+    pub max_lines: Option<usize>,
+    /// What stands at the end of the text that is set when not all of it
+    /// is: the last of the text gives way until this fits after it.
+    pub ellipsis: Option<String>,
+    /// Which way lines run and stack. For vertical text `width` is how
+    /// long a column may be, and the layout's lines are its columns.
+    pub writing_mode: WritingMode,
 }
 
 impl Paragraph {
@@ -153,10 +175,38 @@ impl Paragraph {
         }
     }
 
-    /// Shapes the text, breaks it into lines and positions every glyph.
-    pub fn layout(&self, fonts: &mut Fonts) -> Layout {
-        let Fonts { context, scratch } = fonts;
+    /// Breaks the text into lines and positions every glyph, all of it
+    /// however many lines that takes, from the text shaped as `fonts`
+    /// keeps it.
+    pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
+        if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap) {
+            return fonts.shaped(self, |shaped| self.layout_chosen(shaped, width));
+        }
+        // Only the filling of a flow keeps room between paragraphs.
+        if self.paragraph_spacing != 0.0 {
+            let mut column = Block {
+                width: self.width.unwrap_or(f32::MAX),
+                height: None,
+            };
+            let mut layout = self.set_in(fonts, &mut column);
+            if let Some(width) = self.width {
+                layout.width = width;
+            }
+            return layout;
+        }
+        fonts.shaped(self, |shaped| {
+            shaped.layout.break_all_lines(self.width);
+            Layout::read(&shaped.layout, &self.text)
+        })
+    }
+
+    /// The text shaped and styled, with no lines yet and nothing set on it
+    /// that is not read while shaping: what a kept text holds.
+    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Color>) -> parley::Layout<Color> {
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
+        // Characters that stand upright in a column are shaped top to
+        // bottom, with the forms and the advances their face has for one.
+        builder.set_vertical(self.writing_mode.is_vertical());
         push_style(&self.style, |property| builder.push_default(property));
         for span in &self.spans {
             let start = span.range.start.min(self.text.len());
@@ -170,7 +220,12 @@ impl Paragraph {
             }
             push_partial(&span.style, |property| builder.push(property, start..end));
         }
-        let mut set: parley::Layout<Color> = builder.build(&self.text);
+        builder.build(&self.text)
+    }
+
+    /// Sets on shaped text what lines are broken by and placed with but
+    /// shaping never reads: the alignment and the indent.
+    pub(crate) fn arrange(&self, set: &mut parley::Layout<Color>) {
         set.set_alignment(
             match self.align {
                 Align::Start => Alignment::Start,
@@ -182,8 +237,13 @@ impl Paragraph {
             },
             AlignmentOptions::default(),
         );
-        set.break_all_lines(self.width);
-        Layout::read(&set)
+        set.set_text_indent(
+            self.indent,
+            IndentOptions {
+                each_line: true,
+                hanging: self.hanging,
+            },
+        );
     }
 }
 
@@ -282,6 +342,13 @@ pub struct Glyph {
     /// The byte in the paragraph's text of the cluster this glyph belongs
     /// to. Glyphs of one ligature share it.
     pub text: usize,
+    /// Which cluster of the paragraph this glyph belongs to, counted in
+    /// reading order from the start of the text.
+    pub cluster: usize,
+    /// Which word of the paragraph this glyph belongs to. A word is a
+    /// stretch of text with no white space in it, and white space counts
+    /// with the word before it.
+    pub word: usize,
     pub x: f32,
     pub y: f32,
     pub advance: f32,
@@ -296,9 +363,17 @@ pub struct Run {
     pub glyphs: GlyphRun,
     /// For each glyph, the byte of text its cluster starts at.
     pub text: Vec<usize>,
+    /// For each glyph, which cluster of the paragraph it belongs to.
+    pub clusters: Vec<usize>,
+    /// For each glyph, which word of the paragraph it belongs to.
+    pub words: Vec<usize>,
     pub advances: Vec<f32>,
     /// The underline and strikethrough bars, when the style asks for them.
     pub decorations: Vec<(Rect, Color)>,
+    /// For a run shaped top to bottom, to stand upright in a column: how
+    /// far across and down the column each glyph's origin is from the
+    /// point at the column's middle where the glyph starts.
+    pub(crate) upright: Option<Vec<(f32, f32)>>,
 }
 
 /// Text after setting: lines, and on them runs of positioned glyphs.
@@ -309,10 +384,23 @@ pub struct Layout {
     pub height: f32,
     pub lines: Vec<Line>,
     pub runs: Vec<Run>,
+    /// How many clusters the glyphs belong to between them.
+    pub clusters: usize,
+    /// How many words the paragraph's text holds.
+    pub words: usize,
+    /// The byte of the paragraph's text from which it is not set, for
+    /// want of room in its flow or of lines. `None` when all of it is.
+    pub overflow: Option<usize>,
+    /// Whether the lines are columns that read downward. A column's
+    /// `left` and `width` are then where it stands and how thick it is,
+    /// its `top` and `bottom` where its text starts and ends, and its
+    /// `baseline` the x of the line that glyphs lying on their side
+    /// stand on.
+    pub vertical: bool,
 }
 
 impl Layout {
-    fn read(set: &parley::Layout<Color>) -> Layout {
+    pub(crate) fn read(set: &parley::Layout<Color>, text: &str) -> Layout {
         let mut layout = Layout {
             width: set.width(),
             height: set.height(),
@@ -320,12 +408,13 @@ impl Layout {
         };
         for (line_index, line) in set.lines().enumerate() {
             let metrics = line.metrics();
+            let first_run = layout.runs.len();
             layout.lines.push(Line {
                 text: line.text_range(),
                 baseline: metrics.baseline,
                 top: metrics.block_min_coord,
                 bottom: metrics.block_max_coord,
-                left: metrics.offset,
+                left: metrics.offset + metrics.inline_min_coord,
                 width: metrics.advance - metrics.hanging_advance,
             });
 
@@ -342,12 +431,26 @@ impl Layout {
                 let style = glyph_run.style();
                 let mut glyphs = Vec::new();
                 let mut advances = Vec::new();
-                for glyph in glyph_run.positioned_glyphs() {
-                    glyphs.push(sigil_picture::Glyph {
-                        id: glyph.id,
-                        x: glyph.x,
-                        y: glyph.y,
-                    });
+                // An upright run keeps where each glyph starts along the
+                // line apart from the glyph's offset from that point,
+                // which only means something once the line is a column.
+                let mut upright = run.is_upright().then(Vec::new);
+                for (glyph, raw) in glyph_run.positioned_glyphs().zip(glyph_run.glyphs()) {
+                    match &mut upright {
+                        Some(offsets) => {
+                            glyphs.push(sigil_picture::Glyph {
+                                id: glyph.id,
+                                x: glyph.x - raw.x,
+                                y: glyph.y - raw.y,
+                            });
+                            offsets.push((raw.x, raw.y));
+                        }
+                        None => glyphs.push(sigil_picture::Glyph {
+                            id: glyph.id,
+                            x: glyph.x,
+                            y: glyph.y,
+                        }),
+                    }
                     advances.push(glyph.advance);
                 }
 
@@ -418,11 +521,28 @@ impl Layout {
                         stroke: None,
                     },
                     text,
+                    clusters: Vec::new(),
+                    words: Vec::new(),
                     advances,
                     decorations,
+                    upright,
                 });
             }
+
+            // Parley shapes the end of a line broken at a soft hyphen apart
+            // from the rest of the line, so the hyphen it ends the line with,
+            // and the letters shaped with it, arrive as a glyph run of their
+            // own. That run joins the one before it where nothing else parts
+            // them, so a line's runs part only where its text's style or face
+            // does.
+            let end = line.text_range().end;
+            if line.break_reason() == parley::BreakReason::Regular
+                && text.get(..end).is_some_and(|set| set.ends_with(hyphen::SOFT_HYPHEN))
+            {
+                join_line_end(&mut layout.runs, first_run, end - hyphen::SOFT_HYPHEN.len_utf8());
+            }
         }
+        units::number(&mut layout, text);
         layout
     }
 
@@ -437,6 +557,8 @@ impl Layout {
                     index,
                     line: run.line,
                     text: run.text[index],
+                    cluster: run.clusters[index],
+                    word: run.words[index],
                     x: glyph.x,
                     y: glyph.y,
                     advance: run.advances[index],
@@ -460,6 +582,47 @@ impl Layout {
     }
 }
 
+/// Joins the last run of a line, which holds the soft hyphen at byte
+/// `soft`, to the run before it, when both are in one face, size, paint and
+/// slant, lie across, and the second starts where the first ends, its
+/// decorations included. `first` is the line's first run.
+fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
+    let [.., before, end] = &runs[first..] else {
+        return;
+    };
+    let (a, b) = (&before.glyphs, &end.glyphs);
+    let adjoining = |left: f32, right: f32| (left - right).abs() < 0.01;
+    let joins = end.text.contains(&soft)
+        && before.upright.is_none()
+        && end.upright.is_none()
+        && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke)
+            == (&b.font, b.size, &b.coords, &b.paint, b.transform, b.glyph_transform, &b.stroke)
+        && match (a.glyphs.last().zip(before.advances.last()), b.glyphs.first()) {
+            (Some((last, advance)), Some(next)) => adjoining(last.x + advance, next.x) && last.y == next.y,
+            _ => false,
+        }
+        && before.decorations.len() == end.decorations.len()
+        && before.decorations.iter().zip(&end.decorations).all(|((left, colour), (right, other))| {
+            let level = left.y0 == right.y0 && left.y1 == right.y1;
+            colour == other && level && adjoining(left.x1 as f32, right.x0 as f32)
+        });
+    if !joins {
+        return;
+    }
+    let Some(end) = runs.pop() else {
+        return;
+    };
+    let Some(before) = runs.last_mut() else {
+        return;
+    };
+    before.glyphs.glyphs.extend(end.glyphs.glyphs);
+    before.text.extend(end.text);
+    before.advances.extend(end.advances);
+    for ((bar, _), (other, _)) in before.decorations.iter_mut().zip(&end.decorations) {
+        bar.x1 = other.x1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,12 +632,7 @@ mod tests {
     const INSTRUMENT: &str = "Sigil Instrument Sans";
 
     fn fonts() -> Fonts {
-        let mut fonts = Fonts::new();
-        assert!(
-            fonts.has(INSTRUMENT),
-            "the font '{INSTRUMENT}' is not installed: run `python assets/fonts/install.py`"
-        );
-        fonts
+        crate::over_parley::testing::fonts()
     }
 
     fn ten() -> Style {
@@ -546,6 +704,38 @@ mod tests {
         );
         let text: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
         assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn every_glyph_knows_its_cluster_and_its_word() {
+        let layout = Paragraph::new("ab  ffi c", ten()).layout(&mut fonts());
+        let glyphs = layout.glyphs();
+        let clusters: Vec<usize> = glyphs.iter().map(|glyph| glyph.cluster).collect();
+        let words: Vec<usize> = glyphs.iter().map(|glyph| glyph.word).collect();
+        // The ligature is one cluster, and white space counts with the
+        // word before it.
+        assert_eq!(clusters, [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(words, [0, 0, 0, 0, 1, 1, 2]);
+        assert_eq!((layout.clusters, layout.words), (7, 3));
+    }
+
+    #[test]
+    fn a_word_keeps_its_number_across_a_line_break_and_a_span() {
+        let paragraph = Paragraph {
+            width: Some(40.0),
+            spans: vec![Span {
+                range: 9..10,
+                style: Partial {
+                    weight: Some(700.0),
+                    ..Partial::default()
+                },
+            }],
+            ..Paragraph::new("aaa bbb ccc", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let last: Vec<usize> =
+            layout.glyphs().iter().filter(|glyph| glyph.line == 1).map(|glyph| glyph.word).collect();
+        assert_eq!(last, [2, 2, 2]);
     }
 
     #[test]

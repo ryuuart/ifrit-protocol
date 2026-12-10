@@ -101,14 +101,14 @@ struct MeterPlacement {
              .width(width)
              .height(height)
              .fill(Fill::color(bed))
-             .children(
-                 {box()
-                      .key(cell + "-t")
-                      .left(0)
-                      .top(0)
-                      .width(width * std::clamp(beats[i].localProgress, 0.0f, 1.0f))
-                      .height(height)
-                      .fill(Fill::color(fill))})});
+             .children({box()
+                            .key(cell + "-t")
+                            .left(0)
+                            .top(0)
+                            .width(width * std::clamp(beats[i].localProgress,
+                                                      0.0f, 1.0f))
+                            .height(height)
+                            .fill(Fill::color(fill))})});
   }
   return overlay;
 }
@@ -120,8 +120,8 @@ struct MeterPlacement {
  *  undeformed letter is nowhere on screen to compare with: a squash reads
  *  as a squash only beside the shape it squashed. This returns a box
  *  holding two copies of @p moving — `Text::atRest`'s copy set in
- *  @p colour and pinned at the box's origin, and @p moving itself in the
- *  flow, which is what sizes the box. Drop it in where the text was:
+ *  @p colour and pinned to the box's four edges, and @p moving itself in
+ *  the flow, which is what sizes the box. Drop it in where the text was:
  *
  *      box().children({kit::restGhost(
  *          text(u8"RUBBERBAND", set).key("word").textFx({…}), rest)})

@@ -268,15 +268,24 @@ layout. `stack()` overlaps its children and makes them absolute.
 that container; flex properties and geometry-reading layout features do
 not apply inside it.
 
-Text leaves measure their contents. An `image()` leaf's fit holds in
-whatever box it stands in: a free leaf under `Contain` or `Cover` takes the
-picture's proportions, and a leaf whose box is stated in another shape
-draws `Cover` as the centred crop that covers the box and `Contain`
-letterboxed and centred in it, applied to its `imageRegion()` where one is
-stated. A `custom()` program has no intrinsic
-size, so give it dimensions or absolute insets. Bare numbers are pixels;
-`percent()` reads the parent's extent. Font-relative lengths use SigilWeave's
-units, while canvas-relative lengths read the viewport.
+A text leaf measures its contents and is an ordinary flex item on its
+container's cross axis, as in CSS. Down a column whose items stretch, the
+default, it fills the column's width and breaks its lines at that
+measure, so `textAlign` places them across the column; `alignSelf` or the
+column's `alignItems` at start, centre or end gives it its words' width
+instead. Along a row it is as wide as its words unless `flexGrow` or a
+basis says otherwise, and it stretches to the row's height. Its alignment
+is read off its container at each layout, so a container that changes
+only its own alignment or direction moves the text inside it.
+
+An `image()` leaf's fit holds in whatever box it stands in: a free leaf
+under `Contain` or `Cover` takes the picture's proportions, and a leaf
+whose box is stated in another shape draws `Cover` as the centred crop
+that covers the box and `Contain` letterboxed and centred in it, applied
+to its `imageRegion()` where one is stated. A `custom()` program has no
+intrinsic size, so give it dimensions or absolute insets. Bare numbers are
+pixels; `percent()` reads the parent's extent. Font-relative lengths use
+SigilWeave's units, while canvas-relative lengths read the viewport.
 
 Layout runs when drawing needs it. Read `Composer::bounds`,
 `Composer::paragraphLayout` and `Composer::hitTest` after a draw or another
@@ -337,7 +346,8 @@ without equality remains conservative and reruns when described.
 `layout(scheme)` is a shorter spelling of `box().operators({scheme})`.
 Stock layouts and custom arrangers use the same `Arrangement`: a borrowed
 span of child records with measured sizes, baselines, cells, named areas
-and facts. Write each child's `rect` with `place()` or `centreAt()`; use
+and facts; a text leaf's measured size is its words' extent, as the
+operator gives it its box. Write each child's `rect` with `place()` or `centreAt()`; use
 `turn()` for a paint-only rotation. The records are valid during the call.
 An operator declaring `readsChildMinimumSizes` receives content minima;
 `resolvesChildPercentages` supplies stated sizes. Each `Child` record
