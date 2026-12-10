@@ -8,9 +8,10 @@ finishes the instance and starts a new one. A version that fails to load
 or to draw never replaces one that worked: the last good code runs on,
 the last good frame stays up, and the failure is reported once.
 
-:func:`run` is the loop a host drives: it reloads, runs what a prompt
-queued, feeds input, draws a frame and hands it to the host, all on the
-thread that called it.
+:func:`run` is the loop for a host that has none: it reloads, runs what a
+prompt queued, feeds input, draws a frame and hands it to the host, all on
+the thread that called it. A host with a loop of its own, a window, calls
+:meth:`Live.turn` once for every frame it shows.
 """
 
 from __future__ import annotations
@@ -204,6 +205,18 @@ class Live:
             self.error = None
         return self.image
 
+    def turn(self, elapsed: float, events=()) -> Image | None:
+        """One turn of the loop a host drives.
+
+        Reads the sketch again if it was saved, gives it the input that
+        arrived, moves the clock by ``elapsed`` seconds of wall time and
+        draws. Returns what :meth:`step` returns.
+        """
+        self.poll()
+        for event in events:
+            _deliver(self, event)
+        return self.step(elapsed)
+
     def status(self) -> dict:
         width, height = self.session.settings.size
         return {
@@ -233,14 +246,11 @@ def run(live: Live, host, *, fps: float | None = None, prompt=None, until=None) 
     last = time.perf_counter()
     while not host.closed and not (until and until()):
         period = 1.0 / (fps or live.session.settings.fps)
-        live.poll()
         if prompt is not None and prompt.drain():
             live.adopt()
             live.touch()
-        for event in host.events():
-            _deliver(live, event)
         now = time.perf_counter()
-        image = live.step(now - last)
+        image = live.turn(now - last, host.events())
         last = now
         if image is not None:
             host.show(image, live.status())

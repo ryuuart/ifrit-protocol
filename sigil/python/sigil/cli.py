@@ -8,6 +8,8 @@
     The same, with a prompt inside the running sketch.
 ``plates``
     Checks sketches against the stills kept beside them.
+``new``
+    Writes a starter sketch to edit.
 ``info``
     Says what this machine draws with.
 """
@@ -53,12 +55,15 @@ def main(arguments: list[str] | None = None) -> int:
     plates.add_argument("--dir", help="where the plates are; a plates folder beside each sketch when left out")
     plates.add_argument("--update", action="store_true", help="replace plates that differ")
 
+    new = commands.add_parser("new", help="write a starter sketch")
+    new.add_argument("path", help="the file to write; .py is added when left out")
+
     commands.add_parser("info", help="say what this machine draws with")
 
     options = parser.parse_args(arguments)
     try:
-        return {"render": _render, "watch": _live, "repl": _live, "plates": _plates, "info": _info}[
-            options.command](options)
+        return {"render": _render, "watch": _live, "repl": _live, "plates": _plates, "new": _new,
+                "info": _info}[options.command](options)
     except KeyboardInterrupt:
         return 130
 
@@ -185,6 +190,18 @@ def _plates(options) -> int:
     failed = [result for result in results if not result.ok]
     print(f"{len(results) - len(failed)} of {len(results)} plates hold")
     return 1 if failed else 0
+
+
+def _new(options) -> int:
+    from .sketchbook import create
+
+    try:
+        path = create(options.path)
+    except FileExistsError:
+        print(f"{options.path} is already there; a new sketch never writes over a file", file=sys.stderr)
+        return 1
+    print(path)
+    return 0
 
 
 def _info(options) -> int:
