@@ -18,7 +18,8 @@ import random
 from math import hypot
 
 from sigil import color, kit, motion, sketch
-from sigil.compose import Element, canvas, column, div, row, text
+from sigil.compose import Element, Page, canvas, column, div, row, text
+from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720
 GROUND = "#0d1016"
@@ -43,16 +44,16 @@ def label(content: str, size: float = 12, ink: str = QUIET) -> Element:
     return text(content, font_family=kit.MONO, font_size=size, color=ink)
 
 
-def title(pen) -> None:
+def title(graphics, t: float) -> None:
     """The title set once, each letter rising into place a beat after the one before."""
-    pen.text_font(kit.SANS, 44)
-    pen.text_style(letter_spacing=8)
-    line = pen.text_layout("ARRIVALS")
+    graphics.text_font(kit.SANS, 44)
+    graphics.text_style(letter_spacing=8)
+    line = graphics.text_layout("ARRIVALS")
     for index, glyph in enumerate(line.glyphs):
-        local = (pen.time - motion.stagger(index, "30ms")) / 0.45
+        local = (t - motion.stagger(index, "30ms")) / 0.45
         rise = motion.tween(local, 30.0, 0.0, 1.0, easing="expo-out")
         # A letter is opaque well before it lands, so it is seen moving.
-        pen.glyph(line, glyph, 0, rise, paint=color.with_alpha(INK, motion.clamp(local / 0.35)))
+        graphics.glyph(line, glyph, 0, rise, paint=color.with_alpha(INK, motion.clamp(local / 0.35)))
 
 
 def from_centre(index: int) -> float:
@@ -137,10 +138,13 @@ def cursor(stop: int) -> Element:
     return row(stops, pill, position="relative", gap=48, padding=(0, 8))
 
 
-@sketch(size=(WIDTH, HEIGHT), background=GROUND, capture_at=0.8)
+@sketch(size=(WIDTH, HEIGHT), capture_at=0.8)
 class Entrances:
-    def describe(self, ctx) -> Element:
-        t = ctx.time
+    def setup(self):
+        self.page = Page(WIDTH, HEIGHT)
+
+    def draw(self):
+        t = self.context.clock.time
         left = column(
             label("GRID · FROM THE CENTRE · EASED"),
             card_grid(t),
@@ -158,9 +162,10 @@ class Entrances:
             cursor(int(t / STOP) % len(QUEUE)),
             gap=10, width=340,
         )
-        return column(
-            canvas(title, height=54),
+        self.page.render(column(
+            canvas(lambda graphics: title(graphics, t), height=54),
             div(width="100%", height=1, background=RULE),
             row(left, right, gap=56),
             width=WIDTH, height=HEIGHT, padding=(40, 56), gap=22, font_family=kit.SANS,
-        )
+        ))
+        return stack(solid(GROUND), self.page)

@@ -10,15 +10,16 @@ the face gives off light, so the rule under the title glows.
 EDIT THESE FIRST
   face() — the page the plaque wears, and the looks it is painted under.
   PAGE, PLATE — the page's size in its own units and the slab's in the scene's.
-  world() — the lights and how the plaque arrives.
+  draw() — the lights and how the plaque arrives.
 """
 
 import random
 from math import pi, radians, sin
 
-from sigil import kit, motion, sketch
+from sigil import Graphics, kit, motion, sketch
 from sigil.compose import Element, Page, canvas, column, div, text
-from sigil.world import box, camera, group, scene, sheet, sun, texture
+from sigil.compositor import solid, stack
+from sigil.world import World, box, camera, group, scene, sheet, sun, texture
 
 WIDTH, HEIGHT = 960, 540
 PAGE = (768, 384)
@@ -35,13 +36,13 @@ LOOKS = {
 }
 
 
-def grain(pen) -> None:
+def grain(graphics: Graphics) -> None:
     """Flecks in the stone, the same ones every frame."""
     flecks = random.Random(4)
-    pen.no_stroke()
+    graphics.no_stroke()
     for _ in range(900):
-        pen.fill((0.17, 0.2, 0.18, flecks.uniform(0.03, 0.12)))
-        pen.circle(flecks.uniform(0, pen.width), flecks.uniform(0, pen.height), flecks.uniform(1, 4))
+        graphics.fill((0.17, 0.2, 0.18, flecks.uniform(0.03, 0.12)))
+        graphics.circle(flecks.uniform(0, graphics.width), flecks.uniform(0, graphics.height), flecks.uniform(1, 4))
 
 
 def face(look: str) -> Element:
@@ -58,25 +59,28 @@ def face(look: str) -> Element:
     )
 
 
-@sketch(size=(WIDTH, HEIGHT), background=GROUND, capture_at=2.0)
+@sketch(size=(WIDTH, HEIGHT), capture_at=2.0)
 class Plaque:
-    def setup(self, ctx):
+    def setup(self):
         # A page for each look, at the plaque's own size, beside the frame's.
         self.pages = {look: Page(*PAGE) for look in LOOKS}
-
-    def world(self, ctx):
-        painted = {look: texture(page.picture(face(look), ctx.time), *PAGE, density=2)
-                   for look, page in self.pages.items()}
         # Where the face gives off light: black everywhere but the rule.
-        glow = ctx.pen(*PAGE)
-        glow.background("#000000")
-        glow.no_stroke()
-        glow.fill(COPPER)
-        glow.rect(*self.pages["colour"].bounds(".rule"), 3)
+        self.glow = Graphics(*PAGE)
+        self.world = World(WIDTH, HEIGHT)
 
-        breath = 0.5 + 0.5 * sin(ctx.time * 2 * pi / 3)
-        swing = radians(-60 + 120 * (0.5 + 0.5 * sin(ctx.time * 2 * pi / 8)))
-        arrival = motion.tween(ctx.time, radians(-90), 0.0, 1.6, easing="cubic-out")
+    def draw(self):
+        time = self.context.clock.time
+        for look, page in self.pages.items():
+            page.render(face(look))
+        painted = {look: texture(page, density=2) for look, page in self.pages.items()}
+        self.glow.clear("#000000")
+        self.glow.no_stroke()
+        self.glow.fill(COPPER)
+        self.glow.rect(*self.pages["colour"].bounds(".rule"), 3)
+
+        breath = 0.5 + 0.5 * sin(time * 2 * pi / 3)
+        swing = radians(-60 + 120 * (0.5 + 0.5 * sin(time * 2 * pi / 8)))
+        arrival = motion.tween(time, radians(-90), 0.0, 1.6, easing="cubic-out")
         width, height, depth = PLATE
         plaque = group(
             box(width, height, depth, color=STONE, roughness=0.85, key="slab"),
@@ -84,13 +88,14 @@ class Plaque:
                   texture=painted["colour"],
                   relief=painted["height"], relief_depth=5, relief_shoulder=5,
                   metallic_texture=painted["metal"], roughness=0.7,
-                  emissive_texture=texture(glow, density=2), emissive_strength=4 + 5 * breath),
+                  emissive_texture=texture(self.glow, density=2), emissive_strength=4 + 5 * breath),
             rotate=(radians(-12), arrival, 0), key="plaque",
         )
-        return scene(
+        self.world.render(scene(
             plaque,
             sun((sin(swing), -0.7, -0.5), illuminance=7000 + 2500 * breath, shadows=True),
             sun((0.4, 0.1, -1.0), color="#9fb3c8", illuminance=1800),
             camera((0, 1.5, 3.3), fov=radians(36)),
             ambient=120, bloom=0.2,
-        )
+        ))
+        return stack(solid(GROUND), self.world)

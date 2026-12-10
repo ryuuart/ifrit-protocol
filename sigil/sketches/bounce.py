@@ -1,4 +1,4 @@
-"""Bouncing balls written as plain functions, with no class and no decorator.
+"""Bouncing balls: data made in setup, moved a fixed step at a time in update, drawn in draw.
 
 Click anywhere to drop another ball. Each one falls, bounces off the floor
 and the walls, and loses a little speed at every bounce.
@@ -11,42 +11,19 @@ EDIT THESE FIRST
 
 import random
 
-from sigil import configure
+from sigil import sketch
 
 GRAVITY = 900
 BOUNCE = 0.82
 COLORS = ["#f1bb7b", "#8bd0bd", "#e58f84", "#9fb6e8"]
-STEP = 1 / 240
 WIDTH, HEIGHT = 640, 360
 
-configure(size=(WIDTH, HEIGHT), capture_at=2.0, background="#121720")
 
-balls = []
-simulated = 0.0
-
-
-def add_ball(x, y):
-    balls.append({
-        "x": x,
-        "y": y,
-        "speed_x": random.uniform(-260, 260),
-        "speed_y": random.uniform(-420, -120),
-        "diameter": random.uniform(18, 46),
-        "color": COLORS[len(balls) % len(COLORS)],
-    })
-
-
-def setup(ctx):
-    random.seed(7)
-    for index in range(6):
-        add_ball(WIDTH * (index + 1) / 7, HEIGHT / 3)
-
-
-def move(ball):
+def move(ball, delta):
     radius = ball["diameter"] / 2
-    ball["speed_y"] += GRAVITY * STEP
-    ball["x"] += ball["speed_x"] * STEP
-    ball["y"] += ball["speed_y"] * STEP
+    ball["speed_y"] += GRAVITY * delta
+    ball["x"] += ball["speed_x"] * delta
+    ball["y"] += ball["speed_y"] * delta
     if ball["y"] > HEIGHT - radius:
         ball["y"] = HEIGHT - radius
         ball["speed_y"] *= -BOUNCE
@@ -55,23 +32,37 @@ def move(ball):
         ball["speed_x"] *= -BOUNCE
 
 
-def update(ctx):
-    # The simulation runs in steps of its own length, however far apart
-    # frames are, so the same time always finds the balls in the same place.
-    global simulated
-    while simulated < ctx.time:
-        for ball in balls:
-            move(ball)
-        simulated += STEP
+# The session steps the clock 240 times a second, so the same time always
+# finds the balls in the same place however far apart frames are.
+@sketch(size=(WIDTH, HEIGHT), capture_at=2.0, step=1 / 240)
+class Bounce:
+    def setup(self):
+        self.random = random.Random(7)
+        self.balls = []
+        for index in range(6):
+            self.add_ball(WIDTH * (index + 1) / 7, HEIGHT / 3)
 
+    def add_ball(self, x, y):
+        self.balls.append({
+            "x": x,
+            "y": y,
+            "speed_x": self.random.uniform(-260, 260),
+            "speed_y": self.random.uniform(-420, -120),
+            "diameter": self.random.uniform(18, 46),
+            "color": COLORS[len(self.balls) % len(COLORS)],
+        })
 
-def draw(pen):
-    pen.no_stroke()
-    for ball in balls:
-        pen.fill(ball["color"])
-        pen.circle(ball["x"], ball["y"], ball["diameter"])
+    def update(self):
+        pointer = self.context.pointer
+        if pointer.just_pressed:
+            self.add_ball(pointer.x, pointer.y)
+        for ball in self.balls:
+            move(ball, self.context.clock.delta)
 
-
-def pointer(ctx):
-    if ctx.pointer.pressed:
-        add_ball(ctx.pointer.x, ctx.pointer.y)
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear("#121720")
+        canvas.no_stroke()
+        for ball in self.balls:
+            canvas.fill(ball["color"])
+            canvas.circle(ball["x"], ball["y"], ball["diameter"])

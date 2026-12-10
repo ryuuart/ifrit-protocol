@@ -13,8 +13,9 @@ EDIT THESE FIRST
 from math import cos, pi, radians, sin
 
 from sigil import kit, sketch
-from sigil.compose import Element, column, div, row, text
-from sigil.world import box, camera, dodecahedron, lathe, parametric, scene
+from sigil.compose import Element, Page, column, div, row, text
+from sigil.compositor import solid, stack
+from sigil.world import World, box, camera, dodecahedron, lathe, parametric, scene
 
 INK, MUTED, RULE, PAPER = "#ebeee7", "#93a4aa", "#364550", "#141d25"
 WIDTH, HEIGHT = 1200, 820
@@ -70,9 +71,11 @@ def words(details: list[str]) -> Element:
     )
 
 
-@sketch(size=(WIDTH, HEIGHT), background=PAPER, capture_at=1.0)
+@sketch(size=(WIDTH, HEIGHT), capture_at=1.0)
 class WorldStudy:
-    def setup(self, ctx):
+    def setup(self):
+        self.world = World(WIDTH, HEIGHT)
+        self.page = Page(WIDTH, HEIGHT)
         glazes = [station[3] for station in STATIONS]
         # The forms are made once; each frame only turns them.
         self.forms = (
@@ -85,19 +88,19 @@ class WorldStudy:
         self.details = [f"{len(form.mesh.measures[0]):,} points · {len(form.mesh.measures[3]) // 3:,} triangles"
                         for form in self.forms]
 
-    def describe(self, ctx):
-        return words(self.details)
-
-    def world(self, ctx):
+    def draw(self):
+        time = self.context.clock.time
         things = []
         for index, (x, form, (size, height)) in enumerate(zip((-2.05, 0.0, 2.05), self.forms, self.stands)):
-            things.append(form.placed(at=(x, height, 0), rotate=(0, radians(ctx.time * 14), 0), scale=size,
+            things.append(form.placed(at=(x, height, 0), rotate=(0, radians(time * 14), 0), scale=size,
                                       key=f"form-{index}"))
             things.append(box(1.6, 0.18, 1.36, at=(x, -0.74, 0), color="#283642", roughness=0.9,
                               key=f"plinth-{index}"))
-        return scene(
+        self.world.render(scene(
             things,
-            kit.three_point(radians(-35 + ctx.time * 8), radians(38), shadows=True),
+            kit.three_point(radians(-35 + time * 8), radians(38), shadows=True),
             camera((0, 1.75, 5.1), (0, -0.09, 0), fov=radians(46.6)),
             ambient=40,
-        )
+        ))
+        self.page.render(words(self.details))
+        return stack(solid(PAPER), self.world, self.page)

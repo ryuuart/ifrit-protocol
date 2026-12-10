@@ -16,7 +16,7 @@ EDIT THESE FIRST
 
 from math import sin
 
-from sigil import Path, Pen, kit, sketch
+from sigil import Path, kit, sketch
 from sigil import text as typesetting
 
 WIDTH, HEIGHT = 960, 600
@@ -53,34 +53,38 @@ def ring(time: float) -> tuple[float, float, float]:
     return (width * 0.6 + 120 * sin(time * 0.5), height * 0.5 + 36 * sin(time * 0.8), 72)
 
 
-@sketch(size=(WIDTH, HEIGHT), capture_at=1.6, background=kit.PALETTE.ground)
-def text_columns(pen: Pen) -> None:
-    left, top, width, height = PAGE
+@sketch(size=(WIDTH, HEIGHT), capture_at=1.6)
+class TextColumns:
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear(kit.PALETTE.ground)
+        time = self.context.clock.time
+        left, top, width, height = PAGE
 
-    pen.text_font(kit.SANS, 38)
-    pen.text_style(weight=650, letter_spacing=-0.8, line_height=1.1)
-    pen.text_align("left", "top")
-    pen.fill(kit.PALETTE.ink)
-    pen.text(HEADING, left, 52, width * 0.72, wrap="balance")
+        canvas.text_font(kit.SANS, 38)
+        canvas.text_style(weight=650, letter_spacing=-0.8, line_height=1.1)
+        canvas.text_align("left", "top")
+        canvas.fill(kit.PALETTE.ink)
+        canvas.text(HEADING, left, 52, width * 0.72, wrap="balance")
 
-    x, y, radius = ring(pen.time)
-    flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
+        x, y, radius = ring(time)
+        flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
 
-    pen.text_font(kit.SANS, 15)
-    pen.text_style(weight=400, letter_spacing=0, line_height=1.45)
-    body = pen.text_layout(BODY, flow=flow, indent=18, ellipsis=" …")
-    with pen.state():
-        pen.translate(left, top)
-        pen.fill(kit.PALETTE.ash)
-        pen.text(body, 0, 0)
+        canvas.text_font(kit.SANS, 15)
+        canvas.text_style(weight=400, letter_spacing=0, line_height=1.45)
+        body = canvas.text_layout(BODY, flow=flow, indent=18, ellipsis=" …")
+        with canvas.state():
+            canvas.translate(left, top)
+            canvas.fill(kit.PALETTE.ash)
+            canvas.text(body, 0, 0)
 
-        each = (width - GAP * (COLUMNS - 1)) / COLUMNS
-        pen.no_fill()
-        pen.stroke(kit.PALETTE.rule)
-        pen.stroke_weight(1)
-        for column in range(1, COLUMNS):
-            rule = column * (each + GAP) - GAP / 2
-            pen.line(rule, 0, rule, height)
-        pen.stroke(kit.PALETTE.warm)
-        pen.stroke_weight(2)
-        pen.circle(x, y, radius * 2)
+            each = (width - GAP * (COLUMNS - 1)) / COLUMNS
+            canvas.no_fill()
+            canvas.stroke(kit.PALETTE.rule)
+            canvas.stroke_weight(1)
+            for column in range(1, COLUMNS):
+                rule = column * (each + GAP) - GAP / 2
+                canvas.line(rule, 0, rule, height)
+            canvas.stroke(kit.PALETTE.warm)
+            canvas.stroke_weight(2)
+            canvas.circle(x, y, radius * 2)

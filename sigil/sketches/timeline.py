@@ -17,7 +17,8 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, motion, sketch
-from sigil.compose import Element, column, div, text
+from sigil.compose import Element, Page, column, div, text
+from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720
 NIGHT = "#07080d"
@@ -162,10 +163,13 @@ def strip(playhead: float) -> Element:
     return div(marks, track, head, position="relative", width=TRACK, height=40)
 
 
-@sketch(size=(WIDTH, HEIGHT), background=NIGHT, capture_at=1.4)
+@sketch(size=(WIDTH, HEIGHT), capture_at=1.4)
 class TitleSequence:
-    def describe(self, ctx) -> Element:
-        at = transport(ctx.time)
+    def setup(self):
+        self.page = Page(WIDTH, HEIGHT)
+
+    def draw(self):
+        at = transport(self.context.clock.time)
         risen = SEQUENCE.value("title", at)
         cued = SEQUENCE.cued(at)
         title = text("THE NORTHERN LINE", font_size=64, letter_spacing=10, color=INK,
@@ -177,5 +181,6 @@ class TitleSequence:
         credits = column(credit(cued[1], at - cued[0]) if cued else None, height=120, justify_content="end")
         card = column(title, rule, subtitle, credits, gap=22, align_items="center", justify_content="center",
                       flex_grow=1)
-        return column(card, strip(at / LENGTH), width=WIDTH, height=HEIGHT, padding=(40, 110),
-                      font_family=kit.SANS)
+        self.page.render(column(card, strip(at / LENGTH), width=WIDTH, height=HEIGHT, padding=(40, 110),
+                                font_family=kit.SANS))
+        return stack(solid(NIGHT), self.page)

@@ -14,8 +14,9 @@ EDIT THESE FIRST
 import csv
 from math import sqrt
 
-from sigil import Pen, kit, page
-from sigil.compose import Element, canvas, column, div, row, text
+from sigil import Graphics, kit, sketch
+from sigil.compose import Element, Page, canvas, column, div, row, text
+from sigil.compositor import solid, stack
 
 CSV = """species,light,height,water,room
 Maidenhair,36,24,84,A
@@ -73,63 +74,63 @@ BAR = linear((0, 80), (0, 130))
 RANK, BAND = band(len(RANKING), (12, 361), 0.42)
 
 
-def scatter(pen: Pen) -> None:
+def scatter(graphics: Graphics) -> None:
     """Light against final height, each specimen a bubble whose area is the water it was given."""
-    pen.background(GROUND)
-    pen.text_font(kit.MONO, 10)
-    pen.stroke_weight(1)
+    graphics.clear(GROUND)
+    graphics.text_font(kit.MONO, 10)
+    graphics.stroke_weight(1)
     for tick in ticks(0, 80, 20):
         y = HEIGHT(tick)
-        pen.stroke(RULE)
-        pen.line(52, y, 530, y)
-        pen.fill(ASH)
-        pen.no_stroke()
-        pen.text_align("right", "center")
-        pen.text(f"{tick:g}", 40, y)
+        graphics.stroke(RULE)
+        graphics.line(52, y, 530, y)
+        graphics.fill(ASH)
+        graphics.no_stroke()
+        graphics.text_align("right", "center")
+        graphics.text(f"{tick:g}", 40, y)
     for tick in ticks(20, 100, 20):
         x = LIGHT(tick)
-        pen.stroke(RULE)
-        pen.line(x, 32, x, 365)
-        pen.fill(ASH)
-        pen.no_stroke()
-        pen.text_align("center", "center")
-        pen.text(f"{tick:g}", x, 388)
+        graphics.stroke(RULE)
+        graphics.line(x, 32, x, 365)
+        graphics.fill(ASH)
+        graphics.no_stroke()
+        graphics.text_align("center", "center")
+        graphics.text(f"{tick:g}", x, 388)
     for sample in TABLE:
         x, y = LIGHT(sample["light"]), HEIGHT(sample["height"])
-        pen.stroke(GROUND)
-        pen.stroke_weight(2)
-        pen.fill(ROOMS[sample["room"]])
-        pen.circle(x, y, RADIUS(sample["water"]) * 2)
-        pen.no_stroke()
-        pen.fill("#ffffff")
-        pen.circle(x, y, 3)
-    pen.fill(INK)
-    pen.text_align("left", "center")
-    pen.text_size(11)
-    pen.text("FINAL HEIGHT / cm", 52, 11)
+        graphics.stroke(GROUND)
+        graphics.stroke_weight(2)
+        graphics.fill(ROOMS[sample["room"]])
+        graphics.circle(x, y, RADIUS(sample["water"]) * 2)
+        graphics.no_stroke()
+        graphics.fill("#ffffff")
+        graphics.circle(x, y, 3)
+    graphics.fill(INK)
+    graphics.text_align("left", "center")
+    graphics.text_size(11)
+    graphics.text("FINAL HEIGHT / cm", 52, 11)
 
 
-def bars(pen: Pen) -> None:
+def bars(graphics: Graphics) -> None:
     """The specimens from tallest to shortest, each a bar along a shared track."""
-    pen.background(GROUND)
-    pen.text_font(kit.MONO, 10)
-    pen.no_stroke()
+    graphics.clear(GROUND)
+    graphics.text_font(kit.MONO, 10)
+    graphics.no_stroke()
     for index, sample in enumerate(RANKING):
         y = RANK(index)
-        pen.fill(RULE)
-        pen.rect(130, y, 130, BAND)
-        pen.fill(ROOMS[sample["room"]])
-        pen.rect(130, y, BAR(sample["height"]), BAND)
-        pen.fill(INK)
-        pen.text_align("left", "center")
-        pen.text(sample["species"], 0, y + BAND / 2)
-        pen.text_align("right", "center")
-        pen.text(f"{sample['height']:g}", 275, y + BAND / 2)
-    pen.fill(ASH)
-    pen.text_align("left", "center")
-    pen.text("0", 130, 388)
-    pen.text_align("right", "center")
-    pen.text("80 cm", 260, 388)
+        graphics.fill(RULE)
+        graphics.rect(130, y, 130, BAND)
+        graphics.fill(ROOMS[sample["room"]])
+        graphics.rect(130, y, BAR(sample["height"]), BAND)
+        graphics.fill(INK)
+        graphics.text_align("left", "center")
+        graphics.text(sample["species"], 0, y + BAND / 2)
+        graphics.text_align("right", "center")
+        graphics.text(f"{sample['height']:g}", 275, y + BAND / 2)
+    graphics.fill(ASH)
+    graphics.text_align("left", "center")
+    graphics.text("0", 130, 388)
+    graphics.text_align("right", "center")
+    graphics.text("80 cm", 260, 388)
 
 
 def figure(label: str, reading: str, size: float, gap: float) -> Element:
@@ -146,8 +147,7 @@ def legend() -> Element:
     )
 
 
-@page(size=(1000, 780), capture_at=0.0, background=GROUND, stylesheet=kit.STYLESHEET)
-def data_garden(ctx) -> Element:
+def sheet() -> Element:
     summary = row(
         figure("SPECIMENS", f"{len(TABLE):02d}", 33, 5),
         figure("ROOMS", f"{len(ROOMS):02d}", 33, 5),
@@ -177,3 +177,13 @@ def data_garden(ctx) -> Element:
         subtitle="Tables and scales in plain Python / an illustrative trial of light, water and growth",
         footer_text="csv → rows → sorted → scale · measurements are illustrative",
     )
+
+
+@sketch(size=(1000, 780), capture_at=0.0)
+class DataGarden:
+    def setup(self):
+        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
+
+    def draw(self):
+        self.page.render(sheet())
+        return stack(solid(GROUND), self.page)

@@ -3,7 +3,7 @@
 Eight lobes drift on sines. A shader pass sums them into one smooth body
 of glass that bends the field of lines beneath it, a little further for
 red than for blue, and lights its rim. The same lobes anchor the
-filaments, which the pen strokes as plain curves; a third pass gives the
+filaments, which a graphics strokes as plain curves; a third pass gives the
 thin ones their travelling colour and the frame adds them as light.
 
 EDIT THESE FIRST
@@ -14,10 +14,9 @@ EDIT THESE FIRST
 
 from math import cos, hypot, sin
 
-from sigil import Pen, sketch
-from sigil.compositor import layer, shader, source, stack
+from sigil import Graphics, sketch
+from sigil.compositor import layer, shader, stack
 
-GROUND = "#02050e"
 THRESHOLD = 1.16
 STRENGTH = 42.0
 LINKS = [(0, 1), (0, 2), (0, 3), (1, 4), (1, 5), (0, 6), (1, 6), (0, 7), (1, 7), (2, 6), (4, 6), (3, 7), (5, 7)]
@@ -115,9 +114,8 @@ def lobes(t: float) -> list[tuple[float, float, float]]:
     ]
 
 
-def tendrils(pen: Pen, balls: list[tuple[float, float, float]], offset: float) -> None:
+def tendrils(graphics: Graphics, balls: list[tuple[float, float, float]], offset: float, t: float) -> None:
     """A curve for every link, bowed to one side by a curl that swings with time."""
-    t = pen.time
     for index, (first, second) in enumerate(LINKS):
         ax, ay, _ = balls[first]
         bx, by, _ = balls[second]
@@ -127,39 +125,42 @@ def tendrils(pen: Pen, balls: list[tuple[float, float, float]], offset: float) -
         curl = sin(t * (0.74 + index * 0.017) + index * 1.71) * (66 + (index * 17) % 52)
         ripple = cos(t * 1.13 + index * 0.83) * 38
         near, far = curl + offset, -curl * 0.58 + ripple + offset
-        pen.bezier(ax, ay, ax + dx * 0.28 + nx * near, ay + dy * 0.28 + ny * near,
+        graphics.bezier(ax, ay, ax + dx * 0.28 + nx * near, ay + dy * 0.28 + ny * near,
                    ax + dx * 0.72 + nx * far, ay + dy * 0.72 + ny * far, bx, by)
 
 
-@sketch(size=(720, 720), background=GROUND, capture_at=0.05)
+@sketch(size=(720, 720), capture_at=0.05)
 class LiquidGlass:
-    def update(self, ctx) -> None:
-        self.balls = lobes(ctx.time)
+    def setup(self) -> None:
         # The fine filaments are drawn as coverage alone; a shader colours them.
-        threads = ctx.pen()
+        self.threads = Graphics(*self.context.size)
+
+    def draw(self):
+        time = self.context.clock.time
+        balls = lobes(time)
+        threads = self.threads
+        threads.clear()
         threads.no_fill()
         threads.stroke("#ffffff")
         threads.stroke_weight(1.35)
         threads.stroke_cap("round")
         for offset in (-7, 0, 7):
-            tendrils(threads, self.balls, offset)
-        ctx.surfaces["threads"] = threads.finish()
+            tendrils(threads, balls, offset, time)
 
-    def draw(self, pen: Pen) -> None:
         # A broad faint stroke under each filament, added to the frame as its glow.
-        pen.no_fill()
-        pen.stroke((30 / 255, 205 / 255, 1.0, 30 / 255))
-        pen.stroke_weight(5)
-        pen.stroke_cap("round")
-        tendrils(pen, self.balls, 0)
+        glow = self.context.canvas
+        glow.no_fill()
+        glow.stroke((30 / 255, 205 / 255, 1.0, 30 / 255))
+        glow.stroke_weight(5)
+        glow.stroke_cap("round")
+        tendrils(glow, balls, 0, time)
 
-    def compose(self, ctx):
         field = shader(LINE_FIELD)
-        glass = shader(GLASS, field, size=(ctx.width, ctx.height), threshold=THRESHOLD, strength=STRENGTH,
-                       **{f"ball{index}": (x, y, radius, 0.0) for index, (x, y, radius) in enumerate(self.balls)})
+        glass = shader(GLASS, field, size=self.context.size, threshold=THRESHOLD, strength=STRENGTH,
+                       **{f"ball{index}": (x, y, radius, 0.0) for index, (x, y, radius) in enumerate(balls)})
         return stack(
             field,
             glass,
-            layer(source("canvas"), blend="add"),
-            layer(shader(FILAMENT, source("threads")), blend="add"),
+            layer(glow, blend="add"),
+            layer(shader(FILAMENT, threads), blend="add"),
         )

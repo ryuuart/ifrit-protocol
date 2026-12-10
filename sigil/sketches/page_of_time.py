@@ -1,28 +1,25 @@
-"""A page written the way HTML writes one: a function that returns the tree.
+"""A page written the way HTML writes one: the whole tree, handed over at every frame.
 
-The file has no class and no decorator. describe(ctx) returns the page at
-the sketch's time, and it is called again at every step; the page changes
-only where the tree does.
+draw() builds the page at the sketch's time and hands it to the page it
+holds; the page changes only where the tree does.
 
 EDIT THESE FIRST
   STEPS — the list the page reads out.
-  describe() — the tree itself.
+  tree() — the tree itself.
 """
 
-from sigil import configure, kit
-from sigil.compose import article, div, h2, li, p, ul
+from sigil import kit, sketch
+from sigil.compose import Page, article, div, h2, li, p, ul
+from sigil.compositor import solid, stack
 
 STEPS = [
     "Write a function that returns a tree.",
-    "Declare the frame with configure().",
+    "Declare the frame with @sketch.",
     "Save the file; the page redraws.",
 ]
 
-configure(size=(900, 460), capture_at=1.0, background=kit.PALETTE.ground, stylesheet=kit.STYLESHEET)
-
-
-def describe(ctx):
-    filled = min(ctx.time / 1.5, 1.0)
+def tree(time):
+    filled = min(time / 1.5, 1.0)
     return kit.page(
         article(
             h2("A page is a function of time."),
@@ -34,5 +31,15 @@ def describe(ctx):
             display="flex", flex_direction="column", gap=14,
         ),
         title="Hello, page.",
-        subtitle="describe(ctx) returns the page at a time.",
+        subtitle="draw() hands the page its tree at a time.",
     )
+
+
+@sketch(size=(900, 460), capture_at=1.0)
+class PageOfTime:
+    def setup(self):
+        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
+
+    def draw(self):
+        self.page.render(tree(self.context.clock.time))
+        return stack(solid(kit.PALETTE.ground), self.page)

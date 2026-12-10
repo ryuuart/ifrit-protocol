@@ -12,8 +12,9 @@ EDIT THESE FIRST
   PAPER, NIGHT — each document's ground and the voice it is read in.
 """
 
-from sigil import kit, page
-from sigil.compose import Element, article, blockquote, div, footer, h1, h2, hr, li, p, row, section, ul
+from sigil import kit, sketch
+from sigil.compose import Element, Page, article, blockquote, div, footer, h1, h2, hr, li, p, row, section, ul
+from sigil.compositor import solid, stack
 
 BOOK = "'Hoefler Text', Baskerville, 'Iowan Old Style', Georgia, 'Liberation Serif', 'DejaVu Serif', serif"
 
@@ -71,16 +72,20 @@ def passage(**style) -> Element:
     )
 
 
-@page(size=(1100, 800), capture_at=0.05, background=kit.PALETTE.ground,
-      stylesheet=kit.STYLESHEET + ARTICLE + PAPER + NIGHT)
-def document(ctx) -> Element:
-    return kit.page(
-        row(
-            passage(class_="paper", background="#f6f1e7"),
-            passage(class_="night", background="#132a2a"),
-            gap=24, align_items="stretch",
-        ),
-        title="One document, two voices",
-        subtitle="Python components carry meaning. A style sheet sets the reading voice.",
-        footer_text="Edit voice() to restyle a subtree; edit passage() to change both documents.",
-    )
+@sketch(size=(1100, 800), capture_at=0.05)
+class Document:
+    def setup(self):
+        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET + ARTICLE + PAPER + NIGHT)
+
+    def draw(self):
+        self.page.render(kit.page(
+            row(
+                passage(class_="paper", background="#f6f1e7"),
+                passage(class_="night", background="#132a2a"),
+                gap=24, align_items="stretch",
+            ),
+            title="One document, two voices",
+            subtitle="Python components carry meaning. A style sheet sets the reading voice.",
+            footer_text="Edit voice() to restyle a subtree; edit passage() to change both documents.",
+        ))
+        return stack(solid(kit.PALETTE.ground), self.page)

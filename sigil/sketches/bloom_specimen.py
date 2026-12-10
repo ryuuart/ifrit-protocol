@@ -8,7 +8,7 @@ because the other's strength is zero.
 The bloom is a composition, bloom() below: the bright part of a surface is
 extracted, swollen, spread by two Gaussians, and screened back over the
 surface it came from. A page lays the sheet out; every subject is drawn on
-a surface of its own, where the page put its well, so its light is its own.
+a graphics of its own, where the page put its well, so its light is its own.
 
 EDIT THESE FIRST
   FINE_TYPE — the starting configurations for fine luminous type.
@@ -16,9 +16,9 @@ EDIT THESE FIRST
   HALO_BASE — the configuration whose two halos are shown apart.
 """
 
-from sigil import Pen, kit, sketch
+from sigil import Graphics, kit, sketch
 from sigil.compose import Element, Page, column, div, pre, text
-from sigil.compositor import Node, shader, solid, source, stack
+from sigil.compositor import Node, shader, solid, stack
 
 SIZE = (1280, 1110)
 MEASURE = 1180
@@ -144,7 +144,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
-def bloom(subject: Node, window: tuple[float, float, float, float], *, sigma: float, strength: float,
+def bloom(subject: Graphics, window: tuple[float, float, float, float], *, sigma: float, strength: float,
           spread: float, tail: float, threshold: float, knee: float, softness: float, whitening: float,
           dilation: float, deepening: float, maximum_opacity: float) -> Node:
     """A surface with the light of its bright part laid back over it, inside a rounded window.
@@ -161,32 +161,32 @@ def bloom(subject: Node, window: tuple[float, float, float, float], *, sigma: fl
     light = shader(BRIGHT_PASS, subject, **gate)
     if dilation > 0:
         light = shader(SWELL, light.blurred(dilation * 1.5))
-    core = subject.blurred(softness) if softness > 0 else subject
+    core = stack(subject).blurred(softness) if softness > 0 else subject
     return shader(EMIT, core, light.blurred(sigma), light.blurred(sigma * max(1.0, spread)), **gate,
                   whitening=min(whitening, 1.0), deepening=deepening, strength=strength, tail=tail,
                   ceiling=maximum_opacity, size=SIZE, window=window, corners=CORNERS)
 
 
-def fine_type(pen: Pen, x: float, y: float, width: float, height: float) -> None:
+def fine_type(graphics: Graphics, x: float, y: float, width: float, height: float) -> None:
     """Fine luminous type: a line of small monospaced figures in a cool light ink."""
-    pen.no_stroke()
-    pen.fill(LUMINOUS_INK)
-    pen.text_font(kit.MONO, FINE_SIZE)
-    pen.text_style(letter_spacing=FINE_TRACKING)
-    pen.text_align("center", "center")
-    pen.text(FINE_WORDS, x + width / 2 + FINE_TRACKING / 2, y + height / 2)
+    graphics.no_stroke()
+    graphics.fill(LUMINOUS_INK)
+    graphics.text_font(kit.MONO, FINE_SIZE)
+    graphics.text_style(letter_spacing=FINE_TRACKING)
+    graphics.text_align("center", "center")
+    graphics.text(FINE_WORDS, x + width / 2 + FINE_TRACKING / 2, y + height / 2)
 
 
-def broad_surface(pen: Pen, x: float, y: float, width: float, height: float) -> None:
+def broad_surface(graphics: Graphics, x: float, y: float, width: float, height: float) -> None:
     """A broad emissive surface: a lit lozenge with dark lettering."""
-    pen.no_stroke()
-    pen.fill(LAMP)
-    pen.rect(x + width / 2 - 66, y + height / 2 - 22, 132, 44, 22)
-    pen.fill(LAMP_LETTERING)
-    pen.text_font(kit.SANS, 20)
-    pen.text_style(letter_spacing=6)
-    pen.text_align("center", "center")
-    pen.text("OPEN", x + width / 2 + 3, y + height / 2)
+    graphics.no_stroke()
+    graphics.fill(LAMP)
+    graphics.rect(x + width / 2 - 66, y + height / 2 - 22, 132, 44, 22)
+    graphics.fill(LAMP_LETTERING)
+    graphics.text_font(kit.SANS, 20)
+    graphics.text_style(letter_spacing=6)
+    graphics.text_align("center", "center")
+    graphics.text("OPEN", x + width / 2 + 3, y + height / 2)
 
 
 def cases(configurations: dict, notes: tuple[str, ...], reference: str | None = None) -> list[tuple]:
@@ -260,27 +260,22 @@ def sheet() -> Element:
     )
 
 
-@sketch(size=SIZE, background=kit.PALETTE.ground, capture_at=0.0)
+@sketch(size=SIZE, capture_at=0.0)
 class BloomSpecimen:
-    def setup(self, ctx) -> None:
+    def setup(self) -> None:
         self.sheet = Page(*SIZE, stylesheet=STYLESHEET)
+        # Every subject on a frame-sized graphics of its own.
+        self.wells = {well(key, name): Graphics(*SIZE) for key, _, _, listed in PARTS for name, _, _ in listed}
 
-    def update(self, ctx) -> None:
-        ctx.surfaces["sheet"] = self.sheet.picture(sheet(), ctx.time)
-        # Every subject on a surface of its own, where the sheet put its well.
-        self.cells = []
+    def draw(self):
+        self.sheet.render(sheet())
+        cells = []
         for key, _, subject, listed in PARTS:
             for name, configuration, _ in listed:
+                # The subject stands where the sheet put its well.
                 window = self.sheet.bounds("#" + well(key, name))
-                pen = ctx.pen()
-                subject(pen, *window)
-                ctx.surfaces[well(key, name)] = pen.finish()
-                self.cells.append((well(key, name), window, configuration))
-
-    def compose(self, ctx) -> Node:
-        return stack(
-            solid(kit.PALETTE.ground),
-            source("sheet"),
-            (source(name) if configuration is None else bloom(source(name), window, **configuration)
-             for name, window, configuration in self.cells),
-        )
+                drawn = self.wells[well(key, name)]
+                drawn.clear()
+                subject(drawn, *window)
+                cells.append(drawn if configuration is None else bloom(drawn, window, **configuration))
+        return stack(solid(kit.PALETTE.ground), self.sheet, cells)

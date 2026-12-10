@@ -9,23 +9,27 @@ EDIT THESE FIRST
   EACH — the delay between one letter and the next.
 """
 
-from sigil import Pen, Transform, color, kit, motion, sketch
+from sigil import Transform, color, kit, motion, sketch
 
 LINE = "Each letter lands on a spring."
 EACH = "45ms"
 
 
-@sketch(size=(720, 300), capture_at=1.2, background=kit.PALETTE.ground)
-def letters(pen: Pen) -> None:
-    pen.text_font(kit.SANS, 44)
-    pen.text_style(weight=600, letter_spacing=-0.5)
-    line = pen.text_layout(LINE)
-    left = (pen.width - line.width) / 2
-    top = (pen.height - line.height) / 2
-    for glyph in line.glyphs:
-        since = pen.time - motion.stagger(glyph.character, EACH, 0.1)
-        drop = motion.spring(since, -60.0, 0.0, stiffness=260, damping=14)
-        shown = motion.clamp(since / 0.15)
-        tint = color.mix(kit.PALETTE.warm, kit.PALETTE.ink, motion.clamp(since / 0.6))
-        pen.glyph(line, glyph, left, top + drop, Transform.rotate(drop * 0.004),
-                  paint=color.with_alpha(tint, shown))
+@sketch(size=(720, 300), capture_at=1.2)
+class Letters:
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear(kit.PALETTE.ground)
+        time = self.context.clock.time
+        canvas.text_font(kit.SANS, 44)
+        canvas.text_style(weight=600, letter_spacing=-0.5)
+        line = canvas.text_layout(LINE)
+        left = (canvas.width - line.width) / 2
+        top = (canvas.height - line.height) / 2
+        for glyph in line.glyphs:
+            since = time - motion.stagger(glyph.character, EACH, 0.1)
+            drop = motion.spring(since, -60.0, 0.0, stiffness=260, damping=14)
+            shown = motion.clamp(since / 0.15)
+            tint = color.mix(kit.PALETTE.warm, kit.PALETTE.ink, motion.clamp(since / 0.6))
+            canvas.glyph(line, glyph, left, top + drop, Transform.rotate(drop * 0.004),
+                         paint=color.with_alpha(tint, shown))

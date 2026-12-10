@@ -1,4 +1,4 @@
-"""A first page: a Python function returns the tree, CSS lays it out.
+"""A first page: draw() hands the page a tree, CSS lays it out.
 
 EDIT THESE FIRST
   TITLE — the page heading.
@@ -6,8 +6,9 @@ EDIT THESE FIRST
   card() — the layout shared by every card.
 """
 
-from sigil import kit, motion, page
-from sigil.compose import Element, column, h2, p, row
+from sigil import kit, motion, sketch
+from sigil.compose import Element, Page, column, h2, p, row
+from sigil.compositor import solid, stack
 
 TITLE = "Hello, Compose."
 CARDS = [
@@ -28,11 +29,17 @@ def card(title: str, detail: str, accent: str, t: float, delay: float = 0.0) -> 
     )
 
 
-@page(size=(900, 360), capture_at=1.1, background=kit.PALETTE.ground, stylesheet=kit.STYLESHEET)
-def hello_compose(ctx) -> Element:
-    return kit.page(
-        row((card(*data, ctx.time, index * 0.1) for index, data in enumerate(CARDS)), gap=18),
-        title=TITLE,
-        subtitle="One description. Layout, type and paint are CSS; motion is Python.",
-        footer_text="Edit TITLE, CARDS or card(), then save.",
-    )
+@sketch(size=(900, 360), capture_at=1.1)
+class HelloCompose:
+    def setup(self):
+        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
+
+    def draw(self):
+        time = self.context.clock.time
+        self.page.render(kit.page(
+            row((card(*data, time, index * 0.1) for index, data in enumerate(CARDS)), gap=18),
+            title=TITLE,
+            subtitle="One description. Layout, type and paint are CSS; motion is Python.",
+            footer_text="Edit TITLE, CARDS or card(), then save.",
+        ))
+        return stack(solid(kit.PALETTE.ground), self.page)

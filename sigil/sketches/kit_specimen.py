@@ -17,9 +17,10 @@ from dataclasses import replace
 from functools import cache
 from math import ceil, cos, pi, radians, sin, tan, tau
 
-from sigil import Path, kit, motion, page
+from sigil import Path, kit, motion, sketch
 from sigil import text as typesetting
-from sigil.compose import Element, canvas, column, div, row, text
+from sigil.compose import Element, Page, canvas, column, div, row, text
+from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 352, 214
 TEAL, RUST, GOLD = "#356c69", "#bd704c", "#bd994f"
@@ -78,11 +79,11 @@ def diagonal() -> Element:
 
 
 def along_path() -> Element:
-    def guide(pen) -> None:
-        pen.no_fill()
-        pen.stroke("#a5b4a2")
-        pen.stroke_weight(1.2)
-        pen.path(CURVE)
+    def guide(graphics) -> None:
+        graphics.no_fill()
+        graphics.stroke("#a5b4a2")
+        graphics.stroke_weight(1.2)
+        graphics.path(CURVE)
 
     # Twenty-two beads at equal distances along the curve, both ends included.
     length = CURVE.length()
@@ -147,9 +148,7 @@ def specimen(picture: Element, index: int, label: str, note: str, t: float) -> E
     )
 
 
-@page(size=(1200, 760), capture_at=1.1, background=kit.PALETTE.ground, stylesheet=kit.STYLESHEET + SHEET)
-def kit_specimen(ctx) -> Element:
-    t = ctx.time
+def sheet(t: float) -> Element:
     first = row(
         specimen(radial(), 1, "Radial", "Twelve labels share one ring.", t),
         specimen(diagonal(), 2, "Diagonal", "Measured rows follow a single oblique axis.", t),
@@ -169,3 +168,13 @@ def kit_specimen(ctx) -> Element:
         subtitle="Arrangement by arithmetic · inherited theme · ordinary Python",
         footer_text="Six arrangements / one inherited sheet",
     )
+
+
+@sketch(size=(1200, 760), capture_at=1.1)
+class KitSpecimen:
+    def setup(self):
+        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET + SHEET)
+
+    def draw(self):
+        self.page.render(sheet(self.context.clock.time))
+        return stack(solid(kit.PALETTE.ground), self.page)

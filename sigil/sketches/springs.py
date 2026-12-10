@@ -1,5 +1,5 @@
 """Springs and oscillators: a panel that snaps between two places on a spring
-stepped every frame, a colour that settles, a flash and a wobble for each hit,
+stepped at every step of the clock, a colour that settles, a flash and a wobble for each hit,
 three oscillators at one rate, and the three words for stillness.
 
 A spring is a state, not a function of time: a position and a velocity,
@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from math import cos, exp, floor, radians, sin, sqrt, tau
 
 from sigil import color, kit, motion, sketch
-from sigil.compose import Element, column, div, row, text
+from sigil.compose import Element, Page, column, div, row, text
+from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720
 GROUND = "#0f1115"
@@ -114,28 +115,31 @@ def answer(word: str, question: str, yes: bool) -> Element:
     )
 
 
-@sketch(size=(WIDTH, HEIGHT), background=GROUND, capture_at=0.3)
+@sketch(size=(WIDTH, HEIGHT), capture_at=0.3)
 class Springs:
-    def setup(self, ctx) -> None:
+    def setup(self) -> None:
+        self.page = Page(WIDTH, HEIGHT)
         self.travel = Spring(PLACES[0])  # the place, with its own velocity
         self.warmth = Spring()  # 0 cool, 1 warm
         self.toward = 1
         self.hit_at = -10.0
         self.stepping = False
 
-    def update(self, ctx) -> None:
-        self.toward = 1 - int(ctx.time / DWELL) % 2  # which place the panel is sent to
+    def update(self) -> None:
+        clock = self.context.clock
+        self.toward = 1 - int(clock.time / DWELL) % 2  # which place the panel is sent to
         target = PLACES[self.toward]
         before = self.travel.value - target
-        self.travel = self.travel.step(target, ctx.delta, *SNAP)
+        self.travel = self.travel.step(target, clock.delta, *SNAP)
         crossed = before * (self.travel.value - target) < 0
         if crossed and abs(self.travel.velocity) > HIT_SPEED:
-            self.hit_at = ctx.time
-        self.warmth = self.warmth.step(self.toward, ctx.delta, *SETTLE)
-        self.stepping = ctx.delta > 0.0
+            self.hit_at = clock.time
+        self.warmth = self.warmth.step(self.toward, clock.delta, *SETTLE)
+        self.stepping = True
 
-    def describe(self, ctx) -> Element:
-        age = ctx.time - self.hit_at
+    def draw(self):
+        time = self.context.clock.time
+        age = time - self.hit_at
         # The outline of the place the panel lands on flares and cools to a
         # dim rest; the other one stays dim.
         strikes = [0.2, 0.2]
@@ -163,18 +167,19 @@ class Springs:
             gap=8,
         )
         # Three questions that all sound like "has it stopped?". A place
-        # stepped every frame could always move, and the clock moves it on
-        # every frame after the first; only the spring can say it is at rest.
+        # stepped by the clock could always move, and the clock moves it at
+        # every step after the first frame; only the spring can say it is at rest.
         stillness = column(
             answer("declared", "could the place move?", True),
             answer("running", "is the clock moving anything?", self.stepping),
             answer("settled", "has the spring come to rest?", self.travel.settled(PLACES[self.toward])),
             gap=10,
         )
-        return column(
-            heading, stage, row(stillness, self.oscillators(ctx.time), gap=80),
+        self.page.render(column(
+            heading, stage, row(stillness, self.oscillators(time), gap=80),
             width=WIDTH, height=HEIGHT, padding=(56, 150), gap=56, font_family=kit.SANS,
-        )
+        ))
+        return stack(solid(GROUND), self.page)
 
     def oscillators(self, t: float) -> Element:
         lanes = [

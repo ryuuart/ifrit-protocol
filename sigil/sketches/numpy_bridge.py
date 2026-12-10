@@ -2,23 +2,24 @@
 
 Left, a sine-composed angle field read at 14,000 seeded samples: NumPy
 turns the field into one array of line segments, the array is written out
-as one string of path data, and the pen strokes the whole batch as a
-single path. Right, a Gray-Scott reaction stepped in NumPy at a fixed rate
-on the sketch's clock, its shade written into an RGBA array, each cell
+as one string of path data, and a graphics strokes the whole batch as a
+single path. Right, a Gray-Scott reaction stepped in NumPy once for every
+step of the sketch's clock, its shade written into an RGBA array, each cell
 repeated into a block of pixels so it stays a cell, and drawn as one image.
 
 EDIT THESE FIRST
   SAMPLES, REACH — how many segments the field is read at, and how long each is.
   FEED, KILL — the reaction's two rates.
-  STEPS_PER_SECOND — how fast the reaction runs on the sketch's clock.
+  STEPS_PER_SECOND — how fast the reaction runs on the sketch's clock: the sketch's step.
 """
 
 from math import tau
 
 import numpy as np
 
-from sigil import Path, Pen, io, kit, sketch
-from sigil.compose import Element, canvas, column, row, text
+from sigil import Graphics, Path, io, kit, sketch
+from sigil.compose import Element, Page, canvas, column, row, text
+from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720
 FIELD = 520  # each panel's side, in units
@@ -62,9 +63,10 @@ def panel(title: str, detail: str, leaf: Element) -> Element:
     return column(label(title, 12, INK), leaf, label(detail, 11), gap=10)
 
 
-@sketch(size=(WIDTH, HEIGHT), background=GROUND, capture_at=5.0)
+@sketch(size=(WIDTH, HEIGHT), capture_at=5.0, step=1 / STEPS_PER_SECOND)
 class NumpyBridge:
-    def setup(self, ctx) -> None:
+    def setup(self) -> None:
+        self.page = Page(WIDTH, HEIGHT)
         # The flow field's samples, seeded so every run places them alike,
         # and the segment array the field writes into: a sample, then where
         # its segment ends.
@@ -79,15 +81,8 @@ class NumpyBridge:
         self.second[50:80, 50:80] = 1
         self.second[27:38, 85:96] = 1
         self.pixels = np.full((CELLS, CELLS, 4), 255, dtype=np.uint8)
-        self.steps = 0
 
-    def update(self, ctx) -> None:
-        # The reaction has taken as many steps as the clock has had time for.
-        while self.steps < int(ctx.time * STEPS_PER_SECOND + 1e-6):
-            self.step()
-            self.steps += 1
-
-    def step(self) -> None:
+    def update(self) -> None:
         """One step of the reaction."""
         first, second = self.first[1:-1, 1:-1], self.second[1:-1, 1:-1]
         reaction = first * second * second
@@ -96,8 +91,8 @@ class NumpyBridge:
         first[:] = next_first
         second[:] = next_second
 
-    def describe(self, ctx) -> Element:
-        return column(
+    def draw(self):
+        self.page.render(column(
             text("NUMPY IN, NATIVE OUT", font_size=30, color=INK, letter_spacing=5),
             row(
                 panel(f"LINES · {SAMPLES:,} SEGMENTS · ONE PATH",
@@ -109,24 +104,26 @@ class NumpyBridge:
                 gap=48,
             ),
             width=WIDTH, height=HEIGHT, padding=(36, 96), gap=24, font_family=kit.SANS,
-        )
+        ))
+        return stack(solid(GROUND), self.page)
 
-    def flow(self, pen: Pen) -> None:
-        pen.background("#000000")
+    def flow(self, graphics: Graphics) -> None:
+        graphics.clear("#000000")
+        time = self.context.clock.time
         x, y = self.samples.T
-        angle = (np.sin(x * 0.01 + pen.time * 0.22) + np.sin(y * 0.01 - pen.time * 0.19)) * tau
+        angle = (np.sin(x * 0.01 + time * 0.22) + np.sin(y * 0.01 - time * 0.19)) * tau
         self.segments[:, 2] = x + np.cos(angle) * REACH
         self.segments[:, 3] = y + np.sin(angle) * REACH
-        pen.no_fill()
-        pen.stroke((1.0, 1.0, 1.0, 190 / 255))
-        pen.stroke_weight(0.55)
-        pen.stroke_cap("square")
+        graphics.no_fill()
+        graphics.stroke((1.0, 1.0, 1.0, 190 / 255))
+        graphics.stroke_weight(0.55)
+        graphics.stroke_cap("square")
         # A segment that begins inside the panel can end outside it.
-        with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
-            pen.path(strokes(self.segments))
+        with graphics.layer(clip=Path.rect(0, 0, graphics.width, graphics.height)):
+            graphics.path(strokes(self.segments))
 
-    def reaction(self, pen: Pen) -> None:
+    def reaction(self, graphics: Graphics) -> None:
         shade = np.clip((self.first - self.second) * np.float32(255), 0, 255).astype(np.uint8)
         self.pixels[:, :, :3] = shade[:, :, None]
         blocks = self.pixels.repeat(BLOCK, axis=0).repeat(BLOCK, axis=1)
-        pen.image(io.image(blocks), 0, 0, pen.width, pen.height)
+        graphics.image(io.image(blocks), 0, 0, graphics.width, graphics.height)

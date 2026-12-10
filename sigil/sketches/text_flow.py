@@ -15,7 +15,7 @@ EDIT THESE FIRST
 
 from math import cos, sin, tau
 
-from sigil import Path, Pen, Transform, color, kit, motion, sketch
+from sigil import Path, Transform, color, kit, motion, sketch
 from sigil import text as typesetting
 
 WIDTH, HEIGHT = 960, 600
@@ -47,61 +47,65 @@ def drift(time: float) -> tuple[float, float]:
     return (width / 2 + 250 * sin(time * 0.45), height / 2 - 30 + 86 * cos(time * 0.6))
 
 
-@sketch(size=(WIDTH, HEIGHT), capture_at=2.4, background=kit.PALETTE.ground)
-def text_flow(pen: Pen) -> None:
-    left, top, width, height = COLUMN
-    x, y = drift(pen.time)
+@sketch(size=(WIDTH, HEIGHT), capture_at=2.4)
+class TextFlow:
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear(kit.PALETTE.ground)
+        time = self.context.clock.time
+        left, top, width, height = COLUMN
+        x, y = drift(time)
 
-    # The title: one layout, its words arriving in turn as outlines.
-    pen.text_font(kit.SANS, 58)
-    pen.text_style(weight=650, letter_spacing=-1.2)
-    title = pen.text_layout(TITLE)
-    for index, word in enumerate(title.words):
-        since = pen.time - motion.stagger(index, "140ms", 0.15)
-        if since <= 0:
-            continue
-        for glyph in word:
-            if glyph.advance <= 0:
+        # The title: one layout, its words arriving in turn as outlines.
+        canvas.text_font(kit.SANS, 58)
+        canvas.text_style(weight=650, letter_spacing=-1.2)
+        title = canvas.text_layout(TITLE)
+        for index, word in enumerate(title.words):
+            since = time - motion.stagger(index, "140ms", 0.15)
+            if since <= 0:
                 continue
-            try:
-                outline = title.outline(glyph)
-            except ValueError:
-                continue
-            drawn = motion.clamp(since / 0.7)
-            with pen.state():
-                pen.translate(left + glyph.x, 64 + glyph.y - title.baseline + 58)
-                pen.no_fill()
-                pen.stroke(kit.PALETTE.warm)
-                pen.stroke_weight(1.4)
-                length = outline.length()
-                pen.dash([length * drawn, length], 0)
-                pen.path(outline)
-                pen.dash(None)
-                pen.no_stroke()
-                pen.fill(color.with_alpha(kit.PALETTE.ink, motion.clamp((since - 0.45) / 0.5)))
-                pen.path(outline)
+            for glyph in word:
+                if glyph.advance <= 0:
+                    continue
+                try:
+                    outline = title.outline(glyph)
+                except ValueError:
+                    continue
+                drawn = motion.clamp(since / 0.7)
+                with canvas.state():
+                    canvas.translate(left + glyph.x, 64 + glyph.y - title.baseline + 58)
+                    canvas.no_fill()
+                    canvas.stroke(kit.PALETTE.warm)
+                    canvas.stroke_weight(1.4)
+                    length = outline.length()
+                    canvas.dash([length * drawn, length], 0)
+                    canvas.path(outline)
+                    canvas.dash(None)
+                    canvas.no_stroke()
+                    canvas.fill(color.with_alpha(kit.PALETTE.ink, motion.clamp((since - 0.45) / 0.5)))
+                    canvas.path(outline)
 
-    # The body: set into the column with the disc cut out of it.
-    disc = Path.circle(x, y, RADIUS)
-    flow = typesetting.Flow(width, height).exclude(disc, MARGIN)
-    pen.text_font(kit.SANS, 17)
-    pen.text_style(weight=400, letter_spacing=0, line_height=1.42)
-    body = pen.text_layout(HYPHENATED, flow=flow)
-    pen.fill(kit.PALETTE.ash)
-    pen.text_align("left", "top")
-    with pen.state():
-        pen.translate(left, top)
-        pen.text(body, 0, 0)
+        # The body: set into the column with the disc cut out of it.
+        disc = Path.circle(x, y, RADIUS)
+        flow = typesetting.Flow(width, height).exclude(disc, MARGIN)
+        canvas.text_font(kit.SANS, 17)
+        canvas.text_style(weight=400, letter_spacing=0, line_height=1.42)
+        body = canvas.text_layout(HYPHENATED, flow=flow)
+        canvas.fill(kit.PALETTE.ash)
+        canvas.text_align("left", "top")
+        with canvas.state():
+            canvas.translate(left, top)
+            canvas.text(body, 0, 0)
 
-        # The disc, and the line that rides its rim.
-        pen.fill(kit.PALETTE.cell)
-        pen.stroke(kit.PALETTE.rule)
-        pen.stroke_weight(1)
-        pen.path(disc)
-        pen.no_stroke()
-        pen.text_font(kit.SANS, 13)
-        pen.text_style(weight=600, letter_spacing=1.6, line_height=None)
-        pen.fill(kit.PALETTE.cool)
-        rim = Path.circle(x, y, RADIUS - 20).transformed(
-            (Transform.translate(x, y) @ Transform.rotate(-tau / 4) @ Transform.translate(-x, -y)).coefficients)
-        pen.text_along(RIM, rim, start=pen.time * 22)
+            # The disc, and the line that rides its rim.
+            canvas.fill(kit.PALETTE.cell)
+            canvas.stroke(kit.PALETTE.rule)
+            canvas.stroke_weight(1)
+            canvas.path(disc)
+            canvas.no_stroke()
+            canvas.text_font(kit.SANS, 13)
+            canvas.text_style(weight=600, letter_spacing=1.6, line_height=None)
+            canvas.fill(kit.PALETTE.cool)
+            rim = Path.circle(x, y, RADIUS - 20).transformed(
+                (Transform.translate(x, y) @ Transform.rotate(-tau / 4) @ Transform.translate(-x, -y)).coefficients)
+            canvas.text_along(RIM, rim, start=time * 22)
