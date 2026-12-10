@@ -31,8 +31,9 @@ of pages need, `python assets/fonts/install.py` installs the fonts the
 tests name, `python -m pytest` runs the package's tests,
 `cargo test --workspace` the primitives',
 `python -m sigil render|watch|repl|new|plates|info` runs sketches, and
-`cargo build --release -p sigil-sketchbook` builds `sketchbook`, the
-window a sketch runs in live (`target/release/sketchbook SKETCH`). When a
+`cargo build --release` in `hosts/sketchbook` builds `sketchbook`, the
+window a sketch runs in live, also outside the workspace
+(`hosts/sketchbook/target/release/sketchbook SKETCH`). When a
 dependency has what is needed but not quite, fork it and pin the fork;
 never copy its source in. The documentation conventions below hold there
 too.

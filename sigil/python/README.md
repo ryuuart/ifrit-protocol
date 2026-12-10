@@ -475,7 +475,7 @@ returns the new image, or `None` when the image on screen stands.
 
 ## The window: `sigil.sketchbook`
 
-`sketchbook`, the program `crates/sigil-sketchbook` builds, runs a sketch
+`sketchbook`, the program `hosts/sketchbook` builds, runs a sketch
 in a window of its own at the pace of the display:
 
 ```sh
@@ -486,8 +486,8 @@ sketchbook sketches               # opens the folder: choose a sketch, or start 
 It reloads on save exactly as `watch` does, since the same `Live` runs
 the sketch. Its bar lists the folder's sketches, starts a new one,
 restarts, pauses and saves the frame on screen as a PNG beside the
-sketch; the README of the crate has its keys, how it finds the Python
-environment, and how to build it.
+sketch; the README beside the program has its keys, how it finds the
+Python environment, and how to build it.
 
 All of what the window does with sketches is this module, and the
 program only presents it. A `sigil.sketchbook.Sketchbook` is a folder of

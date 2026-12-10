@@ -8,7 +8,7 @@ shaping, CSS layout, GPU composition and 3D rendering, each as a crate that
 knows nothing of the others' authoring concerns.
 
 ```
-sketchbook (crates/sigil-sketchbook): a Bevy window that starts Python,
+sketchbook (hosts/sketchbook): a Bevy window that starts Python,
      │        turns the sketch once a frame and shows what it drew
      │
 sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motion,
@@ -37,6 +37,12 @@ run time. The two meet only in `crates/sigil-page-interface`: C-layout
 values and tables of C functions, which both compile from the same source.
 Blitz is in none of the workspace's builds.
 
+The window is built apart as well, under `hosts/sketchbook`, for a reason
+of its own: Cargo gives a crate one set of features in a build, and the
+window's Bevy has a window, input and a UI, which the world's Bevy must
+not have. It links none of the primitives. It starts Python and drives
+the package, so the package it runs is the one an author imports.
+
 The diagram is the tree as it stands. Where it departs from the rules
 below is listed under *What does not follow the rules yet*.
 
@@ -46,8 +52,8 @@ below is listed under *What does not follow the rules yet*.
   every module of the package, the command line.
 - **Each crate's `README.md`** is the canon for that primitive: what it
   owns, what it refuses to own, and its known limits.
-  `crates/sigil-sketchbook/README.md` is the canon for the window:
-  its keys, how it finds Python, what to install to build it.
+- **`hosts/sketchbook/README.md`** is the canon for the window: its
+  keys, how it finds Python, what to install to build it.
 - This file is the canon for how the pieces fit, how to build and verify
   them, and the rules new work follows.
 
@@ -64,8 +70,8 @@ python3 -m venv .venv
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
 .venv/bin/python -m sigil info       # what this machine draws with
-cargo build --release -p sigil-sketchbook   # the window, target/release/sketchbook
-target/release/sketchbook sketches/bounce.py
+(cd hosts/sketchbook && cargo build --release)   # the window, built apart
+hosts/sketchbook/target/release/sketchbook sketches/bounce.py
 ```
 
 `sketchbook` links Python and Bevy's windowing, which on Linux need a
@@ -246,11 +252,13 @@ listed here.
 - Every hand-off between makers is a copy through the CPU.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
-- The window is a second graphics device beside the package's: the
+- The window is a graphics device of its own beside the package's: the
   package's natives are the extension in the Python environment, not
   crates linked into the host, so the host's Bevy and the package's
   compositor and world each open their own device and a frame crosses
-  between them as pixels.
+  between them as pixels. With the world a plugin in the host's app,
+  the host and the world are one Bevy with one set of features, and the
+  host joins the workspace.
 - Sigil's own components do not exist: `sigil.compose` over Blitz is the
   only element tree, and no crate lays boxes out on Taffy directly.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
@@ -277,13 +285,16 @@ listed here.
 run by its path:
 
 ```sh
-target/release/sketchbook sketches/bounce.py                  # live in a window, reloads on save
-target/release/sketchbook sketches                            # the folder: choose one, or start one
+sketchbook sketches/bounce.py                                 # live in a window, reloads on save
+sketchbook sketches                                           # the folder: choose one, or start one
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
 .venv/bin/python -m sigil watch sketches/hello_compose.py     # live in a browser tab, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
 .venv/bin/python -m sigil new sketches/mine.py                # a starter sketch to begin from
 ```
+
+`sketchbook` is `hosts/sketchbook/target/release/sketchbook`, or a link
+to it from a folder on `PATH`.
 
 Every sketch is a class under `@sketch`. One that draws only with verbs
 draws on the canvas the session lends and returns nothing; one that shows
