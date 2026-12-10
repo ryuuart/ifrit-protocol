@@ -467,6 +467,47 @@ sketch it starts from an empty one.
 
 The hosts are `sigil.host.preview.Preview` (a local web page) and
 `sigil.host.file.File` (the latest frame as a PNG, rewritten in place).
+`sigil.live.run` drives a host that has no loop of its own. A host that
+has one, a window, calls `sigil.live.Live.turn(elapsed, events)` once for
+each of its frames: it reads the file again if it was saved, hands over
+the input that arrived, moves the clock by the wall time that passed, and
+returns the new image, or `None` when the image on screen stands.
+
+## The window: `sigil.sketchbook`
+
+`sketchbook`, the program `crates/sigil-sketchbook` builds, runs a sketch
+in a window of its own at the pace of the display:
+
+```sh
+sketchbook sketches/bounce.py     # runs that sketch
+sketchbook sketches               # opens the folder: choose a sketch, or start one
+```
+
+It reloads on save exactly as `watch` does, since the same `Live` runs
+the sketch. Its bar lists the folder's sketches, starts a new one,
+restarts, pauses and saves the frame on screen as a PNG beside the
+sketch; the README of the crate has its keys, how it finds the Python
+environment, and how to build it.
+
+All of what the window does with sketches is this module, and the
+program only presents it. A `sigil.sketchbook.Sketchbook` is a folder of
+sketches and the one of them that is open:
+
+```python
+from sigil.sketchbook import Sketchbook
+
+book = Sketchbook("sketches/bounce.py")    # a file, which is run, or a folder, of which nothing is yet
+book.sketches()                            # the folder's files that declare a sketch
+image = book.turn(1 / 60)                  # one frame of a host; None when the image stands
+book.save()                                # sketches/Bounce_0001.png, the first number that is free
+book.new()                                 # writes sketch.py from the starter and opens it
+book.open("sketches/hello.py")             # finishes the running sketch and runs another
+```
+
+A file that cannot be read or set up leaves `error` saying why and is
+tried again when it is saved. `python -m sigil new PATH` writes the same
+starter, `sigil.sketchbook.STARTER`, to a path, and never over a file
+that is there.
 
 ## Plates: `sigil.plates`
 
@@ -497,6 +538,7 @@ python -m sigil render SKETCH [-o OUT] [--at T] [--scale S] [--target auto|cpu|d
                               [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--target T] [--scale S]
 python -m sigil repl  [SKETCH] [--size WxH]
+python -m sigil new    PATH
 python -m sigil plates PATHS... [--dir DIR] [--update]
 python -m sigil info
 ```
@@ -514,4 +556,5 @@ python -m sigil info
   keeps its old code until a restart; and a file that now declares a
   sketch class under another name starts that class from `setup`.
 - The live preview sends PNG frames to a browser: it shows a sketch
-  as it is edited, not at the pace of a native window.
+  as it is edited, not at the pace of a native window. `sketchbook` is
+  the native window, and a frame reaches it as pixels through the CPU.

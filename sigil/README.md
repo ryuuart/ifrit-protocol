@@ -8,8 +8,12 @@ shaping, CSS layout, GPU composition and 3D rendering, each as a crate that
 knows nothing of the others' authoring concerns.
 
 ```
+sketchbook (crates/sigil-sketchbook): a Bevy window that starts Python,
+     │        turns the sketch once a frame and shows what it drew
+     │
 sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motion,
-     │        the sketch contract, sessions, live reload, prompt, plates
+     │        the sketch contract, sessions, live reload, the sketchbook,
+     │        prompt, plates
      │
      └─ sigil._native (crates/sigil-python): one thin class a primitive
            │
@@ -42,6 +46,8 @@ below is listed under *What does not follow the rules yet*.
   every module of the package, the command line.
 - **Each crate's `README.md`** is the canon for that primitive: what it
   owns, what it refuses to own, and its known limits.
+  `crates/sigil-sketchbook/README.md` is the canon for the window:
+  its keys, how it finds Python, what to install to build it.
 - This file is the canon for how the pieces fit, how to build and verify
   them, and the rules new work follows.
 
@@ -58,7 +64,13 @@ python3 -m venv .venv
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
 .venv/bin/python -m sigil info       # what this machine draws with
+cargo build --release -p sigil-sketchbook   # the window, target/release/sketchbook
+target/release/sketchbook sketches/bounce.py
 ```
+
+`sketchbook` links Python and Bevy's windowing, which on Linux need a
+few system packages; its README lists them. It runs sketches with the
+package in `.venv`, which it finds on its own from inside a checkout.
 
 `maturin develop` installs the package in place, so editing a `.py` file
 needs no rebuild; editing a crate does. Tests that need a graphics device
@@ -234,7 +246,11 @@ listed here.
 - Every hand-off between makers is a copy through the CPU.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
-- No host opens a window; the browser preview is the only live one.
+- The window is a second graphics device beside the package's: the
+  package's natives are the extension in the Python environment, not
+  crates linked into the host, so the host's Bevy and the package's
+  compositor and world each open their own device and a frame crosses
+  between them as pixels.
 - Sigil's own components do not exist: `sigil.compose` over Blitz is the
   only element tree, and no crate lays boxes out on Taffy directly.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
@@ -261,9 +277,12 @@ listed here.
 run by its path:
 
 ```sh
+target/release/sketchbook sketches/bounce.py                  # live in a window, reloads on save
+target/release/sketchbook sketches                            # the folder: choose one, or start one
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
-.venv/bin/python -m sigil watch sketches/hello_compose.py     # live, reloads on save
+.venv/bin/python -m sigil watch sketches/hello_compose.py     # live in a browser tab, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
+.venv/bin/python -m sigil new sketches/mine.py                # a starter sketch to begin from
 ```
 
 Every sketch is a class under `@sketch`. One that draws only with verbs
@@ -311,6 +330,7 @@ and drops their machinery:
 | passes, feedback and shader effects over finished frames | `sigil.compositor` over `sigil-compositor` |
 | motion as functions of time on the caller's clock | `sigil.motion` |
 | one sketch contract, hosted live, headless and against plates | `sigil.sketch`, `sigil.session`, `sigil.live`, `sigil.plates` |
+| a host program that runs a sketch in a window, with a catalogue to choose from | `sketchbook` over `sigil.sketchbook` |
 | resource access and image meaning | Python's own libraries, through `sigil.io` |
 
 ## Known limits of the whole
@@ -318,8 +338,10 @@ and drops their machinery:
 - A world's frame and what a world wears travel between the two GPU
   stacks through the CPU: Bevy opens its own device. Sharing one device
   (`sigil_compositor::Gpu::from_device` takes a host's) removes the copies.
-- The live host is a browser preview over a local socket and a file that
-  is rewritten each frame. There is no native window yet.
+- The window and the package draw on two graphics devices, so every
+  frame the window shows is read back from one and uploaded to the other.
+- The window has controls for the host's own verbs only: nothing in it
+  edits a sketch or a sketch's values.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
 - Audio, video and capture devices are not adapted yet.
