@@ -114,3 +114,4 @@
 - [text-engine-design](text-engine-design.md) — DESIGN of the sigil-text rebuild after SigilWeave: base crates, module map, names, rules for implementing agents
 - [text-engine-progress](text-engine-progress.md) — PROGRESS of the sigil-text rebuild: stage list, what landed, Slang finding, public names for the owner's review
 - [text-engine-consumers](text-engine-consumers.md) — who uses the old sigil-text surface (sigil-page, the binding, sigil.text, sketches, tests) and what the new Layout must serve at the flip
+- [sketchbook-window-checks](sketchbook-window-checks.md) — recipe for running and checking the sketchbook window (sigil/hosts/sketchbook) headless: Xvfb, lavapipe, xdotool, and the harness traps that look like bugs
