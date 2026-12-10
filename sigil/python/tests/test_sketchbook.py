@@ -164,7 +164,7 @@ def test_a_prompt_keeps_what_was_declared_and_opens_another(tmp_path, book):
 
     # Opened by name, changed at the prompt and kept again under the same name with no name given.
     live = Live(sketchbook.find("made"), target="cpu")
-    prompt = Prompt(live, read=typing('INK = "#0000ff"', "sketch.note = 1", "save_sketch()"))
+    prompt = Prompt(live, read=typing('INK = "#0000ff"', "self.note = 1", "save_sketch()"))
     prompt.start()
     run(live, File(tmp_path / "latest.png"), fps=200, prompt=prompt, until=lambda: prompt.closed)
     assert open(sketchbook.path("made")).read() == text + '\n\nINK = "#0000ff"\n'

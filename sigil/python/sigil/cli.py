@@ -214,7 +214,7 @@ def _live(options) -> int:
     prompt = None
     if options.command == "repl":
         prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change and "
-                                     "`sketch` is the running instance; seek(t), pause(), play(), "
+                                     "`self` is the running instance; seek(t), pause(), play(), "
                                      "restart() and save(path) drive it; save_sketch(name) keeps "
                                      "it in the sketchbook and open_sketch(name) runs another. "
                                      "Ctrl-D leaves.")

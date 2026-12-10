@@ -455,13 +455,15 @@ instances of the class the file names. Only a restart (the preview's
 button, `restart()` at the prompt) runs `finish`, makes a new instance
 and runs `setup`. A file that fails to load, or a new version that raises
 in `update` or `draw`, leaves the last code that worked running, with the
-error under the frame; time carries on across reloads.
+error under the frame until a version that draws is saved; time carries
+on across reloads.
 
 `python -m sigil repl [SKETCH]` does the same with a prompt in the
 terminal. Statements run between frames, inside the sketch's own
 namespace, so changing a name the sketch reads, or the running instance,
 shows in the next frame, and declaring a new sketch class runs it in its
-place. The prompt also knows `sketch` (the running instance), `session`,
+place. The prompt also knows `self` (the running instance, as its own
+methods name it), `session`,
 `seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`, which
 writes the frame on show as a PNG. With no sketch it starts from an empty
 one. `save_sketch(name)` keeps the sketch in the sketchbook and
@@ -518,7 +520,7 @@ At a prompt, `save_sketch(name)` keeps the text of the file the sketch
 was read from, if it was read from one, followed by the statements typed
 that declared something: imports, functions, classes and assignments to
 plain names. Statements that drove the session (`seek(2)`,
-`sketch.count = 0`) are left out. A sketch started at an empty prompt
+`self.count = 0`) are left out. A sketch started at an empty prompt
 is kept with the imports of the starting names its statements read. With
 no name, `save_sketch()` keeps under the name the sketch was opened by or
 last kept under.

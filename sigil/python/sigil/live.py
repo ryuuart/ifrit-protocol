@@ -69,6 +69,9 @@ class Live:
         self._dirty = True
         # What puts the code that last drew back, while a new version has not drawn yet.
         self._undo = None
+        # Whether the error is of a version that was put back: it stands
+        # while the code before it draws, until another version is taken.
+        self._rejected = False
         if self.path is not None:
             self._load()
             if self.session is None:
@@ -94,6 +97,7 @@ class Live:
     def _taken(self) -> None:
         self.generation += 1
         self.error = None
+        self._rejected = False
         self._dirty = True
 
     def _reload(self, sketch: Sketch) -> None:
@@ -212,10 +216,11 @@ class Live:
             if self._undo is not None:
                 self._undo()
                 self._undo = None
+                self._rejected = True
                 self._dirty = True
             return None
         self._undo = None
-        if self.error is not None and not self.error.startswith("reading"):
+        if self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
         return self.image
 
