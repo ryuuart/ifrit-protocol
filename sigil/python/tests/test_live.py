@@ -129,9 +129,12 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     assert live.step(0.5) is None
     assert "ZeroDivisionError" in live.error and "live.py" in live.error
     assert live.image.pixel(5, 5) == (255, 0, 0, 255)
-    # The code that worked runs on: the next frame steps and draws by it.
+    # The code that worked runs on: the next frame steps and draws by it,
+    # and the failure stays on show until a version that draws is saved.
     assert live.step(0.1).pixel(5, 5) == (255, 0, 0, 255)
     assert live.session.instance is instance
+    assert "ZeroDivisionError" in live.error and "ZeroDivisionError" in live.status()["error"]
+    assert len(reports) == 2
 
     write(path, COUNTER.format(step=1, ink="#00ff00"), later=6)
     assert live.poll() and live.generation == 3 and live.error is None
@@ -151,7 +154,7 @@ def test_a_live_clock_moves_at_most_a_catch_up_a_frame(tmp_path):
 def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys):
     path = write(tmp_path / "prompted.py", DOT)
     live = Live(path, target="cpu")
-    lines = iter(['INK = "#0000ff"', "pause(); seek(3)", "sketch.context.clock.time", "1 / 0",
+    lines = iter(['INK = "#0000ff"', "pause(); seek(3)", "self.context.clock.time", "1 / 0",
                   f"save({str(tmp_path / 'out.png')!r})"])
 
     def read(prompt):
@@ -197,3 +200,30 @@ def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
         assert preview.events() == [event] and preview.events() == []
     finally:
         preview.close()
+
+
+def test_a_sketch_is_declared_at_an_empty_prompt_as_a_file_declares_one(tmp_path):
+    from sigil.prompt import vocabulary
+
+    live = Live(target="cpu")
+    live.namespace.update(vocabulary())
+    lines = iter(["@sketch(size=(10, 10))", "class Made:", "    def setup(self):", "        self.ink = '#00ff00'",
+                  "    def draw(self):", "        canvas = self.context.canvas",
+                  "        canvas.no_stroke(); canvas.fill(self.ink); canvas.rect(0, 0, 10, 10)", "",
+                  "self.ink = '#0000ff'"])
+
+    def read(prompt):
+        try:
+            return next(lines)
+        except StopIteration:
+            raise EOFError from None
+
+    prompt = Prompt(live, read=read)
+    prompt.start()
+    out = tmp_path / "latest.png"
+    run(live, File(out), fps=200, prompt=prompt, until=lambda: prompt.closed)
+    from sigil import io
+
+    assert type(live.session.instance).__name__ == "Made" and live.session.settings.size == (10.0, 10.0)
+    assert io.image(out).pixel(5, 5) == (0, 0, 255, 255)
+    assert prompt.source().startswith("from sigil import sketch\n")

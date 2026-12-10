@@ -4,14 +4,14 @@ Lines are read on a thread of their own so the sketch keeps drawing while
 someone types, and each finished statement is run by the frame loop
 between two frames, on the loop's thread, in the namespace of the sketch
 itself. Assigning to one of the sketch's names, changing the running
-instance (``sketch``), or giving its class a new method shows in the next
+instance (``self``), or giving its class a new method shows in the next
 frame; declaring a new sketch class runs it in place of the old one.
 
 The prompt remembers the statements that declared something: imports,
 functions, classes and assignments to plain names. ``save_sketch`` keeps
 them in the sketchbook as a sketch file, after the text of the file the
 sketch was read from when it was read from one. Statements that only
-drove the session (``seek(2)``, ``sketch.count = 0``) are not part of it.
+drove the session (``seek(2)``, ``self.count = 0``) are not part of it.
 """
 
 from __future__ import annotations
@@ -173,7 +173,7 @@ class Prompt:
             return file
 
         return {
-            "live": live, "session": live.session, "sketch": live.session.instance,
+            "live": live, "session": live.session, "self": live.session.instance,
             "seek": seek, "pause": pause, "play": play, "restart": live.restart, "save": save,
             "save_sketch": save_sketch, "open_sketch": open_sketch,
         }
@@ -191,8 +191,7 @@ class Prompt:
             return base + ("\n\n\n" + typed if typed else "") + "\n"
         tree = ast.parse(typed)
         read = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
-        # ``sketch`` at the prompt is the running instance, never the package's decorator.
-        wanted = sorted((read & set(vocabulary())) - _bound(tree) - {"sketch"})
+        wanted = sorted((read & set(vocabulary())) - _bound(tree))
         imports = ["import math"] if "math" in wanted else []
         package = [name for name in wanted if name != "math"]
         if package:
