@@ -19,10 +19,10 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
         camera((0, 1, 8), fov=math.radians(30)),
         background="#102030", bloom=0.2, tonemap="aces",
     )
-    assert made.keys() == ["card", "#1"]
+    assert made._keys() == ["card", "#1"]
     assert [type(light).__name__ for light in made.lights] == ["Sun", "Lamp"]
     assert made.camera.position == (0.0, 1.0, 8.0)
-    assert made.surfaces() == {"page"}
+    assert made._surfaces() == {"page"}
     assert made.describe().splitlines() == [
         "scene background #102030, ambient #ffffff 80, tonemap aces, bloom 0.2",
         "camera at (0 1 8) toward (0 0 0) fov 30deg",
@@ -33,7 +33,7 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
         "object #1: sphere 1 at (2 0 0)",
         "  #ffffff, metallic 0 roughness 0.5",
     ]
-    lowered = made.lower()
+    lowered = made._lower()
     assert lowered["objects"][0]["material"]["texture"] == "drawing surface page x1"
     assert lowered["background"] == pytest.approx((16 / 255, 32 / 255, 48 / 255, 1.0))
 
@@ -57,7 +57,7 @@ def test_turns_and_shapes_are_what_their_words_say():
 
     # A bent sheet is as wide along its curve as a flat one, and its edges
     # go away from the viewer when the angle is positive.
-    kind, positions, normals, uvs, indices = bent(2.0, 1.0, math.pi, columns=8).mesh.lower()
+    kind, positions, normals, uvs, indices = bent(2.0, 1.0, math.pi, columns=8).mesh._lower()
     assert kind == "triangles" and len(positions) == 18 and len(indices) == 8 * 6
     radius = 2.0 / math.pi
     assert positions[0] == pytest.approx((-radius, 0.5, -radius))
@@ -68,9 +68,9 @@ def test_turns_and_shapes_are_what_their_words_say():
 
     # A relief with no depth faces the viewer everywhere, and a mesh
     # given without normals faces the way its triangles are wound.
-    _, positions, normals, _, _ = relief(2, 2, lambda u, v: 0.0, columns=2, rows=2).mesh.lower()
+    _, positions, normals, _, _ = relief(2, 2, lambda u, v: 0.0, columns=2, rows=2).mesh._lower()
     assert positions[0] == (-1.0, 1.0, 0.0) and all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    _, _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).lower()
+    _, _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2])._lower()
     assert normals == [(0.0, 0.0, 1.0)] * 3
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
@@ -78,12 +78,12 @@ def test_turns_and_shapes_are_what_their_words_say():
     # A lathe sweeps its profile about y with the outside away from the
     # axis; a surface faces the side from which u runs right and v down;
     # a solid's faces are flat and face outward.
-    _, positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh.lower()
+    _, positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh._lower()
     assert positions[0] == pytest.approx((1, 0, 0)) and positions[1] == pytest.approx((0, 0, 1))
     assert normals[0] == pytest.approx((1, 0, 0)) and uvs[0] == (0.0, 1.0) and len(indices) == 4 * 6
-    _, positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh.lower()
+    _, positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh._lower()
     assert all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    _, positions, normals, _, indices = dodecahedron(1.0).mesh.lower()
+    _, positions, normals, _, indices = dodecahedron(1.0).mesh._lower()
     assert len(positions) == 12 * 5 and len(indices) == 12 * 3 * 3
     assert all(math.hypot(*point) == pytest.approx(1.0) for point in positions)
     assert all(sum(a * b for a, b in zip(point, normal)) > 0.7 for point, normal in zip(positions, normals))
@@ -204,9 +204,9 @@ def test_a_surface_is_lit_as_its_drawings_say(needs_device):
                                background="#000000", tonemap="none"), {}, 64, 64)
     assert image.pixel(56, 32)[0] > image.pixel(8, 32)[0] + 25
     # A map is worked out again only when what it is made from changes.
-    (name, (_, first)), = world._maps.items()
+    (name, (_, first)), = world._kept_maps.items()
     world.render(scene(plated, camera(orthographic=2.0)), {}, 64, 64)
-    assert world._maps[name][1] is first
+    assert world._kept_maps[name][1] is first
 
 
 def test_a_picture_that_has_not_changed_is_not_drawn_again(needs_device):
@@ -224,4 +224,4 @@ def test_a_picture_that_has_not_changed_is_not_drawn_again(needs_device):
     assert world._rasters[name][2] is not first
     assert image.pixel(16, 16) == (255, 0, 255, 255)
     world.render(flat(), {}, 32, 32)
-    assert world._rasters == {} and world._maps == {}
+    assert world._rasters == {} and world._kept_maps == {}

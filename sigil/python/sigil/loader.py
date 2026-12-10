@@ -54,14 +54,14 @@ def load(path: str | os.PathLike) -> Sketch:
         if _inside(getattr(sys.modules[name], "__file__", None), directory)
     }
     configured = declaring._configured[-1] if declaring._configured else None
-    return declaring.from_namespace(module.__dict__, path, configured)
+    return declaring._from_namespace(module.__dict__, path, configured)
 
 
 def empty(**settings) -> Sketch:
     """A sketch with no hooks yet, whose namespace is where a prompt defines them."""
     namespace: dict = {"__name__": "sigil_sketch_prompt"}
     declaring._settings(settings)
-    return declaring.from_namespace(namespace, None, settings, allow_empty=True)
+    return declaring._from_namespace(namespace, None, settings, allow_empty=True)
 
 
 def files(sketch: Sketch) -> set[str]:

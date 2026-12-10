@@ -2,7 +2,7 @@ import pytest
 
 import sigil
 from sigil import Picture, Path, Transform
-from sigil.compositor import flatten, layer, previous, shader, solid, source, stack
+from sigil.compositor import _flatten, layer, previous, shader, solid, source, stack
 
 
 def square(color, x=0.0, size=20.0):
@@ -40,22 +40,22 @@ def test_a_stack_flattens_to_the_picture_it_describes():
     surfaces = {"a": square("#ff0000"), "b": square("#0000ff")}
     composed = stack(solid("#000000"), source("a"),
                      layer(source("b"), opacity=0.5, transform=Transform.translate(10, 0)))
-    image = sigil.render_cpu(flatten(composed, surfaces, 40, 20), 40, 20)
+    image = sigil.render_cpu(_flatten(composed, surfaces, 40, 20), 40, 20)
     assert image.pixel(5, 5) == (255, 0, 0, 255)
     assert image.pixel(15, 5) == (128, 0, 128, 255)
     assert image.pixel(25, 5) == (0, 0, 128, 255)
     assert image.pixel(35, 5) == (0, 0, 0, 255)
     with pytest.raises(ValueError, match="a blur is evaluated on a graphics device"):
-        flatten(source("a").blurred(2), surfaces, 40, 20)
+        _flatten(source("a").blurred(2), surfaces, 40, 20)
     with pytest.raises(KeyError, match="a surface named 'missing'"):
-        flatten(source("missing"), surfaces, 40, 20)
+        _flatten(source("missing"), surfaces, 40, 20)
 
 
 def test_the_device_and_the_reference_agree_on_a_stack(needs_device):
     surfaces = {"a": square("#ff0000"), "b": square("#0000ff", x=10)}
     composed = stack(solid("#202020"), source("a"), layer(source("b"), opacity=0.5))
-    reference = sigil.render_cpu(flatten(composed, surfaces, 40, 20), 40, 20)
-    drawn = sigil.device().render(composed.native(), surfaces, 40, 20)
+    reference = sigil.render_cpu(_flatten(composed, surfaces, 40, 20), 40, 20)
+    drawn = sigil.device().render(composed._native(), surfaces, 40, 20)
     report = sigil.compare_images(reference, drawn)
     assert report["content"]["max"] <= 2 and report["clear"]["max"] <= 2
 
@@ -64,7 +64,7 @@ def test_lengths_in_a_composition_are_units_whatever_the_scale(needs_device):
     surfaces = {"a": square("#ffffff", size=10)}
     composed = stack(solid("#000000"), layer(source("a"), transform=Transform.translate(20, 0)))
     for scale in (1.0, 2.0):
-        image = sigil.device().render(composed.native(scale), surfaces, 40, 20, scale)
+        image = sigil.device().render(composed._native(scale), surfaces, 40, 20, scale)
         assert (image.width, image.height) == (40 * scale, 20 * scale)
         # The square sits from 20 to 30 units across at either scale.
         assert image.pixel(int(25 * scale), int(5 * scale))[0] == 255
@@ -79,7 +79,7 @@ def test_a_shader_reads_its_inputs_uniforms_and_clock(needs_device):
     }
     """
     composed = shader(tint, solid("#404040"), gain=2.0, tint=(0.0, 0.25, 0.0, 0.0))
-    image = sigil.device().render(composed.native(), {}, 8, 8, 1.0, 2.0)
+    image = sigil.device().render(composed._native(), {}, 8, 8, 1.0, 2.0)
     assert image.pixel(4, 4) == (128, 255, 128, 255)
     with pytest.raises(ValueError, match="shade"):
-        sigil.device().render(shader("fn wrong() {}", solid("#000")).native(), {}, 8, 8)
+        sigil.device().render(shader("fn wrong() {}", solid("#000"))._native(), {}, 8, 8)

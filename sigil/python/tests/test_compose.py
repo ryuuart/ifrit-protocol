@@ -1,7 +1,7 @@
 import pytest
 
 from sigil import Transform
-from sigil.compose import Page, Ref, canvas, column, declaration, div, html, p, row, text
+from sigil.compose import Page, Ref, _declaration, canvas, column, div, html, p, row, text
 
 
 def test_keyword_arguments_become_css_declarations():
@@ -18,7 +18,7 @@ def test_keyword_arguments_become_css_declarations():
         ("float_", "left"): ("float", "left"),
         ("--accent", "#fff"): ("--accent", "#fff"),
     }
-    assert {given: declaration(*given) for given in table} == table
+    assert {given: _declaration(*given) for given in table} == table
 
 
 def test_a_description_lays_out_as_css_says(needs_page_engine):

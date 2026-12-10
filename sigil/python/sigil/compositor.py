@@ -50,13 +50,13 @@ class Node:
     @property
     def feeds_back(self) -> bool:
         """Whether this reads the frame before it, so that frames must be drawn in order."""
-        return any(node.feeds_back for node in self.inputs_of())
+        return any(node.feeds_back for node in self._inputs_of())
 
-    def inputs_of(self) -> tuple["Node", ...]:
+    def _inputs_of(self) -> tuple["Node", ...]:
         """The nodes this one is made from."""
         return ()
 
-    def native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self, scale: float = 1.0) -> _native.Node:
         """The composition as the device takes it, with lengths turned into pixels."""
         raise NotImplementedError
 
@@ -81,7 +81,7 @@ class Source(Node):
     def needs_device(self) -> bool:
         return False
 
-    def native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self, scale: float = 1.0) -> _native.Node:
         return _native.Node.source(self.name)
 
     def describe(self, indent: str = "") -> str:
@@ -98,7 +98,7 @@ class Solid(Node):
     def needs_device(self) -> bool:
         return False
 
-    def native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self, scale: float = 1.0) -> _native.Node:
         return _native.Node.solid(self.color)
 
     def describe(self, indent: str = "") -> str:
@@ -121,7 +121,7 @@ class Stack(Node):
 
     layers: tuple[Layer, ...]
 
-    def inputs_of(self) -> tuple[Node, ...]:
+    def _inputs_of(self) -> tuple[Node, ...]:
         return tuple(item.node for item in self.layers)
 
     def sources(self) -> set[str]:
@@ -131,13 +131,13 @@ class Stack(Node):
     def needs_device(self) -> bool:
         return any(item.node.needs_device for item in self.layers)
 
-    def native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self, scale: float = 1.0) -> _native.Node:
         # A placement is in units and the device works in pixels, so it is
         # carried into pixels: scale down, place, scale back up.
         to_pixels, to_units = Transform.scale(scale), Transform.scale(1.0 / scale)
         return _native.Node.stack([
             (
-                item.node.native(scale),
+                item.node._native(scale),
                 item.opacity,
                 item.blend,
                 None if item.transform == IDENTITY else (to_pixels @ item.transform @ to_units).coefficients,
@@ -178,14 +178,14 @@ class Shader(Node):
     inputs: tuple[Node, ...] = ()
     uniforms: tuple[tuple[str, object], ...] = ()
 
-    def inputs_of(self) -> tuple[Node, ...]:
+    def _inputs_of(self) -> tuple[Node, ...]:
         return self.inputs
 
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))
 
-    def native(self, scale: float = 1.0) -> _native.Node:
-        return _native.Node.shader(self.wgsl, [node.native(scale) for node in self.inputs],
+    def _native(self, scale: float = 1.0) -> _native.Node:
+        return _native.Node.shader(self.wgsl, [node._native(scale) for node in self.inputs],
                                    [(name, value) for name, value in self.uniforms])
 
     def describe(self, indent: str = "") -> str:
@@ -202,14 +202,14 @@ class Blur(Node):
     input: Node
     sigma: float
 
-    def inputs_of(self) -> tuple[Node, ...]:
+    def _inputs_of(self) -> tuple[Node, ...]:
         return (self.input,)
 
     def sources(self) -> set[str]:
         return self.input.sources()
 
-    def native(self, scale: float = 1.0) -> _native.Node:
-        return self.input.native(scale).blurred(self.sigma * scale)
+    def _native(self, scale: float = 1.0) -> _native.Node:
+        return self.input._native(scale).blurred(self.sigma * scale)
 
     def describe(self, indent: str = "") -> str:
         return f"{indent}blur {self.sigma:g}\n{self.input.describe(indent + '  ')}"
@@ -223,7 +223,7 @@ class Previous(Node):
     def feeds_back(self) -> bool:
         return True
 
-    def native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self, scale: float = 1.0) -> _native.Node:
         return _native.Node.previous()
 
     def describe(self, indent: str = "") -> str:
@@ -299,7 +299,7 @@ def previous() -> Previous:
     return Previous()
 
 
-def flatten(node: Node, surfaces: dict, width: float, height: float) -> _native.Picture:
+def _flatten(node: Node, surfaces: dict, width: float, height: float) -> _native.Picture:
     """A composition that needs no device as one picture.
 
     Stacks of sources and solids are what a picture can express exactly;
@@ -307,11 +307,11 @@ def flatten(node: Node, surfaces: dict, width: float, height: float) -> _native.
     the same arithmetic as one in a picture.
     """
     picture = _native.Picture()
-    _flatten(node, surfaces, width, height, picture, IDENTITY)
+    _flatten_into(node, surfaces, width, height, picture, IDENTITY)
     return picture
 
 
-def _flatten(node: Node, surfaces: dict, width: float, height: float, picture: _native.Picture,
+def _flatten_into(node: Node, surfaces: dict, width: float, height: float, picture: _native.Picture,
              placed: Transform) -> None:
     frame = _native.Path.rect(0, 0, width, height)
     if isinstance(node, Solid):
@@ -333,7 +333,7 @@ def _flatten(node: Node, surfaces: dict, width: float, height: float, picture: _
             plain = item.opacity == 1.0 and item.blend == "normal"
             if not plain:
                 picture.push(None, None, item.opacity, item.blend)
-            _flatten(item.node, surfaces, width, height, picture, inner)
+            _flatten_into(item.node, surfaces, width, height, picture, inner)
             if not plain:
                 picture.pop()
     else:

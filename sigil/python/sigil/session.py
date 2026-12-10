@@ -126,7 +126,7 @@ class Frame:
         """The whole frame as one picture, when it needs no device."""
         if self.worlds():
             raise ValueError("this frame has a world in it, which a graphics device renders, not a picture")
-        return composition.flatten(self.composition, self.surfaces, self.width, self.height)
+        return composition._flatten(self.composition, self.surfaces, self.width, self.height)
 
     def transcript(self) -> str:
         """The frame as text: the composition, then what each surface it reads drew.
@@ -136,7 +136,7 @@ class Frame:
         parts = [f"frame {self.width:g} by {self.height:g} at {self.time:g}s", self.composition.describe()]
         read = set(self.composition.sources())
         for scene in self.worlds().values():
-            read |= scene.surfaces()
+            read |= scene._surfaces()
         for name in sorted(read):
             surface = self.surfaces.get(name)
             parts.append(f"surface {name}")
@@ -184,14 +184,14 @@ class Frame:
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
-            return device().render(self.composition.native(scale), self._drawn(scale, exact), self.width,
+            return device().render(self.composition._native(scale), self._drawn(scale, exact), self.width,
                                    self.height, scale, self.time, self.stream)
         return _native.render_cpu(self.picture(), self.width, self.height, scale, None, target != "fast")
 
     def feed(self, scale: float | None = None) -> None:
         """Draws the frame on the device only so that the next one can read it back as the frame before."""
         scale = self.scale if scale is None else scale
-        device().render(self.composition.native(scale), self._drawn(scale), self.width, self.height,
+        device().render(self.composition._native(scale), self._drawn(scale), self.width, self.height,
                         scale, self.time, self.stream, False)
 
 
@@ -297,7 +297,7 @@ class Session:
             layers.append(composition.solid(self.settings.background))
         scene = surfaces.get("world")
         # A surface the world wears is seen there, not laid over the frame too.
-        worn = scene.surfaces() if isinstance(scene, scenery.Scene) else set()
+        worn = scene._surfaces() if isinstance(scene, scenery.Scene) else set()
         for name in ("world", "canvas", "page"):
             if name in surfaces and name not in worn:
                 layers.append(composition.source(name))

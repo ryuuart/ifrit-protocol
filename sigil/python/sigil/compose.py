@@ -57,7 +57,7 @@ def _number(value: float) -> str:
     return str(int(rounded)) if rounded == int(rounded) else repr(rounded)
 
 
-def declaration(name: str, value) -> tuple[str, str]:
+def _declaration(name: str, value) -> tuple[str, str]:
     """A keyword argument as a CSS property and its value text."""
     name = name if name.startswith("--") else name.rstrip("_").replace("_", "-")
     return name, _value(name, value)
@@ -137,7 +137,7 @@ class Element:
                     self.style[name] = _value(name, value)
         for name, value in properties.items():
             if value is not None:
-                name, value = declaration(name, value)
+                name, value = _declaration(name, value)
                 self.style[name] = value
         self.draw: Callable[[Pen], None] | None = None
         self.markup: str | None = None
@@ -146,7 +146,7 @@ class Element:
     def styled(self, **properties) -> "Element":
         """This element with more declarations, for kits that restyle what they are given."""
         for name, value in properties.items():
-            name, value = declaration(name, value)
+            name, value = _declaration(name, value)
             self.style[name] = value
         return self
 
@@ -270,11 +270,11 @@ class Page:
                  markup: str | None = None):
         self._sheets: dict[str, int] = {}
         if markup is None:
-            self.native = _native.Page(int(width), int(height))
+            self._native = _native.Page(int(width), int(height))
             self.stylesheet(_DESCRIBED)
         else:
-            self.native = _native.Page.from_html(markup, int(width), int(height))
-        self.width, self.height = self.native.size
+            self._native = _native.Page.from_html(markup, int(width), int(height))
+        self.width, self.height = self._native.size
         self._mounted: list[_Mounted] = []
         self._time = 0.0
         self._frame = 0
@@ -292,18 +292,18 @@ class Page:
     def stylesheet(self, css: str) -> None:
         """Adds a style sheet; adding the same text again changes nothing."""
         if css not in self._sheets:
-            self._sheets[css] = self.native.add_stylesheet(css)
+            self._sheets[css] = self._native.add_stylesheet(css)
 
     def resize(self, width: float, height: float) -> None:
-        self.native.resize(int(width), int(height))
-        self.width, self.height = self.native.size
+        self._native.resize(int(width), int(height))
+        self.width, self.height = self._native.size
 
     # -- description to document ----------------------------------------
 
     def render(self, tree) -> None:
         """Makes the page's body match a description, changing only what differs."""
         described = list(_flatten([tree]))
-        self._mounted = self._reconcile(self.native.root(), self._mounted, described)
+        self._mounted = self._reconcile(self._native.root(), self._mounted, described)
 
     def _reconcile(self, parent: int, old: list[_Mounted], new: list) -> list[_Mounted]:
         keyed: dict = {}
@@ -338,7 +338,7 @@ class Page:
         for mounted in old:
             if mounted.node not in kept:
                 self._release(mounted)
-                self.native.remove(mounted.node)
+                self._native.remove(mounted.node)
 
         survivors = [mounted.node for mounted in old if mounted.node in kept]
         if survivors == [mounted.node for mounted in result if mounted.node in kept]:
@@ -348,29 +348,29 @@ class Page:
             for mounted in reversed(result):
                 if mounted.node in created:
                     if following is None:
-                        self.native.append(parent, mounted.node)
+                        self._native.append(parent, mounted.node)
                     else:
-                        self.native.insert_before(following, mounted.node)
+                        self._native.insert_before(following, mounted.node)
                 following = mounted.node
         else:
             for mounted in result:
-                self.native.append(parent, mounted.node)
+                self._native.append(parent, mounted.node)
         return result
 
     def _create(self, source) -> _Mounted:
         if isinstance(source, str):
-            return _Mounted(self.native.create_text(source), source)
-        mounted = _Mounted(self.native.create_element(source.tag), source)
+            return _Mounted(self._native.create_text(source), source)
+        mounted = _Mounted(self._native.create_element(source.tag), source)
         for name, value in source.attributes.items():
-            self.native.set_attribute(mounted.node, name, value)
+            self._native.set_attribute(mounted.node, name, value)
         for name, value in source.style.items():
             self._set_style(mounted.node, source, name, value)
         if source.markup is not None:
-            self.native.set_inner_html(mounted.node, source.markup)
+            self._native.set_inner_html(mounted.node, source.markup)
         else:
             mounted.children = self._reconcile(mounted.node, [], list(source.children))
         if source.ref is not None:
-            source.ref._page, source.ref._node = self.native, mounted.node
+            source.ref._page, source.ref._node = self._native, mounted.node
         return mounted
 
     def _update(self, mounted: _Mounted, source) -> None:
@@ -378,34 +378,34 @@ class Page:
         mounted.source = source
         if isinstance(source, str):
             if source != before:
-                self.native.set_text(mounted.node, source)
+                self._native.set_text(mounted.node, source)
             return
         for name in before.attributes.keys() - source.attributes.keys():
-            self.native.remove_attribute(mounted.node, name)
+            self._native.remove_attribute(mounted.node, name)
         for name, value in source.attributes.items():
             if before.attributes.get(name) != value:
-                self.native.set_attribute(mounted.node, name, value)
+                self._native.set_attribute(mounted.node, name, value)
         for name in before.style.keys() - source.style.keys():
-            self.native.remove_style(mounted.node, name)
+            self._native.remove_style(mounted.node, name)
         for name, value in source.style.items():
             if before.style.get(name) != value:
                 self._set_style(mounted.node, source, name, value)
         if source.markup is not None:
             if source.markup != before.markup:
                 self._release_children(mounted)
-                self.native.set_inner_html(mounted.node, source.markup)
+                self._native.set_inner_html(mounted.node, source.markup)
         else:
             if before.markup is not None:
-                self.native.set_inner_html(mounted.node, "")
+                self._native.set_inner_html(mounted.node, "")
             mounted.children = self._reconcile(mounted.node, mounted.children, list(source.children))
         if before.ref is not None and before.ref is not source.ref:
             before.ref._page = before.ref._node = None
         if source.ref is not None:
-            source.ref._page, source.ref._node = self.native, mounted.node
+            source.ref._page, source.ref._node = self._native, mounted.node
 
     def _set_style(self, node: int, source: Element, name: str, value: str) -> None:
         try:
-            self.native.set_style(node, name, value)
+            self._native.set_style(node, name, value)
         except ValueError as problem:
             raise ValueError(f"on <{source.tag}>: {problem}") from None
 
@@ -428,14 +428,14 @@ class Page:
         is the caller's clock and need not move forward evenly.
         """
         self._time, self._frame = float(seconds), frame
-        self.native.update(self._time)
+        self._native.update(self._time)
         for mounted in self._canvases(self._mounted):
-            bounds = _box(self.native.bounds(mounted.node))
+            bounds = _box(self._native.bounds(mounted.node))
             if bounds is None or bounds[2] <= 0 or bounds[3] <= 0:
                 continue
             pen = Pen(bounds[2], bounds[3], time=self._time, frame=frame)
             mounted.source.draw(pen)
-            self.native.set_canvas(mounted.node, pen.finish())
+            self._native.set_canvas(mounted.node, pen.finish())
 
     def _canvases(self, mounted: list[_Mounted]) -> Iterator[_Mounted]:
         for item in mounted:
@@ -448,11 +448,11 @@ class Page:
     @property
     def animating(self) -> bool:
         """Whether the page will look different later with no change made to it."""
-        return self.native.is_animating()
+        return self._native.is_animating()
 
     def paint(self) -> _native.Picture:
         """The page as a picture, as of the last :meth:`update`."""
-        return self.native.paint()
+        return self._native.paint()
 
     def picture(self, tree=None, seconds: float = 0.0) -> _native.Picture:
         """Renders a description if one is given, updates, and paints."""
@@ -465,13 +465,13 @@ class Page:
 
     def bounds(self, selector: str) -> tuple[float, float, float, float] | None:
         """``(x, y, width, height)`` of the first element a CSS selector matches."""
-        node = self.native.query(selector)
-        return None if node is None else _box(self.native.bounds(node))
+        node = self._native.query(selector)
+        return None if node is None else _box(self._native.bounds(node))
 
     def style(self, selector: str, property: str) -> str | None:
         """What a property resolved to on the first element a selector matches."""
-        node = self.native.query(selector)
-        return None if node is None else self.native.style(node, property)
+        node = self._native.query(selector)
+        return None if node is None else self._native.style(node, property)
 
     def count(self, selector: str) -> int:
-        return len(self.native.query_all(selector))
+        return len(self._native.query_all(selector))

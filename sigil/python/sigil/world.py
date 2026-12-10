@@ -152,7 +152,7 @@ class Camera:
     #: units from the bottom of the frame to the top.
     orthographic: float | None = None
 
-    def lower(self) -> dict:
+    def _lower(self) -> dict:
         return {"position": self.position, "target": self.target, "up": self.up, "fov": self.fov,
                 "near": self.near, "far": self.far, "orthographic": self.orthographic}
 
@@ -194,7 +194,7 @@ class Sun:
     illuminance: float = 10_000.0
     shadows: bool = False
 
-    def lower(self) -> dict:
+    def _lower(self) -> dict:
         return {"kind": "directional", "direction": self.direction, "color": _color(self.color),
                 "illuminance": self.illuminance, "shadows": self.shadows}
 
@@ -215,7 +215,7 @@ class Lamp:
     range: float = 20.0
     shadows: bool = False
 
-    def lower(self) -> dict:
+    def _lower(self) -> dict:
         return {"kind": "point", "position": self.position, "color": _color(self.color),
                 "intensity": self.intensity, "range": self.range, "shadows": self.shadows}
 
@@ -238,7 +238,7 @@ class Spot:
     angle: float = math.radians(30.0)
     shadows: bool = False
 
-    def lower(self) -> dict:
+    def _lower(self) -> dict:
         return {"kind": "spot", "position": self.position, "target": self.target,
                 "color": _color(self.color), "intensity": self.intensity, "range": self.range,
                 "angle": self.angle, "shadows": self.shadows}
@@ -353,7 +353,7 @@ class Material:
     #: ``opaque``, ``blend``, or a threshold under which the surface is cut away.
     alpha: str | float = "opaque"
 
-    def glow(self) -> Vector:
+    def _glow(self) -> Vector:
         """The light given off, in linear red, green and blue."""
         emissive = self.emissive
         if emissive is None:
@@ -367,8 +367,8 @@ class Material:
         notes = [_hex(self.color)]
         if self.texture is not None:
             notes.append(f"wearing {self.texture.describe()}")
-        if any(self.glow()):
-            notes.append(f"glowing {_numbers(self.glow())}")
+        if any(self._glow()):
+            notes.append(f"glowing {_numbers(self._glow())}")
         if self.emissive_texture is not None:
             notes.append(f"where {self.emissive_texture.describe()} is bright")
         notes.append(f"metallic {self.metallic:g} roughness {self.roughness:g}")
@@ -473,7 +473,7 @@ class Mesh:
         flat = None if normals is None else [normal for row in normals for normal in row]
         return Mesh.triangles(positions, indices, flat, uvs)
 
-    def lower(self) -> tuple:
+    def _lower(self) -> tuple:
         return (self.kind, *self.measures)
 
     def describe(self) -> str:
@@ -810,7 +810,7 @@ class Scene:
     #: ``none`` keeps an unlit texture exactly the colours it was drawn in.
     tonemap: str = "tony"
 
-    def keys(self) -> list[str]:
+    def _keys(self) -> list[str]:
         """Each object's key: its own, or its place among the objects."""
         keys = [item.key if item.key is not None else f"#{index}" for index, item in enumerate(self.objects)]
         repeated = {key for key in keys if keys.count(key) > 1}
@@ -818,7 +818,7 @@ class Scene:
             raise ValueError(f"two objects in the scene are keyed '{sorted(repeated)[0]}'")
         return keys
 
-    def worn(self) -> dict[str, Texture]:
+    def _worn(self) -> dict[str, Texture]:
         """Every drawing the scene's materials wear, under the name it is rasterised by.
 
         A surface is named for itself and so is shared by every object
@@ -827,7 +827,7 @@ class Scene:
         """
         named: dict[str, Texture] = {}
         seen: dict[tuple, str] = {}
-        for key, item in zip(self.keys(), self.objects):
+        for key, item in zip(self._keys(), self.objects):
             for part, worn in _parts(item.material):
                 if worn is None:
                     continue
@@ -838,20 +838,20 @@ class Scene:
                     named[seen[identity]] = worn
         return named
 
-    def surfaces(self) -> set[str]:
+    def _surfaces(self) -> set[str]:
         """The names of the sketch's surfaces the scene wears."""
-        return {worn.source for worn in self.worn().values() if isinstance(worn.source, str)}
+        return {worn.source for worn in self._worn().values() if isinstance(worn.source, str)}
 
-    def maps(self) -> tuple[dict, dict[str, tuple]]:
+    def _maps(self) -> tuple[dict, dict[str, tuple]]:
         """The scene as the renderer reads it, and the textures it names.
 
         Each texture is ``("drawing", name)`` for a drawing as it is,
         ``("surface", rough, metal)`` for the map of roughness and metal
         made from one or two drawings, or ``("relief", name, depth,
         shoulder)`` for the normals made from a drawing of heights; the
-        names are those of :meth:`worn`.
+        names are those of :meth:`_worn`.
         """
-        names = {_identity(worn): name for name, worn in self.worn().items()}
+        names = {_identity(worn): name for name, worn in self._worn().items()}
         named = lambda worn: None if worn is None else names[_identity(worn)]  # noqa: E731
         textures: dict[str, tuple] = {}
 
@@ -861,16 +861,16 @@ class Scene:
             return name
 
         objects = []
-        for key, item in zip(self.keys(), self.objects):
+        for key, item in zip(self._keys(), self.objects):
             made = item.material
             rough, metal, raised = named(made.roughness_texture), named(made.metallic_texture), named(made.relief)
             objects.append({
-                "key": key, "mesh": item.mesh.lower(), "translation": item.at,
+                "key": key, "mesh": item.mesh._lower(), "translation": item.at,
                 "rotation": item.rotation, "scale": item.scale,
                 "material": {
                     "color": _color(made.color),
                     "texture": None if made.texture is None else wear("drawing", named(made.texture)),
-                    "emissive": made.glow(),
+                    "emissive": made._glow(),
                     "emissive_texture": (None if made.emissive_texture is None
                                          else wear("drawing", named(made.emissive_texture))),
                     "metallic": made.metallic, "roughness": made.roughness,
@@ -881,19 +881,19 @@ class Scene:
                 },
             })
         lowered = {
-            "camera": self.camera.lower(),
+            "camera": self.camera._lower(),
             "background": (0.0, 0.0, 0.0, 0.0) if self.background is None else _color(self.background),
             "ambient": {"color": _color(self.ambient_color), "brightness": self.ambient},
-            "lights": [light.lower() for light in self.lights],
+            "lights": [light._lower() for light in self.lights],
             "objects": objects,
             "bloom": self.bloom,
             "tonemap": self.tonemap,
         }
         return lowered, textures
 
-    def lower(self) -> dict:
+    def _lower(self) -> dict:
         """The scene as the renderer reads it."""
-        return self.maps()[0]
+        return self._maps()[0]
 
     def describe(self) -> str:
         """The scene as text, for reading and for comparing."""
@@ -903,7 +903,7 @@ class Scene:
             notes.append(f"bloom {self.bloom:g}")
         lines = ["scene " + ", ".join(notes), self.camera.describe()]
         lines += [light.describe() for light in self.lights]
-        lines += [item.describe(key) for key, item in zip(self.keys(), self.objects)]
+        lines += [item.describe(key) for key, item in zip(self._keys(), self.objects)]
         return "\n".join(lines)
 
 
@@ -948,28 +948,28 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
         _color(background)
     made = Scene(tuple(objects), tuple(lights), seen or Camera(), background, float(ambient),
                  ambient_color, None if bloom is None else float(bloom), tonemap)
-    made.keys()
+    made._keys()
     return made
 
 
 # -- rendering -------------------------------------------------------------
 
-_renderer: _native.World | None = None
+_world: _native.World | None = None
 
 # What each drawing was last rasterised from, how, and the image that gave,
 # so that a picture that has not changed is not drawn again.
 _rasters: dict[str, tuple] = {}
 
 # What each map was last worked out from, and the image that gave.
-_maps: dict[str, tuple] = {}
+_kept_maps: dict[str, tuple] = {}
 
 
-def renderer(width: int, height: int) -> _native.World:
+def _renderer(width: int, height: int) -> _native.World:
     """The process's world renderer, opened the first time a scene is rendered."""
-    global _renderer
-    if _renderer is None:
-        _renderer = _native.World(width, height)
-    return _renderer
+    global _world
+    if _world is None:
+        _world = _native.World(width, height)
+    return _world
 
 
 def _pixels(worn: Texture, name: str, surfaces: dict, width: float, height: float, scale: float,
@@ -1011,11 +1011,11 @@ def _map(name: str, made: tuple, drawings: dict[str, _native.Image], scale: floa
         # Depth and shoulder are in units of the drawing; the map is in its
         # pixels, of which there are `scale` a unit.
         given = (drawings[made[1]], made[2] * scale, made[3] * scale)
-    before = _maps.get(name)
+    before = _kept_maps.get(name)
     if before is not None and _same(before[0], given):
         return before[1]
     image = _native.surface_map(*given) if kind == "surface" else _native.relief_map(*given)
-    _maps[name] = (given, image)
+    _kept_maps[name] = (given, image)
     return image
 
 
@@ -1031,16 +1031,16 @@ def render(scene: Scene, surfaces: dict | None = None, width: float = 640.0, hei
     if not isinstance(scene, Scene):
         raise TypeError(f"a world is a Scene, as scene(...) makes one, not {scene!r}")
     surfaces = surfaces or {}
-    worn = scene.worn()
+    worn = scene._worn()
     drawings = {name: _pixels(texture, name, surfaces, width, height, scale, exact)
                 for name, texture in worn.items()}
-    lowered, textures = scene.maps()
+    lowered, textures = scene._maps()
     images = {}
     for name, made in textures.items():
         density = scale * worn[made[1]].density if made[0] == "relief" else scale
         images[name] = _map(name, made, drawings, density)
-    for kept, used in ((_rasters, worn), (_maps, textures)):
+    for kept, used in ((_rasters, worn), (_kept_maps, textures)):
         for name in [name for name in kept if name not in used]:
             del kept[name]
     pixels = (max(1, math.ceil(width * scale)), max(1, math.ceil(height * scale)))
-    return renderer(*pixels).render(lowered, images, *pixels)
+    return _renderer(*pixels).render(lowered, images, *pixels)

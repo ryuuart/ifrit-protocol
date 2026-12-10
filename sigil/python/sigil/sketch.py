@@ -181,7 +181,7 @@ def configure(**settings) -> None:
     _configured.append(settings)
 
 
-def from_namespace(namespace: dict, path: str | None = None, configured: dict | None = None,
+def _from_namespace(namespace: dict, path: str | None = None, configured: dict | None = None,
                    allow_empty: bool = False) -> Sketch:
     """The sketch a module's namespace declares.
 
