@@ -368,6 +368,37 @@ so a sketch can stand between any two:
   `function(graphics, placed)` draws with the box's top left corner at
   the origin, and `placed.paint_own(graphics)` is the usual painting.
 
+What an element is belongs to its `sigil.elements.Kind`, and the set is
+open. A kind states the `layout` its elements start from, the names its
+elements may declare beside layout and type (`declares`), and three
+methods the composer calls: `depends(placed)`, what the size of its
+content depends on; `measure(placed, known_width, known_height, width,
+height)`, that size, for a kind that is `measured`; and
+`paint(graphics, placed)`. The box, text, canvas and image are kinds
+written this way, and a sketch writes another the same way and builds
+its elements with `sigil.elements.Element(kind, children, **declared)`:
+
+```python
+from sigil.elements import PAINT, Element, Kind
+
+class Meter(Kind):
+    name = "meter"
+    layout = {"height": "8px"}
+    declares = PAINT | {"level"}
+
+    def paint(self, graphics, placed):
+        super().paint(graphics, placed)            # the fill and the border
+        x, y, width, height = placed.inner         # the room inside them
+        graphics.no_stroke()
+        graphics.fill(placed.ink)
+        graphics.rect(x, y, width * placed.element.own["level"], height)
+
+METER = Meter()
+
+def meter(level, **declared):
+    return Element(METER, level=level, **declared)
+```
+
 `sigil.elements.canvas(draw, **declared)` is an element drawn by
 `draw(graphics)`, and `sigil.elements.image(source, **declared)` shows an
 `Image` or a maker, as large as its source unless a size is declared.
