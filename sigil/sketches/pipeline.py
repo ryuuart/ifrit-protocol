@@ -17,7 +17,7 @@ EDIT THESE FIRST
 from math import cos, pi, radians, sin, tau
 
 from sigil import Graphics, kit, sketch
-from sigil.compose import Element, Page, column, div, image, row, text
+from sigil.page import Element, Page, column, div, image, row, text
 from sigil.compositor import layer, solid, stack
 from sigil.world import World, box, camera, group, scene, sheet as face, sun, texture
 

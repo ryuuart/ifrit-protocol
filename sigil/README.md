@@ -184,7 +184,7 @@ builds no UI framework and none on top of it: no maker draws through
 `bevy_ui`, and a sketch's picture never depends on it.
 
 **Blitz is for web content.** HTML and CSS documents go through Blitz,
-and `sigil.compose` is the Python model over it. Sigil's own components,
+and `sigil.page` is the Python model over it. Sigil's own components,
 `sigil.elements`, are a different maker whose model is Python's too: Python holds the tree,
 reconciles it, and resolves each element's style, by rules of our own, to
 plain box values; Rust lays those boxes out on Taffy directly
@@ -284,7 +284,7 @@ run by its path:
 
 ```sh
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
-.venv/bin/python -m sigil watch sketches/hello_compose.py     # live, reloads on save
+.venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
 hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
 ```
@@ -302,7 +302,7 @@ a page or a world holds it and returns it.
 | `text_flow.py` | a paragraph set every frame round a drifting disc, a line along the disc's rim, a title stroked on from its outlines |
 | `text_columns.py` | one hyphenated, indented text through three columns and round a ring that crosses two of them, a balanced heading, an ellipsis where the page ends |
 | `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
-| `hello_compose.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
+| `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
 | `document.py` | one document tree in two voices it inherits from a style sheet |
@@ -311,7 +311,7 @@ a page or a world holds it and returns it.
 | `entrances.py` | staggered entrances on tweens, and a cursor a CSS transition carries |
 | `timeline.py` | a title sequence on one timeline of labels, tweens and cues |
 | `springs.py` | springs stepped by the session's clock, and oscillators read from it |
-| `compose_stamps.py` | pages painted once and placed on the canvas like shapes, one stamped along a line as a brush tip |
+| `page_stamps.py` | pages painted once and placed on the canvas like shapes, one stamped along a line as a brush tip |
 | `numpy_bridge.py` | arrays from NumPy drawn whole: a field as one path, a reaction stepped once a step as one image |
 | `afterglow.py` | a composition: feedback of the frame before, a blur, a WGSL lens |
 | `liquid_glass.py` | three shaders over two graphics: a field of lines, glass that bends it, filaments |
@@ -330,7 +330,7 @@ and drops their machinery:
 | --- | --- |
 | a drawing recorded as a comparable value, replayed by a CPU and a GPU executor | `sigil-picture` |
 | paragraphs as values, per-glyph positions an author can move | `sigil-text` |
-| a retained tree reconciled by key, then position | `sigil.elements` over `sigil-layout`; for web content, `sigil.compose` over `sigil-page` |
+| a retained tree reconciled by key, then position | `sigil.elements` over `sigil-layout`; for web content, `sigil.page` over `sigil-page` |
 | a page as the material of a lit surface | `sigil.world` over `sigil-world` |
 | passes, feedback and shader effects over finished frames | `sigil.compositor` over `sigil-compositor` |
 | motion as functions of time on the caller's clock | `sigil.motion` |

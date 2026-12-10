@@ -13,7 +13,7 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, sketch
-from sigil.compose import Element, Page, article, blockquote, div, footer, h1, h2, hr, li, p, row, section, ul
+from sigil.page import Element, Page, article, blockquote, div, footer, h1, h2, hr, li, p, row, section, ul
 from sigil.compositor import solid, stack
 
 BOOK = "'Hoefler Text', Baskerville, 'Iowan Old Style', Georgia, 'Liberation Serif', 'DejaVu Serif', serif"

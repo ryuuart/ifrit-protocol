@@ -17,7 +17,7 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, motion, sketch
-from sigil.compose import Element, Page, column, div, text
+from sigil.page import Element, Page, column, div, text
 from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720

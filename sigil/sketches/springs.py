@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from math import cos, exp, floor, radians, sin, sqrt, tau
 
 from sigil import color, kit, motion, sketch
-from sigil.compose import Element, Page, column, div, row, text
+from sigil.page import Element, Page, column, div, row, text
 from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720

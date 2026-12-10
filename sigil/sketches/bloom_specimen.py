@@ -17,7 +17,7 @@ EDIT THESE FIRST
 """
 
 from sigil import Graphics, kit, sketch
-from sigil.compose import Element, Page, column, div, pre, text
+from sigil.page import Element, Page, column, div, pre, text
 from sigil.compositor import Node, shader, solid, stack
 
 SIZE = (1280, 1110)

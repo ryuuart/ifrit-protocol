@@ -27,7 +27,7 @@ Layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
 ``flex_grow``, ``grid_template_columns`` and the rest, a number being a
 length in the surface's units. This is not a page: there is no style sheet,
 no cascade and no HTML here. A document styled by CSS is a
-:class:`sigil.compose.Page`.
+:class:`sigil.page.Page`.
 """
 
 from .composer import Composer, Placed

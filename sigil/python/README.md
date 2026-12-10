@@ -72,7 +72,7 @@ returns a maker, or a composition of makers. A maker is an object the
 sketch holds, made in `setup`:
 
 - `sigil.Graphics(width, height)`, a surface drawn on with verbs;
-- `sigil.compose.Page(width, height, stylesheet=...)`, a document, handed
+- `sigil.page.Page(width, height, stylesheet=...)`, a document, handed
   its tree with `page.render(tree)` in every `draw`;
 - `sigil.elements.Composer(width, height)`, a tree of Sigil's own
   elements, handed its tree with `composer.render(tree)`;
@@ -80,14 +80,14 @@ sketch holds, made in `setup`:
   scene with `world.render(scene)` in every `draw`.
 
 One maker shows another by being passed to it: a page shows a world or a
-graphics with `sigil.compose.image(maker)`, a world wears a page or a
+graphics with `sigil.page.image(maker)`, a world wears a page or a
 graphics with `sigil.world.texture(maker)`. A maker that would show
 itself, directly or through others, is refused when the frame is
 painted.
 
 ```python
 from sigil import Graphics, sketch
-from sigil.compose import Page, image, row, text
+from sigil.page import Page, image, row, text
 from sigil.compositor import layer, solid, stack
 from sigil.world import World, camera, scene, sheet, sun, texture
 
@@ -257,7 +257,7 @@ has and `sigil.text.installed(name)` asks about one. A sketch never loads
 a font file: a machine that must show a sketch's type has its fonts
 installed.
 
-## Pages: `sigil.compose`
+## Pages: `sigil.page`
 
 A page is a tree of elements styled by CSS. An element is a function
 call: `div(...)`, `p(...)`, `h1(...)`, `row(...)`, `column(...)` and the
@@ -272,21 +272,21 @@ column(h2("Title", font_size=26), p("Body"), gap=14, padding=24, border_radius=1
 
 A value CSS does not accept is refused where it was written, naming the
 element, the value and the property. `class_`, `id`, `key`, `attrs`,
-`style` and `ref` are the element's own: a `sigil.compose.Ref` passed as
+`style` and `ref` are the element's own: a `sigil.page.Ref` passed as
 `ref` answers `bounds()` and `style(property)` after layout.
 
-`sigil.compose.Page` is the document and a maker. A sketch makes one in
+`sigil.page.Page` is the document and a maker. A sketch makes one in
 `setup`, `Page(width, height, stylesheet=...)`, hands it the whole tree
 with `page.render(tree)` in every `draw`, and shows it by returning it or
 stacking it. The page changes only where the tree does. Children keep
 their identity by `key`, then by position, so CSS transitions run across
 frames on the sketch's clock, from the frame the tree changed in.
 
-- `sigil.compose.canvas(draw, **style)` is an element drawn by
+- `sigil.page.canvas(draw, **style)` is an element drawn by
   `draw(graphics)` on a `sigil.Graphics` the size layout gave it.
-- `sigil.compose.image(source, **style)` shows an `Image`, or a maker (a
+- `sigil.page.image(source, **style)` shows an `Image`, or a maker (a
   graphics, another page, a world) painted at the page's time.
-- `sigil.compose.html(markup)` takes a fragment of HTML as written.
+- `sigil.page.html(markup)` takes a fragment of HTML as written.
 - A page answers questions about the tree it was last handed:
   `bounds(selector)`, `style(selector, property)` and `count(selector)`.
   `Page.picture(tree, seconds)` paints one on its own, and
@@ -297,7 +297,7 @@ page made from HTML keeps CSS's own rule.
 
 A page is laid out by the page engine, a library built apart from the
 extension and carried beside it in the package's wheel.
-`sigil.has_page_engine()` says whether it can be loaded. Without it, making a `sigil.compose.Page`
+`sigil.has_page_engine()` says whether it can be loaded. Without it, making a `sigil.page.Page`
 raises `RuntimeError` with where
 the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then

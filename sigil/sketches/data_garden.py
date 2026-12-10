@@ -15,7 +15,7 @@ import csv
 from math import sqrt
 
 from sigil import Graphics, kit, sketch
-from sigil.compose import Element, Page, canvas, column, div, row, text
+from sigil.page import Element, Page, canvas, column, div, row, text
 from sigil.compositor import solid, stack
 
 CSV = """species,light,height,water,room

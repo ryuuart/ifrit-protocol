@@ -9,7 +9,7 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, sketch
-from sigil.compose import Page, article, div, h2, li, p, ul
+from sigil.page import Page, article, div, h2, li, p, ul
 from sigil.compositor import solid, stack
 
 STEPS = [

@@ -14,7 +14,7 @@ EDIT THESE FIRST
 """
 
 from sigil import Graphics, kit, motion, sketch
-from sigil.compose import Element, Page, column, h2, row, text
+from sigil.page import Element, Page, column, h2, row, text
 
 CARDS = [
     ("One tree", "#356c69"),
@@ -31,7 +31,7 @@ PRESSURE = (0.72, 1.05, 0.54)
 
 def card(label: str, accent: str) -> Element:
     return column(
-        text("COMPOSE", font_size=11, letter_spacing=0.5, color=kit.PALETTE.ink),
+        text("PAGE", font_size=11, letter_spacing=0.5, color=kit.PALETTE.ink),
         h2(label, font_size=22),
         text("Layout + type + paint", font_size=11),
         gap=8, padding=18, width=CARD[0], height=CARD[1], border_radius=12,
@@ -54,7 +54,7 @@ def pictured(tree: Element, size: tuple[float, float]):
 
 
 @sketch(size=(740, 370), capture_at=0.0)
-class ComposeStamps:
+class PageStamps:
     def setup(self) -> None:
         # Nothing on the cards or the tip moves, so each is laid out once.
         self.cards = [pictured(card(label, accent), CARD) for label, accent in CARDS]
@@ -74,7 +74,7 @@ class ComposeStamps:
         canvas.fill(kit.PALETTE.ink)
         canvas.text_font(kit.SANS, 22)
         canvas.text_style(weight=600, letter_spacing=-0.2)
-        canvas.text("Compose trees inside Draw", 28, 34)
+        canvas.text("Pages placed by a drawing", 28, 34)
 
         for index, picture in enumerate(self.cards):
             with canvas.state():

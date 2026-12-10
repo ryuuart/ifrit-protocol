@@ -1,7 +1,7 @@
 """Compositions: how what the makers made becomes a frame.
 
 A sketch holds makers: a :class:`~sigil.Graphics`, a
-:class:`~sigil.compose.Page`, a :class:`~sigil.world.World`. A
+:class:`~sigil.page.Page`, a :class:`~sigil.world.World`. A
 composition says how what they make is put together: stacked with
 opacity and blending, blurred, run through a shader, or fed back from the
 frame before. It takes the makers themselves, is a description, and

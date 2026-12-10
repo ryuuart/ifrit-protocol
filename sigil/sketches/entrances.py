@@ -18,7 +18,7 @@ import random
 from math import hypot
 
 from sigil import color, kit, motion, sketch
-from sigil.compose import Element, Page, canvas, column, div, row, text
+from sigil.page import Element, Page, canvas, column, div, row, text
 from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720

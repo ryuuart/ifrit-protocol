@@ -7,10 +7,10 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, motion, sketch
-from sigil.compose import Element, Page, column, h2, p, row
+from sigil.page import Element, Page, column, h2, p, row
 from sigil.compositor import solid, stack
 
-TITLE = "Hello, Compose."
+TITLE = "Hello, Page."
 CARDS = [
     ("Describe", "A Python function returns an element.", "#356c69"),
     ("Compose", "The kit supplies the page and its look.", "#536b9c"),
@@ -30,7 +30,7 @@ def card(title: str, detail: str, accent: str, t: float, delay: float = 0.0) -> 
 
 
 @sketch(size=(900, 360), capture_at=1.1)
-class HelloCompose:
+class HelloPage:
     def setup(self):
         self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
 
