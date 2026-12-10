@@ -1,6 +1,6 @@
-# sigil-sketchbook
+# sketchbook
 
-`sketchbook`, the window Sigil sketches run in.
+The window Sigil sketches run in.
 
 ```sh
 sketchbook sketches/bounce.py     # runs that sketch
@@ -72,7 +72,9 @@ the interpreter's before anything is imported:
    or the program itself, in that order.
 
 In a checkout that is `sigil/.venv`, where `maturin develop` installs the
-package, so `target/release/sketchbook` finds it with nothing said. The
+package, and the program built here lies under `sigil/`, so it finds that
+environment with nothing said, from any working directory and through a
+link to it from a folder on `PATH`. The
 environment must be made from the same release of Python the program was
 built against (3.13 and 3.13, say): the package's extension is compiled
 for one release. When the package cannot be imported the program says
@@ -85,8 +87,15 @@ environment's interpreter, not this program.
 ## Building it
 
 ```sh
-cargo build --release -p sigil-sketchbook      # from sigil/; makes target/release/sketchbook
+cargo build --release      # in this directory; makes target/release/sketchbook here
 ```
+
+The program is built apart from the workspace of primitives, with its own
+lock file, as the page engine is. Cargo gives a crate one set of features
+in a build, and this program's Bevy has a window, input and a UI; built
+together with the primitives, the Bevy `sigil-world` renders with, which
+must open no window, would have them too. The program links none of the
+primitives: it reaches them through the package, in Python.
 
 The build links Python: the interpreter `PYO3_PYTHON` names, else that of
 an activated virtual environment, else `python`, then `python3`, as found
@@ -145,7 +154,8 @@ Bevy's UI, and no part of a sketch is drawn by it.
 - The program is built for one release of Python and runs sketches in an
   environment of that release only.
 - The program serves no Python modules of its own: `sigil._native` is the
-  extension installed in the environment, built by `maturin`.
+  extension installed in the environment, built by `maturin`. A world a
+  sketch shows is rendered by that extension's Bevy, not this program's.
 - It was run under X11. Wayland is built in and was not run; dropping a
   file on the window was not run under either.
 - There is no editor in the window, and no control for a sketch's own

@@ -8,6 +8,7 @@
 
 use std::process::ExitCode;
 
+use bevy::app::OnAppExitSystems;
 use bevy::log::{Level, LogPlugin};
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
@@ -90,7 +91,9 @@ fn main() -> ExitCode {
             )
                 .chain(),
         )
-        .add_systems(Last, stage::close)
+        // Bevy asks for the exit in this schedule when the window closes;
+        // the sketch is finished in the set that runs after the asking.
+        .add_systems(Last, stage::close.in_set(OnAppExitSystems))
         .run();
     ExitCode::SUCCESS
 }
