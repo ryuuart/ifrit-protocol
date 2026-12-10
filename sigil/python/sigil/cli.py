@@ -6,10 +6,21 @@
     Runs a sketch and shows it in a browser, reading it again on every save.
 ``repl``
     The same, with a prompt inside the running sketch.
+``new``
+    Keeps a starter sketch in the sketchbook under a name.
+``save``
+    Keeps a copy of a sketch file in the sketchbook.
+``open``
+    Runs a sketch as ``watch`` does and opens its preview in the browser.
+``list``
+    Names the sketches the sketchbook keeps.
 ``plates``
     Checks sketches against the stills kept beside them.
 ``info``
-    Says what this machine draws with.
+    Says what this machine draws with and where its sketchbook is.
+
+Wherever a command takes a sketch it takes a file, a folder holding a
+file of its own name, or the name of a sketch the sketchbook keeps.
 """
 
 from __future__ import annotations
@@ -36,9 +47,10 @@ def main(arguments: list[str] | None = None) -> int:
     render.add_argument("--transcript", action="store_true", help="print the frame as text instead of drawing it")
 
     for name, summary in (("watch", "show a sketch and reload it on save"),
+                          ("open", "the same, opening the preview in the default browser"),
                           ("repl", "show a sketch and open a prompt inside it")):
         live = commands.add_parser(name, help=summary)
-        live.add_argument("sketch", nargs=None if name == "watch" else "?")
+        live.add_argument("sketch", nargs="?" if name == "repl" else None)
         live.add_argument("--port", type=int, default=8765, help="the port the preview is served on")
         live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
         live.add_argument("--open", action="store_true", help="open the preview in the default browser")
@@ -47,6 +59,22 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--scale", type=float)
         live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
         live.add_argument("--seconds", type=float, help="stop after this long, for scripts")
+        if name != "repl":
+            live.add_argument("--until-eof", action="store_true",
+                              help="stop when standard input ends, for a program that started this one "
+                                   "and holds the other end")
+
+    new = commands.add_parser("new", help="keep a starter sketch in the sketchbook")
+    new.add_argument("name")
+    new.add_argument("--size", default="640x420", help="WIDTHxHEIGHT of the sketch")
+    new.add_argument("--replace", action="store_true", help="write over a sketch already kept under the name")
+
+    save = commands.add_parser("save", help="keep a copy of a sketch file in the sketchbook")
+    save.add_argument("sketch")
+    save.add_argument("name", nargs="?", help="the name to keep it under; the file's own when left out")
+    save.add_argument("--replace", action="store_true", help="write over a sketch already kept under the name")
+
+    commands.add_parser("list", help="name the sketches the sketchbook keeps")
 
     plates = commands.add_parser("plates", help="check sketches against their plates")
     plates.add_argument("paths", nargs="+", help="sketch files, or folders of them")
@@ -57,17 +85,52 @@ def main(arguments: list[str] | None = None) -> int:
 
     options = parser.parse_args(arguments)
     try:
-        return {"render": _render, "watch": _live, "repl": _live, "plates": _plates, "info": _info}[
-            options.command](options)
+        return {"render": _render, "watch": _live, "open": _live, "repl": _live, "new": _new, "save": _save,
+                "list": _list, "plates": _plates, "info": _info}[options.command](options)
     except KeyboardInterrupt:
         return 130
+    except (FileNotFoundError, FileExistsError, LookupError, ValueError) as problem:
+        print(f"sigil: {problem}", file=sys.stderr)
+        return 2
+
+
+def _size(text: str) -> tuple[float, float]:
+    width, _, height = text.lower().partition("x")
+    return float(width), float(height)
+
+
+def _new(options) -> int:
+    from . import sketchbook
+
+    print(sketchbook.new(options.name, _size(options.size), replace=options.replace))
+    return 0
+
+
+def _save(options) -> int:
+    from . import sketchbook
+
+    print(sketchbook.save(options.sketch, options.name, replace=options.replace))
+    return 0
+
+
+def _list(options) -> int:
+    import time
+
+    from . import sketchbook
+
+    kept = sketchbook.entries()
+    for entry in kept:
+        changed = time.strftime("%Y-%m-%d %H:%M", time.localtime(entry.modified))
+        print(f"{entry.name:24} {changed}  {entry.path}")
+    print(f"{len(kept)} sketch{'' if len(kept) == 1 else 'es'} kept in {sketchbook.directory()}", file=sys.stderr)
+    return 0
 
 
 def _render(options) -> int:
-    from . import io, loader
+    from . import io, loader, sketchbook
     from .session import Session
 
-    sketch = loader.load(options.sketch)
+    sketch = loader.load(sketchbook.find(options.sketch))
     if options.fps:
         sketch = sketch.with_settings(fps=options.fps)
     session = Session(sketch)
@@ -116,28 +179,25 @@ class _Hosts:
 def _live(options) -> int:
     import time
 
-    from . import loader
+    from . import loader, sketchbook
     from .host.file import File
     from .host.preview import Preview
     from .live import Live, run
-    from .prompt import Prompt
+    from .prompt import Prompt, vocabulary
 
     if options.sketch:
-        live = Live(options.sketch, target=options.target, scale=options.scale)
+        live = Live(sketchbook.find(options.sketch), target=options.target, scale=options.scale)
     else:
-        settings = {}
-        if options.size:
-            width, _, height = options.size.lower().partition("x")
-            settings["size"] = (float(width), float(height))
+        settings = {"size": _size(options.size)} if options.size else {}
         live = Live(sketch=loader.empty(**settings), target=options.target, scale=options.scale)
-        live.namespace.update(_prompt_names())
+        live.namespace.update(vocabulary())
 
     hosts = []
     if not options.no_preview:
         preview = Preview(options.port)
         hosts.append(preview)
         print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
-        if options.open:
+        if options.open or options.command == "open":
             import webbrowser
 
             webbrowser.open(preview.url)
@@ -152,28 +212,36 @@ def _live(options) -> int:
     if options.command == "repl":
         prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change and "
                                      "`sketch` is the running instance; seek(t), pause(), play(), "
-                                     "restart() and save(path) drive it. Ctrl-D leaves.")
+                                     "restart() and save(path) drive it; save_sketch(name) keeps "
+                                     "it in the sketchbook and open_sketch(name) runs another. "
+                                     "Ctrl-D leaves.")
         prompt.start()
     deadline = None if options.seconds is None else time.monotonic() + options.seconds
+    ended = None
+    if getattr(options, "until_eof", False):
+        import threading
+
+        # Whoever started this process holds the other end of its input: the
+        # input ending means that program is gone, however it went.
+        ended = threading.Event()
+
+        def wait() -> None:
+            try:
+                while sys.stdin.buffer.read(4096):
+                    pass
+            except (OSError, ValueError):
+                pass
+            ended.set()
+
+        threading.Thread(target=wait, name="sigil input end", daemon=True).start()
     try:
         run(live, host, prompt=prompt,
             until=lambda: (prompt is not None and prompt.closed)
-            or (deadline is not None and time.monotonic() >= deadline))
+            or (deadline is not None and time.monotonic() >= deadline)
+            or (ended is not None and ended.is_set()))
     finally:
         host.close()
     return 0
-
-
-def _prompt_names() -> dict:
-    """What an empty prompt starts with: the package's own vocabulary."""
-    import math
-
-    import sigil
-    from sigil import compose, compositor, motion
-
-    names = {name: getattr(sigil, name) for name in sigil.__all__}
-    names.update(math=math, compose=compose, compositor=compositor, motion=motion)
-    return names
 
 
 def _plates(options) -> int:
@@ -198,5 +266,13 @@ def _info(options) -> int:
         print(f"graphics device: {device().adapter}")
     else:
         print("graphics device: none; frames whose composition needs one cannot be drawn here")
+    if sigil.has_page_engine():
+        print("page engine: found")
+    else:
+        print("page engine: not found; a sketch that makes a sigil.compose.Page cannot run here until "
+              "it is built or SIGIL_PAGE_ENGINE names it")
+    from sigil import sketchbook
+
+    print(f"sketchbook: {sketchbook.directory()} ({len(sketchbook.entries())} kept)")
     print("reference rasteriser: CPU, the same pixels on every machine")
     return 0
