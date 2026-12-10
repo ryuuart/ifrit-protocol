@@ -47,7 +47,23 @@ below is listed under *What does not follow the rules yet*.
 
 ## Build and test
 
-Rust 1.97 or newer and Python 3.11 or newer. From this directory:
+Rust 1.97 or newer and Python 3.11 or newer.
+
+To use the package from a project of your own, install it from this
+directory or from its repository; the build compiles the extension and
+the page engine, and the wheel carries both:
+
+```sh
+uv pip install /path/to/ifrit-protocol/sigil
+uv pip install "sigil-sketch @ git+https://github.com/ryuuart/ifrit-protocol#subdirectory=sigil"
+```
+
+`pyproject.toml` names a build backend of this tree's own,
+`packaging/sigil_build.py`: it builds `engines/blitz`, stands the library
+beside the extension and hands the rest to maturin.
+
+To work on the tree, `./setup.sh` does the steps below in one run and
+`./setup.sh --help` says what it takes. By hand, from this directory:
 
 ```sh
 python3 -m venv .venv
@@ -70,10 +86,12 @@ Tests that make a page need the engine library. Without it they skip
 themselves (Python) or fail saying how to build it, unless
 `SIGIL_NO_PAGE_ENGINE` is set, which skips them (Rust). The package finds
 an engine library placed beside its extension, `SIGIL_PAGE_ENGINE` names
-one anywhere, and a checkout finds the one `engines/blitz` builds. The
-wheel does not carry the engine library: without one, a sketch that makes
-a page fails with where the engine was looked for, and
-`sigil.has_page_engine()` says beforehand whether it is there.
+one anywhere, and a checkout finds the one `engines/blitz` builds. A
+wheel carries the engine library beside its extension; `maturin develop`
+builds the extension alone, which is why the engine is built beside it
+above. Without an engine, a sketch that makes a page fails with where the
+engine was looked for, and `sigil.has_page_engine()` says beforehand
+whether it is there.
 
 A test that reads exact advances names an instrument family, a font in
 `assets/fonts` made to have one known property, and fails with the

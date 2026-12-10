@@ -294,8 +294,8 @@ On a described page a box's width includes its padding and border. A
 page made from HTML keeps CSS's own rule.
 
 A page is laid out by the page engine, a library built apart from the
-package and not carried in its wheel. `sigil.has_page_engine()` says
-whether it can be loaded. Without it, making a `sigil.compose.Page`
+extension and carried beside it in the package's wheel.
+`sigil.has_page_engine()` says whether it can be loaded. Without it, making a `sigil.compose.Page`
 raises `RuntimeError` with where
 the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then

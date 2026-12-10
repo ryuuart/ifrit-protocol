@@ -1,6 +1,9 @@
 [build-system]
 requires = ["maturin>=1.9,<2"]
-build-backend = "maturin"
+# maturin, behind a backend of this tree's own that builds the page engine
+# first, so that a wheel carries it.
+build-backend = "sigil_build"
+backend-path = ["packaging"]
 
 [project]
 name = "sigil-sketch"
@@ -26,6 +29,14 @@ sigil = "sigil.cli:main"
 manifest-path = "crates/sigil-python/Cargo.toml"
 python-source = "python"
 module-name = "sigil._native"
+# The page engine, which the build backend stands beside the extension for
+# the length of a wheel build. It is named here because maturin leaves out
+# what `.gitignore` names, and that names every built library.
+include = [
+    { path = "python/sigil/libsigil_page_blitz.so", format = "wheel" },
+    { path = "python/sigil/libsigil_page_blitz.dylib", format = "wheel" },
+    { path = "python/sigil/sigil_page_blitz.dll", format = "wheel" },
+]
 
 [tool.pytest.ini_options]
 testpaths = ["python/tests"]
