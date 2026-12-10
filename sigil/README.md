@@ -140,12 +140,15 @@ pickers a host shows for a scene or a sketch are Bevy's own UI. Sigil
 builds no UI framework and none on top of it: no maker draws through
 `bevy_ui`, and a sketch's picture never depends on it.
 
-**Blitz is for web content.** HTML and CSS documents go through Blitz.
-Sigil's own components are a different maker: entities placed by a Taffy
-tree of our own, on Taffy directly, and styled by rules of our own. Layout, style and paint are separate
-systems over those entities (one writes rectangles, one writes computed
-values, each element chooses what paints it) and never one object that
-owns all three.
+**Blitz is for web content.** HTML and CSS documents go through Blitz,
+and `sigil.compose` is the Python model over it. Sigil's own components
+are a different maker whose model is Python's too: Python holds the tree,
+reconciles it, and resolves each element's style, by rules of our own, to
+plain box values; Rust lays those boxes out on Taffy directly and returns
+rectangles; each element then paints at its rectangle through the pen.
+Layout, style and paint are separate steps with plain values between
+them, never one object that owns all three, so a sketch can move an
+element between where layout put it and where it is painted.
 
 **Assets that end on the GPU load in Rust; text and data load in
 Python.** Images, video and the like are decoded and uploaded natively,
@@ -209,6 +212,8 @@ listed here.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
 - No host opens a window; the browser preview is the only live one.
+- Sigil's own components do not exist: `sigil.compose` over Blitz is the
+  only element tree, and no crate lays boxes out on Taffy directly.
 - Several modules are far longer than a file that holds one idea.
 
 ## Decisions still open
@@ -217,6 +222,11 @@ listed here.
   behind the rest. `ffmpeg-next` and `gstreamer` link system libraries
   and seek in process, which is the more capable kind; `ffmpeg-sidecar`
   drives an FFmpeg program, links nothing and restarts to seek.
+- How Sigil's own components take style: as Python values alone, or also
+  as style-sheet text that a Rust parser reads. Python values come first.
+- Whether reconciling a tree in Python holds at the pace of a frame. It
+  is unmeasured; if it does not hold, the comparison of two trees moves
+  to Rust and the model stays in Python.
 
 ## The sketches
 
