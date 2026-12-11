@@ -111,16 +111,24 @@ def grid(*children, **declared) -> Element:
 
 
 def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
-         indent: float = 0.0, hanging: bool = False, **declared) -> Element:
+         indent: float = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
+         paragraph_spacing: float = 0.0, **declared) -> Element:
     """Text, set in the type and ink of the element it is in unless it states its own.
 
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
     makes, read one after the other as one paragraph: a span sets its
-    stretch in the type and ink it states. The text breaks into lines at the width
-    layout gives it. ``wrap``, ``max_lines``, ``ellipsis``, ``indent`` and
-    ``hanging`` are those of :func:`sigil.text.layout`.
+    stretch in the type and ink it states. The text breaks into lines at
+    the width layout gives it. ``wrap``, ``max_lines``, ``ellipsis``,
+    ``indent``, ``hanging``, ``writing_mode`` and ``paragraph_spacing``
+    are those of :func:`sigil.text.layout`.
+
+    Set in a vertical ``writing_mode`` the text stands in columns that
+    break at the height layout gives it, and is as wide as its columns
+    come to: an element that states a ``height`` is how such text is told
+    where to break.
     """
-    options = {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent, "hanging": hanging}
+    options = {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent, "hanging": hanging,
+               "writing_mode": writing_mode, "paragraph_spacing": paragraph_spacing}
     content = Span(*parts)
     string, stretches = flat(content)
     # Text no span sets apart is its string, however many parts it was written in.

@@ -126,10 +126,10 @@ class Placed:
 
     @property
     def text(self) -> typesetting.Layout | None:
-        """A text element's text as it is set at the width layout gave it: its lines and every glyph."""
+        """A text element's text as it is set in the room layout gave it: its lines and every glyph."""
         if self.element.kind is not TEXT:
             return None
-        return TEXT.set(self, self.inner[2])
+        return TEXT.placed(self)[0]
 
     def set(self, *, content=None, **declared) -> None:
         """States declarations of this element anew where it is mounted, with no new description.

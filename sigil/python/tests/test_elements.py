@@ -486,6 +486,33 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
         text("a", object())
 
 
+def test_text_stands_in_columns_that_break_at_the_height_layout_gives(instrument):
+    han = f"'Sigil Instrument Han Sans', '{instrument}'"
+    passage = "\u4e2d\u3042\u4e2d\u3042ab"
+    tree = Tree(400, 100, family=han, size=10, line_height=2.0, ink="#ffffff", flex_direction="row", align_items="start")
+    tree.render([
+        text(passage, key="free", writing_mode="vertical-rl"),
+        text(passage, key="broken", writing_mode="vertical-rl", height=25),
+        text(passage, key="roomy", writing_mode="vertical-rl", height=25, width=100),
+        text(passage, key="from the left", writing_mode="vertical-lr", height=25, width=100),
+        text("a\nb", key="paragraphs", paragraph_spacing=5),
+    ])
+    # A Han character and a kana advance a whole em and a Latin letter six tenths of one.
+    assert tree.bounds("free") == (0, 0, 20, 52)
+    # Two fit a column of twenty-five, and the element is as wide as its columns.
+    assert tree.bounds("broken") == (20, 0, 60, 25)
+    assert [(line.left, line.bottom) for line in tree.find("broken").text.lines] == [(40, 20), (20, 20), (0, 12)]
+    lines = [line.strip() for line in tree.paint().transcript().splitlines() if "glyphs" in line]
+    # Each text is five runs; where a run is drawn from ends its line.
+    drawn = [lines[index * 5].rsplit(" at ", 1)[-1] for index in (1, 2, 3)]
+    # Columns that stack from the right start at the right of a room wider than they need.
+    assert drawn == ["(20, 0)", "(120, 0)", "(180, 0)"]
+    assert tree.bounds("paragraphs") == (280, 0, 6, 45)
+
+    with pytest.raises(ValueError, match="'sideways' is not a writing mode"):
+        Tree(10, 10).picture(text("a", writing_mode="sideways"))
+
+
 def test_a_tree_is_a_maker_a_session_shows():
     from sigil import sketch
     from sigil.session import Session

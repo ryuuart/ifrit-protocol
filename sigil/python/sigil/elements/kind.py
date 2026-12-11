@@ -120,16 +120,43 @@ class _Text(Kind):
         string, stretches = flat(placed.element.content)
         return (string, stretches, {**placed.element.options, "align": inherited["align"]}, style)
 
-    def set(self, placed, width: float | None) -> typesetting.Layout:
-        """The element's text broken at ``width``, set once for each width asked."""
-        set_text = placed.state.get(width)
+    @staticmethod
+    def vertical(placed) -> bool:
+        """Whether the element's text stands in columns."""
+        return placed.element.options.get("writing_mode", "horizontal-tb") != "horizontal-tb"
+
+    def set(self, placed, extent: float | None) -> typesetting.Layout:
+        """The element's text broken at ``extent``, set once for each extent asked.
+
+        The extent is how long a line may be: a width, or for text that
+        stands in columns a height.
+        """
+        set_text = placed.state.get(extent)
         if set_text is None:
             string, stretches, options, style = placed.depends
-            set_text = placed.state[width] = typesetting.layout(string, spans=stretches, width=width,
-                                                                **options, **style)
+            room = {"height": extent} if self.vertical(placed) else {"width": extent}
+            set_text = placed.state[extent] = typesetting.layout(string, spans=stretches, **room, **options, **style)
         return set_text
 
+    def placed(self, placed) -> tuple[typesetting.Layout, float, float]:
+        """The element's text as it is set in the room layout gave it, and where its top left corner is.
+
+        Columns that stack from the right start at the right of the room.
+        """
+        x, y, width, height = placed.inner
+        if not self.vertical(placed):
+            return (self.set(placed, width), x, y)
+        set_text = self.set(placed, height)
+        from_right = placed.element.options["writing_mode"] == "vertical-rl"
+        return (set_text, x + (width - set_text.width if from_right else 0.0), y)
+
     def measure(self, placed, known_width, known_height, width, height):
+        if self.vertical(placed):
+            limit = known_height if known_height is not None else None if math.isinf(height) else height
+            set_text = self.set(placed, limit)
+            # A whole number of units down, so that a box rounded to the
+            # surface's grid is never shorter than the columns set in it.
+            return (set_text.width, math.ceil(set_text.height) if known_height is None else known_height)
         if known_width is not None:
             return (known_width, self.set(placed, known_width).height)
         set_text = self.set(placed, None if math.isinf(width) else width)
@@ -140,8 +167,7 @@ class _Text(Kind):
 
     def paint(self, graphics, placed):
         painting.box(graphics, placed)
-        x, y, width, _ = placed.inner
-        set_text = self.set(placed, width)
+        set_text, x, y = self.placed(placed)
         graphics.no_stroke()
         graphics.text_align("left", "top")
         # Each shadow is the text again in the shadow's colour, moved and

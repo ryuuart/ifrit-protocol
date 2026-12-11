@@ -3,8 +3,8 @@
 Each cell is one small tile, or a few, stating the declaration its label
 names: the box's own paint in the first two rows, the transforms in the
 third, the group and the order of painting in the fourth, an image
-fitted to its room in the fifth, text in the sixth, and text whose spans
-are set apart in the last. Nothing moves.
+fitted to its room in the fifth, text in the sixth, and in the last text
+whose spans are set apart and text that stands in columns. Nothing moves.
 
 EDIT THESE FIRST
   SPECIMENS — the cells, each a label and what is shown above it.
@@ -19,6 +19,7 @@ from sigil.elements import Element, Shadow, Tree, box, canvas, grid, image, row,
 
 PALETTE = kit.PALETTE
 SOFT = Shadow(0, 6, 16, color="#000000cc")
+CJK = f"'Hiragino Sans', 'Noto Sans CJK JP', 'Yu Gothic', {kit.SANS}"
 COLUMNS = 6
 
 
@@ -101,7 +102,8 @@ SPECIMENS = [
                                           span("the line", weight=700), " ends", size=13, width=110, align="center")),
     ("a shadow under every span", text("Cast ", span("by all", ink=PALETTE.warm), size=18, weight=700,
                                        text_shadow=Shadow(2, 2, color=PALETTE.rose))),
-    ("a span's spacing", text("set ", span("OPEN", letter_spacing=5, size=12), " wide", size=16)),
+    ("writing_mode vertical-rl", text("\u7e26\u66f8\u304d\u306e\u6587\u7ae0\u3001", span("sigil", ink=PALETTE.warm),
+                                      size=14, height=62, writing_mode="vertical-rl", family=CJK)),
 ]
 
 

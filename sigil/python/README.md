@@ -422,6 +422,15 @@ whole, and its shadows are cast by every span alike. Where no span states
 an ink the element's ink paints, so stating another ink sets nothing
 again.
 
+How a text is broken is its own: `wrap`, `max_lines`, `ellipsis`,
+`indent`, `hanging`, `paragraph_spacing` and `writing_mode` are keyword
+arguments of `text(...)` with the meaning `sigil.text.layout` gives
+them, stated by that text alone. A text in a vertical writing mode stands
+in columns that break at the height layout gives it and is as wide as its
+columns come to, so it is told where to break by a `height`, its own or
+that of the box it is in. Columns that stack from the right start at the
+right of a room wider than they need.
+
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch makes one in `setup`, hands it the whole description
 with `tree.render(description)` in `draw`, and returns or stacks it. Describing
