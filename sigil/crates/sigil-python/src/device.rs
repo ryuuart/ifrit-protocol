@@ -224,6 +224,10 @@ impl Draw for Staging<'_> {
         Some(self.world.size())
     }
 
+    fn version(&self) -> Option<u64> {
+        Some(self.world.version())
+    }
+
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
         // The world's renderer hands its own commands to the device, so
         // what the frame has recorded so far, the surfaces the world wears

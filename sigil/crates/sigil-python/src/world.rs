@@ -1,6 +1,7 @@
 //! A scene in three dimensions read from Python values and rendered.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -10,6 +11,10 @@ use sigil_world::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, 
 use crate::convert::{color, failed, refused};
 use crate::device::Device;
 use crate::picture::Image;
+
+/// How many different things worlds have been readied to render, all
+/// worlds together, so that no two of them go by one number.
+static READIED: AtomicU64 = AtomicU64::new(0);
 
 /// A renderer of scenes whose surfaces wear, as their materials, images
 /// and the surfaces of the frame the world is drawn in.
@@ -28,12 +33,22 @@ pub(crate) struct World {
     /// the surface could tell: the number it went by, and what it was read
     /// as.
     filled: HashMap<String, (u64, Texel)>,
+    /// A number for what the world was last readied to render, apart
+    /// from the surfaces it wears.
+    version: u64,
 }
 
 impl World {
     /// The frame's size in pixels.
     pub(crate) fn size(&self) -> (u32, u32) {
         self.inner.size()
+    }
+
+    /// A number that stays the same while the world is readied with the
+    /// same scene, at the same size, wearing the same images and the same
+    /// names of surfaces. What those surfaces hold is theirs to tell.
+    pub(crate) fn version(&self) -> u64 {
+        self.version
     }
 
     /// The surfaces of the frame the readied scene wears.
@@ -95,6 +110,7 @@ impl World {
             staged: None,
             worn: Vec::new(),
             filled: HashMap::new(),
+            version: READIED.fetch_add(1, Ordering::Relaxed),
         })
     }
 
@@ -119,6 +135,7 @@ impl World {
         height: u32,
     ) -> PyResult<()> {
         let scene = read_scene(scene)?;
+        let resized = self.inner.size() != (width, height);
         self.inner.resize(width, height).map_err(refused)?;
         let mut texels: HashMap<&str, Texel> = HashMap::new();
         for object in &scene.objects {
@@ -160,6 +177,10 @@ impl World {
         }
         self.inner.retain_textures(|name| names.contains(name));
         self.filled.retain(|name, _| names.contains(name));
+        let same = !resized && self.shown == given && self.worn == worn && self.staged.as_ref() == Some(&scene);
+        if !same {
+            self.version = READIED.fetch_add(1, Ordering::Relaxed);
+        }
         self.shown = given;
         self.worn = worn;
         self.staged = Some(scene);

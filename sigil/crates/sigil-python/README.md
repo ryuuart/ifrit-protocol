@@ -44,7 +44,10 @@ last drawn from and that count, takes the same picture at the same
 count as unchanged without reading it, and compares another picture
 with the one before it only while nothing has drawn on that one since.
 A world asks the same of each surface it wears, and fills a texture
-again only when the surface was made again.
+again only when the surface was made again. A `World` tells too: it goes
+by the same number while it is readied with an equal scene, at the same
+size, wearing the same images and the same names of surfaces, so a world
+in which nothing moves is rendered once.
 
 A refusal of what the caller wrote is a `ValueError` or `TypeError` in
 the caller's terms; a failure of the machine is a `RuntimeError`.

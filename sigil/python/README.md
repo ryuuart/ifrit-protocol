@@ -674,7 +674,9 @@ place among the objects.
 drawing a world wears is rasterised there and read by the world as a
 texture, so it may show whatever a drawing may: a composition, a shader,
 another world. A drawing that is the same as the frame before is not
-rasterised again, and the world keeps the texture it has. The maps of
+rasterised again, and the world keeps the texture it has; a world with
+the same scene, wearing what has not changed, is not rendered again. The
+maps of
 relief and of roughness and metal are compositions over the drawings
 they are made from, made on the device with the rest. `world.image()` is
 the world on its own, read back as an image.
@@ -917,8 +919,6 @@ engine was found and where the sketchbook is.
 
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
-- A world is rendered again each frame, whether or not its scene or what
-  it wears changed.
 - A composition shown in a drawing a world wears is made at the frame's
   scale, whatever `density` the drawing is worn at.
 - A composition shown in a drawing is made at its size in units times

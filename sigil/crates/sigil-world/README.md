@@ -108,7 +108,8 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   not surroundings.
 - Shadows use Bevy's default cascades, which are sized for scenes a few
   tens of units across.
-- A frame is rendered whole every time it is asked for, whether or not
-  the scene or what it wears changed.
+- A frame is rendered whole every time it is asked for. Whether the
+  scene or what it wears changed is for the caller to know, and not to
+  ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.

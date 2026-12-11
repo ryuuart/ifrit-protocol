@@ -159,8 +159,8 @@ page however many pixels the room has.
 **What has not changed is not made again.** A surface that can tell what
 it was made from keeps its texture between frames, and so does whatever
 reads only such surfaces. A picture can tell; a composition can, with
-the time counted where a shader in it reads the clock; a world's frame
-cannot yet.
+the time counted where a shader in it reads the clock; a world can, by
+its scene and what it wears.
 
 **The session is the stage and the clock.** A `Session` owns a sketch's
 time and state and turns a moment into a frame. It reads no clock of its
@@ -395,8 +395,6 @@ and drops their machinery:
 
 ## Known limits of the whole
 
-- A world's frame is rendered again each frame, whether or not its scene
-  or what it wears changed, and so is whatever shows it.
 - A composition a drawing shows is made at the frame's pixels a unit,
   whatever density the drawing is worn at.
 - The live hosts are a browser preview over a local socket, a file that

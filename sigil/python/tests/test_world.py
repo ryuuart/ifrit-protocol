@@ -269,6 +269,15 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
         assert shown.image().pixel(16, 16) == pixel
     shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
 
+    # The scene around a drawing changes while the drawing stays, and the
+    # same scene asked for again is the same frame.
+    assert shown.image().pixel(1, 1) == (0, 0, 0, 255)
+    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#ff0000"))
+    assert shown.image().pixel(1, 1) == (255, 0, 0, 255)
+    assert shown.image().pixel(1, 1) == (255, 0, 0, 255)
+    assert shown.image().pixel(16, 16) == (255, 0, 255, 255)
+    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
+
     # A composition a drawing shows is a texture of the same device, so a
     # world wears a drawing that shows one: here a shader's two halves.
     worn.image(shader(HALVES), 0, 0, 16, 16)
