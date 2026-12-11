@@ -1,6 +1,6 @@
 use kurbo::{
     BezPath, Cap, Circle, Ellipse, Join, Line, ParamCurve, ParamCurveArclen, ParamCurveDeriv, Point,
-    Rect, RoundedRect, Shape, Stroke,
+    Rect, RoundedRect, RoundedRectRadii, Shape, Stroke,
 };
 use peniko::{BlendMode, Compose, Extend, Fill, Mix};
 use pyo3::exceptions::{PyTypeError, PyValueError};
@@ -32,9 +32,21 @@ impl Path {
         Self::of(&Rect::new(x, y, x + width, y + height))
     }
 
+    /// A rectangle with rounded corners. `radius` is one radius for every
+    /// corner, or four in the order top left, top right, bottom right,
+    /// bottom left.
     #[staticmethod]
-    fn rounded_rect(x: f64, y: f64, width: f64, height: f64, radius: f64) -> Self {
-        Self::of(&RoundedRect::new(x, y, x + width, y + height, radius))
+    fn rounded_rect(x: f64, y: f64, width: f64, height: f64, radius: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let radii = if let Ok(radius) = radius.extract::<f64>() {
+            RoundedRectRadii::from_single_radius(radius)
+        } else if let Ok((top_left, top_right, bottom_right, bottom_left)) = radius.extract::<(f64, f64, f64, f64)>() {
+            RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left)
+        } else {
+            return Err(PyTypeError::new_err(
+                "a corner radius is one number, or four for the top left, top right, bottom right and bottom left corners",
+            ));
+        };
+        Ok(Self::of(&RoundedRect::new(x, y, x + width, y + height, radii)))
     }
 
     #[staticmethod]
@@ -119,6 +131,20 @@ impl Path {
         Self {
             inner: kurbo::Affine::new(transform) * &self.inner,
         }
+    }
+
+    /// The path with every subpath run the other way round. Under the
+    /// non-zero rule a subpath run against the one that holds it is a hole
+    /// in it.
+    fn reversed(&self) -> Self {
+        Self {
+            inner: self.inner.reverse_subpaths(),
+        }
+    }
+
+    /// Adds the subpaths of `other` after this path's own.
+    fn extend(&mut self, other: &Path) {
+        self.inner.extend(other.inner.elements().iter().copied());
     }
 
     /// The length of the path, every subpath end to end.
@@ -428,8 +454,11 @@ impl Picture {
     }
 
     /// A rounded rectangle blurred in closed form: a soft shadow with no
-    /// offscreen pass.
-    #[pyo3(signature = (x, y, width, height, radius, sigma, color, transform=None))]
+    /// offscreen pass. `within` is an outline the shadow is confined to,
+    /// filled by the non-zero rule. With `inverted` the shadow is everything
+    /// but the rectangle, falling off inwards, as a shadow cast into a box
+    /// is; it needs `within` to bound it.
+    #[pyo3(signature = (x, y, width, height, radius, sigma, color, transform=None, within=None, inverted=false))]
     #[allow(clippy::too_many_arguments)]
     fn blurred_rect(
         &mut self,
@@ -441,14 +470,21 @@ impl Picture {
         sigma: f64,
         color: &Bound<'_, PyAny>,
         transform: Option<[f64; 6]>,
+        within: Option<&Path>,
+        inverted: bool,
     ) -> PyResult<()> {
+        if inverted && within.is_none() {
+            return Err(PyValueError::new_err(
+                "an inverted blurred rectangle covers everything outside it: give `within` to bound it",
+            ));
+        }
         self.inner.record(Op::BlurredRect {
             rect: Rect::new(x, y, x + width, y + height),
             radius,
             sigma: sigma.max(0.01),
             color: self::color(color)?,
-            within: None,
-            inverted: false,
+            within: within.map(|path| path.inner.clone()),
+            inverted,
             transform: affine(transform),
         });
         Ok(())
