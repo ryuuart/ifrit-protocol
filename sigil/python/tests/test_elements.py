@@ -3,8 +3,9 @@ import math
 import pytest
 
 from sigil import Graphics, _native
-from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, Shadow, box, canvas, each, grid,
-                            image, row, text)
+from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, Shadow, Span, box, canvas, each,
+                            grid, image, row, span, text)
+from sigil.elements.span import flat
 from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
@@ -441,6 +442,48 @@ def test_text_casts_the_shadows_it_inherits(instrument):
 
     with pytest.raises(ValueError, match="'text_shadow' takes shadows with no spread and no inset"):
         text("ab", text_shadow=Shadow(spread=2))
+
+
+def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
+    def colours(tree):
+        lines = [line.strip() for line in tree.paint().transcript().splitlines()]
+        return [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
+
+    # Text no span sets apart is its string, however it was written; a span among a box's children is text.
+    assert text("a", "b", 3) == text("ab3") and text(span("ab")).content == "ab"
+    assert box(span("a", weight=700)).children[0] == text(span("a", weight=700))
+    # A span lies under the spans inside it, and its ink is the colour its stretch is set in.
+    mixed = span("a", span("bc", span("d", ink="#0000ff"), size=20, ink="#ff0000"), "e", [None, "f"])
+    assert flat(mixed) == ("abcdef", ((1, 4, {"size": 20, "color": "#ff0000"}), (3, 4, {"color": "#0000ff"})))
+    assert flat(span("a", span("", ink="#ff0000"))) == ("a", ())
+
+    tree = Tree(200, 60, family=instrument, size=10, line_height=1.0, ink="#ffffff", align_items="start")
+    tree.render([text(mixed, key="mixed"), text("ab ", span("cd ef", ink="#00ff00"), key="broken", width=40),
+                 text("a", span("b", ink="#00ff00"), key="shadowed", text_shadow=Shadow(1, 1, color="#ff00ff"))])
+    placed = tree.find("mixed")
+    # One paragraph: the span's size sets its own glyphs and the line they are on.
+    assert [glyph.advance for glyph in placed.text.glyphs] == [6, 12, 12, 12, 6, 6]
+    assert placed.bounds == (0, 0, 54, 20)
+    # A span runs on over a line break.
+    assert [(line.start, line.end) for line in tree.find("broken").text.lines] == [(0, 6), (6, 8)]
+    # The ink paints what no span inks; a shadow is cast in its own colour by every span.
+    assert colours(tree) == ["#ffffff", "#ff0000", "#0000ff", "#ffffff",
+                             "#ffffff", "#00ff00", "#00ff00",
+                             "#ff00ff", "#ff00ff", "#ffffff", "#00ff00"]
+
+    # An ink stated anew sets nothing again, and the spans keep theirs.
+    set_before = placed.text
+    placed.set(ink="#ffff00")
+    assert placed.text is set_before and colours(tree)[:4] == ["#ffff00", "#ff0000", "#0000ff", "#ffff00"]
+    placed.set(content=span("ab", span("c", weight=700)))
+    assert placed.text.text == "abc" and isinstance(placed.element.content, Span)
+
+    with pytest.raises(TypeError, match="a span states type and ink, and 'fill' is neither"):
+        span("a", fill="#ff0000")
+    with pytest.raises(TypeError, match="a span's 'ink' is a colour, not 3"):
+        span("a", ink=3)
+    with pytest.raises(TypeError, match="a part of a text is a string, a number or a span"):
+        text("a", object())
 
 
 def test_a_tree_is_a_maker_a_session_shows():

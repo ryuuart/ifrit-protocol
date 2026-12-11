@@ -171,7 +171,8 @@ state is a stack:
   string, set there and then, or a layout already set, so text that does
   not change is set once and drawn every frame; `text_layout` sets text
   without drawing it, and the layout it returns says how wide the text
-  is. These verbs are the one way to draw text
+  is. The fill paints the text, but for a span of a layout that states a
+  colour, which keeps it. These verbs are the one way to draw text
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
@@ -188,7 +189,11 @@ text and returns a `Layout`: its `width`, `height`, `lines`, and
 by glyph (`sketches/letters.py`). Style keywords are `family`, `size`,
 `weight`, `italic`, `stretch`, `line_height`, `letter_spacing`,
 `word_spacing`, `variations`, `features`, `color`, `underline`,
-`strikethrough`.
+`strikethrough`. `spans` restyle ranges of characters, each
+`(start, end, style)`, a later one over an earlier. A `color` a span
+states is the colour its range is drawn in whatever the fill; the
+`color` of the whole text is what it is drawn in where there is no fill
+to paint it.
 
 A layout keeps what setting found, for an author to use:
 
@@ -407,6 +412,16 @@ written: the element is leaned, scaled and turned about its origin, then
 slid. `placed.transform` is what they come to, as a
 `sigil.geometry.Transform`.
 
+A text shows strings and spans, in the order they read:
+`text("Signal ", span("lost", weight=700, ink="#ff5a4e"))`. A
+`sigil.elements.span(*parts, **style)` states the type and ink of its
+stretch: `ink`, a colour, and any style property of `sigil.text.layout`.
+What it does not state is the text element's, or that of the span it is
+in. The text is still one paragraph, broken, aligned and measured as a
+whole, and its shadows are cast by every span alike. Where no span states
+an ink the element's ink paints, so stating another ink sets nothing
+again.
+
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch makes one in `setup`, hands it the whole description
 with `tree.render(description)` in `draw`, and returns or stacks it. Describing
@@ -528,8 +543,8 @@ source is cut to the room and to the box's rounded corners.
 
 This is not a page: there is no style sheet, no cascade and no HTML, and
 the page engine is not needed. Text is a leaf: it wraps in its own box
-and does not flow round its siblings, and it is set in one style from end
-to end. A border is one colour, and an uneven one is drawn square. A
+and does not flow round its siblings, and a span in it holds text and
+spans, never an element. A border is one colour, and an uneven one is drawn square. A
 gradient or an image a box is filled with is laid in the surface's units
 from the box's top left corner, whatever size layout gives the box. An
 element has its box for an outline: none is drawn as another shape,

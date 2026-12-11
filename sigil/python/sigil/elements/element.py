@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Callable, Iterable, Iterator
 
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
+from .span import Span, flat
 from .style import declarations
 
 __all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
@@ -23,8 +24,8 @@ class Element:
     answers questions by it. ``paint`` replaces how this one element's own
     box is painted: a function of a graphics, whose origin is the box's top
     left corner, and the :class:`~sigil.elements.Placed` being painted.
-    ``content`` is whatever the kind shows: a text's string, a canvas's
-    function, an image's source. ``options`` are the kind's own settings
+    ``content`` is whatever the kind shows: a text's string or
+    :class:`~sigil.elements.Span`, a canvas's function, an image's source. ``options`` are the kind's own settings
     that are not declarations, such as how a text wraps.
 
     A declaration that is neither the kind's own nor type and ink is a
@@ -82,7 +83,7 @@ def _flatten(children) -> Iterator[Element]:
             continue
         if isinstance(child, Element):
             yield child
-        elif isinstance(child, (str, int, float)):
+        elif isinstance(child, (str, int, float, Span)):
             yield text(child)
         elif isinstance(child, Iterable):
             yield from _flatten(child)
@@ -109,16 +110,21 @@ def grid(*children, **declared) -> Element:
     return Element(GRID, children, **declared)
 
 
-def text(content, *, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
+def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
          indent: float = 0.0, hanging: bool = False, **declared) -> Element:
     """Text, set in the type and ink of the element it is in unless it states its own.
 
-    The text breaks into lines at the width layout gives it. ``wrap``,
-    ``max_lines``, ``ellipsis``, ``indent`` and ``hanging`` are those of
-    :func:`sigil.text.layout`.
+    ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
+    makes, read one after the other as one paragraph: a span sets its
+    stretch in the type and ink it states. The text breaks into lines at the width
+    layout gives it. ``wrap``, ``max_lines``, ``ellipsis``, ``indent`` and
+    ``hanging`` are those of :func:`sigil.text.layout`.
     """
     options = {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent, "hanging": hanging}
-    return Element(TEXT, content=str(content), options=options, **declared)
+    content = Span(*parts)
+    string, stretches = flat(content)
+    # Text no span sets apart is its string, however many parts it was written in.
+    return Element(TEXT, content=content if stretches else string, options=options, **declared)
 
 
 def canvas(draw: Callable, **declared) -> Element:

@@ -3,7 +3,8 @@
 Each cell is one small tile, or a few, stating the declaration its label
 names: the box's own paint in the first two rows, the transforms in the
 third, the group and the order of painting in the fourth, an image
-fitted to its room in the fifth, and text in the last. Nothing moves.
+fitted to its room in the fifth, text in the sixth, and text whose spans
+are set apart in the last. Nothing moves.
 
 EDIT THESE FIRST
   SPECIMENS — the cells, each a label and what is shown above it.
@@ -14,7 +15,7 @@ EDIT THESE FIRST
 from math import pi
 
 from sigil import Graphics, kit, sketch
-from sigil.elements import Element, Shadow, Tree, box, canvas, grid, image, row, text
+from sigil.elements import Element, Shadow, Tree, box, canvas, grid, image, row, span, text
 
 PALETTE = kit.PALETTE
 SOFT = Shadow(0, 6, 16, color="#000000cc")
@@ -92,6 +93,15 @@ SPECIMENS = [
     ("text in a turned box", box(text("Turned", size=16), padding=(4, 10), fill=PALETTE.rule, border_radius=6,
                                  rotate="-12deg")),
     ("a canvas", canvas(disc, width=64, height=44)),
+
+    ("a span's weight and ink", text("Signal ", span("lost", weight=700, ink=PALETTE.rose), size=16)),
+    ("a span in a span", text("on ", span("channel ", span(3, ink=PALETTE.warm), underline=True), size=16)),
+    ("a span's size and family", text("from ", span("A", size=30, family=kit.MONO, italic=True), " to z", size=16)),
+    ("spans break as one paragraph", text("One ", span("paragraph", ink=PALETTE.sky), " breaks where ",
+                                          span("the line", weight=700), " ends", size=13, width=110, align="center")),
+    ("a shadow under every span", text("Cast ", span("by all", ink=PALETTE.warm), size=18, weight=700,
+                                       text_shadow=Shadow(2, 2, color=PALETTE.rose))),
+    ("a span's spacing", text("set ", span("OPEN", letter_spacing=5, size=12), " wide", size=16)),
 ]
 
 
@@ -101,7 +111,7 @@ def cell(label: str, shown: Element) -> Element:
                gap=8, padding=10, fill=PALETTE.cell, border_radius=8)
 
 
-@sketch(size=(1200, 780))
+@sketch(size=(1200, 900))
 class ElementsSpecimen:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.ground, ink=PALETTE.ink,

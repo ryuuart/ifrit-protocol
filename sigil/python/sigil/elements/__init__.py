@@ -43,9 +43,10 @@ from .element import Element, box, canvas, column, each, grid, image, row, text
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
 from .shadow import Shadow
+from .span import Span, span
 from .style import INHERITED, PAINT
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
-    "Shadow", "box", "canvas", "column", "each", "grid", "image", "row", "text",
+    "Shadow", "Span", "box", "canvas", "column", "each", "grid", "image", "row", "span", "text",
 ]

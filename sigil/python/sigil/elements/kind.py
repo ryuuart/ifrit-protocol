@@ -32,7 +32,9 @@ from .. import _native
 from .. import text as typesetting
 from ..draw import Graphics
 from ..painter import Painter
+from ..geometry import Transform
 from . import paint as painting
+from .span import flat
 from .style import PAINT
 
 __all__ = ["BOX", "CANVAS", "FITS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
@@ -103,7 +105,11 @@ GRID = _Container("grid", display="grid")
 
 
 class _Text(Kind):
-    """Text set in the type the element inherits, broken at the width layout gives it."""
+    """Text set in the type the element inherits, broken at the width layout gives it.
+
+    What it shows is a string, or a :class:`~sigil.elements.Span` whose
+    stretches are set in the type and ink each states.
+    """
 
     name = "text"
     measured = True
@@ -111,14 +117,16 @@ class _Text(Kind):
     def depends(self, placed) -> object:
         inherited = placed.inherited
         style = {name: value for name, value in inherited.items() if name in _TYPE}
-        return (placed.element.content, {**placed.element.options, "align": inherited["align"]}, style)
+        string, stretches = flat(placed.element.content)
+        return (string, stretches, {**placed.element.options, "align": inherited["align"]}, style)
 
     def set(self, placed, width: float | None) -> typesetting.Layout:
         """The element's text broken at ``width``, set once for each width asked."""
         set_text = placed.state.get(width)
         if set_text is None:
-            content, options, style = placed.depends
-            set_text = placed.state[width] = typesetting.layout(content, width=width, **options, **style)
+            string, stretches, options, style = placed.depends
+            set_text = placed.state[width] = typesetting.layout(string, spans=stretches, width=width,
+                                                                **options, **style)
         return set_text
 
     def measure(self, placed, known_width, known_height, width, height):
@@ -137,14 +145,16 @@ class _Text(Kind):
         graphics.no_stroke()
         graphics.text_align("left", "top")
         # Each shadow is the text again in the shadow's colour, moved and
-        # blurred, beneath the text and beneath the shadows listed before it.
+        # blurred, beneath the text and beneath the shadows listed before
+        # it. A span's own ink casts the shadow's colour like the rest.
         for shadow in reversed(placed.inherited.get("text_shadow", ())):
-            graphics.fill(shadow.color)
+            where = graphics.transform @ Transform.translate(x + shadow.x, y + shadow.y)
             if shadow.blur > 0.0:
                 with graphics.layer(blur=shadow.sigma):
-                    graphics.text(set_text, x + shadow.x, y + shadow.y)
+                    set_text._draw(graphics.picture, where, shadow.color, over_spans=True)
             else:
-                graphics.text(set_text, x + shadow.x, y + shadow.y)
+                set_text._draw(graphics.picture, where, shadow.color, over_spans=True)
+        # The ink paints what no span states an ink for.
         graphics.fill(placed.ink)
         graphics.text(set_text, x, y)
 
