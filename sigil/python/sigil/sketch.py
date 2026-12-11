@@ -31,7 +31,7 @@ LIFECYCLE = ("setup", "update", "draw", "finish")
 
 # Methods a sketch may not define, and what to write instead.
 _REFUSED = {
-    "describe": "make a sigil.compose.Page in setup(), hand it the tree with page.render(tree) in draw(), "
+    "describe": "make a sigil.page.Page in setup(), hand it the tree with page.render(tree) in draw(), "
                 "and return the page from draw()",
     "world": "make a sigil.world.World in setup(), hand it the scene with world.render(scene) in draw(), "
              "and return the world from draw()",

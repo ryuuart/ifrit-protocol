@@ -272,7 +272,7 @@ def _info(options) -> int:
     if sigil.has_page_engine():
         print("page engine: found")
     else:
-        print("page engine: not found; a sketch that makes a sigil.compose.Page cannot run here until "
+        print("page engine: not found; a sketch that makes a sigil.page.Page cannot run here until "
               "it is built or SIGIL_PAGE_ENGINE names it")
     from sigil import sketchbook
 

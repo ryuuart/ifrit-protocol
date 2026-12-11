@@ -72,20 +72,22 @@ returns a maker, or a composition of makers. A maker is an object the
 sketch holds, made in `setup`:
 
 - `sigil.Graphics(width, height)`, a surface drawn on with verbs;
-- `sigil.compose.Page(width, height, stylesheet=...)`, a document, handed
+- `sigil.page.Page(width, height, stylesheet=...)`, a document, handed
   its tree with `page.render(tree)` in every `draw`;
+- `sigil.elements.Tree(width, height)`, a tree of Sigil's own
+  elements, handed their description with `tree.render(description)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
   scene with `world.render(scene)` in every `draw`.
 
 One maker shows another by being passed to it: a page shows a world or a
-graphics with `sigil.compose.image(maker)`, a world wears a page or a
+graphics with `sigil.page.image(maker)`, a world wears a page or a
 graphics with `sigil.world.texture(maker)`. A maker that would show
 itself, directly or through others, is refused when the frame is
 painted.
 
 ```python
 from sigil import Graphics, sketch
-from sigil.compose import Page, image, row, text
+from sigil.page import Page, image, row, text
 from sigil.compositor import layer, solid, stack
 from sigil.world import World, camera, scene, sheet, sun, texture
 
@@ -255,7 +257,7 @@ has and `sigil.text.installed(name)` asks about one. A sketch never loads
 a font file: a machine that must show a sketch's type has its fonts
 installed.
 
-## Pages: `sigil.compose`
+## Pages: `sigil.page`
 
 A page is a tree of elements styled by CSS. An element is a function
 call: `div(...)`, `p(...)`, `h1(...)`, `row(...)`, `column(...)` and the
@@ -270,21 +272,21 @@ column(h2("Title", font_size=26), p("Body"), gap=14, padding=24, border_radius=1
 
 A value CSS does not accept is refused where it was written, naming the
 element, the value and the property. `class_`, `id`, `key`, `attrs`,
-`style` and `ref` are the element's own: a `sigil.compose.Ref` passed as
+`style` and `ref` are the element's own: a `sigil.page.Ref` passed as
 `ref` answers `bounds()` and `style(property)` after layout.
 
-`sigil.compose.Page` is the document and a maker. A sketch makes one in
+`sigil.page.Page` is the document and a maker. A sketch makes one in
 `setup`, `Page(width, height, stylesheet=...)`, hands it the whole tree
 with `page.render(tree)` in every `draw`, and shows it by returning it or
 stacking it. The page changes only where the tree does. Children keep
 their identity by `key`, then by position, so CSS transitions run across
 frames on the sketch's clock, from the frame the tree changed in.
 
-- `sigil.compose.canvas(draw, **style)` is an element drawn by
+- `sigil.page.canvas(draw, **style)` is an element drawn by
   `draw(graphics)` on a `sigil.Graphics` the size layout gave it.
-- `sigil.compose.image(source, **style)` shows an `Image`, or a maker (a
+- `sigil.page.image(source, **style)` shows an `Image`, or a maker (a
   graphics, another page, a world) painted at the page's time.
-- `sigil.compose.html(markup)` takes a fragment of HTML as written.
+- `sigil.page.html(markup)` takes a fragment of HTML as written.
 - A page answers questions about the tree it was last handed:
   `bounds(selector)`, `style(selector, property)` and `count(selector)`.
   `Page.picture(tree, seconds)` paints one on its own, and
@@ -295,12 +297,179 @@ page made from HTML keeps CSS's own rule.
 
 A page is laid out by the page engine, a library built apart from the
 extension and carried beside it in the package's wheel.
-`sigil.has_page_engine()` says whether it can be loaded. Without it, making a `sigil.compose.Page`
+`sigil.has_page_engine()` says whether it can be loaded. Without it, making a `sigil.page.Page`
 raises `RuntimeError` with where
 the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
 where `cargo build --release` in `sigil/engines/blitz` puts it in a
 checkout.
+
+## Components: `sigil.elements`
+
+Sigil's own components are a tree of elements laid out in boxes and
+painted by the drawing verbs. An element is a function call and a plain
+value: `box(...)` stacks its children downward, `row(...)` runs them
+across, `grid(...)` fills tracks, `text(...)` is text. Children are
+positional, lists and generators among them are opened, and a string is
+text. A component is any function from data to an element:
+
+```python
+from sigil.elements import Tree, box, row, text
+
+def channel(c):
+    return row(text(c.label), key=c.id, padding=12, fill="#203040")
+
+tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
+tree.render([text("Signal", size=24), box((channel(c) for c in channels), gap=8)])
+```
+
+Keyword arguments are declarations, of three groups:
+
+- **Layout settings** belong to the layout that places the element, not
+  to the element: it keeps them as written and the tree's layout reads
+  them. Under the layout a tree has when given none,
+  `sigil.elements.BoxLayout`, they are CSS's box model with underscores
+  for hyphens (`sigil.elements.LAYOUT`): `width`, `min_height`,
+  `padding`, `margin`, `border_width`, `gap`, `flex_grow`, `align_items`,
+  `justify_content`, `grid_template_columns`, `position`, `inset`,
+  `overflow` and the rest. A number is a length in the surface's units,
+  text is CSS as written (`"50%"`, `"1fr 2fr"`), a tuple is its parts in
+  order.
+- **Paint** (`sigil.elements.PAINT`) is the element's own box: `fill`,
+  anything a graphics fills with; `border_color` with `border_width`;
+  `border_radius`; `opacity`, which fades the element and what is in it
+  as one.
+- **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
+  `align`, and the style properties of `sigil.text.layout` (`family`,
+  `size`, `weight`, `line_height` and the others). An element that states
+  none has the value of the element it is in.
+
+What an element cannot declare is refused when a tree mounts it, because
+that is when its layout is known: the refusal names the layout, the kind
+of element, and every name that would have been taken. `key` names an
+element among its siblings.
+
+A layout says what it takes. `BoxLayout.settings()` lists the names, and
+`BoxLayout.Settings` is a class with a field for each, so the same
+settings can be written as one object that an editor or a prompt
+completes: `box(layout=BoxLayout.Settings(width=120, gap=8))` is
+`box(width=120, gap=8)`.
+
+`sigil.elements.Tree(width, height, **declared)` is the surface and a
+maker. A sketch makes one in `setup`, hands it the whole description
+with `tree.render(description)` in `draw`, and returns or stacks it. Describing
+again changes only what differs: a child with a key is the same child
+wherever it moves, one without is the next of its kind in order.
+
+Style, layout and paint are three steps with plain values between them,
+so a sketch can stand between any two:
+
+- `tree.find(key)` is the `sigil.elements.Placed` element:
+  its `bounds` and `content` rectangles on the surface, its `children`,
+  and for text its `text`, the `sigil.text.Layout` with every glyph.
+  `tree.bounds(key)` is the rectangle alone, and
+  `tree.hit(x, y)` the topmost element with a key at a point.
+- `placed.offset = (dx, dy)` paints an element and what is in it away
+  from where layout put it, moving no sibling, until the tree is
+  described again.
+- `placed.set(**declared)` states declarations anew on what is mounted,
+  with no new description: a tree described once in `setup` is changed
+  this way afterwards. `None` takes a declaration back and `content=`
+  replaces a text's string.
+- `paint=function` on an element replaces how its own box is painted:
+  `function(graphics, placed)` draws with the box's top left corner at
+  the origin, and `placed.paint_own(graphics)` is the usual painting.
+
+Where elements stand is not the tree's to decide. The tree is a
+reconciler: it mounts descriptions, keeps what did not change, and paints
+what is placed. Placing is the work of a `sigil.elements.Layout`, given
+when the tree is made, `Tree(width, height, layout=...)`, and the
+set is open. With none it is `sigil.elements.BoxLayout`, CSS's boxes over
+Taffy. A layout is told what is mounted, restated, reordered and let go
+(`mounted`, `stated`, `ordered`, `remeasure`, `released`), and
+`arrange(root, width, height)` gives every placed element its `place`, a
+`sigil.elements.Place`: a rectangle from the corner of the box it is in,
+with its padding and border, and a depth `z`. Of two elements in the same
+box the one with the greater `z` is painted over the other and is the one
+`hit` finds; a layout that places in the plane leaves it zero.
+
+A layout that places by another rule (a ring, a packing, a solver of
+constraints, positions read from data) is a class with an `arrange` of
+its own, and its vocabulary is its own too. Its `Settings` is a dataclass
+of what an element may state for it, with the value each has when
+unstated; the tree reads every element's settings into one, as
+`placed.settings`, and refuses a name that is not a field. A setting cannot have the name
+of a type declaration such as `size`, which every element already
+states for its text, and a tree refuses a layout that has one. The box
+layout's words mean nothing to it, and a kind's starting `layout` is
+taken where the layout has the name and passed over where it has not, so
+the stock kinds mount under any layout:
+
+```python
+from dataclasses import dataclass
+from sigil.elements import Tree, Layout, Place, box
+
+class Ring(Layout):
+    @dataclass(frozen=True)
+    class Settings:
+        span: float = 40.0
+        lift: float = 0.0
+
+    def arrange(self, root, width, height):
+        root.place = Place(0, 0, width, height)
+        for index, child in enumerate(root.children):
+            angle = math.tau * index / len(root.children)
+            span = child.settings.span
+            child.place = Place(width / 2 + 100 * math.cos(angle) - span / 2,
+                                height / 2 + 100 * math.sin(angle) - span / 2,
+                                span, span, z=child.settings.lift)
+
+tree = Tree(480, 480, layout=Ring())
+tree.render([box(span=60, lift=1, fill="#e6edf3"), box(fill="#58a6ff"), box(fill="#58a6ff")])
+```
+
+`box(padding=8)` on that tree is refused: "'padding' is not something a
+box declares under Ring. Ring takes lift, span; ...".
+
+What an element is belongs to its `sigil.elements.Kind`, and the set is
+open. A kind states the `layout` its elements start from, the names its
+elements may declare beside layout and type (`declares`), and three
+methods the tree calls: `depends(placed)`, what the size of its
+content depends on; `measure(placed, known_width, known_height, width,
+height)`, that size, for a kind that is `measured`; and
+`paint(graphics, placed)`. The box, text, canvas and image are kinds
+written this way, and a sketch writes another the same way and builds
+its elements with `sigil.elements.Element(kind, children, **declared)`:
+
+```python
+from sigil.elements import PAINT, Element, Kind
+
+class Meter(Kind):
+    name = "meter"
+    layout = {"height": "8px"}
+    declares = PAINT | {"level"}
+
+    def paint(self, graphics, placed):
+        super().paint(graphics, placed)            # the fill and the border
+        x, y, width, height = placed.inner         # the room inside them
+        graphics.no_stroke()
+        graphics.fill(placed.ink)
+        graphics.rect(x, y, width * placed.element.own["level"], height)
+
+METER = Meter()
+
+def meter(level, **declared):
+    return Element(METER, level=level, **declared)
+```
+
+`sigil.elements.canvas(draw, **declared)` is an element drawn by
+`draw(graphics)`, and `sigil.elements.image(source, **declared)` shows an
+`Image` or a maker, as large as its source unless a size is declared.
+
+This is not a page: there is no style sheet, no cascade and no HTML, and
+the page engine is not needed. Text is a leaf: it wraps in its own box
+and does not flow round its siblings. A border is one colour, and an
+uneven one is drawn square.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),

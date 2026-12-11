@@ -17,7 +17,7 @@ import random
 from math import pi, radians, sin
 
 from sigil import Graphics, kit, motion, sketch
-from sigil.compose import Element, Page, canvas, column, div, text
+from sigil.page import Element, Page, canvas, column, div, text
 from sigil.compositor import solid, stack
 from sigil.world import World, box, camera, group, scene, sheet, sun, texture
 

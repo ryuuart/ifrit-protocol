@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass
 
 from . import world
-from .compose import Element, column, div, footer, h1, p
+from .page import Element, column, div, footer, h1, p
 
 __all__ = ["Palette", "PALETTE", "SANS", "MONO", "STYLESHEET", "page", "stylesheet", "three_point"]
 

@@ -30,6 +30,7 @@ from . import _native
 from .color import css as color_text
 from .draw import Graphics
 from .geometry import Transform
+from .reconcile import pair
 
 __all__ = [
     "Element", "Page", "Ref", "canvas", "column", "html", "image", "row", "text",
@@ -265,6 +266,12 @@ def _box(edges) -> tuple[float, float, float, float] | None:
     return (left, top, right - left, bottom - top)
 
 
+def _identity(source) -> tuple[bool, object]:
+    """Who a described child is: its tag and key, or the kind of child it is."""
+    key = None if isinstance(source, str) else source.key
+    return (False, _kind(source)) if key is None else (True, (source.tag, key))
+
+
 def _kind(source) -> str:
     return "#text" if isinstance(source, str) else source.tag
 
@@ -325,27 +332,11 @@ class Page:
         self._laid_out = False
 
     def _reconcile(self, parent: int, old: list[_Mounted], new: list) -> list[_Mounted]:
-        keyed: dict = {}
-        loose: dict[str, list[_Mounted]] = {}
-        for mounted in old:
-            key = None if isinstance(mounted.source, str) else mounted.source.key
-            if key is not None:
-                keyed[(mounted.source.tag, key)] = mounted
-            else:
-                loose.setdefault(_kind(mounted.source), []).append(mounted)
-        for queue in loose.values():
-            queue.reverse()
-
+        was, left = pair(old, new, lambda mounted: _identity(mounted.source), _identity)
         result: list[_Mounted] = []
         kept: set[int] = set()
         created: set[int] = set()
-        for source in new:
-            key = None if isinstance(source, str) else source.key
-            if key is not None:
-                mounted = keyed.pop((source.tag, key), None)
-            else:
-                queue = loose.get(_kind(source))
-                mounted = queue.pop() if queue else None
+        for source, mounted in zip(new, was):
             if mounted is None:
                 mounted = self._create(source)
                 created.add(mounted.node)
@@ -354,10 +345,9 @@ class Page:
                 kept.add(mounted.node)
             result.append(mounted)
 
-        for mounted in old:
-            if mounted.node not in kept:
-                self._release(mounted)
-                self._native.remove(mounted.node)
+        for mounted in left:
+            self._release(mounted)
+            self._native.remove(mounted.node)
 
         survivors = [mounted.node for mounted in old if mounted.node in kept]
         if survivors == [mounted.node for mounted in result if mounted.node in kept]:

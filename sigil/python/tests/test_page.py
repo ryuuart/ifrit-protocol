@@ -1,7 +1,7 @@
 import pytest
 
 from sigil import Graphics, Transform
-from sigil.compose import Page, Ref, _declaration, canvas, column, div, html, image, p, row, text
+from sigil.page import Page, Ref, _declaration, canvas, column, div, html, image, p, row, text
 
 
 def test_keyword_arguments_become_css_declarations():

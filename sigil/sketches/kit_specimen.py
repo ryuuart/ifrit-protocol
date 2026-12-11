@@ -19,7 +19,7 @@ from math import ceil, cos, pi, radians, sin, tan, tau
 
 from sigil import Path, kit, motion, sketch
 from sigil import text as typesetting
-from sigil.compose import Element, Page, canvas, column, div, row, text
+from sigil.page import Element, Page, canvas, column, div, row, text
 from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 352, 214

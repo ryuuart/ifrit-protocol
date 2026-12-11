@@ -3844,6 +3844,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sigil-layout"
+version = "0.1.0"
+dependencies = [
+ "sigil-core",
+ "taffy",
+]
+
+[[package]]
 name = "sigil-page"
 version = "0.1.0"
 dependencies = [
@@ -3883,6 +3891,7 @@ dependencies = [
  "pyo3",
  "sigil-compositor",
  "sigil-core",
+ "sigil-layout",
  "sigil-page",
  "sigil-picture",
  "sigil-text",
@@ -4071,6 +4080,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "taffy"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b"
+dependencies = [
+ "cssparser",
+ "rustc-hash 2.1.4",
+ "serde",
+ "slotmap",
+ "smallvec",
 ]
 
 [[package]]

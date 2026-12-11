@@ -11,6 +11,7 @@ use pyo3::prelude::*;
 
 mod convert;
 mod device;
+mod layout;
 mod page;
 mod picture;
 mod text;
@@ -22,6 +23,8 @@ mod _native {
     use crate::convert::{parse_color, parse_duration, set_reporter};
     #[pymodule_export]
     use crate::device::{Device, Node};
+    #[pymodule_export]
+    use crate::layout::Boxes;
     #[pymodule_export]
     use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
     #[pymodule_export]

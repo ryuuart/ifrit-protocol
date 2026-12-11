@@ -4,7 +4,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Session, kit, sketch, world
-from sigil.compose import Page, div, image
+from sigil.page import Page, div, image
 from sigil.compositor import solid, stack
 from sigil.world import (
     Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, material, parametric, relief,

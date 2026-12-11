@@ -13,7 +13,7 @@ EDIT THESE FIRST
 from math import cos, pi, radians, sin
 
 from sigil import kit, sketch
-from sigil.compose import Element, Page, column, div, row, text
+from sigil.page import Element, Page, column, div, row, text
 from sigil.compositor import solid, stack
 from sigil.world import World, box, camera, dodecahedron, lathe, parametric, scene
 

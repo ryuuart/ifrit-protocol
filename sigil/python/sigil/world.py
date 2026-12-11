@@ -3,7 +3,7 @@
 A :class:`Scene` is a camera, lights and objects, each object a shape and
 what it is made of. What an object is made of is where the rest of a
 sketch comes in. A material's ``texture`` is another maker (a
-:class:`~sigil.Graphics`, a :class:`~sigil.compose.Page`, another
+:class:`~sigil.Graphics`, a :class:`~sigil.page.Page`, another
 :class:`World`), an image, or a picture with a size, so a page that was
 laid out and typeset is the face of a lit surface.
 

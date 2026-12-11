@@ -18,7 +18,7 @@ from math import tau
 import numpy as np
 
 from sigil import Graphics, Path, io, kit, sketch
-from sigil.compose import Element, Page, canvas, column, row, text
+from sigil.page import Element, Page, canvas, column, row, text
 from sigil.compositor import solid, stack
 
 WIDTH, HEIGHT = 1280, 720

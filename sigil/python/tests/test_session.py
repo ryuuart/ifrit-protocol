@@ -1,7 +1,7 @@
 import pytest
 
 import sigil
-from sigil import Graphics, Session, compose, sketch
+from sigil import Graphics, Session, page, sketch
 from sigil.compositor import layer, previous, solid, stack
 
 
@@ -116,15 +116,15 @@ def test_makers_in_a_stack_are_painted_at_the_clocks_time(needs_page_engine):
     class Layers:
         def setup(self):
             self.left = Graphics(40, 20)
-            self.page = compose.Page(40, 20)
+            self.page = page.Page(40, 20)
 
         def draw(self):
             self.left.clear()
             self.left.no_stroke()
             self.left.fill("#ff0000")
             self.left.rect(0, 0, 20, 20)
-            self.page.render(compose.div(width=20, height=20, margin_left=20, background="#0000ff",
-                                         transition="opacity 1s linear", opacity=1 if self.context.clock.time else 0))
+            self.page.render(page.div(width=20, height=20, margin_left=20, background="#0000ff",
+                                      transition="opacity 1s linear", opacity=1 if self.context.clock.time else 0))
             return stack(solid("#000000"), layer(self.left, opacity=0.5), self.page)
 
     session = Session(Layers)

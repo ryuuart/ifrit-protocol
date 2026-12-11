@@ -13,6 +13,7 @@ repository = "https://github.com/ryuuart/ifrit-protocol"
 sigil-core = { path = "crates/sigil-core" }
 sigil-picture = { path = "crates/sigil-picture" }
 sigil-text = { path = "crates/sigil-text" }
+sigil-layout = { path = "crates/sigil-layout" }
 sigil-page = { path = "crates/sigil-page" }
 sigil-page-interface = { path = "crates/sigil-page-interface" }
 sigil-compositor = { path = "crates/sigil-compositor" }
@@ -54,6 +55,10 @@ icu_locale_core = "2.4"
 unicode-bidi = { version = "0.3.18", default-features = false, features = ["std"] }
 hashbrown = "0.17.2"
 smallvec = "1.16"
+
+# Box layout: flex, grid and block over a tree of styles. Its `parse`
+# feature reads each style value from CSS text.
+taffy = { version = "0.16.1", features = ["parse"] }
 
 # The CSS tokenizer sigil-core reads a length of time with.
 cssparser = "0.38.0"

@@ -81,7 +81,7 @@ A `Page` stays on the thread that made it.
 
 A page holds no authoring model. What an element is, which keyword
 arguments become which declarations, and how a description of a tree is
-reconciled into node changes belong to the caller (`sigil.compose`).
+reconciled into node changes belong to the caller (`sigil.page`).
 
 The crate's `unsafe` code is confined to the modules that cross into the
 engine: the loader, the safe wrapper over the engine's table, and the

@@ -1,0 +1,262 @@
+"""Layouts: where mounted elements go.
+
+A tree reconciles descriptions and paints; it does not decide where
+anything stands. That is a :class:`Layout`'s work, and the set is open:
+:class:`BoxLayout`, CSS's flex, grid and block boxes over Taffy, is one
+written against the interface, and a layout that places by another rule
+(a ring, a packing, a solver of constraints, positions read from data) is
+another. A tree is given the layout it uses when it is made.
+
+A layout is told what the tree mounts, restates, reorders and lets
+go, and when asked to :meth:`~Layout.arrange` gives every mounted element
+a :class:`Place`: a rectangle, because that is what painting on a surface
+reads, and a depth, which orders what is painted over what.
+
+What an element says to its layout is the layout's own vocabulary, not
+this package's. An element keeps every declaration that is not paint or
+type as a setting, as written; the layout of the tree it is mounted on
+states the settings it takes as a ``Settings`` class, reads an element's
+into one, and refuses the rest by name. :class:`BoxLayout` takes CSS's box
+properties; a layout that places on a ring takes an angle.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from dataclasses import dataclass
+
+from .. import _native
+from .style import INHERITED
+
+__all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout", "Place"]
+
+_NO_EDGES = (0.0, 0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a layout put an element: its box from the corner of the box it is in.
+
+    ``padding`` and ``border`` are how far the element's content stands in
+    from each side, as ``(top, right, bottom, left)``. A layout with no
+    such notion leaves them zero. ``z`` is how near the element stands
+    among the others in the same box: of two, the one with the greater
+    ``z`` is painted over the other and is the one a point hits, and equal
+    ones keep the tree's order. A layout that places in the plane leaves
+    it zero.
+    """
+
+    x: float = 0.0
+    y: float = 0.0
+    width: float = 0.0
+    height: float = 0.0
+    padding: tuple[float, float, float, float] = _NO_EDGES
+    border: tuple[float, float, float, float] = _NO_EDGES
+    z: float = 0.0
+
+
+class Layout:
+    """What a tree asks of whatever places its elements.
+
+    A layout states what an element may say to it as :attr:`Settings`, and
+    the tree has it :meth:`read` every element's settings before anything
+    else. The tree then calls the next five as the mounted tree changes,
+    so a layout that keeps a structure of its own keeps it in step, and
+    one that works the tree out afresh each time ignores them. Each is
+    given the :class:`~sigil.elements.Placed` concerned: its ``settings``
+    are what :meth:`read` answered for it; its ``element`` is the
+    description; its ``children`` and ``parent`` are the mounted tree;
+    ``placed.handle`` is the layout's to keep whatever it needs there.
+    """
+
+    #: A dataclass whose fields are the settings an element may state for
+    #: this layout, each with the value it has when unstated. ``None`` for
+    #: a layout that takes no settings. A field cannot have the name of a
+    #: declaration every element states for its text, such as ``size``.
+    Settings: type | None = None
+
+    @classmethod
+    def settings(cls) -> dict[str, str]:
+        """The settings an element may state for this layout: each name, and the type it is given as."""
+        if cls.Settings is None:
+            return {}
+        return {field.name: field.type if isinstance(field.type, str) else getattr(field.type, "__name__", str(field.type))
+                for field in dataclasses.fields(cls.Settings)}
+
+    def read(self, element):
+        """An element's settings as this layout's :attr:`Settings`, or a refusal naming what it does not take.
+
+        The settings a kind starts its elements from are taken where the
+        layout has them and passed over where it has not; the ones the
+        element itself states must all be this layout's.
+        """
+        names = self.settings()
+        self.refuse(element, element.settings.keys() - names.keys())
+        if self.Settings is None:
+            return None
+        return self.Settings(**{name: value for name, value in element.kind.layout.items() if name in names},
+                             **element.settings)
+
+    def refuse(self, element, unknown) -> None:
+        """Raises for settings this layout does not take, naming the layout and everything the element may declare."""
+        if not unknown:
+            return
+        layout, kind = type(self).__name__, element.kind
+        names = sorted(self.settings())
+        takes = f"{layout} takes {', '.join(names)}" if names else f"{layout} takes no settings"
+        raise TypeError(f"{', '.join(repr(name) for name in sorted(unknown))} is not something a {kind.name} "
+                        f"declares under {layout}. {takes}; a {kind.name} itself declares "
+                        f"{', '.join(sorted(kind.declares)) or 'nothing'}; and any element may state the type and "
+                        f"ink its text is set in ({', '.join(sorted(INHERITED))})")
+
+    def mounted(self, placed) -> None:
+        """An element was mounted. Its description is stated next."""
+
+    def stated(self, placed, before) -> None:
+        """An element's description changed from ``before``, which is ``None`` for one just mounted."""
+
+    def ordered(self, placed) -> None:
+        """An element's children are now ``placed.children``, in that order."""
+
+    def remeasure(self, placed) -> None:
+        """The size of an element's own content changed: what its kind's ``measure`` answers is not what it was."""
+
+    def released(self, placed) -> None:
+        """An element was let go. Everything in it was let go before it."""
+
+    def arrange(self, root, width: float, height: float) -> None:
+        """Gives ``root`` and every element in it a :class:`Place`, as ``placed.place``, on a surface this size.
+
+        The root is the surface itself and states no size: it is ``width``
+        by ``height``. The size of an element's own content is its kind's
+        to say: ``placed.element.kind.measure(placed, ...)``, for a kind
+        that is ``measured``.
+        """
+        raise NotImplementedError
+
+
+#: The settings :class:`BoxLayout` takes: CSS's box properties, with underscores for hyphens.
+LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties())
+
+BoxSettings = dataclasses.make_dataclass(
+    "BoxSettings", [(name, "float | str | tuple | None", dataclasses.field(default=None)) for name in sorted(LAYOUT)],
+    frozen=True)
+BoxSettings.__module__ = __name__
+BoxSettings.__doc__ = """What an element states for a :class:`BoxLayout`: CSS's box properties, one field each.
+
+A number is a length in the surface's units, or a bare number where the
+property takes one; text is CSS as written, such as ``"50%"`` or
+``"1fr 2fr"``; a tuple is its parts in order, as ``padding=(8, 16)``. A
+field left ``None`` is unstated. On a placed element every stated field is
+the CSS text the layout read.
+"""
+
+# Box properties whose numbers are numbers, not lengths.
+_BARE = frozenset({
+    "flex_grow", "flex_shrink", "aspect_ratio", "grid_row", "grid_column", "grid_row_start",
+    "grid_row_end", "grid_column_start", "grid_column_end",
+})
+
+
+def _number(value: float) -> str:
+    rounded = round(float(value), 4)
+    return str(int(rounded)) if rounded == int(rounded) else repr(rounded)
+
+
+def length(name: str, value) -> str:
+    """A box setting as the CSS text the layout reads.
+
+    A number is a length in the surface's units, or a bare number where
+    the property takes one; text is CSS as written; a tuple is its parts
+    in order.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}")
+    if isinstance(value, (int, float)):
+        return _number(value) if name in _BARE else _number(value) + "px"
+    if isinstance(value, (tuple, list)):
+        return " ".join(length(name, part) for part in value)
+    raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}")
+
+
+class BoxLayout(Layout):
+    """CSS's boxes: flex containers, grids and blocks, laid out by Taffy.
+
+    Its settings are CSS's box properties, :class:`BoxSettings`. It keeps
+    one Taffy box an element, changing only what a description changed.
+    """
+
+    Settings = BoxSettings
+
+    def __init__(self):
+        self._boxes = _native.Boxes()
+        self._placed: dict[int, object] = {}
+        # What each box was last given, by its handle: the settings object and its stated fields.
+        self._applied: dict[int, tuple[object, dict]] = {}
+        # A box no element has, on which a value is tried before an element is given it.
+        self._scratch = self._boxes.create()
+        self._accepted: set[tuple[str, str]] = set()
+
+    def read(self, element):
+        self.refuse(element, element.settings.keys() - LAYOUT)
+        stated = {name: value for name, value in element.kind.layout.items() if name in LAYOUT}
+        stated.update(element.settings)
+        return BoxSettings(**{name: self._checked(element, name, length(name, value))
+                              for name, value in stated.items()})
+
+    def _checked(self, element, name: str, value: str) -> str:
+        """``value`` once Taffy has taken it for ``name``, or a refusal naming the element."""
+        if (name, value) not in self._accepted:
+            try:
+                self._boxes.set(self._scratch, name.replace("_", "-"), value)
+            except ValueError as problem:
+                raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
+            self._accepted.add((name, value))
+        return value
+
+    def mounted(self, placed) -> None:
+        placed.handle = self._boxes.create()
+        self._placed[placed.handle] = placed
+        if placed.element.kind.measured:
+            self._boxes.set_content(placed.handle, placed.handle)
+
+    def stated(self, placed, before) -> None:
+        settings, was = self._applied.get(placed.handle, (None, {}))
+        if settings is placed.settings:
+            return
+        declared = {name: value for name, value in vars(placed.settings).items() if value is not None}
+        for name in was.keys() - declared.keys():
+            self._boxes.reset(placed.handle, name.replace("_", "-"))
+        for name, value in declared.items():
+            if was.get(name) != value:
+                self._boxes.set(placed.handle, name.replace("_", "-"), value)
+        self._applied[placed.handle] = (placed.settings, declared)
+
+    def ordered(self, placed) -> None:
+        self._boxes.set_children(placed.handle, [child.handle for child in placed.children])
+
+    def remeasure(self, placed) -> None:
+        self._boxes.mark(placed.handle)
+
+    def released(self, placed) -> None:
+        del self._placed[placed.handle]
+        self._applied.pop(placed.handle, None)
+        self._boxes.remove(placed.handle)
+
+    def arrange(self, root, width: float, height: float) -> None:
+        self._boxes.set(root.handle, "width", length("width", width))
+        self._boxes.set(root.handle, "height", length("height", height))
+        self._boxes.compute(root.handle, width, height, self._measure)
+        self._read(root)
+
+    def _measure(self, handle: int, known_width, known_height, width: float, height: float) -> tuple[float, float]:
+        placed = self._placed[handle]
+        return placed.element.kind.measure(placed, known_width, known_height, width, height)
+
+    def _read(self, placed) -> None:
+        box, padding, border = self._boxes.placed(placed.handle)
+        placed.place = Place(*box, padding, border)
+        for child in placed.children:
+            self._read(child)
