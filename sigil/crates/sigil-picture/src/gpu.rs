@@ -3,7 +3,9 @@
 //! A [`Rasteriser`] draws onto any texture of a device someone else owns,
 //! which is how a host that already has a device — a 3D scene whose
 //! surfaces wear pages — puts a picture straight into a texture it samples,
-//! with no copy through memory. [`Headless`] owns a device of its own and
+//! with no copy through memory. It reads textures of that device the same
+//! way: a picture that shows a surface samples the texture it is handed
+//! under the surface's name. [`Headless`] owns a device of its own and
 //! reads the pixels back, for rendering to a file and for comparing against
 //! the CPU executor.
 
@@ -38,6 +40,9 @@ pub(crate) struct Textures {
     device: wgpu::Device,
     queue: wgpu::Queue,
     uploaded: HashMap<u64, Uploaded>,
+    /// The textures the picture being drawn was handed, by surface name,
+    /// each with the identifier it is bound under and its size in pixels.
+    surfaces: HashMap<String, (TextureId, u32, u32)>,
     bindings: TextureBindings,
     draw: u64,
 }
@@ -89,9 +94,43 @@ impl ImageSources for Textures {
         entry.last_used = draw;
         ImageSource::external_texture(id, TextureRegion::Full, entry.translucent)
     }
+
+    fn surface(&mut self, name: &str) -> Option<(ImageSource, u32, u32)> {
+        let &(id, width, height) = self.surfaces.get(name)?;
+        Some((ImageSource::external_texture(id, TextureRegion::Full, true), width, height))
+    }
 }
 
 impl Textures {
+    /// Binds the texture each surface the picture shows was handed under.
+    /// An image's identifier counts up from one, so a surface's counts down
+    /// from the largest and the two never meet.
+    fn bind_surfaces(
+        &mut self,
+        picture: &Picture,
+        handed: &HashMap<String, wgpu::TextureView>,
+    ) -> Result<()> {
+        for (index, name) in picture.surfaces().into_iter().enumerate() {
+            let Some(view) = handed.get(&name) else {
+                self.unbind_surfaces();
+                return Err(Error::new(format!(
+                    "the picture shows a surface named '{name}' and was handed no texture by that name"
+                )));
+            };
+            let id = TextureId(u64::MAX - index as u64);
+            let texture = view.texture();
+            self.bindings.insert(id, view.clone());
+            self.surfaces.insert(name, (id, texture.width(), texture.height()));
+        }
+        Ok(())
+    }
+
+    fn unbind_surfaces(&mut self) {
+        for (_, (id, _, _)) in self.surfaces.drain() {
+            self.bindings.remove(id);
+        }
+    }
+
     fn release_unused(&mut self) {
         let draw = self.draw;
         let bindings = &mut self.bindings;
@@ -139,6 +178,7 @@ impl Rasteriser {
                 device: device.clone(),
                 queue: queue.clone(),
                 uploaded: HashMap::new(),
+                surfaces: HashMap::new(),
                 bindings: TextureBindings::new(),
                 draw: 0,
             },
@@ -152,12 +192,21 @@ impl Rasteriser {
     /// the texture until the caller submits the encoder to the device's
     /// queue; the caller owns that so the draw can be ordered among its own
     /// passes.
+    ///
+    /// `surfaces` holds a texture of this device for every surface the
+    /// picture shows, by the surface's name, each holding premultiplied
+    /// colour in the rasteriser's format. Whatever fills one is recorded
+    /// into `encoder` before this call, since the picture samples it as it
+    /// is when the draw runs. A surface the picture shows and `surfaces`
+    /// lacks is an error and leaves `target` as it was, and the target
+    /// cannot be one of its own surfaces.
     pub fn draw(
         &mut self,
         picture: &Picture,
         target: &wgpu::TextureView,
         scale: f64,
         background: Option<Color>,
+        surfaces: &HashMap<String, wgpu::TextureView>,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<()> {
         let texture = target.texture();
@@ -168,6 +217,7 @@ impl Rasteriser {
         };
 
         self.textures.draw += 1;
+        self.textures.bind_surfaces(picture, surfaces)?;
         let mut scene = Scene::new(width, height);
         if let Some(background) = background {
             scene.set_paint(vello_gpu::peniko::Color::from(background));
@@ -193,6 +243,7 @@ impl Rasteriser {
             &self.textures.bindings,
             RenderOptions::default(),
         );
+        self.textures.unbind_surfaces();
         self.textures.release_unused();
         drawn.map_err(|problem| Error::new(format!("the device could not draw the picture: {problem}")))
     }
@@ -269,6 +320,20 @@ impl Headless {
         scale: f64,
         background: Option<Color>,
     ) -> Result<Image> {
+        self.render_showing(picture, width, height, scale, background, &HashMap::new())
+    }
+
+    /// [`render`](Self::render), with the textures the picture's surfaces
+    /// name.
+    fn render_showing(
+        &mut self,
+        picture: &Picture,
+        width: f64,
+        height: f64,
+        scale: f64,
+        background: Option<Color>,
+        surfaces: &HashMap<String, wgpu::TextureView>,
+    ) -> Result<Image> {
         let (pixel_width, pixel_height) = pixel_size(width, height, scale)?;
         let size = wgpu::Extent3d {
             width: u32::from(pixel_width),
@@ -290,7 +355,8 @@ impl Headless {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil draw") });
-        self.rasteriser.draw(picture, &view, scale, background, &mut encoder)?;
+        self.rasteriser
+            .draw(picture, &view, scale, background, surfaces, &mut encoder)?;
 
         // A copy into a buffer lays each row on a 256-byte boundary.
         let row_bytes = size.width * 4;
@@ -416,6 +482,72 @@ mod tests {
             headless.adapter()
         );
         assert!(comparison.content.pixels > 10_000, "the specimen has interiors to compare");
+    }
+
+    /// A texture of the headless device holding these premultiplied pixels.
+    fn texture(headless: &Headless, width: u32, height: u32, rgba: &[u8]) -> wgpu::TextureView {
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = headless.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("a surface made elsewhere"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        headless.queue.write_texture(
+            texture.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            size,
+        );
+        texture.create_view(&wgpu::TextureViewDescriptor::default())
+    }
+
+    /// A surface is the texture handed over under its name, laid over the
+    /// rectangle the picture gives it whatever the texture's size, and
+    /// drawn like anything else: placed, clipped, faded.
+    #[test]
+    fn a_surface_is_the_texture_handed_over_under_its_name() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        // Two texels: the left one red, the right one blue.
+        let halves = texture(&headless, 2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]);
+        let surfaces = HashMap::from([("halves".to_owned(), halves)]);
+
+        let mut picture = Picture::new();
+        picture.fill(&Rect::new(0.0, 0.0, 80.0, 40.0), Color::WHITE, Affine::IDENTITY);
+        picture.push(Layer {
+            clip: Some(Rect::new(0.0, 0.0, 80.0, 20.0).to_path(0.1)),
+            ..Layer::default()
+        });
+        picture.surface("halves", 40.0, 20.0, Affine::translate((20.0, 10.0)), 1.0);
+        picture.pop();
+
+        let drawn = headless
+            .render_showing(&picture, 80.0, 40.0, 1.0, None, &surfaces)
+            .unwrap();
+        assert_eq!(drawn.pixel(25, 15), [255, 0, 0, 255], "the left texel, stretched");
+        assert_eq!(drawn.pixel(55, 15), [0, 0, 255, 255], "the right texel, stretched");
+        assert_eq!(drawn.pixel(10, 15), [255, 255, 255, 255], "left of the surface");
+        assert_eq!(drawn.pixel(25, 25), [255, 255, 255, 255], "cut off by the layer's clip");
+
+        let refusal = headless.render(&picture, 80.0, 40.0, 1.0, None).unwrap_err();
+        assert!(refusal.message().contains("'halves'"), "{refusal:?}");
+        let refusal = cpu::render(&picture, 80.0, 40.0, &cpu::Options::default()).unwrap_err();
+        assert!(refusal.message().contains("only a device draws it"), "{refusal:?}");
     }
 
     #[test]

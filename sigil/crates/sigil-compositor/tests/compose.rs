@@ -6,13 +6,15 @@
 use std::collections::HashMap;
 
 use kurbo::Affine;
-use sigil_compositor::{Blend, Compositor, FORMAT, Frame, Gpu, Layer, Node, Shader, Uniform};
+use sigil_compositor::{
+    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Shader, Surface, Uniform,
+};
 use sigil_core::Color;
 
 struct Bench {
     gpu: Gpu,
     compositor: Compositor,
-    sources: HashMap<String, wgpu::TextureView>,
+    surfaces: HashMap<String, Surface<'static>>,
     width: u32,
     height: u32,
 }
@@ -28,7 +30,7 @@ impl Bench {
         Some(Self {
             gpu,
             compositor,
-            sources: HashMap::new(),
+            surfaces: HashMap::new(),
             width,
             height,
         })
@@ -43,21 +45,36 @@ impl Bench {
             }
         }
         let texture = self.gpu.upload(self.width, self.height, &rgba).unwrap();
-        self.sources
-            .insert(name.to_owned(), texture.create_view(&wgpu::TextureViewDescriptor::default()));
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.surfaces.insert(name.to_owned(), Surface::Texture(view));
+    }
+
+    /// Supplies a composition made at a size of its own.
+    fn composed(&mut self, name: &str, node: Node, width: u32, height: u32) {
+        self.surfaces
+            .insert(name.to_owned(), Surface::Composed { node, width, height });
+    }
+
+    /// Supplies something drawn for the frame.
+    fn drawn(&mut self, name: &str, drawing: impl Draw + 'static) {
+        self.surfaces
+            .insert(name.to_owned(), Surface::Drawn(Box::new(drawing)));
     }
 
     fn render_at(&mut self, node: &Node, time: f32) -> sigil_core::Result<Pixels> {
         let target = self.gpu.texture(self.width, self.height, "test target")?;
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        let frame = Frame {
+        let mut frame = Frame {
             width: self.width,
             height: self.height,
             time,
-            sources: &self.sources,
+            run: 0,
+            surfaces: std::mem::take(&mut self.surfaces),
         };
-        self.compositor.render(node, &frame, &view, &mut encoder)?;
+        let rendered = self.compositor.render(node, &mut frame, &view, &mut encoder);
+        self.surfaces = frame.surfaces;
+        rendered?;
         self.gpu.queue.submit([encoder.finish()]);
         Ok(Pixels {
             width: self.width,
@@ -230,4 +247,148 @@ fn a_source_the_frame_does_not_supply_is_refused_by_name() {
         refused.message(),
         "the composition reads a source named 'page' and the frame supplies none by that name"
     );
+}
+
+/// Fills its target with one colour and counts how often it was asked to,
+/// and at what sizes.
+struct Flood {
+    color: wgpu::Color,
+    reads: Vec<String>,
+    drawn: std::rc::Rc<std::cell::RefCell<Vec<(u32, u32)>>>,
+}
+
+impl Draw for Flood {
+    fn reads(&self) -> Vec<String> {
+        self.reads.clone()
+    }
+
+    fn draw(
+        &mut self,
+        target: &wgpu::TextureView,
+        surfaces: &HashMap<String, wgpu::TextureView>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> sigil_core::Result<()> {
+        assert!(self.reads.iter().all(|name| surfaces.contains_key(name)));
+        let texture = target.texture();
+        self.drawn.borrow_mut().push((texture.width(), texture.height()));
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("flood"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(self.color),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        Ok(())
+    }
+}
+
+/// A shader that paints the left half of whatever it fills red and the
+/// right half blue, so its own size shows in what reads it.
+fn halves() -> Node {
+    Node::Shader(Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> {
+                   let left = frame.resolution.x * uv.x < frame.resolution.x * 0.5;
+                   return select(vec4<f32>(0.0, 0.0, 1.0, 1.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), left);
+               }"
+        .to_owned(),
+        inputs: vec![],
+        uniforms: vec![],
+    })
+}
+
+#[test]
+fn a_composition_is_a_surface_made_at_a_size_of_its_own() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    // Two pixels wide in a frame of eight: each of its pixels covers four.
+    bench.composed("halves", halves(), 2, 1);
+    let pixels = bench.render(&Node::source("halves"));
+    assert_eq!(pixels.at(0, 4), RED);
+    assert_eq!(pixels.at(7, 4), BLUE);
+
+    // A shader inside it is told the composition's size, not the frame's.
+    let sized = Node::Shader(Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> {
+                   return vec4<f32>(frame.resolution.x / 255.0, frame.resolution.y / 255.0, 0.0, 1.0);
+               }"
+        .to_owned(),
+        inputs: vec![],
+        uniforms: vec![],
+    });
+    bench.composed("sized", sized, 3, 5);
+    assert_eq!(bench.render(&Node::source("sized")).at(2, 2), [3, 5, 0, 255]);
+}
+
+#[test]
+fn a_drawing_is_drawn_once_a_frame_at_the_size_of_what_reads_it() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    let drawn = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    bench.drawn(
+        "flood",
+        Flood {
+            color: wgpu::Color::GREEN,
+            reads: vec![],
+            drawn: drawn.clone(),
+        },
+    );
+    // The frame reads it twice and a composition of another size once.
+    bench.composed("small", Node::source("flood"), 2, 2);
+    let node = Node::Stack(vec![
+        Layer::new(Node::source("flood")),
+        Layer::new(Node::source("flood")),
+        Layer::new(Node::source("small")),
+    ]);
+    assert_eq!(bench.render(&node).at(3, 3), [0, 255, 0, 255]);
+    assert_eq!(*drawn.borrow(), [(8, 8), (2, 2)]);
+}
+
+#[test]
+fn what_a_drawing_reads_is_made_before_it_and_a_circle_is_refused() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let drawn = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let flood = |reads: &[&str]| Flood {
+        color: wgpu::Color::RED,
+        reads: reads.iter().map(|name| (*name).to_owned()).collect(),
+        drawn: drawn.clone(),
+    };
+    bench.composed("halves", halves(), 2, 1);
+    bench.drawn("over", flood(&["halves"]));
+    assert_eq!(bench.render(&Node::source("over")).at(0, 0), RED);
+
+    bench.drawn("one", flood(&["other"]));
+    bench.composed("other", Node::source("one"), 4, 4);
+    let refused = bench.render_at(&Node::source("one"), 0.0).err().unwrap();
+    assert_eq!(
+        refused.message(),
+        "the surface named 'one' is shown inside itself, through the surfaces it reads"
+    );
+    // The frame still holds every surface, and renders what does not circle.
+    assert_eq!(bench.render(&Node::source("halves")).at(0, 0), RED);
+}
+
+#[test]
+fn each_composition_that_reads_the_frame_before_reads_its_own() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    bench.source("dot", |x, y| if (x, y) == (1, 1) { RED } else { CLEAR });
+    bench.source("other", |x, y| if (x, y) == (6, 6) { BLUE } else { CLEAR });
+    let trail = |name: &str| Node::Stack(vec![Layer::new(Node::Previous), Layer::new(Node::source(name))]);
+    bench.composed("left", trail("dot"), 8, 8);
+    bench.composed("right", trail("other"), 8, 8);
+
+    assert_eq!(bench.render(&Node::source("left")).at(1, 1), RED);
+    // The second trail starts clear: the first one's frame is not its own.
+    let right = bench.render(&Node::source("right"));
+    assert_eq!(right.at(1, 1), CLEAR);
+    assert_eq!(right.at(6, 6), BLUE);
+    // A frame went by that did not make the first trail, so it starts over.
+    bench.source("dot", |_, _| CLEAR);
+    assert_eq!(bench.render(&Node::source("left")).at(1, 1), CLEAR);
 }

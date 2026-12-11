@@ -16,6 +16,10 @@ impl ImageSources for Pixmaps {
     fn source(&mut self, image: &Image) -> vello_common::paint::ImageSource {
         image.pixmap_source()
     }
+
+    fn surface(&mut self, _name: &str) -> Option<(vello_common::paint::ImageSource, u32, u32)> {
+        None
+    }
 }
 
 /// How the CPU executor trades speed against reproducibility.
@@ -55,7 +59,16 @@ impl Default for Options {
 }
 
 /// Rasterises `picture` onto a surface `width` by `height` picture units.
+///
+/// A picture that shows a surface is refused: a surface is a texture on a
+/// graphics device, and this executor has none to read it from.
 pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> Result<Image> {
+    if let Some(name) = picture.surfaces().first() {
+        return Err(Error::new(format!(
+            "the picture shows a surface named '{name}', which is a texture on a graphics device: \
+             only a device draws it"
+        )));
+    }
     let (pixel_width, pixel_height) = pixel_size(width, height, options.scale)?;
     let settings = match options.precision {
         Precision::Fast => RenderSettings::default(),

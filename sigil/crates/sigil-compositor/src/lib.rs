@@ -3,19 +3,28 @@
 //! A drawing library ends at a texture: a picture is rasterised into one, a
 //! 3D view is rendered into one, an image is uploaded into one. This crate
 //! is what stands between those libraries. It knows none of them. It takes
-//! textures by name and a [`Node`], a comparable description of how they
-//! combine (stacked in layers under blend modes, blurred, run through a
-//! fragment shader, fed back from the frame before), and renders that
-//! description into a target.
+//! a [`Frame`] of surfaces by name and a [`Node`], a comparable description
+//! of how they combine (stacked in layers under blend modes, blurred, run
+//! through a fragment shader, fed back from the frame before), and makes
+//! all of it on one graphics device: each [`Surface`] the description
+//! reaches after the surfaces it reads, then the description into a
+//! target, with nothing read back on the way.
+//!
+//! A surface is a texture that exists, another composition at a size of
+//! its own, or a [`Draw`]: something that records its own drawing into a
+//! target when the compositor asks, which is how a library that makes
+//! textures takes part in a frame.
 //!
 //! Every texture it touches holds premultiplied colour in sRGB encoding, and
-//! every node evaluates to a texture the size of the frame.
+//! every node evaluates to a texture the size of what is being composed.
 
 mod compositor;
 mod gpu;
 mod node;
 mod shader;
+mod surface;
 
-pub use compositor::{Compositor, Frame};
+pub use compositor::Compositor;
 pub use gpu::{FORMAT, Gpu};
 pub use node::{Blend, Layer, Node, Shader, Uniform};
+pub use surface::{Draw, Frame, Surface};

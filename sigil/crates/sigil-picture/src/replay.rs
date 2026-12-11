@@ -46,6 +46,9 @@ pub(crate) trait Target {
     fn glyphs(&mut self, run: &GlyphRun);
     /// The image in the form this executor samples.
     fn image_source(&mut self, image: &crate::Image) -> ImageSource;
+    /// The texture handed over under `name` in the form this executor
+    /// samples, with its size in pixels, when it was handed one.
+    fn surface_source(&mut self, name: &str) -> Option<(ImageSource, u32, u32)>;
 }
 
 /// How an executor turns an [`Image`](crate::Image) into something it can
@@ -53,6 +56,9 @@ pub(crate) trait Target {
 /// executor uploads them once and binds the texture.
 pub(crate) trait ImageSources {
     fn source(&mut self, image: &crate::Image) -> ImageSource;
+    /// A texture that is already on the device, by the name it was handed
+    /// over under. An executor with no device has none.
+    fn surface(&mut self, name: &str) -> Option<(ImageSource, u32, u32)>;
 }
 
 /// Draws `picture` onto `target` with every coordinate scaled by `scale`.
@@ -136,6 +142,27 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
                     f64::from(image.width()),
                     f64::from(image.height()),
                 ));
+            }
+            Op::Surface {
+                name,
+                width,
+                height,
+                transform,
+                opacity,
+            } => {
+                // An executor that was handed no texture by this name draws
+                // nothing here; each refuses such a picture before replaying
+                // it, so that is never a frame anyone sees.
+                let Some((source, pixel_width, pixel_height)) = target.surface_source(name) else {
+                    continue;
+                };
+                let (pixel_width, pixel_height) = (f64::from(pixel_width), f64::from(pixel_height));
+                let fitted = Affine::scale_non_uniform(width / pixel_width, height / pixel_height);
+                target.set_transform(surface * *transform * fitted);
+                target.set_fill_rule(Fill::NonZero);
+                target.set_paint_transform(Affine::IDENTITY);
+                target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, *opacity)));
+                target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
             }
             Op::Push(layer) => {
                 target.set_transform(surface * layer.transform);
@@ -268,6 +295,12 @@ macro_rules! impl_target {
                 image: &$crate::Image,
             ) -> vello_common::paint::ImageSource {
                 $crate::replay::ImageSources::source(self.images, image)
+            }
+            fn surface_source(
+                &mut self,
+                name: &str,
+            ) -> Option<(vello_common::paint::ImageSource, u32, u32)> {
+                $crate::replay::ImageSources::surface(self.images, name)
             }
             fn glyphs(&mut self, run: &$crate::GlyphRun) {
                 let glyphs = run.glyphs.iter().map(|glyph| $crate::replay::RendererGlyph {

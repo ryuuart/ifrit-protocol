@@ -4,8 +4,8 @@ A drawing recorded as a value, and the executors that turn one into
 pixels.
 
 A **`Picture`** is a list of operations (`Op`): fills, strokes, glyph
-runs, images, and layers pushed and popped. It has no size and no
-resolution. It compares with `==`, and `transcript()` prints it as text a
+runs, images, surfaces, and layers pushed and popped. It has no size and
+no resolution. It compares with `==`, and `transcript()` prints it as text a
 person can read and a test can compare. Everything that draws ends as a
 picture: a graphics' strokes, a typeset paragraph, a painted page.
 
@@ -26,7 +26,24 @@ an operation means.
   can differ in the last bit of an antialiased edge.
 - **`gpu::Rasteriser`** (feature `gpu`) draws into a texture view on a
   wgpu device the caller owns, encoding into the caller's command
-  encoder. `gpu::Headless` owns a device for tests and tools.
+  encoder, so several pictures and whatever else the caller records
+  share one submission in the order they were encoded. `gpu::Headless`
+  owns a device for tests and tools.
+
+## Surfaces
+
+`Op::Surface` shows something the picture does not hold: the texture its
+executor is handed under a name, laid over a rectangle the operation
+states in units, under the transform and the layers it stands in like
+any other operation. The picture says where and how large; how many
+pixels the texture has is for whoever makes it to say. `surfaces()` lists
+the names a picture shows and `rename_surfaces` changes them, so the one
+that assembles a frame can name them after the picture was recorded.
+
+Only the device executor draws one: `gpu::Rasteriser::draw` takes the
+textures by name, premultiplied and sRGB encoded, on its own device, and
+refuses a picture that names one it was not handed. `cpu::render` refuses
+any picture that shows a surface.
 
 ## Images
 
@@ -47,3 +64,5 @@ image libraries hand pixels in.
 - The filters are blur and drop shadow. Other effects belong to the
   compositor, which works on finished textures.
 - A glyph run the rasteriser cannot draw is skipped and reported once.
+- A surface is an operation, not a paint: it fills its rectangle, and a
+  shape or a text is filled with one by clipping to it.

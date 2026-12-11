@@ -453,6 +453,24 @@ impl Picture {
         self.inner.image(&image.inner, affine(transform), opacity);
     }
 
+    /// The texture a device is handed under `name`, laid over the rectangle
+    /// from the origin to `(width, height)`.
+    #[pyo3(signature = (name, width, height, transform=None, opacity=1.0))]
+    fn surface(&mut self, name: &str, width: f64, height: f64, transform: Option<[f64; 6]>, opacity: f32) {
+        self.inner.surface(name, width, height, affine(transform), opacity);
+    }
+
+    /// The names of the surfaces this picture shows, each once, in the
+    /// order they are first shown.
+    fn surfaces(&self) -> Vec<String> {
+        self.inner.surfaces()
+    }
+
+    /// Gives each surface named by a key of `names` the name it maps to.
+    fn rename_surfaces(&mut self, names: std::collections::HashMap<String, String>) {
+        self.inner.rename_surfaces(&names);
+    }
+
     /// A rounded rectangle blurred in closed form: a soft shadow with no
     /// offscreen pass. `within` is an outline the shadow is confined to,
     /// filled by the non-zero rule. With `inverted` the shadow is everything

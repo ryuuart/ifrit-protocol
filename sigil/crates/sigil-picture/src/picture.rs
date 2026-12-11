@@ -154,6 +154,19 @@ pub enum Op {
         transform: Affine,
         opacity: f32,
     },
+    /// A texture the executor is handed under `name` when the picture is
+    /// drawn, laid over the rectangle from the origin to `(width, height)`
+    /// under `transform`, whatever the texture's own size in pixels.
+    ///
+    /// The pixels are someone else's to make and stay on the device they
+    /// were made on, so only a device executor draws this operation.
+    Surface {
+        name: String,
+        width: f64,
+        height: f64,
+        transform: Affine,
+        opacity: f32,
+    },
     Push(Layer),
     Pop,
 }
@@ -231,6 +244,45 @@ impl Picture {
             transform,
             opacity,
         });
+    }
+
+    /// Shows the texture an executor is handed under `name` over the
+    /// rectangle from the origin to `(width, height)`, under `transform`.
+    pub fn surface(&mut self, name: impl Into<String>, width: f64, height: f64, transform: Affine, opacity: f32) {
+        self.ops.push(Op::Surface {
+            name: name.into(),
+            width,
+            height,
+            transform,
+            opacity,
+        });
+    }
+
+    /// The names of the surfaces this picture shows, each once, in the
+    /// order they are first shown.
+    pub fn surfaces(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for op in &self.ops {
+            if let Op::Surface { name, .. } = op
+                && !names.contains(name)
+            {
+                names.push(name.clone());
+            }
+        }
+        names
+    }
+
+    /// Gives each surface named by a key of `names` the name it maps to.
+    /// Every name is read before any is written, so two surfaces can trade
+    /// names.
+    pub fn rename_surfaces(&mut self, names: &std::collections::HashMap<String, String>) {
+        for op in &mut self.ops {
+            if let Op::Surface { name, .. } = op
+                && let Some(renamed) = names.get(name.as_str())
+            {
+                name.clone_from(renamed);
+            }
+        }
     }
 
     /// Records one operation as written. This is the door for a recorder
@@ -320,6 +372,7 @@ impl Op {
             Op::Fill { transform, .. }
             | Op::Stroke { transform, .. }
             | Op::Image { transform, .. }
+            | Op::Surface { transform, .. }
             | Op::BlurredRect { transform, .. } => {
                 *transform = outer * *transform;
             }
@@ -413,6 +466,19 @@ impl fmt::Display for Transcribed<'_> {
                 opacity,
             } => {
                 write!(f, "image {}x{}", image.width(), image.height())?;
+                if *opacity != 1.0 {
+                    write!(f, " opacity {}", Number(f64::from(*opacity)))?;
+                }
+                write!(f, "{}", Placed(transform))
+            }
+            Op::Surface {
+                name,
+                width,
+                height,
+                transform,
+                opacity,
+            } => {
+                write!(f, "surface {name} {} by {}", Number(*width), Number(*height))?;
                 if *opacity != 1.0 {
                     write!(f, " opacity {}", Number(f64::from(*opacity)))?;
                 }
@@ -615,6 +681,30 @@ mod tests {
              \x20 fill rect (0, 0, 10, 10) #f5d66e at (100, 50)\n\
              end\n\
              fill rect (0, 0, 1, 1) #f5d66e\n"
+        );
+    }
+
+    #[test]
+    fn a_surface_is_named_placed_and_renamed_as_a_value() {
+        let mut fragment = Picture::new();
+        fragment.surface("glow", 250.0, 120.0, Affine::IDENTITY, 0.5);
+        fragment.surface("grain", 250.0, 120.0, Affine::IDENTITY, 1.0);
+        fragment.surface("glow", 10.0, 10.0, Affine::IDENTITY, 1.0);
+
+        let mut page = Picture::new();
+        page.append(&fragment, Affine::translate((40.0, 30.0)));
+        assert_eq!(page.surfaces(), ["glow", "grain"]);
+
+        // The two names are traded, which only works if both are read first.
+        page.rename_surfaces(&std::collections::HashMap::from([
+            ("glow".to_owned(), "grain".to_owned()),
+            ("grain".to_owned(), "glow".to_owned()),
+        ]));
+        assert_eq!(
+            page.transcript(),
+            "surface grain 250 by 120 opacity 0.5 at (40, 30)\n\
+             surface glow 250 by 120 at (40, 30)\n\
+             surface grain 10 by 10 at (40, 30)\n"
         );
     }
 

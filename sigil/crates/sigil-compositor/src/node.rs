@@ -5,10 +5,10 @@ use sigil_core::Color;
 /// the same node renders the same frame from the same textures.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
-    /// A texture the caller supplies under this name for the frame,
-    /// stretched to the frame whatever its own size.
+    /// The surface the frame holds under this name, stretched over the
+    /// composition whatever its own size.
     Source(String),
-    /// The whole frame in one colour.
+    /// The whole composition in one colour.
     Solid(Color),
     /// Layers drawn bottom to top over a transparent frame.
     Stack(Vec<Layer>),
@@ -16,9 +16,9 @@ pub enum Node {
     Shader(Shader),
     /// A Gaussian blur of standard deviation `sigma`, in pixels.
     Blur { input: Box<Node>, sigma: f32 },
-    /// The finished frame before this one, so that a composition can leave
-    /// trails or accumulate. Transparent on the first frame and after the
-    /// frame changes size.
+    /// This composition as it was finished the frame before, so that it can
+    /// leave trails or accumulate. Transparent the first time, after it
+    /// changes size, and after a frame that did not make it.
     Previous,
 }
 
@@ -32,6 +32,27 @@ impl Node {
             input: Box::new(self),
             sigma,
         }
+    }
+
+    /// The names of the sources this node and everything under it read,
+    /// each once, in the order they are first read.
+    pub fn sources(&self) -> Vec<String> {
+        fn collect(node: &Node, names: &mut Vec<String>) {
+            match node {
+                Node::Source(name) => {
+                    if !names.contains(name) {
+                        names.push(name.clone());
+                    }
+                }
+                Node::Solid(_) | Node::Previous => {}
+                Node::Stack(layers) => layers.iter().for_each(|layer| collect(&layer.node, names)),
+                Node::Shader(shader) => shader.inputs.iter().for_each(|input| collect(input, names)),
+                Node::Blur { input, .. } => collect(input, names),
+            }
+        }
+        let mut names = Vec::new();
+        collect(self, &mut names);
+        names
     }
 
     /// Whether this node or anything under it reads the previous frame.

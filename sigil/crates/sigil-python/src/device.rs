@@ -1,9 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_compositor::{Blend, Compositor, FORMAT, Frame, Gpu, Layer, Shader, Uniform};
+use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Shader, Surface, Uniform};
 use sigil_picture::gpu::Rasteriser;
 
 use crate::convert::{affine, color, failed, refused};
@@ -103,9 +104,7 @@ impl Node {
 
     /// The names of the sources this node reads.
     fn sources(&self) -> Vec<String> {
-        let mut names = HashSet::new();
-        collect_sources(&self.inner, &mut names);
-        let mut names: Vec<String> = names.into_iter().collect();
+        let mut names = self.inner.sources();
         names.sort();
         names
     }
@@ -125,37 +124,44 @@ impl Node {
     }
 }
 
-fn collect_sources(node: &sigil_compositor::Node, names: &mut HashSet<String>) {
-    use sigil_compositor::Node as N;
-    match node {
-        N::Source(name) => {
-            names.insert(name.clone());
-        }
-        N::Solid(_) | N::Previous => {}
-        N::Stack(layers) => layers.iter().for_each(|layer| collect_sources(&layer.node, names)),
-        N::Shader(shader) => shader.inputs.iter().for_each(|input| collect_sources(input, names)),
-        N::Blur { input, .. } => collect_sources(input, names),
-    }
-}
-
-/// A texture kept from frame to frame for one named source.
+/// A texture kept from frame to frame.
 struct Slot {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
 }
 
+/// A picture as the compositor asks for it: rasterised at the frame's
+/// scale into whatever texture it is given, sampling the surfaces it shows.
+struct Drawing<'a, 'py> {
+    picture: PyRef<'py, Picture>,
+    rasteriser: &'a RefCell<Rasteriser>,
+    scale: f64,
+}
+
+impl Draw for Drawing<'_, '_> {
+    fn reads(&self) -> Vec<String> {
+        self.picture.inner.surfaces()
+    }
+
+    fn draw(
+        &mut self,
+        target: &wgpu::TextureView,
+        surfaces: &HashMap<String, wgpu::TextureView>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> sigil_core::Result<()> {
+        self.rasteriser
+            .borrow_mut()
+            .draw(&self.picture.inner, target, self.scale, None, surfaces, encoder)
+    }
+}
+
 /// The graphics device, with what draws on it: the rasteriser that turns
-/// pictures into textures and the compositor that combines textures into a
-/// frame.
+/// pictures into textures and the compositor that makes a frame of them.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct Device {
     gpu: Gpu,
-    rasteriser: Rasteriser,
-    /// One compositor a stream of frames, since a composition that reads
-    /// the frame before it must find its own and not another stream's.
-    compositors: HashMap<u64, Compositor>,
-    /// The texture each picture source is rasterised into, by source name.
-    slots: HashMap<String, Slot>,
+    rasteriser: RefCell<Rasteriser>,
+    compositor: Compositor,
     /// Uploaded images by identity, with the frame that last used each.
     uploads: HashMap<u64, (wgpu::TextureView, u64)>,
     output: Option<Slot>,
@@ -169,10 +175,9 @@ impl Device {
     fn new() -> PyResult<Self> {
         let gpu = Gpu::headless().map_err(failed)?;
         Ok(Self {
-            rasteriser: Rasteriser::new(&gpu.device, &gpu.queue, FORMAT),
-            compositors: HashMap::new(),
+            rasteriser: RefCell::new(Rasteriser::new(&gpu.device, &gpu.queue, FORMAT)),
+            compositor: Compositor::new(&gpu, FORMAT),
             gpu,
-            slots: HashMap::new(),
             uploads: HashMap::new(),
             output: None,
             frame: 0,
@@ -189,26 +194,26 @@ impl Device {
     /// words when it refuses the pass.
     fn check(&mut self, node: &Node) -> PyResult<()> {
         match &node.inner {
-            sigil_compositor::Node::Shader(shader) => self
-                .compositors
-                .entry(0)
-                .or_insert_with(|| Compositor::new(&self.gpu, FORMAT))
-                .check(shader)
-                .map_err(refused),
+            sigil_compositor::Node::Shader(shader) => self.compositor.check(shader).map_err(refused),
             _ => Ok(()),
         }
     }
 
-    /// Forgets a stream of frames: its previous frame and its compiled passes.
+    /// Forgets a stream of frames: what its compositions kept for the frame after.
     fn forget(&mut self, stream: u64) {
-        self.compositors.remove(&stream);
+        self.compositor.forget(stream);
     }
 
-    /// Renders one frame and reads it back.
+    /// Renders one frame on the device, and reads it back when asked.
     ///
-    /// `sources` maps each name the composition reads to a `Picture`, which
-    /// is rasterised at `scale` pixels a unit, or an `Image`. The frame is
-    /// `width` by `height` units, so `width * scale` pixels across.
+    /// `sources` maps each name the frame reads to what it stands for: a
+    /// `Picture`, rasterised at `scale` pixels a unit into a texture the
+    /// size of the composition that reads it; an `Image`, uploaded once; or
+    /// `(node, width, height)`, a composition made at that size in units,
+    /// which compositions and pictures alike read as a texture. Everything
+    /// is made on the device in the order it is read, and only the finished
+    /// frame is read back. The frame is `width` by `height` units, so
+    /// `width * scale` pixels across.
     ///
     /// `stream` says which run of frames this one belongs to: a composition
     /// that reads the previous frame reads the last one rendered on the
@@ -236,35 +241,19 @@ impl Device {
         }
         let (pixel_width, pixel_height) = (pixel_width as u32, pixel_height as u32);
         self.frame += 1;
+        let frame = self.frame;
 
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
-        let mut views = HashMap::new();
-        let mut wanted = HashSet::new();
-        collect_sources(&node.inner, &mut wanted);
-        for name in &wanted {
-            let Some(value) = sources.get_item(name)? else {
-                continue;
-            };
-            if let Ok(picture) = value.cast::<Picture>() {
-                let fits = self.slots.get(name).is_some_and(|slot| {
-                    (slot.texture.width(), slot.texture.height()) == (pixel_width, pixel_height)
-                });
-                if !fits {
-                    let texture = self.gpu.texture(pixel_width, pixel_height, name).map_err(failed)?;
-                    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                    self.slots.insert(name.clone(), Slot { texture, view });
-                }
-                let slot = &self.slots[name];
-                self.rasteriser
-                    .draw(&picture.borrow().inner, &slot.view, scale, None, &mut encoder)
-                    .map_err(failed)?;
-                views.insert(name.clone(), slot.view.clone());
+        let mut surfaces = HashMap::with_capacity(sources.len());
+        for (name, value) in sources.iter() {
+            let name: String = name.extract()?;
+            let surface = if let Ok(picture) = value.cast::<Picture>() {
+                Surface::Drawn(Box::new(Drawing {
+                    picture: picture.borrow(),
+                    rasteriser: &self.rasteriser,
+                    scale,
+                }))
             } else if let Ok(image) = value.cast::<Image>() {
                 let image = &image.get().inner;
-                let frame = self.frame;
                 let view = match self.uploads.get_mut(&image.id()) {
                     Some((view, last)) => {
                         *last = frame;
@@ -280,14 +269,26 @@ impl Device {
                         view
                     }
                 };
-                views.insert(name.clone(), view);
+                Surface::Texture(view)
+            } else if let Ok((composed, across, down)) = value.extract::<(Node, f64, f64)>() {
+                let (across, down) = (pixels(across), pixels(down));
+                if !(across >= 1.0 && down >= 1.0) {
+                    return Err(PyValueError::new_err(format!(
+                        "the surface '{name}' is a composition with no pixels"
+                    )));
+                }
+                Surface::Composed {
+                    node: composed.inner,
+                    width: across as u32,
+                    height: down as u32,
+                }
             } else {
                 return Err(PyTypeError::new_err(format!(
-                    "the source '{name}' is neither a Picture nor an Image"
+                    "the source '{name}' is neither a Picture, an Image nor a composition with its size"
                 )));
-            }
+            };
+            surfaces.insert(name, surface);
         }
-        let frame = self.frame;
         self.uploads.retain(|_, (_, last)| frame - *last <= IMAGE_RETENTION);
 
         let fits = self.output.as_ref().is_some_and(|slot| {
@@ -299,16 +300,19 @@ impl Device {
             self.output = Some(Slot { texture, view });
         }
         let output = self.output.as_ref().expect("the output was made above");
-        self.compositors
-            .entry(stream)
-            .or_insert_with(|| Compositor::new(&self.gpu, FORMAT))
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
+        self.compositor
             .render(
                 &node.inner,
-                &Frame {
+                &mut Frame {
                     width: pixel_width,
                     height: pixel_height,
                     time,
-                    sources: &views,
+                    run: stream,
+                    surfaces,
                 },
                 &output.view,
                 &mut encoder,
