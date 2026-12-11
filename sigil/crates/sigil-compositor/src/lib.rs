@@ -13,7 +13,10 @@
 //! A surface is a texture that exists, another composition at a size of
 //! its own, or a [`Draw`]: something that records its own drawing into a
 //! target when the compositor asks, which is how a library that makes
-//! textures takes part in a frame.
+//! textures takes part in a frame. It is handed a [`Pass`]: the target,
+//! its size, the pixels a unit it is drawn at, the time, and the texture
+//! of every surface it reads. A surface that can tell it has not changed
+//! keeps its texture from one frame to the next and is not made again.
 //!
 //! Every texture it touches holds premultiplied colour in sRGB encoding, and
 //! every node evaluates to a texture the size of what is being composed.
@@ -27,4 +30,4 @@ mod surface;
 pub use compositor::Compositor;
 pub use gpu::{FORMAT, Gpu};
 pub use node::{Blend, Layer, Node, Shader, Uniform};
-pub use surface::{Draw, Frame, Surface};
+pub use surface::{Draw, Frame, Pass, Surface};

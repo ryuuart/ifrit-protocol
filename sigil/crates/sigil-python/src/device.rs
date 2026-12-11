@@ -4,11 +4,12 @@ use std::collections::HashMap;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Shader, Surface, Uniform};
+use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Pass, Shader, Surface, Uniform};
 use sigil_picture::gpu::Rasteriser;
 
 use crate::convert::{affine, color, failed, refused};
 use crate::picture::{Image, Picture};
+use crate::world::World;
 
 /// How many frames an uploaded image is kept for after a frame last used
 /// it.
@@ -130,12 +131,65 @@ struct Slot {
     view: wgpu::TextureView,
 }
 
-/// A picture as the compositor asks for it: rasterised at the frame's
-/// scale into whatever texture it is given, sampling the surfaces it shows.
+/// A picture as the compositor asks for it: rasterised into whatever
+/// texture it is given, at the pixels a unit of whatever reads it,
+/// sampling the surfaces it shows.
 struct Drawing<'a, 'py> {
     picture: PyRef<'py, Picture>,
     rasteriser: &'a RefCell<Rasteriser>,
-    scale: f64,
+    /// A number that changes when the picture under this name does.
+    version: u64,
+}
+
+/// The picture a frame last drew under a name, and the number it went by.
+struct Seen {
+    picture: Py<Picture>,
+    /// How many times the picture had been changed when it was seen.
+    edits: u64,
+    version: u64,
+    /// The frame that last drew it.
+    frame: u64,
+}
+
+/// The number the picture drawn under `name`, in a run of frames, goes
+/// by: the one it went by in the frame before when it is the same
+/// drawing, and a new one when it is not. The picture seen before is read again only while nothing has
+/// drawn on it since.
+fn told(
+    seen: &mut HashMap<(u64, String), Seen>,
+    versions: &mut u64,
+    name: (u64, String),
+    picture: &Bound<'_, Picture>,
+    frame: u64,
+) -> u64 {
+    let now = picture.borrow();
+    let edits = now.inner.edits();
+    if let Some(before) = seen.get_mut(&name) {
+        let same = if before.picture.is(picture) {
+            before.edits == edits
+        } else {
+            before
+                .picture
+                .bind(picture.py())
+                .try_borrow()
+                .is_ok_and(|kept| kept.inner.edits() == before.edits && kept.inner == now.inner)
+        };
+        if same {
+            (before.picture, before.edits, before.frame) = (picture.clone().unbind(), edits, frame);
+            return before.version;
+        }
+    }
+    *versions += 1;
+    let _ = seen.insert(
+        name,
+        Seen {
+            picture: picture.clone().unbind(),
+            edits,
+            version: *versions,
+            frame,
+        },
+    );
+    *versions
 }
 
 impl Draw for Drawing<'_, '_> {
@@ -143,15 +197,45 @@ impl Draw for Drawing<'_, '_> {
         self.picture.inner.surfaces()
     }
 
-    fn draw(
-        &mut self,
-        target: &wgpu::TextureView,
-        surfaces: &HashMap<String, wgpu::TextureView>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> sigil_core::Result<()> {
+    fn version(&self) -> Option<u64> {
+        Some(self.version)
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        let (target, scale, surfaces) = (pass.target, pass.scale, pass.surfaces);
         self.rasteriser
             .borrow_mut()
-            .draw(&self.picture.inner, target, self.scale, None, surfaces, encoder)
+            .draw(&self.picture.inner, target, scale, None, surfaces, pass.encoder())
+    }
+}
+
+/// A world readied with a scene, as the compositor asks for it: rendered
+/// at the world's own size, straight into the texture it is given.
+struct Staging<'py> {
+    world: PyRefMut<'py, World>,
+}
+
+impl Draw for Staging<'_> {
+    fn reads(&self) -> Vec<String> {
+        self.world.reads()
+    }
+
+    fn size(&self) -> Option<(u32, u32)> {
+        Some(self.world.size())
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        // The world's renderer hands its own commands to the device, so
+        // what the frame has recorded so far, the surfaces the world wears
+        // among it, goes ahead of them.
+        pass.submit();
+        let versions: HashMap<String, u64> = self
+            .world
+            .reads()
+            .into_iter()
+            .filter_map(|name| pass.version(&name).map(|version| (name, version)))
+            .collect();
+        self.world.render_into(pass.target, pass.surfaces, &versions)
     }
 }
 
@@ -164,8 +248,19 @@ pub(crate) struct Device {
     compositor: Compositor,
     /// Uploaded images by identity, with the frame that last used each.
     uploads: HashMap<u64, (wgpu::TextureView, u64)>,
+    /// The picture each name was last drawn from, in each run of frames.
+    seen: HashMap<(u64, String), Seen>,
+    /// How many different pictures have been seen.
+    versions: u64,
     output: Option<Slot>,
     frame: u64,
+}
+
+impl Device {
+    /// The device itself, for whatever else is started on it.
+    pub(crate) fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
 }
 
 #[pymethods]
@@ -179,6 +274,8 @@ impl Device {
             compositor: Compositor::new(&gpu, FORMAT),
             gpu,
             uploads: HashMap::new(),
+            seen: HashMap::new(),
+            versions: 0,
             output: None,
             frame: 0,
         })
@@ -208,11 +305,13 @@ impl Device {
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised at `scale` pixels a unit into a texture the
-    /// size of the composition that reads it; an `Image`, uploaded once; or
-    /// `(node, width, height)`, a composition made at that size in units,
-    /// which compositions and pictures alike read as a texture. Everything
-    /// is made on the device in the order it is read, and only the finished
-    /// frame is read back. The frame is `width` by `height` units, so
+    /// size of the composition that reads it; an `Image`, uploaded once; a
+    /// `World` readied with a scene, rendered at its own size into a
+    /// texture of the frame's; or `(node, width, height)`, a composition
+    /// made at that size in units, which compositions, pictures and worlds
+    /// alike read as a texture, with a fourth number where it is made at
+    /// its own pixels a unit and not the frame's. Everything is made on the device in the order it
+    /// is read, and only the finished frame is read back. The frame is `width` by `height` units, so
     /// `width * scale` pixels across.
     ///
     /// `stream` says which run of frames this one belongs to: a composition
@@ -248,9 +347,13 @@ impl Device {
             let name: String = name.extract()?;
             let surface = if let Ok(picture) = value.cast::<Picture>() {
                 Surface::Drawn(Box::new(Drawing {
+                    version: told(&mut self.seen, &mut self.versions, (stream, name.clone()), picture, frame),
                     picture: picture.borrow(),
                     rasteriser: &self.rasteriser,
-                    scale,
+                }))
+            } else if let Ok(world) = value.cast::<World>() {
+                Surface::Drawn(Box::new(Staging {
+                    world: world.try_borrow_mut()?,
                 }))
             } else if let Ok(image) = value.cast::<Image>() {
                 let image = &image.get().inner;
@@ -270,8 +373,11 @@ impl Device {
                     }
                 };
                 Surface::Texture(view)
-            } else if let Ok((composed, across, down)) = value.extract::<(Node, f64, f64)>() {
-                let (across, down) = (pixels(across), pixels(down));
+            } else if let Ok((composed, across, down, its)) = value
+                .extract::<(Node, f64, f64, f64)>()
+                .or_else(|_| value.extract::<(Node, f64, f64)>().map(|(node, across, down)| (node, across, down, scale)))
+            {
+                let (across, down) = ((across * its).ceil(), (down * its).ceil());
                 if !(across >= 1.0 && down >= 1.0) {
                     return Err(PyValueError::new_err(format!(
                         "the surface '{name}' is a composition with no pixels"
@@ -281,15 +387,18 @@ impl Device {
                     node: composed.inner,
                     width: across as u32,
                     height: down as u32,
+                    scale: its,
                 }
             } else {
                 return Err(PyTypeError::new_err(format!(
-                    "the source '{name}' is neither a Picture, an Image nor a composition with its size"
+                    "the source '{name}' is neither a Picture, an Image, a World readied with a scene nor a \
+                     composition with its size"
                 )));
             };
             surfaces.insert(name, surface);
         }
         self.uploads.retain(|_, (_, last)| frame - *last <= IMAGE_RETENTION);
+        self.seen.retain(|_, seen| frame - seen.frame <= IMAGE_RETENTION);
 
         let fits = self.output.as_ref().is_some_and(|slot| {
             (slot.texture.width(), slot.texture.height()) == (pixel_width, pixel_height)
@@ -310,6 +419,7 @@ impl Device {
                 &mut Frame {
                     width: pixel_width,
                     height: pixel_height,
+                    scale,
                     time,
                     run: stream,
                     surfaces,

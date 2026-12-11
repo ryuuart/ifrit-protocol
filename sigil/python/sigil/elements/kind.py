@@ -265,7 +265,7 @@ class _Image(Kind):
             return
         is_maker = callable(getattr(source, "_paint", None))
         made = Painter.current().content(source) if is_maker else source
-        if not isinstance(made, (_native.Image, _native.Picture)):
+        if not isinstance(made, (_native.Image, _native.Picture, composition.Node)):
             raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
         natural = placed.depends
         x, y, width, height = self.fitted(placed.element.own.get("fit", "fill"), natural, room)
@@ -281,7 +281,8 @@ class _Image(Kind):
 
     @staticmethod
     def _draw(graphics, made, natural, x, y, width, height):
-        if isinstance(made, _native.Image):
+        if not isinstance(made, _native.Picture):
+            # An image, or a maker the device makes, stretched over its place.
             graphics.image(made, x, y, width, height)
             return
         natural_width, natural_height = natural

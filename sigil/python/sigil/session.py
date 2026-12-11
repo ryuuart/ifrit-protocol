@@ -115,24 +115,27 @@ class Frame:
             elif isinstance(surface, Staged):
                 parts.append(_indent(surface.scene.describe()))
             elif isinstance(surface, composition.Composed):
-                parts.append(f"  composition {surface.width:g} by {surface.height:g}")
+                dense = "" if surface.density == 1.0 else f" at density {surface.density:g}"
+                parts.append(f"  composition {surface.width:g} by {surface.height:g}{dense}")
                 parts.append(surface.describe("    "))
             else:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
-    def _drawn(self, scale: float, exact: bool = True) -> dict[str, object]:
+    def _drawn(self, scale: float) -> dict[str, object]:
         """The surfaces as the device takes them.
 
-        A world is rendered into an image, and a composition a drawing
-        shows goes as its description with its size, for the device to
-        make at ``scale``.
+        A world goes as its renderer readied with its scene, which the
+        device has render into a texture of the frame's, and a
+        composition a drawing shows or a world wears goes as its
+        description with its size, for the device to make at ``scale``
+        times its own density.
         """
         drawn = dict(self.surfaces)
         for name, world in self.worlds().items():
-            drawn[name] = world.image(scale, exact)
+            drawn[name] = world.staged(scale)
         for name, composed in self.composed().items():
-            drawn[name] = (composed.node._native(scale), composed.width, composed.height)
+            drawn[name] = composed._native(scale)
         return drawn
 
     def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
@@ -147,11 +150,9 @@ class Frame:
         whose pixels can differ in the last bit between machines.
 
         On the device every surface is made there in the order it is
-        read, a drawing sampling the compositions it shows as textures,
-        and the finished frame alone is read back.
-
-        What a world wears is rasterised on the CPU whatever the target,
-        by the reference rasteriser unless the target is ``live``.
+        read, a drawing sampling the compositions it shows as textures
+        and a world wearing what it wears as textures, and the finished
+        frame alone is read back.
         """
         scale = self.scale if scale is None else scale
         if target not in ("auto", "cpu", "device", "live"):
@@ -159,11 +160,10 @@ class Frame:
         if target == "cpu" and self.needs_device:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing or "
                              "a world in it, which only a graphics device draws: render it with target='device'")
-        exact = target != "live"
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
-            return device().render(self.composition._native(scale), self._drawn(scale, exact), self.width,
+            return device().render(self.composition._native(scale), self._drawn(scale), self.width,
                                    self.height, scale, self.time, self.stream)
         return _native.render_cpu(self.picture(), self.width, self.height, scale, None, target != "fast")
 

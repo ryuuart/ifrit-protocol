@@ -5,7 +5,8 @@ import pytest
 import sigil
 from sigil import Graphics, Session, kit, sketch, world
 from sigil.page import Page, div, image
-from sigil.compositor import solid, stack
+from sigil.compositor import shader, solid, stack
+from sigil.painter import Painter
 from sigil.world import (
     Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, material, parametric, relief,
     scene, sheet, sphere, sun, texture, turn,
@@ -24,7 +25,6 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
     assert made._keys() == ["card", "#1"]
     assert [type(light).__name__ for light in made.lights] == ["Sun", "Lamp"]
     assert made.camera.position == (0.0, 1.0, 8.0)
-    assert made._makers() == [page]
     assert made.describe().splitlines() == [
         "scene background #102030, ambient #ffffff 80, tonemap aces, bloom 0.2",
         "camera at (0 1 8) toward (0 0 0) fov 30deg",
@@ -35,8 +35,15 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
         "object #1: sphere 1 at (2 0 0)",
         "  #ffffff, metallic 0 roughness 0.5",
     ]
-    lowered = made._lower()
-    assert lowered["objects"][0]["material"]["texture"] == "drawing card color"
+    # What a scene wears is a surface of whatever paints it: the drawing,
+    # made at the size it is worn at.
+    painter = Painter()
+    lowered, wears = made._staged(painter)
+    assert lowered["objects"][0]["material"]["texture"] == "texture"
+    assert wears == {"texture": "texture"}
+    assert sorted(painter.surfaces) == ["graphics", "texture"]
+    worn = painter.surfaces["texture"]
+    assert (worn.describe(), worn.width, worn.height, worn.density) == ("source graphics", 40.0, 30.0, 1.0)
     assert lowered["background"] == pytest.approx((16 / 255, 32 / 255, 48 / 255, 1.0))
 
     with pytest.raises(ValueError, match="two objects in the scene are keyed 'a'"):
@@ -233,28 +240,58 @@ def test_a_surface_is_lit_as_its_drawings_say(needs_device):
                        background="#000000", tonemap="none"))
     image = shown.image()
     assert image.pixel(56, 32)[0] > image.pixel(8, 32)[0] + 25
-    # A map is worked out again only when what it is made from changes.
-    (name, (_, first)), = shown._kept_maps.items()
-    shown.render(scene(plated, camera(orthographic=2.0)))
-    shown.image()
-    assert shown._kept_maps[name][1] is first
 
 
-def test_a_picture_that_has_not_changed_is_not_drawn_again(needs_device):
+HALVES = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    return select(vec4<f32>(0.0, 0.0, 1.0, 1.0), vec4<f32>(1.0, 1.0, 0.0, 1.0), uv.x < 0.5);
+}
+"""
+
+
+def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     worn = Graphics(16, 16)
     worn.clear("#00ff00")
     shown = World(32, 32)
-    shown.render(flat(sheet(1, 1, texture=worn, unlit=True)))
-    shown.image()
-    (name, (_, _, first)), = shown._rasters.items()
-    shown.image()
-    assert shown._rasters[name][2] is first
-    # Drawing further on the same graphics is a change.
+    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
+    assert shown.image().pixel(16, 16) == (0, 255, 0, 255)
+    # Drawing further on the same graphics shows the next time the world is.
     worn.fill("#ff00ff")
     worn.rect(0, 0, 16, 16)
+    assert shown.image().pixel(16, 16) == (255, 0, 255, 255)
+
+    # Another drawing in its place shows as itself, whether it is the same
+    # as the one before it or not.
+    for colour, pixel in (("#ff00ff", (255, 0, 255, 255)), ("#00ffff", (0, 255, 255, 255))):
+        other = Graphics(16, 16)
+        other.clear(colour)
+        shown.render(flat(sheet(1, 1, texture=other, unlit=True), background="#000000"))
+        assert shown.image().pixel(16, 16) == pixel
+    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
+
+    # A composition a drawing shows is a texture of the same device, so a
+    # world wears a drawing that shows one: here a shader's two halves.
+    worn.image(shader(HALVES), 0, 0, 16, 16)
     image = shown.image()
-    assert shown._rasters[name][2] is not first
-    assert image.pixel(16, 16) == (255, 0, 255, 255)
-    shown.render(flat())
-    shown.image()
-    assert shown._rasters == {} and shown._kept_maps == {}
+    assert image.pixel(12, 16) == (255, 255, 0, 255)
+    assert image.pixel(20, 16) == (0, 0, 255, 255)
+
+    # A world worn by a world is one too, and a density is pixels a unit
+    # of the texture, which changes how fine it is and not where it lies.
+    outer = World(32, 32)
+    outer.render(flat(sheet(2, 2, texture=texture(shown, density=2), unlit=True)))
+    image = outer.image()
+    assert image.pixel(12, 16) == (255, 255, 0, 255)
+    assert image.pixel(20, 16) == (0, 0, 255, 255)
+    assert image.pixel(2, 2) == (0, 0, 0, 255)
+
+    @sketch(size=(32, 32))
+    class Worn:
+        def draw(self):
+            return outer
+
+    frame = Session(Worn).frame(0.0)
+    assert sorted(frame.surfaces) == ["composition", "graphics", "texture", "texture 2", "world", "world 2"]
+    # The world shown is painted after the one it wears, so it is the second.
+    assert str(frame.composition) == "source world 2"
+    assert "surface texture 2\n  composition 32 by 32 at density 2\n    source world\n" in frame.transcript()

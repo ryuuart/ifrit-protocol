@@ -90,19 +90,26 @@ class Shown(Node):
 
 @dataclass(frozen=True)
 class Composed:
-    """A composition made at a size of its own: what a frame holds for one a drawing shows.
+    """A composition made at a size of its own: what a frame holds for one a drawing shows or a world wears.
 
     ``node`` is the composition with every maker in it already a surface
     by name; ``width`` and ``height`` are in units, and the device makes
-    it at the frame's scale.
+    it at the frame's scale times ``density``, which is more than one
+    for a texture a camera comes close to.
     """
 
     node: Node
     width: float
     height: float
+    density: float = 1.0
 
     def describe(self, indent: str = "") -> str:
         return self.node.describe(indent)
+
+    def _native(self, scale: float) -> tuple:
+        """The composition as the device takes it for a frame of ``scale`` pixels a unit."""
+        scale = scale * self.density
+        return (self.node._native(scale), self.width, self.height, scale)
 
 
 def _size(maker) -> str:
@@ -224,7 +231,8 @@ class Shader(Node):
     """A WGSL fragment pass over input nodes.
 
     The source defines ``fn shade(uv: vec2<f32>) -> vec4<f32>`` returning
-    premultiplied colour. It reads ``frame.resolution`` (pixels) and
+    premultiplied colour. It reads ``frame.resolution`` (pixels),
+    ``frame.scale`` (pixels a unit, for a measure given in units) and
     ``frame.time`` (seconds), samples its inputs with
     ``sample(input0, uv)``, ``sample(input1, uv)`` and so on, and reads
     each uniform as ``params.<name>``.

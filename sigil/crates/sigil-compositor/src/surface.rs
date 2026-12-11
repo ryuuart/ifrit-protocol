@@ -3,7 +3,7 @@ use std::fmt;
 
 use sigil_core::Result;
 
-use crate::Node;
+use crate::{Gpu, Node};
 
 /// Something that draws itself into a texture of the compositor's device.
 ///
@@ -20,16 +20,82 @@ pub trait Draw {
         Vec::new()
     }
 
-    /// Records into `encoder` what draws this over the whole of `target`,
-    /// replacing whatever the texture held. `surfaces` holds the texture of
-    /// every name [`reads`](Self::reads) gave, each already filled by
-    /// commands recorded earlier in the same encoder.
-    fn draw(
-        &mut self,
-        target: &wgpu::TextureView,
-        surfaces: &HashMap<String, wgpu::TextureView>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<()>;
+    /// The size in pixels this is drawn at, when it has one of its own: a
+    /// renderer of frames of one size. Without one it is drawn at the size
+    /// of whatever reads it, once for each size it is read at; with one it
+    /// is drawn once a frame and a reader of another size stretches it.
+    fn size(&self) -> Option<(u32, u32)> {
+        None
+    }
+
+    /// Draws this over the whole of the pass's target, replacing whatever
+    /// the texture held.
+    /// A number that stays the same only while what this draws does, for
+    /// the same size, the same pixels a unit and the same surfaces read;
+    /// `None` when it cannot tell, or when what it draws moves with the
+    /// clock. A drawing that can tell is not drawn again while the number
+    /// and what it reads stand: its texture is kept from the frame before.
+    fn version(&self) -> Option<u64> {
+        None
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> Result<()>;
+}
+
+/// What a drawing is asked for: where to draw, how large that is, and
+/// what it may read while it does.
+#[allow(missing_debug_implementations)]
+pub struct Pass<'a> {
+    /// The texture to draw over, in the compositor's format. It can be
+    /// viewed in the sRGB form of that format too, for a renderer that
+    /// writes light and leaves the encoding to the device.
+    pub target: &'a wgpu::TextureView,
+    /// The target's size in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// How many pixels a unit is in whatever reads the drawing.
+    pub scale: f64,
+    /// The frame's clock in seconds.
+    pub time: f32,
+    /// The texture of every name [`Draw::reads`] gave. Each is filled by
+    /// commands recorded before this pass, so it holds its pixels when the
+    /// pass's own commands run.
+    pub surfaces: &'a HashMap<String, wgpu::TextureView>,
+    pub(crate) versions: &'a HashMap<String, u64>,
+    pub(crate) gpu: &'a Gpu,
+    pub(crate) encoder: &'a mut wgpu::CommandEncoder,
+}
+
+impl Pass<'_> {
+    /// A number for what a surface read holds, the same only while its
+    /// pixels are: what it and everything it reads last said of
+    /// themselves. `None` when any of them could not tell.
+    pub fn version(&self, name: &str) -> Option<u64> {
+        self.versions.get(name).copied()
+    }
+
+    /// The device the frame is made on.
+    pub fn gpu(&self) -> &Gpu {
+        self.gpu
+    }
+
+    /// The frame's commands so far, for a drawing that records its own
+    /// after them.
+    pub fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
+        self.encoder
+    }
+
+    /// Hands the device everything the frame has recorded so far, for a
+    /// renderer that submits its own commands and does not record into the
+    /// frame's: what it reads is then drawn before what it submits.
+    pub fn submit(&mut self) {
+        let fresh = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
+        let recorded = std::mem::replace(self.encoder, fresh);
+        let _ = self.gpu.queue.submit([recorded.finish()]);
+    }
 }
 
 /// What a name stands for in a frame.
@@ -37,13 +103,14 @@ pub enum Surface<'a> {
     /// A texture made before the frame: an image uploaded once, a texture a
     /// host fills by its own means.
     Texture(wgpu::TextureView),
-    /// Something drawn for the frame. It has no size of its own: it is
-    /// drawn into a texture the size of the composition that reads it, once
-    /// for each size it is read at.
+    /// Something drawn for the frame, at the size [`Draw::size`] gives or,
+    /// when it gives none, into a texture the size of whatever reads it.
     Drawn(Box<dyn Draw + 'a>),
     /// A composition made at a size of its own, in pixels, and read as a
     /// texture by whatever names it: another composition, or a drawing.
-    Composed { node: Node, width: u32, height: u32 },
+    /// `scale` is how many pixels a unit is inside it, which is what a
+    /// drawing it reads is told.
+    Composed { node: Node, width: u32, height: u32, scale: f64 },
 }
 
 impl fmt::Debug for Surface<'_> {
@@ -51,11 +118,12 @@ impl fmt::Debug for Surface<'_> {
         match self {
             Surface::Texture(_) => formatter.write_str("Texture"),
             Surface::Drawn(_) => formatter.write_str("Drawn"),
-            Surface::Composed { node, width, height } => formatter
+            Surface::Composed { node, width, height, scale } => formatter
                 .debug_struct("Composed")
                 .field("node", node)
                 .field("width", width)
                 .field("height", height)
+                .field("scale", scale)
                 .finish(),
         }
     }
@@ -66,7 +134,9 @@ impl fmt::Debug for Surface<'_> {
 pub struct Frame<'a> {
     pub width: u32,
     pub height: u32,
-    /// The caller's clock in seconds, as shader passes read it.
+    /// How many pixels a unit is in the frame's own composition.
+    pub scale: f64,
+    /// The caller's clock in seconds, as shader passes and drawings read it.
     pub time: f32,
     /// Which run of frames this is one of. A composition that reads the
     /// frame before it reads the last one rendered in the same run.

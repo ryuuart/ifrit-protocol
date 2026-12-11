@@ -4,15 +4,127 @@
 //! them on a machine that has none; without it a missing device fails.
 
 use sigil_core::Color;
-use sigil_world::{Alpha, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap, World, relief_normals, surface_map};
+use sigil_world::{Alpha, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap, World};
 
 const SIZE: u32 = 64;
 
-fn world() -> Option<World> {
-    if std::env::var_os("SIGIL_NO_GPU").is_some() {
-        return None;
+/// A graphics device opened here, as whoever shares one with a world
+/// opens it: with all its adapter offers, short of what is experimental.
+struct Opened {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+impl Opened {
+    fn new() -> Option<Self> {
+        if std::env::var_os("SIGIL_NO_GPU").is_some() {
+            return None;
+        }
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .expect("a graphics adapter, or SIGIL_NO_GPU to skip");
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("a device a world is started on"),
+            required_features: adapter.features() - wgpu::Features::all_experimental_mask(),
+            required_limits: adapter.limits(),
+            ..wgpu::DeviceDescriptor::default()
+        }))
+        .expect("a device from the adapter");
+        Some(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
     }
-    Some(World::new(SIZE, SIZE).expect("a graphics device, or SIGIL_NO_GPU to skip"))
+
+    fn world(&self, width: u32, height: u32) -> sigil_core::Result<World> {
+        World::on(
+            self.instance.clone(),
+            self.adapter.clone(),
+            self.device.clone(),
+            self.queue.clone(),
+            width,
+            height,
+        )
+    }
+
+    /// A texture as a composition hands one over: encoded numbers, which
+    /// can also be viewed as sRGB.
+    fn texture(&self, width: u32, height: u32) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("handed"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+        })
+    }
+
+    /// Such a texture holding `rgba`, as something else drawing on the
+    /// device would have left it.
+    fn drawn(&self, width: u32, height: u32, rgba: &[u8]) -> wgpu::TextureView {
+        let texture = self.texture(width, height);
+        self.queue.write_texture(
+            texture.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            texture.size(),
+        );
+        texture.create_view(&wgpu::TextureViewDescriptor::default())
+    }
+
+    /// A texture's bytes as they are held, top row first.
+    fn read(&self, texture: &wgpu::Texture) -> Vec<u8> {
+        let (width, height) = (texture.width() as usize, texture.height() as usize);
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
+        let padded = (width * 4).div_ceil(align) * align;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("read"),
+            size: (padded * height) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded as u32),
+                    rows_per_image: Some(height as u32),
+                },
+            },
+            texture.size(),
+        );
+        let _ = self.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        self.device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: None,
+            })
+            .expect("the device answers");
+        let mapped = buffer.slice(..).get_mapped_range().expect("the buffer is mapped");
+        mapped.chunks(padded).flat_map(|line| line[..width * 4].to_vec()).collect()
+    }
 }
 
 /// A camera with no perspective that shows two units from bottom to top.
@@ -58,7 +170,8 @@ fn near(got: [u8; 4], want: [u8; 4]) -> bool {
 /// All of the cases share one world, since a process opens the renderer once.
 #[test]
 fn a_world_renders_what_a_scene_describes() {
-    let Some(mut world) = world() else { return };
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
 
     // An unlit textured sheet shows its texture the right way up, in the
     // colours it was given.
@@ -157,17 +270,23 @@ fn a_world_renders_what_a_scene_describes() {
     let (lit, shaded) = (pixel(&frame, 12, 32), pixel(&frame, 52, 32));
     assert!(lit[0] > shaded[0].saturating_add(60), "lit {lit:?} against shaded {shaded:?}");
 
-    // A relief is lit as its drawing stands: under a light from the left,
-    // the left side of a raised square is brighter than its right side,
-    // and under a light from above its top is brighter than its bottom.
-    let raised: Vec<u8> = (0..64 * 64)
+    // A map of which way a surface faces is lit as it says: a raised
+    // square's left side faces left and its top faces up, so under a light
+    // from the left its left side is brighter than its right side, and
+    // under a light from above its top is brighter than its bottom.
+    let normals: Vec<u8> = (0..64 * 64)
         .flat_map(|at| {
             let (x, y) = (at % 64, at / 64);
-            let high = (16..48).contains(&x) && (16..48).contains(&y);
-            [if high { 255 } else { 0 }, 0, 0, 255]
+            let band = |along: i32, across: i32| (12..52).contains(&across).then_some(along).map_or(0.0, |along| {
+                if (12..20).contains(&along) { -1.0 } else if (44..52).contains(&along) { 1.0 } else { 0.0 }
+            });
+            // The y of a facing runs toward the top of its drawing.
+            let (across, upward): (f32, f32) = (band(x, y), -band(y, x));
+            let length = (across * across + upward * upward + 1.0).sqrt();
+            let byte = |part: f32| ((part / length * 0.5 + 0.5) * 255.0).round() as u8;
+            [byte(across), byte(upward), byte(1.0), 255]
         })
         .collect();
-    let normals = relief_normals(64, 64, &raised, 6.0, 8.0).unwrap();
     world.set_texture("raised", 64, 64, normals, Texel::Data).unwrap();
     let mut scene = flat();
     scene.ambient.brightness = 0.0;
@@ -196,10 +315,11 @@ fn a_world_renders_what_a_scene_describes() {
     let (top, bottom) = (pixel(&frame, 32, 16)[0], pixel(&frame, 32, 47)[0]);
     assert!(top > bottom.saturating_add(40), "a light from above: top edge {top}, bottom edge {bottom}");
 
-    // A surface map makes one half of a sheet metal: with nothing around
-    // it to mirror, metal under a light is darker than what is not.
-    let metal: Vec<u8> = (0..4).flat_map(|at| [if at % 2 == 0 { 255 } else { 0 }, 0, 0, 255]).collect();
-    world.set_texture("halves", 2, 2, surface_map(2, 2, None, Some(&metal)).unwrap(), Texel::Data).unwrap();
+    // A surface map, roughness in green and metal in blue, makes one half
+    // of a sheet metal: with nothing around it to mirror, metal under a
+    // light is darker than what is not.
+    let halves: Vec<u8> = (0..4).flat_map(|at| [255, 255, if at % 2 == 0 { 255 } else { 0 }, 255]).collect();
+    world.set_texture("halves", 2, 2, halves, Texel::Data).unwrap();
     scene.objects[0].material = Material {
         surface_texture: Some("halves".to_owned()),
         metallic: 1.0,
@@ -265,5 +385,103 @@ fn a_world_renders_what_a_scene_describes() {
     let frame = world.render(&scene).unwrap();
     assert_eq!(frame.len(), 32 * 16 * 4);
     assert!(near([frame[0], frame[1], frame[2], frame[3]], [0, 255, 0, 255]));
-    assert!(World::new(0, 4).is_err());
+    assert!(opened.world(0, 4).is_err());
+
+    // A frame rendered into a texture of the device stays there, and holds
+    // what the frame read back holds: over a background that covers
+    // everything, the same bytes.
+    let handed = opened.texture(32, 16);
+    let view = handed.create_view(&wgpu::TextureViewDescriptor::default());
+    scene.objects.push(object(
+        "sheet",
+        Mesh::Rectangle { width: 1.0, height: 1.0 },
+        unlit(Color::rgb(1.0, 0.5, 0.0)),
+    ));
+    world.render_into(&scene, &view).unwrap();
+    let kept = opened.read(&handed);
+    let read = world.render(&scene).unwrap();
+    assert_eq!(kept.len(), read.len());
+    assert!(kept.chunks(4).zip(read.chunks(4)).all(|(kept, read)| {
+        near([kept[0], kept[1], kept[2], kept[3]], [read[0], read[1], read[2], read[3]])
+    }));
+    let middle = (8 * 32 + 16) * 4;
+    assert!(near([kept[middle], kept[middle + 1], kept[middle + 2], kept[middle + 3]], [255, 128, 0, 255]));
+
+    // Over a see-through background the texture holds colour multiplied by
+    // its coverage: a half-covering white veil is half white, half there.
+    scene.background = Color::rgba(0.0, 0.0, 0.0, 0.0);
+    scene.objects.clear();
+    scene.objects.push(object(
+        "veil",
+        Mesh::Rectangle { width: 1.0, height: 1.0 },
+        Material {
+            alpha: Alpha::Blend,
+            ..unlit(Color::rgba(1.0, 1.0, 1.0, 0.5))
+        },
+    ));
+    world.render_into(&scene, &view).unwrap();
+    let kept = opened.read(&handed);
+    assert!(near([kept[middle], kept[middle + 1], kept[middle + 2], kept[middle + 3]], [128, 128, 128, 128]));
+    assert_eq!(&kept[..4], [0, 0, 0, 0]);
+
+    // A texture of the device gives a name its pixels without leaving the
+    // device. Colour comes multiplied by its coverage, as a composition
+    // leaves it: a half-covering white shows as white seen half through.
+    world.resize(SIZE, SIZE).unwrap();
+    let composed = opened.drawn(2, 2, &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 128, 128, 128, 128]);
+    world.set_texture_from("composed", &composed, Texel::Color);
+    let mut scene = flat();
+    scene.background = Color::rgb(0.0, 0.0, 0.0);
+    scene.objects.push(object(
+        "sheet",
+        Mesh::Rectangle { width: 1.0, height: 1.0 },
+        Material {
+            texture: Some("composed".to_owned()),
+            alpha: Alpha::Blend,
+            ..unlit(Color::WHITE)
+        },
+    ));
+    let frame = world.render(&scene).unwrap();
+    assert!(near(pixel(&frame, 19, 19), [255, 0, 0, 255]), "top left {:?}", pixel(&frame, 19, 19));
+    assert!(near(pixel(&frame, 44, 19), [0, 255, 0, 255]), "top right {:?}", pixel(&frame, 44, 19));
+    assert!(near(pixel(&frame, 19, 44), [0, 0, 255, 255]), "bottom left {:?}", pixel(&frame, 19, 44));
+    assert!(near(pixel(&frame, 44, 44), [188, 188, 188, 255]), "bottom right {:?}", pixel(&frame, 44, 44));
+    // The same name given a texture again shows the new one, and one seen
+    // small shows the mean of what it was given.
+    let stripes: Vec<u8> = (0..64 * 64).flat_map(|at| if at % 2 == 0 { [255, 255, 255, 255] } else { [0, 0, 0, 255] }).collect();
+    world.set_texture_from("composed", &opened.drawn(64, 64, &stripes), Texel::Color);
+    scene.camera.orthographic = Some(16.0);
+    let frame = world.render(&scene).unwrap();
+    let middle = pixel(&frame, 32, 32);
+    assert!(middle[0].abs_diff(188) <= 8 && middle[0] == middle[1], "stripes seen small {middle:?}");
+    // Numbers come as they are.
+    let numbers: Vec<u8> = (0..4).flat_map(|at| [255, 255, if at % 2 == 0 { 255 } else { 0 }, 255]).collect();
+    world.set_texture_from("halves", &opened.drawn(2, 2, &numbers), Texel::Data);
+    let mut slab = flat();
+    slab.ambient.brightness = 0.0;
+    slab.lights = vec![Light::Directional {
+        direction: [0.0, 0.0, -1.0],
+        color: Color::WHITE,
+        illuminance: 1500.0,
+        shadows: false,
+    }];
+    slab.objects.push(object(
+        "slab",
+        Mesh::Rectangle { width: 2.0, height: 2.0 },
+        Material {
+            surface_texture: Some("halves".to_owned()),
+            metallic: 1.0,
+            roughness: 1.0,
+            ..Material::default()
+        },
+    ));
+    let frame = world.render(&slab).unwrap();
+    let (metal, plain) = (pixel(&frame, 8, 32)[0], pixel(&frame, 56, 32)[0]);
+    assert!(plain > metal.saturating_add(25), "metal {metal} beside what is not {plain}");
+
+    // A texture of another size than the frame is not one to render into.
+    world.resize(32, 16).unwrap();
+    let other = opened.texture(8, 8).create_view(&wgpu::TextureViewDescriptor::default());
+    let refused = world.render_into(&scene, &other).unwrap_err().to_string();
+    assert!(refused.contains("32 by 16 pixels cannot render into a texture of 8 by 8"), "{refused}");
 }

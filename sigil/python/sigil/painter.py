@@ -12,8 +12,10 @@ compositor and a frame's transcript read.
 A maker shown inside another (a graphics on a page, a page worn by a
 world) is painted when the one that shows it is. A composition shown in a
 drawing is composed then too: its makers are painted, and it becomes a
-surface under a name of its own, made at the size it is shown at. A maker
-that would show itself, directly or through others, is refused.
+surface under a name of its own, made at the size it is shown at. What a
+world wears is such a surface, and so is a world a drawing shows, so
+neither leaves the graphics device on its way. A maker that would show
+itself, directly or through others, is refused.
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ class Painter:
         self._named: dict[int, str] = {}
         self._contents: dict[int, object] = {}
         self._composed: dict[tuple, str] = {}
+        self._held: dict[int, str] = {}
         self._kept: list = []
         self._open: list = []
 
@@ -101,22 +104,33 @@ class Painter:
             named = f"{kind} {count}"
         return named
 
-    def show(self, shown, width: float, height: float) -> str:
+    def show(self, shown, width: float, height: float, density: float = 1.0, kind: str = "composition") -> str:
         """The name of the surface a composition makes at ``width`` by ``height`` units.
 
         The makers in it are painted and it is entered among
-        :attr:`surfaces` the first time; the same composition shown again
-        at the same size is the same surface.
+        :attr:`surfaces` the first time, named for its ``kind``; the same
+        composition shown again at the same size and ``density``, pixels
+        a unit on top of the frame's, is the same surface.
         """
         if not (width > 0.0 and height > 0.0):
             raise ValueError(f"a composition is shown at a size, and {width:g} by {height:g} is none")
         with self._at_work():
             lowered = self._lower(composition._node(shown))
-        key = (lowered, float(width), float(height))
+        key = (lowered, float(width), float(height), float(density))
         named = self._composed.get(key)
         if named is None:
-            named = self._composed[key] = self._fresh("composition")
+            named = self._composed[key] = self._fresh(kind)
             self.surfaces[named] = composition.Composed(*key)
+        return named
+
+    def hold(self, drawn: _native.Picture | _native.Image) -> str:
+        """The name a picture or an image that no maker made goes by among :attr:`surfaces`."""
+        named = self._held.get(id(drawn))
+        if named is None:
+            kind = "image" if isinstance(drawn, _native.Image) else "picture"
+            named = self._held[id(drawn)] = self._fresh(kind)
+            self.surfaces[named] = drawn
+            self._kept.append(drawn)
         return named
 
     def paint(self, maker):
@@ -138,15 +152,16 @@ class Painter:
         self._kept.append(maker)
         return painted
 
-    def content(self, maker) -> _native.Picture | _native.Image:
-        """What ``maker`` makes as a picture or an image, for another maker to show.
+    def content(self, maker) -> "_native.Picture | _native.Image | composition.Node":
+        """What ``maker`` makes, for another maker to show: a picture, an image, or a composition.
 
-        A world is rendered there and then, at its own scale on top of
-        this painter's.
+        A world is made on the graphics device, so it is shown as the
+        composition that is the world alone, which a drawing shows with
+        :meth:`Graphics.image` and the device keeps as a texture.
         """
         key = id(maker)
         if key not in self._contents:
             painted = self.paint(maker)
             flat = isinstance(painted, (_native.Picture, _native.Image))
-            self._contents[key] = painted if flat else painted.image(self.scale)
+            self._contents[key] = painted if flat else composition.Shown(maker)
         return self._contents[key]

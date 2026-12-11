@@ -7,18 +7,22 @@
 //! whole scene every frame costs only what changed.
 //!
 //! A material's texture is named, not held: [`World::set_texture`] gives a
-//! name its pixels, and whoever drew them (a page, a pen, a decoder) is
-//! unknown here. Beside its colour a material can wear a map of where it
-//! gives off light, a map of how rough and how metallic it is
-//! ([`surface_map`]) and a map of which way it faces ([`relief_normals`]),
-//! each made from a drawing.
+//! name its pixels as bytes and [`World::set_texture_from`] as a texture
+//! of the device, and whoever drew them (a page, a pen, a decoder, a
+//! composition) is unknown here. Beside its colour a material can wear a
+//! map of where it gives off light, a map of how rough and how metallic
+//! it is and a map of which way it faces.
 //!
 //! The renderer is Bevy's, used with no window and stepped by the caller.
+//! It opens no graphics device: a world is started on one it is handed,
+//! and renders into its own texture to be read back or into a texture of
+//! that device another library reads.
 
-mod maps;
+mod exchange;
 mod scene;
+mod texel;
 mod world;
 
-pub use maps::{Texel, relief_normals, surface_map};
+pub use texel::Texel;
 pub use scene::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Tonemap};
 pub use world::World;

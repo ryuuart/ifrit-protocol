@@ -16,7 +16,7 @@ on the way.
 | `Source(name)` | the surface supplied under that name, over the whole of what is composed |
 | `Solid(color)` | one colour all over |
 | `Stack(layers)` | layers bottom to top, each with an opacity, a `Blend` and a transform |
-| `Shader` | a WGSL `fn shade(uv) -> vec4<f32>` run for every pixel over its inputs and uniforms |
+| `Shader` | a WGSL `fn shade(uv) -> vec4<f32>` run for every pixel over its inputs and uniforms, told the size in pixels, the pixels a unit and the time |
 | `Blur` | a Gaussian blur of its input |
 | `Previous` | what the same composition was the frame before |
 
@@ -27,20 +27,36 @@ frame, or the size a composed surface states.
 ## Surfaces
 
 A **`Surface`** is one of three things, and a **`Frame`** holds them by
-name beside its size, its time and the run it belongs to.
+name beside its size in pixels, its `scale` (the pixels a unit of
+whatever the frame shows), its time and the run it belongs to.
 
-| Surface | What it is | Its size |
-| --- | --- | --- |
-| `Texture(view)` | a texture that exists already | its own; a composition stretches it |
-| `Drawn(draw)` | something that draws itself into a target when asked | the size of the composition that reads it |
-| `Composed { node, width, height }` | another composition | the one it states |
+| Surface | What it is | Its size | Its pixels a unit |
+| --- | --- | --- | --- |
+| `Texture(view)` | a texture that exists already | its own; a composition stretches it | |
+| `Drawn(draw)` | something that draws itself into a target when asked | the one it states, or that of whatever reads it | those of whatever reads it |
+| `Composed { node, width, height, scale }` | another composition | the one it states | the ones it states |
 
 **`Draw`** is how a library that makes textures joins a frame without the
-compositor knowing it. It has two questions to answer: `reads`, the names
-of the surfaces it shows, and `draw`, which records the drawing into a
-target, handed those surfaces as textures and the frame's one command
-encoder. A rasteriser of pictures is one implementor; anything that can
-record passes on the device is another.
+compositor knowing it. It answers four things:
+
+| | |
+| --- | --- |
+| `reads` | the names of the surfaces it shows, which are made before it |
+| `size` | the size in pixels it is drawn at, when it has one of its own: it is then drawn once and stretched by whatever reads it. Without one it is drawn at the size of each thing that reads it |
+| `version` | a number that stays the same only while what it draws does, when it can tell |
+| `draw` | the drawing itself, into the target of a **`Pass`** |
+
+A `Pass` tells a drawing the room it is drawn in and gives it what it
+reads: the `target`, its `width` and `height` in pixels, the `scale` in
+pixels a unit, the `time`, and `surfaces`, the texture of every name it
+reads, with `version(name)` for what each was made from. It records on
+`encoder()`, the frame's one command encoder, with `gpu()` for the
+device. A renderer that hands its own commands to the device calls
+`submit()` first, which sends what the frame has recorded so far ahead
+of them, so that it finds what it reads already drawn.
+
+A rasteriser of pictures is one implementor; a 3D renderer started on
+the same device is another.
 
 `Compositor::render(node, frame, target, encoder)` records the whole
 frame into `encoder`, and the caller submits it:
@@ -49,7 +65,8 @@ frame into `encoder`, and the caller submits it:
   `Source`, a `Composed` surface's own node, or what a `Drawn` surface
   `reads`;
 - it is made before whatever reads it, and once a frame however many
-  read it: a `Drawn` surface once for each size it is read at;
+  read it: a `Drawn` surface with no size of its own once for each size
+  and scale it is read at;
 - a surface that would be read in making itself is refused, and so is a
   name no surface has.
 
@@ -59,8 +76,19 @@ of a size no frame asked for the last time.
 
 ## What is kept between frames
 
-A **`Compositor`** keeps its compiled passes, its pool of textures, and
-what `Previous` reads. `Previous` in the frame's own node is the finished
+**A surface that has not changed is not made again.** A `Drawn` surface
+says what it draws with `version`; a `Composed` one is told from its
+node, with the time added where a shader in it spells `time`. Either can
+tell only when everything it reads can. A surface that can tell keeps
+its texture, and the next frame of the same run reads that texture as it
+is while the surface's number, its size, its scale and the numbers of
+everything it reads stand. A drawing whose `version` is `None`, a
+`Texture`, and a composition that reads `Previous` cannot tell, and are
+made every frame along with whatever reads them. A kept texture is let
+go eight renders after the last one that read it.
+
+A **`Compositor`** also keeps its compiled passes, its pool of textures,
+and what `Previous` reads. `Previous` in the frame's own node is the finished
 frame before; in a `Composed` surface it is that surface the frame
 before. Each is kept for the frame's `run`, so two runs of frames drawn
 through one compositor never read each other's, and is dropped when a
@@ -68,10 +96,15 @@ frame of that run does not make it again or makes it at another size.
 `forget(run)` drops a run's history at once. `check` compiles a shader
 without drawing and returns the device's own words when it refuses one.
 
-**`Gpu`** is the device a compositor works on: `headless` opens one, and
-`from_device` takes one a host already owns. Every `Draw` of a frame
-records on that same device, which is what lets one surface be sampled
-in the making of another.
+**`Gpu`** is the device a compositor works on, with the `instance` and
+`adapter` it came from, which is what another renderer needs to start on
+it too. `headless` opens one with everything its adapter offers short of
+what is experimental, so that a renderer started on it finds what it
+would have asked for itself; `from_device` takes one a host already
+owns. Every `Draw` of a frame records on that same device, which is what
+lets one surface be sampled in the making of another. A texture the
+compositor makes can also be viewed as sRGB, for a renderer that writes
+light and has the device encode it.
 
 ## Boundary
 
@@ -87,8 +120,8 @@ are stacked when an author says nothing are the caller's
 - `Blend` is normal, add, multiply and screen.
 - Textures have one level: a source drawn much smaller than it is
   shimmers. Rasterise a picture at the size it is shown.
-- Every surface a composition reaches is made again every frame, whether
-  or not what it shows changed.
+- A `Texture` cannot tell whether it has changed, so whatever reads one
+  is made every frame.
 - A device that is not the compositor's cannot take part: a renderer that
   opens its own hands its frame over as pixels, uploaded into a
   `Texture`.

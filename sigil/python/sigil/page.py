@@ -230,7 +230,7 @@ def image(source, **properties) -> Element:
             from .painter import Painter
 
             shown = Painter.current().content(source)
-            if isinstance(shown, _native.Image):
+            if not isinstance(shown, _native.Picture):
                 graphics.image(shown, 0, 0, graphics.width, graphics.height)
             else:
                 graphics.scale(graphics.width / source.width, graphics.height / source.height)

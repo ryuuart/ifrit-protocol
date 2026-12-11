@@ -17,14 +17,34 @@ and the other wrapped classes:
 | `World` | `sigil-world` |
 | `parse_color`, `parse_duration`, `set_reporter` | `sigil-core` |
 
-`Device` is the one class that joins two primitives. It hands a frame's
-surfaces to one compositor on one graphics device: a picture as a
-drawing the device's rasteriser records when the compositor asks for it,
-an image as a texture uploaded once, and a composition with its size as
-a composition. The compositor makes them in the order they read one
-another and the device reads back the finished frame only when asked
-to. Each stream of frames is a run of the compositor's, so a composition
-that reads the frame before finds its own.
+`Device` is the one class that joins primitives. It hands a frame's
+surfaces to one compositor on one graphics device:
+
+| A surface given as | Is made by |
+| --- | --- |
+| a `Picture` | the device's rasteriser, recording when the compositor asks, at the pixels a unit of whatever reads it |
+| an `Image` | an upload, once |
+| a `World` readied with a scene | the world's renderer, started on the same device, rendering into the texture the compositor hands it |
+| `(node, width, height)`, with a fourth number for pixels a unit of its own | the compositor |
+
+The compositor makes them in the order they read one another and the
+device reads back the finished frame only when asked to. Each stream of
+frames is a run of the compositor's, so a composition that reads the
+frame before finds its own.
+
+A `World` is started on a `Device`. `stage` readies it with a scene and
+what each texture the scene names is: an `Image`, or the name of a
+surface of the frame, which the world then reads where the compositor
+made it.
+
+A picture tells the compositor whether it has changed, so that one that
+has not is not rasterised again. A `Picture` counts every time it is
+reached to be changed; the device remembers the picture each name was
+last drawn from and that count, takes the same picture at the same
+count as unchanged without reading it, and compares another picture
+with the one before it only while nothing has drawn on that one since.
+A world asks the same of each surface it wears, and fills a texture
+again only when the surface was made again.
 
 A refusal of what the caller wrote is a `ValueError` or `TypeError` in
 the caller's terms; a failure of the machine is a `RuntimeError`.

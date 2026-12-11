@@ -3924,6 +3924,7 @@ name = "sigil-world"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "pollster",
  "sigil-core",
  "wgpu",
 ]

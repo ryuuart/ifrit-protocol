@@ -8,7 +8,7 @@ use crate::Uniform;
 
 /// The vertex stage and the declarations every pass shares.
 const PRELUDE: &str = "\
-struct Frame { resolution: vec2<f32>, time: f32, }
+struct Frame { resolution: vec2<f32>, time: f32, scale: f32, }
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var linear_sampler: sampler;
 

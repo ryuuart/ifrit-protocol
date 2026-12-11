@@ -361,11 +361,54 @@ fn blend(name: &str) -> PyResult<BlendMode> {
     Ok(BlendMode::new(mix, Compose::SrcOver))
 }
 
+/// A picture that counts every time it is reached to be changed, so that
+/// whoever saw it at one count knows at the same count that it is as it
+/// was, without reading it again.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Counted {
+    picture: sigil_picture::Picture,
+    edits: u64,
+}
+
+impl Counted {
+    /// How many times the picture has been reached to be changed.
+    pub(crate) fn edits(&self) -> u64 {
+        self.edits
+    }
+}
+
+impl From<sigil_picture::Picture> for Counted {
+    fn from(picture: sigil_picture::Picture) -> Self {
+        Self { picture, edits: 0 }
+    }
+}
+
+impl PartialEq for Counted {
+    fn eq(&self, other: &Self) -> bool {
+        self.picture == other.picture
+    }
+}
+
+impl std::ops::Deref for Counted {
+    type Target = sigil_picture::Picture;
+
+    fn deref(&self) -> &Self::Target {
+        &self.picture
+    }
+}
+
+impl std::ops::DerefMut for Counted {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.edits += 1;
+        &mut self.picture
+    }
+}
+
 /// A drawing recorded as a list of operations.
 #[pyclass(module = "sigil._native", from_py_object)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Picture {
-    pub(crate) inner: sigil_picture::Picture,
+    pub(crate) inner: Counted,
 }
 
 #[pymethods]

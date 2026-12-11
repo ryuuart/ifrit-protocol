@@ -8,44 +8,116 @@ use pyo3::types::{PyDict, PyString, PyTuple};
 use sigil_world::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap};
 
 use crate::convert::{color, failed, refused};
+use crate::device::Device;
 use crate::picture::Image;
 
-/// A renderer of scenes whose surfaces wear images as their materials.
+/// A renderer of scenes whose surfaces wear, as their materials, images
+/// and the surfaces of the frame the world is drawn in.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct World {
     inner: sigil_world::World,
     /// The image each texture name shows, by the image's identity, and
     /// what its bytes were read as.
     shown: HashMap<String, (u64, Texel)>,
+    /// The scene the world was last readied to render.
+    staged: Option<Scene>,
+    /// The surface of the frame each texture name is filled from, and what
+    /// it is read as.
+    worn: Vec<(String, String, Texel)>,
+    /// What each texture filled from a surface was last filled with, where
+    /// the surface could tell: the number it went by, and what it was read
+    /// as.
+    filled: HashMap<String, (u64, Texel)>,
+}
+
+impl World {
+    /// The frame's size in pixels.
+    pub(crate) fn size(&self) -> (u32, u32) {
+        self.inner.size()
+    }
+
+    /// The surfaces of the frame the readied scene wears.
+    pub(crate) fn reads(&self) -> Vec<String> {
+        self.worn.iter().map(|(_, surface, _)| surface.clone()).collect()
+    }
+
+    /// Renders the scene the world was readied with into a texture of the
+    /// device it shares, wearing `surfaces` under the names it reads them
+    /// by. A surface that goes by the number it went by when its texture
+    /// was last filled holds the same pixels, and is not read again.
+    pub(crate) fn render_into(
+        &mut self,
+        target: &wgpu::TextureView,
+        surfaces: &HashMap<String, wgpu::TextureView>,
+        versions: &HashMap<String, u64>,
+    ) -> sigil_core::Result<()> {
+        let Some(scene) = &self.staged else {
+            return Err(sigil_core::Error::new("a world is rendered once it has been given a scene"));
+        };
+        for (name, surface, texel) in &self.worn {
+            let Some(made) = surfaces.get(surface) else {
+                return Err(sigil_core::Error::new(format!(
+                    "the texture '{name}' is the surface '{surface}', which the frame did not make"
+                )));
+            };
+            let now = versions.get(surface).map(|version| (*version, *texel));
+            if now.is_some() && self.filled.get(name) == now.as_ref() && self.inner.has_texture(name) {
+                continue;
+            }
+            self.inner.set_texture_from(name, made, *texel);
+            match now {
+                Some(now) => self.filled.insert(name.clone(), now),
+                None => self.filled.remove(name),
+            };
+        }
+        self.inner.render_into(scene, target)
+    }
 }
 
 #[pymethods]
 impl World {
-    /// Opens the machine's graphics device for frames of `width` by
-    /// `height` pixels.
+    /// Starts a renderer on `device`, the graphics device everything else
+    /// in a frame is drawn on, for frames of `width` by `height` pixels.
     #[new]
-    fn new(width: u32, height: u32) -> PyResult<Self> {
+    fn new(device: &Device, width: u32, height: u32) -> PyResult<Self> {
+        let gpu = device.gpu();
+        let inner = sigil_world::World::on(
+            gpu.instance.clone(),
+            gpu.adapter.clone(),
+            gpu.device.clone(),
+            gpu.queue.clone(),
+            width,
+            height,
+        );
         Ok(Self {
-            inner: sigil_world::World::new(width, height).map_err(failed)?,
+            inner: inner.map_err(failed)?,
             shown: HashMap::new(),
+            staged: None,
+            worn: Vec::new(),
+            filled: HashMap::new(),
         })
     }
 
-    /// Renders a scene into a frame of `width` by `height` pixels.
+    /// Readies a scene to be rendered into a frame of `width` by `height`
+    /// pixels, without rendering it. A world readied is a source a
+    /// device's frame can read: the device has it render into a texture
+    /// of the frame's, where the frame stays.
     ///
     /// `scene` is a dictionary of `camera`, `background`, `ambient`,
     /// `lights`, `objects`, `bloom` and `tonemap`. `textures` maps every
-    /// texture name the scene's materials wear to an `Image`; a name that
-    /// is not in it is forgotten. An image is read as colour where a
-    /// material wears it as its colour or its light, and as numbers where
-    /// one wears it as its surface map or its normals.
-    fn render(
+    /// texture name the scene's materials wear to an `Image`, or to the
+    /// name of a surface of the frame the world is drawn in, which the
+    /// world then reads on the device; a name that is not in it is
+    /// forgotten. A texture is read as colour where a material wears it
+    /// as its colour or its light, and as numbers where one wears it as
+    /// its surface map or its normals.
+    fn stage(
         &mut self,
         scene: &Bound<'_, PyDict>,
         textures: &Bound<'_, PyDict>,
         width: u32,
         height: u32,
-    ) -> PyResult<Image> {
+    ) -> PyResult<()> {
         let scene = read_scene(scene)?;
         self.inner.resize(width, height).map_err(refused)?;
         let mut texels: HashMap<&str, Texel> = HashMap::new();
@@ -60,63 +132,39 @@ impl World {
             }
         }
         let mut given = HashMap::with_capacity(textures.len());
-        for (name, image) in textures.iter() {
+        let mut worn = Vec::new();
+        let mut names = std::collections::HashSet::with_capacity(textures.len());
+        for (name, source) in textures.iter() {
             let name: String = name.extract()?;
-            let Ok(image) = image.cast::<Image>() else {
-                return Err(PyTypeError::new_err(format!("the texture '{name}' is not an Image")));
-            };
-            let image = &image.get().inner;
-            let shown = (image.id(), texels.get(name.as_str()).copied().unwrap_or(Texel::Color));
-            if self.shown.get(&name) != Some(&shown) {
-                self.inner
-                    .set_texture(&name, image.width(), image.height(), image.rgba8().to_vec(), shown.1)
-                    .map_err(refused)?;
+            let texel = texels.get(name.as_str()).copied().unwrap_or(Texel::Color);
+            if let Ok(image) = source.cast::<Image>() {
+                let image = &image.get().inner;
+                let shown = (image.id(), texel);
+                if self.shown.get(&name) != Some(&shown) {
+                    self.inner
+                        .set_texture(&name, image.width(), image.height(), image.rgba8().to_vec(), texel)
+                        .map_err(refused)?;
+                }
+                let _ = given.insert(name.clone(), shown);
+                let _ = self.filled.remove(&name);
+            } else if let Ok(surface) = source.extract::<String>() {
+                // The frame gives the texture its size and its pixels when
+                // it draws the world.
+                worn.push((name.clone(), surface, texel));
+            } else {
+                return Err(PyTypeError::new_err(format!(
+                    "the texture '{name}' is neither an Image nor the name of a surface"
+                )));
             }
-            given.insert(name, shown);
+            let _ = names.insert(name);
         }
-        self.inner.retain_textures(|name| given.contains_key(name));
+        self.inner.retain_textures(|name| names.contains(name));
+        self.filled.retain(|name, _| names.contains(name));
         self.shown = given;
-        let rgba = self.inner.render(&scene).map_err(refused)?;
-        sigil_picture::Image::from_rgba8(width, height, rgba)
-            .map(|inner| Image { inner })
-            .map_err(failed)
+        self.worn = worn;
+        self.staged = Some(scene);
+        Ok(())
     }
-}
-
-/// The map a relief is lit by, from a drawing of how high each point
-/// stands: white is raised by `depth` pixels of the drawing over black,
-/// and a sharp edge is rounded over `shoulder` pixels.
-#[pyfunction]
-#[pyo3(signature = (heights, depth=1.0, shoulder=0.0))]
-pub(crate) fn relief_map(heights: &Image, depth: f32, shoulder: f32) -> PyResult<Image> {
-    let heights = &heights.inner;
-    let normals = sigil_world::relief_normals(heights.width(), heights.height(), heights.rgba8(), depth, shoulder)
-        .map_err(refused)?;
-    sigil_picture::Image::from_rgba8(heights.width(), heights.height(), normals)
-        .map(|inner| Image { inner })
-        .map_err(failed)
-}
-
-/// One map of how rough and how metallic a surface is, from a drawing of
-/// each in which white is fully rough, or fully metal. A drawing left out
-/// counts as white everywhere; the two are the same size.
-#[pyfunction]
-#[pyo3(signature = (roughness=None, metallic=None))]
-pub(crate) fn surface_map(roughness: Option<&Image>, metallic: Option<&Image>) -> PyResult<Image> {
-    let Some(sized) = roughness.or(metallic) else {
-        return Err(PyValueError::new_err("a surface map is made from a drawing of roughness, of metal, or both"));
-    };
-    let (width, height) = (sized.inner.width(), sized.inner.height());
-    let map = sigil_world::surface_map(
-        width,
-        height,
-        roughness.map(|image| image.inner.rgba8()),
-        metallic.map(|image| image.inner.rgba8()),
-    )
-    .map_err(refused)?;
-    sigil_picture::Image::from_rgba8(width, height, map)
-        .map(|inner| Image { inner })
-        .map_err(failed)
 }
 
 /// A value a description must carry under `name`.

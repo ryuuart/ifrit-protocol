@@ -93,7 +93,7 @@ impl Page {
 
     fn set_canvas(&mut self, node: u64, picture: &Picture) -> PyResult<()> {
         self.inner
-            .set_canvas(Node::from_id(node), picture.inner.clone())
+            .set_canvas(Node::from_id(node), (*picture.inner).clone())
             .map_err(refused)
     }
 
@@ -132,7 +132,7 @@ impl Page {
     /// The page as a picture, as of the last `update`.
     fn paint(&mut self) -> Picture {
         Picture {
-            inner: self.inner.paint(),
+            inner: self.inner.paint().into(),
         }
     }
 }

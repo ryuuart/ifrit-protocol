@@ -100,8 +100,8 @@ shadow, masks and repeating fills are each a composition shown in a
 drawing, made at the size it is shown at, and 47 sketches reach for at
 least one of them and for nothing that is absent. The way is open and
 bare: the program is WGSL the sketch writes, there being no stock field,
-noise, pattern, bevel or mask to name; it is drawn on a graphics device
-only; and a drawing a world wears cannot take it.
+noise, pattern, bevel or mask to name; and it is drawn on a graphics
+device only. A drawing a world wears takes one as any drawing does.
 
 Of the 141 sketches for which nothing is absent, 8 have every word. With
 the house's pieces said there are 28; with the drawings under and over an

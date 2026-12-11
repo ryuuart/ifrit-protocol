@@ -56,6 +56,54 @@ impl Node {
     }
 
     /// Whether this node or anything under it reads the previous frame.
+    /// A number that stays the same only while what the node makes of the
+    /// same sources at the same size does; `None` for a node that reads
+    /// the frame before, which no description settles.
+    pub(crate) fn version(&self, time: f32) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+
+        fn walk(node: &Node, time: f32, into: &mut impl Hasher) -> bool {
+            match node {
+                Node::Source(name) => (0_u8, name).hash(into),
+                Node::Solid(color) => (1_u8, [color.r, color.g, color.b, color.a].map(f32::to_bits)).hash(into),
+                Node::Stack(layers) => {
+                    (2_u8, layers.len()).hash(into);
+                    for layer in layers {
+                        (layer.opacity.to_bits(), layer.blend, layer.transform.as_coeffs().map(f64::to_bits)).hash(into);
+                        if !walk(&layer.node, time, into) {
+                            return false;
+                        }
+                    }
+                }
+                Node::Shader(shader) => {
+                    (3_u8, &shader.wgsl, shader.inputs.len()).hash(into);
+                    // A pass reads the clock only by spelling it.
+                    if shader.wgsl.contains("time") {
+                        time.to_bits().hash(into);
+                    }
+                    for (name, uniform) in &shader.uniforms {
+                        name.hash(into);
+                        match uniform {
+                            Uniform::Float(value) => [value.to_bits()].hash(into),
+                            Uniform::Vec2(values) => values.map(f32::to_bits).hash(into),
+                            Uniform::Vec3(values) => values.map(f32::to_bits).hash(into),
+                            Uniform::Vec4(values) => values.map(f32::to_bits).hash(into),
+                        }
+                    }
+                    return shader.inputs.iter().all(|input| walk(input, time, into));
+                }
+                Node::Blur { input, sigma } => {
+                    (4_u8, sigma.to_bits()).hash(into);
+                    return walk(input, time, into);
+                }
+                Node::Previous => return false,
+            }
+            true
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        walk(self, time, &mut hasher).then(|| hasher.finish())
+    }
+
     pub(crate) fn reads_previous(&self) -> bool {
         match self {
             Node::Previous => true,
@@ -118,11 +166,15 @@ pub enum Blend {
 /// the frame to (1, 1) at the bottom-right, and returns premultiplied
 /// colour. Around it the compositor declares:
 ///
-/// - `frame.resolution`, the frame's size in pixels, and `frame.time`, the
-///   caller's clock in seconds;
+/// - `frame.resolution`, the size in pixels of what the pass is part of,
+///   `frame.scale`, the pixels a unit of it, for a measure given in units,
+///   and `frame.time`, the caller's clock in seconds;
 /// - `input0`, `input1`, … one texture for each of `inputs`, and
 ///   `sample(input0, uv)` to read one;
 /// - `params.<name>` for each of `uniforms`.
+///
+/// A source that nowhere spells `time` is taken not to move with the
+/// clock, so what it makes of inputs that stand is kept between frames.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shader {
     pub wgsl: String,

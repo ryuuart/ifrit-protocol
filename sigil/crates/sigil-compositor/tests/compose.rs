@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use kurbo::Affine;
 use sigil_compositor::{
-    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Shader, Surface, Uniform,
+    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Pass, Shader, Surface, Uniform,
 };
 use sigil_core::Color;
 
@@ -51,8 +51,18 @@ impl Bench {
 
     /// Supplies a composition made at a size of its own.
     fn composed(&mut self, name: &str, node: Node, width: u32, height: u32) {
-        self.surfaces
-            .insert(name.to_owned(), Surface::Composed { node, width, height });
+        self.composed_at(name, node, width, height, 1.0);
+    }
+
+    /// Supplies a composition made at a size and a scale of its own.
+    fn composed_at(&mut self, name: &str, node: Node, width: u32, height: u32, scale: f64) {
+        let composed = Surface::Composed {
+            node,
+            width,
+            height,
+            scale,
+        };
+        self.surfaces.insert(name.to_owned(), composed);
     }
 
     /// Supplies something drawn for the frame.
@@ -68,6 +78,7 @@ impl Bench {
         let mut frame = Frame {
             width: self.width,
             height: self.height,
+            scale: 1.0,
             time,
             run: 0,
             surfaces: std::mem::take(&mut self.surfaces),
@@ -249,12 +260,34 @@ fn a_source_the_frame_does_not_supply_is_refused_by_name() {
     );
 }
 
-/// Fills its target with one colour and counts how often it was asked to,
-/// and at what sizes.
+/// What a drawing was told when it was asked to draw: its target's
+/// pixels, the pixels a unit, and the clock.
+type Asked = (u32, u32, f64, f32);
+
+/// Fills its target with one colour and keeps what it was told each time
+/// it was asked to.
 struct Flood {
     color: wgpu::Color,
     reads: Vec<String>,
-    drawn: std::rc::Rc<std::cell::RefCell<Vec<(u32, u32)>>>,
+    size: Option<(u32, u32)>,
+    version: Option<u64>,
+    /// Whether what it reads can tell what it was made from, when the case
+    /// says which it expects.
+    reads_told: Option<bool>,
+    asked: std::rc::Rc<std::cell::RefCell<Vec<Asked>>>,
+}
+
+impl Flood {
+    fn new(color: wgpu::Color, asked: &std::rc::Rc<std::cell::RefCell<Vec<Asked>>>) -> Self {
+        Self {
+            color,
+            reads: vec![],
+            size: None,
+            version: None,
+            reads_told: None,
+            asked: asked.clone(),
+        }
+    }
 }
 
 impl Draw for Flood {
@@ -262,16 +295,26 @@ impl Draw for Flood {
         self.reads.clone()
     }
 
-    fn draw(
-        &mut self,
-        target: &wgpu::TextureView,
-        surfaces: &HashMap<String, wgpu::TextureView>,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> sigil_core::Result<()> {
-        assert!(self.reads.iter().all(|name| surfaces.contains_key(name)));
-        let texture = target.texture();
-        self.drawn.borrow_mut().push((texture.width(), texture.height()));
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+    fn size(&self) -> Option<(u32, u32)> {
+        self.size
+    }
+
+    fn version(&self) -> Option<u64> {
+        self.version
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        assert!(self.reads.iter().all(|name| pass.surfaces.contains_key(name)));
+        if let Some(told) = self.reads_told {
+            assert!(self.reads.iter().all(|name| pass.version(name).is_some() == told));
+        }
+        let texture = pass.target.texture();
+        assert_eq!((texture.width(), texture.height()), (pass.width, pass.height));
+        self.asked
+            .borrow_mut()
+            .push((pass.width, pass.height, pass.scale, pass.time));
+        let target = pass.target;
+        pass.encoder().begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("flood"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target,
@@ -287,6 +330,34 @@ impl Draw for Flood {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        Ok(())
+    }
+}
+
+/// Copies the surface it reads over its target with commands of its own,
+/// handed to the device before the frame's are: a renderer that does not
+/// record into the frame.
+struct Copies(&'static str);
+
+impl Draw for Copies {
+    fn reads(&self) -> Vec<String> {
+        vec![self.0.to_owned()]
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        pass.submit();
+        let gpu = pass.gpu();
+        let mut own = gpu.device.create_command_encoder(&Default::default());
+        own.copy_texture_to_texture(
+            pass.surfaces[self.0].texture().as_image_copy(),
+            pass.target.texture().as_image_copy(),
+            wgpu::Extent3d {
+                width: pass.width,
+                height: pass.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let _ = gpu.queue.submit([own.finish()]);
         Ok(())
     }
 }
@@ -328,36 +399,50 @@ fn a_composition_is_a_surface_made_at_a_size_of_its_own() {
 }
 
 #[test]
-fn a_drawing_is_drawn_once_a_frame_at_the_size_of_what_reads_it() {
+fn a_drawing_is_drawn_once_a_frame_for_each_room_it_is_read_in_and_told_the_room() {
     let Some(mut bench) = Bench::new(8, 8) else { return };
-    let drawn = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    bench.drawn(
-        "flood",
-        Flood {
-            color: wgpu::Color::GREEN,
-            reads: vec![],
-            drawn: drawn.clone(),
-        },
-    );
-    // The frame reads it twice and a composition of another size once.
-    bench.composed("small", Node::source("flood"), 2, 2);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    bench.drawn("flood", Flood::new(wgpu::Color::GREEN, &asked));
+    // The frame reads it twice and a composition of another size and scale once.
+    bench.composed_at("small", Node::source("flood"), 2, 2, 3.0);
     let node = Node::Stack(vec![
         Layer::new(Node::source("flood")),
         Layer::new(Node::source("flood")),
         Layer::new(Node::source("small")),
     ]);
-    assert_eq!(bench.render(&node).at(3, 3), [0, 255, 0, 255]);
-    assert_eq!(*drawn.borrow(), [(8, 8), (2, 2)]);
+    assert_eq!(bench.render_at(&node, 0.5).unwrap().at(3, 3), [0, 255, 0, 255]);
+    assert_eq!(*asked.borrow(), [(8, 8, 1.0, 0.5), (2, 2, 3.0, 0.5)]);
+}
+
+#[test]
+fn a_drawing_with_a_size_of_its_own_is_drawn_once_at_it_and_stretched() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut flood = Flood::new(wgpu::Color::GREEN, &asked);
+    flood.size = Some((3, 2));
+    bench.drawn("flood", flood);
+    bench.composed("small", Node::source("flood"), 2, 2);
+    let node = Node::Stack(vec![
+        Layer::new(Node::source("flood")),
+        Layer::new(Node::source("small")),
+    ]);
+    assert_eq!(bench.render(&node).at(7, 7), [0, 255, 0, 255]);
+    assert_eq!(*asked.borrow(), [(3, 2, 1.0, 0.0)]);
+
+    let mut none = Flood::new(wgpu::Color::GREEN, &asked);
+    none.size = Some((0, 4));
+    bench.drawn("none", none);
+    let refused = bench.render_at(&Node::source("none"), 0.0).err().unwrap();
+    assert_eq!(refused.message(), "the surface named 'none' is a drawing with no pixels");
 }
 
 #[test]
 fn what_a_drawing_reads_is_made_before_it_and_a_circle_is_refused() {
     let Some(mut bench) = Bench::new(4, 4) else { return };
-    let drawn = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let flood = |reads: &[&str]| Flood {
-        color: wgpu::Color::RED,
         reads: reads.iter().map(|name| (*name).to_owned()).collect(),
-        drawn: drawn.clone(),
+        ..Flood::new(wgpu::Color::RED, &asked)
     };
     bench.composed("halves", halves(), 2, 1);
     bench.drawn("over", flood(&["halves"]));
@@ -372,6 +457,93 @@ fn what_a_drawing_reads_is_made_before_it_and_a_circle_is_refused() {
     );
     // The frame still holds every surface, and renders what does not circle.
     assert_eq!(bench.render(&Node::source("halves")).at(0, 0), RED);
+}
+
+#[test]
+fn a_renderer_that_submits_for_itself_finds_what_it_reads_drawn_and_is_read_after() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    // What it reads is recorded by the frame; it copies that with commands
+    // of its own; the frame then reads the copy through a shader pass.
+    bench.composed("halves", halves(), 4, 4);
+    bench.drawn("copy", Copies("halves"));
+    let swapped = Node::Shader(Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv).bgra; }".to_owned(),
+        inputs: vec![Node::source("copy")],
+        uniforms: vec![],
+    });
+    let pixels = bench.render(&swapped);
+    assert_eq!(pixels.at(0, 2), BLUE);
+    assert_eq!(pixels.at(3, 2), RED);
+}
+
+#[test]
+fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let counter = || std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (flooded, read) = (counter(), counter());
+    let flood = |color, version| Flood {
+        version,
+        ..Flood::new(color, &flooded)
+    };
+    // A drawing that says what it draws, a composition of it, and a
+    // drawing that reads the composition and says what it draws too.
+    let reader = |told| Flood {
+        reads: vec!["through".to_owned()],
+        version: Some(7),
+        reads_told: Some(told),
+        ..Flood::new(wgpu::Color::RED, &read)
+    };
+    bench.drawn("flood", flood(wgpu::Color::GREEN, Some(1)));
+    bench.composed("through", Node::source("flood"), 4, 4);
+    bench.drawn("reader", reader(true));
+    let node = Node::Stack(vec![
+        Layer::new(Node::source("reader")),
+        Layer::new(Node::source("through")),
+    ]);
+    let drawn = |counted: &std::rc::Rc<std::cell::RefCell<Vec<Asked>>>| counted.borrow().len();
+    assert_eq!(bench.render(&node).at(2, 2), [0, 255, 0, 255]);
+    assert_eq!((drawn(&flooded), drawn(&read)), (1, 1));
+    // Nothing says it has changed, at a later time on the clock: nothing is
+    // drawn again, and the textures kept still hold what they did.
+    assert_eq!(bench.render_at(&node, 1.0).unwrap().at(2, 2), [0, 255, 0, 255]);
+    assert_eq!((drawn(&flooded), drawn(&read)), (1, 1));
+    // The drawing says it has changed: it is drawn again, and so is what
+    // reads it, however far down.
+    bench.drawn("flood", flood(wgpu::Color::BLUE, Some(2)));
+    assert_eq!(bench.render(&node).at(2, 2), BLUE);
+    assert_eq!((drawn(&flooded), drawn(&read)), (2, 2));
+    // A drawing that cannot tell is drawn every frame, and so is what
+    // reads it.
+    bench.drawn("flood", flood(wgpu::Color::GREEN, None));
+    bench.drawn("reader", reader(false));
+    let _ = bench.render(&node);
+    assert_eq!(bench.render(&node).at(2, 2), [0, 255, 0, 255]);
+    assert_eq!((drawn(&flooded), drawn(&read)), (4, 4));
+
+    // A shader pass moves with the clock only when it spells the clock.
+    let (still, moving) = (counter(), counter());
+    let reads = |name: &str, counted| Flood {
+        reads: vec![name.to_owned()],
+        version: Some(1),
+        ..Flood::new(wgpu::Color::RED, counted)
+    };
+    let clock = Node::Shader(Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(fract(frame.time), 0.0, 0.0, 1.0); }"
+            .to_owned(),
+        inputs: vec![],
+        uniforms: vec![],
+    });
+    bench.composed("halves", halves(), 4, 4);
+    bench.composed("clock", clock, 4, 4);
+    bench.drawn("of halves", reads("halves", &still));
+    bench.drawn("of clock", reads("clock", &moving));
+    let node = Node::Stack(vec![
+        Layer::new(Node::source("of halves")),
+        Layer::new(Node::source("of clock")),
+    ]);
+    let _ = bench.render_at(&node, 0.0).unwrap();
+    let _ = bench.render_at(&node, 0.5).unwrap();
+    assert_eq!((drawn(&still), drawn(&moving)), (1, 2));
 }
 
 #[test]

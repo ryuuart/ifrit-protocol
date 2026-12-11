@@ -9,11 +9,17 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// which is what lets a texture made by one be read by another. A host that
 /// already has a device wraps it with [`Gpu::from_device`]; with no host,
 /// [`Gpu::headless`] opens the machine's own.
+///
+/// The instance and the adapter the device came from are kept beside it,
+/// for a renderer that is started on a device and asks the adapter what
+/// the device can do.
 #[derive(Clone, Debug)]
 pub struct Gpu {
+    pub instance: wgpu::Instance,
+    pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
-    adapter: String,
+    name: String,
 }
 
 impl Gpu {
@@ -28,45 +34,61 @@ impl Gpu {
         }))
         .map_err(|problem| Error::new(format!("this machine offers no graphics adapter: {problem}")))?;
         let info = adapter.get_info();
-        // A device is given the smallest limits every adapter meets unless
-        // more is asked for. A frame may be as large as this adapter can
-        // make a texture, and as large as it can make the buffer the frame
-        // is read back through.
-        let offered = adapter.limits();
+        // A device does only what it was asked for when it was opened, and
+        // every renderer that will draw on this one asks for its own: a
+        // rasteriser of pictures for little, a 3D renderer for whatever the
+        // adapter has. So the device is opened with all the adapter offers,
+        // short of what is still experimental, and with the adapter's own
+        // limits, which also lets a frame be as large as the adapter can
+        // make a texture.
+        let mut features = adapter.features() - wgpu::Features::all_experimental_mask();
+        if info.device_type == wgpu::DeviceType::DiscreteGpu {
+            // Mapping a buffer that is also drawn from keeps it in memory
+            // both sides can reach, which a separate card pays for on
+            // every use.
+            features.remove(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS);
+        }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("sigil"),
-            required_limits: wgpu::Limits {
-                max_texture_dimension_2d: offered.max_texture_dimension_2d,
-                max_buffer_size: offered.max_buffer_size,
-                ..wgpu::Limits::default()
-            },
+            required_features: features,
+            required_limits: adapter.limits(),
             ..wgpu::DeviceDescriptor::default()
         }))
         .map_err(|problem| {
             Error::new(format!("the graphics adapter '{}' refused a device: {problem}", info.name))
         })?;
-        Ok(Self {
-            device,
-            queue,
-            adapter: format!("{} ({:?})", info.name, info.backend),
-        })
+        Ok(Self::from_device(instance, adapter, device, queue))
     }
 
-    /// Wraps a device a host opened.
-    pub fn from_device(device: wgpu::Device, queue: wgpu::Queue, adapter: impl Into<String>) -> Self {
+    /// Wraps a device a host opened, with the instance and the adapter it
+    /// opened it from.
+    pub fn from_device(
+        instance: wgpu::Instance,
+        adapter: wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+    ) -> Self {
+        let info = adapter.get_info();
         Self {
+            instance,
+            adapter,
             device,
             queue,
-            adapter: adapter.into(),
+            name: format!("{} ({:?})", info.name, info.backend),
         }
     }
 
     /// The adapter's name and the graphics API it is driven through.
     pub fn adapter(&self) -> &str {
-        &self.adapter
+        &self.name
     }
 
     /// A texture a library can render into and a composition can read.
+    ///
+    /// It holds sRGB-encoded colour as plain numbers, which is how a
+    /// composition reads and writes it. It can also be viewed in the sRGB
+    /// form of its format, through which a renderer writes light and the
+    /// device does the encoding.
     pub fn texture(&self, width: u32, height: u32, label: &str) -> Result<wgpu::Texture> {
         let limit = self.device.limits().max_texture_dimension_2d;
         if width == 0 || height == 0 || width > limit || height > limit {
@@ -90,7 +112,7 @@ impl Gpu {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
+            view_formats: &[FORMAT.add_srgb_suffix()],
         }))
     }
 

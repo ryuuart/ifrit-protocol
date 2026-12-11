@@ -137,11 +137,30 @@ set of surfaces by name: a texture, a composition, or anything that can
 draw itself into a target on the compositor's device
 (`sigil_compositor::Draw`, which says what it reads and records its own
 drawing). The compositor works out what reads what, makes each surface
-after the ones it reads, and composes the frame, all in one submission
-to the device. Pixels leave the device once, when someone asks for the
-finished frame. A crate that makes textures joins by implementing `Draw`
-against the device it is handed; it does not learn of the other makers,
-and the compositor does not learn of it.
+after the ones it reads, and composes the frame on the device. Pixels
+leave the device once, when someone asks for the finished frame. A crate
+that makes textures joins by implementing `Draw` against the device it
+is handed; it does not learn of the other makers, and the compositor
+does not learn of it.
+
+**One device, opened once, and every maker is started on it.** The
+session's device is the one the pictures are rasterised on, the one the
+compositor composes on and the one each world's renderer is started on.
+So whatever one maker made, another reads as a texture: a world wears a
+drawing, a composition or another world, and a drawing shows a world,
+with no copy off the device between them.
+
+**A drawing is told the room it is drawn in.** Whatever draws itself is
+handed its target's size in pixels, the pixels a unit it is drawn at,
+and the time, and a shader pass reads the same three. A measure given in
+units (a blur, a relief's depth, a line's weight) is the same on the
+page however many pixels the room has.
+
+**What has not changed is not made again.** A surface that can tell what
+it was made from keeps its texture between frames, and so does whatever
+reads only such surfaces. A picture can tell; a composition can, with
+the time counted where a shader in it reads the clock; a world's frame
+cannot yet.
 
 **The session is the stage and the clock.** A `Session` owns a sketch's
 time and state and turns a moment into a frame. It reads no clock of its
@@ -279,12 +298,9 @@ listed here.
 - `sigil-core`'s colour, `sigil-world`'s scene values and `sigil-text`'s
   layout structs stand beside types that `color`, Bevy and Parley already
   have.
-- `sigil-world` runs Bevy headless as one library among others, with a
-  device of its own. With Bevy as the host, the world is a plugin in the
-  host's app.
-- A world's hand-offs are copies through the CPU: its frame comes to the
-  compositor as pixels, and what it wears goes to it as pixels. The rule
-  puts every maker on the compositor's device.
+- `sigil-world` runs Bevy headless as one library among others, each
+  world a Bevy app of its own on the shared device. With Bevy as the
+  host, the world is a plugin in the host's app.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
 - The window host, `hosts/window`, shows frames it is sent as pixels: it shares no device with a
@@ -379,13 +395,10 @@ and drops their machinery:
 
 ## Known limits of the whole
 
-- A world's frame and what a world wears travel between the two GPU
-  stacks through the CPU: Bevy opens its own device. Sharing one device
-  (`sigil_compositor::Gpu::from_device` takes a host's) removes the
-  copies, and until then a drawing a world wears cannot show a
-  composition.
-- Every surface of a frame is made again each frame, whether or not what
-  it shows changed.
+- A world's frame is rendered again each frame, whether or not its scene
+  or what it wears changed, and so is whatever shows it.
+- A composition a drawing shows is made at the frame's pixels a unit,
+  whatever density the drawing is worn at.
 - The live hosts are a browser preview over a local socket, a file that
   is rewritten each frame, and a window (`hosts/window`) that takes
   frames over the same socket. Each frame reaches them through the CPU.

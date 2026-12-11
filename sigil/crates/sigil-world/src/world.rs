@@ -14,14 +14,18 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
-use bevy::render::render_resource::{Extent3d, PipelineCache, PollType, TextureDimension, TextureFormat};
-use bevy::render::renderer::{RenderDevice, RenderQueue};
-use bevy::render::texture::{ManualTextureView, ManualTextureViews};
+use bevy::render::error_handler::{RenderErrorHandler, RenderErrorPolicy};
+use bevy::render::render_asset::RenderAssets;
+use bevy::render::render_resource::{Extent3d, PipelineCache, PollType, TextureDimension, TextureFormat, TextureUsages};
+use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice, RenderInstance, RenderQueue};
+use bevy::render::settings::RenderCreation;
+use bevy::render::texture::{GpuImage, ManualTextureView, ManualTextureViews};
 use bevy::render::{RenderApp, RenderPlugin};
 use bevy::window::ExitCondition;
 use sigil_core::{Error, Result};
 
-use crate::maps::{Texel, decoding, encoded, encoding, with_smaller_levels};
+use crate::exchange::{Exchange, levels};
+use crate::texel::{Texel, decoding, encoded, encoding};
 use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
 /// How many times a frame is rendered again while the renderer is still
@@ -32,8 +36,30 @@ const PATIENCE: usize = 400;
 /// The one texture view a world's camera renders into.
 const TARGET: ManualTextureViewHandle = ManualTextureViewHandle(0);
 
-/// The format of a world's frames: sRGB encoded, as every other surface is.
+/// The format the renderer writes a frame through: it writes light, and
+/// the device encodes it as sRGB on the way in.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// A texture a material wears, under its name.
+struct Worn {
+    handle: Handle<Image>,
+    width: u32,
+    height: u32,
+    texel: Texel,
+    /// The texture on the device, once the renderer has made it.
+    texture: Option<wgpu::Texture>,
+}
+
+/// Pixels a texture has been given and does not hold yet.
+enum Pixels {
+    Bytes(Vec<u8>),
+    Texture(wgpu::TextureView),
+}
+
+/// What the graphics device last objected to, kept for the render that
+/// was under way to refuse with.
+#[derive(Resource)]
+struct Objection(String);
 
 struct Placed {
     entity: Entity,
@@ -50,9 +76,15 @@ pub struct World {
     queue: wgpu::Queue,
     width: u32,
     height: u32,
+    /// The world's own frame: what [`World::render`] reads back, and what
+    /// a frame over a see-through background is rendered into first.
     target: wgpu::Texture,
+    /// The passes textures come in and a frame goes out by.
+    exchange: Exchange,
     camera: Entity,
-    textures: HashMap<String, Handle<Image>>,
+    textures: HashMap<String, Worn>,
+    /// What each texture is to be filled with when the world next renders.
+    waiting: HashMap<String, Pixels>,
     objects: HashMap<String, Placed>,
     lights: Vec<Entity>,
     lit: Vec<Light>,
@@ -60,12 +92,32 @@ pub struct World {
 }
 
 impl World {
-    /// Opens the machine's graphics device and readies a frame of
-    /// `width` by `height` pixels.
-    pub fn new(width: u32, height: u32) -> Result<Self> {
+    /// Starts a renderer on a graphics device someone else opened, for
+    /// frames of `width` by `height` pixels. Every texture the world makes
+    /// or is handed is one of that device's, so whoever else draws on the
+    /// device can read a world's frame, and a world theirs, with no copy.
+    ///
+    /// The renderer uses what the device was opened with and asks the
+    /// adapter what that is; a device opened with all its adapter offers
+    /// gives it everything it would have asked for itself.
+    pub fn on(
+        instance: wgpu::Instance,
+        adapter: wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        width: u32,
+        height: u32,
+    ) -> Result<Self> {
         check_size(width, height)?;
-        // The renderer panics where it finds no adapter; here that is a
-        // refusal the caller can read.
+        let creation = RenderCreation::manual(
+            RenderDevice::from(device.clone()),
+            RenderQueue::new(queue.clone()),
+            RenderAdapterInfo::new(adapter.get_info()),
+            RenderAdapter::new(adapter),
+            RenderInstance::new(instance),
+        );
+        // A renderer that cannot start panics; here that is a refusal the
+        // caller can read.
         let started = catch_unwind(AssertUnwindSafe(|| {
             let mut app = App::new();
             app.add_plugins(
@@ -76,6 +128,7 @@ impl World {
                         ..default()
                     })
                     .set(RenderPlugin {
+                        render_creation: creation,
                         // A pipeline is compiled where it is first needed,
                         // so no frame is drawn with part of it missing.
                         synchronous_pipeline_compilation: true,
@@ -89,22 +142,32 @@ impl World {
                     // part of.
                     .disable::<TerminalCtrlCHandlerPlugin>(),
             );
+            // The device is shared, so what it objects to may be another
+            // library's doing and is no reason to stop rendering worlds:
+            // the objection is kept, and the render it fell in refuses
+            // with it.
+            app.insert_resource(RenderErrorHandler(|error, main, _| {
+                main.insert_resource(Objection(format!("{:?}: {}", error.ty, error.description)));
+                RenderErrorPolicy::Ignore
+            }));
             app.finish();
             app.cleanup();
-            std::mem::take(app.sub_apps_mut())
+            let mut apps = std::mem::take(app.sub_apps_mut());
+            // The renderer readies itself in its first step, and skips that
+            // for good if the device objects to anything before it. Nothing
+            // else has drawn on the device for this world yet, so the step
+            // is taken here.
+            apps.update();
+            apps
         }));
         let Ok(mut apps) = started else {
-            return Err(Error::new("this machine offers no graphics adapter a world can render on"));
+            return Err(Error::new("the renderer of worlds could not start on the graphics device it was handed"));
         };
 
         let world = apps.main.world_mut();
-        let Some(device) = world.get_resource::<RenderDevice>() else {
-            return Err(Error::new("this machine offers no graphics adapter a world can render on"));
-        };
-        let device = device.wgpu_device().clone();
-        let queue: wgpu::Queue = (**world.resource::<RenderQueue>()).clone();
         let target = target_texture(&device, width, height);
-        show(world, &target, width, height);
+        aim(world, target.create_view(&wgpu::TextureViewDescriptor::default()), width, height);
+        let exchange = Exchange::new(&device);
         let camera = world
             .spawn((
                 Camera3d::default(),
@@ -121,8 +184,10 @@ impl World {
             width,
             height,
             target,
+            exchange,
             camera,
             textures: HashMap::new(),
+            waiting: HashMap::new(),
             objects: HashMap::new(),
             lights: Vec::new(),
             lit: Vec::new(),
@@ -142,18 +207,15 @@ impl World {
             return Ok(());
         }
         self.target = target_texture(&self.device, width, height);
-        let world = self.apps.main.world_mut();
-        show(world, &self.target, width, height);
-        // The camera sizes itself from its target when the target is set.
-        world.entity_mut(self.camera).insert(RenderTarget::TextureView(TARGET));
         self.width = width;
         self.height = height;
         Ok(())
     }
 
     /// Gives a texture name its pixels: `width * height` of red, green,
-    /// blue and alpha, a byte each, top row first, read as `texel` says.
-    /// A name set again shows its new pixels from the next render.
+    /// blue and alpha, a byte each, top row first, read as `texel` says;
+    /// colour is sRGB with its coverage apart. A name set again shows its
+    /// new pixels from the next render.
     pub fn set_texture(&mut self, name: &str, width: u32, height: u32, rgba: Vec<u8>, texel: Texel) -> Result<()> {
         if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 {
             return Err(Error::new(format!(
@@ -161,7 +223,35 @@ impl World {
                 rgba.len()
             )));
         }
-        let (data, levels) = with_smaller_levels(width, height, rgba, texel);
+        self.shape(name, width, height, texel);
+        let _ = self.waiting.insert(name.to_owned(), Pixels::Bytes(rgba));
+        Ok(())
+    }
+
+    /// Gives a texture name the pixels of a texture of the world's device,
+    /// at that texture's size, with no copy off the device.
+    ///
+    /// `from` holds what a composition leaves: for [`Texel::Color`], sRGB
+    /// colour multiplied by its coverage; for [`Texel::Data`], numbers as
+    /// they are. It is read when the world next renders, so it must hold
+    /// its pixels until then.
+    pub fn set_texture_from(&mut self, name: &str, from: &wgpu::TextureView, texel: Texel) {
+        let (width, height) = (from.texture().width(), from.texture().height());
+        self.shape(name, width, height, texel);
+        let _ = self.waiting.insert(name.to_owned(), Pixels::Texture(from.clone()));
+    }
+
+    /// Makes a name stand for a texture of a size and a kind, keeping the
+    /// one it has when that is what it is already.
+    fn shape(&mut self, name: &str, width: u32, height: u32, texel: Texel) {
+        if let Some(worn) = self.textures.get(name)
+            && (worn.width, worn.height, worn.texel) == (width, height, texel)
+        {
+            return;
+        }
+        // The texture has no pixels of its own: the renderer makes it
+        // empty, and it is filled on the device, each smaller level from
+        // the one above.
         let mut image = Image::new_uninit(
             Extent3d {
                 width,
@@ -175,8 +265,13 @@ impl World {
             },
             RenderAssetUsages::RENDER_WORLD,
         );
-        image.data = Some(data);
-        image.texture_descriptor.mip_level_count = levels;
+        image.texture_descriptor.mip_level_count = levels(width, height);
+        image.texture_descriptor.usage =
+            TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_DST;
+        if texel == Texel::Color {
+            // Colour is given as its encoded numbers and averaged as light.
+            image.texture_descriptor.view_formats = &[TextureFormat::Rgba8Unorm];
+        }
         // A surface seen from the side or from far away reads from the
         // smaller levels, along the direction it is squeezed in.
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
@@ -189,11 +284,12 @@ impl World {
             ..default()
         });
         let world = self.apps.main.world_mut();
-        match self.textures.get(name) {
-            Some(handle) => {
-                let _ = world.resource_mut::<Assets<Image>>().insert(handle.id(), image);
-                // A material shows a texture's new pixels once the
-                // material itself is seen to have changed.
+        match self.textures.get_mut(name) {
+            Some(worn) => {
+                let _ = world.resource_mut::<Assets<Image>>().insert(worn.handle.id(), image);
+                (worn.width, worn.height, worn.texel, worn.texture) = (width, height, texel, None);
+                // A material shows the texture a name now stands for once
+                // the material itself is seen to have changed.
                 let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
                 for placed in self.objects.values() {
                     let wears = placed.described.material.textures().any(|worn| worn == name);
@@ -204,9 +300,71 @@ impl World {
             }
             None => {
                 let handle = world.resource_mut::<Assets<Image>>().add(image);
-                self.textures.insert(name.to_owned(), handle);
+                let _ = self.textures.insert(
+                    name.to_owned(),
+                    Worn {
+                        handle,
+                        width,
+                        height,
+                        texel,
+                        texture: None,
+                    },
+                );
             }
         }
+    }
+
+    /// Fills every texture that has been given pixels since the last
+    /// render, the renderer making first those it has not made yet.
+    fn fill(&mut self) -> Result<()> {
+        if self.waiting.is_empty() {
+            return Ok(());
+        }
+        if self.textures.values().any(|worn| worn.texture.is_none()) {
+            // The renderer makes a texture in the step after the one it
+            // hears of it in; what that step draws is drawn over.
+            self.apps.update();
+            let made = self
+                .apps
+                .sub_apps
+                .get(&RenderApp.intern())
+                .and_then(|app| app.world().get_resource::<RenderAssets<GpuImage>>());
+            for worn in self.textures.values_mut().filter(|worn| worn.texture.is_none()) {
+                worn.texture = made
+                    .and_then(|made| made.get(worn.handle.id()))
+                    .map(|made| (*made.texture).clone());
+            }
+        }
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("sigil world textures"),
+        });
+        for (name, pixels) in self.waiting.drain() {
+            let Some(worn) = self.textures.get(&name) else {
+                continue;
+            };
+            let Some(texture) = &worn.texture else {
+                return Err(Error::new(format!("the renderer made no texture for '{name}' to be filled")));
+            };
+            match pixels {
+                Pixels::Bytes(rgba) => self.queue.write_texture(
+                    texture.as_image_copy(),
+                    &rgba,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(worn.width * 4),
+                        rows_per_image: Some(worn.height),
+                    },
+                    wgpu::Extent3d {
+                        width: worn.width,
+                        height: worn.height,
+                        depth_or_array_layers: 1,
+                    },
+                ),
+                Pixels::Texture(from) => self.exchange.fill(&self.device, &mut encoder, &from, texture, worn.texel),
+            }
+            self.exchange.smaller_levels(&self.device, &mut encoder, texture, worn.texel);
+        }
+        let _ = self.queue.submit([encoder.finish()]);
         Ok(())
     }
 
@@ -219,12 +377,71 @@ impl World {
     /// afterwards that still wears a forgotten texture is refused.
     pub fn retain_textures(&mut self, mut keep: impl FnMut(&str) -> bool) {
         self.textures.retain(|name, _| keep(name));
+        self.waiting.retain(|name, _| self.textures.contains_key(name));
     }
 
     /// Renders a scene and returns the frame as straight sRGB red, green,
     /// blue and alpha, a byte each, top row first.
     pub fn render(&mut self, scene: &Scene) -> Result<Vec<u8>> {
+        let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
+        self.draw(scene, own)?;
+        self.read()
+    }
+
+    /// Renders a scene into a texture of the world's device, where it
+    /// stays: encoded colour multiplied by its coverage, as a composition
+    /// reads a texture.
+    ///
+    /// `target` is a view of a texture of the frame's size in
+    /// `Rgba8Unorm` that may also be viewed as `Rgba8UnormSrgb`, which is
+    /// how the renderer writes it. The frame is on the device's queue when
+    /// this returns, ahead of anything submitted after.
+    pub fn render_into(&mut self, scene: &Scene, target: &wgpu::TextureView) -> Result<()> {
+        let texture = target.texture();
+        if (texture.width(), texture.height()) != (self.width, self.height) {
+            return Err(Error::new(format!(
+                "a world of {} by {} pixels cannot render into a texture of {} by {}",
+                self.width,
+                self.height,
+                texture.width(),
+                texture.height()
+            )));
+        }
+        if scene.background.a < 1.0 {
+            // Over a see-through background the renderer leaves light
+            // multiplied by its coverage, which is not what encoded colour
+            // multiplied by its coverage holds; the frame is rendered
+            // apart and carried over.
+            let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
+            self.draw(scene, own.clone())?;
+            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("sigil world frame"),
+            });
+            self.exchange.uncover.run(&self.device, &mut encoder, &own, target);
+            let _ = self.queue.submit([encoder.finish()]);
+        } else {
+            let lit = texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(FORMAT),
+                ..wgpu::TextureViewDescriptor::default()
+            });
+            self.draw(scene, lit)?;
+        }
+        Ok(())
+    }
+
+    /// The graphics device the world renders on, and its queue.
+    pub fn device(&self) -> (&wgpu::Device, &wgpu::Queue) {
+        (&self.device, &self.queue)
+    }
+
+    /// Renders a scene into `view`, which the renderer writes light through.
+    fn draw(&mut self, scene: &Scene, view: wgpu::TextureView) -> Result<()> {
         self.describe(scene)?;
+        let world = self.apps.main.world_mut();
+        aim(world, view, self.width, self.height);
+        // The camera sizes itself from its target when the target is set.
+        world.entity_mut(self.camera).insert(RenderTarget::TextureView(TARGET));
+        self.fill()?;
         let render = RenderApp.intern();
         for _ in 0..PATIENCE {
             self.apps.update();
@@ -240,7 +457,13 @@ impl World {
             // Shaders are read on other threads; a moment lets them land.
             std::thread::sleep(Duration::from_millis(2));
         }
-        self.read()
+        match self.apps.main.world_mut().remove_resource::<Objection>() {
+            Some(Objection(objection)) => Err(Error::new(format!(
+                "the graphics device objected while a world rendered ({objection}); the device is \
+                 shared, so the cause may lie with whatever else draws on it"
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// The target's pixels, copied off the device.
@@ -474,9 +697,8 @@ fn target_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Textu
     })
 }
 
-/// Makes a texture the one the world's camera renders into.
-fn show(world: &mut bevy::ecs::world::World, target: &wgpu::Texture, width: u32, height: u32) {
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+/// Makes a view the one the world's camera renders into.
+fn aim(world: &mut bevy::ecs::world::World, view: wgpu::TextureView, width: u32, height: u32) {
     world.resource_mut::<ManualTextureViews>().insert(
         TARGET,
         ManualTextureView {
@@ -624,8 +846,8 @@ fn unoriented(mesh: &scene::Mesh) -> Mesh {
     }
 }
 
-fn build_material(material: &scene::Material, textures: &HashMap<String, Handle<Image>>) -> StandardMaterial {
-    let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).cloned();
+fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> StandardMaterial {
+    let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
     let [red, green, blue] = material.emissive;
     StandardMaterial {
         base_color: color(material.color),
