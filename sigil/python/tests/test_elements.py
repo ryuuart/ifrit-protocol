@@ -33,6 +33,12 @@ def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_u
     with pytest.raises(TypeError, match="a child is an element, text or a list of them"):
         box(object())
 
+    # A refused description leaves nothing mounted, and the next starts afresh.
+    tree.render(box(key="kept"))
+    with pytest.raises(TypeError, match="'colour'"):
+        tree.render([box(key="kept"), box(box(colour="red"))])
+    assert (len(tree), tree.root, tree.find("kept"), len(tree.layout._boxes)) == (0, None, None, 1)
+
     # A refused restatement leaves the element as it was.
     tree.render(box(key="a", width=10, height=10))
     with pytest.raises(TypeError, match="'depth' is not something a box declares under BoxLayout"):

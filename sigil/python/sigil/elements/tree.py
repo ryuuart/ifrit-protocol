@@ -165,7 +165,7 @@ class Tree:
         self.layout.read(box(**declared))
         self._declared = declared
         self._root: Placed | None = None
-        self._mounted: set[int] = set()
+        self._mounted: dict[int, Placed] = {}
         self._by_key: dict = {}
         self._stale = True
 
@@ -176,9 +176,22 @@ class Tree:
     # -- description to what is mounted ------------------------------------------
 
     def render(self, description) -> None:
-        """Makes what is mounted match a description, changing only what differs."""
+        """Makes what is mounted match a description, changing only what differs.
+
+        A description the layout refuses raises, and leaves nothing
+        mounted: the next description starts the tree afresh.
+        """
         surface = box(description, **self._declared)
-        self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface], ROOT)[0]
+        try:
+            self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface], ROOT)[0]
+        except BaseException:
+            # Part of the description is mounted and part is not, and no
+            # description stands for that, so the layout is told to let
+            # everything go.
+            for placed in self._mounted.values():
+                self.layout.released(placed)
+            self._mounted, self._root, self._by_key, self._stale = {}, None, {}, True
+            raise
         for placed in self._walk(self._root):
             placed.offset = (0.0, 0.0)
         self._index()
@@ -198,7 +211,7 @@ class Tree:
         for element, placed in zip(new, was):
             if placed is None:
                 placed = Placed(self, element, parent)
-                self._mounted.add(id(placed))
+                self._mounted[id(placed)] = placed
                 self.layout.mounted(placed)
                 self._describe(placed, None, element, inherited)
             else:
@@ -253,7 +266,7 @@ class Tree:
     def _release(self, placed: Placed) -> None:
         for child in placed.children:
             self._release(child)
-        self._mounted.discard(id(placed))
+        self._mounted.pop(id(placed), None)
         self.layout.released(placed)
 
     def _walk(self, placed: Placed) -> Iterator[Placed]:

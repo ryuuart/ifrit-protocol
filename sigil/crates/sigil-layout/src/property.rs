@@ -180,9 +180,9 @@ fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
 
         "grid-template-columns" => match template(name, value)? {
             Some(tracks) => {
-                style.grid_template_columns = tracks.tracks.into();
+                style.grid_template_columns = tracks.tracks;
                 style.grid_template_column_names =
-                    tracks.line_names.into_iter().map(Into::into).collect();
+                    tracks.line_names.into_iter().collect();
             }
             None => {
                 style.grid_template_columns = default.grid_template_columns;
@@ -191,8 +191,8 @@ fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
         },
         "grid-template-rows" => match template(name, value)? {
             Some(tracks) => {
-                style.grid_template_rows = tracks.tracks.into();
-                style.grid_template_row_names = tracks.line_names.into_iter().map(Into::into).collect();
+                style.grid_template_rows = tracks.tracks;
+                style.grid_template_row_names = tracks.line_names.into_iter().collect();
             }
             None => {
                 style.grid_template_rows = default.grid_template_rows;
@@ -201,13 +201,13 @@ fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
         },
         "grid-auto-columns" => {
             style.grid_auto_columns = match value {
-                Some(text) => parse::<GridAutoTracks>(name, text)?.0.into(),
+                Some(text) => parse::<GridAutoTracks>(name, text)?.0,
                 None => default.grid_auto_columns,
             }
         }
         "grid-auto-rows" => {
             style.grid_auto_rows = match value {
-                Some(text) => parse::<GridAutoTracks>(name, text)?.0.into(),
+                Some(text) => parse::<GridAutoTracks>(name, text)?.0,
                 None => default.grid_auto_rows,
             }
         }
