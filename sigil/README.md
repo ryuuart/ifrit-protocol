@@ -45,6 +45,10 @@ below is listed under *What does not follow the rules yet*.
   owns, what it refuses to own, and its known limits.
 - This file is the canon for how the pieces fit, how to build and verify
   them, and the rules new work follows.
+- **`PARITY.md`** is the ledger of what the catalogue of sketches under
+  `apps/grimoire/sketches` draws against what this tree says: which of
+  its words are said here, which a sketch reaches by hand, and which are
+  absent, with the sketches each one stands in the way of.
 
 ## Build and test
 
@@ -227,6 +231,12 @@ world) is checked within a tolerance and its transcript exactly.
 **Limits are stated, not papered over.** Each README lists what its
 piece does not do. A sketch from the C++ catalogue that needs one of
 those is reproduced within the limit, and the limit is the work queue.
+
+**The catalogue is the measure.** Every sketch under
+`apps/grimoire/sketches` is to be drawable here, and `PARITY.md` counts
+how far that is. A pass that changes what can be drawn moves the rows it
+touches in the same commit, and a sketch written here that draws what one
+of the catalogue's drew is entered there.
 
 Comments and documentation follow the repository's conventions: they
 describe the code beside them, cite nothing, carry no measurements and no

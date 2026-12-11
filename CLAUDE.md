@@ -23,6 +23,9 @@ the rules new work follows, `sigil/python/README.md` for authoring, and
 each crate's `README.md` for that primitive. The C++ tree described below
 stays as the record of what was learnt and as the catalogue of sketches
 still to be written in Python; nothing in `sigil/` builds against it.
+`sigil/PARITY.md` is the ledger of that catalogue against the new tree:
+what its sketches draw and whether `sigil/` says it, reaches it by hand
+or lacks it. A pass that changes what can be drawn updates it.
 
 From `sigil/`: `maturin develop` builds the extension into `.venv`,
 `cargo build --release` in `engines/blitz` builds the page engine, a
