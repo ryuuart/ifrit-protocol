@@ -307,6 +307,16 @@ def test_corners_are_rounded_together_or_one_by_one():
     tree.render(box(key="pill", width=40, height=20, fill="#ffffff", border_radius=(100, 100, 0, 0)))
     assert pixels(tree).pixel(20, 1)[3] == 255 and pixels(tree).pixel(1, 1)[3] == 0
 
+    # A border wider on one side follows the corners on both its edges: the
+    # inner edge is rounded by what the widths beside a corner leave of its radius.
+    tree.render(box(width=40, height=40, fill="#0000ff", border_radius=12, border_width=(4, 12, 4, 4),
+                    border_color="#ff0000"))
+    image = pixels(tree)
+    red, blue = (255, 0, 0, 255), (0, 0, 255, 255)
+    assert image.pixel(1, 1)[3] == 0
+    assert [image.pixel(x, y) for x, y in ((2, 20), (5, 5), (8, 8), (26, 20), (27, 5), (30, 20), (38, 20))] == [
+        red, red, blue, blue, blue, red, red]
+
     with pytest.raises(TypeError, match="'border_radius' takes a number, or up to four"):
         box(border_radius="8px")
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):

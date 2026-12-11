@@ -375,7 +375,9 @@ hit.
 
 `border_radius` is one radius for every corner or, as CSS writes them, up
 to four clockwise from the top left: `(8, 0)` rounds the top left and
-bottom right. Radii too large for the box are scaled down together.
+bottom right. Radii too large for the box are scaled down together. A
+border follows the corners on both its edges, whatever width each side
+has.
 
 A `sigil.elements.Shadow` is a shadow in CSS's words: `Shadow(x, y,
 blur, spread, color, inset=False)`. `box_shadow` takes one, or a list
@@ -553,7 +555,7 @@ source is cut to the room and to the box's rounded corners.
 This is not a page: there is no style sheet, no cascade and no HTML, and
 the page engine is not needed. Text is a leaf: it wraps in its own box
 and does not flow round its siblings, and a span in it holds text and
-spans, never an element. A border is one colour, and an uneven one is drawn square. A
+spans, never an element. A border is one colour on every side. A
 gradient or an image a box is filled with is laid in the surface's units
 from the box's top left corner, whatever size layout gives the box. An
 element has its box for an outline: none is drawn as another shape,

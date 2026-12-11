@@ -100,8 +100,9 @@ def content_outline(placed) -> _native.Path:
 def box(graphics: Graphics, placed) -> None:
     """An element's box as it declares it: the shadows it casts, its ``fill``, and its border in ``border_color``.
 
-    A border as wide on every side follows the box's rounded corners; an
-    uneven one is a bar a side, square at the corners.
+    A border follows the box's rounded corners on both its edges: the
+    outer is the box's own outline and the inner stands in from it by the
+    border's width on each side.
     """
     element = placed.element
     own = element.own
@@ -133,9 +134,14 @@ def box(graphics: Graphics, placed) -> None:
             half = top / 2
             graphics.path(outline(half, half, width - top, height - top, inset(radius, half, half, half, half)))
         return
+    if max(top, right, bottom, left) <= 0.0:
+        return
+    # An uneven border is everything between the box's outline and the
+    # outline of what the border surrounds, which runs the other way round
+    # so that the non-zero rule leaves it empty.
+    ring = outline(0.0, 0.0, width, height, radius)
+    across, down = width - left - right, height - top - bottom
+    if across > 0.0 and down > 0.0:
+        ring.extend(outline(left, top, across, down, inset(radius, top, right, bottom, left)).reversed())
     graphics.fill(color)
-    for x, y, bar_width, bar_height in ((0.0, 0.0, width, top), (0.0, height - bottom, width, bottom),
-                                        (0.0, top, left, height - top - bottom),
-                                        (width - right, top, right, height - top - bottom)):
-        if bar_width > 0.0 and bar_height > 0.0:
-            graphics.path(_native.Path.rect(x, y, bar_width, bar_height))
+    graphics.path(ring)
