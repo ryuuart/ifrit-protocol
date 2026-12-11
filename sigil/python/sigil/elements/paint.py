@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from .. import _native
 from ..draw import Graphics
+from ..geometry import coefficients
+from . import fill as fills
 from . import shadow as shadows
 from . import transform
 from .outline import corners, inset, outline
@@ -115,9 +117,16 @@ def box(graphics: Graphics, placed) -> None:
         shadows.cast(graphics, cast, width, height, radius)
     fill = own.get("fill")
     if fill is not None:
-        graphics.no_stroke()
-        graphics.fill(fill)
-        graphics.path(outline(0.0, 0.0, width, height, radius))
+        paint, placing = fills.laid(fill, width, height)
+        if placing is None:
+            graphics.no_stroke()
+            graphics.fill(paint)
+            graphics.path(outline(0.0, 0.0, width, height, radius))
+        else:
+            # A paint with a placing of its own is recorded with it: the
+            # outline stays where the box is and only the paint is moved.
+            graphics.picture.fill(outline(0.0, 0.0, width, height, radius), paint, coefficients(graphics.transform),
+                                  False, coefficients(placing))
     top, right, bottom, left = placed.border
     if cast:
         shadows.cast_inset(graphics, cast, (left, top, width - left - right, height - top - bottom),

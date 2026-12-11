@@ -40,6 +40,7 @@ no cascade and no HTML here. A document styled by CSS is a
 
 from .tree import Placed, Tree
 from .element import Element, box, canvas, column, each, grid, image, row, text
+from .fill import linear, radial, sweep
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
 from .shadow import Shadow
@@ -48,5 +49,6 @@ from .style import INHERITED, PAINT
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
-    "Shadow", "Span", "box", "canvas", "column", "each", "grid", "image", "row", "span", "text",
+    "Shadow", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "radial", "row", "span", "sweep",
+    "text",
 ]

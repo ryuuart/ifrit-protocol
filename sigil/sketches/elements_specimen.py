@@ -1,10 +1,11 @@
 """What an element can be painted with: every paint declaration of sigil.elements on one sheet.
 
 Each cell is one small tile, or a few, stating the declaration its label
-names: the box's own paint in the first two rows, the transforms in the
-third, the group and the order of painting in the fourth, an image
-fitted to its room in the fifth, text in the sixth, and in the last text
-whose spans are set apart and text that stands in columns. Nothing moves.
+names: the box's own paint in the first two rows, fills laid against
+the box in the third, the transforms in the fourth, the group and the
+order of painting in the fifth, an image fitted to its room in the sixth,
+text in the seventh, and in the last text whose spans are set apart and
+text that stands in columns. Nothing moves.
 
 EDIT THESE FIRST
   SPECIMENS — the cells, each a label and what is shown above it.
@@ -15,7 +16,8 @@ EDIT THESE FIRST
 from math import pi
 
 from sigil import Graphics, kit, sketch
-from sigil.elements import Element, Shadow, Tree, box, canvas, grid, image, row, span, text
+from sigil.elements import (Element, Shadow, Tree, box, canvas, grid, image, linear, radial, row, span, sweep,
+                            text)
 
 PALETTE = kit.PALETTE
 SOFT = Shadow(0, 6, 16, color="#000000cc")
@@ -62,6 +64,17 @@ SPECIMENS = [
     ("an inset shadow", tile(border_radius=8, box_shadow=Shadow(0, 4, 6, color="#00000099", inset=True))),
     ("under a see-through fill", tile(fill="#9fb6e855", border_radius=8, box_shadow=Shadow(6, 6, 6, color=PALETTE.warm))),
     ("round and into uneven corners", tile(border_radius=(20, 0), box_shadow=[SOFT, Shadow(blur=8, color="#ffffffaa", inset=True)])),
+
+    ("linear", tile(fill=linear(PALETTE.warm, PALETTE.sky))),
+    ("linear 135deg, a stop at 0.6", tile(fill=linear("135deg", (PALETTE.warm, 0.6), PALETTE.sky))),
+    ("linear to top right, any shape", row(tile(width=30, fill=linear("to top right", PALETTE.rose, PALETTE.cool)),
+                                           tile(height=22, fill=linear("to top right", PALETTE.rose, PALETTE.cool)),
+                                           gap=6, align_items="center")),
+    ("radial", tile(fill=radial(PALETTE.ink, PALETTE.sky, PALETTE.ground), border_radius=10)),
+    ("radial circle at left top", tile(fill=radial(PALETTE.warm, PALETTE.rule, at="left top", shape="circle",
+                                                   size="farthest-side"))),
+    ("sweep from 90deg", tile(width=44, border_radius=22,
+                              fill=sweep(PALETTE.rose, PALETTE.warm, PALETTE.sky, PALETTE.rose, start="90deg"))),
 
     ("rotate 20deg", tile(rotate="20deg")),
     ("scale 0.6", tile(scale=0.6)),
@@ -113,7 +126,7 @@ def cell(label: str, shown: Element) -> Element:
                gap=8, padding=10, fill=PALETTE.cell, border_radius=8)
 
 
-@sketch(size=(1200, 900))
+@sketch(size=(1200, 1020))
 class ElementsSpecimen:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.ground, ink=PALETTE.ink,

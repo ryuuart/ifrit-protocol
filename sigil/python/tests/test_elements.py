@@ -2,9 +2,10 @@ import math
 
 import pytest
 
-from sigil import Graphics, _native
+from sigil import Gradient, Graphics, _native
 from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, Shadow, Span, box, canvas, each,
-                            grid, image, row, span, text)
+                            grid, image, linear, radial, row, span, sweep, text)
+from sigil.elements.fill import Linear
 from sigil.elements.span import flat
 from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
@@ -321,6 +322,80 @@ def test_corners_are_rounded_together_or_one_by_one():
         box(border_radius="8px")
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
         box(border_radius=-2)
+
+
+def test_a_fill_is_laid_against_the_box_it_fills():
+    red, blue, half = (255, 0, 0), (0, 0, 255), (128, 0, 128)
+
+    def colours(fill, points, width=100, height=40, **declared):
+        tree = Tree(width, height)
+        tree.render(box(width=width, height=height, fill=fill, **declared))
+        image = pixels(tree)
+        return [image.pixel(x, y)[:3] for x, y in points]
+
+    def near(found, expected, within=10):
+        return all(abs(a - b) <= within for pixel, wanted in zip(found, expected, strict=True)
+                   for a, b in zip(pixel, wanted))
+
+    # Stops with no place are spread between the ones beside them; one placed behind another stands with it.
+    stops = {
+        ("#f00", "#0f0", "#00f"): ((0.0, "#f00"), (0.5, "#0f0"), (1.0, "#00f")),
+        (("#f00", 0.2), "#0f0", ("#00f", "80%"), "#fff"): ((0.2, "#f00"), (0.5, "#0f0"), (0.8, "#00f"), (1.0, "#fff")),
+        (("#f00", 0.6), ("#0f0", 0.3), "#00f"): ((0.6, "#f00"), (0.6, "#0f0"), (1.0, "#00f")),
+    }
+    assert {given: linear(*given).stops for given in stops} == stops
+    # A fill is a value: the same words are the same fill.
+    assert linear("90deg", "#f00", "#00f") == linear("to right", "#f00", "#00f") == Linear(math.pi / 2, stops=(
+        (0.0, "#f00"), (1.0, "#00f")))
+    assert box(fill=linear("#f00", "#00f")) == box(fill=linear("to bottom", "#f00", "#00f"))
+
+    ends = ((0, 20), (50, 20), (99, 20))
+    assert near(colours(linear("to right", "#ff0000", "#0000ff"), ends), [red, half, blue])
+    assert near(colours(linear("#ff0000", "#0000ff"), ((50, 0), (50, 20), (50, 39))), [red, half, blue])
+    # Toward a corner the first and last colours reach the corners and the half way colour the other two,
+    # whatever shape layout gave the box.
+    corner = linear("to bottom right", "#ff0000", "#0000ff")
+    assert near(colours(corner, ((0, 0), (99, 39), (99, 0), (0, 39))), [red, blue, half, half])
+    assert near(colours(corner, ((0, 0), (39, 99), (39, 0), (0, 99)), width=40, height=100), [red, blue, half, half])
+    # A stop's place holds its colour up to there.
+    assert near(colours(linear("to right", ("#ff0000", 0.5), "#0000ff"), ((25, 20), (48, 20))), [red, red])
+
+    # An ellipse takes the box's proportions and a circle does not.
+    centre_and_sides = ((50, 20), (99, 20), (50, 39), (75, 20), (50, 30))
+    assert near(colours(radial("#ff0000", "#0000ff", size="farthest-side"), centre_and_sides),
+                [red, blue, blue, half, half])
+    assert near(colours(radial("#ff0000", "#0000ff", shape="circle", size="closest-side"),
+                        ((50, 20), (70, 20), (50, 39), (60, 20))), [red, blue, blue, half])
+    assert near(colours(radial("#ff0000", "#0000ff", at="left top", shape="circle", size="farthest-side"),
+                        ((0, 0), (99, 0), (50, 0))), [red, blue, half])
+
+    # Round the centre, clockwise from straight up, or from where it is told to start.
+    green, white = (0, 255, 0), (255, 255, 255)
+    wheel = ("#ff0000", ("#00ff00", 0.25), ("#0000ff", 0.5), ("#ffffff", 0.75), "#ffffff")
+    assert near(colours(sweep(*wheel), ((51, 1), (98, 20), (50, 38), (2, 20))), [red, green, blue, white], within=24)
+    assert near(colours(sweep(*wheel, start="90deg"), ((98, 21), (50, 38), (2, 20), (50, 1))),
+                [red, green, blue, white], within=24)
+
+    # The seam beneath: a function of the box's size that answers a paint.
+    def across(width, height):
+        return Gradient.linear(0, 0, width, 0, [(0, "#ff0000"), (1, "#0000ff")])
+
+    assert colours(across, ends) == colours(linear("to right", "#ff0000", "#0000ff"), ends)
+    # A fill laid against the box keeps to the box's rounded corners.
+    assert colours(radial("#ff0000", "#0000ff"), ((1, 1),), border_radius=12) == [(0, 0, 0)]
+
+    with pytest.raises(ValueError, match="a gradient needs at least two stops"):
+        linear("to right", "#ff0000")
+    with pytest.raises(ValueError, match="'to middle' is not a direction"):
+        linear("to middle", "#ff0000", "#0000ff")
+    with pytest.raises(TypeError, match="a stop is a colour, or \\(colour, place\\), not 3"):
+        linear("#ff0000", 3)
+    with pytest.raises(ValueError, match="'30px' is not where a stop stands"):
+        linear(("#ff0000", "30px"), "#0000ff")
+    with pytest.raises(ValueError, match="'huge' is not how far a radial fill reaches"):
+        radial("#ff0000", "#0000ff", size="huge")
+    with pytest.raises(ValueError, match="'square' is not a shape of a radial fill"):
+        radial("#ff0000", "#0000ff", shape="square")
 
 
 def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():

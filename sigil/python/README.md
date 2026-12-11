@@ -342,7 +342,8 @@ Keyword arguments are declarations, of three groups:
   order.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
-  with; `border_color` with `border_width`; `border_radius`; `box_shadow`.
+  with or a fill laid against the box, below; `border_color` with
+  `border_width`; `border_radius`; `box_shadow`.
   The group it makes with what is in it: `opacity` fades them as one,
   `blend` names how they meet what is beneath, by the names
   `Graphics.layer` takes, and `blur` blurs them by a Gaussian of that
@@ -378,6 +379,35 @@ to four clockwise from the top left: `(8, 0)` rounds the top left and
 bottom right. Radii too large for the box are scaled down together. A
 border follows the corners on both its edges, whatever width each side
 has.
+
+A colour, a `sigil.Gradient` or an image fills a box in the surface's
+units from the box's top left corner, whatever size layout gives the box.
+`sigil.elements.linear`, `sigil.elements.radial` and
+`sigil.elements.sweep` are fills laid against the box itself, worked out
+when it is painted, as CSS lays `linear-gradient`, `radial-gradient` and
+`conic-gradient`:
+
+```python
+box(fill=linear("#ff5a4e", "#5ad1ff"))                    # down the box
+box(fill=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
+box(fill=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
+box(fill=radial("#ffffff", "#101820", at="left top", shape="circle", size="farthest-side"))
+box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e", start="90deg"))
+```
+
+A stop is a colour, or `(colour, place)` with the place from 0 to 1 or a
+percentage; stops given no place are spread evenly between the ones
+beside them. `linear` may start with the way its line runs: an angle
+clockwise from straight up, in radians or CSS's text, or `"to"` and a
+side or a corner; unsaid, the colours run down the box, and the line is
+as long as it takes for the first and last colours to reach the corners.
+`radial` spreads from `at`, a point written as `transform_origin` is, as
+an `"ellipse"` of the box's proportions or a `"circle"`, out to the
+`closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`.
+`sweep` turns round `at` from `start`. Beneath them is one seam: `fill`
+takes any function of the box's width and height that returns what a
+graphics fills with, `fill=lambda width, height: Gradient.linear(0, 0,
+width, 0, stops)`.
 
 A `sigil.elements.Shadow` is a shadow in CSS's words: `Shadow(x, y,
 blur, spread, color, inset=False)`. `box_shadow` takes one, or a list
@@ -555,9 +585,9 @@ source is cut to the room and to the box's rounded corners.
 This is not a page: there is no style sheet, no cascade and no HTML, and
 the page engine is not needed. Text is a leaf: it wraps in its own box
 and does not flow round its siblings, and a span in it holds text and
-spans, never an element. A border is one colour on every side. A
-gradient or an image a box is filled with is laid in the surface's units
-from the box's top left corner, whatever size layout gives the box. An
+spans, never an element. A border is one colour on every side. An
+image a box is filled with is laid at its own size from the box's top
+left corner, and only an image element is fitted to its room. An
 element has its box for an outline: none is drawn as another shape,
 stroked with a brush or masked, and none filters what lies beneath it.
 
