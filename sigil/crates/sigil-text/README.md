@@ -19,6 +19,11 @@ and where each line may go.
   advance, cluster and word.
 
 `Layout::draw` records the whole layout into a picture under a transform.
+Each run is in the colour its style gave it, and `Run::span_color` says
+whether a span stated that colour or the paragraph's own style did, so a
+caller that paints the text in a paint of its own can leave what a span
+coloured as it is. The paragraph's colour and the same colour stated by a
+span are never set as one run.
 
 ## Shaping once
 

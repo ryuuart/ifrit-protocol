@@ -181,17 +181,23 @@ class Layout:
 
     def _draw_placed(self, picture, placed: Iterable[Placed],
                      transform: Transform | Sequence[float] | None = None, paint=None) -> None:
-        """Records placed glyphs into a picture, each in its own paint or, having none, in ``paint``."""
+        """Records placed glyphs into a picture, each in its own paint or, having none, in ``paint``.
+
+        A glyph with no paint of its own whose colour a span stated keeps that colour.
+        """
         self._native.draw_placed(
             picture,
-            [(run, index, coefficients(where), paint if own is None else own)
-             for run, index, where, own in placed],
-            coefficients(transform))
+            [(run, index, coefficients(where), own) for run, index, where, own in placed],
+            coefficients(transform), paint)
 
     def _draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
-              stroke_width: float | None = None) -> None:
-        """Records the layout into a picture with its top left corner at the transform's origin."""
-        self._native.draw(picture, coefficients(transform), paint, stroke_width)
+              stroke_width: float | None = None, over_spans: bool = False) -> None:
+        """Records the layout into a picture with its top left corner at the transform's origin.
+
+        ``paint`` is what the text is painted in, but for a span that
+        stated a colour, which keeps it unless ``over_spans``.
+        """
+        self._native.draw(picture, coefficients(transform), paint, stroke_width, over_spans)
 
 
 def _style(properties: dict) -> dict:

@@ -2,8 +2,8 @@
 
 use parley::{BreakReason, YieldData};
 
-use sigil_core::Color;
 
+use crate::over_parley::layout::Ink;
 use crate::over_parley::{Flow, Fonts, Layout, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
@@ -39,7 +39,7 @@ impl Paragraph {
 
     /// Breaks `set` into the stretches `flow` opens and says whether the
     /// flow had room for all of it.
-    fn fill(&self, set: &mut parley::Layout<Color>, flow: &mut dyn Flow) -> bool {
+    fn fill(&self, set: &mut parley::Layout<Ink>, flow: &mut dyn Flow) -> bool {
         let widest = flow.width();
         // A band is asked for before the line that will stand in it has
         // been broken, so its height is a guess: the height of the line

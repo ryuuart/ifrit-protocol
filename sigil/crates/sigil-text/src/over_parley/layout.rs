@@ -111,6 +111,16 @@ pub struct Partial {
     pub strikethrough: Option<bool>,
 }
 
+/// What the shaper carries with each stretch of text as its brush: the
+/// colour, and whether a span stated it. A colour the paragraph's own
+/// style gave is a different brush from the same colour stated by a span,
+/// so the two are never set as one run.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Ink {
+    pub(crate) color: Color,
+    pub(crate) span: bool,
+}
+
 /// A stretch of a paragraph's text styled apart from the rest, by byte
 /// range. Later spans lie over earlier ones.
 #[derive(Clone, Debug, PartialEq)]
@@ -202,7 +212,7 @@ impl Paragraph {
 
     /// The text shaped and styled, with no lines yet and nothing set on it
     /// that is not read while shaping: what a kept text holds.
-    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Color>) -> parley::Layout<Color> {
+    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
@@ -225,7 +235,7 @@ impl Paragraph {
 
     /// Sets on shaped text what lines are broken by and placed with but
     /// shaping never reads: the alignment and the indent.
-    pub(crate) fn arrange(&self, set: &mut parley::Layout<Color>) {
+    pub(crate) fn arrange(&self, set: &mut parley::Layout<Ink>) {
         set.set_alignment(
             match self.align {
                 Align::Start => Alignment::Start,
@@ -247,7 +257,7 @@ impl Paragraph {
     }
 }
 
-fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Color>)) {
+fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
     push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(&style.family))));
     push(StyleProperty::FontSize(style.size));
     push(StyleProperty::FontWeight(FontWeight::new(style.weight)));
@@ -258,12 +268,12 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Color
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(&style.variations))));
     push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
-    push(StyleProperty::Brush(style.color));
+    push(StyleProperty::Brush(Ink { color: style.color, span: false }));
     push(StyleProperty::Underline(style.underline));
     push(StyleProperty::Strikethrough(style.strikethrough));
 }
 
-fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a, Color>)) {
+fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
     if let Some(family) = &partial.family {
         push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(family))));
     }
@@ -295,7 +305,7 @@ fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a,
         push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
     }
     if let Some(color) = partial.color {
-        push(StyleProperty::Brush(color));
+        push(StyleProperty::Brush(Ink { color, span: true }));
     }
     if let Some(underline) = partial.underline {
         push(StyleProperty::Underline(underline));
@@ -370,6 +380,9 @@ pub struct Run {
     pub advances: Vec<f32>,
     /// The underline and strikethrough bars, when the style asks for them.
     pub decorations: Vec<(Rect, Color)>,
+    /// Whether a span stated the colour the run is in. Such a run keeps
+    /// its colour where the rest of the text is given another paint.
+    pub span_color: bool,
     /// For a run shaped top to bottom, to stand upright in a column: how
     /// far across and down the column each glyph's origin is from the
     /// point at the column's middle where the glyph starts.
@@ -400,7 +413,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub(crate) fn read(set: &parley::Layout<Color>, text: &str) -> Layout {
+    pub(crate) fn read(set: &parley::Layout<Ink>, text: &str) -> Layout {
         let mut layout = Layout {
             width: set.width(),
             height: set.height(),
@@ -493,14 +506,14 @@ impl Layout {
                     bar(
                         underline.offset.unwrap_or(metrics.underline_offset),
                         underline.size.unwrap_or(metrics.underline_size),
-                        underline.brush,
+                        underline.brush.color,
                     );
                 }
                 if let Some(strikethrough) = &style.strikethrough {
                     bar(
                         strikethrough.offset.unwrap_or(metrics.strikethrough_offset),
                         strikethrough.size.unwrap_or(metrics.strikethrough_size),
-                        strikethrough.brush,
+                        strikethrough.brush.color,
                     );
                 }
 
@@ -515,7 +528,7 @@ impl Layout {
                         size: run.font_size(),
                         coords: run.normalized_coords().iter().map(|coord| coord.to_bits()).collect(),
                         glyphs,
-                        paint: Paint::Solid(style.brush),
+                        paint: Paint::Solid(style.brush.color),
                         transform: Affine::IDENTITY,
                         glyph_transform: slant,
                         stroke: None,
@@ -525,6 +538,7 @@ impl Layout {
                     words: Vec::new(),
                     advances,
                     decorations,
+                    span_color: style.brush.span,
                     upright,
                 });
             }
@@ -593,6 +607,7 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     let (a, b) = (&before.glyphs, &end.glyphs);
     let adjoining = |left: f32, right: f32| (left - right).abs() < 0.01;
     let joins = end.text.contains(&soft)
+        && before.span_color == end.span_color
         && before.upright.is_none()
         && end.upright.is_none()
         && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke)
@@ -704,6 +719,30 @@ mod tests {
         );
         let text: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
         assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_run_knows_whether_a_span_stated_its_colour() {
+        let span = |range: Range<usize>, style: Partial| Span { range, style };
+        let paragraph = Paragraph {
+            spans: vec![
+                // The paragraph's own colour, stated again by a span.
+                span(1..2, Partial {
+                    color: Some(Color::BLACK),
+                    ..Partial::default()
+                }),
+                // A span that states something else leaves the colour the paragraph's.
+                span(3..4, Partial {
+                    underline: Some(true),
+                    ..Partial::default()
+                }),
+            ],
+            ..Paragraph::new("abcde", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let stated: Vec<(usize, bool)> = layout.runs.iter().map(|run| (run.text[0], run.span_color)).collect();
+        assert_eq!(stated, [(0, false), (1, true), (2, false), (3, false), (4, false)]);
+        assert!(layout.runs.iter().all(|run| run.glyphs.paint == Paint::Solid(Color::BLACK)));
     }
 
     #[test]

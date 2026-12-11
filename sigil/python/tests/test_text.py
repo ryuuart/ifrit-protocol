@@ -67,6 +67,33 @@ def test_placed_at_rest_glyphs_draw_what_the_layout_draws(instrument):
         _pen(40, 30).glyphs(layout, [text.Placed(0, 9, layout.rest(layout.glyphs[0]).transform)])
 
 
+def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrument):
+    def colours(pen):
+        return [next(word for word in line.split() if word.startswith("#"))
+                for line in pen.finish().transcript().splitlines() if "glyphs" in line or "fill rect" in line]
+
+    layout = text.layout("abc", size=10, family=instrument, color="#00ff00",
+                         spans=[(1, 2, {"color": "#ff0000", "underline": True})])
+    whole = _pen(40, 12)
+    whole.fill("#0000ff")
+    whole.text(layout, 0, 0)
+    # The paragraph's own colour gives way to the fill; the span's, and its underline's, do not.
+    assert colours(whole) == ["#0000ff", "#ff0000", "#ff0000", "#0000ff"]
+
+    stroked = _pen(40, 12)
+    stroked.no_fill()
+    stroked.stroke("#0000ff")
+    stroked.text(layout, 0, 0)
+    assert colours(stroked) == ["#0000ff", "#ff0000", "#ff0000", "#0000ff"]
+
+    # A glyph placed with a paint of its own is in that paint, whatever its span stated.
+    placed = _pen(40, 12)
+    placed.fill("#0000ff")
+    at_rest = [layout.rest(glyph) for glyph in layout.glyphs]
+    placed.glyphs(layout, at_rest + [at_rest[1]._replace(paint="#ffffff")])
+    assert colours(placed) == ["#0000ff", "#ff0000", "#0000ff", "#ffffff"]
+
+
 def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
     from sigil import render_cpu
 

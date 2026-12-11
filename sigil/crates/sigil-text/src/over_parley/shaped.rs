@@ -12,6 +12,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
+use crate::over_parley::layout::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
 use crate::over_parley::{Fonts, Paragraph, Partial, Span, Style};
 
@@ -28,7 +29,7 @@ const SHARE: usize = 64;
 /// A text shaped, with no lines yet, and the table of its pieces once
 /// something has asked for it.
 pub(crate) struct Shaped {
-    pub(crate) layout: parley::Layout<Color>,
+    pub(crate) layout: parley::Layout<Ink>,
     pieces: Option<Vec<Piece>>,
 }
 
@@ -40,7 +41,7 @@ impl Shaped {
     /// the same whatever the paragraph that asks says of either: the line
     /// choosers add the indent themselves. Measuring leaves the layout with
     /// neither set, so the caller sets them again before breaking lines.
-    pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Color>, &[Piece]) {
+    pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece]) {
         let Self { layout, pieces: table } = self;
         let table = table.get_or_insert_with(|| {
             layout.set_alignment(Alignment::Start, AlignmentOptions::default());

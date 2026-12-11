@@ -2,8 +2,8 @@ use std::fmt;
 
 use parley::fontique::{Collection, CollectionOptions, SourceCache};
 use parley::{FontContext, LayoutContext};
-use sigil_core::Color;
 
+use crate::over_parley::layout::Ink;
 use crate::over_parley::shaped::Store;
 
 /// The fonts installed on this machine, the scratch space setting reuses,
@@ -22,7 +22,7 @@ use crate::over_parley::shaped::Store;
 /// nothing.
 pub struct Fonts {
     pub(crate) context: FontContext,
-    pub(crate) scratch: LayoutContext<Color>,
+    pub(crate) scratch: LayoutContext<Ink>,
     pub(crate) kept: Store,
 }
 

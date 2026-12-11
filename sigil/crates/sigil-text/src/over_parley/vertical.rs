@@ -124,6 +124,7 @@ impl Layout {
                     words: run.words[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
                     decorations: Vec::new(),
+                    span_color: run.span_color,
                     upright: None,
                 };
                 part.glyphs.glyphs = (from..to)

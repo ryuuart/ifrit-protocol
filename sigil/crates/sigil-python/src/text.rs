@@ -423,16 +423,19 @@ impl TextLayout {
             .collect()
     }
 
-    /// Records the whole layout into a picture. With `paint` every run and
-    /// decoration takes that paint, whose coordinates are the layout's own;
-    /// with `stroke_width` the outlines are stroked instead of filled.
-    #[pyo3(signature = (picture, transform=None, paint=None, stroke_width=None))]
+    /// Records the whole layout into a picture. With `paint` a run and its
+    /// decoration take that paint, whose coordinates are the layout's own,
+    /// unless a span stated the run's colour: that run keeps its colour,
+    /// and with `over_spans` takes the paint like the rest. With
+    /// `stroke_width` the outlines are stroked instead of filled.
+    #[pyo3(signature = (picture, transform=None, paint=None, stroke_width=None, over_spans=false))]
     fn draw(
         &self,
         picture: &mut Picture,
         transform: Option<[f64; 6]>,
         paint: Option<&Bound<'_, PyAny>>,
         stroke_width: Option<f64>,
+        over_spans: bool,
     ) -> PyResult<()> {
         let transform = affine(transform);
         let paint = paint.map(self::paint).transpose()?;
@@ -441,9 +444,10 @@ impl TextLayout {
             return Ok(());
         }
         for run in &self.inner.runs {
+            let paint = paint.as_ref().filter(|_| over_spans || !run.span_color);
             let mut glyphs = run.glyphs.clone();
             glyphs.transform = transform * glyphs.transform;
-            if let Some(paint) = &paint {
+            if let Some(paint) = paint {
                 glyphs.paint = paint.clone();
             }
             if let Some(width) = stroke_width {
@@ -451,7 +455,7 @@ impl TextLayout {
             }
             picture.inner.glyphs(glyphs);
             for (bar, color) in &run.decorations {
-                match &paint {
+                match paint {
                     Some(paint) => picture.inner.fill(bar, paint.clone(), transform),
                     None => picture.inner.fill(bar, *color, transform),
                 }
@@ -491,22 +495,27 @@ impl TextLayout {
     }
 
     /// Records glyphs where the caller puts them: each
-    /// `(run, index, transform, paint)`, with `None` for the layout's own
-    /// paint, all under `transform`.
-    #[pyo3(signature = (picture, placed, transform=None))]
+    /// `(run, index, transform, paint)`, all under `transform`. A glyph
+    /// given `None` is in `paint`, and in the layout's own paint when
+    /// there is none or when a span stated the colour of its run.
+    #[pyo3(signature = (picture, placed, transform=None, paint=None))]
     fn draw_placed(
         &self,
         picture: &mut Picture,
         placed: Vec<PlacedGlyph<'_>>,
         transform: Option<[f64; 6]>,
+        paint: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
+        let rest = paint.map(self::paint).transpose()?;
         let mut read = Vec::with_capacity(placed.len());
-        for (run, index, coefficients, paint) in placed {
+        for (run, index, coefficients, own) in placed {
+            let own = own.as_ref().map(self::paint).transpose()?;
+            let span_color = self.inner.runs.get(run).is_some_and(|run| run.span_color);
             read.push(Placed {
                 run,
                 index,
                 transform: kurbo::Affine::new(coefficients),
-                paint: paint.as_ref().map(self::paint).transpose()?,
+                paint: own.or_else(|| rest.clone().filter(|_| !span_color)),
             });
         }
         self.inner.draw_placed(&mut picture.inner, &read, affine(transform)).map_err(refused)

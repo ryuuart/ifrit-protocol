@@ -6,8 +6,8 @@
 //! from those measures, and hand Parley the lines to make.
 
 use parley::BreakReason;
-use sigil_core::Color;
 
+use crate::over_parley::layout::Ink;
 use crate::over_parley::shaped::Shaped;
 use crate::over_parley::{Layout, Paragraph, hyphen};
 
@@ -54,7 +54,7 @@ pub(crate) struct Piece {
 /// measure otherwise than the same piece inside one: shaping across the
 /// joint with the next piece is lost, and a piece that ends at a soft
 /// hyphen gains the hyphen. Each piece is therefore measured twice.
-pub(crate) fn pieces(set: &mut parley::Layout<Color>, text: &str) -> Vec<Piece> {
+pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str) -> Vec<Piece> {
     // 1. Set the text with no breaks chosen, so every piece is shaped
     //    joined to its neighbours, and note each cluster's first byte and
     //    advance.
