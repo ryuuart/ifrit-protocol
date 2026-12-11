@@ -1,8 +1,18 @@
+import math
+
 import pytest
 
-from sigil import Graphics
-from sigil.elements import PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, box, canvas, each, grid, image, row, text
+from sigil import Graphics, _native
+from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, Shadow, box, canvas, each, grid,
+                            image, row, text)
+from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
+from sigil.geometry import Transform
+
+
+def pixels(tree):
+    """A tree's picture as the reference rasteriser draws it, a unit a pixel."""
+    return _native.render_cpu(tree.paint(), int(tree.width), int(tree.height), 1.0, None, True)
 
 
 def test_a_declaration_is_read_as_the_css_the_layout_takes():
@@ -22,7 +32,7 @@ def test_a_declaration_is_read_as_the_css_the_layout_takes():
 def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_under():
     tree = Tree(100, 50)
     with pytest.raises(TypeError, match="'colour' is not something a box declares under BoxLayout. "
-                                        "BoxLayout takes align_content, .*; a box itself declares border_color, "):
+                                        "BoxLayout takes align_content, .*; a box itself declares blend, .*border_color, "):
         tree.render(box(colour="red"))
     with pytest.raises(ValueError, match="on a row under BoxLayout: 'sideways' is not a value of 'flex-direction'"):
         tree.render(row(flex_direction="sideways"))
@@ -204,6 +214,174 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
     assert tree.find("b").offset == (0, 0) and tree.paint() == still
 
 
+def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
+    tree = Tree(100, 60)
+    described = row(box(key="a", width=20, height=10, fill="#ff0000", rotate="90deg"),
+                    box(key="b", width=20, height=10, fill="#00ff00", translate_x="50%", translate_y=30),
+                    box(key="c", width=20, height=10, fill="#0000ff", scale_x=2, transform_origin="left top"),
+                    align_items="start")
+    tree.render(described)
+    # Layout never hears of a transform: the boxes stand as if none were stated.
+    assert [tree.bounds(key) for key in "abc"] == [(0, 0, 20, 10), (20, 0, 20, 10), (40, 0, 20, 10)]
+
+    expected = Graphics(100, 60)
+    expected.no_stroke()
+    for left, fill, moved in ((0, "#ff0000", Transform.rotate(math.pi / 2, about=(10, 5))),
+                              (20, "#00ff00", Transform.translate(10, 30)),
+                              (40, "#0000ff", Transform.scale(2, 1))):
+        with expected.state():
+            expected.translate(left, 0)
+            expected.apply(moved)
+            expected.fill(fill)
+            expected.rect(0, 0, 20, 10)
+    assert tree.paint().transcript() == expected.finish().transcript()
+    assert tree.find("b").transform == Transform.translate(10, 30)
+    assert tree.find("b").transform.apply(0, 0) == (10, 30)
+
+    # A quarter turn about its centre stands the first box on end, and it is hit there.
+    assert tree.hit(10, 14) is tree.find("a") and tree.hit(1, 5) is None
+    assert tree.hit(35, 35) is tree.find("b") and tree.hit(25, 5) is None
+    assert tree.hit(75, 5) is tree.find("c")
+
+    # The lanes combine in one order however they are written: sheared, scaled, turned, then slid.
+    lanes = dict(translate_x=7, rotate=0.5, scale=2, scale_y=0.5, skew_x=0.25, skew_y="10deg", transform_origin=(0, 0))
+    tree.render(box(key="all", width=20, height=10, **dict(reversed(lanes.items()))))
+    assert tree.find("all").transform == (
+        Transform.translate(7, 0) @ Transform.rotate(0.5) @ Transform.scale(2, 1) @ Transform.skew(0.25)
+        @ Transform.skew(0, math.radians(10)))
+
+    refused = {
+        ("rotate", "20 degrees"): "'20 degrees' is not an angle for 'rotate'",
+        ("skew_x", True): "'skew_x' takes a number of radians or CSS angle text",
+        ("translate_x", "wide"): "'wide' is not a length for 'translate_x'",
+        ("scale", "2"): "'scale' takes a number",
+        ("transform_origin", 5): "'transform_origin' takes two parts, across then down",
+    }
+    for (name, value), sentence in refused.items():
+        with pytest.raises((TypeError, ValueError), match=sentence):
+            box(**{name: value})
+
+
+def test_a_box_casts_its_shadows_round_itself_and_into_itself():
+    tree = Tree(60, 40, fill="#000000", padding=10)
+    # A see-through box, a green shadow to its right over a wider white one, and a blue one four units into it.
+    tree.render(box(key="a", width=20, height=20, fill="#ff000080", box_shadow=[
+        Shadow(10, 0, color="#00ff00"), Shadow(16, 0, color="#ffffff"), Shadow(spread=4, color="#0000ff", inset=True)]))
+    image = pixels(tree)
+    ground, see_through, blue, green, white = (0, 0, 0, 255), (128, 0, 0, 255), (0, 0, 255, 255), (0, 255, 0, 255), (255, 255, 255, 255)
+    assert [image.pixel(x, 20) for x in (5, 10, 13, 14, 25, 26, 29, 30, 39, 40, 45, 46)] == [
+        ground, blue, blue, see_through, see_through, blue, blue, green, green, white, white, ground]
+    # Shadows are paint: the box stands where it stood.
+    assert tree.bounds("a") == (10, 10, 20, 20)
+
+    # A shadow is grown by its spread and softened by its blur: half strength where a
+    # sharp one would end, two units out from the box, and fading either side of there.
+    tree.render(box(width=20, height=20, box_shadow=Shadow(blur=8, spread=2, color="#ffffff")))
+    image = pixels(tree)
+    red = [image.pixel(x, 20)[0] for x in (30, 31, 32, 36, 45)]
+    assert red[0] > red[1] > 128 > red[2] > red[3] > 0 and red[4] == 0
+
+    with pytest.raises(TypeError, match="'box_shadow' takes a Shadow or a list of them"):
+        box(box_shadow=(0, 4, 8, "#000000"))
+    with pytest.raises(ValueError, match="a shadow's blur is zero or more"):
+        Shadow(blur=-1)
+
+
+def test_corners_are_rounded_together_or_one_by_one():
+    tree = Tree(40, 40)
+    read = {
+        8: 8.0, (8,): 8.0, (8, 8, 8, 8): 8.0,
+        (8, 2): (8.0, 2.0, 8.0, 2.0),
+        (8, 2, 4): (8.0, 2.0, 4.0, 2.0),
+        (20, 0, 0, 0): (20.0, 0.0, 0.0, 0.0),
+    }
+    assert {given: box(border_radius=given).own["border_radius"] for given in read} == read
+
+    tree.render(box(width=40, height=40, fill="#ffffff", border_radius=(20, 0, 0, 0)))
+    image = pixels(tree)
+    # The top left corner is cut away and the other three are square.
+    assert [image.pixel(x, y)[3] for x, y in ((1, 1), (38, 1), (38, 38), (1, 38), (20, 20))] == [0, 255, 255, 255, 255]
+
+    # Radii too large for the box are scaled down together.
+    tree.render(box(key="pill", width=40, height=20, fill="#ffffff", border_radius=(100, 100, 0, 0)))
+    assert pixels(tree).pixel(20, 1)[3] == 255 and pixels(tree).pixel(1, 1)[3] == 0
+
+    with pytest.raises(TypeError, match="'border_radius' takes a number, or up to four"):
+        box(border_radius="8px")
+    with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
+        box(border_radius=-2)
+
+
+def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
+    tree = Tree(40, 40, fill="#808080")
+    tree.render(box(box(width=10, height=10, fill="#ffffff"), key="group", width=20, height=20, fill="#ff0000",
+                    opacity=0.5, blend="multiply", blur=2))
+    expected = Graphics(40, 40)
+    expected.no_stroke()
+    expected.fill("#808080")
+    expected.rect(0, 0, 40, 40)
+    with expected.layer(opacity=0.5, blend="multiply", blur=2):
+        expected.fill("#ff0000")
+        expected.rect(0, 0, 20, 20)
+        expected.fill("#ffffff")
+        expected.rect(0, 0, 10, 10)
+    assert tree.paint().transcript() == expected.finish().transcript()
+
+    # Multiplied into mid grey, red keeps half its red and nothing else.
+    tree.render(box(width=20, height=20, fill="#ff0000", blend="multiply"))
+    assert pixels(tree).pixel(10, 10) == (128, 0, 0, 255) and pixels(tree).pixel(30, 30) == (128, 128, 128, 255)
+
+    # An element faded to nothing is not painted, and neither is what it holds.
+    tree.render(box(box(width=10, height=10, fill="#ffffff"), opacity=0))
+    plain = Tree(40, 40, fill="#808080")
+    plain.render([])
+    assert tree.paint().transcript() == plain.paint().transcript()
+
+    with pytest.raises(ValueError, match="'blur' takes a blur of zero or more"):
+        box(blur=-1)
+    with pytest.raises(TypeError, match="'blend' takes the name of a blend"):
+        box(blend=3)
+
+
+def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
+    tree = Tree(40, 20)
+
+    def described(lifted):
+        return row(box(key="a", width=20, height=20, fill="#ff0000", z_index=lifted),
+                   box(key="b", width=20, height=20, fill="#00ff00", margin_left=-10))
+
+    tree.render(described(None))
+    assert pixels(tree).pixel(15, 10) == (0, 255, 0, 255) and tree.hit(15, 10) is tree.find("b")
+    tree.render(described(1))
+    assert pixels(tree).pixel(15, 10) == (255, 0, 0, 255) and tree.hit(15, 10) is tree.find("a")
+    # It moves nothing, and it is the layout's depth for the element.
+    assert tree.bounds("b") == (10, 0, 20, 20)
+    assert (tree.find("a").place.z, tree.find("a").settings.z_index, tree.find("b").place.z) == (1.0, "1", 0.0)
+
+    with pytest.raises(ValueError, match="on a box under BoxLayout: 'top' is not a value of 'z-index'"):
+        tree.render(box(z_index="top"))
+
+
+def test_what_layout_leaves_out_or_a_box_cuts_off_is_neither_painted_nor_hit(instrument):
+    tree = Tree(60, 20, family=instrument, size=10)
+    tree.render(row(box(text("abc"), key="gone", width=20, height=20, fill="#ff0000", display="none"),
+                    box(key="shown", width=20, height=20, fill="#00ff00")))
+    assert tree.bounds("shown") == (0, 0, 20, 20) and tree.hit(5, 5) is tree.find("shown")
+    shown = tree.paint().transcript()
+    assert "#ff0000" not in shown and "glyph" not in shown
+
+    # What a box holds is cut to the box when it says so, and is then hit only inside it.
+    def described(overflow):
+        return box(box(key="inside", width=40, height=10, fill="#ff0000"),
+                   key="frame", width=20, height=20, overflow=overflow)
+
+    tree.render(described("visible"))
+    assert pixels(tree).pixel(30, 5) == (255, 0, 0, 255) and tree.hit(30, 5) is tree.find("inside")
+    tree.render(described("hidden"))
+    assert pixels(tree).pixel(30, 5)[3] == 0 and tree.hit(30, 5) is None
+    assert tree.hit(10, 5) is tree.find("inside") and tree.hit(10, 15) is tree.find("frame")
+
+
 def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     dial = Graphics(40, 20)
     dial.clear("#336699")
@@ -219,6 +397,50 @@ def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     tree.render(image(object(), width=10, height=10))
     with pytest.raises(TypeError, match="an image element shows an image or a maker"):
         tree.paint()
+
+
+def test_an_image_is_fitted_to_the_room_its_element_has():
+    room = (0, 0, 60, 60)
+    fitted = {
+        "fill": (0, 0, 60, 60),
+        "contain": (0, 15, 60, 30),
+        "cover": (-30, 0, 120, 60),
+        "none": (10, 20, 40, 20),
+    }
+    assert {fit: IMAGE.fitted(fit, (40, 20), room) for fit in fitted} == fitted
+
+    dial = Graphics(40, 20)
+    dial.clear("#336699")
+    tree = Tree(60, 60)
+    tree.render(image(dial, key="shown", width=60, height=60, fit="contain"))
+    image_ = pixels(tree)
+    # All of the source shows, as large as fits, with the room left over above and below it.
+    assert tree.bounds("shown") == (0, 0, 60, 60)
+    assert [image_.pixel(30, y)[3] for y in (5, 20, 40, 55)] == [0, 255, 255, 0]
+
+    # A source that runs over its room is cut to it, and to its rounded corners.
+    tree.render(image(dial, width=60, height=60, fit="cover", padding=10, border_radius=30))
+    image_ = pixels(tree)
+    assert [image_.pixel(x, y)[3] for x, y in ((30, 30), (30, 5), (12, 12), (5, 30))] == [255, 0, 0, 0]
+
+    tree.render(image(dial, width=60, height=60, fit="stretch"))
+    with pytest.raises(ValueError, match="'stretch' is not a way an image fits its box: use fill, contain, cover, none"):
+        tree.paint()
+
+
+def test_text_casts_the_shadows_it_inherits(instrument):
+    tree = Tree(100, 40, family=instrument, size=10, line_height=1.0, ink="#ffffff")
+    tree.render(box(text("ab", key="shadowed"), text("ab", key="own", text_shadow=Shadow(0, 2, blur=4, color="#00ff00")),
+                    text_shadow=[Shadow(1, 1, color="#ff0000"), Shadow(2, 2, color="#0000ff")], align_items="start"))
+    lines = [line.strip() for line in tree.paint().transcript().splitlines()]
+    colours = [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
+    # The last listed lies deepest, the text itself on top; a shadow moves nothing.
+    assert colours == ["#0000ff", "#ff0000", "#ffffff", "#00ff00", "#ffffff"]
+    assert sum(line.startswith("layer blur 2") for line in lines) == 1
+    assert tree.bounds("shadowed") == (0, 0, 12, 10) and tree.bounds("own") == (0, 10, 12, 10)
+
+    with pytest.raises(ValueError, match="'text_shadow' takes shadows with no spread and no inset"):
+        text("ab", text_shadow=Shadow(spread=2))
 
 
 def test_a_tree_is_a_maker_a_session_shows():

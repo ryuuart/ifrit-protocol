@@ -16,8 +16,10 @@ from typing import Iterator
 from .. import _native
 from .. import text as typesetting
 from ..draw import Graphics
+from ..geometry import IDENTITY, Transform
 from ..reconcile import pair
 from . import paint as painting
+from . import transform as transforming
 from .element import Element, box
 from .kind import TEXT
 from .layout import BoxLayout, Layout, Place
@@ -104,6 +106,18 @@ class Placed:
         """``(x, y, width, height)`` of the room inside the border and padding, on the surface."""
         x, y, width, height = self.inner
         return (self._origin[0] + x, self._origin[1] + y, width, height)
+
+    @property
+    def transform(self) -> Transform:
+        """How the element is painted from where layout put it: what its transform declarations come to.
+
+        It maps a point of the element's box, from the box's own top left
+        corner, to where that point is painted. The identity for an
+        element that states none.
+        """
+        _, _, width, height = self.bounds
+        moved = transforming.matrix(self.element.own, width, height)
+        return IDENTITY if moved is None else moved
 
     @property
     def ink(self):
@@ -326,23 +340,40 @@ class Tree:
         return None if placed is None else placed.bounds
 
     def hit(self, x: float, y: float) -> Placed | None:
-        """The topmost element with a key whose box holds a point, as the elements are painted."""
+        """The topmost element with a key whose box holds a point, as the elements are painted.
+
+        An element is hit where its offset and its transform paint it, and
+        what it holds is not hit outside a box that cuts it off.
+        """
         if self._root is None:
             return None
         self.lay_out()
         return self._hit(self._root, x, y)
 
     def _hit(self, placed: Placed, x: float, y: float) -> Placed | None:
+        if not painting.shown(placed):
+            return None
         x, y = x - placed.offset[0], y - placed.offset[1]
-        children = placed.children
-        if any(child.place.z for child in children):
-            children = sorted(children, key=lambda child: child.place.z)
-        for child in reversed(children):
-            found = self._hit(child, x, y)
-            if found is not None:
-                return found
         left, top = placed._origin
+        moved = transforming.matrix(placed.element.own, placed.place.width, placed.place.height)
+        if moved is not None:
+            # The point is taken back through the transform, to where it
+            # falls on the element as layout placed it.
+            try:
+                x, y = moved.inverse().apply(x - left, y - top)
+            except ValueError:
+                # A transform that flattens the element paints nothing of it.
+                return None
+            x, y = x + left, y + top
         inside = left <= x < left + placed.place.width and top <= y < top + placed.place.height
+        if inside or not painting.clips(placed):
+            children = placed.children
+            if any(child.place.z for child in children):
+                children = sorted(children, key=lambda child: child.place.z)
+            for child in reversed(children):
+                found = self._hit(child, x, y)
+                if found is not None:
+                    return found
         return placed if inside and placed.key is not None else None
 
     def __len__(self) -> int:

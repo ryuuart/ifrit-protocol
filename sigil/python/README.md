@@ -335,14 +335,17 @@ Keyword arguments are declarations, of three groups:
   `overflow` and the rest. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`), a tuple is its parts in
   order.
-- **Paint** (`sigil.elements.PAINT`) is the element's own box: `fill`,
-  anything a graphics fills with; `border_color` with `border_width`;
-  `border_radius`; `opacity`, which fades the element and what is in it
-  as one.
+- **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
+  layout hears none of it. Its own box: `fill`, anything a graphics fills
+  with; `border_color` with `border_width`; `border_radius`; `box_shadow`.
+  The group it makes with what is in it: `opacity` fades them as one,
+  `blend` names how they meet what is beneath, by the names
+  `Graphics.layer` takes, and `blur` blurs them by a Gaussian of that
+  sigma. Where they are painted: the transform declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
-  `align`, and the style properties of `sigil.text.layout` (`family`,
-  `size`, `weight`, `line_height` and the others). An element that states
-  none has the value of the element it is in.
+  `align`, `text_shadow`, and the style properties of `sigil.text.layout`
+  (`family`, `size`, `weight`, `line_height` and the others). An element
+  that states none has the value of the element it is in.
 
 What an element cannot declare is refused when a tree mounts it, because
 that is when its layout is known: the refusal names the layout, the kind
@@ -354,6 +357,55 @@ A layout says what it takes. `BoxLayout.settings()` lists the names, and
 settings can be written as one object that an editor or a prompt
 completes: `box(layout=BoxLayout.Settings(width=120, gap=8))` is
 `box(width=120, gap=8)`.
+
+An element is painted in one order, each step over the one before: the
+shadows its box casts outward, its fill, the shadows cast into it, its
+border, its own content (text, an image, a canvas), then what it holds.
+What it holds is painted in the order described, except that under the
+box layout a child with the greater `z_index` is painted over one with
+the lesser, and is the one a point hits. `overflow="hidden"` cuts what
+an element holds to its box and its rounded corners. An element with
+`display="none"`, and everything in it, is neither laid out, painted nor
+hit.
+
+`border_radius` is one radius for every corner or, as CSS writes them, up
+to four clockwise from the top left: `(8, 0)` rounds the top left and
+bottom right. Radii too large for the box are scaled down together.
+
+A `sigil.elements.Shadow` is a shadow in CSS's words: `Shadow(x, y,
+blur, spread, color, inset=False)`. `box_shadow` takes one, or a list
+whose first lies over the rest. A shadow cast outward lies beneath the
+fill and shows only outside the box, so a see-through box has none behind
+it; one cast `inset` lies over the fill, inside the border and under the
+content. `text_shadow` takes the same values with no spread and no inset,
+is cast by each glyph, and reaches every text under the element that
+states it.
+
+```python
+box(text("Signal", text_shadow=Shadow(0, 1, 2, color="#00000080")),
+    padding=16, fill="#203040", border_radius=(12, 12, 0, 0),
+    box_shadow=[Shadow(0, 8, 24, color="#00000066"), Shadow(0, 1, 0, color="#ffffff22", inset=True)])
+```
+
+The transform declarations paint an element away from where layout put
+it, moving no sibling and leaving its `bounds` where they were:
+
+- `translate_x`, `translate_y`: a number of units, or text such as
+  `"50%"`, that much of the element's own width or height;
+- `rotate`: clockwise, in radians, or CSS's angle text, `"45deg"` or
+  `"0.25turn"`;
+- `scale`, and `scale_x` and `scale_y`, each multiplied into `scale`;
+- `skew_x`, `skew_y`: a lean of the verticals or the horizontals, written
+  as `rotate` is;
+- `transform_origin`: the point the turn, the scale and the lean hold
+  still, across then down, each a number from the box's corner, a
+  percentage of the box, or `left`, `center`, `right`, `top`, `bottom`.
+  Unstated, it is the box's centre.
+
+Each is a lane of its own, and they combine in one order however they are
+written: the element is leaned, scaled and turned about its origin, then
+slid. `placed.transform` is what they come to, as a
+`sigil.geometry.Transform`.
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch makes one in `setup`, hands it the whole description
@@ -368,7 +420,9 @@ so a sketch can stand between any two:
   its `bounds` and `content` rectangles on the surface, its `children`,
   and for text its `text`, the `sigil.text.Layout` with every glyph.
   `tree.bounds(key)` is the rectangle alone, and
-  `tree.hit(x, y)` the topmost element with a key at a point.
+  `tree.hit(x, y)` the topmost element with a key at a point: an element
+  is hit where its offset and its transform paint it, and not where a box
+  cuts it off.
 - `placed.offset = (dx, dy)` paints an element and what is in it away
   from where layout put it, moving no sibling, until the tree is
   described again.
@@ -465,11 +519,21 @@ def meter(level, **declared):
 `sigil.elements.canvas(draw, **declared)` is an element drawn by
 `draw(graphics)`, and `sigil.elements.image(source, **declared)` shows an
 `Image` or a maker, as large as its source unless a size is declared.
+Where the room an image has is not its source's shape, `fit` says what
+becomes of it, by the names of CSS `object-fit`: `"fill"` stretches it
+over the room, which is what an image does unasked; `"contain"` shows all
+of it as large as fits; `"cover"` fills the room and is cut where it runs
+over; `"none"` keeps its own size. The last three centre it, and the
+source is cut to the room and to the box's rounded corners.
 
 This is not a page: there is no style sheet, no cascade and no HTML, and
 the page engine is not needed. Text is a leaf: it wraps in its own box
-and does not flow round its siblings. A border is one colour, and an
-uneven one is drawn square.
+and does not flow round its siblings, and it is set in one style from end
+to end. A border is one colour, and an uneven one is drawn square. A
+gradient or an image a box is filled with is laid in the surface's units
+from the box's top left corner, whatever size layout gives the box. An
+element has its box for an outline: none is drawn as another shape,
+stroked with a brush or masked, and none filters what lies beneath it.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),

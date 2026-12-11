@@ -1,0 +1,116 @@
+"""What an element can be painted with: every paint declaration of sigil.elements on one sheet.
+
+Each cell is one small tile, or a few, stating the declaration its label
+names: the box's own paint in the first two rows, the transforms in the
+third, the group and the order of painting in the fourth, an image
+fitted to its room in the fifth, and text in the last. Nothing moves.
+
+EDIT THESE FIRST
+  SPECIMENS — the cells, each a label and what is shown above it.
+  tile() — the tile most cells restate.
+  DIAL — the picture the image cells fit to their room.
+"""
+
+from math import pi
+
+from sigil import Graphics, kit, sketch
+from sigil.elements import Element, Shadow, Tree, box, canvas, grid, image, row, text
+
+PALETTE = kit.PALETTE
+SOFT = Shadow(0, 6, 16, color="#000000cc")
+COLUMNS = 6
+
+
+def tile(**declared) -> Element:
+    """The tile a cell restates: a declaration given here replaces the tile's own."""
+    return box(**{"width": 64, "height": 44, "fill": PALETTE.sky, **declared})
+
+
+def dial() -> Graphics:
+    """A picture twice as wide as it is tall, so that every way of fitting it shows."""
+    surface = Graphics(120, 60)
+    surface.clear("#3d5a80")
+    surface.no_stroke()
+    surface.fill(PALETTE.warm)
+    surface.circle(30, 30, 44)
+    surface.fill(PALETTE.ink)
+    surface.rect(70, 10, 40, 40)
+    return surface
+
+
+def disc(graphics: Graphics) -> None:
+    graphics.no_stroke()
+    graphics.fill(PALETTE.cool)
+    graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height - 4)
+
+
+DIAL = dial()
+
+SPECIMENS = [
+    ("fill", tile()),
+    ("border_width 3", tile(border_width=3, border_color=PALETTE.ink)),
+    ("border_radius 14", tile(border_radius=14)),
+    ("border_radius (22, 0)", tile(border_radius=(22, 0), border_width=2, border_color=PALETTE.ink)),
+    ("border_width (0, 0, 4, 0)", tile(border_width=(0, 0, 4, 0), border_color=PALETTE.warm)),
+    ("opacity 0.4", tile(opacity=0.4)),
+
+    ("box_shadow", tile(border_radius=8, box_shadow=SOFT)),
+    ("a shadow's spread", tile(border_radius=8, box_shadow=Shadow(spread=6, color=PALETTE.warm))),
+    ("two shadows", tile(border_radius=8, box_shadow=[Shadow(4, 4, color=PALETTE.warm), Shadow(8, 8, color=PALETTE.cool)])),
+    ("an inset shadow", tile(border_radius=8, box_shadow=Shadow(0, 4, 6, color="#00000099", inset=True))),
+    ("under a see-through fill", tile(fill="#9fb6e855", border_radius=8, box_shadow=Shadow(6, 6, 6, color=PALETTE.warm))),
+    ("round and into uneven corners", tile(border_radius=(20, 0), box_shadow=[SOFT, Shadow(blur=8, color="#ffffffaa", inset=True)])),
+
+    ("rotate 20deg", tile(rotate="20deg")),
+    ("scale 0.6", tile(scale=0.6)),
+    ("scale_x 0.4 from the left", tile(scale_x=0.4, transform_origin="left center")),
+    ("skew_x -20deg", tile(skew_x="-20deg")),
+    ("translate_x 50%", tile(translate_x="50%")),
+    ("rotate about a corner", tile(rotate=pi / 8, transform_origin=(0, 0))),
+
+    ("blend multiply", box(tile(), tile(fill=PALETTE.warm, blend="multiply", margin_top=-22, margin_left=30))),
+    ("blend screen", box(tile(), tile(fill=PALETTE.warm, blend="screen", margin_top=-22, margin_left=30))),
+    ("blur 3", tile(blur=3)),
+    ("z_index 1 on the first", row(tile(z_index=1, fill=PALETTE.warm), tile(margin_left=-30))),
+    ("overflow hidden", box(tile(width=90, margin_left=-20, margin_top=-10, rotate="15deg"),
+                            width=64, height=44, overflow="hidden", border_radius=12, fill=PALETTE.rule)),
+    ("display none on the middle", row(tile(width=20), tile(display="none"), tile(width=20, fill=PALETTE.warm), gap=4)),
+
+    ("an image fills", image(DIAL, width=64, height=64)),
+    ("fit contain", image(DIAL, width=64, height=64, fit="contain", fill=PALETTE.rule)),
+    ("fit cover", image(DIAL, width=64, height=64, fit="cover")),
+    ("fit none", image(DIAL, width=64, height=64, fit="none")),
+    ("cut to round corners", image(DIAL, width=64, height=64, fit="cover", border_radius=32)),
+    ("inside padding and a border", image(DIAL, width=80, height=64, fit="cover", border_radius=16, padding=6,
+                                          border_width=2, border_color=PALETTE.ink, fill=PALETTE.rule)),
+
+    ("text_shadow", text("Shadow", size=22, weight=700, text_shadow=Shadow(2, 2, color=PALETTE.rose))),
+    ("a blurred text_shadow", text("Glow", size=22, weight=700, text_shadow=Shadow(blur=8, color=PALETTE.sky))),
+    ("two text shadows", text("Echo", size=22, weight=700,
+                              text_shadow=[Shadow(2, 2, color=PALETTE.rose), Shadow(4, 4, color=PALETTE.cool)])),
+    ("text_shadow, inherited", box(text("One"), text("Two"), text_shadow=Shadow(1.5, 1.5, color=PALETTE.rose), size=18)),
+    ("text in a turned box", box(text("Turned", size=16), padding=(4, 10), fill=PALETTE.rule, border_radius=6,
+                                 rotate="-12deg")),
+    ("a canvas", canvas(disc, width=64, height=44)),
+]
+
+
+def cell(label: str, shown: Element) -> Element:
+    return box(box(shown, flex_grow=1, align_items="center", justify_content="center"),
+               text(label, size=11, ink=PALETTE.ash, align="center"),
+               gap=8, padding=10, fill=PALETTE.cell, border_radius=8)
+
+
+@sketch(size=(1200, 780))
+class ElementsSpecimen:
+    def setup(self):
+        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.ground, ink=PALETTE.ink,
+                         family=kit.SANS)
+
+    def draw(self):
+        self.tree.render([
+            text("What an element is painted with", size=18, weight=600),
+            grid((cell(label, shown) for label, shown in SPECIMENS),
+                 grid_template_columns=f"repeat({COLUMNS}, 1fr)", grid_auto_rows="1fr", gap=10, flex_grow=1),
+        ])
+        return self.tree

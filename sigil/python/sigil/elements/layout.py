@@ -135,8 +135,13 @@ class Layout:
         raise NotImplementedError
 
 
-#: The settings :class:`BoxLayout` takes: CSS's box properties, with underscores for hyphens.
-LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties())
+# The box settings that are the layout's own to read: the boxes laid out know nothing of them.
+_DEPTH = "z_index"
+
+#: The settings :class:`BoxLayout` takes: CSS's box properties, with
+#: underscores for hyphens, and ``z_index``, how near an element stands
+#: among the others in its box.
+LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties()) | {_DEPTH}
 
 BoxSettings = dataclasses.make_dataclass(
     "BoxSettings", [(name, "float | str | tuple | None", dataclasses.field(default=None)) for name in sorted(LAYOUT)],
@@ -149,12 +154,16 @@ property takes one; text is CSS as written, such as ``"50%"`` or
 ``"1fr 2fr"``; a tuple is its parts in order, as ``padding=(8, 16)``. A
 field left ``None`` is unstated. On a placed element every stated field is
 the CSS text the layout read.
+
+``z_index`` is a number: of two elements in one box the one with the
+greater is painted over the other and is the one a point hits, and equal
+ones keep the order they were described in. It moves nothing.
 """
 
 # Box properties whose numbers are numbers, not lengths.
 _BARE = frozenset({
     "flex_grow", "flex_shrink", "aspect_ratio", "grid_row", "grid_column", "grid_row_start",
-    "grid_row_end", "grid_column_start", "grid_column_end",
+    "grid_row_end", "grid_column_start", "grid_column_end", _DEPTH,
 })
 
 
@@ -208,6 +217,13 @@ class BoxLayout(Layout):
 
     def _checked(self, element, name: str, value: str) -> str:
         """``value`` once Taffy has taken it for ``name``, or a refusal naming the element."""
+        if name == _DEPTH:
+            try:
+                float(value)
+            except ValueError:
+                raise ValueError(f"on a {element.kind.name} under BoxLayout: '{value}' is not a value of "
+                                 f"'z-index': write a number") from None
+            return value
         if (name, value) not in self._accepted:
             try:
                 self._boxes.set(self._scratch, name.replace("_", "-"), value)
@@ -226,7 +242,8 @@ class BoxLayout(Layout):
         settings, was = self._applied.get(placed.handle, (None, {}))
         if settings is placed.settings:
             return
-        declared = {name: value for name, value in vars(placed.settings).items() if value is not None}
+        declared = {name: value for name, value in vars(placed.settings).items()
+                    if value is not None and name != _DEPTH}
         for name in was.keys() - declared.keys():
             self._boxes.reset(placed.handle, name.replace("_", "-"))
         for name, value in declared.items():
@@ -257,6 +274,7 @@ class BoxLayout(Layout):
 
     def _read(self, placed) -> None:
         box, padding, border = self._boxes.placed(placed.handle)
-        placed.place = Place(*box, padding, border)
+        depth = placed.settings.z_index
+        placed.place = Place(*box, padding, border, 0.0 if depth is None else float(depth))
         for child in placed.children:
             self._read(child)

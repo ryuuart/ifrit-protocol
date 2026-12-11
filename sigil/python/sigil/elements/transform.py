@@ -1,0 +1,140 @@
+"""Transforms: an element painted away from where layout put it.
+
+Layout gives an element a rectangle. The declarations here move, turn,
+scale and shear what is painted in it, and layout never hears of them: no
+sibling moves, nothing is measured again, and the element's ``bounds``
+stay where layout put them. A point is hit where the element is painted.
+
+Each declaration is a lane of its own, so one can change while the others
+hold:
+
+- ``translate_x`` and ``translate_y`` slide the element across and down:
+  a number of the surface's units, or text such as ``"50%"``, which is
+  that much of the element's own width or height.
+- ``rotate`` turns it clockwise, in radians, or by CSS's angle text:
+  ``"45deg"``, ``"0.25turn"``.
+- ``scale`` scales it, and ``scale_x`` and ``scale_y`` scale one axis,
+  multiplied into ``scale``.
+- ``skew_x`` leans its verticals and ``skew_y`` its horizontals, by an
+  angle written as ``rotate``'s is.
+- ``transform_origin`` is the point the turn, the scale and the shear hold
+  still: two parts, across then down, each a number of units from the
+  box's top left corner, a percentage of the box, or ``left``, ``center``,
+  ``right``, ``top`` or ``bottom``. Unstated, it is the box's centre.
+
+The lanes combine in one fixed order whatever order they are written in:
+the element is sheared, then scaled, then turned, all about the origin,
+and then slid. That is the order CSS gives its ``translate``, ``rotate``
+and ``scale`` properties.
+"""
+
+from __future__ import annotations
+
+import math
+
+from ..geometry import IDENTITY, Transform
+
+__all__ = ["TRANSFORM", "angle", "distance", "factor", "matrix", "origin"]
+
+#: The declarations that place what an element paints away from its rectangle.
+TRANSFORM = frozenset({
+    "translate_x", "translate_y", "rotate", "scale", "scale_x", "scale_y", "skew_x", "skew_y", "transform_origin",
+})
+
+# One of each angle unit, in radians.
+_ANGLE_UNITS = {"deg": math.pi / 180.0, "grad": math.pi / 200.0, "rad": 1.0, "turn": math.tau}
+
+# The sides of a box as percentages of it.
+_SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100.0}
+
+# A length here is ``(amount, share)``: units when ``share`` is false, and
+# that fraction of the element's own extent when it is true.
+_CENTRE = ((0.5, True), (0.5, True))
+
+
+def _number(name: str, value, takes: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"'{name}' takes {takes}, not {value!r}")
+    return float(value)
+
+
+def angle(name: str, value) -> float:
+    """An angle in radians: a number as it is, or CSS's text, such as ``"45deg"`` or ``"0.25turn"``."""
+    if isinstance(value, str):
+        text = value.strip()
+        for unit, radians in _ANGLE_UNITS.items():
+            if text.endswith(unit):
+                try:
+                    return float(text[: -len(unit)]) * radians
+                except ValueError:
+                    break
+        raise ValueError(f"'{value}' is not an angle for '{name}': write a number of radians, "
+                         f"or text ending in {', '.join(sorted(_ANGLE_UNITS))}")
+    return _number(name, value, "a number of radians or CSS angle text")
+
+
+def factor(name: str, value) -> float:
+    """A scale: 1 leaves the element the size layout gave it."""
+    return _number(name, value, "a number")
+
+
+def distance(name: str, value) -> tuple[float, bool]:
+    """A length along an axis: a number of units, ``"12px"``, or ``"50%"`` of the element's own extent."""
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            if text.endswith("%"):
+                return (float(text[:-1]) / 100.0, True)
+            return (float(text[:-2] if text.endswith("px") else text), False)
+        except ValueError:
+            raise ValueError(f"'{value}' is not a length for '{name}': write a number, or text such as "
+                             f"'12px' or '50%'") from None
+    return (_number(name, value, "a number or CSS length text"), False)
+
+
+def origin(name: str, value) -> tuple[tuple[float, bool], tuple[float, bool]]:
+    """The point a turn holds still: two parts, across then down."""
+    parts = value.split() if isinstance(value, str) else value
+    if not isinstance(parts, (tuple, list)) or len(parts) != 2:
+        raise TypeError(f"'{name}' takes two parts, across then down, such as ('0%', '100%') or 'left bottom', "
+                        f"not {value!r}")
+    return tuple(distance(name, f"{_SIDES[part]}%" if part in _SIDES else part) for part in parts)
+
+
+def _along(length: tuple[float, bool] | None, extent: float) -> float:
+    if length is None:
+        return 0.0
+    amount, share = length
+    return amount * extent if share else amount
+
+
+def matrix(own: dict, width: float, height: float) -> Transform | None:
+    """The transform an element's lanes give a box ``width`` by ``height``, about the box's own corner.
+
+    ``own`` is the element's declarations as they were read. ``None``
+    when no lane is stated, which is how most elements are painted.
+    """
+    if own.keys().isdisjoint(TRANSFORM):
+        return None
+    result = IDENTITY
+    across, down = _along(own.get("translate_x"), width), _along(own.get("translate_y"), height)
+    if across or down:
+        result = Transform.translate(across, down)
+    turn = own.get("rotate", 0.0)
+    scale = own.get("scale", 1.0)
+    scale_x, scale_y = scale * own.get("scale_x", 1.0), scale * own.get("scale_y", 1.0)
+    lean_x, lean_y = own.get("skew_x", 0.0), own.get("skew_y", 0.0)
+    if turn or scale_x != 1.0 or scale_y != 1.0 or lean_x or lean_y:
+        pivot_x, pivot_y = own.get("transform_origin", _CENTRE)
+        pivot = (_along(pivot_x, width), _along(pivot_y, height))
+        about = IDENTITY
+        if turn:
+            about = about @ Transform.rotate(turn)
+        if scale_x != 1.0 or scale_y != 1.0:
+            about = about @ Transform.scale(scale_x, scale_y)
+        if lean_x:
+            about = about @ Transform.skew(lean_x)
+        if lean_y:
+            about = about @ Transform.skew(0.0, lean_y)
+        result = result @ Transform.translate(*pivot) @ about @ Transform.translate(-pivot[0], -pivot[1])
+    return result

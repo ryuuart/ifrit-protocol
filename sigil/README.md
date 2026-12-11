@@ -258,8 +258,12 @@ listed here.
 - The window host, `hosts/window`, shows frames it is sent as pixels: it shares no device with a
   sketch, and nothing in it is a control over one.
 - Sigil's own components, `sigil.elements` over `sigil-layout`, have boxes,
-  text, images and canvases. They have no style rules, no transitions and
-  no exits, and text in them does not flow round other elements.
+  text, images and canvases, painted with fills, borders, rounded
+  corners, shadows, blends, blurs and transforms. They have no style
+  rules, no transitions and no exits; text in them is set in one style
+  and does not flow round other elements; a fill is not laid out against
+  the box it fills; and an element has no outline but its box, no brush
+  strokes, no masks and no filter over what lies beneath it.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
@@ -305,6 +309,7 @@ a page or a world holds it and returns it.
 | `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
 | `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
+| `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, an image's fit, text shadows |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
 | `document.py` | one document tree in two voices it inherits from a style sheet |
 | `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |

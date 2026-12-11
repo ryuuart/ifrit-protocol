@@ -19,7 +19,9 @@ element's declarations are resolved, the type and ink it does not state
 coming from the element it is in. *Layout*: the boxes are laid out as flex
 containers, grids and blocks, and every element is given a rectangle.
 *Paint*: each element paints at its rectangle through a
-:class:`~sigil.Graphics`. Because the steps are apart, a sketch can ask
+:class:`~sigil.Graphics`: its shadows, fill and border, its content, then
+what it holds, moved by its transform and composited as one group when it
+is faded, blended or blurred. Because the steps are apart, a sketch can ask
 where layout put an element, move it, or paint it itself, between one step
 and the next.
 
@@ -40,9 +42,10 @@ from .tree import Placed, Tree
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
+from .shadow import Shadow
 from .style import INHERITED, PAINT
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
-    "box", "canvas", "column", "each", "grid", "image", "row", "text",
+    "Shadow", "box", "canvas", "column", "each", "grid", "image", "row", "text",
 ]

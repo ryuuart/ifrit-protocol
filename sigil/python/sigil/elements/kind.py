@@ -35,7 +35,7 @@ from ..painter import Painter
 from . import paint as painting
 from .style import PAINT
 
-__all__ = ["BOX", "CANVAS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
+__all__ = ["BOX", "CANVAS", "FITS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
 
 # The declarations of an element's that decide how its text is set.
 _TYPE = frozenset(typesetting.STYLE) - {"color"}
@@ -133,10 +133,20 @@ class _Text(Kind):
     def paint(self, graphics, placed):
         painting.box(graphics, placed)
         x, y, width, _ = placed.inner
+        set_text = self.set(placed, width)
         graphics.no_stroke()
-        graphics.fill(placed.ink)
         graphics.text_align("left", "top")
-        graphics.text(self.set(placed, width), x, y)
+        # Each shadow is the text again in the shadow's colour, moved and
+        # blurred, beneath the text and beneath the shadows listed before it.
+        for shadow in reversed(placed.inherited.get("text_shadow", ())):
+            graphics.fill(shadow.color)
+            if shadow.blur > 0.0:
+                with graphics.layer(blur=shadow.sigma):
+                    graphics.text(set_text, x + shadow.x, y + shadow.y)
+            else:
+                graphics.text(set_text, x + shadow.x, y + shadow.y)
+        graphics.fill(placed.ink)
+        graphics.text(set_text, x, y)
 
 
 class _Canvas(Kind):
@@ -153,11 +163,24 @@ class _Canvas(Kind):
             graphics.draw(surface.finish(), x, y)
 
 
+#: How an image's source is fitted to the room its element has, by the names of CSS ``object-fit``.
+FITS = ("fill", "contain", "cover", "none")
+
+
 class _Image(Kind):
-    """An image, or what a maker makes, stretched over the element's content."""
+    """An image, or what a maker makes, fitted to the element's content.
+
+    ``fit`` says how, when the room is not the source's shape: ``fill``
+    stretches the source over the room, and is what an image does
+    unasked; ``contain`` shows all of it, as large as fits; ``cover``
+    fills the room with it, cut where it runs over; ``none`` shows it at
+    its own size. The last three centre it. The source is cut to the
+    room, rounded as far as the box's corners reach in.
+    """
 
     name = "image"
     measured = True
+    declares = PAINT | {"fit"}
 
     @staticmethod
     def natural(source) -> tuple[float, float]:
@@ -174,24 +197,53 @@ class _Image(Kind):
             return (known_height * natural_width / natural_height, known_height)
         return (natural_width, natural_height)
 
+    @staticmethod
+    def fitted(fit: str, natural: tuple[float, float], room: tuple[float, float, float, float]):
+        """Where a source of a ``natural`` size is drawn in a ``room``, as ``(x, y, width, height)``."""
+        if fit not in FITS:
+            raise ValueError(f"'{fit}' is not a way an image fits its box: use {', '.join(FITS)}")
+        x, y, width, height = room
+        natural_width, natural_height = natural
+        if fit == "fill" or natural_width <= 0 or natural_height <= 0:
+            return room
+        scale = (1.0 if fit == "none" else
+                 min(width / natural_width, height / natural_height) if fit == "contain" else
+                 max(width / natural_width, height / natural_height))
+        drawn_width, drawn_height = natural_width * scale, natural_height * scale
+        return (x + (width - drawn_width) / 2, y + (height - drawn_height) / 2, drawn_width, drawn_height)
+
     def paint(self, graphics, placed):
         painting.box(graphics, placed)
-        x, y, width, height = placed.inner
-        if width <= 0 or height <= 0:
+        room = placed.inner
+        if room[2] <= 0 or room[3] <= 0:
             return
         source = placed.element.content
         is_maker = callable(getattr(source, "_paint", None))
         made = Painter.current().content(source) if is_maker else source
+        if not isinstance(made, (_native.Image, _native.Picture)):
+            raise TypeError(f"an image element shows an image or a maker, not {source!r}")
+        natural = placed.depends
+        x, y, width, height = self.fitted(placed.element.own.get("fit", "fill"), natural, room)
+        # The source is cut to the room only where it would show outside
+        # it: where it runs over, or where the room's corners are round.
+        runs_over = x < room[0] or y < room[1] or width > room[2] or height > room[3]
+        rounded = bool(placed.element.own.get("border_radius"))
+        if runs_over or rounded:
+            with graphics.layer(clip=painting.content_outline(placed)):
+                self._draw(graphics, made, natural, x, y, width, height)
+        else:
+            self._draw(graphics, made, natural, x, y, width, height)
+
+    @staticmethod
+    def _draw(graphics, made, natural, x, y, width, height):
         if isinstance(made, _native.Image):
             graphics.image(made, x, y, width, height)
-        elif isinstance(made, _native.Picture):
-            natural_width, natural_height = placed.depends
-            graphics.translate(x, y)
-            if natural_width > 0 and natural_height > 0:
-                graphics.scale(width / natural_width, height / natural_height)
-            graphics.draw(made)
-        else:
-            raise TypeError(f"an image element shows an image or a maker, not {source!r}")
+            return
+        natural_width, natural_height = natural
+        graphics.translate(x, y)
+        if natural_width > 0 and natural_height > 0:
+            graphics.scale(width / natural_width, height / natural_height)
+        graphics.draw(made)
 
 
 TEXT = _Text()

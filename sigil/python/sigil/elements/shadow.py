@@ -1,0 +1,147 @@
+"""Shadows: what a box casts round itself or into itself, and what text casts.
+
+A :class:`Shadow` is a value in CSS's words. ``box_shadow`` takes one, or
+a list whose first is painted over the rest, and paints them with the
+element's own box: a shadow cast outward lies beneath the fill and shows
+only outside the box, so a box whose fill is see-through has no shadow
+behind it; one cast ``inset`` lies over the fill, inside the border, and
+under whatever the element holds. ``text_shadow`` takes the same value and
+is cast by each glyph of the text set under the element that states it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .. import _native
+from ..draw import Graphics
+from ..geometry import coefficients
+from .outline import grown, outline, uniform
+
+__all__ = ["Shadow", "box_shadows", "cast", "cast_inset", "text_shadows"]
+
+
+@dataclass(frozen=True)
+class Shadow:
+    """One shadow: where it falls, how soft it is, and its colour.
+
+    ``x`` and ``y`` are how far it falls across and down. ``blur`` is
+    CSS's blur radius: the shadow's edge fades over about that length
+    either side of where a sharp one would end. ``spread`` grows the
+    shadow on every side before it is blurred, or shrinks it when
+    negative. ``inset`` casts it into the box in place of round it.
+    """
+
+    x: float = 0.0
+    y: float = 0.0
+    blur: float = 0.0
+    spread: float = 0.0
+    color: object = "#000000"
+    inset: bool = False
+
+    def __post_init__(self):
+        for name in ("x", "y", "blur", "spread"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"a shadow's {name} is a number, not {value!r}")
+        if self.blur < 0:
+            raise ValueError(f"a shadow's blur is zero or more, not {self.blur!r}")
+
+    @property
+    def sigma(self) -> float:
+        """The standard deviation of the Gaussian the blur radius stands for."""
+        return self.blur / 2.0
+
+
+def _shadows(name: str, value) -> tuple[Shadow, ...]:
+    listed = (value,) if isinstance(value, Shadow) else tuple(value) if isinstance(value, (tuple, list)) else None
+    if listed is None or not all(isinstance(shadow, Shadow) for shadow in listed):
+        raise TypeError(f"'{name}' takes a Shadow or a list of them, not {value!r}")
+    return listed
+
+
+def box_shadows(name: str, value) -> tuple[Shadow, ...]:
+    """What ``box_shadow`` was given, as shadows in the order they were listed."""
+    return _shadows(name, value)
+
+
+def text_shadows(name: str, value) -> tuple[Shadow, ...]:
+    """What ``text_shadow`` was given. A glyph casts no shadow inward and has no spread."""
+    listed = _shadows(name, value)
+    for shadow in listed:
+        if shadow.inset or shadow.spread:
+            raise ValueError(f"'{name}' takes shadows with no spread and no inset: a glyph casts its own shape")
+    return listed
+
+
+def cast(graphics: Graphics, shadows, width: float, height: float, radii) -> None:
+    """Paints the shadows a box ``width`` by ``height`` casts outward, the first listed on top.
+
+    The box's top left corner is the origin and ``radii`` round its
+    corners. Each shadow is confined to what lies outside the box.
+    """
+    box = outline(0.0, 0.0, width, height, radii)
+    for shadow in reversed(shadows):
+        if shadow.inset:
+            continue
+        left, top = shadow.x - shadow.spread, shadow.y - shadow.spread
+        across, down = width + 2 * shadow.spread, height + 2 * shadow.spread
+        if across <= 0.0 or down <= 0.0:
+            continue
+        rounded = grown(radii, shadow.spread)
+        # Everything the shadow can reach, with the box cut out of it: the
+        # box runs the other way round, so the non-zero rule leaves it empty.
+        reach = 3.0 * shadow.sigma + 1.0
+        outside = _native.Path.rect(left - reach, top - reach, across + 2 * reach, down + 2 * reach)
+        outside.extend(box.reversed())
+        radius = uniform(rounded)
+        if radius is not None:
+            graphics.picture.blurred_rect(left, top, across, down, radius, shadow.sigma, shadow.color,
+                                          coefficients(graphics.transform), outside, False)
+            continue
+        # Corners that differ have no closed form: the outline is filled and blurred as a layer.
+        with graphics.state(), graphics.layer(clip=outside):
+            graphics.no_stroke()
+            graphics.fill(shadow.color)
+            with graphics.layer(blur=shadow.sigma or None):
+                graphics.path(outline(left, top, across, down, rounded))
+
+
+def cast_inset(graphics: Graphics, shadows, inside: tuple[float, float, float, float], radii) -> None:
+    """Paints the shadows cast into a box, the first listed on top.
+
+    ``inside`` is the room within the box's border, ``(x, y, width,
+    height)`` from the box's corner, and ``radii`` round its corners. Each
+    shadow is everything but that room moved and shrunk, confined to the
+    room.
+    """
+    x, y, width, height = inside
+    if width <= 0.0 or height <= 0.0:
+        return
+    room = outline(x, y, width, height, radii)
+    for shadow in reversed(shadows):
+        if not shadow.inset:
+            continue
+        left, top = x + shadow.x + shadow.spread, y + shadow.y + shadow.spread
+        across, down = width - 2 * shadow.spread, height - 2 * shadow.spread
+        if across <= 0.0 or down <= 0.0:
+            # Nothing of the room is left unshadowed.
+            with graphics.state():
+                graphics.no_stroke()
+                graphics.fill(shadow.color)
+                graphics.path(room)
+            continue
+        shrunk = grown(radii, -shadow.spread)
+        radius = uniform(shrunk)
+        if radius is not None:
+            graphics.picture.blurred_rect(left, top, across, down, radius, shadow.sigma, shadow.color,
+                                          coefficients(graphics.transform), room, True)
+            continue
+        reach = 3.0 * shadow.sigma + abs(shadow.x) + abs(shadow.y) + 1.0
+        frame = _native.Path.rect(x - reach, y - reach, width + 2 * reach, height + 2 * reach)
+        frame.extend(outline(left, top, across, down, shrunk).reversed())
+        with graphics.state(), graphics.layer(clip=room):
+            graphics.no_stroke()
+            graphics.fill(shadow.color)
+            with graphics.layer(blur=shadow.sigma or None):
+                graphics.path(frame)
