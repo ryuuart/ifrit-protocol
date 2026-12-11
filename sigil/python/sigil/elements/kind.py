@@ -52,9 +52,11 @@ class Kind:
 
     #: What the kind is called where an element is named to its author.
     name = "element"
-    #: The layout declarations every element of the kind starts from, as CSS text.
-    layout: dict[str, str] = {}
-    #: The declarations an element of the kind may state besides layout and type.
+    #: The layout settings every element of the kind starts from. A layout
+    #: takes the ones it knows and passes over the rest, so a kind written
+    #: with boxes in mind still mounts under a layout that has none.
+    layout: dict = {}
+    #: The declarations an element of the kind may state besides layout settings and type.
     declares: frozenset[str] = PAINT
     #: Whether the kind has content of its own whose size layout must ask for.
     measured = False

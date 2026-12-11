@@ -323,14 +323,18 @@ tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
 tree.render([text("Signal", size=24), box((channel(c) for c in channels), gap=8)])
 ```
 
-Keyword arguments are declarations, of three sets:
+Keyword arguments are declarations, of three groups:
 
-- **Layout** (`sigil.elements.LAYOUT`) is CSS's box model with
-  underscores for hyphens: `width`, `min_height`, `padding`, `margin`,
-  `border_width`, `gap`, `flex_grow`, `align_items`, `justify_content`,
-  `grid_template_columns`, `position`, `inset`, `overflow` and the rest.
-  A number is a length in the surface's units, text is CSS as written
-  (`"50%"`, `"1fr 2fr"`), a tuple is its parts in order.
+- **Layout settings** belong to the layout that places the element, not
+  to the element: it keeps them as written and the tree's layout reads
+  them. Under the layout a tree has when given none,
+  `sigil.elements.BoxLayout`, they are CSS's box model with underscores
+  for hyphens (`sigil.elements.LAYOUT`): `width`, `min_height`,
+  `padding`, `margin`, `border_width`, `gap`, `flex_grow`, `align_items`,
+  `justify_content`, `grid_template_columns`, `position`, `inset`,
+  `overflow` and the rest. A number is a length in the surface's units,
+  text is CSS as written (`"50%"`, `"1fr 2fr"`), a tuple is its parts in
+  order.
 - **Paint** (`sigil.elements.PAINT`) is the element's own box: `fill`,
   anything a graphics fills with; `border_color` with `border_width`;
   `border_radius`; `opacity`, which fades the element and what is in it
@@ -340,8 +344,16 @@ Keyword arguments are declarations, of three sets:
   `size`, `weight`, `line_height` and the others). An element that states
   none has the value of the element it is in.
 
-What an element cannot declare is refused where it is written, naming the
-element. `key` names an element among its siblings.
+What an element cannot declare is refused when a tree mounts it, because
+that is when its layout is known: the refusal names the layout, the kind
+of element, and every name that would have been taken. `key` names an
+element among its siblings.
+
+A layout says what it takes. `BoxLayout.settings()` lists the names, and
+`BoxLayout.Settings` is a class with a field for each, so the same
+settings can be written as one object that an editor or a prompt
+completes: `box(layout=BoxLayout.Settings(width=120, gap=8))` is
+`box(width=120, gap=8)`.
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch makes one in `setup`, hands it the whole description
@@ -373,29 +385,51 @@ reconciler: it mounts descriptions, keeps what did not change, and paints
 what is placed. Placing is the work of a `sigil.elements.Layout`, given
 when the tree is made, `Tree(width, height, layout=...)`, and the
 set is open. With none it is `sigil.elements.BoxLayout`, CSS's boxes over
-Taffy, which reads the layout declarations above. A layout is told what
-is mounted, restated, reordered and let go (`mounted`, `stated`,
-`ordered`, `remeasure`, `released`), and `arrange(root, width, height)`
-gives every placed element its `place`, a `sigil.elements.Place`: a
-rectangle from the corner of the box it is in, with its padding and
-border. A layout that places by another rule (a ring, a packing, a
-solver of constraints, positions read from data) is a class with an
-`arrange` of its own, and a place may say more than a rectangle for a
-kind or a sketch that reads it:
+Taffy. A layout is told what is mounted, restated, reordered and let go
+(`mounted`, `stated`, `ordered`, `remeasure`, `released`), and
+`arrange(root, width, height)` gives every placed element its `place`, a
+`sigil.elements.Place`: a rectangle from the corner of the box it is in,
+with its padding and border, and a depth `z`. Of two elements in the same
+box the one with the greater `z` is painted over the other and is the one
+`hit` finds; a layout that places in the plane leaves it zero.
+
+A layout that places by another rule (a ring, a packing, a solver of
+constraints, positions read from data) is a class with an `arrange` of
+its own, and its vocabulary is its own too. Its `Settings` is a dataclass
+of what an element may state for it, with the value each has when
+unstated; the tree reads every element's settings into one, as
+`placed.settings`, and refuses a name that is not a field. A setting cannot have the name
+of a type declaration such as `size`, which every element already
+states for its text, and a tree refuses a layout that has one. The box
+layout's words mean nothing to it, and a kind's starting `layout` is
+taken where the layout has the name and passed over where it has not, so
+the stock kinds mount under any layout:
 
 ```python
-from sigil.elements import Tree, Layout, Place
+from dataclasses import dataclass
+from sigil.elements import Tree, Layout, Place, box
 
 class Ring(Layout):
+    @dataclass(frozen=True)
+    class Settings:
+        span: float = 40.0
+        lift: float = 0.0
+
     def arrange(self, root, width, height):
         root.place = Place(0, 0, width, height)
         for index, child in enumerate(root.children):
             angle = math.tau * index / len(root.children)
-            child.place = Place(width / 2 + 100 * math.cos(angle) - 20,
-                                height / 2 + 100 * math.sin(angle) - 20, 40, 40)
+            span = child.settings.span
+            child.place = Place(width / 2 + 100 * math.cos(angle) - span / 2,
+                                height / 2 + 100 * math.sin(angle) - span / 2,
+                                span, span, z=child.settings.lift)
 
 tree = Tree(480, 480, layout=Ring())
+tree.render([box(span=60, lift=1, fill="#e6edf3"), box(fill="#58a6ff"), box(fill="#58a6ff")])
 ```
+
+`box(padding=8)` on that tree is refused: "'padding' is not something a
+box declares under Ring. Ring takes lift, span; ...".
 
 What an element is belongs to its `sigil.elements.Kind`, and the set is
 open. A kind states the `layout` its elements start from, the names its

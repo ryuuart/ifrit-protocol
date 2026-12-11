@@ -1,8 +1,8 @@
 import pytest
 
 from sigil import Graphics
-from sigil.elements import PAINT, Tree, Element, Kind, LAYOUT, Placed, box, canvas, each, grid, image, row, text
-from sigil.elements.style import length
+from sigil.elements import PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, box, canvas, each, grid, image, row, text
+from sigil.elements.layout import length
 
 
 def test_a_declaration_is_read_as_the_css_the_layout_takes():
@@ -19,15 +19,41 @@ def test_a_declaration_is_read_as_the_css_the_layout_takes():
     assert {"width", "padding_top", "grid_template_columns", "flex_grow"} <= LAYOUT
 
 
-def test_what_an_element_cannot_declare_is_refused_where_it_is_written():
-    with pytest.raises(TypeError, match="'colour' is not something a box declares"):
-        box(colour="red")
-    with pytest.raises(ValueError, match="on a row: 'sideways' is not a value of 'flex-direction'"):
-        row(flex_direction="sideways")
+def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_under():
+    tree = Tree(100, 50)
+    with pytest.raises(TypeError, match="'colour' is not something a box declares under BoxLayout. "
+                                        "BoxLayout takes align_content, .*; a box itself declares border_color, "):
+        tree.render(box(colour="red"))
+    with pytest.raises(ValueError, match="on a row under BoxLayout: 'sideways' is not a value of 'flex-direction'"):
+        tree.render(row(flex_direction="sideways"))
     with pytest.raises(TypeError, match="'width' takes a number or CSS text"):
-        box(width=True)
+        tree.render(box(width=True))
+    with pytest.raises(TypeError, match="'margins' is not something a box declares under BoxLayout"):
+        Tree(100, 50, margins=4)
     with pytest.raises(TypeError, match="a child is an element, text or a list of them"):
         box(object())
+
+    # A refused restatement leaves the element as it was.
+    tree.render(box(key="a", width=10, height=10))
+    with pytest.raises(TypeError, match="'depth' is not something a box declares under BoxLayout"):
+        tree.find("a").set(depth=3)
+    assert tree.bounds("a") == (0, 0, 10, 10)
+
+
+def test_a_layout_says_what_settings_it_takes_and_takes_them_typed():
+    assert BoxLayout.settings().keys() == LAYOUT
+    assert BoxLayout.Settings(width=30).width == 30
+    with pytest.raises(TypeError, match="unexpected keyword argument 'colour'"):
+        BoxLayout.Settings(colour="red")
+    with pytest.raises(TypeError, match="'layout' takes a layout's settings"):
+        box(layout={"width": 30})
+
+    tree = Tree(100, 50)
+    tree.render([box(key="typed", layout=BoxLayout.Settings(width=30, height=10)),
+                 box(key="both", layout=BoxLayout.Settings(width=30, height=10), width=40)])
+    assert tree.bounds("typed") == (0, 0, 30, 10)
+    assert tree.bounds("both") == (0, 10, 40, 10)
+    assert (tree.find("typed").settings.width, tree.find("typed").settings.display) == ("30px", "flex")
 
 
 def test_elements_are_values_and_children_are_flattened():
@@ -284,14 +310,25 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
     tree.find("quarter").set(level=1.0)
     assert tree.bounds("quarter") == (0, 8, 100, 8)
     with pytest.raises(TypeError, match="'level' is not something a box declares"):
-        box(level=1)
+        tree.render(box(level=1))
 
 
 def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
+    from dataclasses import dataclass
+
     from sigil.elements import Layout, Place
 
     class Fan(Layout):
-        """Every element at its declared size, or its content's; children fanned out by a step from the corner."""
+        """Every element at its stated size, or its content's; children fanned out by a step from the corner.
+
+        A child with a ``lift`` stands that much nearer than its siblings.
+        """
+
+        @dataclass(frozen=True)
+        class Settings:
+            width: float = 0.0
+            height: float = 0.0
+            lift: float = 0.0
 
         def __init__(self, step):
             self.step = step
@@ -311,8 +348,8 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
             for index, child in enumerate(placed.children):
                 kind = child.element.kind
                 size = kind.measure(child, None, None, float("inf"), float("inf")) if kind.measured else (
-                    float(child.element.layout.get("width", "0px")[:-2]), float(child.element.layout.get("height", "0px")[:-2]))
-                child.place = Place(index * self.step[0], index * self.step[1], *size)
+                    child.settings.width, child.settings.height)
+                child.place = Place(index * self.step[0], index * self.step[1], *size, z=child.settings.lift)
                 self.fan(child)
 
     fan = Fan((10, 5))
@@ -329,3 +366,25 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
     assert tree.bounds("b") == (0, 0, 20, 20)
     assert fan.told == [("mounted", None), ("mounted", "a"), ("mounted", "label"), ("mounted", "b"),
                         ("released", "label"), ("released", "a")]
+
+    # A layout's settings are its own: the box layout's are not this one's, and the refusal says what is.
+    assert Fan.settings() == {"width": "float", "height": "float", "lift": "float"}
+    with pytest.raises(TypeError, match="'padding' is not something a box declares under Fan. "
+                                        "Fan takes height, lift, width; a box itself declares"):
+        tree.render(box(padding=4))
+
+    # A setting named as a declaration of type would never reach its layout, so the tree refuses the layout.
+    class Sized(Layout):
+        @dataclass(frozen=True)
+        class Settings:
+            size: float = 0.0
+
+    with pytest.raises(TypeError, match="Sized names a setting size, which every element already declares"):
+        Tree(100, 50, layout=Sized())
+
+    # The nearer of two that overlap is painted last and is the one a point hits.
+    tree.render([box(key="near", width=20, height=20, lift=1, fill="#00ff00"),
+                 box(key="far", width=20, height=20, fill="#0000ff")])
+    assert tree.hit(15, 10) is tree.find("near")
+    painted = tree.paint().transcript()
+    assert painted.index("#0000ff") < painted.index("#00ff00")

@@ -26,13 +26,19 @@ class Element:
     ``content`` is whatever the kind shows: a text's string, a canvas's
     function, an image's source. ``options`` are the kind's own settings
     that are not declarations, such as how a text wraps.
+
+    A declaration that is neither the kind's own nor type and ink is a
+    setting of the layout that will place the element, kept in
+    ``settings`` as written. ``layout`` takes the same settings as one
+    object of the layout's own ``Settings`` class, for an author who wants
+    them named and completed as they type; a keyword beside it wins.
     """
 
-    __slots__ = ("kind", "children", "key", "layout", "own", "inherited", "content", "options", "painter",
-                 "declared")
+    __slots__ = ("kind", "children", "key", "settings", "own", "inherited", "content", "options", "painter",
+                 "declared", "_typed")
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None, paint: Callable | None = None,
-                 content=None, options: dict | None = None, **declared):
+                 content=None, options: dict | None = None, layout=None, **declared):
         self.kind = kind
         self.children = tuple(_flatten(children))
         self.key = key
@@ -41,9 +47,9 @@ class Element:
         self.options = dict(options or {})
         #: Every declaration as it was written.
         self.declared = declared
-        layout, self.own, self.inherited = declarations(kind, declared)
-        #: The layout declarations as CSS text, the kind's own first.
-        self.layout = {**kind.layout, **layout}
+        self._typed = layout
+        #: What the element states for the layout that places it, as written.
+        self.settings, self.own, self.inherited = declarations(kind, declared, layout)
 
     def restated(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and ``None`` taking one back.
@@ -53,10 +59,10 @@ class Element:
         """
         return Element(self.kind, self.children, key=self.key, paint=self.painter,
                        content=self.content if content is None else content, options=self.options,
-                       **{**self.declared, **declared})
+                       layout=self._typed, **{**self.declared, **declared})
 
     def _parts(self) -> tuple:
-        return (self.kind, self.children, self.key, self.layout, self.own, self.inherited,
+        return (self.kind, self.children, self.key, self.settings, self.own, self.inherited,
                 self.content, self.options, self.painter)
 
     def __eq__(self, other) -> bool:

@@ -21,7 +21,7 @@ from . import paint as painting
 from .element import Element, box
 from .kind import TEXT
 from .layout import BoxLayout, Layout, Place
-from .style import ROOT
+from .style import INHERITED, ROOT
 
 __all__ = ["Tree", "Placed"]
 
@@ -34,7 +34,7 @@ class Placed:
     """
 
     __slots__ = ("element", "parent", "children", "offset", "inherited", "depends", "state", "handle",
-                 "place", "_tree", "_origin")
+                 "settings", "place", "_tree", "_origin")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -55,6 +55,9 @@ class Placed:
         self.state: dict = {}
         #: The layout's own: whatever it keeps for this element.
         self.handle = None
+        #: The element's layout settings as the tree's layout read them: an
+        #: object of the layout's ``Settings`` class.
+        self.settings = None
         #: Where the layout last put the element, from the corner of the
         #: box it is in. A sketch reads :attr:`bounds`, which is this on
         #: the surface and is brought up to date first.
@@ -145,17 +148,22 @@ class Tree:
     :class:`~sigil.elements.Layout`; with none it is a
     :class:`~sigil.elements.BoxLayout`, CSS's boxes. ``declared`` are
     declarations of the surface itself, which is a box holding the
-    described elements: its ``padding``, its ``fill``, the ``ink`` and type
-    everything is set in unless it says otherwise.
+    described elements: its ``fill``, the ``ink`` and type everything is
+    set in unless it says otherwise, and whatever settings the layout
+    takes, such as a box layout's ``padding``. Its size is the tree's.
     """
 
     def __init__(self, width: float, height: float, *, layout: Layout | None = None, **declared):
         self.width = float(width)
         self.height = float(height)
-        # Refused here, where they were written, if a box cannot declare them.
-        box(**declared)
-        self._declared = declared
         self.layout = BoxLayout() if layout is None else layout
+        taken = sorted(INHERITED & self.layout.settings().keys())
+        if taken:
+            raise TypeError(f"{type(self.layout).__name__} names a setting {', '.join(taken)}, which every element "
+                            f"already declares for the type and ink of its text: the setting needs another name")
+        # Refused here, where they were written, if the layout does not take them.
+        self.layout.read(box(**declared))
+        self._declared = declared
         self._root: Placed | None = None
         self._mounted: set[int] = set()
         self._by_key: dict = {}
@@ -163,14 +171,13 @@ class Tree:
 
     def resize(self, width: float, height: float) -> None:
         self.width, self.height = float(width), float(height)
-        if self._root is not None:
-            self._root.set(width=self.width, height=self.height)
+        self._stale = True
 
     # -- description to what is mounted ------------------------------------------
 
     def render(self, description) -> None:
         """Makes what is mounted match a description, changing only what differs."""
-        surface = box(description, **{"width": self.width, "height": self.height, **self._declared})
+        surface = box(description, **self._declared)
         self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface], ROOT)[0]
         for placed in self._walk(self._root):
             placed.offset = (0.0, 0.0)
@@ -209,8 +216,9 @@ class Tree:
         """
         if id(placed) not in self._mounted:
             raise ValueError("this element is no longer mounted: a later description left it out")
+        settings = self.layout.read(element)
         before, placed.element = placed.element, element
-        self._state(placed, before, element, ROOT if placed.parent is None else placed.parent.inherited)
+        self._state(placed, before, element, ROOT if placed.parent is None else placed.parent.inherited, settings)
         for inside in self._walk(placed):
             if inside is not placed:
                 self._state(inside, inside.element, inside.element, inside.parent.inherited)
@@ -226,8 +234,13 @@ class Tree:
         if changed:
             self.layout.ordered(placed)
 
-    def _state(self, placed: Placed, before: Element | None, element: Element, inherited: dict) -> None:
+    def _state(self, placed: Placed, before: Element | None, element: Element, inherited: dict,
+               settings=None) -> None:
         """Brings a placed element's own layout, type and measured content up to a description."""
+        if settings is not None:
+            placed.settings = settings
+        elif before is None or before.kind is not element.kind or before.settings != element.settings:
+            placed.settings = self.layout.read(element)
         self.layout.stated(placed, before)
         placed.inherited = {**inherited, **element.inherited} if element.inherited else inherited
         kind = element.kind
@@ -308,7 +321,10 @@ class Tree:
 
     def _hit(self, placed: Placed, x: float, y: float) -> Placed | None:
         x, y = x - placed.offset[0], y - placed.offset[1]
-        for child in reversed(placed.children):
+        children = placed.children
+        if any(child.place.z for child in children):
+            children = sorted(children, key=lambda child: child.place.z)
+        for child in reversed(children):
             found = self._hit(child, x, y)
             if found is not None:
                 return found

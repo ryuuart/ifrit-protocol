@@ -29,7 +29,9 @@ has when given none.
 
 That layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
 ``flex_grow``, ``grid_template_columns`` and the rest, a number being a
-length in the surface's units. This is not a page: there is no style sheet,
+length in the surface's units. The words are the layout's, not the
+element's: an element keeps them as written, each layout states the
+settings it takes, and another layout takes others. This is not a page: there is no style sheet,
 no cascade and no HTML here. A document styled by CSS is a
 :class:`sigil.page.Page`.
 """
@@ -37,10 +39,10 @@ no cascade and no HTML here. A document styled by CSS is a
 from .tree import Placed, Tree
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .kind import Kind
-from .layout import BoxLayout, Layout, Place
-from .style import INHERITED, LAYOUT, PAINT
+from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
+from .style import INHERITED, PAINT
 
 __all__ = [
-    "BoxLayout", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
+    "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
     "box", "canvas", "column", "each", "grid", "image", "row", "text",
 ]

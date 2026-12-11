@@ -36,13 +36,22 @@ def _own_then_children(graphics: Graphics, placed, width: float, height: float) 
     if not placed.children:
         return
     here = placed.bounds[:2]
-    if element.layout.get("overflow") in ("hidden", "clip"):
+    # Children are painted back to front: by the depth the layout gave each,
+    # and in the tree's order where depths are equal.
+    children = placed.children
+    if any(child.place.z for child in children):
+        children = sorted(children, key=_depth)
+    if getattr(placed.settings, "overflow", None) in ("hidden", "clip"):
         with graphics.layer(clip=outline(0.0, 0.0, width, height, _radius(element, width, height))):
-            for child in placed.children:
+            for child in children:
                 subtree(graphics, child, here)
     else:
-        for child in placed.children:
+        for child in children:
             subtree(graphics, child, here)
+
+
+def _depth(placed) -> float:
+    return placed.place.z
 
 
 def _radius(element, width: float, height: float) -> float:
