@@ -13,6 +13,13 @@ table of what is said, and its name leaves the rows of
 [each sketch](#each-sketch). A sketch written here that draws what one of
 the catalogue's drew is entered under [written here](#written-here).
 
+**A row is not a feature owed.** It names something the catalogue draws
+that is to be reachable here; it does not ask the library nearest to it
+for a declaration. A thing is said when some library says it over a seam
+this tree offers, and that library may be a crate or a package of its
+own. Where no seam reaches a row, the seam is the work, and a seam is
+judged by how many rows it closes without knowing any of them.
+
 ## The three states
 
 - **Said**: one word here says it.
