@@ -1026,6 +1026,12 @@ class World:
         drawn = self._rasters.get(name)
         if drawn is not None and drawn[1] == how and drawn[0] == source:
             return drawn[2]
+        if source.surfaces():
+            # What a world wears is drawn off the frame's device and handed to
+            # the world as pixels, and a composition is a texture on that device.
+            raise ValueError("a world wears a drawing that shows a composition, which is made on the frame's "
+                             "graphics device and does not reach a world's textures: show the composition "
+                             "in the frame, or let the world wear the drawing without it")
         image = _native.render_cpu(source, worn.width, worn.height, scale * worn.density, None, exact)
         # The picture is kept as it was when it was drawn, since the one given
         # can be drawn on further.

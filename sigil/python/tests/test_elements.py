@@ -481,8 +481,41 @@ def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     assert shown.count("#336699") == 2
 
     tree.render(image(object(), width=10, height=10))
-    with pytest.raises(TypeError, match="an image element shows an image or a maker"):
+    with pytest.raises(TypeError, match="an image element shows an image, a maker or a composition"):
         tree.paint()
+
+
+def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_device):
+    from sigil.compositor import shader
+    from sigil.painter import Painter
+    from sigil.session import Frame
+
+    # Red on the left half of whatever it fills, blue on the right, and as
+    # green as it was made wide.
+    halves = shader("""
+    fn shade(uv: vec2<f32>) -> vec4<f32> {
+        let side = select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), uv.x < 0.5);
+        return vec4<f32>(side.r, frame.resolution.x / 255.0, side.b, 1.0);
+    }
+    """)
+
+    def over(graphics, placed):
+        graphics.image(halves, 0, 0, placed.place.width, placed.place.height)
+
+    tree = Tree(100, 40)
+    tree.render(row(image(halves, key="element", width=40, height=20, padding=5, border_radius=4),
+                    box(key="painted", width=60, height=40, paint=over)))
+    painter = Painter()
+    frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+    # One composition, shown at two sizes: the element's content and the painted box.
+    assert {(made.width, made.height) for made in frame.composed().values()} == {(30.0, 10.0), (60.0, 40.0)}
+    drawn = frame.render("auto")
+    assert drawn.pixel(10, 10) == (255, 30, 0, 255) and drawn.pixel(30, 10) == (0, 30, 255, 255)
+    assert drawn.pixel(2, 2)[3] == 0, "the padding is left clear"
+    assert drawn.pixel(50, 30) == (255, 60, 0, 255) and drawn.pixel(90, 30) == (0, 60, 255, 255)
+
+    # With no painter at work the picture names a composition nothing makes.
+    assert tree.paint().surfaces()[0].startswith("unpainted composition")
 
 
 def test_an_image_is_fitted_to_the_room_its_element_has():

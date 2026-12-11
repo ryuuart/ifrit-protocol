@@ -8,10 +8,18 @@ frame before. It takes the makers themselves, is a description, and
 draws nothing; whoever paints it asks each maker for its picture at the
 clock's time, and a device evaluates the rest.
 
-Every node stands for a whole frame, and a maker in one is stretched over
-the frame. A composition is built from the functions here::
+A composition has no size of its own. Returned from ``draw`` it is the
+frame; shown in a drawing, with ``graphics.image(composition, x, y, width,
+height)``, it is made at the size it is shown at. Every node stands for
+the whole of that size, and a maker in one is drawn over it. A composition
+is built from the functions here::
 
     frame = stack(solid("#101418"), canvas, layer(canvas, blur=12, blend="add", opacity=0.6))
+
+Everything a composition is made from stays on the graphics device: what a
+maker draws is rasterised into a texture there, a composition shown in a
+drawing is a texture the drawing samples, and only the finished frame is
+read back, when someone asks for its pixels.
 """
 
 from __future__ import annotations
@@ -23,14 +31,14 @@ from . import _native
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
-__all__ = ["Node", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
+__all__ = ["Node", "Composed", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
 
 #: The ways a layer combines with what is beneath it.
 BLENDS = ("normal", "add", "multiply", "screen")
 
 
 class Node:
-    """One step of a composition, standing for a whole frame."""
+    """One step of a composition, standing for the whole of what the composition is made at."""
 
     def blurred(self, sigma: float) -> "Blur":
         """This node under a Gaussian blur of ``sigma`` units."""
@@ -78,6 +86,23 @@ class Shown(Node):
 
     def describe(self, indent: str = "") -> str:
         return f"{indent}{type(self.maker).__name__.lower()} {_size(self.maker)}"
+
+
+@dataclass(frozen=True)
+class Composed:
+    """A composition made at a size of its own: what a frame holds for one a drawing shows.
+
+    ``node`` is the composition with every maker in it already a surface
+    by name; ``width`` and ``height`` are in units, and the device makes
+    it at the frame's scale.
+    """
+
+    node: Node
+    width: float
+    height: float
+
+    def describe(self, indent: str = "") -> str:
+        return self.node.describe(indent)
 
 
 def _size(maker) -> str:

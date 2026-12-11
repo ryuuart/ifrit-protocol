@@ -2,8 +2,9 @@ import pytest
 
 import sigil
 from sigil import Graphics, Transform
-from sigil.compositor import _flatten, layer, previous, shader, solid, stack
+from sigil.compositor import Composed, _flatten, layer, previous, shader, solid, stack
 from sigil.painter import Painter
+from sigil.session import Frame
 
 
 def square(color, x=0.0, size=20.0, width=40.0, height=20.0):
@@ -97,3 +98,121 @@ def test_a_shader_reads_its_inputs_uniforms_and_clock(needs_device):
     assert image.pixel(4, 4) == (128, 255, 128, 255)
     with pytest.raises(ValueError, match="shade"):
         sigil.device().render(shader("fn wrong() {}", solid("#000"))._native(), {}, 8, 8)
+
+
+# The left half of whatever it fills is red and the right half blue, and
+# the green channel is how many pixels wide it was made.
+HALVES = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let side = select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), uv.x < 0.5);
+    return vec4<f32>(side.r, frame.resolution.x / 255.0, side.b, 1.0);
+}
+"""
+
+
+def framed(maker, width=40.0, height=20.0, scale=1.0):
+    painter = Painter(scale=scale)
+    composed = painter.composition(maker)
+    return Frame(width, height, 0.0, 0, painter.surfaces, composed, scale)
+
+
+def test_a_composition_shown_in_a_drawing_is_made_at_the_size_it_is_shown_at(needs_device):
+    canvas = Graphics(40, 20)
+    canvas.clear("#ffffff")
+    canvas.image(shader(HALVES), 10, 5, 20, 10)
+    with pytest.raises(ValueError, match="give image\\(\\) the width and height"):
+        canvas.image(shader(HALVES), 10, 5)
+
+    frame = framed(canvas)
+    assert frame.transcript() == (
+        "frame 40 by 20 at 0s\n"
+        "source graphics\n"
+        "surface composition\n"
+        "  composition 20 by 10\n"
+        "    shader of 5 lines\n"
+        "surface graphics\n"
+        "  fill rect (0, 0, 40, 20) #ffffff\n"
+        "  surface composition 20 by 10 at (10, 5)\n"
+    )
+    assert frame.needs_device
+    with pytest.raises(ValueError, match="a composition shown in a drawing"):
+        frame.render("cpu")
+    for scale in (1.0, 2.0):
+        image = frame.render("auto", scale)
+        # Made as many pixels wide as it is shown, so no pixel of it is stretched.
+        made = int(20 * scale)
+        assert image.pixel(int(12 * scale), int(8 * scale)) == (255, made, 0, 255)
+        assert image.pixel(int(28 * scale), int(8 * scale)) == (0, made, 255, 255)
+        assert image.pixel(int(5 * scale), int(8 * scale)) == (255, 255, 255, 255)
+        assert image.pixel(int(12 * scale), int(17 * scale)) == (255, 255, 255, 255)
+
+
+def test_a_drawing_names_what_it_shows_as_its_frame_does_and_keeps_the_names():
+    halves = shader(HALVES)
+    kept = Graphics(40, 20)
+    kept.image(halves, 0, 0, 10, 10)
+    kept.image(halves, 20, 0, 10, 10)
+    kept.image(halves, 0, 10, 40, 10)
+    # A second graphics drawn every frame, painted before the first.
+    fresh = Graphics(40, 20)
+    fresh.image(shader(HALVES, gain=1.0), 0, 0, 40, 20)
+
+    first = framed(kept)
+    assert first.composed() == {"composition": Composed(halves, 10.0, 10.0),
+                                "composition 2": Composed(halves, 40.0, 10.0)}
+    assert first.surfaces["graphics"].surfaces() == ["composition", "composition 2"]
+    before = first.surfaces["graphics"].transcript()
+
+    # The same drawing in a frame that names another composition first.
+    second = framed(stack(fresh, kept))
+    assert second.surfaces["graphics 2"].surfaces() == ["composition 2", "composition 3"]
+    # The frame painted before still holds the picture under the names it gave.
+    assert first.surfaces["graphics"].transcript() == before
+    # Painted the same way again, the picture is the same value.
+    assert framed(stack(fresh, kept)).surfaces["graphics 2"] == second.surfaces["graphics 2"]
+
+
+def test_a_drawing_drawn_into_another_brings_what_it_shows(needs_device):
+    inset = Graphics(20, 10)
+    inset.image(shader(HALVES), 0, 0, 20, 10)
+    canvas = Graphics(40, 20)
+    canvas.clear("#ffffff")
+    canvas.draw(inset, 10, 5)
+    assert framed(canvas).render("auto").pixel(12, 8) == (255, 20, 0, 255)
+
+    # A graphics painted for one frame, then drawn into a drawing of another.
+    framed(inset)
+    again = Graphics(40, 20)
+    again.image(shader(HALVES, gain=2.0), 0, 0, 5, 5)
+    again.draw(inset, 10, 5)
+    frame = framed(again)
+    assert sorted(frame.composed()) == ["composition", "composition 2"]
+    assert frame.render("auto").pixel(28, 8) == (0, 20, 255, 255)
+
+    # Its picture alone does not say what the composition is, and nothing makes it.
+    alone = Graphics(40, 20)
+    alone.draw(Graphics(20, 10).picture)
+    lost = Graphics(20, 10)
+    lost.image(shader(HALVES), 0, 0, 20, 10)
+    alone.draw(lost.picture)
+    with pytest.raises(ValueError, match="'unpainted composition"):
+        framed(alone).render("device")
+
+
+def test_a_maker_in_a_shown_composition_is_painted_once_and_cannot_be_what_shows_it(needs_device):
+    dot = square("#ff0000", size=10, width=20, height=10)
+    invert = "fn shade(uv: vec2<f32>) -> vec4<f32> { let ink = sample(input0, uv); return vec4<f32>(ink.a - ink.rgb, ink.a); }"
+    canvas = Graphics(40, 20)
+    canvas.image(shader(invert, dot), 0, 0, 20, 10)
+    canvas.image(stack(dot), 20, 10, 20, 10)
+    frame = framed(canvas)
+    assert sorted(frame.surfaces) == ["composition", "composition 2", "graphics", "graphics 2"]
+    image = frame.render("auto")
+    # The graphics is drawn over each composition in the composition's units.
+    assert image.pixel(5, 5) == (0, 255, 255, 255)
+    assert image.pixel(25, 15) == (255, 0, 0, 255)
+    assert image.pixel(15, 5) == (0, 0, 0, 0)
+
+    canvas.image(shader(invert, canvas), 0, 0, 40, 20)
+    with pytest.raises(ValueError, match="a graphics is shown inside itself"):
+        framed(canvas)

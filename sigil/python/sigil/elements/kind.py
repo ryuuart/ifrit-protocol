@@ -29,6 +29,7 @@ from __future__ import annotations
 import math
 
 from .. import _native
+from .. import compositor as composition
 from .. import text as typesetting
 from ..draw import Graphics
 from ..painter import Painter
@@ -196,7 +197,7 @@ class _Canvas(Kind):
         if width > 0 and height > 0:
             surface = Graphics(width, height)
             placed.element.content(surface)
-            graphics.draw(surface.finish(), x, y)
+            graphics.draw(surface, x, y)
 
 
 #: How an image's source is fitted to the room its element has, by the names of CSS ``object-fit``.
@@ -254,10 +255,18 @@ class _Image(Kind):
         if room[2] <= 0 or room[3] <= 0:
             return
         source = placed.element.content
+        if isinstance(source, composition.Node):
+            # A composition has no size of its own: it is made at the room's.
+            if placed.element.own.get("border_radius"):
+                with graphics.layer(clip=painting.content_outline(placed)):
+                    graphics.image(source, *room)
+            else:
+                graphics.image(source, *room)
+            return
         is_maker = callable(getattr(source, "_paint", None))
         made = Painter.current().content(source) if is_maker else source
         if not isinstance(made, (_native.Image, _native.Picture)):
-            raise TypeError(f"an image element shows an image or a maker, not {source!r}")
+            raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
         natural = placed.depends
         x, y, width, height = self.fitted(placed.element.own.get("fit", "fill"), natural, room)
         # The source is cut to the room only where it would show outside

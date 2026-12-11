@@ -40,11 +40,10 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 | Of the 216 sketches | |
 | --- | ---: |
 | every word is said | 8 |
-| nothing is absent, and something is by hand | 86 |
-| something is absent | 122 |
+| nothing is absent, and something is by hand | 133 |
+| something is absent | 75 |
 
-Of the 122, one thing is absent for 65, two for 34, and three or more
-for 23.
+Of the 75, one thing is absent for 56, two for 17, and three for 2.
 
 ## What is absent
 
@@ -52,29 +51,23 @@ for 23.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
-| Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | 22 | `sigil.compositor.shader` runs a program over a whole frame, and a NumPy array is an image; neither is a paint that fills a path or a text |
-| Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | 6 | none |
-| Point operators and instancing | `pop::`, `instancing::`, `mesh::Cloud`, `points::` | 24 | 11 | every object of a scene is stated one by one |
-| Natural-media brushes | `brush::` | 24 | 6 | none |
-| Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 4 | `sun`, `lamp`, `spot`; colour, metal and roughness |
-| Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | 3 | an image is laid once, at its size or fitted |
-| Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge`, `by::spans` | 11 | 0 | clipping to a path |
+| Point operators and instancing | `pop::`, `instancing::`, `mesh::Cloud`, `points::` | 24 | 16 | every object of a scene is stated one by one |
+| Natural-media brushes | `brush::` | 24 | 15 | none |
+| Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 10 | `sun`, `lamp`, `spot`; colour, metal and roughness |
 | Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | 2 | none |
-| Textures shared with another program | `deviceImage`, `importNative`, Syphon | 5 | 3 | none |
+| Textures shared with another program | `deviceImage`, `importNative`, Syphon | 5 | 4 | none |
 | Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 3 | none |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a sheet in a world wears |
 | Video | `media::Video` | 2 | 1 | none |
-| Colour transforms through OCIO | `ocio::` | 2 | 1 | none |
+| Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
 | Compute passes on the device | `diligent::runtime` | 1 | 0 | a fragment program over a frame, and the last frame fed back |
 | Substance materials | `substance::` | 1 | 1 | none |
 
-Generated fills lead: 66 sketches reach for one, and for 22 it is all
-that is absent. They, the filters, the repeating fills and the masks are
-all paints and layers of the one 2D picture, and with the four in place
-47 of the 122 have nothing absent. For 72 of the 122 everything absent is
-in the 2D picture, text and paths included; for 20 it is all in the
-scene: its surfaces and lights, its points, its textures shared with
-another program.
+Brushes and points lead: 24 sketches reach for each, and it is all that
+is absent for 15 and for 16 of them. For 33 of the 75 everything absent
+is in the scene: its surfaces and lights, its points, its textures
+shared with another program. For 25 it is in the 2D picture: brushes,
+operations on paths, annotations of a text, an element turned in depth.
 
 ## What is reached by hand
 
@@ -82,27 +75,39 @@ another program.
 | --- | --- | ---: | --- |
 | The house's pieces: stage, comparison, well, section, readout | `kit::stage`, `comparison`, `well`, `section`, `cell`, `readout`, `formatted` | 155 | `sigil.kit` holds the palette, the type and a page with its style sheet; each piece is written out where it is wanted |
 | Drawings laid under and over an element's content | `background`, `foreground`, `overlay`, `decorations::border`, `doubleBorder`, `wash` | 89 | more boxes stood in the same place, or a `canvas` |
+| Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | a `shader` shown in a drawing with the pen's `image`, at the size it is to fill, under a `layer(clip=)` for a shape or masked by a drawing of the text; the program is the sketch's own WGSL, there being no stock field, noise or pattern |
 | Strokes on an element's outline: caps, joins, dashes, a part of the way round, inside or outside the edge | `stroke(...)` in `stroke`, `foreground`, `background`; `spans::upTo`, `corners`, `edges`; `StrokePosition`; `decorationOutline` | 64 | `border` is one colour all the way round; any other stroke is the pen's `stroke`, `stroke_cap`, `stroke_join` and `dash` in a `canvas` that draws the outline again |
 | An element whose outline is a shape, not its box | `shape(...)` | 59 | a `canvas` fills a path; nothing gives a path to an element's fill, border, shadows and clipping at once |
 | Stock shapes: star, squircle, sector, annulus, blob, arrow, spiral, ticks | `shapes::star`, `squircle`, `sector`, `annulus`, `blob`, `arrow`, `spiral`, `chamfered`, `notched`, `ticks`, `arc` | 48 | a `Path` from its points and curves; the pen's `polygon` and `arc` |
 | Curves, chance and envelopes as signals | `curve::`, `chance::`, `envelope::` | 35 | `random`, NumPy, `sigil.motion.keyframes` |
 | Things placed round rings and ellipses and along paths | `arrange::onRing`, `onEllipse`, `along`, `cellRect`; `operators` | 32 | trigonometry, and `Path.sample` |
 | A page that states its own surface for a scene's light | `surface::program`, `surface::unlit`, `normalFromHeight`, `compose::relief` | 29 | a material's maps are drawings: the page is painted once more for each map |
+| Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | what is to be filtered is drawn in a graphics or a tree of its own, and a `shader` over it is shown with `image` where the drawing stood; for what lies beneath, the same drawing is shown plain and then filtered under a clip |
 | Entrances, exits and transitions | `enter`, `exit`, `transition`, the kit's entrances | 24 | `sigil.motion` on values the sketch holds; an element that has left the tree is the sketch's to keep until it is gone |
 | Stock effects on the glyphs of a text | `textFx` | 21 | glyph by glyph: a `Layout` gives its glyphs and the pen's `glyph` and `glyphs` draw them where the sketch puts them |
+| Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | a `shader` that reads a drawing of the tile at `fract` of where it is, shown with `image`; a region of an image is the image moved under a `layer(clip=)` |
 | Glow | `Filter::glow` | 13 | the drawing again in a blurred `layer` blended `add` |
 | Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `sigil.text` sets text into a `Flow` with shapes cut out of it and says where the text that did not fit starts; a `text` element takes neither |
+| Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge`, `by::spans` | 11 | a `shader` over two drawings that multiplies one by what it reads of the other, shown with `image` |
 | Messages from outside | `data::connect`, `Connection`, `Message` | 8 | a Python library of the sketch's choosing |
 | Wires routed between elements | `routers::`, `connect::` | 7 | `Tree.find` gives each box; the route is the sketch's |
 | Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.world.Mesh` takes points and triangles |
 | Particles, flocking and constrained bodies | `physics::` | 4 | NumPy |
 | A texture that plays through a sheet of frames | `flipbook` | 2 | the sketch draws the frame it is at |
 
-Of the 94 sketches for which nothing is absent, 8 have every word. With
+Four of these rows go one way: generated fills, filters past blur and
+shadow, masks and repeating fills are each a composition shown in a
+drawing, made at the size it is shown at, and 47 sketches reach for at
+least one of them and for nothing that is absent. The way is open and
+bare: the program is WGSL the sketch writes, there being no stock field,
+noise, pattern, bevel or mask to name; it is drawn on a graphics device
+only; and a drawing a world wears cannot take it.
+
+Of the 141 sketches for which nothing is absent, 8 have every word. With
 the house's pieces said there are 28; with the drawings under and over an
 element as well, 43; with the shape of an element, the strokes on its
 outline and the stock shapes, 50; with arranging, signals and presence,
-64.
+64. With those four said as well, each step is 11, 37, 57, 71 and 92.
 
 ## What is said
 
@@ -174,6 +179,8 @@ every word that was counted.
 | `data_sources` |  | house pieces |
 | `decay_step` |  | house pieces |
 | `document_styles` |  | house pieces |
+| `evangelion` |  | filters |
+| `fludd_monochord` |  | filters |
 | `frame_inputs` |  | house pieces |
 | `gif_frames` |  | house pieces |
 | `grid_layouts` |  | house pieces |
@@ -198,6 +205,7 @@ every word that was counted.
 | `stargate_slit_scan` |  | slots |
 | `text_paints` |  | house pieces |
 | `text_wrap` |  | house pieces |
+| `voyager_instruction_plate` |  | filters |
 | `xcom_battlescape` |  | slots |
 | `channel_bind` |  | house pieces, feeds |
 | `control_surfaces` |  | house pieces, feeds |
@@ -209,171 +217,168 @@ every word that was counted.
 | `frame_grid` |  | arranging, house pieces |
 | `material_atlas` |  | arranging, house pieces |
 | `nine_slice` |  | slots, house pieces |
+| `observable_reaction_diffusion` |  | slots, generated fills |
+| `p5_fractal_garden` |  | slots, generated fills |
 | `p5_mixed_forms` |  | slots, house pieces |
+| `p5_refractive_metaballs` |  | slots, generated fills |
 | `paragraph_sheet` |  | text flow, house pieces |
+| `pattern_sequence` |  | house pieces, generated fills |
 | `phone_sky` |  | house pieces, feeds |
 | `python_entrances` |  | text effects, presence |
 | `python_kit_specimen` |  | shape, house pieces |
+| `python_layer_stack` |  | slots, generated fills |
 | `python_numpy_bridge` |  | slots, signals |
 | `python_text_fx` |  | text effects, presence |
 | `resource_hub` |  | slots, house pieces |
+| `sdf_star` |  | house pieces, generated fills |
 | `shadow_play` |  | slots, lit page |
 | `surface_components` |  | slots, house pieces |
 | `threaded_story` |  | text flow, house pieces |
+| `winamp_base` |  | house pieces, generated fills |
 | `annotated_margin` |  | text effects, presence, house pieces |
 | `blend_options` |  | stock shapes, arranging, house pieces |
+| `blur_falloff` |  | house pieces, generated fills, filters |
 | `border_weave` |  | slots, stock shapes, house pieces |
 | `bousen` |  | text effects, presence, house pieces |
+| `chrome_type` |  | strokes, house pieces, filters |
 | `contour_poses` |  | stock shapes, arranging, house pieces |
 | `coverage_boundary` |  | strokes, stock shapes, house pieces |
+| `ember_decode` |  | text effects, house pieces, generated fills |
 | `feed_sky` |  | house pieces, signals, feeds |
+| `field_shelf` |  | house pieces, generated fills, repeating fills |
 | `kinetic_card` |  | text effects, presence, house pieces |
 | `l_systems` |  | slots, house pieces, signals |
 | `lantern_room` |  | arranging, house pieces, lit page |
+| `matte_luma` |  | house pieces, generated fills, masks |
+| `noise_shelf` |  | arranging, house pieces, generated fills |
+| `nostromo_monitor` |  | slots, signals, filters |
+| `paint_shelf` |  | slots, house pieces, repeating fills |
 | `penrose_paving` |  | strokes, house pieces, signals |
 | `routers_straight` |  | arranging, house pieces, routing |
 | `tategaki` |  | text effects, presence, house pieces |
+| `tile_map` |  | arranging, house pieces, repeating fills |
 | `twoadvanced_equipment` |  | slots, house pieces, signals |
 | `web_panel` |  | slots, arranging, house pieces |
+| `zellige` |  | strokes, house pieces, generated fills |
 | `bg3_dice_roll` |  | slots, strokes, shape, stock shapes |
 | `bound_lane` |  | strokes, shape, stock shapes, house pieces |
 | `cascade` |  | slots, strokes, presence, house pieces |
+| `crt_bloom` |  | glow, house pieces, generated fills, filters |
 | `curve_shelf` |  | strokes, shape, stock shapes, house pieces |
+| `elastic_type` |  | strokes, text effects, house pieces, generated fills |
 | `flocking` |  | slots, house pieces, signals, physics |
 | `horizontal_flow` |  | shape, stock shapes, text flow, house pieces |
 | `mawarikomi` |  | shape, stock shapes, text flow, house pieces |
+| `noise_sheet` |  | slots, house pieces, signals, generated fills |
 | `packing` |  | slots, stock shapes, house pieces, signals |
 | `python_type_atelier` |  | strokes, shape, text flow, house pieces |
 | `set_stagger` |  | presence, house pieces, lit page, solids |
 | `shape_tour` |  | strokes, shape, stock shapes, house pieces |
+| `stock_materials` |  | slots, strokes, house pieces, generated fills |
 | `vagrant_story_target` |  | slots, arranging, text flow, lit page |
+| `aero_desktop` |  | strokes, glow, house pieces, generated fills, filters |
+| `chevreul_circle` |  | strokes, shape, stock shapes, house pieces, generated fills |
+| `dunhuang_star_chart` |  | slots, strokes, house pieces, routing, generated fills |
+| `eva_magi_deliberation` |  | slots, strokes, shape, filters, masks |
 | `operator_dial` |  | slots, strokes, shape, arranging, house pieces |
 | `rota_convocationis` |  | slots, strokes, shape, stock shapes, glow |
 | `service_map` |  | slots, strokes, arranging, house pieces, routing |
+| `text_on_path` |  | strokes, shape, stock shapes, house pieces, repeating fills |
+| `vertigo_titles` |  | strokes, house pieces, signals, generated fills, filters |
+| `axis_ripple` |  | slots, strokes, text effects, house pieces, signals, generated fills |
+| `black_watch` |  | strokes, shape, stock shapes, house pieces, signals, generated fills |
+| `cde_motif` |  | slots, shape, arranging, house pieces, generated fills, masks |
+| `flow_fields` |  | slots, arranging, house pieces, signals, physics, generated fills |
+| `karaoke_wipe` |  | slots, strokes, shape, text effects, house pieces, generated fills |
+| `matrix_rain` |  | slots, glow, text effects, house pieces, signals, generated fills |
+| `tonhalle_posters` |  | strokes, shape, stock shapes, house pieces, generated fills, masks |
+| `wardnet_live` |  | glow, text effects, presence, feeds, generated fills, filters |
 | `composer_queries` |  | slots, strokes, shape, stock shapes, arranging, house pieces, routing |
+| `fallout2_charsheet` |  | slots, strokes, shape, glow, generated fills, filters, repeating fills |
+| `psx_doom_fire` |  | slots, strokes, text effects, presence, house pieces, generated fills, filters |
+| `spacejam_1996` |  | slots, strokes, shape, stock shapes, glow, house pieces, filters |
+| `thaumonomicon` |  | slots, shape, stock shapes, arranging, house pieces, routing, generated fills |
+| `ds2_bench` |  | slots, strokes, shape, stock shapes, glow, signals, generated fills, filters |
+| `nightingale_coxcomb` |  | slots, strokes, shape, stock shapes, text effects, presence, house pieces, generated fills |
+| `persona_menu` |  | strokes, shape, stock shapes, glow, presence, house pieces, generated fills, filters |
 | `shipping_forecast` |  | strokes, shape, stock shapes, arranging, text effects, presence, house pieces, signals |
-| `evangelion` | filters |  |
-| `fludd_monochord` | filters |  |
+| `y2k_chrome` |  | slots, strokes, shape, stock shapes, glow, house pieces, generated fills, filters |
+| `flourish` |  | slots, strokes, shape, stock shapes, arranging, text flow, presence, house pieces, routing, generated fills, filters, repeating fills |
 | `metroid_scan_visor` | depth |  |
-| `voyager_instruction_plate` | filters |  |
 | `brush_dynamics` | brushes | slots |
 | `guest_picture` | shared textures | house pieces |
-| `observable_reaction_diffusion` | generated fills | slots |
 | `ocio_view` | OCIO | house pieces |
-| `p5_fractal_garden` | generated fills | slots |
-| `p5_refractive_metaballs` | generated fills | slots |
-| `pattern_sequence` | generated fills | house pieces |
 | `python_botanical_study` | brushes | slots |
-| `python_layer_stack` | generated fills | slots |
 | `ruby_kenten` | annotations | house pieces |
-| `sdf_star` | generated fills | house pieces |
 | `shahnameh_folio` | brushes | text flow |
 | `soft_boxes` | surfaces and lights | slots |
 | `surface_lobes` | surfaces and lights | slots |
 | `warichu_placeholder` | annotations | house pieces |
-| `winamp_base` | generated fills | house pieces |
 | `brush_botanical_study` | brushes | slots, arranging |
+| `brush_engine_atlas` | brushes | slots, generated fills |
 | `brush_live_tutorial` | brushes | slots, arranging |
-| `chrome_type` | filters | strokes, house pieces |
 | `deformed_cloud` | points | house pieces, lit page |
-| `ember_decode` | generated fills | text effects, house pieces |
 | `first_light` | points | house pieces, signals |
 | `guest_body` | shared textures | house pieces, lit page |
 | `import_native` | shared textures | house pieces, lit page |
 | `mesh_attributes` | points | house pieces, lit page |
-| `noise_shelf` | generated fills | arranging, house pieces |
-| `nostromo_monitor` | filters | slots, signals |
-| `paint_shelf` | repeating fills | slots, house pieces |
 | `path_booleans` | path operations | stock shapes, house pieces |
 | `pop_operators` | points | shape, house pieces |
 | `python_compose_stamps` | brushes | slots, house pieces |
+| `python_flipbook_fire` | surfaces and lights | flipbook, repeating fills |
 | `python_plaque` | surfaces and lights | slots, strokes |
-| `tile_map` | repeating fills | arranging, house pieces |
+| `slang_portable` | surfaces and lights | house pieces, generated fills |
 | `video_compose` | video | arranging, house pieces |
-| `zellige` | generated fills | strokes, house pieces |
 | `card_flip` | depth | slots, strokes, house pieces |
 | `dart_flight` | points | house pieces, lit page, signals |
-| `elastic_type` | generated fills | strokes, text effects, house pieces |
 | `form_system` | path operations | slots, strokes, shape |
 | `glow_trail` | points | arranging, house pieces, signals |
 | `mesh_codecs` | points | house pieces, lit page, solids |
-| `noise_sheet` | generated fills | slots, house pieces, signals |
+| `p5_liquid_layers` | brushes | slots, arranging, generated fills |
 | `place_repeat_tiles` | points | shape, stock shapes, house pieces |
-| `stock_materials` | generated fills | slots, strokes, house pieces |
 | `yarn_marquee` | points | house pieces, lit page, signals |
 | `bullets_dropcap` | annotations | shape, stock shapes, text flow, house pieces |
-| `chevreul_circle` | generated fills | strokes, shape, stock shapes, house pieces |
-| `dunhuang_star_chart` | generated fills | slots, strokes, house pieces, routing |
 | `environment_maps` | surfaces and lights | strokes, shape, house pieces, lit page |
+| `material_children` | surfaces and lights | strokes, stock shapes, house pieces, generated fills |
+| `minard_1869` | brushes | slots, strokes, generated fills, masks |
 | `pop_sinks` | points | shape, stock shapes, house pieces, lit page |
+| `severance_macrodata` | surfaces and lights | strokes, signals, generated fills, filters |
+| `spell_circle` | shared textures | strokes, feeds, generated fills, masks |
 | `substance_swatches` | Substance | slots, strokes, arranging, house pieces |
-| `text_on_path` | repeating fills | strokes, shape, stock shapes, house pieces |
-| `axis_ripple` | generated fills | slots, strokes, text effects, house pieces, signals |
-| `black_watch` | generated fills | strokes, shape, stock shapes, house pieces, signals |
-| `flow_fields` | generated fills | slots, arranging, house pieces, signals, physics |
-| `karaoke_wipe` | generated fills | slots, strokes, shape, text effects, house pieces |
-| `matrix_rain` | generated fills | slots, glow, text effects, house pieces, signals |
+| `daemon_console` | OCIO | text effects, presence, house pieces, signals, generated fills |
 | `mesh_generators` | points | stock shapes, house pieces, lit page, signals, solids |
-| `spacejam_1996` | filters | slots, strokes, shape, stock shapes, glow, house pieces |
-| `thaumonomicon` | generated fills | slots, shape, stock shapes, arranging, house pieces, routing |
-| `nightingale_coxcomb` | generated fills | slots, strokes, shape, stock shapes, text effects, presence, house pieces |
-| `blur_falloff` | generated fills, filters | house pieces |
-| `brush_engine_atlas` | generated fills, brushes | slots |
-| `field_shelf` | generated fills, repeating fills | house pieces |
-| `matte_luma` | generated fills, masks | house pieces |
-| `python_flipbook_fire` | surfaces and lights, repeating fills | flipbook |
-| `slang_portable` | generated fills, surfaces and lights | house pieces |
-| `crt_bloom` | generated fills, filters | glow, house pieces |
+| `scene_surfaces` | points | arranging, house pieces, lit page, signals, repeating fills |
+| `astral_tome` | brushes | slots, shape, stock shapes, house pieces, generated fills, masks |
+| `eva_magi_defense` | brushes | slots, strokes, shape, house pieces, repeating fills, masks |
+| `ksp_mapview` | brushes | slots, strokes, shape, stock shapes, house pieces, generated fills |
+| `thunder_fulu` | brushes | slots, strokes, shape, stock shapes, house pieces, generated fills |
+| `stroke_atlas` | brushes | slots, strokes, shape, stock shapes, arranging, house pieces, generated fills |
+| `hitman_verlet` | points | slots, strokes, shape, text effects, presence, house pieces, physics, generated fills |
+| `lain_navi` | surfaces and lights | slots, strokes, shape, stock shapes, glow, signals, generated fills, filters |
+| `surface_lab` | surfaces and lights | slots, shape, stock shapes, house pieces, lit page, solids, generated fills, repeating fills |
+| `genesis_fire` | points | slots, strokes, shape, arranging, text effects, presence, signals, physics, generated fills |
+| `passive_tree` | brushes | slots, strokes, shape, stock shapes, arranging, presence, house pieces, routing, generated fills |
+| `slitscan_2001` | points | slots, strokes, shape, stock shapes, arranging, text effects, text flow, presence, house pieces, generated fills, filters, masks |
+| `twoadvanced_v4` | points | slots, strokes, shape, stock shapes, glow, presence, house pieces, lit page, generated fills, filters, repeating fills, masks |
 | `metal_instrument` | depth, surfaces and lights | slots, lit page |
-| `p5_liquid_layers` | generated fills, brushes | slots, arranging |
 | `sticker_collection` | shared textures, video | slots, house pieces |
-| `aero_desktop` | generated fills, filters | strokes, glow, house pieces |
 | `compute_variant` | points, compute | house pieces, lit page, signals |
-| `eva_magi_deliberation` | filters, masks | slots, strokes, shape |
-| `material_children` | generated fills, surfaces and lights | strokes, stock shapes, house pieces |
 | `python_mixed_materials` | surfaces and lights, brushes | shape, lit page, signals |
-| `vertigo_titles` | generated fills, filters | strokes, house pieces, signals |
-| `cde_motif` | generated fills, masks | slots, shape, arranging, house pieces |
-| `daemon_console` | generated fills, OCIO | text effects, presence, house pieces, signals |
-| `scene_surfaces` | points, repeating fills | arranging, house pieces, lit page, signals |
-| `tonhalle_posters` | generated fills, masks | strokes, shape, stock shapes, house pieces |
-| `wardnet_live` | generated fills, filters | glow, text effects, presence, feeds |
+| `flipbook_fire` | surfaces and lights, points | slots, lit page, flipbook, repeating fills |
 | `carved_marks` | surfaces and lights, brushes | slots, shape, house pieces, lit page, solids |
 | `crossing_rule` | brushes, path operations | strokes, shape, stock shapes, arranging, house pieces |
-| `ksp_mapview` | generated fills, brushes | slots, strokes, shape, stock shapes, house pieces |
+| `glass_forms` | surfaces and lights, points | shape, house pieces, lit page, solids, repeating fills |
 | `metal_linework` | surfaces and lights, points | strokes, shape, house pieces, lit page, signals |
-| `psx_doom_fire` | generated fills, filters | slots, strokes, text effects, presence, house pieces |
-| `thunder_fulu` | generated fills, brushes | slots, strokes, shape, stock shapes, house pieces |
-| `ds2_bench` | generated fills, filters | slots, strokes, shape, stock shapes, glow, signals |
-| `persona_menu` | generated fills, filters | strokes, shape, stock shapes, glow, presence, house pieces |
-| `stroke_atlas` | generated fills, brushes | slots, strokes, shape, stock shapes, arranging, house pieces |
-| `y2k_chrome` | generated fills, filters | slots, strokes, shape, stock shapes, glow, house pieces |
-| `hitman_verlet` | generated fills, points | slots, strokes, shape, text effects, presence, house pieces, physics |
-| `genesis_fire` | generated fills, points | slots, strokes, shape, arranging, text effects, presence, signals, physics |
-| `passive_tree` | generated fills, brushes | slots, strokes, shape, stock shapes, arranging, presence, house pieces, routing |
-| `minard_1869` | generated fills, brushes, masks | slots, strokes |
-| `severance_macrodata` | generated fills, filters, surfaces and lights | strokes, signals |
-| `spell_circle` | generated fills, masks, shared textures | strokes, feeds |
-| `flipbook_fire` | surfaces and lights, points, repeating fills | slots, lit page, flipbook |
-| `astral_tome` | generated fills, brushes, masks | slots, shape, stock shapes, house pieces |
-| `eva_magi_defense` | brushes, repeating fills, masks | slots, strokes, shape, house pieces |
-| `fallout2_charsheet` | generated fills, filters, repeating fills | slots, strokes, shape, glow |
-| `glass_forms` | surfaces and lights, points, repeating fills | shape, house pieces, lit page, solids |
-| `painted_fields` | generated fills, surfaces and lights, brushes | shape, house pieces, lit page, solids |
-| `lain_navi` | generated fills, filters, surfaces and lights | slots, strokes, shape, stock shapes, glow, signals |
-| `surface_lab` | generated fills, surfaces and lights, repeating fills | slots, shape, stock shapes, house pieces, lit page, solids |
-| `world_hud` | generated fills, points, brushes | slots, strokes, shape, stock shapes, arranging, house pieces, lit page |
-| `flourish` | generated fills, filters, repeating fills | slots, strokes, shape, stock shapes, arranging, text flow, presence, house pieces, routing |
-| `ceramic_glaze` | generated fills, surfaces and lights, repeating fills, path operations | strokes, shape, house pieces, lit page |
-| `chaucer_astrolabe` | generated fills, filters, surfaces and lights, brushes | slots, strokes, shape, stock shapes, house pieces |
-| `loot_grid` | generated fills, filters, points, brushes | slots, strokes, shape, arranging, house pieces |
-| `kumiko_asanoha` | generated fills, filters, path operations, annotations | strokes, shape, stock shapes, presence, house pieces, signals |
-| `sigillum_aemeth` | generated fills, filters, brushes, path operations | slots, strokes, shape, stock shapes, glow, house pieces, signals |
-| `cosmati` | generated fills, surfaces and lights, brushes, path operations | slots, strokes, shape, stock shapes, text effects, presence, house pieces, signals |
-| `slitscan_2001` | generated fills, filters, points, masks | slots, strokes, shape, stock shapes, arranging, text effects, text flow, presence, house pieces |
-| `shapeworks_lab` | generated fills, surfaces and lights, points, repeating fills, path operations | stock shapes, house pieces, lit page, signals |
-| `chladni_tab1` | generated fills, filters, points, path operations, masks | slots, strokes, shape, stock shapes, text effects, presence, house pieces, signals |
-| `twoadvanced_v4` | generated fills, filters, points, repeating fills, masks | slots, strokes, shape, stock shapes, glow, presence, house pieces, lit page |
+| `painted_fields` | surfaces and lights, brushes | shape, house pieces, lit page, solids, generated fills |
+| `ceramic_glaze` | surfaces and lights, path operations | strokes, shape, house pieces, lit page, generated fills, repeating fills |
+| `chaucer_astrolabe` | surfaces and lights, brushes | slots, strokes, shape, stock shapes, house pieces, generated fills, filters |
+| `loot_grid` | points, brushes | slots, strokes, shape, arranging, house pieces, generated fills, filters |
+| `kumiko_asanoha` | path operations, annotations | strokes, shape, stock shapes, presence, house pieces, signals, generated fills, filters |
+| `world_hud` | points, brushes | slots, strokes, shape, stock shapes, arranging, house pieces, lit page, generated fills |
+| `sigillum_aemeth` | brushes, path operations | slots, strokes, shape, stock shapes, glow, house pieces, signals, generated fills, filters |
+| `chladni_tab1` | points, path operations | slots, strokes, shape, stock shapes, text effects, presence, house pieces, signals, generated fills, filters, masks |
+| `shapeworks_lab` | surfaces and lights, points, path operations | stock shapes, house pieces, lit page, signals, generated fills, repeating fills |
+| `cosmati` | surfaces and lights, brushes, path operations | slots, strokes, shape, stock shapes, text effects, presence, house pieces, signals, generated fills |
 
 ## Written here
 

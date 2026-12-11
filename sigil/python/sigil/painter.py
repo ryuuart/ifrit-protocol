@@ -10,8 +10,10 @@ with every maker replaced by a surface under a name, which is what the
 compositor and a frame's transcript read.
 
 A maker shown inside another (a graphics on a page, a page worn by a
-world) is painted when the one that shows it is. A maker that would show
-itself, directly or through others, is refused.
+world) is painted when the one that shows it is. A composition shown in a
+drawing is composed then too: its makers are painted, and it becomes a
+surface under a name of its own, made at the size it is shown at. A maker
+that would show itself, directly or through others, is refused.
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ class Painter:
         self._painted: dict[int, object] = {}
         self._named: dict[int, str] = {}
         self._contents: dict[int, object] = {}
+        self._composed: dict[tuple, str] = {}
         self._kept: list = []
         self._open: list = []
 
@@ -49,6 +52,11 @@ class Painter:
     def current(time: float = 0.0) -> "Painter":
         """The painter at work, or a new one at ``time`` when none is."""
         return _working[-1] if _working else Painter(time)
+
+    @staticmethod
+    def at_work() -> "Painter | None":
+        """The painter at work, when one is."""
+        return _working[-1] if _working else None
 
     @contextmanager
     def _at_work(self) -> Iterator[None]:
@@ -80,16 +88,35 @@ class Painter:
         if named is not None:
             return named
         surface = self.paint(maker)
-        if maker is self._canvas:
-            named = "canvas"
-        else:
-            kind = type(maker).__name__.lower()
-            named, count = kind, 1
-            while named in self.surfaces:
-                count += 1
-                named = f"{kind} {count}"
+        named = "canvas" if maker is self._canvas else self._fresh(type(maker).__name__.lower())
         self._named[id(maker)] = named
         self.surfaces[named] = surface
+        return named
+
+    def _fresh(self, kind: str) -> str:
+        """A name no surface has yet: the kind, numbered from the second of it on."""
+        named, count = kind, 1
+        while named in self.surfaces:
+            count += 1
+            named = f"{kind} {count}"
+        return named
+
+    def show(self, shown, width: float, height: float) -> str:
+        """The name of the surface a composition makes at ``width`` by ``height`` units.
+
+        The makers in it are painted and it is entered among
+        :attr:`surfaces` the first time; the same composition shown again
+        at the same size is the same surface.
+        """
+        if not (width > 0.0 and height > 0.0):
+            raise ValueError(f"a composition is shown at a size, and {width:g} by {height:g} is none")
+        with self._at_work():
+            lowered = self._lower(composition._node(shown))
+        key = (lowered, float(width), float(height))
+        named = self._composed.get(key)
+        if named is None:
+            named = self._composed[key] = self._fresh("composition")
+            self.surfaces[named] = composition.Composed(*key)
         return named
 
     def paint(self, maker):

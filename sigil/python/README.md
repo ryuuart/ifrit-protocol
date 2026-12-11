@@ -81,9 +81,11 @@ sketch holds, made in `setup`:
 
 One maker shows another by being passed to it: a page shows a world or a
 graphics with `sigil.page.image(maker)`, a world wears a page or a
-graphics with `sigil.world.texture(maker)`. A maker that would show
-itself, directly or through others, is refused when the frame is
-painted.
+graphics with `sigil.world.texture(maker)`. A composition is shown the
+same way and has no size of its own: it is made at the size of whatever
+shows it, the frame when `draw` returns it, the rectangle a drawing gives
+it otherwise. A maker that would show itself, directly or through
+others, is refused when the frame is painted.
 
 ```python
 from sigil import Graphics, sketch
@@ -164,7 +166,11 @@ state is a stack:
   `end_shape`
 - layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=):`
   draws a group apart and composites it as one
-- pictures and images: `image`, `draw`
+- pictures and images: `image`, `draw`. `image` draws an `Image` at a
+  place, stretched to a size if one is given, and draws a composition of
+  `sigil.compositor` at the size it is given, which is the size the
+  composition is made at. `draw` draws a `Picture`, or another graphics
+  with whatever compositions it shows
 - text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
   `text_layout`, `glyph` to place one glyph of a layout, `glyphs` to
   place many, and `text_along` to run text along a path. `text` draws a
@@ -574,7 +580,9 @@ def meter(level, **declared):
 
 `sigil.elements.canvas(draw, **declared)` is an element drawn by
 `draw(graphics)`, and `sigil.elements.image(source, **declared)` shows an
-`Image` or a maker, as large as its source unless a size is declared.
+`Image` or a maker, as large as its source unless a size is declared. It
+shows a composition too, which has no size and so takes the room the
+element declares, and is made at that room's size.
 Where the room an image has is not its source's shape, `fit` says what
 becomes of it, by the names of CSS `object-fit`: `"fill"` stretches it
 over the room, which is what an image does unasked; `"contain"` shows all
@@ -680,8 +688,10 @@ from sigil.compositor import layer, previous, shader, solid, stack
                      layer(head, blur=14, blend="add"), head)
 ```
 
-A maker in a composition is stretched over the frame. `solid(color)`
-fills the frame, `stack(...)` layers makers and nodes bottom to top,
+A graphics, a page or a tree in a composition is drawn from the
+composition's top left corner in its own units, and a world is stretched
+over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
+makers and nodes bottom to top,
 `layer(maker_or_node, opacity=, blend=, transform=, blur=)` places one,
 `node.blurred(sigma)` blurs a node, `previous()` is the last finished
 frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
@@ -695,6 +705,39 @@ is what a frame's transcript shows. Stacks of graphics, pages and solids
 flatten into one picture and need no device. A blur, a shader, a world or
 `previous()` does. A composition that reads `previous()` is drawn on the
 device at every frame of `Session.run_to`, so a still has its history.
+
+### A composition in a drawing
+
+A composition returned from `draw` is the frame. Given to a drawing, it
+is made at the size the drawing gives it and drawn there like an image,
+under the drawing's transform, layers and clips:
+
+```python
+from sigil.compositor import shader
+
+    def draw(self):
+        canvas = self.context.canvas
+        marble = shader(MARBLE, low="#12382f", high="#7fd1b0")
+        with canvas.layer(clip=self.star):
+            canvas.image(marble, 0, 0, 240, 240)          # a generated fill in a shape
+        canvas.image(shader(BEVEL, self.badge), 250, 0, 240, 240)   # a filter over a drawing
+```
+
+`frame.resolution` in the program is the pixels of the size it was given,
+so a program written against it looks the same at any size and scale. A
+maker inside is painted once a frame however many compositions read it,
+and `shader(MASK, drawing, cover)` reads two. In an element tree a
+`paint=` function or a `canvas` draws one with the same verb, and an
+`image` element shows one over its room.
+
+All of this happens on the graphics device: each maker's picture is
+rasterised into a texture there, a composition a drawing shows is a
+texture that drawing samples, the compositor makes them in the order
+they read one another, and the finished frame alone is read back, when
+pixels are asked for. A frame with a composition in a drawing therefore
+needs a device, and painted it is a surface named `composition`,
+`composition 2` and so on, which the frame's transcript shows with its
+size. `previous()` in one is that composition the frame before.
 
 ## Motion: `sigil.motion`
 
@@ -862,6 +905,13 @@ engine was found and where the sketchbook is.
 
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
+- A world's frame and what a world wears reach the frame's device as
+  pixels, so a drawing a world wears cannot show a composition.
+- A composition shown in a drawing is made at its size in units times
+  the frame's scale. A transform that enlarges the drawing enlarges those
+  pixels with it.
+- There is no stock program for a composition: a field, a noise, a
+  pattern, a bevel or a mask is WGSL the sketch writes.
 - CSS `backdrop-filter`, masks and filters other than blur and drop
   shadow are not drawn; see `crates/sigil-page`.
 - Input is the pointer and keys as a host reports them. Nothing

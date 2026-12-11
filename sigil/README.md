@@ -19,7 +19,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            ├─ sigil-page        a CSS document painted into a picture
            │     └─ sigil-page-interface ─ the page engine, a library
            │                                built apart (engines/blitz)
-           ├─ sigil-compositor  named textures combined into one frame
+           ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
            └─ sigil-core        colour, time, errors, reporting
 ```
@@ -117,12 +117,31 @@ shows a scene as a flat figure. No maker reaches into another, and a new
 way of drawing is a new maker, never a change to an existing one.
 `sketches/pipeline.py` is this rule as a sketch.
 
+**A composition is a maker with no size of its own.** It is made at the
+size of whatever shows it: the frame, when a sketch returns it, or the
+rectangle a drawing gives it. So a program over a drawing is not a
+feature of the thing it decorates. A generated fill, a filter, a mask
+are each a composition shown where the drawing wants it, and the library
+that offers one offers a composition and needs nothing from the drawing
+library.
+
 **The compositor is independent, and it is the centre.** It owns the
 order of layers, their placement, blend, opacity and masks, the shader
 passes over them, feedback, and the finished frame. It knows nothing of
 how a layer was drawn and depends on no maker and on no maker's engine:
-`sigil-compositor` is a wgpu library that takes pictures, and a host
+`sigil-compositor` is a wgpu library that takes surfaces, and a host
 presents what it makes.
+
+**The compositor drives the frame on the graphics device.** A frame is a
+set of surfaces by name: a texture, a composition, or anything that can
+draw itself into a target on the compositor's device
+(`sigil_compositor::Draw`, which says what it reads and records its own
+drawing). The compositor works out what reads what, makes each surface
+after the ones it reads, and composes the frame, all in one submission
+to the device. Pixels leave the device once, when someone asks for the
+finished frame. A crate that makes textures joins by implementing `Draw`
+against the device it is handed; it does not learn of the other makers,
+and the compositor does not learn of it.
 
 **The session is the stage and the clock.** A `Session` owns a sketch's
 time and state and turns a moment into a frame. It reads no clock of its
@@ -226,7 +245,8 @@ drawing is a `Picture`, which prints as a transcript and compares with
 `==`. The reference rasteriser runs on the CPU with scalar arithmetic and
 gives the same pixels everywhere, so a frame it can draw is checked
 exactly. A frame that needs a device (a shader, a blur, feedback, a
-world) is checked within a tolerance and its transcript exactly.
+composition shown in a drawing, a world) is checked within a tolerance
+and its transcript exactly.
 
 **Limits are stated, not papered over.** Each README lists what its
 piece does not do. A sketch from the C++ catalogue that needs one of
@@ -262,7 +282,9 @@ listed here.
 - `sigil-world` runs Bevy headless as one library among others, with a
   device of its own. With Bevy as the host, the world is a plugin in the
   host's app.
-- Every hand-off between makers is a copy through the CPU.
+- A world's hand-offs are copies through the CPU: its frame comes to the
+  compositor as pixels, and what it wears goes to it as pixels. The rule
+  puts every maker on the compositor's device.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
 - The window host, `hosts/window`, shows frames it is sent as pixels: it shares no device with a
@@ -359,7 +381,11 @@ and drops their machinery:
 
 - A world's frame and what a world wears travel between the two GPU
   stacks through the CPU: Bevy opens its own device. Sharing one device
-  (`sigil_compositor::Gpu::from_device` takes a host's) removes the copies.
+  (`sigil_compositor::Gpu::from_device` takes a host's) removes the
+  copies, and until then a drawing a world wears cannot show a
+  composition.
+- Every surface of a frame is made again each frame, whether or not what
+  it shows changed.
 - The live hosts are a browser preview over a local socket, a file that
   is rewritten each frame, and a window (`hosts/window`) that takes
   frames over the same socket. Each frame reaches them through the CPU.

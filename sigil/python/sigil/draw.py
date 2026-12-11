@@ -14,16 +14,24 @@ by its diameter.
 
 from __future__ import annotations
 
+import itertools
 import math
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Iterator, Sequence
 
+from . import compositor as composition
 from . import text as typesetting
 from ._native import Image, Path, Picture
 from .geometry import IDENTITY, Transform, coefficients
 
 __all__ = ["Graphics"]
+
+# What a composition shown in a drawing is called until the drawing is
+# painted, which is when the frame gives it a name. No two drawings share
+# one, so a drawing drawn into another brings no name the other has.
+_UNPAINTED = "unpainted composition "
+_unpainted = itertools.count(1)
 
 
 @dataclass
@@ -49,6 +57,9 @@ class Graphics:
         self.width = float(width)
         self.height = float(height)
         self.picture = Picture() if picture is None else picture
+        #: Each composition the picture shows: the name the picture has it
+        #: under, the composition, and the size it is shown at.
+        self._shows: list[list] = []
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
@@ -66,6 +77,7 @@ class Graphics:
         if self._layers or self._shape is not None:
             raise RuntimeError("clear() inside a layer or a shape: close it first")
         self.picture = Picture()
+        self._shows = []
         self._state.transform = IDENTITY
         if color is not None:
             self.picture.fill(Path.rect(0, 0, self.width, self.height), color)
@@ -311,9 +323,24 @@ class Graphics:
 
     # -- pictures and images -------------------------------------------
 
-    def image(self, image: Image, x: float = 0.0, y: float = 0.0, width: float | None = None,
+    def image(self, image, x: float = 0.0, y: float = 0.0, width: float | None = None,
               height: float | None = None, opacity: float = 1.0) -> None:
-        """Draws an image with its top left corner at ``(x, y)``, stretched to a size if one is given."""
+        """Draws an image with its top left corner at ``(x, y)``, stretched to a size if one is given.
+
+        A composition is drawn the same way. It has no size of its own,
+        so it is given one here and made at it: a shader in it fills
+        ``width`` by ``height``, a maker in it is drawn over that. It
+        stays on the graphics device, so a frame with one in a drawing is
+        drawn there.
+        """
+        if isinstance(image, composition.Node):
+            if width is None or height is None:
+                raise ValueError("a composition has no size of its own: give image() the width and height "
+                                 "to make it at")
+            named = self._show(image, float(width), float(height))
+            self.picture.surface(named, width, height,
+                                 coefficients(self._state.transform @ Transform.translate(x, y)), opacity)
+            return
         if width is None and height is None:
             width, height = image.width, image.height
         elif width is None:
@@ -324,9 +351,38 @@ class Graphics:
             width / image.width, height / image.height)
         self.picture.image(image, coefficients(placed), opacity)
 
-    def draw(self, picture: Picture, x: float = 0.0, y: float = 0.0) -> None:
-        """Draws another picture with its origin at ``(x, y)``."""
+    def draw(self, picture: "Picture | Graphics", x: float = 0.0, y: float = 0.0) -> None:
+        """Draws another picture, or what another graphics has drawn so far, with its origin at ``(x, y)``.
+
+        A graphics that shows compositions is drawn as itself and not as
+        its picture, since it is the graphics that knows what they are.
+        """
+        if isinstance(picture, Graphics):
+            picture = self._adopt(picture)
         self.picture.append(picture, coefficients(self._state.transform @ Transform.translate(x, y)))
+
+    def _show(self, shown: composition.Node, width: float, height: float) -> str:
+        """The name the picture has a composition under at a size, entering it if it is new here."""
+        for name, node, across, down in self._shows:
+            if node is shown and (across, down) == (width, height):
+                return name
+        name = f"{_UNPAINTED}{next(_unpainted)}"
+        self._shows.append([name, shown, width, height])
+        return name
+
+    def _adopt(self, other: "Graphics") -> Picture:
+        """Another graphics' picture as this one can hold it, with what it shows entered here too."""
+        picture = other.finish()
+        # A name a frame gave may be one this picture has for something
+        # else, so each goes back to a name nothing shares.
+        painted = {show[0]: f"{_UNPAINTED}{next(_unpainted)}" for show in other._shows
+                   if not show[0].startswith(_UNPAINTED)}
+        if painted:
+            picture = picture.copy()
+            picture.rename_surfaces(painted)
+        self._shows.extend([painted.get(name, name), node, width, height]
+                           for name, node, width, height in other._shows)
+        return picture
 
     # -- type ----------------------------------------------------------
 
@@ -448,7 +504,23 @@ class Graphics:
     # -- finishing -----------------------------------------------------
 
     def _paint(self, painter) -> Picture:
-        return self.finish()
+        """The picture, with every composition it shows composed by ``painter`` and named as its frame names it."""
+        picture = self.finish()
+        if painter is None or not self._shows:
+            return picture
+        renamed: dict[str, str] = {}
+        for show in self._shows:
+            name, node, width, height = show
+            show[0] = painter.show(node, width, height)
+            if show[0] != name:
+                renamed[name] = show[0]
+        if renamed:
+            if not all(name.startswith(_UNPAINTED) for name in renamed):
+                # A frame painted before may hold the picture under the
+                # names it was given then.
+                picture = self.picture = picture.copy()
+            picture.rename_surfaces(renamed)
+        return picture
 
     def finish(self) -> Picture:
         """The picture, once every layer and shape opened on the graphics is closed."""

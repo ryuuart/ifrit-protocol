@@ -2,7 +2,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Session, page, sketch
-from sigil.compositor import layer, previous, solid, stack
+from sigil.compositor import layer, previous, shader, solid, stack
 
 
 def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
@@ -205,3 +205,24 @@ def test_each_session_feeds_back_its_own_frames(needs_device):
     assert [blue_image.pixel(x, 5) for x in (5, 15, 25, 35)] == [(0, 0, 255, 255)] * 3 + [(0, 0, 0, 255)]
     # A still draws every frame on the way, so it has the trail too.
     assert make("#ff0000").render().pixel(5, 5) == (255, 0, 0, 255)
+
+
+def test_a_composition_shown_on_the_canvas_is_made_on_the_device_every_frame(needs_device):
+    glow = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(frame.time, 0.0, 0.0, 1.0); }")
+
+    @sketch(size=(40, 20), fps=4)
+    class Lit:
+        def draw(self):
+            canvas = self.context.canvas
+            canvas.clear("#000000")
+            canvas.image(glow, 20, 0, 20, 20)
+
+    session = Session(Lit)
+    frame = session.run_to(0.5)
+    assert frame.needs_device and sorted(frame.surfaces) == ["canvas", "composition"]
+    image = frame.render()
+    # The canvas is wiped every frame and names the composition the same way every frame.
+    assert image.pixel(30, 10) == (128, 0, 0, 255) and image.pixel(10, 10) == (0, 0, 0, 255)
+    assert session.frame(1.0).render().pixel(30, 10) == (255, 0, 0, 255)
+    with pytest.raises(ValueError, match="only a graphics device draws"):
+        frame.render("cpu")

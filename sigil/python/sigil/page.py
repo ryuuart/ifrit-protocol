@@ -30,6 +30,7 @@ from . import _native
 from .color import css as color_text
 from .draw import Graphics
 from .geometry import Transform
+from .painter import Painter
 from .reconcile import pair
 
 __all__ = [
@@ -445,7 +446,7 @@ class Page:
                 continue
             graphics = Graphics(bounds[2], bounds[3])
             mounted.source.draw(graphics)
-            self._native.set_canvas(mounted.node, graphics.finish())
+            self._native.set_canvas(mounted.node, graphics._paint(Painter.at_work()))
 
     def _lay_out(self) -> None:
         """Brings style and layout up to the last description, at the time last painted, for a question."""

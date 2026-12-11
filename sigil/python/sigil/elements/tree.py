@@ -17,6 +17,7 @@ from .. import _native
 from .. import text as typesetting
 from ..draw import Graphics
 from ..geometry import IDENTITY, Transform
+from ..painter import Painter
 from ..reconcile import pair
 from . import paint as painting
 from . import transform as transforming
@@ -307,15 +308,21 @@ class Tree:
     # -- places to a picture ---------------------------------------
 
     def _paint(self, painter) -> _native.Picture:
-        return self.paint()
-
-    def paint(self) -> _native.Picture:
-        """What is mounted as a picture, every element painted where it stands."""
         graphics = Graphics(self.width, self.height)
         if self._root is not None:
             self.lay_out()
             painting.subtree(graphics, self._root)
-        return graphics.finish()
+        return graphics._paint(painter)
+
+    def paint(self) -> _native.Picture:
+        """What is mounted as a picture, every element painted where it stands.
+
+        A composition an element shows is composed by the painter at
+        work, which is the frame's while a frame is painted. With none at
+        work the picture names it and nothing makes it: show the tree
+        itself, in what ``draw`` returns or in another maker.
+        """
+        return self._paint(Painter.at_work())
 
     def picture(self, description=None) -> _native.Picture:
         """Renders a description if one is given, and paints what is mounted."""

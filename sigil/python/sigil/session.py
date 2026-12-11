@@ -76,25 +76,36 @@ class Frame:
     stream: int = 0
 
     def worlds(self) -> dict[str, Staged]:
-        """The worlds among the surfaces the composition reads, as staged when the frame was painted."""
-        return {name: self.surfaces[name] for name in self.composition.sources()
-                if isinstance(self.surfaces.get(name), Staged)}
+        """The worlds among the frame's surfaces, as staged when the frame was painted."""
+        return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, Staged)}
+
+    def composed(self) -> dict[str, composition.Composed]:
+        """The compositions among the frame's surfaces: each one a drawing shows, at the size it shows it."""
+        return {name: surface for name, surface in self.surfaces.items()
+                if isinstance(surface, composition.Composed)}
 
     @property
     def needs_device(self) -> bool:
-        """Whether only a graphics device can draw this frame: a shader, a blur, feedback or a world."""
-        return self.composition.needs_device or bool(self.worlds())
+        """Whether only a graphics device can draw this frame.
+
+        A shader, a blur, feedback or a world needs one, and so does a
+        composition shown in a drawing.
+        """
+        return self.composition.needs_device or bool(self.worlds()) or bool(self.composed())
 
     def picture(self) -> _native.Picture:
         """The whole frame as one picture, when it needs no device."""
         if self.worlds():
             raise ValueError("this frame has a world in it, which a graphics device renders, not a picture")
+        if self.composed():
+            raise ValueError("this frame has a composition shown in a drawing, which a graphics device makes, "
+                             "not a picture")
         return composition._flatten(self.composition, self.surfaces, self.width, self.height)
 
     def transcript(self) -> str:
         """The frame as text: the composition, then what each maker in it made."""
         parts = [f"frame {self.width:g} by {self.height:g} at {self.time:g}s", self.composition.describe()]
-        for name in sorted(self.composition.sources()):
+        for name in sorted(self.composition.sources() | set(self.surfaces)):
             surface = self.surfaces.get(name)
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
@@ -103,18 +114,25 @@ class Frame:
                 parts.append(f"  image {surface.width} by {surface.height}")
             elif isinstance(surface, Staged):
                 parts.append(_indent(surface.scene.describe()))
+            elif isinstance(surface, composition.Composed):
+                parts.append(f"  composition {surface.width:g} by {surface.height:g}")
+                parts.append(surface.describe("    "))
             else:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
     def _drawn(self, scale: float, exact: bool = True) -> dict[str, object]:
-        """The surfaces with every world among them rendered into an image."""
-        staged = self.worlds()
-        if not staged:
-            return self.surfaces
+        """The surfaces as the device takes them.
+
+        A world is rendered into an image, and a composition a drawing
+        shows goes as its description with its size, for the device to
+        make at ``scale``.
+        """
         drawn = dict(self.surfaces)
-        for name, world in staged.items():
+        for name, world in self.worlds().items():
             drawn[name] = world.image(scale, exact)
+        for name, composed in self.composed().items():
+            drawn[name] = (composed.node._native(scale), composed.width, composed.height)
         return drawn
 
     def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
@@ -128,6 +146,10 @@ class Frame:
         otherwise the CPU with every core and vector instruction it has,
         whose pixels can differ in the last bit between machines.
 
+        On the device every surface is made there in the order it is
+        read, a drawing sampling the compositions it shows as textures,
+        and the finished frame alone is read back.
+
         What a world wears is rasterised on the CPU whatever the target,
         by the reference rasteriser unless the target is ``live``.
         """
@@ -135,8 +157,8 @@ class Frame:
         if target not in ("auto", "cpu", "device", "live"):
             raise ValueError(f"'{target}' is not a render target: use auto, cpu, device or live")
         if target == "cpu" and self.needs_device:
-            raise ValueError("this frame has a shader, a blur, feedback or a world in it, "
-                             "which only a graphics device draws: render it with target='device'")
+            raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing or "
+                             "a world in it, which only a graphics device draws: render it with target='device'")
         exact = target != "live"
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
