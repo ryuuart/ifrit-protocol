@@ -673,7 +673,9 @@ a recording kept of a part of the tree was painted in its place
 goes up, so a test or a bench reads them before and after and subtracts
 one from the other. `python/benches/elements.py`,
 run from `sigil/`, reports them for each kind of frame beside what each
-stage of the frame costs.
+stage of the frame costs, the slowest of most frames, and the first frame
+after a tree that stood still, which splits what it kept along the path
+to what changed.
 
 Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:

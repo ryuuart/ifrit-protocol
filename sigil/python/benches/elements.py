@@ -9,14 +9,19 @@ The scene is rows of cards, at two sizes. Each case is what a sketch does
 in one frame: describes the same tree again, renders the very same
 elements, changes one text, one fill, one card's turn and fade or its
 width, or every text; or, with no new description, states one fill anew
-with ``placed.set`` or moves one element by its offset. After a few frames
-of warm-up, every stage of a frame is timed apart: building the
-description (``describe``), ``tree.render`` (for the two cases with no
-description, the ``set`` or the offset in its place), ``tree.lay_out`` and
-``tree.paint``. The table gives the median of each stage over the frames
-and the median of the whole frame, in microseconds, and the counts the
-tree's work moved in a frame. ``--json`` writes the same results to a
-file as well.
+with ``placed.set`` or moves one element by its offset. The card whose
+width changes does not shrink, so its row has it at the width it states.
+After a few frames of warm-up, every stage of a frame is timed apart:
+building the description (``describe``), ``tree.render`` (for the two
+cases with no description, the ``set`` or the offset in its place),
+``tree.lay_out`` and ``tree.paint``. The table gives the median of each
+stage over the frames, the median of the whole frame and the frame below
+which nineteen in twenty fall (``p95``), in microseconds, and the counts
+the tree's work moved in a frame. ``first`` is the whole of the first
+frame of warm-up, the one after a tree that did not change: it is the
+frame that splits the tree's recordings along the path to what changed,
+and the frame a sketch meets when something starts to move. ``--json``
+writes the same results to a file as well.
 
 Only the public API is used, and the garbage collector runs as it does
 for a sketch.
@@ -77,10 +82,10 @@ def cases(rows, columns):
         "one fill": lambda number, first: cards(rows, columns, first={"fill": ink(number)}),
         "one turned and faded": lambda number, first: cards(
             rows, columns, first={"rotate": number / 100, "opacity": 0.5 + number % 10 / 25}),
-        "one width": lambda number, first: cards(rows, columns, first={"width": 96 + number % 8}),
+        "one width": lambda number, first: cards(rows, columns, first={"width": 96 + number % 8, "flex_shrink": 0}),
         "every text": lambda number, first: cards(rows, columns, lambda line, column: f"{line}.{column} {number}"),
         "set a fill": lambda number, first: first.set(fill=ink(number)),
-        "an offset": lambda number, first: setattr(first, "offset", (number % 5, 0.0)),
+        "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
     }
 
 
@@ -108,6 +113,7 @@ def frame(tree, case, number, first):
 
 
 STAGES = ("describe", "render", "lay_out", "paint")
+WHOLE = ("frame", "p95", "first")
 COUNTS = ("stated", "arranged", "recorded", "kept")
 
 
@@ -119,7 +125,8 @@ def measure(scene, rows, columns):
         tree.render(cards(rows, columns))
         tree.paint()
         first = tree.find("row 0").children[0]
-        for number in range(WARM_UP):
+        opening = frame(tree, case, 0, first)
+        for number in range(1, WARM_UP):
             frame(tree, case, number, first)
         timed, before, began = [], tree.counts, time.perf_counter()
         while len(timed) < FRAMES[1] and (len(timed) < FRAMES[0] or time.perf_counter() - began < SECONDS):
@@ -127,7 +134,10 @@ def measure(scene, rows, columns):
         moved = tree.counts - before
         medians = {stage: None if timed[0][stage] is None else statistics.median(one[stage] for one in timed) / 1000
                    for stage in STAGES}
-        medians["frame"] = statistics.median(sum(one[stage] or 0 for stage in STAGES) for one in timed) / 1000
+        whole = sorted(sum(one[stage] or 0 for stage in STAGES) for one in timed)
+        medians["frame"] = statistics.median(whole) / 1000
+        medians["p95"] = whole[min(len(whole) - 1, len(whole) * 19 // 20)] / 1000
+        medians["first"] = sum(opening[stage] or 0 for stage in STAGES) / 1000
         results.append({"scene": scene, "elements": len(tree), "case": name, "frames": len(timed), **medians,
                         "counts": {count: getattr(moved, count) / len(timed) for count in COUNTS}})
     return results
@@ -138,13 +148,13 @@ def table(results):
     lines = []
     for scene, elements in dict.fromkeys((one["scene"], one["elements"]) for one in results):
         lines += ["", f"{scene}, {elements} elements: microseconds a frame, and the counts a frame moved",
-                  f"{'case':<21}" + "".join(f"{stage:>8}" for stage in (*STAGES, "frame"))
+                  f"{'case':<21}" + "".join(f"{stage:>8}" for stage in (*STAGES, *WHOLE))
                   + "".join(f"{count:>9}" for count in COUNTS)]
         for one in results:
             if (one["scene"], one["elements"]) == (scene, elements):
                 lines.append(f"{one['case']:<21}"
                              + "".join("       -" if one[stage] is None else f"{one[stage]:8.0f}"
-                                       for stage in (*STAGES, "frame"))
+                                       for stage in (*STAGES, *WHOLE))
                              + "".join(f"{one['counts'][count]:9g}" for count in COUNTS))
     return "\n".join(lines[1:])
 
