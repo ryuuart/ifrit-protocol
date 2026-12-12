@@ -278,6 +278,12 @@ class Tree:
         self._by_key: dict | None = None
         # The elements whose offset was set since the last render.
         self._offsets: set[Placed] = set()
+        # The elements mounted since the layout last arranged, which are
+        # worked out on the surface whatever it answers.
+        self._unlocated: list[Placed] = []
+        # The elements of a measured kind that says they are volatile, whose
+        # content may be another size with nothing about them changed.
+        self._watched: set[Placed] = set()
         # Whether something the layout reads changed since it last arranged.
         self._stale = True
         self._counts = Counts()
@@ -313,6 +319,10 @@ class Tree:
         very element mounted, given again, is passed over with everything
         in it. Every offset set since the last render is set back.
 
+        An element of a measured kind that says it is volatile, such as an
+        image of a maker, is asked what the size of its content depends on
+        at every render, stated or not, and at every paint.
+
         A description the layout refuses raises, and leaves nothing
         mounted: the next description starts the tree afresh.
         """
@@ -321,6 +331,7 @@ class Tree:
         try:
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem))[0]
+            self._watch()
         except BaseException:
             # Part of the description is mounted and part is not, and no
             # description stands for that, so the layout is told to let
@@ -328,7 +339,7 @@ class Tree:
             for placed in self._mounted.values():
                 self.layout.released(placed)
             self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
-            self._painted = None
+            self._unlocated, self._watched, self._painted = [], set(), None
             raise
         for placed in self._offsets:
             if not clean.same(placed._offset, (0.0, 0.0)):
@@ -339,8 +350,12 @@ class Tree:
     def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple) -> list[Placed]:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
-        ``context`` is that: the type and ink in force in ``parent``, the
-        sheets in force there, and the size a rem is times.
+        ``context`` is what it passes down: the type and ink in force in
+        ``parent``, the sheets in force there, and the size a rem is times.
+        Only what changed is stated. Each child is brought up to its
+        description here and what it holds by :meth:`_describe_children`,
+        two calls a level, so that a tree is described as deep as the
+        interpreter's recursion allows.
         """
         was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
         for placed in left:
@@ -350,35 +365,35 @@ class Tree:
             if placed is None:
                 placed = Placed(self, element, parent)
                 self._mounted[id(placed)] = placed
+                self._unlocated.append(placed)
                 self.layout.mounted(placed)
-                self._describe(placed, None, element, context)
+                self._state(placed, None, element, context)
             else:
-                self._redescribe(placed, element, context)
+                before = placed.element
+                if not _unchanged(placed._context, context):
+                    placed.element = element
+                    self._state(placed, before, element, context)
+                elif element is before and not placed._altered:
+                    result.append(placed)
+                    continue
+                elif before._alike(element):
+                    # Nothing it states changed and nothing that reaches it
+                    # did, so it is not stated. The equal element is its
+                    # description now, and what it held of the one before as
+                    # that one wrote it, it holds of this one.
+                    placed.element = element
+                    if placed.own is before.own:
+                        placed.own = element.own
+                    if placed.shows is before.content:
+                        placed.shows = element.content
+                    if placed._styled is before:
+                        placed._styled = element
+                else:
+                    placed.element = element
+                    self._state(placed, before, element, context)
+            self._describe_children(placed, element)
             result.append(placed)
         return result
-
-    def _redescribe(self, placed: Placed, element: Element, context: tuple) -> None:
-        """Brings a mounted element and what it holds up to a new description, stating only what changed."""
-        before = placed.element
-        if _unchanged(placed._context, context):
-            if element is before and not placed._altered:
-                return
-            if before._alike(element):
-                # Nothing it states changed and nothing that reaches it
-                # did, so it is not stated. The equal element is its
-                # description now, and what it held of the one before as
-                # that one wrote it, it holds of this one.
-                placed.element = element
-                if placed.own is before.own:
-                    placed.own = element.own
-                if placed.shows is before.content:
-                    placed.shows = element.content
-                if placed._styled is before:
-                    placed._styled = element
-                self._describe_children(placed, element)
-                return
-        placed.element = element
-        self._describe(placed, before, element, context)
 
     def _restate(self, placed: Placed, element: Element) -> None:
         """States one mounted element anew, leaving what it holds mounted as it is.
@@ -430,11 +445,6 @@ class Tree:
         if placed is None:
             return (ROOT, None, self._rem)
         return (placed.inherited, placed._scope, self._rem)
-
-    def _describe(self, placed: Placed, before: Element | None, element: Element, context: tuple) -> None:
-        """States a placed element anew, then brings what it holds up to its description."""
-        self._state(placed, before, element, context)
-        self._describe_children(placed, element)
 
     def _describe_children(self, placed: Placed, element: Element) -> None:
         """Brings what a placed element holds up to its description, under what the element passes down."""
@@ -519,18 +529,32 @@ class Tree:
         placed._context = context
         kind = element.kind
         if kind.measured:
-            depends = kind.depends(placed)
-            if before is None or depends != placed.depends:
-                placed.depends, placed.state = depends, {}
-                self.layout.remeasure(placed)
-                self._stale = True
+            self._measured(placed, before is None)
+            if kind.volatile(placed):
+                self._watched.add(placed)
+            else:
+                self._watched.discard(placed)
         if before is not None:
             clean.restated(placed, before, *held)
+
+    def _watch(self) -> None:
+        """Asks again what the content of each element whose kind says it is volatile depends on."""
+        for placed in self._watched:
+            self._measured(placed, False)
+
+    def _measured(self, placed: Placed, mounted: bool) -> None:
+        """Asks a measured element's kind what its content's size depends on, and has it measured anew if that changed."""
+        depends = placed.element.kind.depends(placed)
+        if mounted or depends != placed.depends:
+            placed.depends, placed.state = depends, {}
+            self.layout.remeasure(placed)
+            self._stale = True
 
     def _release(self, placed: Placed) -> None:
         for child in placed.children:
             self._release(child)
         self._mounted.pop(id(placed), None)
+        self._watched.discard(placed)
         placed._clean, placed._kept = False, None
         self.layout.released(placed)
 
@@ -548,9 +572,9 @@ class Tree:
         layout says may move something, children reordered, content to be
         measured anew, or the surface resized. Where elements stand on the
         surface is worked out again for those the layout answers it placed
-        otherwise and what is in them, or for every element when it does
-        not say. An arrange that raises is asked again by the next
-        question.
+        otherwise, for those mounted since it last arranged, and for what
+        is in them; or for every element when the layout does not say. An
+        arrange that raises is asked again by the next question.
         """
         if not self._stale or self._root is None:
             return
@@ -559,13 +583,15 @@ class Tree:
         self._stale = False
         try:
             changed = self.layout.arrange(self._root, self.width, self.height)
-            if changed is None:
-                self._locate(self._root, 0.0, 0.0)
-            else:
-                self._relocate(changed)
         except BaseException:
             self._stale = True
             raise
+        unlocated, self._unlocated = self._unlocated, []
+        if changed is None:
+            self._locate(self._root, 0.0, 0.0)
+        else:
+            # An element mounted since is worked out whether answered or not: it had no place to differ from.
+            self._relocate([*changed, *unlocated])
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
@@ -611,6 +637,7 @@ class Tree:
     def _paint(self, painter) -> _native.Picture:
         root = self._root
         if root is not None:
+            self._watch()
             self.lay_out()
             painted = self._painted
             if painted is not None and root._clean and painted[1:] == (self.width, self.height):
@@ -631,10 +658,12 @@ class Tree:
         While nothing the picture shows changed since the last, and the
         surface is the same size, it is the very picture answered before;
         otherwise what did not change is painted from recordings kept of
-        it. A composition an element shows is composed by the painter at
-        work, which is the frame's while a frame is painted. With none at
-        work the picture names it and nothing makes it: show the tree
-        itself, in what ``draw`` returns or in another maker.
+        it. So the picture is the tree's own and may be answered again: a
+        sketch that draws onto it draws onto ``picture.copy()``. A
+        composition an element shows is composed by the painter at work,
+        which is the frame's while a frame is painted. With none at work
+        the picture names it and nothing makes it: show the tree itself,
+        in what ``draw`` returns or in another maker.
         """
         return self._paint(Painter.at_work())
 

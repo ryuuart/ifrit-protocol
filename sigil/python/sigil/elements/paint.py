@@ -40,6 +40,7 @@ composition, is recorded every time, and so is everything it is in.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Callable
 
 from .. import _native
@@ -58,6 +59,9 @@ __all__ = ["USUAL", "border", "box", "children", "clips", "content", "content_ou
 #: A step of an element's painting.
 Step = Callable[[Graphics, object], None]
 
+# What an element that is not faded, blended or blurred is painted inside.
+_UNGROUPED = nullcontext()
+
 
 def shown(placed) -> bool:
     """Whether an element is painted at all: one its layout leaves out of the picture is not, nor what it holds."""
@@ -69,7 +73,13 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
 
     What the element and everything in it record is painted from a
     recording kept of them where the tree keeps one, and recorded where it
-    does not.
+    does not: a clean element is painted from the recording kept of it
+    when it was recorded under the same drawing settings; one with none is
+    recorded apart and kept, unless it is being recorded into a recording
+    kept of an element it is in, which holds it already; any other is
+    recorded. This, :func:`_record` and :func:`children` are the three
+    calls a level of the tree is painted through, so that a tree is
+    painted as deep as the interpreter's recursion allows.
     """
     if not shown(placed):
         # Nothing of it is painted, so nothing it records differs from what
@@ -90,33 +100,18 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
         if moved is not None:
             graphics.apply(moved)
         blend, blur = own.get("blend", "normal"), own.get("blur", 0.0)
-        if opacity < 1.0 or blend != "normal" or blur > 0.0:
-            with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None):
-                _inside(graphics, placed)
-        else:
-            _inside(graphics, placed)
+        grouped = opacity < 1.0 or blend != "normal" or blur > 0.0
+        with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None) if grouped else _UNGROUPED:
+            kept = placed._kept if placed._clean else None
+            if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
+                graphics.picture.append(kept, graphics.transform.coefficients)
+                placed._tree._counts.kept += 1
+            elif placed._clean and not placed._tree._keeping:
+                _keep(graphics, placed)
+            else:
+                _record(graphics, placed)
     finally:
         graphics._state.transform = placement
-
-
-def _inside(graphics: Graphics, placed) -> None:
-    """What an element and everything in it record, inside its placement, transform and group.
-
-    A clean element is painted from the recording kept of it when it was
-    recorded under the same drawing settings. One with none is recorded
-    apart and kept, unless it is being recorded into a recording kept of an
-    element it is in, which holds it already. Any other is recorded.
-    """
-    if placed._clean:
-        kept = placed._kept
-        if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
-            graphics.picture.append(kept, graphics.transform.coefficients)
-            placed._tree._counts.kept += 1
-            return
-        if not placed._tree._keeping:
-            _keep(graphics, placed)
-            return
-    _record(graphics, placed)
 
 
 def _keep(graphics: Graphics, placed) -> None:
@@ -151,17 +146,9 @@ def _record(graphics: Graphics, placed) -> None:
     """
     placed._kept = None
     entered = graphics._shown
-    _own_then_children(graphics, placed)
-    element = placed.element
-    placed._clean = (element.painters is None and graphics._shown == entered and not element.kind.volatile(placed)
-                     and all(child._clean for child in placed.children))
-
-
-def _own_then_children(graphics: Graphics, placed) -> None:
     placed._tree._counts.recorded += 1
-    steps = placed.element.painters
-    if steps is None:
-        steps = USUAL
+    element = placed.element
+    steps = USUAL if element.painters is None else element.painters
     for step in steps:
         # What one step leaves the graphics set to is not the next one's.
         with graphics.state():
@@ -169,6 +156,8 @@ def _own_then_children(graphics: Graphics, placed) -> None:
     # What the element holds is painted last unless a step already painted it.
     if children not in steps:
         children(graphics, placed)
+    placed._clean = (element.painters is None and graphics._shown == entered and not element.kind.volatile(placed)
+                     and all(child._clean for child in placed.children))
 
 
 def clips(placed) -> bool:

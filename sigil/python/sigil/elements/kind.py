@@ -71,9 +71,13 @@ class Kind:
     def depends(self, placed) -> object:
         """What the size of the element's content depends on.
 
-        The tree compares the answer with the last one: when it
-        differs, the content is measured anew and ``placed.state`` starts
-        empty.
+        The tree asks when it states the element, which is when the
+        element or what reaches it from the elements it is in changed, and
+        compares the answer with the last one: when it differs, the
+        content is measured anew and ``placed.state`` starts empty. So the
+        answer is worked out from the element, what reaches it and what it
+        shows; a kind whose answer reads anything else says the element is
+        :meth:`volatile`, and is asked at every render and paint as well.
         """
         return None
 
@@ -96,14 +100,19 @@ class Kind:
         """
 
     def volatile(self, placed) -> bool:
-        """Whether the element may paint otherwise with nothing about it changed.
+        """Whether the element may paint, or its content measure, otherwise with nothing about it changed.
 
-        A tree keeps what an element painted and paints that again for as
-        long as nothing the element states, holds or is placed by changes.
-        A kind whose painting reads something else says so here, and the
-        element is painted every time; what stands beside it is still
-        kept. The canvas is one: its function is called each time it is
-        painted, and may draw otherwise each time.
+        A tree keeps what an element painted, from its box's own top left
+        corner, and paints that again wherever the element is moved to, by
+        layout, by its offset or by its transform, for as long as nothing
+        the element states or holds, and nothing of its size, changes. A
+        kind whose painting reads anything else, such as where the element
+        stands on the surface, the elements around it or what the sketch
+        keeps, says so here, and the element is painted every time; what
+        stands beside it is still kept. A measured kind that says so is
+        asked :meth:`depends` at every render and paint too. The canvas is
+        one: its function is called each time it is painted, and may draw
+        otherwise each time.
         """
         return False
 
@@ -251,7 +260,7 @@ class _Image(Kind):
         return self.natural(placed.element.content)
 
     def volatile(self, placed) -> bool:
-        """Only an image is shown as it was: a maker makes anew, and a composition or a picture may show otherwise."""
+        """Only an image is shown as it was: a maker makes anew, at the size it has then, and a composition or a picture may show otherwise."""
         return not isinstance(placed.element.content, _native.Image)
 
     def measure(self, placed, known_width, known_height, width, height):

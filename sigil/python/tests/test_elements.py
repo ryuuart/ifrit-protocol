@@ -528,6 +528,134 @@ def test_an_image_that_shows_a_composition_shows_what_it_makes_each_time(needs_d
         assert frame.render("auto").pixel(10, 10)[0] == red, colour
 
 
+def test_a_box_filled_with_a_maker_shows_what_the_maker_has_each_frame_and_what_stands_beside_it_is_kept(needs_device):
+    from sigil.painter import Painter
+    from sigil.session import Frame
+
+    dial = Graphics(40, 20)
+    tree = Tree(100, 40)
+    tree.render(row(box(width=40, height=20, fill=dial), box(width=20, height=20, fill="#00ff00")))
+    for colour, red in (("#ff0000", 255), ("#0000ff", 0), ("#ff0000", 255)):
+        dial.clear(colour)
+        before = tree.counts
+        painter = Painter()
+        frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+        assert frame.render("auto").pixel(10, 10)[0] == red, colour
+    # The surface, the row and the filled box are recorded; the green box is painted from what was kept.
+    assert (tree.counts - before).recorded == 3
+
+
+def test_an_image_of_a_maker_takes_the_size_the_maker_has_at_each_render_and_paint():
+    shown = Tree(40, 20, fill="#ff0000")
+    shown.render(box())
+
+    def described():
+        return row(image(shown, key="shown"), box(key="beside", width=10, height=10, fill="#00ff00"),
+                   align_items="start")
+
+    tree = Tree(200, 60)
+    kept = described()
+    tree.render(kept)
+    pixels(tree)
+    for size, description in (((80, 30), kept), ((60, 40), described()), ((50, 20), None)):
+        # The very description, an equal one, then a paint alone: the image is as large as what it shows is then.
+        shown.resize(*size)
+        if description is None:
+            tree.paint()
+        else:
+            tree.render(description)
+        afresh = Tree(200, 60)
+        afresh.render(described())
+        assert [tree.bounds("shown"), tree.bounds("beside")] == [afresh.bounds("shown"), afresh.bounds("beside")]
+        assert [pixels(tree), pixels(tree)] == [pixels(afresh)] * 2, size
+
+
+def test_a_layout_that_answers_what_it_placed_otherwise_has_an_element_it_left_at_the_first_place_located():
+    class Anchored(Layout):
+        """Each element where it says, answering only those whose place is not the one they had."""
+
+        @dataclass(frozen=True)
+        class Settings:
+            at: tuple = (0.0, 0.0, 0.0, 0.0)
+
+        def arrange(self, root, width, height):
+            changed = []
+
+            def give(placed, place):
+                if placed.place != place:
+                    placed.place = place
+                    changed.append(placed)
+                for child in placed.children:
+                    give(child, Place(*child.settings.at))
+
+            give(root, Place(0, 0, width, height))
+            return changed
+
+    def described(anchored):
+        # The anchor stands at its panel's corner with no size: the place an element has before it is placed.
+        inside = [box(box(key="dot", at=(10, 10, 20, 20), fill="#ff0000"), key="anchor")] if anchored else []
+        return box(*inside, key="panel", at=(40, 40, 100, 100), fill="#0000ff")
+
+    tree = Tree(200, 200, layout=Anchored())
+    tree.render(described(False))
+    pixels(tree)
+    tree.render(described(True))
+    afresh = Tree(200, 200, layout=Anchored())
+    afresh.render(described(True))
+    assert [tree.bounds("anchor"), tree.bounds("dot")] == [(40, 40, 0, 0), (50, 50, 20, 20)]
+    assert pixels(tree) == pixels(afresh)
+
+
+def test_a_measure_that_raises_under_the_box_layout_is_asked_again_by_the_next_question():
+    class Block(Kind):
+        name = "block"
+        measured = True
+        failures = 0
+
+        def depends(self, placed):
+            return placed.element.content
+
+        def measure(self, placed, known_width, known_height, width, height):
+            if self.failures:
+                self.failures -= 1
+                raise RuntimeError("not measured")
+            return (float(placed.element.content), 10.0)
+
+    measuring = Block()
+
+    def described(first):
+        return row(*(Element(measuring, content=wide, key=key) for key, wide in (("a", first), ("b", 40), ("c", 50))))
+
+    tree = Tree(300, 100)
+    tree.render(described(30))
+    tree.lay_out()
+    tree.find("a").set(content=60)
+    measuring.failures = 1
+    with pytest.raises(RuntimeError, match="not measured"):
+        tree.lay_out()
+    afresh = Tree(300, 100)
+    afresh.render(described(60))
+    assert [tree.bounds(key) for key in "abc"] == [afresh.bounds(key) for key in "abc"]
+
+
+def test_a_chain_of_elements_as_deep_as_a_sketch_nests_them_is_rendered_laid_out_and_painted():
+    def chain(fill):
+        element = box(key="leaf", width=4, height=4, fill=fill)
+        for depth in range(250):
+            element = box(element, padding=0)
+        return element
+
+    tree = Tree(20, 20)
+    tree.render(chain("#ff0000"))
+    tree.paint()
+    tree.render(chain("#00ff00"))
+    tree.find("leaf").set(fill="#0000ff")
+    tree.paint()
+    afresh = Tree(20, 20)
+    afresh.render(chain("#0000ff"))
+    assert pixels(tree) == pixels(afresh)
+
+
 def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(instrument):
     """After each change, the tree's picture is pixel for pixel that of a new tree given the same state."""
     shade = {"canvas": "#ff0000", "dash": None}
@@ -543,20 +671,28 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
 
     sheet = [rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", ink="#e0e0e0")]
     knobs = {"titles": {}, "fills": {}, "order": "abc", "lifted": None, "hidden": None, "overflow": None,
-             "faded": None, "turned": None, "lit": "a", "size": (260, 120)}
+             "faded": None, "turned": None, "lit": "a", "indent": 0.0, "stepped": False, "size": (260, 120)}
+    magenta = paint.fill("#ff00ff")
+
+    def card(knobs, key):
+        declared = dict(key=key, width=48, height=40, padding=4, border_width=1, border_color="#808080",
+                        fill=knobs["fills"].get(key, "#203040"), classes="lit" if knobs["lit"] == key else None,
+                        z_index=knobs["lifted"] if key == "b" else None,
+                        display=knobs["hidden"] if key == "c" else None,
+                        opacity=knobs["faded"] if key == "a" else None,
+                        rotate=knobs["turned"] if key == "b" else None,
+                        margin_left=-8 if key == "b" else None)
+        if declared["fill"] == "rule":
+            # Not declared at all, so a rule that fills fills it: None would take the rule's fill back.
+            del declared["fill"]
+        return box(text(knobs["titles"].get(key, f"card {key}"), indent=knobs["indent"] if key == "a" else 0.0),
+                   text("body", size=8), **declared)
 
     def described(knobs):
-        cards = (box(text(knobs["titles"].get(key, f"card {key}")), text("body", size=8), key=key, width=48,
-                     height=40, padding=4, border_width=1, border_color="#808080",
-                     fill=knobs["fills"].get(key, "#203040"), classes="lit" if knobs["lit"] == key else None,
-                     z_index=knobs["lifted"] if key == "b" else None,
-                     display=knobs["hidden"] if key == "c" else None,
-                     opacity=knobs["faded"] if key == "a" else None,
-                     rotate=knobs["turned"] if key == "b" else None,
-                     margin_left=-8 if key == "b" else None)
-                 for key in knobs["order"])
+        cards = (card(knobs, key) for key in knobs["order"])
         return [row(cards, key="row", gap=4, padding=4, height=56, overflow=knobs["overflow"]),
-                row(canvas(draw, width=20, height=20), box(height=24, flex_grow=1, fill="#00ffff", key="beside"),
+                row(canvas(draw, width=20, height=20),
+                    box(height=24, flex_grow=1, fill="#00ffff", key="beside", paint=magenta if knobs["stepped"] else None),
                     box(width=16, height=16, border_width=2, border_color="#ffff00", key="framed"),
                     box(width=16, height=16, paint=echo), gap=4)]
 
@@ -595,6 +731,9 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
     steps = {
         "one text": described_anew(titles={"a": "first"}),
         "a fill": described_anew(fills={"b": "#802020"}),
+        "a fill left to a rule": described_anew(fills={"b": "#802020", "a": "rule"}),
+        "a fill taken back from a rule": described_anew(fills={"b": "#802020", "a": None}),
+        "a text's indent alone": described_anew(indent=6.0),
         "a child added": described_anew(order="abcd"),
         "one removed": described_anew(order="acd"),
         "reordered by key": described_anew(order="dca"),
@@ -617,6 +756,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
         "a dash a step sets": shaded(dash=(3, 2)),
         "a set inside": acted(lambda tree: tree.find("c").children[0].set(content="third")),
         "described again as it was": described_anew(),
+        "steps given to an element that had none": described_anew(stepped=True),
     }
     live = made(knobs, [])
     actions = []

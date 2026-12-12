@@ -154,11 +154,13 @@ class Layout:
 
         It may answer the placed elements whose place it changed, in any
         order: every element whose place is not the one it had must be
-        among them, and one whose place is the same may be. The tree then
-        works out where elements stand on the surface, and what must be
-        painted again, only for those and what is in them. Answering
-        ``None`` says any place may have changed, and is always right: the
-        tree then compares every element's place with the one it had.
+        among them, and one whose place is the same may be. An element
+        mounted since the last arrange need not be: it had no place. The
+        tree then works out where elements stand on the surface, and what
+        must be painted again, only for those, the elements mounted since
+        and what is in them. Answering ``None`` says any place may have
+        changed, and is always right: the tree then compares every
+        element's place with the one it had.
         """
         raise NotImplementedError
 
@@ -315,8 +317,17 @@ class BoxLayout(Layout):
         """
         self._boxes.set(root.handle, "width", length("width", width))
         self._boxes.set(root.handle, "height", length("height", height))
+        try:
+            answered = self._boxes.compute(root.handle, width, height, self._measure)
+        except BaseException:
+            # The content measured after a measure raised is given no size,
+            # and Taffy keeps that: every content is measured anew next time.
+            for placed in self._placed.values():
+                if placed.element.kind.measured:
+                    self._boxes.mark(placed.handle)
+            raise
         changed = []
-        for handle, (box, padding, border) in self._boxes.compute(root.handle, width, height, self._measure):
+        for handle, (box, padding, border) in answered:
             placed = self._placed[handle]
             placed.place = Place(*box, padding, border, _depth(placed))
             changed.append(placed)

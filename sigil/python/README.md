@@ -532,7 +532,10 @@ an `"ellipse"` of the box's proportions or a `"circle"`, out to the
 `sweep` turns round `at` from `start`. Beneath them is one seam: `fill`
 takes any function of the box's width and height that returns what a
 graphics fills with, `fill=lambda width, height: Gradient.linear(0, 0,
-width, 0, stops)`.
+width, 0, stops)`. It is a function of those two alone: the tree asks it
+when it records the element, and paints its answer again while nothing
+about the element changes, so a fill that changes over time is described
+anew, or set, with what it is then.
 
 A `sigil.elements.Shadow` is a shadow in CSS's words: `Shadow(x, y,
 blur, spread, color, inset=False)`. `box_shadow` takes one, or a list
@@ -556,8 +559,9 @@ cuts. A shape is a `sigil.Path`, stretched until its own bounds lie on
 the box, so a path written at any size and in any place is the shape of
 a box of any size. For an outline that is more than a stretch it is a
 function of the box's width and height that answers the path, written
-from the box's top left corner. `placed.outline` is the outline as a
-path, whichever way it was said.
+from the box's top left corner, and like a fill's function it answers
+from those two alone. `placed.outline` is the outline as a path,
+whichever way it was said.
 
 ```python
 from sigil import Path
@@ -649,7 +653,9 @@ recorded under, so a step that sets them and then paints what its
 element holds has that recorded again. A recording is let go when
 anything in it changes, when its element is let go, and when a refused
 description leaves nothing mounted. A tree that never changes keeps its
-one picture and no other recording.
+one picture and no other recording. That picture is the tree's own, so a
+sketch that draws onto what `tree.paint()` answers draws onto
+`picture.copy()`.
 
 What can paint otherwise with nothing about it changed is recorded every
 time, and so is everything it is in, while what stands beside it is still
@@ -753,7 +759,9 @@ is a named tuple, so two compare field by field and
 any order: every one whose place changed must be among them, and one
 whose place is the same may be. The tree then works out where elements
 stand on the surface, and what must be painted again, only for those and
-what is in them. Answering `None`, as a layout that answers nothing does,
+what is in them. An element mounted since the last arrange had no place,
+so it need not be answered: the tree works out where it stands whatever
+the answer. Answering `None`, as a layout that answers nothing does,
 is always right and costs a comparison of every element's place. The box
 layout answers exactly the elements whose box Taffy laid out otherwise,
 and those whose `z_index` alone changed, so a change to one box's width
@@ -816,18 +824,26 @@ What an element is belongs to its `sigil.elements.Kind`, and the set is
 open. A kind states the `layout` its elements start from, the names its
 elements may declare beside layout and type (`declares`), and three
 methods the tree calls: `depends(placed)`, what the size of its
-content depends on; `measure(placed, known_width, known_height, width,
-height)`, that size, for a kind that is `measured`; and
-`paint(graphics, placed)`, which draws what the element shows. Its box
-is painted before that, the same way for every kind. A fourth,
-`volatile(placed)`, says whether the element may paint otherwise with
-nothing about it changed, and is false unless a kind says otherwise: a
-tree keeps what an element painted and paints it again while nothing the
-element states, holds or is placed by changes, so a kind whose `paint`
-reads anything else answers true and is painted every time. The canvas
-does, since its function is called each time it is painted. The box, text, canvas and image are kinds
-written this way, and a sketch writes another the same way and builds
-its elements with `sigil.elements.Element(kind, children, **declared)`:
+content depends on, asked when the element is stated and so worked out
+from the element, what reaches it and what it shows; `measure(placed,
+known_width, known_height, width, height)`, that size, for a kind that
+is `measured`; and `paint(graphics, placed)`, which draws what the
+element shows. Its box is painted before that, the same way for every
+kind. A fourth, `volatile(placed)`, says whether the element may paint,
+or measure, otherwise with nothing about it changed, and is false unless
+a kind says otherwise. A tree keeps what an element painted, from its
+box's own corner, and paints it again wherever the element is moved to
+(by layout, its offset or its transform) while nothing the element
+states or holds, and nothing of its size, changes. So a kind whose
+`paint` reads anything else (where the element stands on the surface,
+the elements around it, or what the sketch keeps) answers true and is
+painted every time, and a measured kind that answers true is asked
+`depends` at every render and paint too. The canvas does, since its
+function is called each time it is painted, and so does an image of
+anything but an `Image`, whose maker may make another picture, of another
+size. The box, text, canvas and image are kinds written this way, and a
+sketch writes another the same way and builds its elements with
+`sigil.elements.Element(kind, children, **declared)`:
 
 ```python
 from sigil.elements import PAINT, Element, Kind
