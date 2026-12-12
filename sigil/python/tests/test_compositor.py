@@ -404,6 +404,29 @@ def test_an_image_a_frame_shows_is_kept_on_the_device_only_while_it_is_held(need
     assert device._kept()["images"] == 1 and device._kept()["images in pictures"] == 1
 
 
+def test_a_picture_with_a_size_of_its_own_is_drawn_as_fine_as_whatever_reads_it(needs_device):
+    from sigil import _native
+
+    device = _native.Device()
+    part = _native.Picture()
+    part.fill(_native.Path.circle(5.5, 4.0, 3.7), "#f5d66e")
+    part.fill(_native.Path.rect(1.25, 6.5, 8.0, 1.5), "#3366cc")
+    shown, drawn = _native.Picture(), _native.Picture()
+    for picture in (shown, drawn):
+        picture.fill(_native.Path.rect(0, 0, 40, 20), "#203040")
+    # Placed on whole pixels at each scale below, a texture of it lands
+    # pixel on pixel where the picture itself would be drawn.
+    shown.surface("part", 10.0, 8.0, [1.0, 0.0, 0.0, 1.0, 6.0, 4.0])
+    drawn.append(part, [1.0, 0.0, 0.0, 1.0, 6.0, 4.0])
+    for scale in (1.0, 1.5, 2.0):
+        textured = device.render(_native.Node.source("shown"), {"shown": shown, "part": (part, 10.0, 8.0)},
+                                 40, 20, scale).image()
+        fresh = device.render(_native.Node.source("drawn"), {"drawn": drawn}, 40, 20, scale).image()
+        assert max(abs(one - other) for one, other in zip(textured.rgba8(), fresh.rgba8())) <= 2, scale
+    with pytest.raises(ValueError, match="'part' is a picture of 0 by 8 units, which has no pixels"):
+        device.render(_native.Node.source("shown"), {"shown": shown, "part": (part, 0.0, 8.0)}, 40, 20)
+
+
 def test_frames_of_two_sizes_in_turn_each_find_a_texture_kept_for_them(needs_device):
     from sigil import _native
 

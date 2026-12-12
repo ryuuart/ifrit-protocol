@@ -246,6 +246,9 @@ struct Drawing<'a, 'py> {
     rasteriser: &'a RefCell<Rasteriser>,
     /// A number that changes when the picture under this name does.
     version: u64,
+    /// Its size in units, when it has one of its own; without one it fills
+    /// whatever reads it.
+    extent: Option<(f64, f64)>,
 }
 
 /// The picture a frame last drew under a name, and the number it went by.
@@ -306,6 +309,10 @@ impl Draw for Drawing<'_, '_> {
 
     fn version(&self) -> Option<u64> {
         Some(self.version)
+    }
+
+    fn extent(&self) -> Option<(f64, f64)> {
+        self.extent
     }
 
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
@@ -416,15 +423,18 @@ impl Device {
 
     /// How many textures the device keeps between frames, by what they
     /// hold: `images`, the images uploaded as a frame's sources;
-    /// `images in pictures`, those the pictures it rasterised show; and
-    /// `frames`, the textures finished frames are drawn into. What is kept
-    /// is read here to be counted, not used.
+    /// `images in pictures`, those the pictures it rasterised show;
+    /// `frames`, the textures finished frames are drawn into; and
+    /// `surfaces`, the textures of surfaces kept for the frames after
+    /// while what they were made from stands. What is kept is read here to
+    /// be counted, not used.
     #[pyo3(name = "_kept")]
     fn kept(&self) -> HashMap<&'static str, usize> {
         HashMap::from([
             ("images", self.uploads.len()),
             ("images in pictures", self.rasteriser.borrow().images()),
             ("frames", self.outputs.len()),
+            ("surfaces", self.compositor.retained()),
         ])
     }
 
@@ -434,7 +444,10 @@ impl Device {
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised into a texture the size of the composition
-    /// that reads it, at that composition's pixels a unit; an `Image`,
+    /// that reads it, at that composition's pixels a unit; `(picture,
+    /// width, height)`, a picture with a size of its own in units,
+    /// rasterised at the pixels a unit of whatever reads it into a texture
+    /// that size, its pixels rounded up; an `Image`,
     /// uploaded once; a `Texture` on this device, read where it is; a
     /// `World` readied with a scene, rendered at its own size into a
     /// texture of the frame's; or `(node, width, height)`, a
@@ -483,6 +496,19 @@ impl Device {
                     version: told(&mut self.seen, &mut self.versions, (stream, name.clone()), picture, frame),
                     picture: picture.borrow(),
                     rasteriser: &self.rasteriser,
+                    extent: None,
+                }))
+            } else if let Ok((picture, width, height)) = value.extract::<(Bound<'_, Picture>, f64, f64)>() {
+                if !(width > 0.0 && height > 0.0 && width.is_finite() && height.is_finite()) {
+                    return Err(PyValueError::new_err(format!(
+                        "the surface '{name}' is a picture of {width} by {height} units, which has no pixels"
+                    )));
+                }
+                Surface::Drawn(Box::new(Drawing {
+                    version: told(&mut self.seen, &mut self.versions, (stream, name.clone()), &picture, frame),
+                    picture: picture.borrow(),
+                    rasteriser: &self.rasteriser,
+                    extent: Some((width, height)),
                 }))
             } else if let Ok(world) = value.cast::<World>() {
                 if let Some(before) = worlds.insert(world.as_ptr(), name.clone()) {
@@ -551,8 +577,8 @@ impl Device {
                 }
             } else {
                 return Err(PyTypeError::new_err(format!(
-                    "the source '{name}' is neither a Picture, an Image, a Texture, a World readied with a \
-                     scene nor a composition with its size"
+                    "the source '{name}' is neither a Picture, a Picture with its size, an Image, a Texture, a \
+                     World readied with a scene nor a composition with its size"
                 )));
             };
             surfaces.insert(name, surface);

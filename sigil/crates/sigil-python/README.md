@@ -24,6 +24,7 @@ surfaces to one compositor on one graphics device:
 | A surface given as | Is made by |
 | --- | --- |
 | a `Picture` | the device's rasteriser, recording when the compositor asks, at the pixels a unit of whatever reads it |
+| `(picture, width, height)`, a `Picture` with a size of its own in units | the device's rasteriser, into a texture that size at the pixels a unit of whatever reads it, its pixels rounded up, kept while the picture stands |
 | an `Image` | an upload, once; an image is never drawn on, so the one it is says what its texture holds, and the upload is let go once no copy of the image is left |
 | a `World` readied with a scene | the world's renderer, started on the same device, rendering into the texture the compositor hands it |
 | a `Texture` on this device | whatever made it, before the frame; it is read where it is, and one on another device is refused |
@@ -40,7 +41,8 @@ rendered in turn each find theirs. A world is one source of a frame: one
 frames is a run of the compositor's, so a composition that reads the
 frame before finds its own. `Device._kept()` counts what the device
 keeps between frames (uploaded images, the images of the pictures it
-rasterised, the textures frames are drawn into), for a test to read.
+rasterised, the textures frames are drawn into, the textures of surfaces
+the compositor keeps while they stand), for a test to read.
 
 A `Texture` is a picture that is a texture on the graphics device: a
 finished frame, or one a library brought onto the device from outside,

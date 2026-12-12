@@ -34,8 +34,8 @@ struct Room {
 enum Fits {
     /// Every one: the surface has a size of its own in pixels.
     Any,
-    /// Those that read it at this many pixels a unit: a composition has a
-    /// size in units, and is made as fine as its reader.
+    /// Those that read it at this many pixels a unit: a composition, or a
+    /// drawing, has a size in units, and is made as fine as its reader.
     Scale(f64),
     /// Those drawn in this room: a drawing with no size of its own fills
     /// its reader's.
@@ -141,6 +141,13 @@ impl Compositor {
     pub fn forget(&mut self, run: u64) {
         self.previous.retain(|(of, _, _), _| *of != run);
         self.retained.retain(|(of, _, _), _| *of != run);
+    }
+
+    /// How many textures of surfaces it keeps for the frames after: each
+    /// is kept while what it was made from stands, and let go eight
+    /// renders after the last that read it.
+    pub fn retained(&self) -> usize {
+        self.retained.len()
     }
 
     /// Compiles a shader pass without drawing, so a pass that the device
@@ -332,19 +339,38 @@ impl Compositor {
             Surface::Texture { view, version } => Ok((Fits::Any, view.clone(), *version)),
             Surface::Drawn(drawing) => {
                 let own = drawing.size();
+                let extent = if own.is_none() { drawing.extent() } else { None };
+                let no_pixels = || Error::new(format!("the surface named '{name}' is a drawing with no pixels"));
+                let size = match (own, extent) {
+                    (Some(size), _) => size,
+                    (None, Some((width, height))) => {
+                        let pixels = |units: f64| (units * reader.scale).ceil();
+                        let (across, down) = (pixels(width), pixels(height));
+                        let possible = |pixels: f64| (1.0..=f64::from(u32::MAX)).contains(&pixels);
+                        if !(possible(across) && possible(down)) {
+                            return Err(no_pixels());
+                        }
+                        (across as u32, down as u32)
+                    }
+                    (None, None) => reader.size,
+                };
                 let room = Room {
-                    size: own.unwrap_or(reader.size),
+                    size,
                     scale: reader.scale,
                 };
                 if room.size.0 == 0 || room.size.1 == 0 {
-                    return Err(Error::new(format!("the surface named '{name}' is a drawing with no pixels")));
+                    return Err(no_pixels());
                 }
                 // What the drawing reads is made for the room the drawing
                 // itself is drawn in.
                 let reads = drawing.reads();
                 let (read, versions) = self.surfaces(&reads, room, frame, made, encoder)?;
                 let version = drawing.version().and_then(|own| told(own, room, &reads, &versions));
-                let fits = if own.is_some() { Fits::Any } else { Fits::Room(room) };
+                let fits = match (own, extent) {
+                    (Some(_), _) => Fits::Any,
+                    (None, Some(_)) => Fits::Scale(reader.scale),
+                    (None, None) => Fits::Room(room),
+                };
                 let at = own.is_none().then(|| (room.size, room.scale.to_bits()));
                 let place = (frame.run, name.to_owned(), at);
                 if let Some(view) = self.kept(&place, version, room.size) {

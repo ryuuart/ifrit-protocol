@@ -280,6 +280,7 @@ struct Flood {
     color: wgpu::Color,
     reads: Vec<String>,
     size: Option<(u32, u32)>,
+    extent: Option<(f64, f64)>,
     version: Option<u64>,
     /// Whether what it reads can tell what it was made from, when the case
     /// says which it expects.
@@ -293,6 +294,7 @@ impl Flood {
             color,
             reads: vec![],
             size: None,
+            extent: None,
             version: None,
             reads_told: None,
             asked: asked.clone(),
@@ -307,6 +309,10 @@ impl Draw for Flood {
 
     fn size(&self) -> Option<(u32, u32)> {
         self.size
+    }
+
+    fn extent(&self) -> Option<(f64, f64)> {
+        self.extent
     }
 
     fn version(&self) -> Option<u64> {
@@ -480,6 +486,32 @@ fn a_drawing_with_a_size_of_its_own_is_drawn_once_at_it_and_stretched() {
 }
 
 #[test]
+fn a_drawing_with_a_size_in_units_is_drawn_as_fine_as_whatever_reads_it() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut flood = Flood::new(wgpu::Color::GREEN, &asked);
+    flood.extent = Some((2.5, 1.0));
+    bench.drawn("flood", flood);
+    // The frame reads it twice at two pixels a unit, and a composition
+    // three times as fine once: it is drawn once for each scale.
+    bench.scale = 2.0;
+    bench.composed_at("fine", Node::source("flood"), 2, 2, 3.0);
+    let node = Node::Stack(vec![
+        Layer::new(Node::source("flood")),
+        Layer::new(Node::source("flood")),
+        Layer::new(Node::source("fine")),
+    ]);
+    assert_eq!(bench.render(&node).at(7, 7), [0, 255, 0, 255]);
+    assert_eq!(*asked.borrow(), [(5, 2, 2.0, 0.0), (15, 6, 6.0, 0.0)]);
+
+    let mut none = Flood::new(wgpu::Color::GREEN, &asked);
+    none.extent = Some((0.0, 4.0));
+    bench.drawn("none", none);
+    let refused = bench.render_at(&Node::source("none"), 0.0).err().unwrap();
+    assert_eq!(refused.message(), "the surface named 'none' is a drawing with no pixels");
+}
+
+#[test]
 fn what_a_drawing_reads_is_made_before_it_and_a_circle_is_refused() {
     let Some(mut bench) = Bench::new(4, 4) else { return };
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -616,6 +648,25 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
     let _ = bench.render_at(&node, 0.0).unwrap();
     let _ = bench.render_at(&node, 0.5).unwrap();
     assert_eq!((drawn(&still), drawn(&moving)), (1, 2));
+}
+
+#[test]
+fn a_kept_texture_is_let_go_eight_renders_after_the_last_that_read_it() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    bench.drawn("flood", Flood {
+        version: Some(1),
+        ..Flood::new(wgpu::Color::GREEN, &asked)
+    });
+    let _ = bench.render(&Node::source("flood"));
+    assert_eq!(bench.compositor.retained(), 1);
+    let elsewhere = Node::Solid(Color::BLACK);
+    for _ in 0..8 {
+        let _ = bench.render(&elsewhere);
+    }
+    assert_eq!(bench.compositor.retained(), 1);
+    let _ = bench.render(&elsewhere);
+    assert_eq!(bench.compositor.retained(), 0);
 }
 
 #[test]

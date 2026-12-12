@@ -28,6 +28,14 @@ pub trait Draw {
         None
     }
 
+    /// The size in units this is drawn at, when it has one of its own in
+    /// units rather than in pixels: it is then drawn at the pixels a unit
+    /// of whatever reads it, so as fine as its reader, once for each
+    /// scale it is read at. A size in pixels wins over this one.
+    fn extent(&self) -> Option<(f64, f64)> {
+        None
+    }
+
     /// A number that stays the same only while what this draws does, for
     /// the same size, the same pixels a unit and the same surfaces read;
     /// `None` when it cannot tell, or when what it draws moves with the
@@ -109,8 +117,10 @@ pub enum Surface<'a> {
         view: wgpu::TextureView,
         version: Option<u64>,
     },
-    /// Something drawn for the frame, at the size [`Draw::size`] gives or,
-    /// when it gives none, into a texture the size of whatever reads it.
+    /// Something drawn for the frame, at the size [`Draw::size`] gives, at
+    /// the size in units [`Draw::extent`] gives as fine as whatever reads
+    /// it, or, when it gives neither, into a texture the size of whatever
+    /// reads it.
     Drawn(Box<dyn Draw + 'a>),
     /// A composition made at a size of its own, in units, and read as a
     /// texture by whatever names it: another composition, or a drawing.

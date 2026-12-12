@@ -41,16 +41,17 @@ whatever the frame shows), its time and the run it belongs to.
 | Surface | What it is | Its size | Its pixels a unit |
 | --- | --- | --- | --- |
 | `Texture { view, version }` | a texture that exists already | its own; a composition stretches it | |
-| `Drawn(draw)` | something that draws itself into a target when asked | the one it states in pixels, or that of whatever reads it | those of whatever reads it |
+| `Drawn(draw)` | something that draws itself into a target when asked | the one it states in pixels or in units, or that of whatever reads it | those of whatever reads it |
 | `Composed { node, width, height, density }` | another composition | the one it states in units | those of whatever reads it, times `density` |
 
 **`Draw`** is how a library that makes textures joins a frame without the
-compositor knowing it. It answers four things:
+compositor knowing it. It answers five things:
 
 | | |
 | --- | --- |
 | `reads` | the names of the surfaces it shows, which are made before it |
 | `size` | the size in pixels it is drawn at, when it has one of its own: it is then drawn once and stretched by whatever reads it. Without one it is drawn at the size of each thing that reads it |
+| `extent` | the size in units it is drawn at, when it has one of its own in units and none in pixels: it is then drawn at the pixels a unit of whatever reads it, as a composition is, once for each scale it is read at |
 | `version` | a number that stays the same only while what it draws does, when it can tell |
 | `draw` | the drawing itself, into the target of a **`Pass`** |
 
@@ -74,7 +75,8 @@ frame into `encoder`, and the caller submits it:
   `reads`;
 - it is made before whatever reads it, and once a frame however many
   read it: a `Drawn` surface with no size of its own once for each size
-  and scale it is read at, and a `Composed` one once for each scale;
+  and scale it is read at, one with a size in units and a `Composed` one
+  once for each scale;
 - a surface that would be read in making itself is refused, and so is a
   name no surface has.
 
@@ -96,7 +98,8 @@ while the surface's number, its size, its scale and the numbers of
 everything it reads stand. A drawing whose `version` is `None`, a
 `Texture` given without one, and a composition that reads `Previous`
 cannot tell, and are made every frame along with whatever reads them. A kept texture is let
-go eight renders after the last one that read it.
+go eight renders after the last one that read it, and `retained()` says
+how many are kept.
 
 A **`Compositor`** also keeps its compiled passes, the bindings of
 values and textures that recent frames ran them with, its pool of

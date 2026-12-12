@@ -64,6 +64,15 @@ asking again costs nothing. Each kind of operation, filter and
 composition is named where the rectangles are worked out, so one added
 without an answer does not compile.
 
+`Picture::reads_beneath()` says whether drawing the picture over
+something reads what lies beneath it otherwise than by laying the
+picture over it: whether a layer outside every other blends or
+composites otherwise than normally. A picture that does not can be drawn
+alone into a texture covering its ink bounds, and the texture laid where
+the picture would have been drawn, its pixels on the frame's pixels, with
+the same pixels but for the rounding of the texture's own; a layer inside
+another blends only with what that one holds.
+
 ## Surfaces
 
 `Op::Surface` shows something the picture does not hold: the texture its

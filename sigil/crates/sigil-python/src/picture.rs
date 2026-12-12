@@ -734,6 +734,13 @@ impl Picture {
             .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
     }
 
+    /// Whether drawing the picture over something reads what lies beneath
+    /// it otherwise than by laying the picture over it: a layer outside
+    /// every other blends or composites otherwise than normally.
+    fn reads_beneath(&self) -> bool {
+        self.inner.reads_beneath()
+    }
+
     /// The picture as text, one line an operation.
     fn transcript(&self) -> String {
         self.inner.transcript()

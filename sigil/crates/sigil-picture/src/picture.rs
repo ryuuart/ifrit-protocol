@@ -141,6 +141,34 @@ impl Picture {
         names
     }
 
+    /// Whether drawing the picture over something reads what lies beneath
+    /// it otherwise than by laying the picture over it: a layer outside
+    /// every other blends or composites otherwise than normally. A picture
+    /// that does not draws over anything as it draws alone with the result
+    /// laid over that, since a layer inside another blends only with what
+    /// that one holds.
+    pub fn reads_beneath(&self) -> bool {
+        let mut depth = 0_usize;
+        for op in &self.ops {
+            match op {
+                Op::Push(layer) => {
+                    if depth == 0 && layer.blend != peniko::BlendMode::default() {
+                        return true;
+                    }
+                    depth += 1;
+                }
+                Op::Pop => depth = depth.saturating_sub(1),
+                Op::Fill { .. }
+                | Op::Stroke { .. }
+                | Op::BlurredRect { .. }
+                | Op::Glyphs(_)
+                | Op::Image { .. }
+                | Op::Surface { .. } => {}
+            }
+        }
+        false
+    }
+
     /// Gives each surface named by a key of `names` the name it maps to.
     /// Every name is read before any is written, so two surfaces can trade
     /// names.
@@ -287,6 +315,89 @@ mod tests {
              surface grain 10 by 10 at (40, 30)\n\
              fill rect (0, 0, 10, 10) surface stone 250 by 120 at (40, 30)\n"
         );
+    }
+
+    #[test]
+    fn a_picture_reads_beneath_it_only_through_a_layer_outside_every_other_that_blends_otherwise() {
+        use peniko::{BlendMode, Compose, Mix};
+
+        use crate::{Filter, cpu};
+
+        let square = |picture: &mut Picture, x: f64, color: &str| {
+            let color = Color::parse(color).unwrap();
+            picture.fill(&Rect::new(x, 8.0, x + 20.0, 32.0), color, Affine::IDENTITY);
+        };
+        let layer = |blend: BlendMode| Layer {
+            blend,
+            ..Layer::default()
+        };
+        let multiply = BlendMode::new(Mix::Multiply, Compose::SrcOver);
+        let cut = BlendMode::new(Mix::Normal, Compose::DestOut);
+        let drawn = |build: &dyn Fn(&mut Picture)| {
+            let mut picture = Picture::new();
+            build(&mut picture);
+            picture
+        };
+        let cases = [
+            ("shapes", drawn(&|picture| {
+                square(picture, 4.0, "#ff000080");
+                square(picture, 14.0, "#00ff00");
+            }), false),
+            ("a faded, clipped and blurred layer", drawn(&|picture| {
+                picture.push(Layer {
+                    clip: Some(Rect::new(0.0, 0.0, 30.0, 40.0).to_path(TOLERANCE)),
+                    opacity: 0.5,
+                    filter: Some(Filter::Blur { sigma: 2.0 }),
+                    ..Layer::default()
+                });
+                square(picture, 4.0, "#ffffff");
+                picture.pop();
+            }), false),
+            ("a multiply layer inside a plain one", drawn(&|picture| {
+                picture.push(Layer::default());
+                square(picture, 4.0, "#ffcc00");
+                picture.push(layer(multiply));
+                square(picture, 14.0, "#00ccff");
+                picture.pop();
+                picture.pop();
+            }), false),
+            ("a multiply layer outside every other", drawn(&|picture| {
+                square(picture, 4.0, "#ffcc00");
+                picture.push(layer(multiply));
+                square(picture, 14.0, "#00ccff");
+                picture.pop();
+            }), true),
+            ("a cut outside every other", drawn(&|picture| {
+                picture.push(layer(cut));
+                square(picture, 14.0, "#000000");
+                picture.pop();
+            }), true),
+        ];
+        // What lies beneath: two colours, side by side.
+        let mut beneath = Picture::new();
+        beneath.fill(&Rect::new(0.0, 0.0, 20.0, 40.0), Color::parse("#3366cc").unwrap(), Affine::IDENTITY);
+        beneath.fill(&Rect::new(20.0, 0.0, 40.0, 40.0), Color::parse("#cc6633").unwrap(), Affine::IDENTITY);
+        let options = cpu::Options {
+            precision: cpu::Precision::Reference,
+            ..cpu::Options::default()
+        };
+        let render = |picture: &Picture| cpu::render(picture, 40.0, 40.0, &options).unwrap();
+        for (case, picture, reads) in cases {
+            assert_eq!(picture.reads_beneath(), reads, "{case}");
+            let mut over = beneath.clone();
+            over.append(&picture, Affine::IDENTITY);
+            let mut laid = beneath.clone();
+            laid.image(&render(&picture), Affine::IDENTITY, 1.0);
+            let (over, laid) = (render(&over), render(&laid));
+            let most = over
+                .rgba8()
+                .iter()
+                .zip(laid.rgba8())
+                .map(|(one, other)| one.abs_diff(*other))
+                .max()
+                .unwrap();
+            assert_eq!(most > 2, reads, "{case}: the two differ by {most}");
+        }
     }
 
     #[test]
