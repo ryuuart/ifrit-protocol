@@ -32,9 +32,10 @@ mod path;
 mod sink;
 mod stroke;
 mod text;
+mod version;
 
 pub use bytes::{Bytes, Color, Transform};
-pub use engine::{ENTRY, ENTRY_SYMBOL, Engine, Entry, Fonts, Page, Reply, VERSION};
+pub use engine::{ENTRY, ENTRY_SYMBOL, Engine, Entry, Fonts, Page, Reply};
 pub use layer::{BlurredRectangle, Filter, Layer, compose, filter_kind, mix};
 pub use paint::{
     Gradient, Image, Paint, Stop, alpha_space, color_space, extend, gradient_kind, hue_direction,
@@ -44,3 +45,4 @@ pub use path::{Path, fill_rule, verb};
 pub use sink::Sink;
 pub use stroke::{Stroke, cap, join};
 pub use text::{Font, Glyph, GlyphRun};
+pub use version::VERSION;

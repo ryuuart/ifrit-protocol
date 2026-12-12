@@ -6,11 +6,6 @@ use core::marker::{PhantomData, PhantomPinned};
 use crate::bytes::Bytes;
 use crate::sink::Sink;
 
-/// The version of [`Engine`] this crate describes. A taker refuses a
-/// library whose table carries any other number, and reads nothing past
-/// `version` in it.
-pub const VERSION: u32 = 2;
-
 /// The one symbol an engine library exports: a function of type [`Entry`].
 pub const ENTRY: &str = "sigil_page_engine";
 
@@ -81,7 +76,7 @@ pub struct Page {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Engine {
-    /// [`VERSION`], for the table this engine was built against.
+    /// [`VERSION`](crate::VERSION), for the table this engine was built against.
     pub version: u32,
     /// Makes a set of fonts: a search of the fonts installed on the
     /// machine. No font file is handed to an engine.

@@ -49,5 +49,9 @@ each half reads what it is handed and converts it into its own types.
   and fails every later call on that page with the same reason.
 - **The version is checked first.** The table's `version` must equal
   `VERSION`; a taker refuses any other and reads nothing past it.
+  `VERSION` is a fingerprint of every declaration in this crate's
+  source, comments and spacing aside, so an engine built from any other
+  state of the interface carries another number and nothing is bumped by
+  hand.
 - **One symbol.** An engine library exports `ENTRY` and nothing else the
   taker looks up.
