@@ -1075,9 +1075,9 @@ numbers.
 ```
 python -m sigil render SKETCH [-o OUT] [--at T] [--scale S] [--target auto|cpu|device]
                               [--frames N] [--fps F] [--transcript]
-python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--target T] [--scale S]
-                              [--until-eof]
-python -m sigil repl  [SKETCH] [--size WxH]
+python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
+                              [--target T] [--scale S] [--seconds N] [--until-eof]
+python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]
 python -m sigil save   SKETCH [NAME] [--replace]
