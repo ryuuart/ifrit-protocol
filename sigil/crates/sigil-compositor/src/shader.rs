@@ -34,13 +34,14 @@ const FRAGMENT: &str = "
 ";
 
 /// The whole module for a pass with `inputs` textures and these uniforms.
-pub(crate) fn assemble(body: &str, inputs: usize, uniforms: &[(String, Uniform)]) -> Result<String> {
+pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N, Uniform)]) -> Result<String> {
     let mut source = String::from(PRELUDE);
     source.push_str("struct Params {\n");
     if uniforms.is_empty() {
         source.push_str("    unused: f32,\n");
     }
     for (name, uniform) in uniforms {
+        let name = name.as_ref();
         if !is_identifier(name) {
             return Err(Error::new(format!(
                 "'{name}' cannot name a shader uniform: use letters, digits and underscores, \
@@ -104,7 +105,8 @@ fn is_identifier(name: &str) -> bool {
         && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-fn wgsl_type(uniform: &Uniform) -> &'static str {
+/// The WGSL type a uniform is declared with.
+pub(crate) fn wgsl_type(uniform: &Uniform) -> &'static str {
     match uniform {
         Uniform::Float(_) => "f32",
         Uniform::Vec2(_) => "vec2<f32>",
@@ -116,7 +118,7 @@ fn wgsl_type(uniform: &Uniform) -> &'static str {
 /// The bytes of a `Params` struct holding these uniforms, laid out as WGSL
 /// lays out a struct in a uniform buffer: each member on its alignment, the
 /// whole rounded up to sixteen bytes.
-pub(crate) fn pack(uniforms: &[(String, Uniform)]) -> Vec<u8> {
+pub(crate) fn pack<N>(uniforms: &[(N, Uniform)]) -> Vec<u8> {
     let mut bytes = Vec::new();
     for (_, uniform) in uniforms {
         let (values, alignment): (&[f32], usize) = match uniform {
@@ -155,7 +157,7 @@ mod tests {
             floats,
             [1.0, 0.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]
         );
-        assert_eq!(pack(&[]).len(), 16);
+        assert_eq!(pack::<&str>(&[]).len(), 16);
     }
 
     #[test]

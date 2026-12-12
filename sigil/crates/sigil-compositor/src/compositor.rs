@@ -14,7 +14,7 @@ mod pipeline;
 mod pool;
 mod retain;
 
-use pipeline::{Mode, Pipeline, PipelineKey};
+use pipeline::{BINDING_RETENTION, Binding, Mode, Pipeline};
 use pool::{Bucket, Target};
 use retain::{Kept, Place, RETENTION, Retained, told};
 
@@ -87,7 +87,8 @@ struct Made {
 /// Renders frames on one device.
 ///
 /// A compositor keeps what is costly to make between frames: the pipeline
-/// of every shader it has run, the textures surfaces are made in and nodes
+/// of every shader it has run, the bindings of values and textures recent
+/// frames ran them with, the textures surfaces are made in and nodes
 /// evaluate into, the texture of every surface that can tell it has not
 /// changed, and, for each composition that reads the frame before it,
 /// that frame.
@@ -96,15 +97,18 @@ pub struct Compositor {
     gpu: Gpu,
     output: wgpu::TextureFormat,
     sampler: wgpu::Sampler,
-    pipelines: HashMap<PipelineKey, Arc<Pipeline>>,
+    /// Pipelines by a number for what each was made for.
+    pipelines: HashMap<u64, Vec<Arc<Pipeline>>>,
+    /// The bindings of passes, by a number for their pipeline, values and
+    /// textures, each let go after the render that follows its last use.
+    bindings: HashMap<u64, Vec<Binding>>,
     /// How many frames have been rendered.
     renders: u64,
-    /// Textures by size. A size the last frame did not use is let go.
+    /// Textures by size. A size is let go once no render has used it for
+    /// as many renders as a surface's texture is kept.
     pool: HashMap<Size, Bucket>,
     /// The finished composition before this one, by where it was made.
     previous: HashMap<Place, Kept>,
-    /// Whether each assembled pass reads the frame's time.
-    clocked: HashMap<String, bool>,
     /// The textures of surfaces that could tell what they were made from,
     /// kept so that one that has not changed is not made again.
     retained: HashMap<Place, Retained>,
@@ -124,10 +128,10 @@ impl Compositor {
             output,
             sampler,
             pipelines: HashMap::new(),
+            bindings: HashMap::new(),
             renders: 0,
             pool: HashMap::new(),
             previous: HashMap::new(),
-            clocked: HashMap::new(),
             retained: HashMap::new(),
         }
     }
@@ -181,7 +185,17 @@ impl Compositor {
         self.previous
             .retain(|(of, _, _), kept| *of != run || kept.kept == renders);
         self.retained.retain(|_, kept| renders - kept.read <= RETENTION);
-        self.pool.retain(|_, bucket| bucket.used == renders);
+        self.pool.retain(|_, bucket| renders - bucket.used <= RETENTION);
+        // Each size's textures are handed out in one order every frame, so
+        // a frame like the one before draws into the same textures and
+        // its passes find the bindings that frame made.
+        for bucket in self.pool.values_mut() {
+            bucket.settle();
+        }
+        self.bindings.retain(|_, alike| {
+            alike.retain(|binding| renders - binding.used <= BINDING_RETENTION);
+            !alike.is_empty()
+        });
         rendered
     }
 
@@ -389,5 +403,43 @@ impl Compositor {
                 Ok((fits, view, version))
             }
         }
+    }
+}
+
+/// A compositor on the machine's own device, and frames of nothing but a
+/// node rendered through it, for the tests of what a compositor keeps.
+#[cfg(test)]
+mod testing {
+    use std::collections::HashMap;
+
+    use super::{Compositor, Size};
+    use crate::{FORMAT, Frame, Gpu, Node};
+
+    /// A compositor, or `None` where `SIGIL_NO_GPU` says to skip.
+    pub(super) fn compositor() -> Option<Compositor> {
+        if std::env::var_os("SIGIL_NO_GPU").is_some() {
+            eprintln!("skipped: SIGIL_NO_GPU is set");
+            return None;
+        }
+        let gpu = Gpu::headless().expect("a graphics adapter, or SIGIL_NO_GPU set to skip");
+        Some(Compositor::new(&gpu, FORMAT))
+    }
+
+    /// Renders `node` as a frame of `size` at `time`, and submits it.
+    pub(super) fn render(compositor: &mut Compositor, node: &Node, size: Size, time: f32) {
+        let gpu = compositor.gpu.clone();
+        let target = gpu.texture(size.0, size.1, "test target").unwrap();
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut frame = Frame {
+            width: size.0,
+            height: size.1,
+            scale: 1.0,
+            time,
+            run: 0,
+            surfaces: HashMap::new(),
+        };
+        compositor.render(node, &mut frame, &view, &mut encoder).unwrap();
+        gpu.queue.submit([encoder.finish()]);
     }
 }

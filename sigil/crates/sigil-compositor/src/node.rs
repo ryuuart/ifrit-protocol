@@ -55,7 +55,6 @@ impl Node {
         names
     }
 
-    /// Whether this node or anything under it reads the previous frame.
     /// A number that stays the same only while what the node makes of the
     /// same sources at the same size does; `None` for a node that reads
     /// the frame before, which no description settles.
@@ -111,6 +110,7 @@ impl Node {
         walk(self, time, clocked, &mut hasher).then(|| hasher.finish())
     }
 
+    /// Whether this node or anything under it reads the previous frame.
     pub(crate) fn reads_previous(&self) -> bool {
         match self {
             Node::Previous => true,
@@ -152,13 +152,17 @@ impl From<Node> for Layer {
     }
 }
 
-/// How a layer's colour combines with what is beneath it.
+/// How a layer's colour combines with what is beneath it, each as the
+/// W3C compositing rules give it over premultiplied colour: the blend
+/// applies where the layer and what is beneath are both present, and each
+/// shows alone where the other is not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Blend {
     /// The layer covers what is beneath in proportion to its alpha.
     #[default]
     Normal,
-    /// The layer's light is added to what is beneath.
+    /// The layer's light is added to what is beneath, and so is its
+    /// alpha: Porter-Duff lighter.
     Add,
     /// What is beneath is darkened by the layer's colour.
     Multiply,
@@ -180,8 +184,9 @@ pub enum Blend {
 ///   `sample(input0, uv)` to read one;
 /// - `params.<name>` for each of `uniforms`.
 ///
-/// A source that nowhere spells `time` is taken not to move with the
-/// clock, so what it makes of inputs that stand is kept between frames.
+/// A program that does not read `frame.time` is taken not to move with
+/// the clock, so what it makes of inputs that stand is kept between
+/// frames.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shader {
     pub wgsl: String,

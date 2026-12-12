@@ -1107,7 +1107,12 @@ makers and nodes bottom to top,
 frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
 `fn shade(uv: vec2<f32>) -> vec4<f32>` over its inputs (`input0`,
 `input1`, read with `sample(input0, uv)`) and uniforms (`params.name`).
-Blends are `normal`, `add`, `multiply` and `screen`.
+Blends are `normal`, `add`, `multiply` and `screen`, each as the W3C
+compositing rules give it: the blend applies where a layer and what is
+beneath it are both present, and each shows alone where the other is
+not, so a layer over nothing is itself whatever its blend; `add` sums
+light and alpha alike. A composition draws the same on the device and
+in a still drawn without one.
 
 Painted, each maker in a composition is a surface under a name (`canvas`
 for the lent canvas, else its kind: `graphics`, `page 2`, `world`), which

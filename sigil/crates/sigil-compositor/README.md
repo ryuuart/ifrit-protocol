@@ -22,7 +22,13 @@ on the way.
 
 Every texture it touches holds premultiplied colour in sRGB encoding, and
 every node evaluates to a texture the size of what is being composed: the
-frame, or the size a composed surface states. A length in a node (a
+frame, or the size a composed surface states.
+
+A layer's `Blend` is normal, add, multiply or screen, each as the W3C
+compositing rules give it: the blend applies where the layer and what is
+beneath it are both present, and each shows alone where the other is
+not, so a layer over nothing is itself whatever its blend. Add is
+Porter-Duff lighter, which sums colour and alpha alike. A length in a node (a
 blur's reach, where a layer is placed) is in units, and the compositor
 turns it into pixels by the pixels a unit of what is being composed.
 
@@ -74,7 +80,8 @@ frame into `encoder`, and the caller submits it:
 
 The compositor decides the order and owns the textures in between. It
 takes them from a pool it keeps from frame to frame, by size, and lets go
-of a size no frame asked for the last time.
+of a size eight renders after the last one that asked for it, so that
+frames of two sizes drawn in turn each find their own.
 
 ## What is kept between frames
 
@@ -91,8 +98,11 @@ everything it reads stand. A drawing whose `version` is `None`, a
 cannot tell, and are made every frame along with whatever reads them. A kept texture is let
 go eight renders after the last one that read it.
 
-A **`Compositor`** also keeps its compiled passes, its pool of textures,
-and what `Previous` reads. `Previous` in the frame's own node is the finished
+A **`Compositor`** also keeps its compiled passes, the bindings of
+values and textures that recent frames ran them with, its pool of
+textures, and what `Previous` reads. A frame like the one before takes
+the same textures from the pool and runs its passes with the bindings
+that frame made, so it makes neither again. `Previous` in the frame's own node is the finished
 frame before; in a `Composed` surface it is that surface the frame
 before, as fine as it is being made now. Each is kept for the frame's `run`, so two runs of frames drawn
 through one compositor never read each other's, and is dropped when a
@@ -121,7 +131,7 @@ are stacked when an author says nothing are the caller's
 
 - Blending is done on encoded values, as the textures hold them, so a
   blend is not the linear-light one a 3D renderer makes.
-- `Blend` is normal, add, multiply and screen.
+- `Blend` is normal, add, multiply and screen and no other.
 - Textures have one level: a source drawn much smaller than it is
   shimmers. Rasterise a picture at the size it is shown.
 - A device that is not the compositor's cannot take part: a renderer that

@@ -4,10 +4,10 @@
 
 use std::collections::HashMap;
 
+use super::pipeline::Mode;
 use super::pool::Target;
 use super::{Compositor, Made, Room, Size};
-use crate::Shader;
-use crate::shader::assemble;
+use crate::{FORMAT, Shader};
 
 /// A finished composition kept for the next frame of its run to read.
 #[derive(Debug)]
@@ -17,9 +17,9 @@ pub(super) struct Kept {
     pub(super) kept: u64,
 }
 
-/// How many renders a surface's texture is kept for after the last one
-/// that read it, so that frames drawn in turn do not each lose the
-/// other's.
+/// How many renders a texture is kept for after the last one that used
+/// it, a surface's or a pooled one, so that frames drawn in turn do not
+/// each lose the other's.
 pub(super) const RETENTION: u64 = 8;
 
 /// A surface's texture kept between frames, with what it was made from.
@@ -37,18 +37,13 @@ pub(super) struct Retained {
 pub(super) type Place = (u64, String, Option<(Size, u64)>);
 
 impl Compositor {
-    /// Whether a shader's program reads the frame's time, asked of the
-    /// device's own reading of it once for each program.
+    /// Whether a shader's program reads the frame's time, by the device's
+    /// own reading of it, which the pipeline that runs it keeps. A program
+    /// the device refuses is taken to read it, since nothing says it does
+    /// not.
     pub(super) fn reads_clock(&mut self, shader: &Shader) -> bool {
-        let Ok(source) = assemble(&shader.wgsl, shader.inputs.len(), &shader.uniforms) else {
-            return true;
-        };
-        if let Some(known) = self.clocked.get(&source) {
-            return *known;
-        }
-        let reads = crate::shader::reads_clock(&source);
-        self.clocked.insert(source, reads);
-        reads
+        self.pipeline(&shader.wgsl, shader.inputs.len(), &shader.uniforms, Mode::Replace, FORMAT)
+            .map_or(true, |pipeline| pipeline.clocked)
     }
 
     /// The texture kept at a place, when it was made from `version` at

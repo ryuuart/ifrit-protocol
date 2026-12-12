@@ -28,8 +28,6 @@ pub trait Draw {
         None
     }
 
-    /// Draws this over the whole of the pass's target, replacing whatever
-    /// the texture held.
     /// A number that stays the same only while what this draws does, for
     /// the same size, the same pixels a unit and the same surfaces read;
     /// `None` when it cannot tell, or when what it draws moves with the
@@ -39,6 +37,8 @@ pub trait Draw {
         None
     }
 
+    /// Draws this over the whole of the pass's target, replacing whatever
+    /// the texture held.
     fn draw(&mut self, pass: &mut Pass<'_>) -> Result<()>;
 }
 

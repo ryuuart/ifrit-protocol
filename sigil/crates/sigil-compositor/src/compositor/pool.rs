@@ -20,6 +20,13 @@ pub(super) struct Bucket {
     pub(super) used: u64,
 }
 
+impl Bucket {
+    /// Puts the free textures in the order they are always handed out in.
+    pub(super) fn settle(&mut self) {
+        self.free.sort_unstable_by(|one, other| one.view.cmp(&other.view));
+    }
+}
+
 /// What a node evaluated to: a view to read, and the pooled texture behind
 /// it when the compositor made one for the purpose.
 pub(super) struct Value {
@@ -57,5 +64,46 @@ pub(super) fn owned(target: Target) -> Value {
     Value {
         view: target.view.clone(),
         owned: Some(target),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sigil_core::Color;
+
+    use super::super::testing::{compositor, render};
+    use super::super::retain::RETENTION;
+    use crate::{Layer, Node};
+
+    #[test]
+    fn frames_of_two_sizes_in_turn_each_take_the_textures_kept_for_them() {
+        let Some(mut compositor) = compositor() else { return };
+        let node = Node::Stack(vec![
+            Layer::new(Node::Solid(Color::rgb(1.0, 0.0, 0.0))),
+            Layer::new(Node::Solid(Color::rgb(0.0, 0.0, 1.0)).blurred(2.0)),
+        ]);
+        let (small, large) = ((8, 8), (16, 4));
+        let kept = |compositor: &super::Compositor| {
+            let mut views: Vec<_> = compositor
+                .pool
+                .values()
+                .flat_map(|bucket| bucket.free.iter().map(|target| target.view.clone()))
+                .collect();
+            views.sort();
+            views
+        };
+        render(&mut compositor, &node, small, 0.0);
+        render(&mut compositor, &node, large, 0.0);
+        let first = kept(&compositor);
+        for _ in 0..3 {
+            render(&mut compositor, &node, small, 0.0);
+            render(&mut compositor, &node, large, 0.0);
+        }
+        assert_eq!(kept(&compositor), first, "each size found the textures kept for it");
+        // A size is let go once no render has asked for it for a while.
+        for _ in 0..=RETENTION {
+            render(&mut compositor, &node, small, 0.0);
+        }
+        assert!(compositor.pool.contains_key(&small) && !compositor.pool.contains_key(&large));
     }
 }

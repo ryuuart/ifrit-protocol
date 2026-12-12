@@ -373,7 +373,7 @@ def layer(shown, *, opacity: float = 1.0, blend: str = "normal", transform: Tran
 
 
 def stack(*layers) -> Stack:
-    """Makers, nodes and layers one over another, the first at the bottom; lists are taken apart."""
+    """Makers, nodes and layers one over another, the first at the bottom; lists and tuples are taken apart, and None is passed over."""
     read: list[Layer] = []
     for item in layers:
         if isinstance(item, Layer):
@@ -382,8 +382,10 @@ def stack(*layers) -> Stack:
             read.append(Layer(_node(item)))
         elif item is None:
             continue
-        else:
+        elif isinstance(item, (list, tuple)):
             read.extend(stack(*item).layers)
+        else:
+            raise TypeError(f"a stack takes makers, nodes, layers and lists of them, not {item!r}")
     return Stack(tuple(read))
 
 

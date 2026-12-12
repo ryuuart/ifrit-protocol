@@ -47,6 +47,10 @@ def test_a_composition_takes_makers_and_reads_as_text_once_painted():
         layer(canvas, blend="dodge")
     with pytest.raises(TypeError, match="made of makers and nodes, not 'canvas'"):
         stack("canvas")
+    for written in (object(), 3, b"ab", [square("#f00"), object()]):
+        with pytest.raises(TypeError, match="a stack takes makers, nodes, layers and lists of them, not "):
+            stack(written)
+    assert len(stack([square("#f00"), (square("#0f0"), None)], square("#00f")).layers) == 3
 
 
 def test_a_stack_of_makers_flattens_to_the_picture_it_describes():
@@ -72,6 +76,43 @@ def test_the_device_and_the_reference_agree_on_a_stack(needs_device):
     drawn = sigil.device().render(composed._native(), painter.surfaces, 40, 20).image()
     report = sigil.compare_images(reference, drawn)
     assert report["content"]["max"] <= 2 and report["clear"]["max"] <= 2
+
+
+def test_every_blend_draws_alike_on_the_device_and_the_reference(needs_device):
+    from sigil.compositor import BLENDS
+
+    # Beneath: opaque on the left, half transparent in the middle, empty
+    # on the right. Above: opaque along the top, half transparent below.
+    beneath = Graphics(60, 20)
+    beneath.no_stroke()
+    beneath.fill((0.19, 0.38, 0.75, 1.0))
+    beneath.rect(0, 0, 20, 20)
+    beneath.fill((0.19, 0.38, 0.75, 0.5))
+    beneath.rect(20, 0, 20, 20)
+    above = Graphics(60, 20)
+    above.no_stroke()
+    above.fill((0.8, 0.2, 0.6, 1.0))
+    above.rect(0, 0, 60, 10)
+    above.fill((0.8, 0.2, 0.6, 0.5))
+    above.rect(0, 10, 60, 10)
+
+    def premultiplied(pixel):
+        # A texture holds premultiplied colour, and an image read back is
+        # divided by its alpha, which magnifies a level where it is faint.
+        return tuple(round(part * pixel[3] / 255) for part in pixel[:3]) + (pixel[3],)
+
+    differing = []
+    for blend in BLENDS:
+        painter = Painter()
+        composed = painter.composition(stack(beneath, layer(above, blend=blend)))
+        reference = sigil.render_cpu(_flatten(composed, painter.surfaces, 60, 20), 60, 20)
+        drawn = sigil.device().render(composed._native(), painter.surfaces, 60, 20).image()
+        for x in (10, 30, 50):
+            for y in (5, 15):
+                expected, pixel = premultiplied(reference.pixel(x, y)), premultiplied(drawn.pixel(x, y))
+                if any(abs(a - b) > 1 for a, b in zip(expected, pixel)):
+                    differing.append((blend, x, y, expected, pixel))
+    assert differing == []
 
 
 def test_lengths_in_a_composition_are_units_whatever_the_scale(needs_device):

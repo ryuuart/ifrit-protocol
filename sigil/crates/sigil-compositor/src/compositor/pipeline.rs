@@ -1,61 +1,149 @@
 //! The device programs a compositor draws with: one pipeline for each
-//! shader body, blend and format it has run, made once and kept, and the
-//! recording of one pass of it over a target.
+//! shader body, blend and format it has run, made once and kept; the
+//! bindings of a pass, made once for each set of values and textures and
+//! kept while frames use them; and the recording of one pass over a
+//! target.
 
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use sigil_core::{Error, Result};
 
 use super::{Compositor, Scope};
-use crate::shader::assemble;
+use crate::shader::{assemble, reads_clock, wgsl_type};
 use crate::{Blend, Uniform};
 
+/// How a pass's colour meets what its target holds. The colour of every
+/// texture is premultiplied, and each mode is the one the W3C compositing
+/// rules give it there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Mode {
     /// The pass's colour replaces what the target held.
     Replace,
-    Over(Blend),
+    /// Source over: the pass covers what is beneath in proportion to its
+    /// alpha.
+    Over,
+    /// Porter-Duff lighter: colour and alpha are each summed.
+    Lighter,
+    /// Screen: one minus the product of what is not lit in either.
+    Screen,
 }
 
-#[derive(Debug, PartialEq, Eq, Hash)]
-pub(super) struct PipelineKey {
-    source: String,
-    inputs: usize,
-    mode: Mode,
-    format: wgpu::TextureFormat,
+impl Mode {
+    /// The mode that draws a layer of `blend` over what lies beneath by
+    /// the device's own blend. `None` for a blend the device's blend
+    /// cannot weigh by what lies beneath, which is drawn by a pass that
+    /// reads it.
+    pub(super) fn of(blend: Blend) -> Option<Mode> {
+        match blend {
+            Blend::Normal => Some(Mode::Over),
+            Blend::Add => Some(Mode::Lighter),
+            Blend::Screen => Some(Mode::Screen),
+            Blend::Multiply => None,
+        }
+    }
 }
 
 #[derive(Debug)]
 pub(super) struct Pipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    /// Whether the program reads the frame's time.
+    pub(super) clocked: bool,
+    /// What it was made for, which tells it from another whose signature
+    /// hashes alike.
+    body: String,
+    inputs: usize,
+    uniforms: Vec<(String, &'static str)>,
+    mode: Mode,
+    format: wgpu::TextureFormat,
+}
+
+impl Pipeline {
+    fn made_for<N: AsRef<str>>(
+        &self,
+        body: &str,
+        inputs: usize,
+        uniforms: &[(N, Uniform)],
+        mode: Mode,
+        format: wgpu::TextureFormat,
+    ) -> bool {
+        self.body == body
+            && self.inputs == inputs
+            && self.mode == mode
+            && self.format == format
+            && self.uniforms.len() == uniforms.len()
+            && self
+                .uniforms
+                .iter()
+                .zip(uniforms)
+                .all(|((name, kind), (given, uniform))| name == given.as_ref() && *kind == wgsl_type(uniform))
+    }
+}
+
+/// How many renders a pass's bindings are kept for after the last one
+/// that used them: enough for two runs of frames drawn in turn to each
+/// find their own, and no more, since a binding holds every texture it
+/// reads, an image that is no longer shown among them.
+pub(super) const BINDING_RETENTION: u64 = 1;
+
+/// The bind group of a pass, with the uniform buffers it reads, kept for
+/// a later pass of the same pipeline over the same values and textures.
+/// What it holds is written once, when it is made.
+#[derive(Debug)]
+pub(super) struct Binding {
+    pipeline: Arc<Pipeline>,
+    /// The frame's values as the pass reads them, then its parameters.
+    values: Vec<u8>,
+    inputs: Vec<wgpu::TextureView>,
+    group: wgpu::BindGroup,
+    /// The render that last used it.
+    pub(super) used: u64,
+}
+
+/// A number for a pipeline's signature, read from what it is asked with,
+/// so that finding a pipeline made before assembles nothing.
+fn signature<N: AsRef<str>>(
+    body: &str,
+    inputs: usize,
+    uniforms: &[(N, Uniform)],
+    mode: Mode,
+    format: wgpu::TextureFormat,
+) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (body, inputs, mode, format).hash(&mut hasher);
+    for (name, uniform) in uniforms {
+        (name.as_ref(), wgsl_type(uniform)).hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 impl Compositor {
     /// The pipeline for a shader body, made once and kept.
-    pub(super) fn pipeline(
+    pub(super) fn pipeline<N: AsRef<str>>(
         &mut self,
         body: &str,
         inputs: usize,
-        uniforms: &[(String, Uniform)],
+        uniforms: &[(N, Uniform)],
         mode: Mode,
         format: wgpu::TextureFormat,
     ) -> Result<Arc<Pipeline>> {
-        let key = PipelineKey {
-            source: assemble(body, inputs, uniforms)?,
-            inputs,
-            mode,
-            format,
-        };
-        if let Some(pipeline) = self.pipelines.get(&key) {
+        let signature = signature(body, inputs, uniforms, mode, format);
+        let made = self.pipelines.get(&signature).and_then(|alike| {
+            alike
+                .iter()
+                .find(|pipeline| pipeline.made_for(body, inputs, uniforms, mode, format))
+        });
+        if let Some(pipeline) = made {
             return Ok(pipeline.clone());
         }
 
+        let source = assemble(body, inputs, uniforms)?;
         let device = &self.gpu.device;
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sigil pass"),
-            source: wgpu::ShaderSource::Wgsl(key.source.as_str().into()),
+            source: wgpu::ShaderSource::Wgsl(source.as_str().into()),
         });
         let uniform = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -127,64 +215,62 @@ impl Compositor {
             return Err(Error::new(format!("the device refused a shader pass: {problem}")));
         }
 
-        let pipeline = Arc::new(Pipeline { pipeline, layout });
-        self.pipelines.insert(key, pipeline.clone());
+        let pipeline = Arc::new(Pipeline {
+            pipeline,
+            layout,
+            clocked: reads_clock(&source),
+            body: body.to_owned(),
+            inputs,
+            uniforms: uniforms
+                .iter()
+                .map(|(name, uniform)| (name.as_ref().to_owned(), wgsl_type(uniform)))
+                .collect(),
+            mode,
+            format,
+        });
+        self.pipelines.entry(signature).or_default().push(pipeline.clone());
         Ok(pipeline)
     }
 
     /// Records one pass over the whole of `target`.
     pub(super) fn run(
-        &self,
-        pipeline: &Pipeline,
+        &mut self,
+        pipeline: &Arc<Pipeline>,
         target: &wgpu::TextureView,
         scope: &Scope<'_>,
         params: &[u8],
         inputs: &[&wgpu::TextureView],
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        let device = &self.gpu.device;
-        let buffer = |label, bytes: &[u8]| {
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes.len() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            self.gpu.queue.write_buffer(&buffer, 0, bytes);
-            buffer
-        };
-        let mut frame_bytes = Vec::with_capacity(16);
-        for value in [scope.size.0 as f32, scope.size.1 as f32, scope.time, scope.scale as f32] {
-            frame_bytes.extend_from_slice(&value.to_le_bytes());
+        // A pass that does not read the clock is told no time, so that it
+        // finds the binding of the frame before.
+        let time = if pipeline.clocked { scope.time } else { 0.0 };
+        let mut frame = [0_u8; 16];
+        let values = [scope.size.0 as f32, scope.size.1 as f32, time, scope.scale as f32];
+        for (bytes, value) in frame.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+            *bytes = value.to_le_bytes();
         }
-        let frame_buffer = buffer("sigil frame", &frame_bytes);
-        let params_buffer = buffer("sigil params", params);
-
-        let mut entries = vec![
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame_buffer.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::Sampler(&self.sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: params_buffer.as_entire_binding(),
-            },
-        ];
-        for (index, view) in inputs.iter().enumerate() {
-            entries.push(wgpu::BindGroupEntry {
-                binding: 3 + index as u32,
-                resource: wgpu::BindingResource::TextureView(view),
-            });
-        }
-        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("sigil pass"),
-            layout: &pipeline.layout,
-            entries: &entries,
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (Arc::as_ptr(pipeline), frame, params, inputs).hash(&mut hasher);
+        let alike = self.bindings.entry(hasher.finish()).or_default();
+        let kept = alike.iter_mut().find(|binding| {
+            Arc::ptr_eq(&binding.pipeline, pipeline)
+                && binding.values[..16] == frame
+                && binding.values[16..] == *params
+                && binding.inputs.iter().eq(inputs.iter().copied())
         });
+        let group = match kept {
+            Some(binding) => {
+                binding.used = self.renders;
+                binding.group.clone()
+            }
+            None => {
+                let binding = bind(&self.gpu, &self.sampler, pipeline, &frame, params, inputs, self.renders);
+                let group = binding.group.clone();
+                alike.push(binding);
+                group
+            }
+        };
 
         let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("sigil pass"),
@@ -203,12 +289,71 @@ impl Compositor {
             multiview_mask: None,
         });
         render.set_pipeline(&pipeline.pipeline);
-        render.set_bind_group(0, &bindings, &[]);
+        render.set_bind_group(0, &group, &[]);
         render.draw(0..3, 0..1);
     }
 }
 
-/// The fixed-function blend for a mode, over premultiplied colour.
+/// Makes the bind group of a pass: a buffer of the frame's values and one
+/// of its parameters, each written once, the sampler and its inputs.
+fn bind(
+    gpu: &crate::Gpu,
+    sampler: &wgpu::Sampler,
+    pipeline: &Arc<Pipeline>,
+    frame: &[u8; 16],
+    params: &[u8],
+    inputs: &[&wgpu::TextureView],
+    renders: u64,
+) -> Binding {
+    let buffer = |label, bytes: &[u8]| {
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: bytes.len() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        gpu.queue.write_buffer(&buffer, 0, bytes);
+        buffer
+    };
+    let frame_buffer = buffer("sigil frame", frame);
+    let params_buffer = buffer("sigil params", params);
+    let mut entries = vec![
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: frame_buffer.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 1,
+            resource: wgpu::BindingResource::Sampler(sampler),
+        },
+        wgpu::BindGroupEntry {
+            binding: 2,
+            resource: params_buffer.as_entire_binding(),
+        },
+    ];
+    for (index, view) in inputs.iter().enumerate() {
+        entries.push(wgpu::BindGroupEntry {
+            binding: 3 + index as u32,
+            resource: wgpu::BindingResource::TextureView(view),
+        });
+    }
+    let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("sigil pass"),
+        layout: &pipeline.layout,
+        entries: &entries,
+    });
+    let mut values = frame.to_vec();
+    values.extend_from_slice(params);
+    Binding {
+        pipeline: pipeline.clone(),
+        values,
+        inputs: inputs.iter().map(|view| (*view).clone()).collect(),
+        group,
+        used: renders,
+    }
+}
+
+/// The device's fixed blend for a mode, over premultiplied colour.
 fn blend_state(mode: Mode) -> wgpu::BlendState {
     use wgpu::{BlendComponent, BlendFactor, BlendOperation};
     let component = |src_factor, dst_factor| BlendComponent {
@@ -219,21 +364,82 @@ fn blend_state(mode: Mode) -> wgpu::BlendState {
     let over = component(BlendFactor::One, BlendFactor::OneMinusSrcAlpha);
     match mode {
         Mode::Replace => wgpu::BlendState::REPLACE,
-        Mode::Over(Blend::Normal) => wgpu::BlendState {
+        Mode::Over => wgpu::BlendState {
             color: over,
             alpha: over,
         },
-        Mode::Over(Blend::Add) => wgpu::BlendState {
-            color: component(BlendFactor::One, BlendFactor::One),
-            alpha: over,
-        },
-        Mode::Over(Blend::Multiply) => wgpu::BlendState {
-            color: component(BlendFactor::Dst, BlendFactor::OneMinusSrcAlpha),
-            alpha: over,
-        },
-        Mode::Over(Blend::Screen) => wgpu::BlendState {
+        Mode::Lighter => {
+            let summed = component(BlendFactor::One, BlendFactor::One);
+            wgpu::BlendState {
+                color: summed,
+                alpha: summed,
+            }
+        }
+        Mode::Screen => wgpu::BlendState {
             color: component(BlendFactor::One, BlendFactor::OneMinusSrc),
             alpha: over,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sigil_core::Color;
+
+    use super::super::testing::{compositor, render};
+    use crate::{Blend, Layer, Node, Shader, Uniform};
+
+    #[test]
+    fn a_frame_that_has_not_changed_makes_no_pipeline_and_no_binding() {
+        let Some(mut compositor) = compositor() else { return };
+        let tinted = Node::Shader(Shader {
+            wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv) * params.gain; }".to_owned(),
+            inputs: vec![Node::Solid(Color::rgb(0.2, 0.4, 0.6))],
+            uniforms: vec![("gain".to_owned(), Uniform::Float(0.5))],
+        });
+        let node = Node::Stack(vec![
+            Layer::new(Node::Solid(Color::rgb(1.0, 0.0, 0.0))),
+            Layer::new(tinted.blurred(2.0)),
+            Layer {
+                blend: Blend::Multiply,
+                opacity: 0.5,
+                ..Layer::new(Node::Solid(Color::rgb(0.0, 1.0, 1.0)))
+            },
+        ]);
+        let made = |compositor: &super::Compositor| {
+            let pipelines = compositor.pipelines.values().map(Vec::len).sum::<usize>();
+            let mut groups: Vec<_> = compositor
+                .bindings
+                .values()
+                .flat_map(|alike| alike.iter().map(|binding| binding.group.clone()))
+                .collect();
+            groups.sort();
+            (pipelines, groups)
+        };
+        // The first frame takes textures as they are made, and the second
+        // in the order every frame after takes them; what the first made
+        // is let go after the third.
+        for _ in 0..3 {
+            render(&mut compositor, &node, (8, 8), 0.0);
+        }
+        let first = made(&compositor);
+        assert!(!first.1.is_empty());
+        // Nothing in the node reads the clock, so a frame at another time
+        // is the same frame.
+        for time in 1..6 {
+            render(&mut compositor, &node, (8, 8), time as f32);
+        }
+        assert_eq!(made(&compositor), first);
+        // Frames of two sizes drawn in turn each find their own.
+        for _ in 0..3 {
+            render(&mut compositor, &node, (8, 8), 0.0);
+            render(&mut compositor, &node, (16, 4), 0.0);
+        }
+        let alternating = made(&compositor);
+        for _ in 0..3 {
+            render(&mut compositor, &node, (8, 8), 0.0);
+            render(&mut compositor, &node, (16, 4), 0.0);
+        }
+        assert_eq!(made(&compositor), alternating);
     }
 }

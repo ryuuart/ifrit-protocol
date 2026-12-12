@@ -10,12 +10,15 @@ use super::{Compositor, Scope};
 use crate::shader::pack;
 use crate::{FORMAT, Layer, Node, Uniform};
 
-/// Draws a layer: reads `input0` through the inverse of the layer's
-/// placement, fades it, and feathers the one pixel at its edge so a layer
-/// that was moved or turned has no stair-stepped border. A layer laid edge
-/// to edge reads every pixel at its centre and is copied exactly.
-const BLIT: &str = "
-fn shade(uv: vec2<f32>) -> vec4<f32> {
+/// A layer's colour at a pixel of what it is drawn over: `input0` read
+/// through the inverse of the layer's placement and faded, with the one
+/// pixel at its edge feathered so a layer that was moved or turned has no
+/// stair-stepped border. A layer laid edge to edge reads every pixel at
+/// its centre and is copied exactly.
+macro_rules! placed {
+    () => {
+        "
+fn placed(uv: vec2<f32>) -> vec4<f32> {
     let at = uv * frame.resolution;
     let origin = vec2<f32>(
         dot(params.across.xy, at) + params.across.z,
@@ -25,7 +28,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let coverage = clamp(inside.x, 0.0, 1.0) * clamp(inside.y, 0.0, 1.0);
     return sample(input0, origin / frame.resolution) * (params.opacity * coverage);
 }
-";
+"
+    };
+}
+
+/// Draws a layer, for the device's blend to lay over what is beneath.
+const BLIT: &str = concat!(placed!(), "fn shade(uv: vec2<f32>) -> vec4<f32> { return placed(uv); }\n");
+
+/// Draws a layer multiplied over what is beneath it, `input1`, as the W3C
+/// compositing rules give it in premultiplied colour: the product where
+/// both are, and each alone where the other is not.
+const MULTIPLY: &str = concat!(
+    placed!(),
+    "
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let source = placed(uv);
+    let backdrop = sample(input1, uv);
+    let colour = source.rgb * backdrop.rgb + source.rgb * (1.0 - backdrop.a) + backdrop.rgb * (1.0 - source.a);
+    return vec4<f32>(colour, source.a + backdrop.a * (1.0 - source.a));
+}
+"
+);
 
 /// One direction of a separable Gaussian. The kernel reaches three standard
 /// deviations; beyond 64 taps a side the taps spread apart instead of
@@ -87,20 +110,38 @@ impl Compositor {
                         }
                     }
                 }
-                let target = self.take(scope.size)?;
+                let mut target = self.take(scope.size)?;
                 clear(encoder, &target.view, Color::TRANSPARENT);
                 for (layer, value) in layers.iter().zip(values) {
-                    let drawn = self.blit(
-                        layer,
-                        &value.view,
-                        &target.view,
-                        Mode::Over(layer.blend),
-                        FORMAT,
-                        scope,
-                        encoder,
-                    );
+                    let drawn = match Mode::of(layer.blend) {
+                        Some(mode) => self.blit(layer, &value.view, &target.view, mode, FORMAT, scope, encoder),
+                        // A layer placed flat draws nothing over what is
+                        // beneath, whatever its blend.
+                        None if placement(layer, scope.scale).is_none() => Ok(()),
+                        // A blend the device's own cannot draw reads what
+                        // lies beneath, and is drawn with it into a texture
+                        // that then holds the stack.
+                        None => self.take(scope.size).and_then(|next| {
+                            let drawn = self.place(
+                                layer,
+                                MULTIPLY,
+                                &[&value.view, &target.view],
+                                &next.view,
+                                Mode::Replace,
+                                FORMAT,
+                                scope,
+                                encoder,
+                            );
+                            let beneath = std::mem::replace(&mut target, next);
+                            self.give_back(beneath);
+                            drawn
+                        }),
+                    };
                     self.release(value);
-                    drawn?;
+                    if let Err(problem) = drawn {
+                        self.give_back(target);
+                        return Err(problem);
+                    }
                 }
                 Ok(owned(target))
             }
@@ -165,8 +206,8 @@ impl Compositor {
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<Target> {
         let uniforms = [
-            ("direction".to_owned(), Uniform::Vec2(direction)),
-            ("sigma".to_owned(), Uniform::Float(sigma)),
+            ("direction", Uniform::Vec2(direction)),
+            ("sigma", Uniform::Float(sigma)),
         ];
         let pipeline = self.pipeline(BLUR, 1, &uniforms, Mode::Replace, FORMAT)?;
         let target = self.take(scope.size)?;
@@ -174,6 +215,7 @@ impl Compositor {
         Ok(target)
     }
 
+    /// Draws a layer over `target` by `mode`.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn blit(
         &mut self,
@@ -185,29 +227,53 @@ impl Compositor {
         scope: &Scope<'_>,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<()> {
-        // The shader walks the target's pixels and asks where in the layer
-        // each came from, which is the placement run backwards. A placement
-        // that flattens the layer to nothing has no way back and draws
-        // nothing.
-        let placement = if layer.transform == Affine::IDENTITY {
-            Affine::IDENTITY
-        } else if layer.transform.determinant().abs() < 1e-12 {
+        self.place(layer, BLIT, &[input], target, mode, format, scope, encoder)
+    }
+
+    /// Runs a pass of `body`, which reads the layer as `placed(uv)`, over
+    /// `target`: `inputs` begin with the layer's own texture.
+    #[allow(clippy::too_many_arguments)]
+    fn place(
+        &mut self,
+        layer: &Layer,
+        body: &str,
+        inputs: &[&wgpu::TextureView],
+        target: &wgpu::TextureView,
+        mode: Mode,
+        format: wgpu::TextureFormat,
+        scope: &Scope<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<()> {
+        let Some(placement) = placement(layer, scope.scale) else {
             return Ok(());
-        } else {
-            // A placement is in units and the pass walks pixels, so what
-            // it moves by is carried into pixels.
-            let [a, b, c, d, e, f] = layer.transform.as_coeffs();
-            Affine::new([a, b, c, d, e * scope.scale, f * scope.scale]).inverse()
         };
         let [a, b, c, d, e, f] = placement.as_coeffs().map(|value| value as f32);
         let uniforms = [
-            ("across".to_owned(), Uniform::Vec3([a, c, e])),
-            ("down".to_owned(), Uniform::Vec3([b, d, f])),
-            ("opacity".to_owned(), Uniform::Float(layer.opacity.clamp(0.0, 1.0))),
+            ("across", Uniform::Vec3([a, c, e])),
+            ("down", Uniform::Vec3([b, d, f])),
+            ("opacity", Uniform::Float(layer.opacity.clamp(0.0, 1.0))),
         ];
-        let pipeline = self.pipeline(BLIT, 1, &uniforms, mode, format)?;
-        self.run(&pipeline, target, scope, &pack(&uniforms), &[input], encoder);
+        let pipeline = self.pipeline(body, inputs.len(), &uniforms, mode, format)?;
+        self.run(&pipeline, target, scope, &pack(&uniforms), inputs, encoder);
         Ok(())
+    }
+}
+
+/// Where in a layer each pixel of what it is drawn over comes from, in
+/// pixels when a unit is `scale` of them: the layer's placement run
+/// backwards, since a pass walks the target's pixels. `None` for a
+/// placement that flattens the layer to nothing, which has no way back and
+/// draws nothing.
+fn placement(layer: &Layer, scale: f64) -> Option<Affine> {
+    if layer.transform == Affine::IDENTITY {
+        Some(Affine::IDENTITY)
+    } else if layer.transform.determinant().abs() < 1e-12 {
+        None
+    } else {
+        // A placement is in units, so what it moves by is carried into
+        // pixels.
+        let [a, b, c, d, e, f] = layer.transform.as_coeffs();
+        Some(Affine::new([a, b, c, d, e * scale, f * scale]).inverse())
     }
 }
 
