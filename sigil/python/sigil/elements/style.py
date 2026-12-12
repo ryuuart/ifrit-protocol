@@ -160,13 +160,27 @@ def _stretch(name: str, value) -> float:
 
 
 def _text(name: str, value) -> str:
-    """Text the type is set by as written: a family's name, or CSS's variation or feature settings."""
+    """Text the type is set by as written: a family's name, or CSS's variation or feature settings.
+
+    Settings are read as text is set by, and a list that cannot be read
+    whole is refused.
+    """
     if not isinstance(value, str):
         what = "the name of a font family, such as 'Inter'" if name == "family" else (
             "CSS's settings as text, such as '\"wght\" 650'" if name == "variations"
             else "CSS's settings as text, such as '\"tnum\", \"liga\" 0'")
         raise TypeError(f"'{name}' takes {what}, not {value!r}")
+    if name != "family" and _SETTINGS[(name, value)] is None:
+        try:
+            _native.Paragraph("", {name: value})
+        except ValueError as problem:
+            raise ValueError(f"'{name}' takes CSS's settings as text: {problem}") from None
+        _SETTINGS.put((name, value), True)
     return value
+
+
+# Feature and variation settings read, kept so that text written again is not read again.
+_SETTINGS = Kept(1024)
 
 
 def _truth(name: str, value) -> bool:
@@ -177,7 +191,7 @@ def _truth(name: str, value) -> bool:
 
 
 # How lines of text are aligned: the names sigil.text.layout takes as ``align``.
-_ALIGNS = ("start", "center", "end", "left", "right", "justify")
+_ALIGNS = tuple(_native.Paragraph.ALIGNS)
 
 
 def _align(name: str, value) -> str:
@@ -188,6 +202,16 @@ def _align(name: str, value) -> str:
 
 # The names a layer has taken as blends: the binding holds the one list of them.
 _BLENDS: set[str] = set()
+
+
+#: How an image's source is fitted to the room its element has, by the names of CSS ``object-fit``.
+FITS = ("fill", "contain", "cover", "none")
+
+
+def _fit(name: str, value) -> str:
+    if not isinstance(value, str) or value not in FITS:
+        raise ValueError(f"'{name}' takes the way an image fits its box, one of {', '.join(FITS)}, not {value!r}")
+    return value
 
 
 def _blend(name: str, value) -> str:
@@ -290,6 +314,7 @@ READ = {
     "underline": _truth,
     "strikethrough": _truth,
     "align": _align,
+    "fit": _fit,
 }
 
 # The declarations whose values may hold an em or a rem once read, and the

@@ -21,8 +21,28 @@ def test_a_width_breaks_lines_and_spans_restyle_ranges(instrument):
 
 
 def test_a_style_property_that_does_not_exist_is_refused(instrument):
-    with pytest.raises(ValueError, match="'colour' is not a text style property"):
+    with pytest.raises(ValueError, match="'colour' is not a text style property: use one of family, size, weight"):
         text.layout("a", colour="#fff", family=instrument)
+
+
+def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_every_one(instrument):
+    assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
+    stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
+              "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "features": '"liga" 0',
+              "color": "#ff0000", "underline": True, "strikethrough": True}
+    assert set(stated) == set(text.STYLE)
+    for name, value in stated.items():
+        text.layout("ab", **{name: value})
+        text.layout("ab", spans=[(0, 1, {name: value})])
+
+
+def test_settings_that_cannot_be_read_whole_are_refused_and_normal_is_none(instrument):
+    for name, written in (("features", "liga"), ("features", '"liga" 0, "tnum" maybe'), ("variations", '"wght"')):
+        with pytest.raises(ValueError, match=f"'{written}' is not a list of {name[:-1]} settings"):
+            text.layout("ab", family=instrument, **{name: written})
+    plain = text.layout("ffi", size=10, family=instrument)
+    assert len(text.layout("ffi", size=10, family=instrument, features="normal", variations=" ").glyphs) == 1
+    assert len(plain.glyphs) == 1
 
 
 def _pen(width, height):

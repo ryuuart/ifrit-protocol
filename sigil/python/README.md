@@ -270,7 +270,7 @@ A layout keeps what setting found, for an author to use:
   `layout.overflow` is then the character the unset text starts at.
   `ellipsis="…"` ends text that is not all set, for want of lines or
   because its flow ran out, with the end of what is set giving way until
-  the ellipsis fits.
+  the ellipsis fits within the width.
 
 `sketches/text_flow.py` uses most of these.
 
@@ -444,10 +444,12 @@ size="big")` is refused by `text`. So is a `fill`, `border_color` or
 `ink` that is not a colour or a paint (`fill="#ff000"`), a fill laid
 against the box given as a `border_color` or an `ink`, which are not
 laid against a box, a `blend` no layer has (`blend="overly"`), a
-`family`, `variations` or `features` that is not text, an `italic`,
-`underline` or `strikethrough` that is not `True` or `False`, and an
-`align` that is not `start`, `center`, `end`, `left`, `right` or
-`justify`. A layout setting is the layout's to read, so one it cannot
+`family`, `variations` or `features` that is not text, `variations` or
+`features` that are not a list of settings as CSS writes them, read whole
+(`features="liga"`), an `italic`, `underline` or `strikethrough` that is
+not `True` or `False`, an `align` that is not `start`, `center`, `end`,
+`left`, `right` or `justify`, and an image's `fit` that is not one of
+its four. A layout setting is the layout's to read, so one it cannot
 take is refused when the tree is rendered. `key` names an element among
 its siblings, and is any value a dict can hold as a key; another is
 refused where it is written.
@@ -515,9 +517,7 @@ written: a `size`, a spacing, an `opacity`, a colour, a `blend`, a
 shadow, a transform, a `shape` or any type that is wrong is refused by
 `rule`, naming the selector. A layout setting is the layout's to read,
 so one a rule states is refused when the tree is rendered, by the
-layout, naming the selector. A value an element reads only when it is
-painted, an image's `fit`, is refused when the tree is painted, as the
-element's own is, and that refusal does not name the rule. What an
+layout, naming the selector. What an
 element is given beside its declarations (`key`, `paint`, `content`,
 `options`, `layout`, `classes`, `sheet`, its children, and the
 arguments of `text(...)` that say how it is broken) is refused by
@@ -692,7 +692,11 @@ again.
 How a text is broken is its own: `wrap`, `max_lines`, `ellipsis`,
 `indent`, `hanging`, `paragraph_spacing` and `writing_mode` are keyword
 arguments of `text(...)` with the meaning `sigil.text.layout` gives
-them, stated by that text alone. A text in a vertical writing mode stands
+them, stated by that text alone, and refused by `text(...)` where they are
+written: a `wrap` or `writing_mode` it does not name, a `max_lines` that
+is not a whole number from zero, an `indent` that is not a finite number,
+a `paragraph_spacing` below zero, an `ellipsis` that is not text and a
+`hanging` that is not `True` or `False`. A text in a vertical writing mode stands
 in columns that break at the height layout gives it and is as wide as its
 columns come to, so it is told where to break by a `height`, its own or
 that of the box it is in. Columns that stack from the right start at the

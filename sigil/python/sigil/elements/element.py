@@ -14,7 +14,7 @@ from types import MappingProxyType
 from typing import Callable, Iterable, Iterator
 
 from . import style
-from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
+from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
 from .span import _UNORDERED, Span, _unordered, flat
@@ -268,7 +268,8 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     stretch in the type and ink it states. The text breaks into lines at
     the width layout gives it. ``wrap``, ``max_lines``, ``ellipsis``,
     ``indent``, ``hanging``, ``writing_mode`` and ``paragraph_spacing``
-    are those of :func:`sigil.text.layout`.
+    are those of :func:`sigil.text.layout`, and are refused here when
+    that would refuse them.
 
     Set in a vertical ``writing_mode`` the text stands in columns that
     break at the height layout gives it, and is as wide as its columns
@@ -284,10 +285,10 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
         content = spanned if stretches else string
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0
-                                    and hanging is False and writing_mode == "horizontal-tb" and paragraph_spacing == 0)
-               else MappingProxyType({"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent,
-                                      "hanging": hanging, "writing_mode": writing_mode,
-                                      "paragraph_spacing": paragraph_spacing}))
+                                    and indent is not False and hanging is False and writing_mode == "horizontal-tb"
+                                    and paragraph_spacing == 0 and paragraph_spacing is not False)
+               else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
+                                                  paragraph_spacing)))
     return Element(TEXT, content=content, options=options, **declared)
 
 

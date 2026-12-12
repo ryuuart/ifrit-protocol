@@ -25,11 +25,8 @@ from .geometry import Transform, coefficients
 
 __all__ = ["Flow", "Layout", "Line", "Glyph", "Placed", "layout", "hyphenate", "families", "installed"]
 
-#: The properties a text style holds.
-STYLE = (
-    "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing",
-    "word_spacing", "variations", "features", "color", "underline", "strikethrough",
-)
+#: The properties a text style holds, as the extension reads them.
+STYLE: tuple[str, ...] = tuple(_native.Paragraph.STYLE)
 
 _machine = threading.local()
 
@@ -106,13 +103,19 @@ class Placed(NamedTuple):
 class Layout:
     """Text after setting."""
 
-    __slots__ = ("_native", "text", "lines", "_glyphs")
+    __slots__ = ("_native", "text", "_lines", "_glyphs")
 
     def __init__(self, native: _native.TextLayout, text: str):
         self._native = native
         self.text = text
-        self.lines = [Line(*line) for line in native.lines()]
+        self._lines: list[Line] | None = None
         self._glyphs: list[Glyph] | None = None
+
+    @property
+    def lines(self) -> list[Line]:
+        if self._lines is None:
+            self._lines = [Line(*line) for line in self._native.lines()]
+        return self._lines
 
     @property
     def width(self) -> float:
@@ -190,6 +193,13 @@ class Layout:
             [(run, index, coefficients(where), own) for run, index, where, own in placed],
             coefficients(transform), paint)
 
+    def _with_span_colors(self, colors: Sequence) -> "Layout":
+        """This layout with each span that stated a colour in the one ``colors`` gives it, in the order of the spans.
+
+        A span given ``None`` keeps its colour. Nothing is set again.
+        """
+        return Layout(self._native.with_span_colors(list(colors)), self.text)
+
     def _draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
               stroke_width: float | None = None, over_spans: bool = False) -> None:
         """Records the layout into a picture with its top left corner at the transform's origin.
@@ -205,6 +215,29 @@ def _style(properties: dict) -> dict:
         if name not in STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
     return {name: value for name, value in properties.items() if value is not None}
+
+
+class _Paragraph:
+    """Text and how it is to be set, which sets it at any width asked and shapes it once for all of them.
+
+    It takes what :func:`layout` takes but the room, and refuses there
+    what that refuses.
+    """
+
+    __slots__ = ("_native", "text")
+
+    def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
+                 wrap: str = "wrap", indent: float = 0.0, hanging: bool = False, max_lines: int | None = None,
+                 ellipsis: str | None = None, writing_mode: str = "horizontal-tb", paragraph_spacing: float = 0.0,
+                 **style):
+        spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
+        self._native = _native.Paragraph(text, _style(style), spans, align, wrap, float(indent), bool(hanging),
+                                         max_lines, ellipsis, writing_mode, float(paragraph_spacing))
+        self.text = text
+
+    def layout(self, extent: float | None = None, flow=None) -> Layout:
+        """The text set into lines ``extent`` long: a width, or for vertical text a height."""
+        return Layout(self._native.layout(_fonts(), extent, flow), self.text)
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
@@ -235,7 +268,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
     then says where the text left unset starts. With an ``ellipsis`` the
     end of the text that is set gives way until the ellipsis fits after
-    it, whether the text stopped at ``max_lines`` or ran out of flow.
+    it, within the width, whether the text stopped at ``max_lines`` or ran
+    out of flow.
 
     ``writing_mode`` is ``"horizontal-tb"``, or ``"vertical-rl"`` for
     columns that read downward and stack from the right, as Chinese and
@@ -253,15 +287,17 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     has come and only grows; a flow that puts its bands elsewhere on the
     page, as linked columns do, also has a ``page_top(top)`` that
     returns where the band just asked for stands.
+
+    ``features`` and ``variations`` are CSS's ``font-feature-settings``
+    and ``font-variation-settings`` text, such as ``'"liga" 0, "tnum"'``
+    and ``'"wght" 650'``, and a list that cannot be read whole is refused.
     """
-    spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
     if writing_mode != "horizontal-tb":
         if width is not None:
             raise ValueError("vertical text breaks its columns at a height: give height, not width")
         width = height
     elif height is not None:
         raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
-    native = _native.layout_text(_fonts(), text, _style(style), spans, align, width, flow, wrap,
-                                 float(indent), bool(hanging), max_lines, ellipsis, writing_mode,
-                                 float(paragraph_spacing))
-    return Layout(native, text)
+    return _Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
+                      max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
+                      paragraph_spacing=paragraph_spacing, **style).layout(width, flow)

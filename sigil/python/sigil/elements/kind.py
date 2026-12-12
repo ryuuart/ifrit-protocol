@@ -36,9 +36,10 @@ from .. import text as typesetting
 from ..draw import Graphics
 from ..painter import Painter
 from ..geometry import Transform
+from . import length as lengths
 from . import paint as painting
 from .span import flat
-from .style import PAINT
+from .style import FITS, PAINT
 
 __all__ = ["BOX", "CANVAS", "FITS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
 
@@ -139,6 +140,13 @@ class _Text(Kind):
 
     What it shows is a string, or a :class:`~sigil.elements.Span` whose
     stretches are set in the type and ink each states.
+
+    The text is shaped once for each change to what it shows or how it is
+    set, and broken once for each length a line may be that layout asks
+    about, of which the last few are kept. It is painted as it was set at
+    the length layout measured it at, so it paints the lines it was
+    measured to have. A span's ink is painted, not set: a span whose ink
+    alone changed is painted in it with nothing set again.
     """
 
     name = "text"
@@ -147,8 +155,12 @@ class _Text(Kind):
     def depends(self, placed) -> object:
         inherited = placed.inherited
         style = {name: value for name, value in inherited.items() if name in _TYPE}
-        # What it shows with its spans' lengths in units, as the tree resolved them.
+        # What it shows with its spans' lengths in units, as the tree
+        # resolved them, and of each span's ink only whether it states one.
         string, stretches = flat(placed.shows)
+        if stretches:
+            stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
+                              for start, end, stated in stretches)
         return (string, stretches, {**placed.element.options, "align": inherited["align"]}, style)
 
     @staticmethod
@@ -157,49 +169,76 @@ class _Text(Kind):
         return placed.element.options.get("writing_mode", "horizontal-tb") != "horizontal-tb"
 
     def set(self, placed, extent: float | None) -> typesetting.Layout:
-        """The element's text broken at ``extent``, set once for each extent asked.
+        """The element's text broken at ``extent``, set once for each extent asked while it is among the last kept.
 
         The extent is how long a line may be: a width, or for text that
         stands in columns a height.
         """
-        set_text = placed.state.get(extent)
+        state = placed.state
+        settings = state.get(_SETTINGS)
+        if settings is None:
+            settings = state[_SETTINGS] = {}
+            string, _, options, style = placed.depends
+            # The spans as they are shown, their inks among them, in the order their colours are given when painted.
+            stretches = flat(placed.shows)[1]
+            state[_PARAGRAPH] = typesetting._Paragraph(string, spans=stretches, **options, **style)
+            state[_INKS] = _inks(stretches)
+        # The extents asked most recently are last: one asked again is taken
+        # out and put back, and the first goes once there are too many.
+        set_text = settings.pop(extent, None)
         if set_text is None:
-            string, stretches, options, style = placed.depends
-            room = {"height": extent} if self.vertical(placed) else {"width": extent}
-            set_text = placed.state[extent] = typesetting.layout(string, spans=stretches, **room, **options, **style)
+            set_text = state[_PARAGRAPH].layout(extent)
+            if len(settings) >= _KEPT:
+                del settings[next(iter(settings))]
+        settings[extent] = set_text
         return set_text
 
     def placed(self, placed) -> tuple[typesetting.Layout, float, float]:
         """The element's text as it is set in the room layout gave it, and where its top left corner is.
 
-        Columns that stack from the right start at the right of the room.
+        It is set at the length layout measured it at, when that is the
+        room's to within the rounding of the room to whole units, so it
+        has the lines it was measured to have. Its spans are in the inks
+        they state now. Columns that stack from the right start at the
+        right of the room.
         """
         x, y, width, height = placed.inner
-        if not self.vertical(placed):
-            return (self.set(placed, width), x, y)
-        set_text = self.set(placed, height)
+        vertical = self.vertical(placed)
+        extent = height if vertical else width
+        measured = placed.state.get(_MEASURED)
+        if measured is not None and abs(measured - extent) < 1.0:
+            extent = measured
+        set_text = self.set(placed, extent)
+        shows = placed.shows
+        if shows.__class__ is not str:
+            inks = _inks(flat(shows)[1])
+            if inks != placed.state[_INKS]:
+                set_text = set_text._with_span_colors(inks)
+        if not vertical:
+            return (set_text, x, y)
         from_right = placed.element.options["writing_mode"] == "vertical-rl"
         return (set_text, x + (width - set_text.width if from_right else 0.0), y)
 
     def measure(self, placed, known_width, known_height, width, height):
         if self.vertical(placed):
-            limit = known_height if known_height is not None else None if math.isinf(height) else height
-            set_text = self.set(placed, limit)
+            if known_height is not None:
+                placed.state[_MEASURED] = known_height
+                return (self.set(placed, known_height).width, known_height)
+            set_text = self.set(placed, None if math.isinf(height) else height)
             # A whole number of units down, so that a box rounded to the
             # surface's grid is never shorter than the columns set in it.
-            return (set_text.width, math.ceil(set_text.height) if known_height is None else known_height)
+            return (set_text.width, math.ceil(set_text.height))
         if known_width is not None:
+            placed.state[_MEASURED] = known_width
             return (known_width, self.set(placed, known_width).height)
         set_text = self.set(placed, None if math.isinf(width) else width)
-        longest = max((line.width for line in set_text.lines), default=0.0)
-        # A whole number of units, so that a box rounded to the surface's
-        # grid is never narrower than the lines set in it.
-        return (math.ceil(longest), set_text.height)
+        # As wide as its widest line with the indent before it, and a whole
+        # number of units, so that a box rounded to the surface's grid is
+        # never narrower than the lines set in it.
+        return (math.ceil(max(set_text.width, 0.0)), set_text.height)
 
     def paint(self, graphics, placed):
         set_text, x, y = self.placed(placed)
-        graphics.no_stroke()
-        graphics.text_align("left", "top")
         # Each shadow is the text again in the shadow's colour, moved and
         # blurred, beneath the text and beneath the shadows listed before
         # it. A span's own ink casts the shadow's colour like the rest.
@@ -211,8 +250,59 @@ class _Text(Kind):
             else:
                 set_text._draw(graphics.picture, where, shadow.color, over_spans=True)
         # The ink paints what no span states an ink for.
-        graphics.fill(placed.ink)
-        graphics.text(set_text, x, y)
+        set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y), graphics._paint_of(placed.ink))
+
+
+# What a text keeps in its element's state: the text ready to be set, the
+# inks of its spans when it was made, the settings at each extent asked,
+# and the extent layout last measured it at with that extent known.
+_PARAGRAPH, _INKS, _SETTINGS, _MEASURED = "paragraph", "inks", "settings", "measured"
+
+# How many settings of one text are kept, the most recently asked: as many
+# as the questions layout asks of a text in one pass, the least and the
+# most it can take and the room it has, and the room it had before.
+_KEPT = 6
+
+
+def _named(name: str, value, names) -> str:
+    if not isinstance(value, str) or value not in names:
+        raise ValueError(f"'{name}' takes {', '.join(names[:-1])} or {names[-1]}, not {value!r}")
+    return value
+
+
+def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode: str, paragraph_spacing) -> dict:
+    """How a text element is set, read where it is written: each option refused there, naming itself.
+
+    ``wrap`` and ``writing_mode`` are among the names text is set by,
+    ``max_lines`` is a whole number of lines from zero or ``None``,
+    ``ellipsis`` is text or ``None``, ``indent`` is any number of units,
+    ``hanging`` is ``True`` or ``False``, and ``paragraph_spacing`` is a
+    number of units from zero.
+    """
+    if max_lines is not None:
+        lines = lengths.number("max_lines", max_lines, "a whole number of lines, such as 2", least=0.0)
+        if lines != int(lines):
+            raise ValueError(f"'max_lines' takes a whole number of lines, such as 2, not {max_lines!r}")
+        max_lines = int(lines)
+    if ellipsis is not None and not isinstance(ellipsis, str):
+        raise TypeError(f"'ellipsis' takes the text that ends text not all set, such as '…', not {ellipsis!r}")
+    if hanging is not True and hanging is not False:
+        raise TypeError(f"'hanging' takes True or False, not {hanging!r}")
+    return {"wrap": _named("wrap", wrap, _WRAPS), "max_lines": max_lines, "ellipsis": ellipsis,
+            "indent": lengths.number("indent", indent, "a number of units, such as 12"), "hanging": hanging,
+            "writing_mode": _named("writing_mode", writing_mode, _WRITING_MODES),
+            "paragraph_spacing": lengths.number("paragraph_spacing", paragraph_spacing,
+                                                "a number of units from zero, such as 8", least=0.0)}
+
+
+# The names text is set by, as the extension reads them.
+_WRAPS = tuple(_native.Paragraph.WRAPS)
+_WRITING_MODES = tuple(_native.Paragraph.WRITING_MODES)
+
+
+def _inks(stretches) -> tuple:
+    """The colour each stretch of a text's spans states, or ``None`` where it states none, in the spans' order."""
+    return tuple(stated.get("color") for _, _, stated in stretches)
 
 
 class _Canvas(Kind):
@@ -232,10 +322,6 @@ class _Canvas(Kind):
             graphics.draw(surface, x, y)
 
 
-#: How an image's source is fitted to the room its element has, by the names of CSS ``object-fit``.
-FITS = ("fill", "contain", "cover", "none")
-
-
 class _Image(Kind):
     """An image, or what a maker makes, fitted to the element's content.
 
@@ -243,7 +329,8 @@ class _Image(Kind):
     stretches the source over the room, and is what an image does
     unasked; ``contain`` shows all of it, as large as fits; ``cover``
     fills the room with it, cut where it runs over; ``none`` shows it at
-    its own size. The last three centre it. The source is cut to the
+    its own size. The last three centre it, and any other is refused
+    where it is written. The source is cut to the
     room, rounded as far as the box's corners reach in, or to the shape
     the element declares.
     """

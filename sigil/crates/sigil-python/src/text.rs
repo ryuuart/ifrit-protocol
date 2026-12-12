@@ -1,7 +1,9 @@
+use std::sync::Arc;
+
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Exclusions, Frames, Interval, Paragraph, Partial, Placed, Span, Style, Wrap, WritingMode};
+use sigil_text::{Align, Exclusions, Frames, Interval, Partial, Placed, Span, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -32,7 +34,52 @@ impl Fonts {
     }
 }
 
-/// The properties a style dictionary may hold, laid over `partial`.
+/// The properties a text style holds, in the order a refusal lists them.
+const STYLE: [&str; 13] = [
+    "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
+    "variations", "features", "color", "underline", "strikethrough",
+];
+
+/// How lines are aligned, each by the name Python gives it.
+const ALIGNS: [(&str, Align); 6] = [
+    ("start", Align::Start),
+    ("center", Align::Center),
+    ("end", Align::End),
+    ("left", Align::Left),
+    ("right", Align::Right),
+    ("justify", Align::Justify),
+];
+
+/// How breaks are chosen in text set to a width, each by its name.
+const WRAPS: [(&str, Wrap); 3] = [("wrap", Wrap::Wrap), ("balance", Wrap::Balance), ("pretty", Wrap::Pretty)];
+
+/// Which way lines run and stack, each by its CSS name.
+const WRITING_MODES: [(&str, WritingMode); 3] = [
+    ("horizontal-tb", WritingMode::HorizontalTb),
+    ("vertical-rl", WritingMode::VerticalRl),
+    ("vertical-lr", WritingMode::VerticalLr),
+];
+
+/// The value `name` stands for in `table`, or a refusal saying what
+/// `table` holds, the last joined by "or".
+fn named<T: Copy>(table: &[(&str, T)], name: &str, refusal: &str) -> PyResult<T> {
+    if let Some((_, value)) = table.iter().find(|(known, _)| *known == name) {
+        return Ok(*value);
+    }
+    let names: Vec<&str> = table.iter().map(|(known, _)| *known).collect();
+    Err(PyValueError::new_err(format!("'{name}' is not {refusal}: use {}", listed(&names))))
+}
+
+/// Names written as a list in a sentence: commas, and "or" before the last.
+fn listed(names: &[&str]) -> String {
+    match names.split_last() {
+        Some((last, [])) => (*last).to_owned(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// The properties a style dictionary may hold, as a partial style.
 fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
     let mut partial = Partial::default();
     for (key, value) in style.iter() {
@@ -53,12 +100,14 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
             "strikethrough" => partial.strikethrough = Some(value.extract()?),
             other => {
                 return Err(PyValueError::new_err(format!(
-                    "'{other}' is not a text style property: use family, size, weight, italic, \
-                     stretch, line_height, letter_spacing, word_spacing, variations, features, \
-                     color, underline or strikethrough"
+                    "'{other}' is not a text style property: use {}",
+                    listed(&STYLE)
                 )));
             }
         }
+    }
+    if let Some(problem) = partial.unread() {
+        return Err(PyValueError::new_err(problem));
     }
     Ok(partial)
 }
@@ -213,126 +262,144 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
     sigil_text::hyphenate(text, language).map_err(refused)
 }
 
-/// Sets text into lines of positioned glyphs.
+/// Text and how it is to be set, at any width asked: `sigil_text`'s
+/// paragraph.
 ///
 /// `style` holds the properties of the whole text and each span is
-/// `(start, end, style)` over a range of characters. Positions in the
-/// result count characters too. With `flow` the lines fill the stretches
-/// the flow opens and `width` is not used. `wrap` chooses the breaks of
-/// text set to a `width`: wrap, balance or pretty. `indent` starts the
-/// first line of every paragraph in from the edge, or with `hanging`
-/// every other line. At most `max_lines` lines are set, and `ellipsis`
-/// ends text that is not all set. `writing_mode` is horizontal-tb,
-/// vertical-rl or vertical-lr; for the vertical two `width` is how long a
-/// column may be. `paragraph_spacing` is the room between one paragraph
-/// and the next.
-#[pyfunction]
-#[pyo3(signature = (fonts, text, style, spans=None, align="start", width=None, flow=None, wrap="wrap",
-                    indent=0.0, hanging=false, max_lines=None, ellipsis=None,
-                    writing_mode="horizontal-tb", paragraph_spacing=0.0))]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn layout_text(
-    fonts: &mut Fonts,
-    text: &str,
-    style: &Bound<'_, PyDict>,
-    spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
-    align: &str,
-    width: Option<f32>,
-    flow: Option<&Bound<'_, PyAny>>,
-    wrap: &str,
-    indent: f32,
-    hanging: bool,
-    max_lines: Option<usize>,
-    ellipsis: Option<String>,
-    writing_mode: &str,
-    paragraph_spacing: f32,
-) -> PyResult<TextLayout> {
-    let writing_mode = match writing_mode {
-        "horizontal-tb" => WritingMode::HorizontalTb,
-        "vertical-rl" => WritingMode::VerticalRl,
-        "vertical-lr" => WritingMode::VerticalLr,
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "'{other}' is not a writing mode: use horizontal-tb, vertical-rl or vertical-lr"
-            )));
-        }
-    };
-    let wrap = match wrap {
-        "wrap" => Wrap::Wrap,
-        "balance" => Wrap::Balance,
-        "pretty" => Wrap::Pretty,
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "'{other}' is not a way to wrap text: use wrap, balance or pretty"
-            )));
-        }
-    };
-    let align = match align {
-        "start" => Align::Start,
-        "center" => Align::Center,
-        "end" => Align::End,
-        "left" => Align::Left,
-        "right" => Align::Right,
-        "justify" => Align::Justify,
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "'{other}' is not a text alignment: use start, center, end, left, right or justify"
-            )));
-        }
-    };
+/// `(start, end, style)` over a range of characters. Positions in a
+/// layout count characters too. `wrap` chooses the breaks of text set to
+/// a width: wrap, balance or pretty. `indent` starts the first line of
+/// every paragraph in from the edge, or with `hanging` every other line.
+/// At most `max_lines` lines are set, and `ellipsis` ends text that is
+/// not all set. `writing_mode` is horizontal-tb, vertical-rl or
+/// vertical-lr. `paragraph_spacing` is the room between one paragraph and
+/// the next.
+#[pyclass(module = "sigil._native")]
+pub(crate) struct Paragraph {
+    inner: sigil_text::Paragraph,
+    /// For each byte a character starts at, which character it is.
+    characters: Arc<[usize]>,
+}
 
-    // Python counts characters and the shaper counts bytes; `starts` holds
-    // the byte each character begins at, and one past the last.
-    let mut starts: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
-    starts.push(text.len());
-    let byte = |character: usize| starts[character.min(starts.len() - 1)];
+#[pymethods]
+impl Paragraph {
+    #[new]
+    #[pyo3(signature = (text, style, spans=None, align="start", wrap="wrap", indent=0.0, hanging=false,
+                        max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        text: &str,
+        style: &Bound<'_, PyDict>,
+        spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
+        align: &str,
+        wrap: &str,
+        indent: f32,
+        hanging: bool,
+        max_lines: Option<usize>,
+        ellipsis: Option<String>,
+        writing_mode: &str,
+        paragraph_spacing: f32,
+    ) -> PyResult<Self> {
+        let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
+        let wrap = named(&WRAPS, wrap, "a way to wrap text")?;
+        let align = named(&ALIGNS, align, "a text alignment")?;
 
-    let mut read = Vec::new();
-    for (start, end, style) in spans.unwrap_or_default() {
-        read.push(Span {
-            range: byte(start)..byte(end.max(start)),
-            style: read_style(&style)?,
-        });
+        // Python counts characters and the shaper counts bytes; `starts`
+        // holds the byte each character begins at, and one past the last.
+        let mut starts: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
+        starts.push(text.len());
+        let byte = |character: usize| starts[character.min(starts.len() - 1)];
+        let mut read = Vec::new();
+        for (start, end, style) in spans.unwrap_or_default() {
+            read.push(Span {
+                range: byte(start)..byte(end.max(start)),
+                style: read_style(&style)?,
+            });
+        }
+        let mut characters = vec![0; text.len() + 1];
+        for (character, start) in starts.iter().enumerate() {
+            characters[*start] = character;
+        }
+        Ok(Self {
+            inner: sigil_text::Paragraph {
+                text: text.to_owned(),
+                style: Style::default().with(&read_style(style)?),
+                spans: read,
+                align,
+                width: None,
+                wrap,
+                indent,
+                hanging,
+                max_lines,
+                ellipsis,
+                writing_mode,
+                paragraph_spacing,
+            },
+            characters: characters.into(),
+        })
     }
-    let paragraph = Paragraph {
-        text: text.to_owned(),
-        style: Style::default().with(&read_style(style)?),
-        spans: read,
-        align,
-        width,
-        wrap,
-        indent,
-        hanging,
-        max_lines,
-        ellipsis,
-        writing_mode,
-        paragraph_spacing,
-    };
-    let inner = match flow {
-        None => paragraph.layout(&mut fonts.inner),
-        Some(flow) => match flow.cast::<Flow>() {
-            Ok(column) => paragraph.layout_in(&mut fonts.inner, column.borrow_mut().flow()),
-            Err(_) => {
-                let mut authored = Authored {
-                    flow: flow.clone(),
-                    width: flow.getattr("width")?.extract()?,
-                    places: flow.hasattr("page_top")?,
-                    raised: None,
-                };
-                let layout = paragraph.layout_in(&mut fonts.inner, &mut authored);
-                if let Some(raised) = authored.raised {
-                    return Err(raised);
+
+    /// The properties a text style holds.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn STYLE() -> Vec<&'static str> {
+        STYLE.to_vec()
+    }
+
+    /// The names of the ways lines are aligned.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn ALIGNS() -> Vec<&'static str> {
+        ALIGNS.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The names of the ways breaks are chosen.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn WRAPS() -> Vec<&'static str> {
+        WRAPS.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The names of the ways lines run and stack.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn WRITING_MODES() -> Vec<&'static str> {
+        WRITING_MODES.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The text set into lines `width` long, or with none broken only where
+    /// the text breaks, or with a `flow` into the stretches the flow opens,
+    /// where `width` is not used. For vertical text `width` is how long a
+    /// column may be. The text is shaped once in `fonts`, however many
+    /// widths it is set at.
+    #[pyo3(signature = (fonts, width=None, flow=None))]
+    fn layout(&mut self, fonts: &mut Fonts, width: Option<f32>, flow: Option<&Bound<'_, PyAny>>) -> PyResult<TextLayout> {
+        self.inner.width = width;
+        let paragraph = &self.inner;
+        let inner = match flow {
+            None => paragraph.layout(&mut fonts.inner),
+            Some(flow) => match flow.cast::<Flow>() {
+                Ok(column) => paragraph.layout_in(&mut fonts.inner, column.borrow_mut().flow()),
+                Err(_) => {
+                    let mut authored = Authored {
+                        flow: flow.clone(),
+                        width: flow.getattr("width")?.extract()?,
+                        places: flow.hasattr("page_top")?,
+                        raised: None,
+                    };
+                    let layout = paragraph.layout_in(&mut fonts.inner, &mut authored);
+                    if let Some(raised) = authored.raised {
+                        return Err(raised);
+                    }
+                    layout
                 }
-                layout
-            }
-        },
-    };
-
-    let mut characters = vec![0; text.len() + 1];
-    for (character, start) in starts.iter().enumerate() {
-        characters[*start] = character;
+            },
+        };
+        Ok(TextLayout {
+            inner,
+            characters: Arc::clone(&self.characters),
+        })
     }
-    Ok(TextLayout { inner, characters })
 }
 
 /// Text after setting.
@@ -340,7 +407,7 @@ pub(crate) fn layout_text(
 pub(crate) struct TextLayout {
     inner: sigil_text::Layout,
     /// For each byte a character starts at, which character it is.
-    characters: Vec<usize>,
+    characters: Arc<[usize]>,
 }
 
 #[pymethods]
@@ -444,7 +511,7 @@ impl TextLayout {
             return Ok(());
         }
         for run in &self.inner.runs {
-            let paint = paint.as_ref().filter(|_| over_spans || !run.span_color);
+            let paint = paint.as_ref().filter(|_| over_spans || run.colored_by.is_none());
             let mut glyphs = run.glyphs.clone();
             glyphs.transform = transform * glyphs.transform;
             if let Some(paint) = paint {
@@ -462,6 +529,17 @@ impl TextLayout {
             }
         }
         Ok(())
+    }
+
+    /// This layout with the runs of each span that stated a colour in the
+    /// colour `colors` gives that span, by its place among the spans it was
+    /// set with; a span given `None` keeps its own. Nothing is set again.
+    fn with_span_colors(&self, colors: Vec<Option<Bound<'_, PyAny>>>) -> PyResult<TextLayout> {
+        let colors = colors.iter().map(|value| value.as_ref().map(color).transpose()).collect::<PyResult<Vec<_>>>()?;
+        Ok(TextLayout {
+            inner: self.inner.with_span_colors(&colors),
+            characters: Arc::clone(&self.characters),
+        })
     }
 
     /// One glyph's outline about its own origin when `run` and `index`
@@ -510,7 +588,7 @@ impl TextLayout {
         let mut read = Vec::with_capacity(placed.len());
         for (run, index, coefficients, own) in placed {
             let own = own.as_ref().map(self::paint).transpose()?;
-            let span_color = self.inner.runs.get(run).is_some_and(|run| run.span_color);
+            let span_color = self.inner.runs.get(run).is_some_and(|run| run.colored_by.is_some());
             read.push(Placed {
                 run,
                 index,

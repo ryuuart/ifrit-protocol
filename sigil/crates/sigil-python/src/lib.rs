@@ -33,7 +33,7 @@ mod _native {
     #[pymodule_export]
     use crate::syphon::{Syphon, SyphonReader};
     #[pymodule_export]
-    use crate::text::{Flow, Fonts, TextLayout, hyphenate, layout_text};
+    use crate::text::{Flow, Fonts, Paragraph, TextLayout, hyphenate};
     #[pymodule_export]
     use crate::world::World;
 }
