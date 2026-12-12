@@ -43,11 +43,13 @@ impl Path {
     /// bottom left, each a number or `(across, down)` for a corner that is
     /// a quarter of an ellipse. Radii too large for the rectangle are all
     /// scaled down together until the two on every side fit it, as CSS
-    /// scales a box's corners; radii that fit are drawn as given.
+    /// scales a box's corners; radii that fit are drawn as given. However
+    /// large a radius is, an infinite one too, it is scaled down so; one
+    /// that is not a number is refused.
     #[staticmethod]
     fn rounded_rect(x: f64, y: f64, width: f64, height: f64, radius: &Bound<'_, PyAny>) -> PyResult<Self> {
         let radii = if let Ok(radius) = radius.extract::<f64>() {
-            [Vec2::new(radius, radius); 4]
+            [Vec2::new(corner_radius(radius)?, corner_radius(radius)?); 4]
         } else {
             let corners = radius
                 .extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>)>()
@@ -225,10 +227,24 @@ fn corner_refused() -> PyErr {
 /// One corner's radii, across and down, from a number or a pair.
 fn corner(value: &Bound<'_, PyAny>) -> PyResult<Vec2> {
     if let Ok(radius) = value.extract::<f64>() {
-        return Ok(Vec2::new(radius.abs(), radius.abs()));
+        return Ok(Vec2::new(corner_radius(radius)?, corner_radius(radius)?));
     }
     let (across, down) = value.extract::<(f64, f64)>().map_err(|_| corner_refused())?;
-    Ok(Vec2::new(across.abs(), down.abs()))
+    Ok(Vec2::new(corner_radius(across)?, corner_radius(down)?))
+}
+
+/// The largest a radius is taken as. Two of them still sum to a finite
+/// number, so a corner given one, or given an infinite radius, takes all
+/// the room its sides have once the corners are scaled down to fit.
+const LARGEST_RADIUS: f64 = f64::MAX / 4.0;
+
+/// One radius as a corner is drawn with it: its size whatever its sign, no
+/// larger than [`LARGEST_RADIUS`], or a refusal of one that is not a number.
+fn corner_radius(radius: f64) -> PyResult<f64> {
+    if radius.is_nan() {
+        return Err(PyValueError::new_err("a corner radius is a number, not nan"));
+    }
+    Ok(radius.abs().min(LARGEST_RADIUS))
 }
 
 /// A rectangle with each corner a quarter of an ellipse, the corners

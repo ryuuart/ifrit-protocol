@@ -185,6 +185,23 @@ def test_a_rounded_rectangle_has_the_corners_it_is_given_scaled_down_together_wh
     with pytest.raises(TypeError, match="a corner radius is one number, or four"):
         Path.rounded_rect(0, 0, 60, 40, (1, 2, 3))
 
+    # A radius however large, an infinite one too, is scaled down to fit: every corner so is a stadium's.
+    stadium = [(1, 1), (10, 1), (30, 0), (59, 20), (58, 38), (50, 39)]
+    for radius in (1e9, math.inf, (math.inf,) * 4, ((math.inf, math.inf),) * 4):
+        assert covered(radius, stadium) == covered(20, stadium), radius
+    pen = Graphics(60, 40)
+    pen.no_stroke()
+    pen.fill("#ffffff")
+    pen.rect(0, 0, 60, 40, math.inf)
+    assert [render_cpu(pen.finish(), 60, 40).pixel(*point)[3] > 128 for point in stadium] == covered(20, stadium)
+    # One corner given no end takes all the room its two sides have, and the others none.
+    assert Path.rounded_rect(0, 0, 60, 40, (math.inf, 10, 0, 0)).area() == pytest.approx(
+        Path.rounded_rect(0, 0, 60, 40, (40, 0, 0, 0)).area(), abs=1e-6)
+    # A radius that is no number is refused.
+    for radius in (math.nan, (math.nan, 0, 0, 0), ((1, math.nan), 0, 0, 0)):
+        with pytest.raises(ValueError, match="a corner radius is a number, not nan"):
+            Path.rounded_rect(0, 0, 60, 40, radius)
+
 
 def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(horizontal, vertical="baseline"):
