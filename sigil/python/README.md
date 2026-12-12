@@ -320,8 +320,11 @@ frames on the sketch's clock, from the frame the tree changed in.
   `Page.picture(tree, seconds)` paints one on its own, and
   `Page.from_html` reads markup.
 
-On a described page a box's width includes its padding and border. A
-page made from HTML keeps CSS's own rule.
+A page is a whole number of units each way, from 0 to 2³² − 1: a
+fraction of one is left out, and a width or height that is not a number
+in that range is refused naming it. On a described page a box's width
+includes its padding and border. A page made from HTML keeps CSS's own
+rule.
 
 A page is laid out by the page engine, a library built apart from the
 extension and carried beside it in the package's wheel.

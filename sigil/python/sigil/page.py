@@ -23,6 +23,7 @@ a bare number (``opacity``, ``flex_grow``, ``line_height``), a time
 
 from __future__ import annotations
 
+import numbers
 import os
 from collections.abc import Mapping, Set
 from typing import Callable, Iterable, Iterator
@@ -292,6 +293,30 @@ def _kind(source) -> str:
     return "#text" if isinstance(source, str) else source.tag
 
 
+# The most whole units a page is wide or high: what the page engine takes.
+_LARGEST = 2 ** 32 - 1
+
+
+def _extent(name: str, value) -> int:
+    """A page's width or height as the whole units it is laid out at, or a refusal naming it.
+
+    A number is anything Python counts as one (a :class:`numbers.Number`),
+    numpy's among them, but not a truth value.
+    """
+    refusal = f"a page's {name} is a number of units from 0 to {_LARGEST}, not {value!r}"
+    if isinstance(value, bool) or not isinstance(value, numbers.Number):
+        raise TypeError(refusal)
+    try:
+        amount = float(value)
+    except OverflowError:
+        raise ValueError(refusal) from None
+    except (TypeError, ValueError):
+        raise TypeError(refusal) from None
+    if not 0.0 <= amount <= _LARGEST:
+        raise ValueError(refusal)
+    return int(amount)
+
+
 # A described page measures every box to its border, so that a width is
 # the width that is seen whatever the padding. A page made from HTML is
 # left as CSS has it.
@@ -301,6 +326,9 @@ _DESCRIBED = "*, *::before, *::after { box-sizing: border-box; }"
 class Page:
     """A document laid out and styled as CSS says, ``width`` by ``height`` units: a maker.
 
+    Each is a whole number of units from 0 to 2³² − 1, a fraction of one
+    left out; any other is refused naming it.
+
     On a page that is described, a box's ``width`` and ``height`` include
     its padding and border; a page made from HTML markup keeps CSS's own
     rule, where they do not.
@@ -309,11 +337,12 @@ class Page:
     def __init__(self, width: float, height: float, *, stylesheet: str | None = None,
                  markup: str | None = None):
         self._sheets: dict[str, int] = {}
+        width, height = _extent("width", width), _extent("height", height)
         if markup is None:
-            self._native = _native.Page(int(width), int(height))
+            self._native = _native.Page(width, height)
             self.stylesheet(_DESCRIBED)
         else:
-            self._native = _native.Page.from_html(markup, int(width), int(height))
+            self._native = _native.Page.from_html(markup, width, height)
         bind(self, self._native)
         self.width, self.height = self._native.size
         self._mounted: list[_Mounted] = []
@@ -337,7 +366,8 @@ class Page:
             self._sheets[css] = self._native.add_stylesheet(css)
 
     def resize(self, width: float, height: float) -> None:
-        self._native.resize(int(width), int(height))
+        """Lays the page out at another size, of whole units: a fraction of one is left out."""
+        self._native.resize(_extent("width", width), _extent("height", height))
         self.width, self.height = self._native.size
 
     # -- description to document ----------------------------------------

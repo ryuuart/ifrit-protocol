@@ -146,3 +146,17 @@ def test_css_transitions_run_on_the_callers_clock(needs_page_engine):
     assert page.bounds("#box")[2] == pytest.approx(60, abs=1)
     page.update(2.0)
     assert page.bounds("#box")[2] == pytest.approx(110)
+
+
+def test_a_page_is_a_size_it_can_be_laid_out_at_and_refuses_another_by_name(needs_page_engine):
+    import numpy
+
+    assert Page(numpy.float32(120.5), 80).width == 120
+    page = Page(100, 50)
+    for width, height in [(float("inf"), 50), (100, float("nan")), (-1, 50), (100, 2.0 ** 40), (True, 50),
+                          ("100", 50), (None, 50), (numpy.True_, 50), (10 ** 400, 50), (1j, 50)]:
+        named = "width" if width != 100 else "height"
+        for make in (lambda: Page(width, height), lambda: page.resize(width, height)):
+            with pytest.raises((TypeError, ValueError), match=f"a page's {named} is a number of units from 0 to "):
+                make()
+    assert (page.width, page.height) == (100, 50)
