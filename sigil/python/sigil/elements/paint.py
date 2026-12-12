@@ -77,6 +77,7 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
 
 
 def _own_then_children(graphics: Graphics, placed) -> None:
+    placed._tree._counts.recorded += 1
     steps = placed.element.painters
     if steps is None:
         steps = USUAL

@@ -617,6 +617,16 @@ with `tree.render(description)` in `draw`, and returns or stacks it. Describing
 again changes only what differs: a child with a key is the same child
 wherever it moves, one without is the next of its kind in order.
 
+`tree.counts` is the work the tree did since it was made, as a
+`sigil.elements.Counts`: how many times an element was `stated` (styled
+by the rules that match it, brought to units and told to the layout),
+the layout `arranged`, an element's painting steps were `recorded`, and
+a recording kept of a part of the tree was painted in its place
+(`kept`). Each count only goes up, so a test or a bench reads them before
+and after and subtracts one from the other. `python/benches/elements.py`,
+run from `sigil/`, reports them for each kind of frame beside what each
+stage of the frame costs.
+
 Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:
 

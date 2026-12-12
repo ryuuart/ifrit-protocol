@@ -80,6 +80,7 @@ python3 -m venv .venv
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
+.venv/bin/python python/benches/elements.py   # what a frame of sigil.elements costs, stage by stage
 .venv/bin/python -m sigil info       # what this machine draws with
 ```
 
@@ -365,8 +366,12 @@ listed here.
 - Whether Sigil's own components, which take style as Python values and
   as rules and sheets written in Python, also take style-sheet text that
   a Rust parser reads.
-- Whether reconciling a tree in Python holds at the pace of a frame. It
-  is unmeasured; if it does not hold, the comparison of two trees moves
+- Whether reconciling a tree in Python holds at the pace of a frame.
+  `python/benches/elements.py` measures it: on rows of cards at two
+  sizes, in the cases a sketch meets from describing everything again to
+  moving one element, what each stage of a frame costs (building the
+  description, rendering it, layout and paint) and the work the tree
+  counts it did. If it does not hold, the comparison of two trees moves
   to Rust and the model stays in Python.
 
 ## The sketches

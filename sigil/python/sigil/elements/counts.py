@@ -1,0 +1,35 @@
+"""What a tree did: counts of its work since it was made.
+
+A tree counts as it works, and :attr:`~sigil.elements.Tree.counts` answers
+the counts so far as a :class:`Counts`. Each only goes up, so a test or a
+bench reads them before and after and subtracts: what is left is the work
+done in between.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, fields
+
+__all__ = ["Counts"]
+
+
+@dataclass(slots=True)
+class Counts:
+    """How much of each kind of work a tree did.
+
+    ``stated`` is how many times an element's declarations were stated:
+    styled by the rules that match it, brought to units and told to the
+    layout. ``arranged`` is how many times the layout was asked to
+    arrange. ``recorded`` is how many times an element's painting steps
+    were run. ``kept`` is how many times a recording kept of a part of the
+    tree was painted in its place.
+    """
+
+    stated: int = 0
+    arranged: int = 0
+    recorded: int = 0
+    kept: int = 0
+
+    def __sub__(self, other: "Counts") -> "Counts":
+        """The work done since ``other`` was read: each count less the other's."""
+        return Counts(*(getattr(self, field.name) - getattr(other, field.name) for field in fields(Counts)))

@@ -11,6 +11,7 @@ go. It decides nothing else. Where each element stands it asks of its
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Iterator
 
 from .. import _native
@@ -26,6 +27,7 @@ from . import sheet as sheets
 from . import span as spans
 from . import style
 from . import transform as transforming
+from .counts import Counts
 from .element import Element, box
 from .kind import TEXT
 from .layout import BoxLayout, Layout, Place
@@ -236,6 +238,16 @@ class Tree:
         self._mounted: dict[int, Placed] = {}
         self._by_key: dict = {}
         self._stale = True
+        self._counts = Counts()
+
+    @property
+    def counts(self) -> Counts:
+        """The work the tree did since it was made, as a :class:`~sigil.elements.Counts`.
+
+        Each count only goes up: read them before and after, and the
+        difference is the work done in between.
+        """
+        return dataclasses.replace(self._counts)
 
     def resize(self, width: float, height: float) -> None:
         self.width, self.height = float(width), float(height)
@@ -379,6 +391,7 @@ class Tree:
         with the rules', or the kind change, or when an em or a rem in
         them is times a size that changed.
         """
+        self._counts.stated += 1
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
         sizes = tuple(sizes)
@@ -417,6 +430,7 @@ class Tree:
         if not self._stale or self._root is None:
             return
         self._stale = False
+        self._counts.arranged += 1
         self.layout.arrange(self._root, self.width, self.height)
         self._locate(self._root, 0.0, 0.0)
 

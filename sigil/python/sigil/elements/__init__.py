@@ -56,6 +56,7 @@ HTML here. A document styled by CSS is a :class:`sigil.page.Page`.
 
 from . import paint
 from .tree import Placed, Tree
+from .counts import Counts
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .fill import linear, radial, sweep
 from .kind import Kind
@@ -66,7 +67,7 @@ from .span import Span, span
 from .style import INHERITED, PAINT
 
 __all__ = [
-    "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
-    "Rule", "Shadow", "Sheet", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "paint", "radial",
-    "row", "rule", "span", "sweep", "text",
+    "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
+    "Placed", "Rule", "Shadow", "Sheet", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "paint",
+    "radial", "row", "rule", "span", "sweep", "text",
 ]

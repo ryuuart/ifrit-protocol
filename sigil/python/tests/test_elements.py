@@ -7,8 +7,8 @@ import numpy
 import pytest
 
 from sigil import Gradient, Graphics, _native
-from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow, Sheet,
-                            Span, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
+from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
+                            Sheet, Span, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
 from sigil.elements.fill import Linear
 from sigil.elements.span import flat
 from sigil.elements import sheet as sheets, style
@@ -131,6 +131,28 @@ def test_describing_again_keeps_what_did_not_change():
     tree.render(box(text("one"), text("three")))
     second = tree.root.children[0].children
     assert second[0] is first[0] and second[1] is first[2] and len(tree) == 4
+
+
+def test_a_tree_counts_the_work_it_does():
+    tree = Tree(200, 100)
+    assert tree.counts == Counts()
+    tree.render(row((box(text(name), key=name, padding=4) for name in "abc"), gap=8))
+    # The surface, the row, three boxes and a text in each.
+    assert len(tree) == 8
+
+    # A first render states every element once.
+    assert tree.counts == Counts(stated=8)
+
+    # Laying out twice with nothing changed in between arranges once.
+    before = tree.counts
+    tree.lay_out()
+    tree.lay_out()
+    assert tree.counts - before == Counts(arranged=1)
+
+    # A first paint records every element once, and paints nothing it kept.
+    before = tree.counts
+    tree.paint()
+    assert tree.counts - before == Counts(recorded=8)
 
 
 def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
