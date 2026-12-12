@@ -111,11 +111,16 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
                 target.set_fill_rule(Fill::NonZero);
                 target.set_paint(PaintType::Solid((*color).into()));
                 target.set_paint_transform(Affine::IDENTITY);
+                // workaround: the Vello renderers' blurred rounded rectangle
+                // fades its edge as erf(d / s) for the deviation s it is
+                // given, which is a Gaussian of deviation s / √2, where a
+                // layer's blur fades as erf(d / (σ√2)). It is handed σ√2 so
+                // that the two edges are one Gaussian of deviation σ.
                 target.fill_blurred_rect(
                     within.as_ref(),
                     rect,
                     *radius as f32,
-                    *sigma as f32,
+                    (*sigma * std::f64::consts::SQRT_2) as f32,
                     *inverted && within.is_some(),
                 );
             }

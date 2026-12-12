@@ -140,7 +140,7 @@ mod tests {
     use kurbo::{Affine, Circle, Rect};
 
     use super::*;
-    use crate::{Filter, Layer};
+    use crate::{Filter, Layer, Op};
 
     fn reference() -> Options {
         Options {
@@ -222,6 +222,37 @@ mod tests {
         assert!(outside > 0, "ink reached past the edge: alpha {outside}");
         assert!(centre > outside, "the centre {centre} is denser than the spill {outside}");
         assert_eq!(image.pixel(2, 2)[3], 0, "far corners stay clear");
+    }
+
+    #[test]
+    fn a_blurred_rectangle_fades_as_the_same_rectangle_blurred_as_a_layer() {
+        let rect = Rect::new(40.0, 20.0, 140.0, 180.0);
+        let sigma = 6.0;
+        let mut closed = Picture::new();
+        closed.record(Op::BlurredRect {
+            rect,
+            radius: 0.0,
+            sigma,
+            color: Color::BLACK,
+            within: None,
+            inverted: false,
+            transform: Affine::IDENTITY,
+        });
+        let mut layered = Picture::new();
+        layered.push(Layer {
+            filter: Some(Filter::Blur { sigma: sigma as f32 }),
+            ..Layer::default()
+        });
+        layered.fill(&rect, Color::BLACK, Affine::IDENTITY);
+        layered.pop();
+        let closed = render(&closed, 180.0, 200.0, &reference()).unwrap();
+        let layered = render(&layered, 180.0, 200.0, &reference()).unwrap();
+
+        // Across the left edge, from well outside to well inside.
+        let edge = |image: &Image| (10..70).map(|x| i32::from(image.pixel(x, 100)[3])).collect::<Vec<_>>();
+        let (closed, layered) = (edge(&closed), edge(&layered));
+        let apart = closed.iter().zip(&layered).map(|(a, b)| (a - b).abs()).max().unwrap();
+        assert!(apart <= 3, "the edges differ by {apart}: {closed:?} against {layered:?}");
     }
 
     #[test]
