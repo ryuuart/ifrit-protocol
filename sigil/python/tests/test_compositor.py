@@ -101,17 +101,27 @@ def test_every_blend_draws_alike_on_the_device_and_the_reference(needs_device):
         # divided by its alpha, which magnifies a level where it is faint.
         return tuple(round(part * pixel[3] / 255) for part in pixel[:3]) + (pixel[3],)
 
+    def drawn(composition):
+        painter = Painter()
+        composed = painter.composition(composition)
+        reference = sigil.render_cpu(_flatten(composed, painter.surfaces, 60, 20), 60, 20)
+        on_device = sigil.device().render(composed._native(), painter.surfaces, 60, 20).image()
+        return [(premultiplied(reference.pixel(x, y)), premultiplied(on_device.pixel(x, y)))
+                for x in (10, 30, 50) for y in (5, 15)]
+
+    # A stack within a stack is composed apart and then laid over what is
+    # beneath it: its one layer blends with nothing, and is itself.
+    alone = [still for still, _ in drawn(stack(beneath, above))]
     differing = []
     for blend in BLENDS:
-        painter = Painter()
-        composed = painter.composition(stack(beneath, layer(above, blend=blend)))
-        reference = sigil.render_cpu(_flatten(composed, painter.surfaces, 60, 20), 60, 20)
-        drawn = sigil.device().render(composed._native(), painter.surfaces, 60, 20).image()
-        for x in (10, 30, 50):
-            for y in (5, 15):
-                expected, pixel = premultiplied(reference.pixel(x, y)), premultiplied(drawn.pixel(x, y))
-                if any(abs(a - b) > 1 for a, b in zip(expected, pixel)):
-                    differing.append((blend, x, y, expected, pixel))
+        for name, composition in [("flat", stack(beneath, layer(above, blend=blend))),
+                                  ("nested", stack(beneath, stack(layer(above, blend=blend)))),
+                                  ("nested beneath", stack(stack(beneath, layer(above, blend=blend))))]:
+            for index, (still, pixel) in enumerate(drawn(composition)):
+                if any(abs(a - b) > 1 for a, b in zip(still, pixel)):
+                    differing.append((blend, name, index, still, pixel))
+                if name == "nested" and any(abs(a - b) > 1 for a, b in zip(still, alone[index])):
+                    differing.append((blend, name, index, still, "alone", alone[index]))
     assert differing == []
 
 

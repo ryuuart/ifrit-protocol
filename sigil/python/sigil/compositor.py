@@ -448,7 +448,10 @@ def _flatten_into(node: Node, surfaces: dict, width: float, height: float, pictu
     elif isinstance(node, Stack):
         for item in node.layers:
             inner = placed @ item.transform
-            plain = item.opacity == 1.0 and item.blend == "normal"
+            # A layer is drawn apart and then laid over what is beneath it
+            # when it is not plain, and when it is a stack whose own layers
+            # blend otherwise than normally: they blend only with each other.
+            plain = item.opacity == 1.0 and item.blend == "normal" and not _blends_within(item.node)
             if not plain:
                 picture.push(None, None, item.opacity, item.blend)
             _flatten_into(item.node, surfaces, width, height, picture, inner)
@@ -456,3 +459,10 @@ def _flatten_into(node: Node, surfaces: dict, width: float, height: float, pictu
                 picture.pop()
     else:
         raise ValueError(f"a {type(node).__name__.lower()} is evaluated on a graphics device, not in a picture")
+
+
+def _blends_within(node: Node) -> bool:
+    """Whether a node is a stack with a layer that blends otherwise than normally."""
+    while isinstance(node, Keyed):
+        node = node.node
+    return isinstance(node, Stack) and any(item.blend != "normal" for item in node.layers)

@@ -1125,8 +1125,10 @@ Blends are `normal`, `add`, `multiply` and `screen`, each as the W3C
 compositing rules give it: the blend applies where a layer and what is
 beneath it are both present, and each shows alone where the other is
 not, so a layer over nothing is itself whatever its blend; `add` sums
-light and alpha alike. A composition draws the same on the device and
-in a still drawn without one.
+light and alpha alike. A stack within a stack is composed apart and then
+laid over what is beneath it, so its layers blend only with each other.
+A composition draws the same on the device and in a still drawn without
+one.
 
 Painted, each maker in a composition is a surface under a name (`canvas`
 for the lent canvas, else its kind: `graphics`, `page 2`, `world`), which
