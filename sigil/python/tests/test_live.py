@@ -423,6 +423,79 @@ def test_a_failure_of_any_kind_but_a_request_to_stop_leaves_the_last_good_frame(
     with pytest.raises(KeyboardInterrupt):
         live.step(0.1)
 
+    # So too where the sketch is read, and where its input is handled.
+    path = write(tmp_path / "counter.py", COUNTER.format(step=1, ink="#ff0000"))
+    live = Live(path, target="cpu", report=reports.append)
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+    write(path, "class Panic(BaseException):\n    pass\nraise Panic('assertion failed while reading')\n", later=1)
+    live.poll()
+    assert "Panic: assertion failed while reading" in live.error
+    # The code that worked runs on.
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+    write(path, "raise KeyboardInterrupt\n", later=2)
+    with pytest.raises(KeyboardInterrupt):
+        live.poll()
+
+    class Host:
+        closed = False
+
+        def __init__(self, event):
+            self.waiting = [event]
+
+        def events(self):
+            events, self.waiting = self.waiting, []
+            return events
+
+        def show(self, drawn, status):
+            pass
+
+    live = Live(write(tmp_path / "pressed.py", COUNTER.format(step=1, ink="#ff0000")), target="cpu",
+                report=reports.append)
+    live.session.key = lambda name, pressed=True: panics()
+    frames = iter(range(3))
+    run(live, Host({"type": "key", "key": "a"}), fps=1000, until=lambda: next(frames, None) is None)
+    # The loop ran on past the failure, which was reported, and drew.
+    assert reports[-1].startswith("handling input failed") and "Panic: assertion failed" in reports[-1]
+    assert live.image.pixel(5, 5) == (255, 0, 0, 255)
+    live.session.key = lambda name, pressed=True: stops()
+    with pytest.raises(KeyboardInterrupt):
+        run(live, Host({"type": "key", "key": "a"}), fps=1000, until=lambda: False)
+
+
+def test_the_loop_lets_go_of_what_was_made_on_its_thread_and_dropped_on_another(tmp_path):
+    import threading
+
+    from sigil import _bound
+
+    class Holder:
+        pass
+
+    _bound.release()
+    live = Live(write(tmp_path / "dot.py", DOT), target="cpu")
+    holder = Holder()
+    made_here = object()
+    _bound.bind(holder, made_here)
+    held = [holder]
+    del holder
+    thread = threading.Thread(target=held.clear)
+    thread.start()
+    thread.join()
+    # Dropped on another thread, it waits for the loop's.
+    assert threading.get_ident() in _bound._waiting
+
+    class Host:
+        closed = False
+
+        def events(self):
+            return []
+
+        def show(self, drawn, status):
+            pass
+
+    frames = iter(range(2))
+    run(live, Host(), fps=1000, until=lambda: next(frames, None) is None)
+    assert threading.get_ident() not in _bound._waiting
+
 
 def test_the_loop_keeps_its_pace_through_frames_that_end_late(tmp_path, monkeypatch):
     import sigil.live
