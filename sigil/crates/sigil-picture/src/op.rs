@@ -1,0 +1,238 @@
+//! What a picture records: its operations, and the paints, glyph runs and
+//! layers they carry.
+
+use kurbo::{Affine, BezPath, Rect, Stroke};
+use peniko::{BlendMode, Fill, Gradient};
+use sigil_core::Color;
+
+use crate::Image;
+
+/// A font file and the face within it, as the executors read glyph outlines
+/// from. Two fonts are equal when they are the same bytes and index.
+pub type Font = peniko::FontData;
+
+/// What a shape is filled or stroked with.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Paint {
+    Solid(Color),
+    /// A gradient whose points are in the coordinates of the shape it
+    /// paints, so it moves and scales with the shape.
+    Gradient(Gradient),
+    /// An image laid with its top-left corner on the shape's origin, one
+    /// image pixel to one unit, repeated or clamped per `extend`.
+    Image { image: Image, extend: peniko::Extend },
+    /// A texture the executor is handed under `name` when the picture is
+    /// drawn, laid over the rectangle from the shape's origin to
+    /// `(width, height)` whatever its own size in pixels, and carried on
+    /// past that rectangle by its edge.
+    ///
+    /// The pixels are someone else's to make and stay on the device they
+    /// were made on, so only a device executor draws with this paint.
+    Surface { name: String, width: f64, height: f64 },
+}
+
+impl Paint {
+    /// The name of the surface this paint is, when it is one.
+    fn surface(&self) -> Option<&String> {
+        match self {
+            Paint::Surface { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    fn surface_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Paint::Surface { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+}
+
+impl From<Color> for Paint {
+    fn from(color: Color) -> Self {
+        Self::Solid(color)
+    }
+}
+
+impl From<Gradient> for Paint {
+    fn from(gradient: Gradient) -> Self {
+        Self::Gradient(gradient)
+    }
+}
+
+/// An effect applied to everything drawn inside a layer, once, when the
+/// layer closes.
+///
+/// These are the effects both executors implement, so a picture that uses
+/// one looks the same on either.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Filter {
+    /// A Gaussian blur; `sigma` is the standard deviation in the layer's
+    /// units.
+    Blur { sigma: f32 },
+    /// The layer's content with a blurred, tinted copy of its silhouette
+    /// beneath it, offset by `(dx, dy)`.
+    DropShadow {
+        dx: f32,
+        dy: f32,
+        sigma: f32,
+        color: Color,
+    },
+}
+
+/// A group drawn apart and then composited as one: clipped, faded, blended
+/// or filtered together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layer {
+    /// The region the layer's content is confined to, in the coordinates
+    /// `transform` maps to the surface. `None` leaves it unconfined.
+    pub clip: Option<BezPath>,
+    pub transform: Affine,
+    pub blend: BlendMode,
+    /// Multiplies the finished group's alpha; 1 leaves it as drawn.
+    pub opacity: f32,
+    pub filter: Option<Filter>,
+}
+
+impl Default for Layer {
+    fn default() -> Self {
+        Self {
+            clip: None,
+            transform: Affine::IDENTITY,
+            blend: BlendMode::default(),
+            opacity: 1.0,
+            filter: None,
+        }
+    }
+}
+
+/// One glyph of a run: which outline, and where its origin sits on the
+/// baseline in the run's coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glyph {
+    pub id: u32,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Glyphs of one face at one size in one paint.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GlyphRun {
+    pub font: Font,
+    /// The em size in the run's units.
+    pub size: f32,
+    /// The position on each variation axis, normalised, in the face's axis
+    /// order. Empty for the default instance.
+    pub coords: Vec<i16>,
+    pub glyphs: Vec<Glyph>,
+    pub paint: Paint,
+    pub transform: Affine,
+    /// Applied to each glyph's outline about its own origin before it is
+    /// placed, which is how a face with no italic is slanted.
+    pub glyph_transform: Option<Affine>,
+    /// With a stroke the outlines are stroked; without one they are filled.
+    pub stroke: Option<Stroke>,
+}
+
+/// One drawing operation. Every operation carries the transform from its own
+/// coordinates to the surface, so an operation means the same thing wherever
+/// it sits in a picture.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    Fill {
+        shape: BezPath,
+        rule: Fill,
+        paint: Paint,
+        /// Maps the paint's own coordinates to the shape's. The identity
+        /// lays a gradient or an image in the shape's coordinates.
+        paint_transform: Affine,
+        transform: Affine,
+    },
+    Stroke {
+        shape: BezPath,
+        stroke: Stroke,
+        paint: Paint,
+        paint_transform: Affine,
+        transform: Affine,
+    },
+    Glyphs(GlyphRun),
+    /// A rounded rectangle blurred by a Gaussian of standard deviation
+    /// `sigma`, computed in closed form with no offscreen pass: the shape of
+    /// a box shadow.
+    ///
+    /// `within` confines the paint to a region and is filled by the non-zero
+    /// rule. With `inverted` the coverage is the complement, full outside
+    /// the rectangle and falling off inwards, which needs `within` to bound
+    /// it and is ignored without one.
+    BlurredRect {
+        rect: Rect,
+        radius: f64,
+        sigma: f64,
+        color: Color,
+        within: Option<BezPath>,
+        inverted: bool,
+        transform: Affine,
+    },
+    /// An image with its top-left corner on the origin, one pixel to one
+    /// unit, under `transform`.
+    Image {
+        image: Image,
+        transform: Affine,
+        opacity: f32,
+    },
+    /// A texture the executor is handed under `name` when the picture is
+    /// drawn, laid over the rectangle from the origin to `(width, height)`
+    /// under `transform`, whatever the texture's own size in pixels.
+    ///
+    /// The pixels are someone else's to make and stay on the device they
+    /// were made on, so only a device executor draws this operation.
+    Surface {
+        name: String,
+        width: f64,
+        height: f64,
+        transform: Affine,
+        opacity: f32,
+    },
+    Push(Layer),
+    Pop,
+}
+
+impl Op {
+    /// The name of the surface this operation shows or paints with, when
+    /// it does either.
+    pub(crate) fn surface(&self) -> Option<&String> {
+        match self {
+            Op::Surface { name, .. } => Some(name),
+            Op::Fill { paint, .. } | Op::Stroke { paint, .. } => paint.surface(),
+            Op::Glyphs(run) => run.paint.surface(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn surface_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Op::Surface { name, .. } => Some(name),
+            Op::Fill { paint, .. } | Op::Stroke { paint, .. } => paint.surface_mut(),
+            Op::Glyphs(run) => run.paint.surface_mut(),
+            _ => None,
+        }
+    }
+
+    /// This operation under `outer`, laid over the transform it carries.
+    pub(crate) fn transformed(&self, outer: Affine) -> Op {
+        let mut op = self.clone();
+        match &mut op {
+            Op::Fill { transform, .. }
+            | Op::Stroke { transform, .. }
+            | Op::Image { transform, .. }
+            | Op::Surface { transform, .. }
+            | Op::BlurredRect { transform, .. } => {
+                *transform = outer * *transform;
+            }
+            Op::Glyphs(run) => run.transform = outer * run.transform,
+            Op::Push(layer) => layer.transform = outer * layer.transform,
+            Op::Pop => {}
+        }
+        op
+    }
+}

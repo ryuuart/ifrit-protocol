@@ -16,12 +16,15 @@ pub mod cpu;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 mod image;
+mod op;
 mod picture;
 mod replay;
+mod transcript;
 
 pub use compare::{Bucket, Comparison, compare};
 pub use image::Image;
-pub use picture::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint, Picture};
+pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
+pub use picture::Picture;
 
 pub use kurbo;
 pub use peniko;
