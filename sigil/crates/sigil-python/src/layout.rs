@@ -69,7 +69,10 @@ impl Boxes {
     /// already decided, or `None`; the room along an axis is a length, zero
     /// for the least the content can take, or infinity for all it wants.
     /// When `measure` raises, nothing is answered, and the next answer holds
-    /// what this layout changed too.
+    /// what this layout changed too. Every content Taffy asks about after
+    /// that is given no size, and Taffy keeps that until its box is marked,
+    /// so a caller marks the boxes whose content is measured before it
+    /// lays them out again.
     #[pyo3(signature = (root, width=None, height=None, measure=None))]
     fn compute(
         &mut self,
