@@ -341,13 +341,15 @@ listed here.
   text, images and canvases, painted with fills, borders, rounded
   corners or a shape of their own, gradients laid against the box,
   shadows, blends, blurs and transforms, by a list of steps a sketch
-  restates or adds to, and text whose spans state their own type and ink. They
-  have no style rules, no transitions and no exits; text in them does
-  not flow round other elements and holds no element among its spans; an
-  image a box is filled with is not fitted to the box; and an element
-  has no brush strokes, no masks and no filter over what lies beneath
-  it. A shape is painted and cut to, not laid out or hit: those read the
-  box.
+  restates or adds to, and text whose spans state their own type and ink.
+  Their style rules are matched by kind, class and `:root` alone: no
+  selector names where an element stands among others, and a rule has
+  no custom properties. They have no transitions and no exits; text in
+  them does not flow round other elements and holds no element among its
+  spans; an image a box is filled with is not fitted to the box; and an
+  element has no brush strokes, no masks and no filter over what lies
+  beneath it. A shape is painted and cut to, not laid out or hit: those
+  read the box.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
@@ -360,8 +362,9 @@ listed here.
   behind the rest. `ffmpeg-next` and `gstreamer` link system libraries
   and seek in process, which is the more capable kind; `ffmpeg-sidecar`
   drives an FFmpeg program, links nothing and restarts to seek.
-- How Sigil's own components take style: as Python values alone, or also
-  as style-sheet text that a Rust parser reads. Python values come first.
+- Whether Sigil's own components, which take style as Python values and
+  as rules and sheets written in Python, also take style-sheet text that
+  a Rust parser reads.
 - Whether reconciling a tree in Python holds at the pace of a frame. It
   is unmeasured; if it does not hold, the comparison of two trees moves
   to Rust and the model stays in Python.

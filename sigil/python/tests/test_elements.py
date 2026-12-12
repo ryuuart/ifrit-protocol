@@ -1,4 +1,5 @@
 import math
+import re
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -6,10 +7,11 @@ import numpy
 import pytest
 
 from sigil import Gradient, Graphics, _native
-from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Shadow, Span, box,
-                            canvas, each, grid, image, linear, paint, radial, row, span, sweep, text)
+from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow, Sheet,
+                            Span, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
 from sigil.elements.fill import Linear
 from sigil.elements.span import flat
+from sigil.elements import sheet as sheets, style
 from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
@@ -1187,3 +1189,353 @@ def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_len
     assert painted(width="2.5rem", height="30pt", size=10, fill="#ffffff", border_radius="1em", blur="0.1rem",
                    box_shadow=Shadow("0.5em", "6pt", "1em")) == \
         painted(width=50, height=40, size=10, fill="#ffffff", border_radius=10, blur=2, box_shadow=Shadow(5, 8, 10))
+
+
+def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_only_in_classes_are_not_equal():
+    written = [
+        ("title", {"title"}),
+        ("  title   lit ", {"title", "lit"}),
+        (("title", "lit"), {"title", "lit"}),
+        (["card-header", "_x", "-y"], {"card-header", "_x", "-y"}),
+        ((name for name in ("a", "b")), {"a", "b"}),
+        (None, set()),
+        ("", set()),
+    ]
+    assert [box(classes=given).classes for given, _ in written] == [names for _, names in written]
+    source = Graphics(2, 2)
+    makers = [box, row, grid, lambda **declared: text("a", **declared), lambda **declared: canvas(print, **declared),
+              lambda **declared: image(source, **declared)]
+    for make in makers:
+        assert make(classes="a b").classes == {"a", "b"}
+        assert make(classes="a b") == make(classes=["b", "a"])
+        assert make(classes="a") != make(classes="b") != make()
+    refused = {"1x": "'1x' is not a class name", ("a b",): "'a b' is not a class name", (3,): "3 is not a class name",
+               5: "'classes' takes names in one text"}
+    for given, sentence in refused.items():
+        with pytest.raises((TypeError, ValueError), match=sentence):
+            box(classes=given)
+
+
+def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
+    title = rule(".title", size="12pt", ink="#ff0000", padding=8, fill=None)
+    assert isinstance(title, Rule) and title.selector == ".title"
+    # Read as an element reads them; None states nothing.
+    assert dict(title.declared) == {"size": 16.0, "ink": "#ff0000", "padding": 8}
+    assert title == rule(".title", size=16, ink="#ff0000", padding=8) != rule(".title", size=17)
+    assert Rule(".title", size=16) == rule(".title", size=16)
+    with pytest.raises(AttributeError, match="a rule is a value"):
+        title.selector = ".other"
+    with pytest.raises(TypeError):
+        title.declared["size"] = 3
+    for own in ("key", "paint", "classes", "sheet", "layout", "content"):
+        with pytest.raises(TypeError, match=f"in the rule '.title': '{own}' is given to an element itself"):
+            rule(".title", **{own: 1})
+
+
+def test_a_sheet_is_rules_in_order_flattened_and_applies_to_the_element_it_is_given_to_and_everything_in_it():
+    first, second, third = rule(".a", ink="#000001"), rule(".b", ink="#000002"), rule(".c", ink="#000003")
+    assert Sheet(first, [second, Sheet(third)]).rules == (first, second, third)
+    assert Sheet(first, second) == Sheet([first, second]) != Sheet(second, first)
+    with pytest.raises(AttributeError, match="a sheet is a value"):
+        Sheet(first).rules = ()
+    with pytest.raises(TypeError, match="a sheet holds rules and sheets"):
+        Sheet(".a")
+
+    def ink(sheet_on, key):
+        tree = Tree(100, 100)
+        tree.render([box(box(classes="a", key="inside"), classes="a", key="holder", sheet=sheet_on),
+                     box(classes="a", key="beside")])
+        return tree.find(key).inherited["ink"]
+
+    # A sheet, a rule, or rules and sheets in a list.
+    for sheet_on in (Sheet(first), first, [first], (first, Sheet(second)), [second, [first]]):
+        assert (ink(sheet_on, "holder"), ink(sheet_on, "inside"), ink(sheet_on, "beside")) == \
+            ("#000001", "#000001", "#000000"), sheet_on
+
+
+def test_a_selector_is_kinds_star_classes_and_root_and_any_other_form_is_refused_when_the_rule_is_written():
+    class Dial(Kind):
+        name = "dial"
+
+    dial = Dial()
+
+    def matched(selector):
+        tree = Tree(100, 100, sheet=[rule(selector, opacity=0.5)])
+        tree.render([text("t", key="text"), text("t", key="title", classes="title"),
+                     box(key="card", classes="card lit"), row(key="row", classes="title"),
+                     Element(dial, key="dial", classes="lit")])
+        return {placed.key or "root" for placed in tree._walk(tree.root) if "opacity" in placed.own}
+
+    matches = {
+        "text": {"text", "title"},
+        ".title": {"title", "row"},
+        "text.title": {"title"},
+        "*": {"root", "text", "title", "card", "row", "dial"},
+        "*.title": {"title", "row"},
+        ".card.lit": {"card"},
+        # A sketch's own kind, by its name.
+        "dial": {"dial"},
+        "dial.lit": {"dial"},
+        ".lit": {"card", "dial"},
+        ".lit.title": set(),
+        ":root": {"root"},
+        "box:root": {"root"},
+        "text:root": set(),
+        "row, .card": {"row", "card"},
+        "grid": set(),
+    }
+    assert {selector: matched(selector) for selector in matches} == matches
+    # The root of a tree's sheet is the surface, whose own declarations are the tree's keywords.
+    tree = Tree(100, 100, size=10, sheet=[rule(":root", size=20, ink="#ff0000")])
+    tree.render(text("t", key="t"))
+    assert (tree.root.inherited["size"], tree.find("t").inherited["ink"]) == (10, "#ff0000")
+
+    refused = {
+        ".a .b": "a combinator in '.a .b'",
+        ".a>.b": "a combinator in '.a>.b'",
+        "text + text": "a combinator",
+        ".a ~ .b": "a combinator",
+        "#title": "an id in '#title'",
+        "[lang]": "an attribute in '[lang]'",
+        ".a:hover": "the pseudo-class ':hover'",
+        ":nth-child(2)": "the pseudo-class ':nth-child(2)'",
+        # The form refused, never the ':root' beside it, which is matched.
+        ":root:hover": "the pseudo-class ':hover'",
+        ".a:root:first-child": "the pseudo-class ':first-child'",
+        "::before": "a pseudo-element",
+        ".a,": "an empty alternative",
+        "": "an empty alternative",
+        ".1a": "'.1a', which is written in none of the forms matched:",
+        "*|text": "'*|text', which is written in none of the forms matched:",
+    }
+    for selector, sentence in refused.items():
+        with pytest.raises(ValueError, match=f"the selector '.*' has {re.escape(sentence)}") as refusal:
+            rule(selector, size=10)
+        assert str(refusal.value).count("which") == 1, selector
+        assert "which is not matched: " in str(refusal.value) or "none of the forms" in sentence, selector
+
+
+def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_what_its_kind_starts_from():
+    tree = Tree(100, 100, sheet=[rule(".t", size=32, fill="#ff0000", padding=4), rule("row", flex_direction="column"),
+                                 rule("image", fit="cover")])
+    tree.render([text("a", key="own", classes="t", size=10, padding=2), text("a", key="ruled", classes="t"),
+                 text("a", key="taken", classes="t", fill=None, padding=None, size=None),
+                 row(key="row"), image(Graphics(2, 2), key="image")])
+    found = {key: tree.find(key) for key in ("own", "ruled", "taken", "row", "image")}
+    assert {key: (placed.inherited["size"], placed.own.get("fill"), placed.settings.padding)
+            for key, placed in found.items() if key in ("own", "ruled", "taken")} == {
+        "own": (10, "#ff0000", "2px"), "ruled": (32, "#ff0000", "4px"), "taken": (16.0, None, None)}
+    # The kind starts a row running across; a rule beats that, and is sorted by the kind as its own keywords are.
+    assert found["row"].settings.flex_direction == "column"
+    assert found["image"].own == {"fit": "cover"}
+
+
+def test_among_matching_rules_the_more_specific_wins_then_the_nearer_sheet_then_the_later():
+    def ink(outer, inner, classes):
+        tree = Tree(100, 100, sheet=outer)
+        tree.render(box(text("t", key="t", classes=classes), sheet=inner))
+        return tree.find("t").inherited["ink"]
+
+    one, two = "#000001", "#000002"
+    cases = [
+        # A class beats a kind, written before it or after.
+        (((rule(".a", ink=one), rule("text", ink=two)), (), "a"), one),
+        # A kind beside a class beats the class alone.
+        (((rule("text.a", ink=one), rule(".a", ink=two)), (), "a"), one),
+        # Of two as specific, the later.
+        (((rule(".a", ink=one), rule(".a", ink=two)), (), "a"), two),
+        # '*' weighs nothing.
+        (((rule("text", ink=one), rule("*", ink=two)), (), ""), one),
+        (((rule(".a", ink=one), rule("*.a", ink=two)), (), "a"), two),
+        # A comma list weighs the alternative that matched.
+        (((rule(".a.b.c, .b", ink=one), rule("text.b", ink=two)), (), "b"), two),
+        (((rule("text.b", ink=two), rule(".a.b.c, .b", ink=one)), (), "a b c"), one),
+        # The nearer sheet, however early its rule.
+        (((rule(".a", ink=one),), (rule(".a", ink=two), rule(".z", ink=one)), "a"), two),
+        # Specificity before nearness.
+        (((rule("text.a", ink=one),), (rule(".a", ink=two),), "a"), one),
+    ]
+    assert [ink(*case) for case, _ in cases] == [expected for _, expected in cases]
+
+    def holder_ink(inner):
+        tree = Tree(100, 100)
+        tree.render(box(key="holder", classes="a", sheet=inner))
+        return tree.find("holder").inherited["ink"]
+
+    # ':root' counts as a class does, each time it is written.
+    held = [
+        ((rule(":root", ink=one), rule(".a", ink=two)), two),
+        ((rule(":root:root", ink=one), rule(".a", ink=two)), one),
+        ((rule(".a.a", ink=one), rule(".a", ink=two)), one),
+        ((rule(":root.a", ink=one), rule(".a.a", ink=two)), two),
+    ]
+    assert [holder_ink(inner) for inner, _ in held] == [expected for _, expected in held]
+
+
+def test_type_a_rule_states_is_inherited_and_its_ems_and_rems_resolve_as_if_written_on_the_element():
+    tree = Tree(200, 100, sheet=[rule(":root", size="12pt"), rule(".big", size=30), rule(".double", size="2em"),
+                                 rule(".pad", padding="1em", width="1rem", letter_spacing="0.5em")])
+    tree.render(box(text("a", key="inherits"), box(text("a", key="double", classes="double"), size=10),
+                    box(key="pad", classes="pad", size=20), classes="big"))
+    assert tree.root.inherited["size"] == 16.0
+    assert tree.find("inherits").inherited["size"] == 30
+    assert tree.find("double").inherited["size"] == 20
+    pad = tree.find("pad")
+    assert (pad.settings.padding, pad.settings.width, pad.inherited["letter_spacing"]) == ("20px", "16px", 10.0)
+    # A rem is times the size a ':root' rule of the tree's sheet states, unless the tree's own keywords state one.
+    for declared, rem in {(): 16.0, (("size", 8),): 8.0}.items():
+        tree = Tree(100, 100, sheet=[rule(":root", size="12pt")], **dict(declared))
+        tree.render(box(key="b", width="1rem"))
+        assert tree.find("b").settings.width == f"{rem:g}px"
+
+
+def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector_unless_read_when_painted():
+    written = {
+        lambda: rule(".x", opacity="x"): "in the rule '.x': 'opacity' takes a number, not 'x'",
+        lambda: rule(".x", size="big"): "in the rule '.x': 'big' is not a length for 'size'",
+        lambda: rule(".x", box_shadow="soft"): "in the rule '.x': ",
+        lambda: rule(".x", rotate="far"): "in the rule '.x': ",
+        lambda: rule(".x", shape=3): "in the rule '.x': ",
+        lambda: rule(".x", letter_spacing="wide"): "in the rule '.x': ",
+    }
+    for call, sentence in written.items():
+        with pytest.raises((TypeError, ValueError), match=sentence):
+            call()
+
+    def rendered(sheet, element):
+        Tree(100, 100, sheet=sheet).render(element)
+
+    refused = [
+        (rule(".x", padd=3), box(classes="x"), "in the rule '.x': 'padd' is not something a box declares"),
+        (rule(".x", padding="1ex"), box(classes="x"),
+         "in the rule '.x': on a box under BoxLayout: '1ex' is not a value of 'padding'"),
+        (rule("*", fit="cover"), box(), "in the rule '\\*': 'fit' is not something a box declares"),
+        # The element's own setting is refused as it is without rules.
+        (rule(".x", padding=2), box(classes="x", padd=1), "^'padd' is not something a box declares"),
+    ]
+    for stated, element, sentence in refused:
+        with pytest.raises((TypeError, ValueError), match=sentence):
+            rendered([stated], element)
+    # A setting the element's own keyword replaces is not read.
+    rendered([rule(".x", padding="1ex")], box(classes="x", padding=2))
+
+    # A value an element reads only when painted is refused when painted, as the element's own is.
+    painted = [
+        (dict(fill=5), "a paint is a colour"),
+        (dict(blend="nope"), "'nope' is not a blend"),
+    ]
+    for declared, sentence in painted:
+        ruled = Tree(50, 50, sheet=[rule(".x", **declared)])
+        ruled.render(text("a", classes="x"))
+        own = Tree(50, 50)
+        own.render(text("a", **declared))
+        for tree in (ruled, own):
+            with pytest.raises((TypeError, ValueError), match=sentence):
+                tree.paint()
+
+
+def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_element_holds_what_was_written():
+    kind, title, both = rule("text", ink="#000001"), rule(".title", size=32, padding=4), rule("text.title", fill="#ff0000")
+    tree = Tree(100, 100, sheet=[both, title, kind, rule(".other", size=1)])
+    tree.render(text("a", key="t", classes="title"))
+    placed = tree.find("t")
+    assert placed.rules == (kind, title, both)
+    assert (placed.own, placed.inherited["size"], placed.inherited["ink"], placed.settings.padding) == \
+        ({"fill": "#ff0000"}, 32, "#000001", "4px")
+    assert (placed.element.own, placed.element.inherited, placed.element.settings) == ({}, {}, {})
+    tree.render(text("a", key="t"))
+    assert placed.rules == (kind,)
+
+
+def test_classes_or_a_sheet_stated_anew_restyle_what_they_reach_and_leave_nothing_of_a_rule_that_no_longer_matches():
+    sheet = [rule(".lit", fill="#ff0000", padding=10, opacity=0.5), rule(".wide", width=80)]
+
+    def described(classes=None, inner=None):
+        return box(box(box(key="leaf", height=10), key="card", classes=classes, sheet=inner), key="outer")
+
+    def painted(tree):
+        return (tree.paint().transcript(), tree.bounds("card"), tree.bounds("leaf"))
+
+    def plain(**declared):
+        tree = Tree(100, 100)
+        tree.render(box(box(box(key="leaf", height=10), key="card", **declared), key="outer"))
+        return painted(tree)
+
+    lit = plain(fill="#ff0000", padding=10, opacity=0.5)
+    bare = plain()
+    tree = Tree(100, 100, sheet=sheet)
+    changes = [
+        (lambda: tree.render(described()), bare),
+        (lambda: tree.find("card").set(classes="lit"), lit),
+        (lambda: tree.find("card").set(classes=None), bare),
+        (lambda: tree.render(described("lit")), lit),
+        (lambda: tree.render(described("wide")), plain(width=80)),
+        (lambda: tree.render(described()), bare),
+        (lambda: tree.render(described(inner=[rule(":root", fill="#00ff00")])), plain(fill="#00ff00")),
+        (lambda: tree.find("card").set(sheet=[rule("box", padding=4)]), plain(padding=4)),
+        (lambda: tree.find("card").set(sheet=None), bare),
+        (lambda: tree.find("outer").set(sheet=[rule("box", padding=2)]), None),
+    ]
+    for step, (change, expected) in enumerate(changes):
+        change()
+        if expected is not None:
+            assert painted(tree) == expected, step
+    # A sheet stated anew on an element reaches everything in it.
+    assert [tree.find(key).settings.padding for key in ("outer", "card", "leaf")] == ["2px", "2px", "2px"]
+
+    # A sheet stated anew that an element inside refuses leaves the element and all it holds as they were.
+    tree = Tree(200, 200)
+    tree.render(box(box(key="first", height=10), box(key="second", height=10, classes="leaf"), key="holder"))
+    before = {key: (tree.find(key).element, tree.find(key).own, tree.find(key).settings, tree.find(key).rules,
+                    tree.bounds(key)) for key in ("holder", "first", "second")}
+    with pytest.raises(ValueError, match="in the rule '.leaf': .*'bogus' is not a value of 'width'"):
+        tree.find("holder").set(sheet=[rule("box", fill="#ff0000", padding=7), rule(".leaf", width="bogus")])
+    assert {key: (tree.find(key).element, tree.find(key).own, tree.find(key).settings, tree.find(key).rules,
+                  tree.bounds(key)) for key in ("holder", "first", "second")} == before
+
+
+def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not_indexed_again(monkeypatch):
+    # A rule is parsed and read once, when it is written, and never again however often it matches.
+    readings, parsings = [], []
+    reader, parser = style.READ["opacity"], sheets.parsed
+    monkeypatch.setitem(style.READ, "opacity", lambda name, value: readings.append(value) or reader(name, value))
+    monkeypatch.setattr(sheets, "parsed", lambda selector: parsings.append(selector) or parser(selector))
+    faded = rule(".faded", opacity=0.5)
+    tree = Tree(100, 100, sheet=[faded])
+    for frame in range(3):
+        tree.render([box(classes="faded"), text("a", classes="faded")])
+        tree.paint()
+    assert (readings, parsings) == ([0.5], [".faded"])
+    monkeypatch.undo()
+
+    many = Sheet(rule(f".class{index}", size=index) for index in range(1000))
+    many = Sheet(many, rule("text", ink="#ff0000"), rule(":root", size=12))
+    # An element is looked up by its classes, its kind and whether it is the root, never against every rule.
+    assert len(list(many._candidates("text", frozenset({"class5"}), False))) == 2
+    assert len(list(many._candidates("box", frozenset(), True))) == 1
+
+    def described():
+        return box([text("a", classes="class5"), text("b", classes="class5")], key="holder",
+                   sheet=[rule(".class5", ink="#000005")])
+
+    tree = Tree(100, 100, sheet=many)
+    tree.render(described())
+    holder = tree.find("holder")
+    scope, first = holder._scope, holder.element.sheet
+    # The holder, and the two texts, which are one kind with the same classes.
+    assert len(scope._matched) == 2 and first._index is not None
+    tree.render(described())
+    # The same scope, with what it matched, and the sheet built anew is never indexed.
+    assert holder._scope is scope and holder.element.sheet._index is None
+    assert [child.inherited["ink"] for child in holder.children] == ["#000005", "#000005"]
+    # Where no sheet is in force an element is styled by its own keywords, not a copy of them.
+    tree = Tree(100, 100)
+    tree.render(box(key="b", fill="#ff0000"))
+    placed = tree.find("b")
+    assert (placed._scope, placed.rules, placed.own is placed.element.own) == (None, (), True)
+
+    # What a scope keeps is bounded: classes made new each frame let the earliest go.
+    tree = Tree(100, 100, sheet=[rule(".lit", fill="#ff0000")])
+    for frame in range(sheets._KEPT + 50):
+        tree.render(box(key="b", classes=["lit", f"step{frame}"]))
+    assert len(tree.root._scope._matched) == sheets._KEPT and tree.find("b").own == {"fill": "#ff0000"}

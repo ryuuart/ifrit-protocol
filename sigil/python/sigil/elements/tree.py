@@ -22,6 +22,7 @@ from ..reconcile import pair
 from . import length as lengths
 from . import outline as outlines
 from . import paint as painting
+from . import sheet as sheets
 from . import span as spans
 from . import style
 from . import transform as transforming
@@ -40,8 +41,8 @@ class Placed:
     key, changes this one and makes no other.
     """
 
-    __slots__ = ("element", "parent", "children", "offset", "inherited", "own", "shows", "depends", "state",
-                 "handle", "settings", "place", "_tree", "_origin", "_sizes")
+    __slots__ = ("element", "parent", "children", "offset", "inherited", "own", "shows", "rules", "depends",
+                 "state", "handle", "settings", "place", "_tree", "_origin", "_sizes", "_scope", "_styled")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -52,16 +53,21 @@ class Placed:
         #: painted from where layout put it. It lasts until a description is
         #: rendered again.
         self.offset = (0.0, 0.0)
-        #: The type and ink in force here: what the element states, over
-        #: what the element it is in has, every length in units.
+        #: The type and ink in force here: what the element and the rules
+        #: that match it state, over what the element it is in has, every
+        #: length in units.
         self.inherited: dict = {}
-        #: The element's own paint declarations, every length in units. It
-        #: is ``element.own`` itself when the element states no em or rem.
+        #: The element's own paint declarations over those of the rules
+        #: that match it, every length in units. It is ``element.own``
+        #: itself when no rule matches and the element states no em or rem.
         self.own: dict = element.own
         #: What the element shows, ``element.content``, with every length
         #: its spans state in units. It is ``element.content`` itself when
         #: no span in it states an em or a rem.
         self.shows = element.content
+        #: The rules of the sheets in force that match the element, weakest
+        #: first: where what it was not given itself came from.
+        self.rules: tuple = ()
         #: What the element's kind last said its content's size depends on.
         self.depends: object = None
         #: The kind's own workings for this element, emptied when
@@ -69,9 +75,10 @@ class Placed:
         self.state: dict = {}
         #: The layout's own: whatever it keeps for this element.
         self.handle = None
-        #: The element's layout settings as the tree's layout read them: an
-        #: object of the layout's ``Settings`` class. The box layout's hold
-        #: every length in px.
+        #: The element's layout settings, over those of the rules that
+        #: match it, as the tree's layout read them: an object of the
+        #: layout's ``Settings`` class. The box layout's hold every length
+        #: in px.
         self.settings = None
         #: Where the layout last put the element, from the corner of the
         #: box it is in. A sketch reads :attr:`bounds`, which is this on
@@ -82,6 +89,10 @@ class Placed:
         # The sizes of the element's own type and of the root's when the
         # layout last read its settings: what an em and a rem were times.
         self._sizes: tuple[float, float] | None = None
+        # The sheets in force here, and the element as the rules that
+        # match it state it, when the tree last stated it.
+        self._scope: sheets.Scope | None = None
+        self._styled: Element | None = None
 
     @property
     def key(self):
@@ -195,6 +206,9 @@ class Tree:
     set in unless it says otherwise, and whatever settings the layout
     takes, such as a box layout's ``padding``. Its size is the tree's,
     and the ``size`` of its type is what a length in rems is times.
+    ``sheet`` among them is a :class:`~sigil.elements.Sheet`, or rules
+    and sheets, that applies to everything described; ``:root`` in it is
+    the surface, whose own declarations are these, so they win over it.
     """
 
     def __init__(self, width: float, height: float, *, layout: Layout | None = None, **declared):
@@ -207,9 +221,13 @@ class Tree:
                             f"already declares for the type and ink of its text: the setting needs another name")
         # Refused here, where they were written, if the layout does not take them.
         surface = box(**declared)
-        *_, self._size, _ = _resolved(surface, ROOT, None)
-        self.layout.read(surface, self._size, self._size)
-        self._declared = declared
+        matched = (sheets.UNMATCHED if surface.sheet is None
+                   else sheets.Scope(None, surface.sheet, None).matched(surface.kind, surface.classes, True))
+        styled = matched.styled(surface)
+        *_, self._size, _ = _resolved(styled, ROOT, None)
+        _read(self.layout, surface, styled, matched, (self._size, self._size))
+        # The sheet as read, so every description is given the same one.
+        self._declared = declared if surface.sheet is None else {**declared, "sheet": surface.sheet}
         # The size of the root's type: what a rem is times. The root is
         # described with the same declarations every time, so a render
         # starts from this, and only restating the root changes it.
@@ -281,17 +299,34 @@ class Tree:
         if id(placed) not in self._mounted:
             raise ValueError("this element is no longer mounted: a later description left it out")
         inherited = ROOT if placed.parent is None else placed.parent.inherited
-        # Resolved and read before anything changes, so a refusal leaves the element as it was.
-        resolution = self._resolution(placed, element, inherited)
-        settings = self.layout.read(element, *resolution[3:])
+        # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
+        styling = self._styling(placed, element)
+        resolution = self._resolution(placed, styling[2], inherited)
+        settings = _read(self.layout, element, styling[2], styling[1], resolution[3:])
         before, placed.element = placed.element, element
-        self._state(placed, before, element, inherited, resolution, settings)
-        if placed.parent is None:
-            self._rem = placed.inherited["size"]
+        rem = self._rem
+        try:
+            self._state(placed, before, element, inherited, styling, resolution, settings)
+            if placed.parent is None:
+                self._rem = placed.inherited["size"]
+            self._state_inside(placed)
+        except BaseException:
+            # A rule of the element's new sheet may be refused by an element
+            # in it, found only when that one is stated: the element and
+            # everything in it are stated back as they were, so a refusal
+            # leaves them all as they were.
+            placed.element, self._rem = before, rem
+            self._state(placed, element, before, inherited)
+            self._state_inside(placed)
+            self._stale = True
+            raise
+        self._index()
+
+    def _state_inside(self, placed: Placed) -> None:
+        """States everything in an element anew as it is described, under what the element now passes down."""
         for inside in self._walk(placed):
             if inside is not placed:
                 self._state(inside, inside.element, inside.element, inside.parent.inherited)
-        self._index()
 
     def _describe(self, placed: Placed, before: Element | None, element: Element, inherited: dict) -> None:
         """Brings a placed element and what it holds up to its new description."""
@@ -303,10 +338,26 @@ class Tree:
         if changed:
             self.layout.ordered(placed)
 
+    def _styling(self, placed: Placed, element: Element) -> tuple:
+        """The sheets in force at an element, the rules that match it, and it as they and it state it.
+
+        Where no sheet is in force the element is answered as it is.
+        """
+        outer = None if placed.parent is None else placed.parent._scope
+        if element.sheet is None:
+            if outer is None:
+                return None, sheets.UNMATCHED, element
+            scope = outer
+        else:
+            scope = sheets.within(outer, element.sheet, placed, placed._scope)
+        matched = scope.matched(element.kind, element.classes, element.sheet is not None)
+        return scope, matched, matched.styled(element)
+
     def _resolution(self, placed: Placed, element: Element, inherited: dict) -> tuple:
         """An element's type, own paint and content as the tree places them, every length in units, and its sizes.
 
-        ``inherited`` is the type of the element it is in. An element that
+        ``element`` is the element as the rules that match it and its own
+        keywords state it. ``inherited`` is the type of the element it is in. An element that
         states no em or rem is answered with its own declarations, and only
         the type it states is merged. The last two answered are the size
         of its own type and of the root's, which an em and a rem in its
@@ -319,22 +370,26 @@ class Tree:
         return _resolved(element, inherited, None if placed.parent is None else self._rem)
 
     def _state(self, placed: Placed, before: Element | None, element: Element, inherited: dict,
-               resolution: tuple | None = None, settings=None) -> None:
+               styling: tuple | None = None, resolution: tuple | None = None, settings=None) -> None:
         """Brings a placed element's own layout, type, paint and measured content up to a description.
 
-        Type comes first, so the element's layout settings and its own
-        paint are read with its em and rem in units. The layout reads the
-        settings again when they or the kind change, or when an em or a
-        rem in them is times a size that changed.
+        The rules that match the element come first, then type, so the
+        element's layout settings and its own paint are read with its em
+        and rem in units. The layout reads the settings again when they,
+        with the rules', or the kind change, or when an em or a rem in
+        them is times a size that changed.
         """
-        typed, own, content, *sizes = self._resolution(placed, element, inherited) if resolution is None else resolution
+        scope, matched, styled = self._styling(placed, element) if styling is None else styling
+        typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
         sizes = tuple(sizes)
+        previous = placed._styled
         if settings is not None:
             placed.settings = settings
-        elif (before is None or before.kind is not element.kind or before.settings != element.settings
-              or (sizes != placed._sizes and _relative(element))):
-            placed.settings = self.layout.read(element, *sizes)
+        elif (previous is None or previous.kind is not element.kind or previous.settings != styled.settings
+              or (sizes != placed._sizes and _relative(styled))):
+            placed.settings = _read(self.layout, element, styled, matched, sizes)
         placed._sizes = sizes
+        placed._scope, placed._styled, placed.rules = scope, styled, matched.rules
         self.layout.stated(placed, before)
         placed.inherited, placed.own, placed.shows = typed, own, content
         kind = element.kind
@@ -452,6 +507,26 @@ class Tree:
     def __len__(self) -> int:
         """How many elements are mounted, the surface among them."""
         return len(self._mounted)
+
+
+def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Matched, sizes: tuple):
+    """An element's settings as ``layout`` reads them, with a refusal of what a rule states naming the rule.
+
+    ``styled`` is ``element`` as the rules that match it and its own
+    keywords state it, and is what the layout reads. When the layout
+    refuses it, each rule's settings that nothing over it states are read
+    alone, the strongest rule first, and the first refused is refused
+    again naming the rule's selector.
+    """
+    try:
+        return layout.read(styled, *sizes)
+    except (TypeError, ValueError):
+        for rule, decided in matched.deciding(element):
+            try:
+                layout.read(element._stated(decided, {}, {}, False), *sizes)
+            except (TypeError, ValueError) as refused:
+                raise type(refused)(f"in the rule '{rule.selector}': {refused}") from None
+        raise
 
 
 def _relative(element: Element) -> bool:

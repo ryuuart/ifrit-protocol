@@ -411,6 +411,81 @@ settings can be written as one object that an editor or a prompt
 completes: `box(layout=BoxLayout.Settings(width=120, gap=8))` is
 `box(width=120, gap=8)`.
 
+Declarations shared by many elements are written once, in rules. Every
+element takes `classes=`: names in one text separated by spaces, or a
+list of names, each a name a selector spells after a dot. They are part
+of the element, so two that differ only in classes are not equal.
+`sigil.elements.rule(selector, **declared)` makes a
+`sigil.elements.Rule`, CSS selector text and the same declarations an
+element takes, as the same keywords; a rule is a value and does not
+change. A `sigil.elements.Sheet` is rules in order. `Tree(..., sheet=...)`
+and any element's `sheet=` take a sheet, or rules and sheets in a list,
+flattened in order, and a sheet applies to the element it is given to
+and everything in it:
+
+```python
+from sigil.elements import Tree, box, row, rule, text
+
+tree = Tree(480, 180, fill="#101820", sheet=[
+    rule(":root", family="Inter", size="16pt", ink="#e6edf3"),
+    rule(".title", size=32),
+    rule("text.title", ink="#ff5a4e"),
+    rule(".lit", fill="#203040"),
+])
+tree.render(box(text("Signal", classes="title"),
+                row(text("A"), text("B", size=10), classes="lit", padding=8,
+                    sheet=[rule("text", ink="#58a6ff")])))
+```
+
+A selector is a comma list of compounds, and a compound is a kind's name
+(`text`, `box`, `row`, `grid`, `image`, `canvas`, or a sketch's own kind
+by its `name`) or `*`, any number of `.name`, and `:root`. `:root` is
+the element the sheet was given to; for a tree's sheet that is the
+surface, whose own declarations are the tree's keywords. Any other form
+(a combinator such as a space or `>`, another pseudo-class, an id, an
+attribute) is not matched, and is refused when the rule is written,
+saying which form it is.
+
+A matching rule is as if its declarations were written on the element,
+beneath the element's own keywords: they are sorted by the element's
+kind and read as its own are. The element's keywords beat every rule, a
+rule beats what the element's kind starts from, and `None` on the
+element takes a name back from the rules too. Among matching rules the
+more specific wins (its classes and `:root` counted first, then its
+kind; `*` weighs nothing; a comma list weighs the alternative that
+matched), then the rule of the sheet given nearer the element, then the
+later rule. Type a rule states is inherited as type written on the
+element is, an em or a rem in a rule is resolved as if written on the
+element, and a `size` a `:root` rule of the tree's sheet states is what a
+rem is times.
+
+What an element reads when it is written, a rule reads when it is
+written: a `size`, a spacing, an `opacity`, a shadow, a transform or a
+`shape` that is wrong is refused by `rule`, naming the selector. A
+layout setting is the layout's to read, so one a rule states is refused
+when the tree is rendered, by the layout, naming the selector. A value
+an element reads only when it is painted, such as a colour, a family or
+an image's `fit`, is refused when the tree is painted, as the element's
+own is, and that refusal does not name the rule.
+
+`placed.rules` are the rules that matched a placed element, weakest
+first, so a sketch can show where a value came from; its `own`,
+`settings` and `inherited` hold what they and the element came to, and
+its `element` is what was written. Classes or a sheet stated anew, by `placed.set` or a new description,
+restyle what they reach, and nothing of a rule that no longer matches
+remains.
+
+Matching costs a lookup, not a scan. A rule is parsed and read once,
+when it is written, and a sheet is indexed once, by the classes, kinds
+and `:root` its selectors name. What an element's kind, classes and
+rootness match is kept while the same sheets are in force, up to a
+bound past which the earliest kept is let go, so classes made from data
+each frame do not grow it without end; a sheet built anew each frame
+but equal to the last is not indexed again. An
+element where no sheet is in force is styled by its own keywords alone.
+Custom properties, and selectors that name where an element stands
+among others, are not matched.
+
 An element is painted in one order, each step over the one before: the
 shadows its box casts outward, its fill, the shadows cast into it, its
 border, its own content (text, an image, a canvas), then what it holds.
@@ -550,7 +625,8 @@ so a sketch can stand between any two:
   and for text its `text`, the `sigil.text.Layout` with every glyph. Its
   `element` is the description as it was written; its `own` paint, the
   type it `inherited`, what it `shows` and its layout `settings` are what
-  the tree made of them, every length in units.
+  the tree made of them and of the `rules` that match it, every length
+  in units.
   `tree.bounds(key)` is the rectangle alone, and
   `tree.hit(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
@@ -560,8 +636,9 @@ so a sketch can stand between any two:
   described again.
 - `placed.set(**declared)` states declarations anew on what is mounted,
   with no new description: a tree described once in `setup` is changed
-  this way afterwards. `None` takes a declaration back and `content=`
-  replaces a text's string.
+  this way afterwards. `None` takes a declaration back, `content=`
+  replaces a text's string, and `classes=` and `sheet=` replace the
+  element's.
 - `paint=` on an element states how it is painted, what it holds apart:
   a function `(graphics, placed)` that draws with the box's top left
   corner at the origin, or a list of them, each painted over the one
@@ -699,10 +776,10 @@ of it as large as fits; `"cover"` fills the room and is cut where it runs
 over; `"none"` keeps its own size. The last three centre it, and the
 source is cut to the room and to the box's rounded corners.
 
-This is not a page: there is no style sheet, no cascade and no HTML, and
-the page engine is not needed. Text is a leaf: it wraps in its own box
-and does not flow round its siblings, and a span in it holds text and
-spans, never an element. A border is one colour on every side. An
+This is not a page: its sheets are Python values whose selectors name
+the element alone, there is no HTML, and the page engine is not needed.
+Text is a leaf: it wraps in its own box and does not flow round its
+siblings, and a span in it holds text and spans, never an element. A border is one colour on every side. An
 image a box is filled with is laid at its own size from the box's top
 left corner, and only an image element is fitted to its room. No
 element is stroked with a brush or masked, and none filters what lies

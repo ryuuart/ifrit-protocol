@@ -95,7 +95,9 @@ class Layout:
         the element's own type and of the tree's root. This reads every
         setting as it was written; a layout whose settings hold lengths
         written as text brings them to units with these, as
-        :class:`BoxLayout` does.
+        :class:`BoxLayout` does. ``element`` is the element as the rules
+        that match it and its own keywords state it, so its ``settings``
+        hold the rules' beneath its own.
         """
         names = self.settings()
         self.refuse(element, element.settings.keys() - names.keys())

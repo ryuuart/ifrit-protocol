@@ -11,6 +11,8 @@ from typing import Callable, Iterable, Iterator
 
 from . import style
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
+from .selector import classes as class_names
+from .sheet import Sheet
 from .span import Span, flat
 
 __all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
@@ -32,6 +34,12 @@ class Element:
     :class:`~sigil.elements.Span`, a canvas's function, an image's source. ``options`` are the kind's own settings
     that are not declarations, such as how a text wraps.
 
+    ``classes`` are the names a rule's selector matches the element by:
+    names in one text separated by spaces, or an iterable of names.
+    ``sheet`` is a :class:`~sigil.elements.Sheet`, or rules and sheets in
+    order, that applies to this element and everything in it. A rule
+    that matches states its declarations beneath the element's own.
+
     A declaration that is neither the kind's own nor type and ink is a
     setting of the layout that will place the element, kept in
     ``settings`` as written. ``layout`` takes the same settings as one
@@ -39,15 +47,19 @@ class Element:
     them named and completed as they type; a keyword beside it wins.
     """
 
-    __slots__ = ("kind", "children", "key", "settings", "own", "inherited", "content", "options", "painters",
-                 "declared", "_typed", "_unresolved")
+    __slots__ = ("kind", "children", "key", "classes", "sheet", "settings", "own", "inherited", "content",
+                 "options", "painters", "declared", "_typed", "_unresolved")
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Callable | Iterable[Callable] | None = None,
-                 content=None, options: dict | None = None, layout=None, **declared):
+                 content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
         self.kind = kind
         self.children = tuple(_flatten(children))
         self.key = key
+        #: The class names the element carries, as a set.
+        self.classes = class_names(classes)
+        #: The sheet given to the element, or ``None``.
+        self.sheet = Sheet.of(sheet)
         #: The steps that paint the element, or ``None`` for the usual ones.
         self.painters = _steps(paint)
         self.content = content
@@ -66,16 +78,28 @@ class Element:
     def restated(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and ``None`` taking one back.
 
-        ``content`` replaces what the element shows. The children, the key
-        and the rest stay.
+        ``content`` replaces what the element shows, and ``classes`` and
+        ``sheet`` replace the element's, ``None`` taking them away. The
+        children, the key and the rest stay.
         """
+        classes = declared.pop("classes", self.classes)
+        sheet = declared.pop("sheet", self.sheet)
         return Element(self.kind, self.children, key=self.key, paint=self.painters,
                        content=self.content if content is None else content, options=self.options,
-                       layout=self._typed, **{**self.declared, **declared})
+                       layout=self._typed, classes=classes, sheet=sheet, **{**self.declared, **declared})
+
+    def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool) -> "Element":
+        """This element with its declarations as given, such as with the rules that match it beneath its own."""
+        stated = object.__new__(Element)
+        for name in Element.__slots__:
+            object.__setattr__(stated, name, getattr(self, name))
+        stated.settings, stated.own, stated.inherited = settings, own, inherited
+        stated._unresolved = self._unresolved or relative
+        return stated
 
     def _parts(self) -> tuple:
-        return (self.kind, self.children, self.key, self.settings, self.own, self.inherited,
-                self.content, self.options, self.painters)
+        return (self.kind, self.children, self.key, self.classes, self.sheet, self.settings, self.own,
+                self.inherited, self.content, self.options, self.painters)
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Element) and self._parts() == other._parts()
@@ -83,8 +107,9 @@ class Element:
     __hash__ = None
 
     def __repr__(self) -> str:
+        named = "".join(f".{name}" for name in sorted(self.classes))
         key = "" if self.key is None else f" key={self.key!r}"
-        return f"<{self.kind.name}{key} with {len(self.children)} children>"
+        return f"<{self.kind.name}{named}{key} with {len(self.children)} children>"
 
 
 def _steps(paint) -> tuple[Callable, ...] | None:

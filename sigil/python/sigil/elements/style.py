@@ -36,7 +36,7 @@ from . import length as lengths
 from . import outline, shadow, transform
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "resolved"]
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with, its border's colour, how its corners are rounded, the shadows it
@@ -154,15 +154,27 @@ _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "t
 _SHADOWS = frozenset({"box_shadow", "text_shadow"})
 
 
-def declarations(kind, given: dict, typed=None) -> tuple[dict, dict, dict, bool]:
+def read(name: str, value):
+    """One declaration's value as painting takes it.
+
+    A name :data:`READ` has a reader for is read by it, and refused there
+    when its value cannot be; any other value is answered as written.
+    """
+    return READ[name](name, value) if name in READ else value
+
+
+def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool]:
     """An element's keyword arguments sorted into layout settings, own and inherited declarations.
 
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
-    ``declares`` are the names the element may state of its own. ``typed``
-    is a layout's settings object, whose stated fields are settings too.
-    Own and inherited declarations are read by :data:`READ` on the way,
-    and the last of the four answered is whether one of them, once read,
-    holds an em or a rem.
+    ``declares`` are the names the element may state of its own, a type
+    or ink name is inherited, and every other name is a setting of the
+    layout. ``typed`` is a layout's settings object, whose stated fields
+    are settings too. Own and inherited declarations are read by
+    :func:`read` on the way, unless ``reading`` is false because
+    ``given`` was read already, as a rule's declarations are; the last of
+    the four answered is whether one of them, once read, holds an em or a
+    rem.
     """
     settings: dict = {}
     own: dict = {}
@@ -184,7 +196,8 @@ def declarations(kind, given: dict, typed=None) -> tuple[dict, dict, dict, bool]
             settings[name] = value
             continue
         if name in READ:
-            value = READ[name](name, value)
+            if reading:
+                value = READ[name](name, value)
             if not relative and name in _RELATIVE:
                 relative = _unresolved(name, value)
         declared[name] = value

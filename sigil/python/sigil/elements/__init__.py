@@ -15,10 +15,11 @@ returns it, and the tree keeps what did not change. ::
     )
 
 Three steps make a frame, with plain values between them. *Style*: each
-element's declarations are resolved, the type and ink it does not state
-coming from the element it is in. *Layout*: the boxes are laid out as flex
-containers, grids and blocks, and every element is given a rectangle.
-*Paint*: each element paints at its rectangle through a
+element's declarations are resolved, the rules of the sheets in force
+that match it beneath its own keywords, and the type and ink neither
+states coming from the element it is in. *Layout*: the boxes are laid
+out as flex containers, grids and blocks, and every element is given a
+rectangle. *Paint*: each element paints at its rectangle through a
 :class:`~sigil.Graphics`: its shadows, fill and border, its content, then
 what it holds, moved by its transform and composited as one group when it
 is faded, blended or blurred. The shadows, fill and border follow the
@@ -37,9 +38,20 @@ That layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
 length in the surface's units, and text naming its unit as CSS does:
 ``"12pt"``, ``"1.5em"``, ``"0.75rem"``. The words are the layout's, not the
 element's: an element keeps them as written, each layout states the
-settings it takes, and another layout takes others. This is not a page: there is no style sheet,
-no cascade and no HTML here. A document styled by CSS is a
-:class:`sigil.page.Page`.
+settings it takes, and another layout takes others.
+
+A :class:`Sheet` of rules styles elements the way a style sheet does: an
+element carries ``classes``, a :func:`rule` states declarations for the
+elements its selector matches (a kind name, ``*``, classes and
+``:root``), and a sheet given to a tree or to any element applies to it
+and everything in it. ::
+
+    Tree(480, 180, sheet=[rule(":root", family="Inter", size="16pt"), rule(".title", size=32)])
+    text("Signal", classes="title")
+
+This is not a page: rules are Python values, their selectors name the
+element alone, never where it stands among others, and there is no
+HTML here. A document styled by CSS is a :class:`sigil.page.Page`.
 """
 
 from . import paint
@@ -49,11 +61,12 @@ from .fill import linear, radial, sweep
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
 from .shadow import Shadow
+from .sheet import Rule, Sheet, rule
 from .span import Span, span
 from .style import INHERITED, PAINT
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
-    "Shadow", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "paint", "radial", "row", "span",
-    "sweep", "text",
+    "Rule", "Shadow", "Sheet", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "paint", "radial",
+    "row", "rule", "span", "sweep", "text",
 ]

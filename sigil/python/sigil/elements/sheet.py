@@ -1,0 +1,294 @@
+"""Sheets: rules that state declarations for every element their selectors match.
+
+A :class:`Rule` is a selector and the declarations an element takes, as
+the same flat keywords::
+
+    rule(".title", size=32, weight=700)
+    rule("text.title", ink="#ff5a4e")
+    rule(":root", family="Inter", size="16pt")
+
+A :class:`Sheet` is rules in order. One is given to a tree, or to any
+element, and applies to that element and everything in it; ``:root`` is
+the element it was given to.
+
+A matching rule is as if its declarations were written on the element,
+beneath the element's own keywords: sorted by the element's kind as the
+element's are, and read by the same readers. Among matching rules the
+more specific wins, then the rule of the sheet given nearer the element,
+then the later rule. What an element reads when it is written, a rule
+reads when it is written, so a wrong one is refused there, naming the
+selector; a value an element reads only when painted, such as a colour,
+is refused when painted, as the element's is.
+
+Matching costs a lookup, never a scan: a sheet is indexed once by the
+classes, kinds and ``:root`` its selectors name, and what an element's
+kind, classes and rootness match is kept while the same sheets are in
+force, the earliest kept let go past a bound. A sheet built anew but
+equal to the one in force is not indexed again.
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Iterable, Iterator
+
+from . import style
+from .selector import Compound, parsed
+
+__all__ = ["Matched", "Rule", "Scope", "Sheet", "rule", "within"]
+
+# What an element is given beside its declarations, which no rule states.
+_ELEMENTS_OWN = frozenset({"key", "paint", "content", "options", "layout", "classes", "sheet"})
+
+
+class Rule:
+    """A selector and the declarations it states for every element it matches.
+
+    ``selector`` is the text as written; ``declared`` the declarations,
+    each read as an element reads it when it is written. A rule is a
+    value: two written alike are equal, and neither changes.
+    """
+
+    __slots__ = ("selector", "declared", "_compounds")
+
+    def __init__(self, selector: str, /, **declared):
+        compounds = parsed(selector)
+        read = {}
+        for name, value in declared.items():
+            if value is None:
+                continue
+            if name in _ELEMENTS_OWN:
+                raise TypeError(f"in the rule '{selector}': '{name}' is given to an element itself, "
+                                f"not a declaration a rule states")
+            try:
+                read[name] = style.read(name, value)
+            except (TypeError, ValueError) as problem:
+                raise type(problem)(f"in the rule '{selector}': {problem}") from None
+        object.__setattr__(self, "selector", selector)
+        object.__setattr__(self, "declared", MappingProxyType(read))
+        object.__setattr__(self, "_compounds", compounds)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a rule is a value and does not change: write another")
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Rule) and self.selector == other.selector and self.declared == other.declared
+
+    __hash__ = None
+
+    def __repr__(self) -> str:
+        stated = "".join(f", {name}={value!r}" for name, value in self.declared.items())
+        return f"rule({self.selector!r}{stated})"
+
+
+def rule(selector: str, /, **declared) -> Rule:
+    """A :class:`Rule`: CSS selector text and the declarations an element takes, as flat keywords."""
+    return Rule(selector, **declared)
+
+
+class Sheet:
+    """Rules in order, read as one list however they were given.
+
+    ``Sheet(*rules)`` takes rules, sheets and lists of either, flattened in
+    the order given. A sheet is a value: two holding equal rules in the
+    same order are equal, and neither changes.
+    """
+
+    __slots__ = ("rules", "_index")
+
+    def __init__(self, *rules):
+        object.__setattr__(self, "rules", tuple(_flattened(rules)))
+        object.__setattr__(self, "_index", None)
+
+    @classmethod
+    def of(cls, given) -> "Sheet | None":
+        """What ``sheet=`` was given, as a sheet: a sheet, a rule, or an iterable of rules and sheets."""
+        if given is None or isinstance(given, Sheet):
+            return given
+        return cls(given)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("a sheet is a value and does not change: make another")
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Sheet) and (self is other or self.rules == other.rules)
+
+    __hash__ = None
+
+    def __iter__(self) -> Iterator[Rule]:
+        return iter(self.rules)
+
+    def __len__(self) -> int:
+        return len(self.rules)
+
+    def __repr__(self) -> str:
+        return f"Sheet({', '.join(repr(each) for each in self.rules)})"
+
+    def _candidates(self, kind: str, classes: frozenset[str], root: bool) -> Iterator[tuple[int, Rule, Compound]]:
+        """The alternatives that may match an element, looked up by its classes, its kind and whether it is root.
+
+        Each alternative is indexed under one thing it names, a class
+        before a kind before ``:root``, so the lookup finds every one
+        that could match and the caller checks the rest of it.
+        """
+        index = self._index
+        if index is None:
+            index = self._indexed()
+        by_class, by_kind, by_root, universal = index
+        for name in classes:
+            yield from by_class.get(name, ())
+        yield from by_kind.get(kind, ())
+        if root:
+            yield from by_root
+        yield from universal
+
+    def _indexed(self) -> tuple:
+        by_class: dict[str, list] = {}
+        by_kind: dict[str, list] = {}
+        by_root: list = []
+        universal: list = []
+        for order, each in enumerate(self.rules):
+            for compound in each._compounds:
+                entry = (order, each, compound)
+                if compound.classes:
+                    by_class.setdefault(min(compound.classes), []).append(entry)
+                elif compound.kind is not None:
+                    by_kind.setdefault(compound.kind, []).append(entry)
+                elif compound.root:
+                    by_root.append(entry)
+                else:
+                    universal.append(entry)
+        index = (by_class, by_kind, by_root, universal)
+        object.__setattr__(self, "_index", index)
+        return index
+
+
+def _flattened(given: Iterable) -> Iterator[Rule]:
+    for each in given:
+        if isinstance(each, Rule):
+            yield each
+        elif isinstance(each, Sheet):
+            yield from each.rules
+        elif isinstance(each, Iterable) and not isinstance(each, (str, bytes)):
+            yield from _flattened(each)
+        else:
+            raise TypeError(f"a sheet holds rules and sheets, such as rule('.title', size=32), not {each!r}")
+
+
+class Matched:
+    """The rules that match one kind of element carrying some classes, and what they state for it.
+
+    ``rules`` are weakest first. ``settings``, ``own`` and ``inherited``
+    are their declarations merged in that order and sorted by the kind as
+    an element's are; ``relative`` is whether one of the own or inherited
+    holds an em or a rem.
+    """
+
+    __slots__ = ("rules", "settings", "own", "inherited", "relative")
+
+    def __init__(self, rules: tuple[Rule, ...], kind):
+        self.rules = rules
+        if not rules:
+            self.settings, self.own, self.inherited, self.relative = {}, {}, {}, False
+            return
+        merged: dict = {}
+        for each in rules:
+            merged.update(each.declared)
+        self.settings, self.own, self.inherited, self.relative = style.declarations(kind, merged, reading=False)
+
+    def styled(self, element):
+        """``element`` as if the rules' declarations were written on it beneath its own keywords.
+
+        ``None`` on the element takes a name back from the rules too. The
+        element itself when no rule matches.
+        """
+        if not self.rules:
+            return element
+        settings = {**self.settings, **element.settings}
+        own = {**self.own, **element.own}
+        inherited = {**self.inherited, **element.inherited}
+        for name, value in element.declared.items():
+            if value is None:
+                settings.pop(name, None)
+                own.pop(name, None)
+                inherited.pop(name, None)
+        return element._stated(settings, own, inherited, self.relative)
+
+    def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
+        """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""
+        taken = set(element.settings) | {name for name, value in element.declared.items() if value is None}
+        for each in reversed(self.rules):
+            decided = {name: value for name, value in each.declared.items()
+                       if name in self.settings and name not in taken}
+            taken |= decided.keys()
+            if decided:
+                yield each, decided
+
+
+#: What an element is matched by where no sheet is in force.
+UNMATCHED = Matched((), None)
+
+# How many kinds of element, each carrying its classes, a scope keeps
+# what they match for. Past it the earliest kept is let go, so classes
+# made from data, new each frame, do not grow a scope without end.
+_KEPT = 1024
+
+
+class Scope:
+    """The sheets in force at an element: the one given to ``holder``, within those in force where it is.
+
+    ``depth`` counts the sheets outside this one, so a sheet given nearer
+    an element is deeper. What each kind of element, carrying each set of
+    classes, as the holder or not, matches here is kept for as long as
+    the scope is in force, up to a bound past which the earliest kept is
+    let go.
+    """
+
+    __slots__ = ("outer", "sheet", "holder", "depth", "_matched")
+
+    def __init__(self, outer: "Scope | None", sheet: Sheet, holder):
+        self.outer = outer
+        self.sheet = sheet
+        self.holder = holder
+        self.depth = 0 if outer is None else outer.depth + 1
+        self._matched: dict = {}
+
+    def matched(self, kind, classes: frozenset[str], root: bool) -> Matched:
+        """What an element of ``kind`` carrying ``classes`` matches; ``root`` if it is the holder of this scope's sheet."""
+        key = (kind, classes, root)
+        found = self._matched.get(key)
+        if found is None:
+            if len(self._matched) >= _KEPT:
+                del self._matched[next(iter(self._matched))]
+            found = self._matched[key] = Matched(self._rules(kind.name, classes, root), kind)
+        return found
+
+    def _rules(self, kind: str, classes: frozenset[str], root: bool) -> tuple[Rule, ...]:
+        # Each matching rule by where it is, with the weight of the most specific alternative that matched.
+        weighed: dict[tuple[int, int], tuple[tuple[int, int], Rule]] = {}
+        scope = self
+        while scope is not None:
+            here = root and scope is self
+            for order, each, compound in scope.sheet._candidates(kind, classes, here):
+                if compound.matches(kind, classes, here):
+                    place = (scope.depth, order)
+                    if place not in weighed or weighed[place][0] < compound.weight:
+                        weighed[place] = (compound.weight, each)
+            scope = scope.outer
+        ordered = sorted(weighed.items(), key=lambda item: (item[1][0], item[0]))
+        return tuple(each for _, (_, each) in ordered)
+
+
+def within(outer: Scope | None, sheet: Sheet, holder, previous: Scope | None) -> Scope:
+    """The scope ``sheet`` given to ``holder`` makes inside ``outer``, kept from ``previous`` where nothing changed.
+
+    ``previous`` is what was in force at the holder before. When it is the
+    holder's own and its sheet is the same or equal, it is kept, with
+    what it matched if ``outer`` is the same too, so a sheet built anew
+    each frame is not indexed again.
+    """
+    if previous is None or previous.holder is not holder or not (previous.sheet is sheet or previous.sheet == sheet):
+        return Scope(outer, sheet, holder)
+    if previous.outer is outer:
+        return previous
+    return Scope(outer, previous.sheet, holder)
