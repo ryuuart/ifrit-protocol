@@ -13,6 +13,11 @@ The parser is written here, small: Servo's ``selectors`` is a Rust
 library that would need the tree mirrored to it and a native call a
 frame for a grammar of three tokens, and ``cssselect`` parses selectors
 to translate them to XPath and matches nothing.
+
+A selector's text is parsed once, and a text of class names checked once,
+while it is kept: each keeps a bounded number of the texts it was given,
+letting the earliest go past the bound, so text made anew each frame
+does not grow what it keeps.
 """
 
 from __future__ import annotations
@@ -32,6 +37,12 @@ _FORMS = "kind names, '*', classes and ':root', such as 'text.title' or '.card, 
 
 # What an element carries when it names no class.
 _NONE: frozenset[str] = frozenset()
+
+# How many selectors, and how many texts of class names, are kept as
+# they were read. Past it the earliest kept is let go.
+_KEPT = 1024
+_PARSED: dict[str, tuple] = {}
+_CLASSES: dict = {}
 
 
 class Compound(NamedTuple):
@@ -55,8 +66,19 @@ class Compound(NamedTuple):
 
 def parsed(selector: str) -> tuple[Compound, ...]:
     """A selector's alternatives, in the order written, or a refusal naming the form that is not matched."""
+    found = _PARSED.get(selector) if selector.__class__ is str else None
+    if found is not None:
+        return found
     if not isinstance(selector, str):
         raise TypeError(f"a rule's selector is text, such as '.title' or 'text.title', not {selector!r}")
+    compounds = _compounds(selector)
+    if len(_PARSED) >= _KEPT:
+        del _PARSED[next(iter(_PARSED))]
+    _PARSED[selector] = compounds
+    return compounds
+
+
+def _compounds(selector: str) -> tuple[Compound, ...]:
     compounds = []
     for alternative in selector.split(","):
         alternative = alternative.strip()
@@ -100,6 +122,16 @@ def classes(given) -> frozenset[str]:
     """
     if given is None:
         return _NONE
+    # A text, or names already gathered in a frozenset or a tuple, is
+    # checked once while it is kept.
+    kept = given.__class__ is str or given.__class__ is frozenset or given.__class__ is tuple
+    if kept:
+        try:
+            found = _CLASSES.get(given)
+        except TypeError:
+            found, kept = None, False
+        if found is not None:
+            return found
     names = given.split() if isinstance(given, str) else given
     try:
         names = frozenset(names)
@@ -110,4 +142,8 @@ def classes(given) -> frozenset[str]:
         if not isinstance(name, str) or _NAMED.fullmatch(name) is None:
             raise ValueError(f"{name!r} is not a class name: a class is a name such as 'title' or 'card-header', "
                              f"which a selector spells as '.title'")
+    if kept:
+        if len(_CLASSES) >= _KEPT:
+            del _CLASSES[next(iter(_CLASSES))]
+        _CLASSES[given] = names
     return names

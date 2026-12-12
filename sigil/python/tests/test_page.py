@@ -21,6 +21,16 @@ def test_keyword_arguments_become_css_declarations():
     assert {given: _declaration(*given) for given in table} == table
 
 
+def test_a_child_is_an_element_text_or_a_list_of_them_and_a_key_is_one_a_dict_can_hold():
+    described = div(None, True, False, 0, "", [None, "a", True], (part for part in ["b"]))
+    assert described.children == ("0", "", "a", "b")
+    for given in ({"a": 1}, {"a"}, b"ab"):
+        with pytest.raises(TypeError, match=r"not .*: (bytes are not text|a dict or a set holds no)"):
+            div(given)
+    with pytest.raises(TypeError, match=r"'key' takes a value a dict can hold as a key, such as a number or text"):
+        div(key=[1])
+
+
 def test_a_description_lays_out_as_css_says(needs_page_engine):
     page = Page(200, 100)
     page.render(row(div(id="a", width=30, height=20), div(id="b", flex_grow=1, height=20), gap=10, padding=5))

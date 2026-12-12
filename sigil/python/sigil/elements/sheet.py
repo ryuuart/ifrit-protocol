@@ -17,8 +17,10 @@ element's are, and read by the same readers. Among matching rules the
 more specific wins, then the rule of the sheet given nearer the element,
 then the later rule. What an element reads when it is written, a rule
 reads when it is written, so a wrong one is refused there, naming the
-selector; a value an element reads only when painted, such as a colour,
-is refused when painted, as the element's is.
+selector; a value an element reads only when painted, such as an image's
+``fit``, is refused when painted, as the element's is. What an element
+is given beside its declarations, such as its ``key`` or how a text is
+broken, is refused by a rule, saying what it is.
 
 Matching costs a lookup, never a scan: a sheet is indexed once by the
 classes, kinds and ``:root`` its selectors name, and what an element's
@@ -37,10 +39,6 @@ from .selector import Compound, parsed
 
 __all__ = ["Matched", "Rule", "Scope", "Sheet", "rule", "within"]
 
-# What an element is given beside its declarations, which no rule states.
-_ELEMENTS_OWN = frozenset({"key", "paint", "content", "options", "layout", "classes", "sheet"})
-
-
 class Rule:
     """A selector and the declarations it states for every element it matches.
 
@@ -57,9 +55,12 @@ class Rule:
         for name, value in declared.items():
             if value is None:
                 continue
-            if name in _ELEMENTS_OWN:
+            if name in style._GIVEN:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to an element itself, "
-                                f"not a declaration a rule states")
+                                f"not a declaration a rule states: {style._GIVEN[name]}")
+            if name in style._TEXT_OPTIONS:
+                raise TypeError(f"in the rule '{selector}': '{name}' is given to text(...) itself, "
+                                f"not a declaration a rule states: it says how the text is broken and set")
             try:
                 read[name] = style.read(name, value)
             except (TypeError, ValueError) as problem:

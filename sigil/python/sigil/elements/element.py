@@ -10,27 +10,38 @@ saying nothing new of anything in it either.
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import Callable, Iterable, Iterator
 
 from . import style
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
 from .selector import classes as class_names
 from .sheet import Sheet
-from .span import Span, flat
+from .span import _UNORDERED, Span, _unordered, flat
 
 __all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
+
+# The options of an element whose kind is given none, shared by all of them.
+_NO_OPTIONS = MappingProxyType({})
 
 
 class Element:
     """One node of a description: a kind, its children and its declarations.
 
+    ``children`` are elements, text (a string, a number or a
+    :class:`~sigil.elements.Span`) and iterables of them in order, such as
+    lists and generators, which are opened; ``None``, ``True`` and ``False``
+    are nothing, so ``condition and child`` is a child or nothing. A dict,
+    a set and bytes are refused: the first two are not children in an
+    order, and bytes are not text.
+
     ``key`` names the element among its siblings: across descriptions the
     element with a key is the same one wherever it moves, and a tree
-    answers questions by it. ``paint`` replaces how this one element is
-    painted, what it holds apart: a function of a graphics, whose origin
-    is the box's top left corner, and the :class:`~sigil.elements.Placed`
-    being painted, or a list of such functions, each painted over the one
-    before. What the element holds is painted after them, unless the list
+    answers questions by it. It is any value a dict can hold as a key.
+    ``paint`` replaces how this one element is painted, what it holds
+    apart: a function of a graphics, whose origin is the box's top left
+    corner, and the :class:`~sigil.elements.Placed` being painted, or a
+    list of such functions, each painted over the one before. What the element holds is painted after them, unless the list
     says where. :mod:`sigil.elements.paint` has the steps an element is
     painted by when it states none.
     ``content`` is whatever the kind shows: a text's string or
@@ -57,21 +68,34 @@ class Element:
                  paint: Callable | Iterable[Callable] | None = None,
                  content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
         self.kind = kind
-        self.children = tuple(_flatten(children))
+        if children.__class__ is tuple:
+            self.children = tuple(_flatten(children)) if children else ()
+        else:
+            # Children given as one value, a list or a string among them, are that one child.
+            self.children = tuple(_flatten((children,)))
+        if key is not None:
+            try:
+                hash(key)
+            except TypeError:
+                raise TypeError(f"'key' takes a value a dict can hold as a key, such as a number or text, "
+                                f"not {key!r}") from None
         self.key = key
         #: The class names the element carries, as a set.
         self.classes = class_names(classes)
         #: The sheet given to the element, or ``None``.
-        self.sheet = Sheet.of(sheet)
+        self.sheet = None if sheet is None else Sheet.of(sheet)
         #: The steps that paint the element, or ``None`` for the usual ones.
-        self.painters = _steps(paint)
+        self.painters = None if paint is None else _steps(paint)
         self.content = content
-        self.options = dict(options or {})
+        self.options = dict(options) if options else _NO_OPTIONS
         #: Every declaration as it was written.
         self.declared = declared
         self._typed = layout
         #: What the element states for the layout that places it, as written.
-        self.settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
+        if declared or layout is not None:
+            self.settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
+        else:
+            self.settings, self.own, self.inherited, relative = {}, {}, {}, False
         # Whether its own paint, its type or a span of what it shows holds an
         # em or a rem, which the tree brings to units where it places the
         # element. Its layout settings are the layout's to read, with the
@@ -83,13 +107,24 @@ class Element:
 
         ``content`` replaces what the element shows, and ``classes`` and
         ``sheet`` replace the element's, ``None`` taking them away. The
-        children, the key and the rest stay.
+        children, the key and the rest stay, and are refused here: each is
+        given where the element is described.
         """
+        for name in declared:
+            if name in style._GIVEN and name not in ("classes", "sheet"):
+                raise TypeError(f"'{name}' is given to an element where it is described, not set: "
+                                f"{style._GIVEN[name]}")
+            if name in self.options:
+                raise TypeError(f"'{name}' is given to {self.kind.name}(...) where it is described, not set: "
+                                f"it is one of its kind's own settings that are not declarations")
         classes = declared.pop("classes", self.classes)
         sheet = declared.pop("sheet", self.sheet)
-        return Element(self.kind, self.children, key=self.key, paint=self.painters,
-                       content=self.content if content is None else content, options=self.options,
-                       layout=self._typed, classes=classes, sheet=sheet, **{**self.declared, **declared})
+        restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
+                           content=self.content if content is None else content, layout=self._typed,
+                           classes=classes, sheet=sheet, **{**self.declared, **declared})
+        # The very options, unchanged, so they are known unchanged without a comparison.
+        restated.options = self.options
+        return restated
 
     def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool) -> "Element":
         """This element with its declarations as given, such as with the rules that match it beneath its own."""
@@ -126,12 +161,17 @@ class Element:
         except Exception:
             return False
 
-    def _parts(self) -> tuple:
-        return (self.kind, self.children, self.key, self.classes, self.sheet, self.settings, self.own,
-                self.inherited, self.content, self.options, self.painters)
-
     def __eq__(self, other) -> bool:
-        return isinstance(other, Element) and self._parts() == other._parts()
+        """Whether ``other`` states what this element does, and holds equal children.
+
+        Two equal elements paint alike under any sheet, so a name taken
+        back with ``None``, which takes it back from the rules too, makes
+        an element differ from one that does not name it.
+        """
+        if self is other:
+            return True
+        return (isinstance(other, Element) and len(self.children) == len(other.children) and self._alike(other)
+                and self.children == other.children)
 
     __hash__ = None
 
@@ -158,14 +198,16 @@ def _steps(paint) -> tuple[Callable, ...] | None:
 
 
 def _flatten(children) -> Iterator[Element]:
-    """Children as given, with lists and generators opened, ``None`` dropped and strings made text."""
+    """Children as given: lists and generators opened, ``None``, ``True`` and ``False`` dropped, text made a text."""
     for child in children:
-        if child is None or child is False:
-            continue
         if isinstance(child, Element):
             yield child
+        elif child is None or child is True or child is False:
+            continue
         elif isinstance(child, (str, int, float, Span)):
             yield text(child)
+        elif isinstance(child, _UNORDERED):
+            raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
         elif isinstance(child, Iterable):
             yield from _flatten(child)
         else:
@@ -208,12 +250,26 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     come to: an element that states a ``height`` is how such text is told
     where to break.
     """
-    options = {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent, "hanging": hanging,
-               "writing_mode": writing_mode, "paragraph_spacing": paragraph_spacing}
-    content = Span(*parts)
-    string, stretches = flat(content)
-    # Text no span sets apart is its string, however many parts it was written in.
-    return Element(TEXT, content=content if stretches else string, options=options, **declared)
+    if len(parts) == 1 and parts[0].__class__ is str:
+        content = parts[0]
+    else:
+        spanned = Span(*parts)
+        string, stretches = flat(spanned)
+        # Text no span sets apart is its string, however many parts it was written in.
+        content = spanned if stretches else string
+    element = Element(TEXT, content=content, **declared)
+    # Made here, so held as they are; text set as it is unasked shares one set of them.
+    element.options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0
+                                            and hanging is False and writing_mode == "horizontal-tb"
+                                            and paragraph_spacing == 0)
+                       else {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent,
+                             "hanging": hanging, "writing_mode": writing_mode, "paragraph_spacing": paragraph_spacing})
+    return element
+
+
+# What a text is set by when its call states nothing of how.
+_TEXT_AS_UNASKED = MappingProxyType({"wrap": "wrap", "max_lines": None, "ellipsis": None, "indent": 0.0,
+                                     "hanging": False, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0})
 
 
 def canvas(draw: Callable, **declared) -> Element:

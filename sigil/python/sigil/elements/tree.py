@@ -50,8 +50,8 @@ class Placed:
     """
 
     __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
-                 "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_styled",
-                 "_context", "_altered", "_clean", "_kept", "_kept_under", "_located", "_released")
+                 "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
+                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_located", "_released")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -98,9 +98,11 @@ class Placed:
         # The sizes of the element's own type and of the root's when the
         # layout last read its settings: what an em and a rem were times.
         self._sizes: tuple[float, float] | None = None
-        # The sheets in force here, and the element as the rules that
-        # match it state it, when the tree last stated it.
+        # The sheets in force here, what the element matched in them, and
+        # the element as the rules that match it state it, when the tree
+        # last stated it.
         self._scope: sheets.Scope | None = None
+        self._matched: sheets.Matched | None = None
         self._styled: Element | None = None
         # What the element it is in passed down when it was last stated:
         # the type and ink in force there, the sheets in force there, and
@@ -412,15 +414,7 @@ class Tree:
         two calls a level, so that a tree is described as deep as the
         interpreter's recursion allows.
         """
-        try:
-            was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
-        except TypeError:
-            for element in new:
-                try:
-                    hash(element.key)
-                except TypeError:
-                    raise TypeError(f"'key' takes a value a dict can hold as a key, not {element.key!r}") from None
-            raise
+        was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
         for placed in left:
             self._release(placed)
         result = []
@@ -527,7 +521,10 @@ class Tree:
     def _styling(self, placed: Placed, element: Element) -> tuple:
         """The sheets in force at an element, the rules that match it, and it as they and it state it.
 
-        Where no sheet is in force the element is answered as it is.
+        Where no sheet is in force the element is answered as it is. What
+        the element matched when it was last stated it matches again while
+        the sheets in force, its kind, its classes and whether it holds a
+        sheet are the same, so it is not looked up again.
         """
         outer = None if placed.parent is None else placed.parent._scope
         if element.sheet is None:
@@ -536,7 +533,11 @@ class Tree:
             scope = outer
         else:
             scope = sheets.within(outer, element.sheet, placed, placed._scope)
-        matched = scope.matched(element.kind, element.classes, element.sheet is not None)
+        matched, styled = placed._matched, placed._styled
+        if not (matched is not None and placed._scope is scope and styled.kind is element.kind
+                and (styled.sheet is None) is (element.sheet is None)
+                and (styled.classes is element.classes or styled.classes == element.classes)):
+            matched = scope.matched(element.kind, element.classes, element.sheet is not None)
         return scope, matched, matched.styled(element)
 
     def _resolution(self, placed: Placed, element: Element, inherited: dict) -> tuple:
@@ -581,7 +582,7 @@ class Tree:
               or (sizes != placed._sizes and _relative(styled))):
             placed.settings = _read(self.layout, element, styled, matched, sizes)
         placed._sizes = sizes
-        placed._scope, placed._styled, placed.rules = scope, styled, matched.rules
+        placed._scope, placed._matched, placed._styled, placed.rules = scope, matched, styled, matched.rules
         if self.layout.stated(placed, before) is not False:
             self._stale = True
         if typed is not placed.inherited and typed is not inherited and _equal(typed, placed.inherited):

@@ -10,8 +10,8 @@ from sigil import Gradient, Graphics, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
 from sigil.elements.fill import Linear
-from sigil.elements.span import flat
-from sigil.elements import sheet as sheets, style
+from sigil.elements.span import STATES as SPAN_STATES, flat
+from sigil.elements import selector, sheet as sheets, style
 from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
@@ -105,6 +105,43 @@ def test_elements_are_values_and_children_are_flattened():
     assert described.children[0].content == "heading"
     assert described == box("heading", channel("a"), channel("b"), padding=8)
     assert described != box("heading", channel("a"), channel("b"), padding=9)
+
+
+def test_a_child_is_an_element_text_or_a_list_of_them_and_none_true_and_false_are_nothing():
+    described = box(None, True, False, 0, "", [None, "a", True], (part for part in ["b"]))
+    # 0 and '' are text, as every number and string is.
+    assert [child.content for child in described.children] == ["0", "", "a", "b"]
+    assert text("a", True, None, False, [1, "b"]).content == "a1b"
+    assert span("a", True, False).parts == ("a",)
+    # Children given as one value are that one child, whatever it is.
+    assert [child.content for child in Element(box().kind, "ab").children] == ["ab"]
+    for given in ({"a": 1}, {"a"}, frozenset("a"), b"ab", bytearray(b"ab")):
+        for make in (box, text, span):
+            with pytest.raises(TypeError, match=r"not .*: (bytes are not text|a dict or a set holds no)"):
+                make(given)
+
+
+def test_two_elements_are_equal_only_where_they_paint_alike_under_any_sheet():
+    sheet = [rule("*", fill="#ff0000", width=20, height=10)]
+
+    def picture(element):
+        tree = Tree(40, 20, sheet=sheet)
+        tree.render(element)
+        return tree.paint()
+
+    alike = [(box(width=20), box(layout=BoxLayout.Settings(width=20))), (box(size=12), box(size="9pt")),
+             (box(box(fill="#0000ff")), box(box(fill="#0000ff")))]
+    # A name taken back with None takes it back from the rules too.
+    unlike = [(box(fill=None), box()), (box(width=None), box()), (box(box(fill=None)), box(box()))]
+    assert [one == other and picture(one) == picture(other) for one, other in alike] == [True] * len(alike)
+    assert [one != other and picture(one) != picture(other) for one, other in unlike] == [True] * len(unlike)
+
+
+def test_a_key_a_dict_cannot_hold_is_refused_where_it_is_written():
+    for key in ([1], {"a": 1}, (1, [2])):
+        with pytest.raises(TypeError, match=re.escape(f"'key' takes a value a dict can hold as a key, such as a "
+                                                      f"number or text, not {key!r}")):
+            box(key=key)
 
 
 def test_a_description_is_laid_out_as_boxes():
@@ -219,7 +256,6 @@ def test_a_render_that_raises_wherever_it_raises_leaves_nothing_mounted_and_the_
 
     failing = {
         "the description": ([box(key="kept"), object()], TypeError),
-        "pairing": ([box(key="kept"), box(key=["unhashable"])], TypeError),
         "stating": ([box(key="kept"), box(colour="red")], TypeError),
         "the layout's mounted": ([box(key="kept"), box(key="new")], RuntimeError),
         "the layout's released": ([box(key="kept")], RuntimeError),
@@ -231,10 +267,8 @@ def test_a_render_that_raises_wherever_it_raises_leaves_nothing_mounted_and_the_
         tree = Tree(100, 50, layout=layout)
         tree.render([box(key="kept"), box(box(key="gone"), key="gone")])
         tree.paint()
-        with pytest.raises(refusal) as refused:
+        with pytest.raises(refusal):
             tree.render(description)
-        if where == "pairing":
-            assert str(refused.value) == "'key' takes a value a dict can hold as a key, not ['unhashable']"
         left = (len(tree), tree.root, tree.find("kept"), len(layout._boxes))
         layout.where = None
         tree.render(box(key="again", width=5, height=5, fill="#ff0000"))
@@ -1469,7 +1503,7 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
 
     with pytest.raises(TypeError, match="a span states type and ink, and 'fill' is neither"):
         span("a", fill="#ff0000")
-    with pytest.raises(TypeError, match="a span's 'ink' is a colour, not 3"):
+    with pytest.raises(TypeError, match="a span's 'ink' takes a colour, not 3"):
         span("a", ink=3)
     with pytest.raises(TypeError, match="a part of a text is a string, a number or a span"):
         text("a", object())
@@ -2307,6 +2341,69 @@ def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_o
             box(classes=given)
 
 
+def test_every_type_and_ink_declaration_is_refused_where_it_is_written_naming_itself():
+    wrong = {
+        "family": (123, "'family' takes the name of a font family"),
+        "italic": ("yes", "'italic' takes True or False, not 'yes'"),
+        "underline": (1, "'underline' takes True or False, not 1"),
+        "strikethrough": ("no", "'strikethrough' takes True or False"),
+        "variations": (3, "'variations' takes CSS's settings as text"),
+        "features": (["tnum"], "'features' takes CSS's settings as text"),
+        "align": ("middle", "'align' takes one of start, center, end, left, right, justify, not 'middle'"),
+        "weight": ("heavy", "'weight' takes a weight"),
+        "ink": ("nope", "'ink' takes a colour"),
+        "size": ("big", "'big' is not a length for 'size'"),
+        "line_height": ("1.2em", "'line_height' takes a multiple of the size"),
+        "stretch": ("wide", "'stretch' takes a multiple"),
+        "letter_spacing": ("wide", "'wide' is not a length for 'letter_spacing'"),
+        "word_spacing": ("wide", "'wide' is not a length for 'word_spacing'"),
+        "text_shadow": ("soft", "'text_shadow' takes a Shadow"),
+    }
+    assert wrong.keys() == style.INHERITED
+    for name, (value, sentence) in wrong.items():
+        writers = [(lambda: text("a", **{name: value}), ""), (lambda: box(**{name: value}), ""),
+                   (lambda: rule(".x", **{name: value}), "in the rule '.x': ")]
+        if name in SPAN_STATES:
+            writers.append((lambda: span("a", **{name: value}), "a span's " if name == "ink" else ""))
+        for write, prefix in writers:
+            with pytest.raises((TypeError, ValueError), match="^" + re.escape(prefix + sentence)):
+                write()
+
+
+def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_saying_what_it_is():
+    tree = Tree(50, 50)
+    tree.render(box(text("a", key="text"), key="box"))
+    written = {placed: placed.element for placed in (tree.find("box"), tree.find("text"))}
+    given = {"key": "it names the element among its siblings", "paint": "it is the steps the element is painted by",
+             "layout": "each of them is stated by its own name", "options": "its kind's own settings",
+             "children": "they are what the element holds"}
+    for name, sentence in given.items():
+        for placed in written:
+            with pytest.raises(TypeError, match=f"^'{name}' is given to an element where it is described, not set: "
+                                                f".*{sentence}"):
+                placed.set(**{name: 1})
+        with pytest.raises(TypeError, match=f"^in the rule '.x': '{name}' is given to an element itself, not a "
+                                            f"declaration a rule states: .*{sentence}"):
+            rule(".x", **{name: 1})
+    # Every option text(...) takes beside its declarations.
+    for name in text.__kwdefaults__:
+        with pytest.raises(TypeError, match=rf"^'{name}' is given to text\(\.\.\.\) where it is described, not set"):
+            tree.find("text").set(**{name: 1})
+        with pytest.raises(TypeError, match=rf"^in the rule '.x': '{name}' is given to text\(\.\.\.\) itself, "
+                                            rf"not a declaration a rule states: it says how the text is broken"):
+            rule(".x", **{name: 1})
+    assert {placed: placed.element for placed in written} == written
+
+
+def test_a_selector_and_a_text_of_class_names_are_read_once_for_each_text_within_a_bound():
+    assert selector.parsed(".a, text.b") is selector.parsed(".a, text.b")
+    assert box(classes="a b").classes is box(classes="a b").classes is text("x", classes="a b").classes
+    for index in range(selector._KEPT + 10):
+        rule(f".made{index}")
+        box(classes=f"made{index}")
+    assert (len(selector._PARSED), len(selector._CLASSES)) == (selector._KEPT, selector._KEPT)
+
+
 def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
     title = rule(".title", size="12pt", ink="#ff0000", padding=8, fill=None)
     assert isinstance(title, Rule) and title.selector == ".title"
@@ -2595,6 +2692,22 @@ def test_classes_or_a_sheet_stated_anew_restyle_what_they_reach_and_leave_nothin
         tree.find("holder").set(sheet=[rule("box", fill="#ff0000", padding=7), rule(".leaf", width="bogus")])
     assert {key: (tree.find(key).element, tree.find(key).own, tree.find(key).settings, tree.find(key).rules,
                   tree.bounds(key)) for key in ("holder", "first", "second")} == before
+
+
+def test_what_an_element_matched_is_kept_with_it_so_restating_it_looks_nothing_up_however_many_classes(monkeypatch):
+    built = []
+    making = sheets.Matched.__init__
+    monkeypatch.setattr(sheets.Matched, "__init__", lambda matched, *given: built.append(1) or making(matched, *given))
+    tree = Tree(100, 100, sheet=[rule(".item", padding=1)])
+    count = sheets._KEPT + 100
+
+    def described(opacity):
+        return box([box(key=index, opacity=opacity, classes=f"item own{index}") for index in range(count)])
+
+    tree.render(described(0.5))
+    before, stated = len(built), tree.counts.stated
+    tree.render(described(0.25))
+    assert (len(built) - before, tree.counts.stated - stated) == (0, count)
 
 
 def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not_indexed_again(monkeypatch):

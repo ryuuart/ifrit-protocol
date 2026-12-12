@@ -284,9 +284,12 @@ installed.
 
 A page is a tree of elements styled by CSS. An element is a function
 call: `div(...)`, `p(...)`, `h1(...)`, `row(...)`, `column(...)` and the
-other HTML tags. Children are positional; keyword arguments are CSS
-declarations with underscores for hyphens, and a bare number is pixels
-where the property takes a length:
+other HTML tags. Children are positional: lists and generators among
+them are opened in order, a string or a number is text, `None`, `True`
+and `False` are nothing, and a dict, a set and bytes are refused, as
+`sigil.elements` takes children. Keyword arguments are CSS declarations
+with underscores for hyphens, and a bare number is pixels where the
+property takes a length:
 
 ```python
 column(h2("Title", font_size=26), p("Body"), gap=14, padding=24, border_radius=16,
@@ -295,8 +298,10 @@ column(h2("Title", font_size=26), p("Body"), gap=14, padding=24, border_radius=1
 
 A value CSS does not accept is refused where it was written, naming the
 element, the value and the property. `class_`, `id`, `key`, `attrs`,
-`style` and `ref` are the element's own: a `sigil.page.Ref` passed as
-`ref` answers `bounds()` and `style(property)` after layout.
+`style` and `ref` are the element's own. A `key` is any value a dict
+can hold as a key, and another is refused where it is written. A
+`sigil.page.Ref` passed as `ref` answers `bounds()` and
+`style(property)` after layout.
 
 `sigil.page.Page` is the document and a maker. A sketch makes one in
 `setup`, `Page(width, height, stylesheet=...)`, hands it the whole tree
@@ -334,8 +339,15 @@ painted by the drawing verbs. An element is a function call and a plain
 value, not changed after it is made: `box(...)` stacks its children
 downward, `row(...)` runs them across, `grid(...)` fills tracks,
 `text(...)` is text. Children are
-positional, lists and generators among them are opened, and a string is
-text. A component is any function from data to an element:
+positional, lists and generators among them are opened in order, a
+string or a number is text, and `None`, `True` and `False` are nothing,
+so `condition and child` is a child or nothing; `0` and `""` are text. A
+dict, a set and bytes are refused: the first two hold no children in an
+order, and bytes are not text. Two elements are equal when they hold
+equal children and state the same, each declaration as it is read:
+`box(size=12) == box(size="9pt")`, and `box(fill=None) != box()`, since
+`None` takes a name back from the rules too. A component is any function
+from data to an element:
 
 ```python
 from sigil.elements import Tree, box, row, text
@@ -423,9 +435,14 @@ declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
 size="big")` is refused by `text`. So is a `fill`, `border_color` or
 `ink` written as colour text or numbers that are not a colour
-(`fill="#ff000"`), and a `blend` no layer has (`blend="overly"`). A
-layout setting is the layout's to read, so one it cannot take is refused
-when the tree is rendered. `key` names an element among its siblings.
+(`fill="#ff000"`), a `blend` no layer has (`blend="overly"`), a
+`family`, `variations` or `features` that is not text, an `italic`,
+`underline` or `strikethrough` that is not `True` or `False`, and an
+`align` that is not `start`, `center`, `end`, `left`, `right` or
+`justify`. A layout setting is the layout's to read, so one it cannot
+take is refused when the tree is rendered. `key` names an element among
+its siblings, and is any value a dict can hold as a key; another is
+refused where it is written.
 
 A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
@@ -487,12 +504,16 @@ rem is times.
 
 What an element reads when it is written, a rule reads when it is
 written: a `size`, a spacing, an `opacity`, a colour, a `blend`, a
-shadow, a transform or a `shape` that is wrong is refused by `rule`,
-naming the selector. A layout setting is the layout's to read, so one a
-rule states is refused when the tree is rendered, by the layout, naming
-the selector. A value an element reads only when it is painted, such as
-a family or an image's `fit`, is refused when the tree is painted, as
-the element's own is, and that refusal does not name the rule.
+shadow, a transform, a `shape` or any type that is wrong is refused by
+`rule`, naming the selector. A layout setting is the layout's to read,
+so one a rule states is refused when the tree is rendered, by the
+layout, naming the selector. A value an element reads only when it is
+painted, an image's `fit`, is refused when the tree is painted, as the
+element's own is, and that refusal does not name the rule. What an
+element is given beside its declarations (`key`, `paint`, `content`,
+`options`, `layout`, `classes`, `sheet`, its children, and the
+arguments of `text(...)` that say how it is broken) is refused by
+`rule`, saying what it is.
 
 `placed.rules` are the rules that matched a placed element, weakest
 first, so a sketch can show where a value came from; its `own`,
@@ -501,13 +522,19 @@ its `element` is what was written. Classes or a sheet stated anew, by `placed.se
 restyle what they reach, and nothing of a rule that no longer matches
 remains.
 
-Matching costs a lookup, not a scan. A rule is parsed and read once,
-when it is written, and a sheet is indexed once, by the classes, kinds
-and `:root` its selectors name. What an element's kind, classes and
+Matching costs a lookup, not a scan. A rule is read once, when it is
+written, and a selector's text parsed once however many rules are
+written with it, as a text of class names is checked once however many
+elements carry it; each is kept up to a bound past which the earliest
+kept is let go. A sheet is indexed once, by the classes, kinds and
+`:root` its selectors name. What an element's kind, classes and
 rootness match is kept while the same sheets are in force, up to a
 bound past which the earliest kept is let go, so classes made from data
 each frame do not grow it without end; a sheet built anew each frame
-but equal to the last is not indexed again. An
+but equal to the last is not indexed again. What a mounted element
+matched is kept with it too, while the sheets in force, its kind, its
+classes and whether it holds a sheet are the same, so stating it again
+looks nothing up however many sets of classes the tree holds. An
 element where no sheet is in force is styled by its own keywords alone.
 Custom properties, and selectors that name where an element stands
 among others, are not matched.
@@ -666,8 +693,7 @@ again changes only what differs: a child with a key is the same child
 wherever it moves, one without is the next of its kind in order.
 Siblings of one kind given an equal key are matched among themselves in
 order, as children without keys are; keys are equal as a dict's are, so
-`1`, `1.0` and `True` are one key, and a key a dict cannot hold is
-refused when the tree is rendered. An
+`1`, `1.0` and `True` are one key. An
 element equal to the one mounted in its place, in everything but its
 children, under the same type, ink, sheets and rem as before, is not
 styled, resolved or told to the layout again, and the tree goes on to
@@ -762,7 +788,9 @@ so a sketch can stand between any two:
   with no new description: a tree described once in `setup` is changed
   this way afterwards. `None` takes a declaration back, `content=`
   replaces a text's string, and `classes=` and `sheet=` replace the
-  element's. What the element holds is stated again only where what it
+  element's. What only a description gives (`key`, `paint`, `options`,
+  `layout`, the children, and the arguments of `text(...)` that say how
+  it is broken) is refused, saying what it is. What the element holds is stated again only where what it
   passes down changed (its type and ink, its sheets, or, for the
   surface, the size a rem is times), and nothing else in the tree is
   visited. The next description brings the element back to what it

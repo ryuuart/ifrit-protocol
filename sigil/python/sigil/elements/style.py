@@ -20,9 +20,11 @@ is read where it is written, by :data:`READ`, into the one form painting
 takes: an angle into radians, a corner radius into a number or four, a
 shadow into a list. One that cannot be read is refused there, naming
 itself: a shape that is neither a path nor a function, a colour that is
-not one, a blend no layer has, a number that is not finite, or a size
-below zero. Every number is read by :func:`sigil.elements.length.number`,
-so it is anything Python reads as one but a truth value.
+not one, a blend no layer has, a number that is not finite, a size below
+zero, a family or a font's settings that are not text, a truth that is
+not ``True`` or ``False``, or an alignment lines do not have.
+Every number is read by :func:`sigil.elements.length.number`, so it is
+anything Python reads as one but a truth value.
 
 A length is read by :mod:`sigil.elements.length`: a point becomes units
 where it is written, and an em or a rem is kept as it was written, since
@@ -60,6 +62,24 @@ PAINT = BOX | GROUP | TRANSFORM
 #: aligned, the shadows its glyphs cast, and every text style property but
 #: its colour, which is the ink.
 INHERITED = frozenset({"ink", "align", "text_shadow"} | (set(_TEXT_STYLE) - {"color"}))
+
+# What an element is given beside its declarations, which no rule states,
+# each with what it is.
+_GIVEN = {
+    "key": "it names the element among its siblings",
+    "children": "they are what the element holds",
+    "paint": "it is the steps the element is painted by",
+    "content": "it is what the element shows",
+    "options": "they are its kind's own settings that are not declarations",
+    "layout": "it is the layout's settings as one object, and each of them is stated by its own name, "
+              "such as width=120",
+    "classes": "they are the names a selector matches the element by",
+    "sheet": "it is the rules that apply to the element and everything in it",
+}
+
+# What text(...) takes beside its parts and its declarations: how the text
+# is broken into lines and set, which no rule states.
+_TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing"})
 
 #: What a tree is set in where no element says otherwise.
 ROOT = {"ink": "#000000", "align": "start", "size": 16.0}
@@ -134,6 +154,33 @@ def _weight(name: str, value) -> float:
 def _stretch(name: str, value) -> float:
     """How wide a face is asked for: a multiple of its normal width, zero or more."""
     return lengths.number(name, value, "a multiple of the face's normal width, such as 1.25", least=0.0)
+
+
+def _text(name: str, value) -> str:
+    """Text the type is set by as written: a family's name, or CSS's variation or feature settings."""
+    if not isinstance(value, str):
+        what = "the name of a font family, such as 'Inter'" if name == "family" else (
+            "CSS's settings as text, such as '\"wght\" 650'" if name == "variations"
+            else "CSS's settings as text, such as '\"tnum\", \"liga\" 0'")
+        raise TypeError(f"'{name}' takes {what}, not {value!r}")
+    return value
+
+
+def _truth(name: str, value) -> bool:
+    """Whether the type is italic, underlined or struck through: ``True`` or ``False``."""
+    if value is not True and value is not False:
+        raise TypeError(f"'{name}' takes True or False, not {value!r}")
+    return value
+
+
+# How lines of text are aligned: the names sigil.text.layout takes as ``align``.
+_ALIGNS = ("start", "center", "end", "left", "right", "justify")
+
+
+def _align(name: str, value) -> str:
+    if not isinstance(value, str) or value not in _ALIGNS:
+        raise ValueError(f"'{name}' takes one of {', '.join(_ALIGNS)}, not {value!r}")
+    return value
 
 
 # The names a layer has taken as blends: the binding holds the one list of them.
@@ -216,6 +263,13 @@ READ = {
     "line_height": _multiple,
     "weight": _weight,
     "stretch": _stretch,
+    "family": _text,
+    "variations": _text,
+    "features": _text,
+    "italic": _truth,
+    "underline": _truth,
+    "strikethrough": _truth,
+    "align": _align,
 }
 
 # The declarations whose values may hold an em or a rem once read, and the

@@ -19,6 +19,7 @@ brings them to units once the tree knows those sizes.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Set
 from typing import Iterable, Iterator
 
 from .. import color as colors
@@ -39,9 +40,12 @@ _LENGTHS = ("size", "letter_spacing", "word_spacing")
 class Span:
     """A stretch of text and the type and ink it states for itself.
 
-    ``parts`` are strings, numbers and spans, in the order they read. A
-    span inside a span has what the outer one states wherever it states
-    nothing itself. ``ink`` is a colour.
+    ``parts`` are strings, numbers and spans, in the order they read, and
+    iterables of them in order, such as lists and generators, which are
+    opened; ``None``, ``True`` and ``False`` are nothing, and a dict, a set
+    and bytes are refused, as an element's children are. A span inside a
+    span has what the outer one states wherever it states nothing
+    itself. ``ink`` is a colour.
     """
 
     __slots__ = ("parts", "style", "_unresolved")
@@ -55,8 +59,8 @@ class Span:
             if name == "ink" and value is not None:
                 try:
                     colors.rgba(value)
-                except (TypeError, ValueError):
-                    raise TypeError(f"a span's 'ink' is a colour, not {value!r}") from None
+                except (TypeError, ValueError) as problem:
+                    raise type(problem)(f"a span's 'ink' takes a colour, not {value!r}") from None
         self.style = {name: READ[name](name, value) if name in READ else value
                       for name, value in style.items() if value is not None} if style else {}
         # Whether this span, or one inside it, states an em or a rem: a
@@ -86,15 +90,29 @@ def span(*parts, **style) -> Span:
     return Span(*parts, **style)
 
 
+# What is iterable but holds no parts, nor children, in an order: bytes,
+# which are not text, and a dict or a set.
+_UNORDERED = (bytes, bytearray, memoryview, Mapping, Set)
+
+
+def _unordered(value) -> str:
+    """Why bytes, a dict or a set are not a list of parts, nor of children, as a refusal says it."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return "bytes are not text until they are decoded"
+    return "a dict or a set holds nothing in an order, so a list of its keys or values is given instead"
+
+
 def _parts(parts) -> Iterator["str | Span"]:
-    """Parts as given, with lists and generators opened, ``None`` dropped and numbers written out."""
+    """Parts as given: lists and generators opened, ``None``, ``True`` and ``False`` dropped, numbers written out."""
     for part in parts:
-        if part is None or part is False:
-            continue
         if isinstance(part, (str, Span)):
             yield part
+        elif part is None or part is True or part is False:
+            continue
         elif isinstance(part, (int, float)):
             yield str(part)
+        elif isinstance(part, _UNORDERED):
+            raise TypeError(f"a part of a text is a string, a number or a span, not {part!r}: {_unordered(part)}")
         elif isinstance(part, Iterable):
             yield from _parts(part)
         else:

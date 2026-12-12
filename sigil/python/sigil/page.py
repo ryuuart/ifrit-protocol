@@ -24,6 +24,7 @@ a bare number (``opacity``, ``flex_grow``, ``line_height``), a time
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping, Set
 from typing import Callable, Iterable, Iterator
 
 from . import _native
@@ -125,6 +126,12 @@ class Element:
                  ref: Ref | None = None, **properties):
         self.tag = tag
         self.children: tuple = tuple(_flatten(children))
+        if key is not None:
+            try:
+                hash(key)
+            except TypeError:
+                raise TypeError(f"'key' takes a value a dict can hold as a key, such as a number or text, "
+                                f"not {key!r}") from None
         self.key = key
         self.attributes: dict[str, str] = {}
         if attrs:
@@ -158,13 +165,20 @@ class Element:
 
 
 def _flatten(children) -> Iterator:
+    """Children as given, with lists and generators opened, ``None``, ``True`` and ``False`` dropped and numbers written out."""
     for child in children:
-        if child is None or child is False:
-            continue
         if isinstance(child, Element):
             yield child
+        elif child is None or child is True or child is False:
+            continue
         elif isinstance(child, (str, int, float)):
             yield str(child)
+        elif isinstance(child, (bytes, bytearray, memoryview, Mapping, Set)):
+            raise TypeError(f"a child is an Element, text or a sequence of them, not {type(child).__name__}: "
+                            + ("bytes are not text until they are decoded"
+                               if isinstance(child, (bytes, bytearray, memoryview)) else
+                               "a dict or a set holds no children in an order, so a list of its keys or values "
+                               "is given instead"))
         elif isinstance(child, Iterable):
             yield from _flatten(child)
         else:
