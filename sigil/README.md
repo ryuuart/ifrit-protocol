@@ -21,7 +21,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            │                                built apart (engines/blitz)
            ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
-           ├─ sigil-syphon      a finished frame shared with other programs as a texture (macOS)
+           ├─ sigil-syphon      frames shared with other programs as textures, out and in (macOS)
            └─ sigil-core        colour, time, errors, reporting
 ```
 
@@ -108,8 +108,9 @@ directory on Linux and macOS, and `--remove` deletes them again.
 ## The rules new work follows
 
 **Makers stay separate and meet as pictures.** Nothing unifies how things
-are drawn. A graphics, a web page, an element tree, a lit scene and anything a
-sketch brings from outside are each a maker: it draws in its own way and
+are drawn. A graphics, a web page, an element tree, a lit scene, another
+program's picture and anything else a sketch brings from outside are each
+a maker: it draws in its own way and
 hands over a picture of itself for a size and a time. A picture is
 pixels, which every maker can give, or a texture on a device the taker
 shares, which costs no copy. A maker may take another's picture as its
@@ -170,6 +171,14 @@ for them, which reads the texture back once however many ask. A frame
 whose pixels nobody wants is never read back. `sigil-syphon` is the
 first host of the first kind: it shares the texture with every program
 on a Mac that reads Syphon.
+
+**A picture from outside enters as a texture too.** A library that
+brings one onto the one device hands it over as a texture, and it is a
+surface of the frame like any other: stretched by a composition, shown
+in a drawing, worn by a world. `sigil.guest` is the first, another
+program's frames read through `sigil-syphon`. What arrives from outside
+is not a function of the sketch's clock, so it arrives only in a live
+run, and a still shows what the sketch draws without it.
 
 **wgpu is where the libraries meet.** What crosses between two of the
 Rust libraries on the device is a wgpu texture and nothing wraps it. A
@@ -322,8 +331,12 @@ listed here.
 - The window host, `hosts/window`, reads a sketch's frames as textures
   only on a Mac with Syphon, and is sent pixels everywhere else; nothing
   in it is a control over a sketch.
-- A texture another program shares is not yet something a sketch can
-  draw with: frames go out through `sigil-syphon` and none come in.
+- Another program's picture comes in only through Syphon, on a Mac, and
+  its colour is taken to be multiplied by its alpha, as Syphon's
+  publishers leave it. A texture a decoder or another engine holds has
+  no way in from Python.
+- The window host turns a publication's frame the right way up with a
+  pass of its own, beside the one `sigil-syphon`'s reader has.
 - Sigil's own components, `sigil.elements` over `sigil-layout`, have boxes,
   text, images and canvases, painted with fills, borders, rounded
   corners, gradients laid against the box, shadows, blends, blurs and
@@ -372,6 +385,7 @@ a page or a world holds it and returns it.
 | `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
 | `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
+| `guest.py` | whatever another program publishes through Syphon, fitted in the frame, and a line of text while nothing is published |
 | `letters.py` | text set once and moved glyph by glyph on springs |
 | `text_flow.py` | a paragraph set every frame round a drifting disc, a line along the disc's rim, a title stroked on from its outlines |
 | `text_columns.py` | one hyphenated, indented text through three columns and round a ring that crosses two of them, a balanced heading, an ellipsis where the page ends |
@@ -408,6 +422,7 @@ and drops their machinery:
 | a retained tree reconciled by key, then position | `sigil.elements` over `sigil-layout`; for web content, `sigil.page` over `sigil-page` |
 | a page as the material of a lit surface | `sigil.world` over `sigil-world` |
 | passes, feedback and shader effects over finished frames | `sigil.compositor` over `sigil-compositor` |
+| another program's picture as a texture a sketch draws with | `sigil.guest` over `sigil-syphon` |
 | motion as functions of time on the caller's clock | `sigil.motion` |
 | one sketch contract, hosted live, headless and against plates | `sigil.sketch`, `sigil.session`, `sigil.live`, `sigil.plates` |
 | resource access and image meaning | Python's own libraries, through `sigil.io` |

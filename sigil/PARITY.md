@@ -40,10 +40,10 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 | Of the 216 sketches | |
 | --- | ---: |
 | every word is said | 8 |
-| nothing is absent, and something is by hand | 133 |
-| something is absent | 75 |
+| nothing is absent, and something is by hand | 136 |
+| something is absent | 72 |
 
-Of the 75, one thing is absent for 56, two for 17, and three for 2.
+Of the 72, one thing is absent for 53, two for 17, and three for 2.
 
 ## What is absent
 
@@ -55,7 +55,7 @@ Of the 75, one thing is absent for 56, two for 17, and three for 2.
 | Natural-media brushes | `brush::` | 24 | 15 | none |
 | Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 10 | `sun`, `lamp`, `spot`; colour, metal and roughness |
 | Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | 2 | none |
-| Textures shared with another program | `deviceImage`, `importNative`, Syphon | 5 | 4 | none |
+| A texture another library holds on the device, taken as it is | `deviceImage`, `importNative` | 2 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture comes in; nothing in Python makes one from a decoder's or another engine's |
 | Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 3 | none |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a sheet in a world wears |
 | Video | `media::Video` | 2 | 1 | none |
@@ -64,9 +64,9 @@ Of the 75, one thing is absent for 56, two for 17, and three for 2.
 | Substance materials | `substance::` | 1 | 1 | none |
 
 Brushes and points lead: 24 sketches reach for each, and it is all that
-is absent for 15 and for 16 of them. For 33 of the 75 everything absent
-is in the scene: its surfaces and lights, its points, its textures
-shared with another program. For 25 it is in the 2D picture: brushes,
+is absent for 15 and for 16 of them. For 30 of the 72 everything absent
+is in the scene: its surfaces and lights, its points, the textures
+another library holds. For 25 it is in the 2D picture: brushes,
 operations on paths, annotations of a text, an element turned in depth.
 
 ## What is reached by hand
@@ -97,17 +97,17 @@ operations on paths, annotations of a text, an element turned in depth.
 
 Four of these rows go one way: generated fills, filters past blur and
 shadow, masks and repeating fills are each a composition shown in a
-drawing, made at the size it is shown at, and 47 sketches reach for at
+drawing, made at the size it is shown at, and 48 sketches reach for at
 least one of them and for nothing that is absent. The way is open and
 bare: the program is WGSL the sketch writes, there being no stock field,
 noise, pattern, bevel or mask to name; and it is drawn on a graphics
 device only. A drawing a world wears takes one as any drawing does.
 
-Of the 141 sketches for which nothing is absent, 8 have every word. With
-the house's pieces said there are 28; with the drawings under and over an
-element as well, 43; with the shape of an element, the strokes on its
-outline and the stock shapes, 50; with arranging, signals and presence,
-64. With those four said as well, each step is 11, 37, 57, 71 and 92.
+Of the 144 sketches for which nothing is absent, 8 have every word. With
+the house's pieces said there are 29; with the drawings under and over an
+element as well, 44; with the shape of an element, the strokes on its
+outline and the stock shapes, 51; with arranging, signals and presence,
+65. With those four said as well, each step is 11, 38, 58, 72 and 93.
 
 ## What is said
 
@@ -135,6 +135,7 @@ outline and the stock shapes, 50; with arranging, signals and presence,
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit`, `Tree.find` |
 | Text in outline | `textStroke` | 5 | the pen's `stroke` with `no_fill`, before `text` |
 | Passes over a frame | `geometryPass`, `postPass` | 4 | `sigil.compositor`: `stack`, `layer`, `shader`, `previous` |
+| Another program's picture, read as the texture it is | `sketch::Guest`, Syphon | 3 | `sigil.guest.Guest`, a maker shown by whatever shows one; a sketch's own frames go out with `watch --syphon` |
 
 ## What is not weighed
 
@@ -184,6 +185,7 @@ every word that was counted.
 | `frame_inputs` |  | house pieces |
 | `gif_frames` |  | house pieces |
 | `grid_layouts` |  | house pieces |
+| `guest_picture` |  | house pieces |
 | `hello` |  | house pieces |
 | `live_settling` |  | house pieces |
 | `motion_engine` |  | house pieces |
@@ -215,6 +217,7 @@ every word that was counted.
 | `fibonacci` |  | slots, house pieces |
 | `float_planes` |  | house pieces, lit page |
 | `frame_grid` |  | arranging, house pieces |
+| `guest_body` |  | house pieces, lit page |
 | `material_atlas` |  | arranging, house pieces |
 | `nine_slice` |  | slots, house pieces |
 | `observable_reaction_diffusion` |  | slots, generated fills |
@@ -274,6 +277,7 @@ every word that was counted.
 | `python_type_atelier` |  | strokes, shape, text flow, house pieces |
 | `set_stagger` |  | presence, house pieces, lit page, solids |
 | `shape_tour` |  | strokes, shape, stock shapes, house pieces |
+| `spell_circle` |  | strokes, feeds, generated fills, masks |
 | `stock_materials` |  | slots, strokes, house pieces, generated fills |
 | `vagrant_story_target` |  | slots, arranging, text flow, lit page |
 | `aero_desktop` |  | strokes, glow, house pieces, generated fills, filters |
@@ -306,7 +310,6 @@ every word that was counted.
 | `flourish` |  | slots, strokes, shape, stock shapes, arranging, text flow, presence, house pieces, routing, generated fills, filters, repeating fills |
 | `metroid_scan_visor` | depth |  |
 | `brush_dynamics` | brushes | slots |
-| `guest_picture` | shared textures | house pieces |
 | `ocio_view` | OCIO | house pieces |
 | `python_botanical_study` | brushes | slots |
 | `ruby_kenten` | annotations | house pieces |
@@ -319,8 +322,7 @@ every word that was counted.
 | `brush_live_tutorial` | brushes | slots, arranging |
 | `deformed_cloud` | points | house pieces, lit page |
 | `first_light` | points | house pieces, signals |
-| `guest_body` | shared textures | house pieces, lit page |
-| `import_native` | shared textures | house pieces, lit page |
+| `import_native` | device textures | house pieces, lit page |
 | `mesh_attributes` | points | house pieces, lit page |
 | `path_booleans` | path operations | stock shapes, house pieces |
 | `pop_operators` | points | shape, house pieces |
@@ -343,7 +345,6 @@ every word that was counted.
 | `minard_1869` | brushes | slots, strokes, generated fills, masks |
 | `pop_sinks` | points | shape, stock shapes, house pieces, lit page |
 | `severance_macrodata` | surfaces and lights | strokes, signals, generated fills, filters |
-| `spell_circle` | shared textures | strokes, feeds, generated fills, masks |
 | `substance_swatches` | Substance | slots, strokes, arranging, house pieces |
 | `daemon_console` | OCIO | text effects, presence, house pieces, signals, generated fills |
 | `mesh_generators` | points | stock shapes, house pieces, lit page, signals, solids |
@@ -361,7 +362,7 @@ every word that was counted.
 | `slitscan_2001` | points | slots, strokes, shape, stock shapes, arranging, text effects, text flow, presence, house pieces, generated fills, filters, masks |
 | `twoadvanced_v4` | points | slots, strokes, shape, stock shapes, glow, presence, house pieces, lit page, generated fills, filters, repeating fills, masks |
 | `metal_instrument` | depth, surfaces and lights | slots, lit page |
-| `sticker_collection` | shared textures, video | slots, house pieces |
+| `sticker_collection` | device textures, video | slots, house pieces |
 | `compute_variant` | points, compute | house pieces, lit page, signals |
 | `python_mixed_materials` | surfaces and lights, brushes | shape, lit page, signals |
 | `flipbook_fire` | surfaces and lights, points | slots, lit page, flipbook, repeating fills |
@@ -395,6 +396,7 @@ host, Grimoire.
 | `data_garden.py` | `python_data_garden` |
 | `document.py` | `python_document` |
 | `entrances.py` | `python_entrances` |
+| `guest.py` | `guest_picture` |
 | `hello.py` | `python_hello` |
 | `hello_page.py`, `hello_elements.py` | `python_hello_compose` |
 | `kit_specimen.py` | `python_kit_specimen` |

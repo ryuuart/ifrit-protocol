@@ -77,7 +77,9 @@ sketch holds, made in `setup`:
 - `sigil.elements.Tree(width, height)`, a tree of Sigil's own
   elements, handed their description with `tree.render(description)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
-  scene with `world.render(scene)` in every `draw`.
+  scene with `world.render(scene)` in every `draw`;
+- `sigil.guest.Guest(name, application)`, another program's picture,
+  which is handed nothing: it is whatever that program last drew.
 
 One maker shows another by being passed to it: a page shows a world or a
 graphics with `sigil.page.image(maker)`, a world wears a page or a
@@ -169,8 +171,9 @@ state is a stack:
 - pictures and images: `image`, `draw`. `image` draws an `Image` at a
   place, stretched to a size if one is given, and draws a composition of
   `sigil.compositor` at the size it is given, which is the size the
-  composition is made at. `draw` draws a `Picture`, or another graphics
-  with whatever compositions it shows
+  composition is made at. A maker is drawn as the composition that shows
+  it, at the maker's own size when none is given. `draw` draws a
+  `Picture`, or another graphics with whatever compositions it shows
 - text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
   `text_layout`, `glyph` to place one glyph of a layout, `glyphs` to
   place many, and `text_along` to run text along a path. `text` draws a
@@ -791,6 +794,65 @@ needs a device, and painted it is a surface named `composition`,
 `composition 2` and so on, which the frame's transcript shows with its
 size. `previous()` in one is that composition the frame before.
 
+## Another program's picture: `sigil.guest`
+
+A program on the same machine offers its frames under a name: a second
+sketch run with `--syphon`, a VJ program, a projection mapper, anything
+with a Syphon output. `sigil.guest.Guest(name, application)` is a maker
+whose picture is the newest frame offered, made in `setup` and kept:
+
+```python
+from sigil import sketch
+from sigil.guest import Guest
+
+@sketch(size=(960, 600))
+class Monitor:
+    def setup(self):
+        self.feed = Guest("Composition", application="TouchDesigner")
+
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear("#14161c")
+        if not self.feed.publishing:
+            canvas.text("waiting", 32, 48)
+            return
+        canvas.image(self.feed, 0, 0, 960, 600)
+```
+
+Either name left empty is any, so `Guest()` is whatever is being
+published, and of several that are what was asked for it is the first
+that has a frame. Whatever shows a maker shows a guest: a drawing with
+`image`, at the guest's own size or stretched to one given, or as a
+paint; a composition, which stretches it over whatever the composition
+is made at; a shader, as an input; a page or a tree with their `image`;
+a world with `texture`. `guest.width` and `guest.height` are the
+picture's pixels, `guest.publication` its name and its program's, and
+`guest.publishing` whether a picture is arriving at all.
+
+The frame stays on the graphics device from the program that drew it to
+the frame it is shown in. It is copied there once for each frame that
+arrives, the right way up, and never read back; a frame that shows one
+is drawn on the device.
+
+**Nothing arrives in a run that is not live.** What another program
+happens to be publishing is not a function of the sketch's clock, so a
+guest receives only inside `sigil.guest.receiving()`, which the live
+loop holds open: `watch`, `open` and `repl` receive, and `render`, a
+plate and a session a test makes do not. Outside it, and while nothing
+is published, a guest is one clear pixel: whatever shows it shows
+nothing, and the sketch says what it draws instead while `publishing`
+is false. That is what a still of it shows.
+
+The publication may come and go. A guest finds it when it comes, shows
+nothing once it has left, and finds it again when its program is started
+again. A program that quits is gone at once; one that was killed is let
+go of some seconds after its last frame.
+
+`sigil.guest.publications(wait=0.5)` lists what is published on the
+machine now, each a `Publication` with a `name` and an `application`. A
+program hears of publications a moment after it first asks, which is
+what `wait` allows for. `python -m sigil info` prints the same list.
+
 ## Motion: `sigil.motion`
 
 Functions of time, with no clock of their own: `tween(t, start, end,
@@ -967,7 +1029,8 @@ python -m sigil info
 of a sketch the sketchbook keeps. `new` with no name makes one from
 today's date, and `list` gives each sketch's name, when it last changed
 and the first line of its docstring. `info` also says whether the page
-engine was found and where the sketchbook is.
+engine was found, where the sketchbook is, and whether Syphon was found,
+with what is published on the machine now.
 
 ## Known limits
 
@@ -982,6 +1045,9 @@ engine was found and where the sketchbook is.
   shadow are not drawn; see `crates/sigil-page`.
 - Input is the pointer and keys as a host reports them. Nothing
   hit-tests an element of a page or a surface in a world.
+- A guest receives through Syphon, on a Mac, and nowhere else. Its
+  colour is taken to be multiplied by its alpha, which is how Syphon's
+  publishers leave it.
 - Saving changes the classes of the sketch's own file in place. A module
   beside it is read afresh instead, so an instance of one of its classes
   keeps its old code until a restart; and a file that now declares a

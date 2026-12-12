@@ -20,7 +20,7 @@ import sys
 import time
 import traceback
 
-from . import loader, reload
+from . import guest, loader, reload
 from ._native import Image
 from .session import Drawn, Session
 from .sketch import Sketch, _from_namespace
@@ -259,7 +259,15 @@ def run(live: Live, host, *, fps: float | None = None, prompt=None, until=None) 
     that shows textures takes its texture, and one that wants pixels asks
     it for its image, so a frame nobody wants the pixels of is never read
     back from the device.
+
+    The loop is where a sketch is live, so it is also where what other
+    programs publish reaches the sketch's guests.
     """
+    with guest.receiving():
+        _run(live, host, fps, prompt, until)
+
+
+def _run(live: Live, host, fps: float | None, prompt, until) -> None:
     last = time.perf_counter()
     while not host.closed and not (until and until()):
         period = 1.0 / (fps or live.session.settings.fps)

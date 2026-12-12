@@ -347,7 +347,16 @@ class Graphics:
         ``width`` by ``height``, a maker in it is drawn over that. It
         stays on the graphics device, so a frame with one in a drawing is
         drawn there.
+
+        A maker is drawn as the composition that shows it, at its own
+        size where none is given: a world or a guest stretched over the
+        size, a graphics or a page from its top left corner in its own
+        units.
         """
+        if composition.is_maker(image):
+            width = image.width if width is None else width
+            height = image.height if height is None else height
+            image = composition.Shown(image)
         if isinstance(image, composition.Node):
             if width is None or height is None:
                 raise ValueError("a composition has no size of its own: give image() the width and height "

@@ -15,7 +15,7 @@ and the other wrapped classes:
 | `Boxes` | `sigil-layout` |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World` | `sigil-world` |
-| `Syphon` | `sigil-syphon`: a publication a finished frame's `Texture` is published through, on a Mac |
+| `Syphon`, `SyphonReader` | `sigil-syphon`, on a Mac: a publication a finished frame's `Texture` is published through, and a reader that keeps another program's newest frame as a `Texture` |
 | `parse_color`, `parse_duration`, `set_reporter` | `sigil-core` |
 
 `Device` is the one class that joins primitives. It hands a frame's
@@ -26,6 +26,7 @@ surfaces to one compositor on one graphics device:
 | a `Picture` | the device's rasteriser, recording when the compositor asks, at the pixels a unit of whatever reads it |
 | an `Image` | an upload, once; an image is never drawn on, so the one it is says what its texture holds |
 | a `World` readied with a scene | the world's renderer, started on the same device, rendering into the texture the compositor hands it |
+| a `Texture` on this device | whatever made it, before the frame; it is read where it is, and one on another device is refused |
 | `(node, width, height)` in units, with a fourth number for how many times finer than its reader it is | the compositor |
 
 The compositor makes them in the order they read one another, and
@@ -35,6 +36,13 @@ first time it is asked for. The texture is that frame's for as long as
 the frame is held, and the device draws the next into another. Each stream of
 frames is a run of the compositor's, so a composition that reads the
 frame before finds its own.
+
+A `Texture` is a picture that is a texture on the graphics device: a
+finished frame, or one a library brought onto the device from outside,
+which is what `SyphonReader.read()` gives. Each goes by a number of its
+own, so whatever reads one as a surface is made again only when it is
+handed another. A reader hands over the same `Texture` until a newer
+frame has come, and another then.
 
 A `World` is started on a `Device`. `stage` readies it with a scene and
 what each texture the scene names is: an `Image`, or the name of a

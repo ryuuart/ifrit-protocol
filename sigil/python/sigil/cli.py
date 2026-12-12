@@ -296,8 +296,14 @@ def _info(options) -> int:
     else:
         print("page engine: not found; a sketch that makes a sigil.page.Page cannot run here until "
               "it is built or SIGIL_PAGE_ENGINE names it")
-    from sigil import sketchbook
+    from sigil import _native, guest, sketchbook
 
+    if _native.Syphon.available():
+        offered = [f"'{name}' from {application}" if name else f"{application}'s"
+                   for name, application in guest.publications(wait=0.5)]
+        print("Syphon: found; published on this machine now: " + (", ".join(offered) or "nothing"))
+    else:
+        print("Syphon: not found; frames are not shared with other programs as textures here")
     print(f"sketchbook: {sketchbook.directory()} ({len(sketchbook.entries())} kept)")
     print("reference rasteriser: CPU, the same pixels on every machine")
     return 0

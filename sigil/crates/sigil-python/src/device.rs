@@ -1,6 +1,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -137,20 +138,46 @@ struct Slot {
     view: wgpu::TextureView,
 }
 
-/// A finished frame, still a texture on the graphics device.
+/// The numbers textures say what they hold by, each given out once.
+static HOLDINGS: AtomicU64 = AtomicU64::new(1);
+
+/// A picture that is a texture on the graphics device: a finished frame,
+/// or one brought onto the device from outside.
 ///
-/// It is what a host is handed: one that shows textures takes it as it
-/// is, and one that wants pixels asks for them, which reads the texture
-/// back once however many ask. The texture is this frame's for as long as
-/// the frame is held; the device draws the next frame into another.
+/// A finished frame is what a host is handed: one that shows textures
+/// takes it as it is, and one that wants pixels asks for them, which
+/// reads the texture back once however many ask. The texture is that
+/// frame's for as long as the frame is held; the device draws the next
+/// frame into another.
+///
+/// A frame takes one as a source too, and reads it where it is.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct Texture {
     gpu: Gpu,
     slot: Rc<Slot>,
     image: OnceCell<sigil_picture::Image>,
+    /// A number no other texture's holding has had.
+    holding: u64,
 }
 
 impl Texture {
+    /// `texture` on the device `gpu` is, as it holds what it holds now.
+    /// Once it is drawn on again it is another holding, wrapped again.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn holding(gpu: &Gpu, texture: wgpu::Texture) -> Self {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        Self::of(gpu, Rc::new(Slot { texture, view }))
+    }
+
+    fn of(gpu: &Gpu, slot: Rc<Slot>) -> Self {
+        Self {
+            gpu: gpu.clone(),
+            slot,
+            image: OnceCell::new(),
+            holding: HOLDINGS.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+
     /// The device the texture is on, and the texture.
     pub(crate) fn on_device(&self) -> (&Gpu, &wgpu::Texture) {
         (&self.gpu, &self.slot.texture)
@@ -171,7 +198,7 @@ impl Texture {
         self.slot.texture.height()
     }
 
-    /// The frame's pixels, read back from the device the first time they
+    /// The texture's pixels, read back from the device the first time they
     /// are asked for.
     fn image(&self) -> PyResult<Image> {
         if self.image.get().is_none() {
@@ -371,8 +398,9 @@ impl Device {
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised into a texture the size of the composition
     /// that reads it, at that composition's pixels a unit; an `Image`,
-    /// uploaded once; a `World` readied with a scene, rendered at its own
-    /// size into a texture of the frame's; or `(node, width, height)`, a
+    /// uploaded once; a `Texture` on this device, read where it is; a
+    /// `World` readied with a scene, rendered at its own size into a
+    /// texture of the frame's; or `(node, width, height)`, a
     /// composition made at that size in units, as fine as whatever reads
     /// it, which compositions, pictures and worlds alike read as a
     /// texture, with a fourth number where it is that many times finer
@@ -443,6 +471,18 @@ impl Device {
                     view,
                     version: Some(image.id()),
                 }
+            } else if let Ok(texture) = value.cast::<Texture>() {
+                let texture = texture.try_borrow()?;
+                if texture.gpu.device != self.gpu.device {
+                    return Err(PyValueError::new_err(format!(
+                        "the source '{name}' is a texture on another graphics device than the one the frame \
+                         is drawn on"
+                    )));
+                }
+                Surface::Texture {
+                    view: texture.slot.view.clone(),
+                    version: Some(texture.holding),
+                }
             } else if let Ok((composed, width, height, density)) = value
                 .extract::<(Node, f64, f64, f64)>()
                 .or_else(|_| value.extract::<(Node, f64, f64)>().map(|(node, width, height)| (node, width, height, 1.0)))
@@ -460,8 +500,8 @@ impl Device {
                 }
             } else {
                 return Err(PyTypeError::new_err(format!(
-                    "the source '{name}' is neither a Picture, an Image, a World readied with a scene nor a \
-                     composition with its size"
+                    "the source '{name}' is neither a Picture, an Image, a Texture, a World readied with a \
+                     scene nor a composition with its size"
                 )));
             };
             surfaces.insert(name, surface);
@@ -505,10 +545,6 @@ impl Device {
             )
             .map_err(refused)?;
         self.gpu.queue.submit([encoder.finish()]);
-        Ok(Texture {
-            gpu: self.gpu.clone(),
-            slot: output,
-            image: OnceCell::new(),
-        })
+        Ok(Texture::of(&self.gpu, output))
     }
 }

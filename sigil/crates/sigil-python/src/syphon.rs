@@ -78,9 +78,22 @@ impl Syphon {
         Ok(())
     }
 
-    /// Lets what other programs have asked reach this one. A program
+    /// Whether Syphon is on this machine: whether frames can be shared
+    /// with other programs as textures at all.
+    #[staticmethod]
+    fn available() -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            sigil_syphon::available()
+        }
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    /// Lets what other programs have said reach this one. A program
     /// started after a publication finds it only if the publisher's main
-    /// thread calls this from time to time.
+    /// thread calls this from time to time, and a program hears of
+    /// another's publication the same way.
     #[staticmethod]
     fn turn() {
         #[cfg(target_os = "macos")]
@@ -89,5 +102,116 @@ impl Syphon {
 
     fn __repr__(&self) -> String {
         format!("Syphon({:?})", self.name)
+    }
+}
+
+/// A reader of a publication through Syphon: another program's newest
+/// frame, kept as a texture on the graphics device.
+#[pyclass(module = "sigil._native", unsendable)]
+pub(crate) struct SyphonReader {
+    #[cfg(target_os = "macos")]
+    reader: sigil_syphon::Reader,
+    #[cfg(target_os = "macos")]
+    gpu: sigil_compositor::Gpu,
+    /// The frame last read as the texture a frame takes, with the count
+    /// of the reader's changes it was wrapped at.
+    #[cfg(target_os = "macos")]
+    read: Option<(u64, Py<Texture>)>,
+}
+
+#[pymethods]
+impl SyphonReader {
+    /// A reader of a publication offered under `name` by the program
+    /// called `application`, either left empty being any, and of several
+    /// the first that has a frame. The publication need not be there
+    /// yet. Raises where there is no
+    /// Syphon: on a system that is not macOS, or a Mac without the
+    /// framework.
+    #[new]
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    fn new(device: &Device, name: &str, application: &str) -> PyResult<Self> {
+        #[cfg(target_os = "macos")]
+        {
+            let client = sigil_syphon::Client::named(name, application)
+                .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
+            Ok(Self {
+                reader: sigil_syphon::Reader::new(client, sigil_compositor::FORMAT),
+                gpu: device.gpu().clone(),
+                read: None,
+            })
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err(PyRuntimeError::new_err("Syphon shares textures between programs on a Mac, and this is not one"))
+    }
+
+    /// Brings the reader up to the publication's newest frame and gives
+    /// it: a texture whose top row is the picture's top, the same one for
+    /// as long as no newer frame has come, or `None` while the
+    /// publication is not there or has published nothing.
+    ///
+    /// Called on the main thread, which is also how a program with no
+    /// window hears of a publication that started after it.
+    fn read(&mut self, py: Python<'_>) -> PyResult<Option<Py<Texture>>> {
+        #[cfg(target_os = "macos")]
+        {
+            self.reader
+                .read(&self.gpu.device, &self.gpu.queue)
+                .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
+            let Some(kept) = self.reader.texture() else {
+                self.read = None;
+                return Ok(None);
+            };
+            let changes = self.reader.changes();
+            if !self.read.as_ref().is_some_and(|(wrapped, _)| *wrapped == changes) {
+                let texture = Py::new(py, Texture::holding(&self.gpu, kept.clone()))?;
+                self.read = Some((changes, texture));
+            }
+            Ok(self.read.as_ref().map(|(_, texture)| texture.clone_ref(py)))
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = py;
+            Ok(None)
+        }
+    }
+
+    /// The publication frames arrive from, as its name and the name of
+    /// the program that offers it, or `None` while none stands.
+    #[getter]
+    fn publication(&self) -> Option<(String, String)> {
+        #[cfg(target_os = "macos")]
+        {
+            self.reader
+                .client()
+                .publication()
+                .map(|publication| (publication.name, publication.application))
+        }
+        #[cfg(not(target_os = "macos"))]
+        None
+    }
+
+    /// Every publication this program has heard of, each as its name and
+    /// the name of the program that offers it. A program hears of them on
+    /// its main thread's run loop, which `Syphon.turn()` turns; where
+    /// there is no Syphon there are none.
+    #[staticmethod]
+    fn publications() -> Vec<(String, String)> {
+        #[cfg(target_os = "macos")]
+        {
+            sigil_syphon::publications()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|publication| (publication.name, publication.application))
+                .collect()
+        }
+        #[cfg(not(target_os = "macos"))]
+        Vec::new()
+    }
+
+    fn __repr__(&self) -> String {
+        match self.publication() {
+            Some((name, application)) => format!("SyphonReader({name:?} from {application:?})"),
+            None => "SyphonReader(waiting)".to_owned(),
+        }
     }
 }

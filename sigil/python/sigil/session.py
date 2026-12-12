@@ -121,14 +121,20 @@ class Frame:
         return {name: surface for name, surface in self.surfaces.items()
                 if isinstance(surface, composition.Composed)}
 
+    def textures(self) -> dict[str, _native.Texture]:
+        """The textures among the frame's surfaces: pictures that are on the graphics device already."""
+        return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, _native.Texture)}
+
     @property
     def needs_device(self) -> bool:
         """Whether only a graphics device can draw this frame.
 
-        A shader, a blur, feedback or a world needs one, and so does a
-        composition shown in a drawing.
+        A shader, a blur, feedback or a world needs one, and so do a
+        composition shown in a drawing and a picture that is a texture
+        on the device.
         """
-        return self.composition.needs_device or bool(self.worlds()) or bool(self.composed())
+        return (self.composition.needs_device or bool(self.worlds()) or bool(self.composed())
+                or bool(self.textures()))
 
     def picture(self) -> _native.Picture:
         """The whole frame as one picture, when it needs no device."""
@@ -136,6 +142,9 @@ class Frame:
             raise ValueError("this frame has a world in it, which a graphics device renders, not a picture")
         if self.composed():
             raise ValueError("this frame has a composition shown in a drawing, which a graphics device makes, "
+                             "not a picture")
+        if self.textures():
+            raise ValueError("this frame shows a texture on the graphics device, which only the device reads, "
                              "not a picture")
         return composition._flatten(self.composition, self.surfaces, self.width, self.height)
 
@@ -147,8 +156,9 @@ class Frame:
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
-            elif isinstance(surface, _native.Image):
-                parts.append(f"  image {surface.width} by {surface.height}")
+            elif isinstance(surface, (_native.Image, _native.Texture)):
+                kind = "image" if isinstance(surface, _native.Image) else "texture"
+                parts.append(f"  {kind} {surface.width} by {surface.height}")
             elif isinstance(surface, Staged):
                 parts.append(_indent(surface.scene.describe()))
             elif isinstance(surface, composition.Composed):
@@ -195,8 +205,9 @@ class Frame:
         if target not in ("auto", "cpu", "device", "live"):
             raise ValueError(f"'{target}' is not a render target: use auto, cpu, device or live")
         if target == "cpu" and self.needs_device:
-            raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing or "
-                             "a world in it, which only a graphics device draws: render it with target='device'")
+            raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
+                             "a texture on the device or a world in it, which only a graphics device draws: "
+                             "render it with target='device'")
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
