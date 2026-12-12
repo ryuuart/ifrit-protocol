@@ -24,8 +24,15 @@ class Transform:
         self.coefficients = coefficients
 
     @staticmethod
+    def _made(coefficients: tuple[float, float, float, float, float, float]) -> "Transform":
+        """A transform of six coefficients that are floats already, taken as they are."""
+        made = object.__new__(Transform)
+        made.coefficients = coefficients
+        return made
+
+    @staticmethod
     def translate(x: float, y: float) -> "Transform":
-        return Transform((1.0, 0.0, 0.0, 1.0, x, y))
+        return Transform._made((1.0, 0.0, 0.0, 1.0, float(x), float(y)))
 
     @staticmethod
     def scale(x: float, y: float | None = None, about: tuple[float, float] = (0.0, 0.0)) -> "Transform":
@@ -53,7 +60,7 @@ class Transform:
         """``(first @ second)`` applies ``second`` to a point, then ``first``."""
         a, b, c, d, e, f = self.coefficients
         g, h, i, j, k, l = other.coefficients
-        return Transform((
+        return Transform._made((
             a * g + c * h,
             b * g + d * h,
             a * i + c * j,

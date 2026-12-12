@@ -57,6 +57,46 @@ def test_push_and_pop_restore_paint_type_and_placement():
         pen.pop()
 
 
+def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them():
+    def settings(pen):
+        state = pen._state
+        return (state.fill, state.stroke, state.weight, state.cap, state.join, state.miter_limit, state.dash,
+                state.dash_offset, state.transform, dict(state.type), state.align, state.even_odd)
+
+    def change_everything(pen):
+        pen.fill("#ffffff")
+        pen.no_stroke()
+        pen.stroke_weight(5)
+        pen.stroke_cap("round")
+        pen.stroke_join("bevel")
+        pen.dash([2, 1], 1)
+        pen.fill_rule("evenodd")
+        pen.text_align("center", "top")
+        pen.text_font("Mono", 30)
+        pen.text_size(40)
+        pen.text_style(weight=None, italic=True)
+        pen.rotate(1)
+
+    pen = Graphics(100, 100)
+    pen.fill("#123456")
+    pen.stroke_join("round", 2.0)
+    pen.text_font("Inter", 12)
+    pen.text_style(weight=700)
+    pen.translate(3, 4)
+    before = settings(pen)
+
+    pen.push()
+    change_everything(pen)
+    pen.pop()
+    assert settings(pen) == before
+    with pen.state():
+        change_everything(pen)
+        with pen.state():
+            pen.text_size(8)
+        assert pen._state.type["size"] == 40
+    assert settings(pen) == before
+
+
 def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
     def drawn(blend):
         graphics = Graphics(40, 40)

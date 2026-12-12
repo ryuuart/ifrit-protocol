@@ -17,7 +17,6 @@ from __future__ import annotations
 import itertools
 import math
 from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
 from typing import Iterator, Sequence
 
 from . import compositor as composition
@@ -34,20 +33,54 @@ _UNPAINTED = "unpainted composition "
 _unpainted = itertools.count(1)
 
 
-@dataclass
 class _State:
-    fill: object | None = "#ffffff"
-    stroke: object | None = "#000000"
-    weight: float = 1.0
-    cap: str = "butt"
-    join: str = "miter"
-    miter_limit: float = 4.0
-    dash: tuple[float, ...] | None = None
-    dash_offset: float = 0.0
-    transform: Transform = IDENTITY
-    type: dict = field(default_factory=lambda: {"size": 16.0})
-    align: tuple[str, str] = ("left", "baseline")
-    even_odd: bool = False
+    """The paint, type and placement a graphics draws with.
+
+    Every field holds a value that is replaced, never changed in place:
+    ``type`` among them is a new dict whenever a verb sets type. So a copy
+    that shares every field with the state it copies is a save of it.
+    """
+
+    __slots__ = ("fill", "stroke", "weight", "cap", "join", "miter_limit", "dash", "dash_offset", "transform",
+                 "type", "align", "even_odd")
+
+    def __init__(self):
+        self.fill: object | None = "#ffffff"
+        self.stroke: object | None = "#000000"
+        self.weight: float = 1.0
+        self.cap: str = "butt"
+        self.join: str = "miter"
+        self.miter_limit: float = 4.0
+        self.dash: tuple[float, ...] | None = None
+        self.dash_offset: float = 0.0
+        self.transform: Transform = IDENTITY
+        self.type: dict = {"size": 16.0}
+        self.align: tuple[str, str] = ("left", "baseline")
+        self.even_odd: bool = False
+
+    def copy(self) -> "_State":
+        copied = _State.__new__(_State)
+        copied.fill, copied.stroke, copied.weight = self.fill, self.stroke, self.weight
+        copied.cap, copied.join, copied.miter_limit = self.cap, self.join, self.miter_limit
+        copied.dash, copied.dash_offset, copied.transform = self.dash, self.dash_offset, self.transform
+        copied.type, copied.align, copied.even_odd = self.type, self.align, self.even_odd
+        return copied
+
+
+class _Saving:
+    """What ``with graphics.state():`` enters: a push on the way in and a pop on the way out."""
+
+    __slots__ = ("graphics",)
+
+    def __init__(self, graphics: "Graphics"):
+        self.graphics = graphics
+
+    def __enter__(self) -> "Graphics":
+        self.graphics.push()
+        return self.graphics
+
+    def __exit__(self, *raised) -> None:
+        self.graphics.pop()
 
 
 class Graphics:
@@ -167,21 +200,16 @@ class Graphics:
 
     def push(self) -> None:
         """Remembers the paint, type and placement, to be restored by :meth:`pop`."""
-        self._saved.append(replace(self._state, type=dict(self._state.type)))
+        self._saved.append(self._state.copy())
 
     def pop(self) -> None:
         if not self._saved:
             raise RuntimeError("pop() without a push() before it")
         self._state = self._saved.pop()
 
-    @contextmanager
-    def state(self) -> Iterator["Graphics"]:
+    def state(self) -> _Saving:
         """``with graphics.state():`` restores paint, type and placement on the way out."""
-        self.push()
-        try:
-            yield self
-        finally:
-            self.pop()
+        return _Saving(self)
 
     @contextmanager
     def layer(self, *, opacity: float = 1.0, blend: str = "normal", blur: float | None = None,
@@ -426,22 +454,26 @@ class Graphics:
 
     def text_font(self, family: str, size: float | None = None) -> None:
         """The family text is set in, as a CSS family list."""
-        self._state.type["family"] = family
+        # The type is replaced, never changed in place, so a saved state keeps the one it had.
+        typed = {**self._state.type, "family": family}
         if size is not None:
-            self._state.type["size"] = float(size)
+            typed["size"] = float(size)
+        self._state.type = typed
 
     def text_size(self, size: float) -> None:
-        self._state.type["size"] = float(size)
+        self._state.type = {**self._state.type, "size": float(size)}
 
     def text_style(self, **style) -> None:
         """Sets any of the text style properties: weight, italic, letter_spacing and the rest."""
+        typed = dict(self._state.type)
         for name, value in style.items():
             if name not in typesetting.STYLE or name == "color":
                 raise ValueError(f"'{name}' is not a text style a graphics keeps: the fill is the text's colour")
             if value is None:
-                self._state.type.pop(name, None)
+                typed.pop(name, None)
             else:
-                self._state.type[name] = value
+                typed[name] = value
+        self._state.type = typed
 
     def text_align(self, horizontal: str, vertical: str = "baseline") -> None:
         """Which point of the text ``text()`` is given.

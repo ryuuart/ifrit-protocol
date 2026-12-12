@@ -63,7 +63,9 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
     if opacity <= 0.0:
         return
     x, y, width, height = placed.bounds
-    with graphics.state():
+    # Only the placement is changed here, so only the placement is put back.
+    placement = graphics.transform
+    try:
         graphics.translate(x - origin[0] + placed.offset[0], y - origin[1] + placed.offset[1])
         moved = transform.matrix(own, width, height)
         if moved is not None:
@@ -74,6 +76,8 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
                 _own_then_children(graphics, placed)
         else:
             _own_then_children(graphics, placed)
+    finally:
+        graphics._state.transform = placement
 
 
 def _own_then_children(graphics: Graphics, placed) -> None:
