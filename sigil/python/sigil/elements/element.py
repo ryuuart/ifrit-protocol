@@ -3,9 +3,9 @@
 An element is a value. It holds what was declared and nothing that was
 computed, so two built from the same arguments are equal, and a function
 from data to an element is all a component is. It is not changed after
-it is made: a tree takes an element equal to the one it mounted as
-saying nothing new, and the very element it mounted, given again, as
-saying nothing new of anything in it either.
+it is made, and refuses to be: a tree takes an element equal to the one
+it mounted as saying nothing new, and the very element it mounted, given
+again, as saying nothing new of anything in it either.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Callable, Iterable, Iterator
 
 from . import style
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
-from .selector import classes as class_names
+from .selector import _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
 from .span import _UNORDERED, Span, _unordered, flat
 
@@ -59,6 +59,9 @@ class Element:
     ``settings`` as written. ``layout`` takes the same settings as one
     object of the layout's own ``Settings`` class, for an author who wants
     them named and completed as they type; a keyword beside it wins.
+
+    Once made, an element refuses to have anything set on it: another is
+    described, or a mounted one restated with ``placed.set``.
     """
 
     __slots__ = ("kind", "children", "key", "classes", "sheet", "settings", "own", "inherited", "content",
@@ -81,26 +84,33 @@ class Element:
                                 f"not {key!r}") from None
         self.key = key
         #: The class names the element carries, as a set.
-        self.classes = class_names(classes)
+        self.classes = _NO_CLASSES if classes is None else class_names(classes)
         #: The sheet given to the element, or ``None``.
         self.sheet = None if sheet is None else Sheet.of(sheet)
         #: The steps that paint the element, or ``None`` for the usual ones.
         self.painters = None if paint is None else _steps(paint)
         self.content = content
-        self.options = dict(options) if options else _NO_OPTIONS
+        # Options given read only are held as they are; others are copied.
+        self.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
+                        else dict(options))
         #: Every declaration as it was written.
         self.declared = declared
         self._typed = layout
-        #: What the element states for the layout that places it, as written.
+        # What the element states for the layout that places it, as written,
+        # its own paint and its type; and whether its own paint, its type or
+        # a span of what it shows holds an em or a rem, which the tree brings
+        # to units where it places the element. Its layout settings are the
+        # layout's to read, with the sizes the tree hands it.
         if declared or layout is not None:
             self.settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
+            self._unresolved = relative or (isinstance(content, Span) and content._unresolved)
         else:
-            self.settings, self.own, self.inherited, relative = {}, {}, {}, False
-        # Whether its own paint, its type or a span of what it shows holds an
-        # em or a rem, which the tree brings to units where it places the
-        # element. Its layout settings are the layout's to read, with the
-        # sizes the tree hands it.
-        self._unresolved = relative or (isinstance(content, Span) and content._unresolved)
+            self.settings = {}
+            self.own = {}
+            self.inherited = {}
+            self._unresolved = isinstance(content, Span) and content._unresolved
+        # Made: from here on it refuses to change.
+        self.__class__ = _Made
 
     def restated(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and ``None`` taking one back.
@@ -123,16 +133,17 @@ class Element:
                            content=self.content if content is None else content, layout=self._typed,
                            classes=classes, sheet=sheet, **{**self.declared, **declared})
         # The very options, unchanged, so they are known unchanged without a comparison.
-        restated.options = self.options
+        object.__setattr__(restated, "options", self.options)
         return restated
 
     def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool) -> "Element":
         """This element with its declarations as given, such as with the rules that match it beneath its own."""
         stated = object.__new__(Element)
         for name in Element.__slots__:
-            object.__setattr__(stated, name, getattr(self, name))
+            setattr(stated, name, getattr(self, name))
         stated.settings, stated.own, stated.inherited = settings, own, inherited
         stated._unresolved = self._unresolved or relative
+        stated.__class__ = _Made
         return stated
 
     def _alike(self, other: "Element") -> bool:
@@ -179,6 +190,20 @@ class Element:
         named = "".join(f".{name}" for name in sorted(self.classes))
         key = "" if self.key is None else f" key={self.key!r}"
         return f"<{self.kind.name}{named}{key} with {len(self.children)} children>"
+
+
+class _Made(Element):
+    """An element once it is made, which refuses to change."""
+
+    __slots__ = ()
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f"an element is a value and does not change, so '{name}' is not set on it: describe "
+                             f"another, or restate a mounted one with placed.set")
+
+    def __delattr__(self, name):
+        raise AttributeError(f"an element is a value and does not change, so '{name}' is not taken from it: "
+                             f"describe another, or restate a mounted one with placed.set")
 
 
 def _taken(element: Element) -> set[str]:
@@ -257,14 +282,13 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
         string, stretches = flat(spanned)
         # Text no span sets apart is its string, however many parts it was written in.
         content = spanned if stretches else string
-    element = Element(TEXT, content=content, **declared)
-    # Made here, so held as they are; text set as it is unasked shares one set of them.
-    element.options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0
-                                            and hanging is False and writing_mode == "horizontal-tb"
-                                            and paragraph_spacing == 0)
-                       else {"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent,
-                             "hanging": hanging, "writing_mode": writing_mode, "paragraph_spacing": paragraph_spacing})
-    return element
+    # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
+    options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0
+                                    and hanging is False and writing_mode == "horizontal-tb" and paragraph_spacing == 0)
+               else MappingProxyType({"wrap": wrap, "max_lines": max_lines, "ellipsis": ellipsis, "indent": indent,
+                                      "hanging": hanging, "writing_mode": writing_mode,
+                                      "paragraph_spacing": paragraph_spacing}))
+    return Element(TEXT, content=content, options=options, **declared)
 
 
 # What a text is set by when its call states nothing of how.

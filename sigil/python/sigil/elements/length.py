@@ -14,16 +14,18 @@ it to units with :func:`resolved`. CSS text the box layout reads, such as
 brought to px by :func:`rewritten` before the layout sees it.
 
 A length is a number, and every number an element declares is read by
-:func:`number`: anything Python reads as one but a truth value, finite,
-and no further from zero than :data:`FURTHEST`. A declaration that takes
-less, such as a size that is zero or more, says so where it reads its
-number.
+:func:`number`: anything Python counts as a number but a truth value,
+finite, and no further from zero than :data:`FURTHEST`. A declaration
+that takes less, such as a size that is zero or more, says so where it
+reads its number.
 """
 
 from __future__ import annotations
 
 import math
+import numbers
 import re
+import reprlib
 
 __all__ = ["FURTHEST", "number", "ranged", "read", "resolved", "rewritten", "unresolved", "written"]
 
@@ -73,24 +75,36 @@ def number(name: str, value, takes: str = "a number", *, least: float | None = N
            most: float | None = None) -> float:
     """A number as it is written, read for the declaration ``name``.
 
-    A number is anything Python reads as one, such as numpy's or a
-    fraction, but not ``True`` or ``False`` and not text; anything else is
-    refused with a :class:`TypeError` saying the declaration ``takes``
-    what it does. A number that is not finite, that is further from zero
-    than :data:`FURTHEST`, or that is below ``least`` or above ``most``,
-    is refused with a :class:`ValueError` naming ``name``.
+    A number is anything Python counts as one (a :class:`numbers.Number`
+    with a value as a float), such as numpy's, a fraction or a decimal,
+    but not a truth value, Python's or numpy's, and not text; anything
+    else is refused with a :class:`TypeError` saying the declaration
+    ``takes`` what it does. A number that is not finite, that is further
+    from zero than :data:`FURTHEST`, however far, or that is below
+    ``least`` or above ``most``, is refused with a :class:`ValueError`
+    naming ``name``.
     """
     # Python's own numbers are the ones most often written, and are read without a question.
     if value.__class__ is float or value.__class__ is int:
-        amount = float(value)
+        try:
+            amount = float(value)
+        except OverflowError:
+            raise _beyond(name, value) from None
     else:
-        if isinstance(value, (bool, str)) or not hasattr(value, "__float__"):
+        if isinstance(value, bool) or not isinstance(value, numbers.Number):
             raise TypeError(f"'{name}' takes {takes}, not {value!r}")
         try:
             amount = float(value)
-        except (TypeError, ValueError, OverflowError):
+        except OverflowError:
+            raise _beyond(name, value) from None
+        except (TypeError, ValueError):
             raise TypeError(f"'{name}' takes {takes}, not {value!r}") from None
     return ranged(name, amount, takes, value, least=least, most=most)
+
+
+def _beyond(name: str, written) -> ValueError:
+    """The refusal of a number further from zero than :data:`FURTHEST`, quoting it as ``written``, shortened."""
+    return ValueError(f"'{name}' takes numbers no further than {FURTHEST:.0f} from zero, not {reprlib.repr(written)}")
 
 
 def ranged(name: str, amount: float, takes: str, written, *, least: float | None = None,
@@ -103,7 +117,7 @@ def ranged(name: str, amount: float, takes: str, written, *, least: float | None
     """
     if not -FURTHEST <= amount <= FURTHEST:
         if math.isfinite(amount):
-            raise ValueError(f"'{name}' takes numbers no further than {FURTHEST:.0f} from zero, not {written!r}")
+            raise _beyond(name, written)
         raise ValueError(f"'{name}' takes a finite number, not {written!r}")
     if least is not None and amount < least:
         raise ValueError(f"'{name}' takes {takes}, and {written!r} is below {least:g}")
@@ -127,7 +141,7 @@ def read(name: str, value, *, relative: bool = True) -> float | str:
     if value.__class__ is float or value.__class__ is int:
         if -FURTHEST <= value <= FURTHEST:
             return float(value)
-        return ranged(name, float(value), "a length", value)
+        return number(name, value, "a length")
     if not isinstance(value, str):
         return number(name, value, f"a length: {_EXAMPLES}")
     text = value.strip()

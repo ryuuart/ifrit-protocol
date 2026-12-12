@@ -25,8 +25,8 @@ broken, is refused by a rule, saying what it is.
 Matching costs a lookup, never a scan: a sheet is indexed once by the
 classes, kinds and ``:root`` its selectors name, and what an element's
 kind, classes and rootness match is kept while the same sheets are in
-force, the earliest kept let go past a bound. A sheet built anew but
-equal to the one in force is not indexed again.
+force, up to a bound. A sheet built anew but equal to the one in force is
+not indexed again.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from types import MappingProxyType
 from typing import Iterable, Iterator
 
 from . import style
+from .kept import Kept
 from .selector import Compound, parsed
 
 __all__ = ["Matched", "Rule", "Scope", "Sheet", "rule", "within"]
@@ -230,8 +231,8 @@ class Matched:
 UNMATCHED = Matched((), None)
 
 # How many kinds of element, each carrying its classes, a scope keeps
-# what they match for. Past it the earliest kept is let go, so classes
-# made from data, new each frame, do not grow a scope without end.
+# what they match for, so classes made from data, new each frame, do not
+# grow a scope without end.
 _KEPT = 1024
 
 
@@ -241,8 +242,7 @@ class Scope:
     ``depth`` counts the sheets outside this one, so a sheet given nearer
     an element is deeper. What each kind of element, carrying each set of
     classes, as the holder or not, matches here is kept for as long as
-    the scope is in force, up to a bound past which the earliest kept is
-    let go.
+    the scope is in force, up to a bound.
     """
 
     __slots__ = ("outer", "sheet", "holder", "depth", "_matched")
@@ -252,16 +252,15 @@ class Scope:
         self.sheet = sheet
         self.holder = holder
         self.depth = 0 if outer is None else outer.depth + 1
-        self._matched: dict = {}
+        self._matched = Kept(_KEPT)
 
     def matched(self, kind, classes: frozenset[str], root: bool) -> Matched:
         """What an element of ``kind`` carrying ``classes`` matches; ``root`` if it is the holder of this scope's sheet."""
         key = (kind, classes, root)
-        found = self._matched.get(key)
+        found = self._matched[key]
         if found is None:
-            if len(self._matched) >= _KEPT:
-                del self._matched[next(iter(self._matched))]
-            found = self._matched[key] = Matched(self._rules(kind.name, classes, root), kind)
+            found = Matched(self._rules(kind.name, classes, root), kind)
+            self._matched.put(key, found)
         return found
 
     def _rules(self, kind: str, classes: frozenset[str], root: bool) -> tuple[Rule, ...]:

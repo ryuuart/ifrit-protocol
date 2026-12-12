@@ -578,7 +578,8 @@ class Tree:
         previous = placed._styled
         if settings is not None:
             placed.settings = settings
-        elif (previous is None or previous.kind is not element.kind or previous.settings != styled.settings
+        elif (previous is None or previous.kind is not element.kind
+              or not clean.same(previous.settings, styled.settings)
               or (sizes != placed._sizes and _relative(styled))):
             placed.settings = _read(self.layout, element, styled, matched, sizes)
         placed._sizes = sizes

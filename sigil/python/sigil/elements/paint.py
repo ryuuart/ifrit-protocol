@@ -165,8 +165,15 @@ _UNCUT = (None, "visible")
 _UNCLIPPED = (False, False)
 
 # How far a cut along one direction only reaches along the other, in units
-# either way from the box: further than anything an element holds is painted.
-_UNBOUNDED = 1e6
+# either way from the box, the last further than anything an element holds
+# is painted.
+# workaround: the renderer places a line in single precision from its two
+# ends, so a line whose ends lie far beyond the pixels it crosses is placed
+# there only to within a fraction of a pixel, which antialiasing shows. A
+# cut's edges are drawn through a point at each of these distances, each
+# eight times the last, so the stretch of an edge that crosses the surface
+# ends no more than eight times further out than it begins.
+_REACHES = tuple(8.0 ** power for power in range(1, 8))
 
 
 def clips(placed) -> tuple[bool, bool]:
@@ -195,7 +202,8 @@ def _cut(placed, across: bool = True, down: bool = True) -> _native.Path:
     It is the room inside the element's border, rounded as far as the
     box's corners reach in, as CSS cuts to the padding edge; an element
     that declares a shape cuts to the shape. Cut in one direction alone,
-    it is that room's two sides in that direction, unbounded in the other.
+    it is that room's two sides in that direction, reaching as far as
+    :data:`_REACHES` says in the other.
     """
     if "shape" in placed.own and across and down:
         return outlines.of(placed)
@@ -203,10 +211,28 @@ def _cut(placed, across: bool = True, down: bool = True) -> _native.Path:
     top, right, bottom, left = placed.border
     inner_width, inner_height = max(0.0, width - left - right), max(0.0, height - top - bottom)
     if not across:
-        return _native.Path.rect(-_UNBOUNDED, top, width + 2 * _UNBOUNDED, inner_height)
+        return _band(top, top + inner_height, width, lambda along, side: (along, side))
     if not down:
-        return _native.Path.rect(left, -_UNBOUNDED, inner_width, height + 2 * _UNBOUNDED)
+        return _band(left, left + inner_width, height, lambda along, side: (side, along))
     return outline(left, top, inner_width, inner_height, inset(corners(placed, width, height), top, right, bottom, left))
+
+
+def _band(near: float, far: float, extent: float, point) -> _native.Path:
+    """The room between two sides, ``near`` and ``far``, reaching every way along them from a box ``extent`` long.
+
+    ``point(along, side)`` places a point ``along`` the sides on the side
+    standing at ``side``. Each side is drawn through the box's two ends and
+    a point at each of :data:`_REACHES` beyond them.
+    """
+    along = [-reach for reach in reversed(_REACHES)] + [0.0, extent] + [extent + reach for reach in _REACHES]
+    path = _native.Path()
+    path.move_to(*point(along[0], near))
+    for each in along[1:]:
+        path.line_to(*point(each, near))
+    for each in reversed(along):
+        path.line_to(*point(each, far))
+    path.close()
+    return path
 
 
 def _depth(placed) -> float:

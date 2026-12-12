@@ -24,7 +24,7 @@ not one, a blend no layer has, a number that is not finite, a size below
 zero, a family or a font's settings that are not text, a truth that is
 not ``True`` or ``False``, or an alignment lines do not have.
 Every number is read by :func:`sigil.elements.length.number`, so it is
-anything Python reads as one but a truth value.
+anything Python counts as one but a truth value.
 
 A length is read by :mod:`sigil.elements.length`: a point becomes units
 where it is written, and an em or a rem is kept as it was written, since
@@ -38,9 +38,12 @@ import dataclasses
 
 from .. import _native
 from .. import color as colors
+from .. import compositor
 from ..text import STYLE as _TEXT_STYLE
+from . import fill as fills
 from . import length as lengths
 from . import outline, shadow, transform
+from .kept import Kept
 from .transform import TRANSFORM
 
 __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "read", "resolved"]
@@ -97,7 +100,7 @@ def _radii(name: str, value) -> float | str | tuple:
             return float(value)
         if value < 0:
             raise ValueError(f"'{name}' takes radii of zero or more, not {value!r}")
-        return lengths.ranged(name, float(value), "radii", value)
+        return lengths.number(name, value, "radii")
     parts = value if isinstance(value, (tuple, list)) else (value,)
     takes = (f"'{name}' takes a length, or up to four for the corners clockwise from the top left, each a number "
              f"or text such as '12px', '12pt', '1.5em' or '0.75rem', not {value!r}")
@@ -200,38 +203,55 @@ def _blend(name: str, value) -> str:
     return value
 
 
-# Colours read as text, kept so that text written again is not read again,
-# up to a bound past which the earliest kept is let go.
-_COLOURS: dict[str, None] = {}
-_KEPT = 1024
+# Colours read as text, kept so that text written again is not read again.
+_COLOURS = Kept(16384)
+
+# What each declaration that paints takes, as a refusal says it.
+_PAINTS = {
+    "fill": "a colour, a paint or a fill laid against the box",
+    "border_color": "a colour or a paint",
+    "ink": "a colour or a paint",
+}
+_PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, a "
+               "composition, or a surface's name with its width and height, such as ('feed', 640, 360)")
 
 
 def _paint(name: str, value):
-    """A colour, read where it is written, or any other paint as it is written.
+    """A colour or a paint as painting takes it, read where it is written.
 
-    A colour is CSS colour text or three or four numbers, and one that
-    cannot be read is refused here. Anything else, a gradient, an image, a
-    composition or a fill laid against the box, is the painting's to read.
+    A colour is CSS colour text, or three or four numbers in a tuple or a
+    list, which are answered as a tuple. A surface a device is handed is
+    its name with its width and height, answered as a tuple too. A
+    gradient, an image and a composition are painted as written. A fill
+    laid against the box, made by :mod:`sigil.elements.fill` or a function
+    of the box's size, is taken by ``fill`` alone, since a border and a
+    text's glyphs are not laid against a box. Anything else is refused
+    here, naming the declaration.
     """
     if isinstance(value, str):
-        if value in _COLOURS:
-            return value
-        try:
-            colors.rgba(value)
-        except (TypeError, ValueError):
-            raise ValueError(f"'{name}' takes a colour, or a paint, not {value!r}") from None
-        if len(_COLOURS) >= _KEPT:
-            del _COLOURS[next(iter(_COLOURS))]
-        _COLOURS[value] = None
+        if _COLOURS[value] is None:
+            try:
+                colors.rgba(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: {_PAINTS_ARE}") from None
+            _COLOURS.put(value, True)
         return value
-    if isinstance(value, (bool, int, float)):
-        raise TypeError(f"'{name}' takes a colour, or a paint, not {value!r}")
     if isinstance(value, (tuple, list)):
         try:
-            colors.rgba(value)
+            if len(value) == 3 and isinstance(value[0], str):
+                return (value[0], lengths.number(name, value[1], least=0.0), lengths.number(name, value[2], least=0.0))
+            if len(value) in (3, 4):
+                return tuple(lengths.number(name, part) for part in value)
         except (TypeError, ValueError):
-            raise ValueError(f"'{name}' takes a colour, or a paint, not {value!r}") from None
-    return value
+            pass
+        raise ValueError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: {_PAINTS_ARE}")
+    if (isinstance(value, (_native.Gradient, _native.Image, compositor.Node)) or compositor.is_maker(value)
+            or (name == "fill" and (isinstance(value, fills.Laid) or callable(value)))):
+        return value
+    if isinstance(value, fills.Laid) or callable(value):
+        raise TypeError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: a fill laid against the box is a fill's "
+                        f"alone, since a border and a text's glyphs are not laid against a box")
+    raise TypeError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: {_PAINTS_ARE}")
 
 
 #: How each declaration with more than one spelling is read, by name. A

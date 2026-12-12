@@ -32,6 +32,7 @@ from typing import NamedTuple
 
 from .. import _native
 from . import length as lengths
+from .kept import Kept
 from .style import INHERITED, ROOT
 
 __all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout", "Place"]
@@ -244,8 +245,8 @@ _NUMBER = re.compile(r"(?<![\w.\-])[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 # One length in px, as a number is written for the layout.
 _PIXELS = re.compile(r"-?\d+(?:\.\d+)?px")
 
-# How many pieces of CSS text a box layout keeps as tried, past which the earliest kept is let go.
-_KEPT = 1024
+# How many pieces of CSS text a box layout keeps as tried.
+_KEPT = 16384
 
 
 def length(name: str, value) -> str:
@@ -309,8 +310,8 @@ class BoxLayout(Layout):
         self._deepened: set = set()
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
-        # The CSS text tried and taken, by setting, the earliest tried first.
-        self._accepted: dict[tuple[str, str], None] = {}
+        # The CSS text tried and taken, by setting.
+        self._accepted = Kept(_KEPT)
 
     def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
         """An element's settings as :class:`BoxSettings`, each the CSS text Taffy takes, every length in px.
@@ -330,8 +331,8 @@ class BoxLayout(Layout):
         properties that take one always take, so it is given to the box
         alone, once. So is text that is one length once its ems and rems
         are px. Other text is tried on a box no element has first. Text
-        read is kept as taken, up to a bound past which the earliest kept
-        is let go, and is not read again while it is kept.
+        read is kept as taken, up to a bound, and is not read again while
+        it is kept.
         """
         try:
             text = length(name, written)
@@ -341,7 +342,7 @@ class BoxLayout(Layout):
             return text
         value = lengths.rewritten(text, em, rem)
         key = (name, value)
-        if key in self._accepted:
+        if self._accepted[key] is not None:
             return value
         try:
             _ranged(name, value, written)
@@ -360,9 +361,7 @@ class BoxLayout(Layout):
                 if text != value:
                     problem = f"{problem}, which is {written!r} with its lengths in px"
                 raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
-        if len(self._accepted) >= _KEPT:
-            del self._accepted[next(iter(self._accepted))]
-        self._accepted[key] = None
+        self._accepted.put(key, True)
         return value
 
     def mounted(self, placed) -> None:

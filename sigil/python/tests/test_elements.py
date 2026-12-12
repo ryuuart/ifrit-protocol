@@ -6,7 +6,7 @@ from fractions import Fraction
 import numpy
 import pytest
 
-from sigil import Gradient, Graphics, _native
+from sigil import Gradient, Graphics, Path, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
 from sigil.elements.fill import Linear
@@ -119,6 +119,26 @@ def test_a_child_is_an_element_text_or_a_list_of_them_and_none_true_and_false_ar
         for make in (box, text, span):
             with pytest.raises(TypeError, match=r"not .*: (bytes are not text|a dict or a set holds no)"):
                 make(given)
+
+
+def test_an_element_refuses_to_change_once_it_is_made_however_it_was_made():
+    card = box(text("a"), key="card", width=20, fill="#ff0000")
+    tree = Tree(40, 40, sheet=[rule("box", padding=1)])
+    tree.render(card)
+    made = {"described": card, "restated": card.restated(fill="#0000ff"), "text": text("a", wrap="none"),
+            "stated by the rules": tree.find("card")._styled}
+    for how, element in made.items():
+        for name in ("children", "key", "own", "inherited", "settings", "options", "content", "kind", "_unresolved"):
+            with pytest.raises(AttributeError, match=f"an element is a value and does not change, so '{name}' is "
+                                                     f"not set on it"):
+                setattr(element, name, getattr(element, name))
+            with pytest.raises(AttributeError, match=f"so '{name}' is not taken from it"):
+                delattr(element, name)
+    with pytest.raises(TypeError):
+        made["text"].options["wrap"] = "wrap"
+    # So the very element given again says nothing new, and what is mounted is what it describes.
+    tree.render(card)
+    assert [child.shows for child in tree.find("card").children] == ["a"]
 
 
 def test_two_elements_are_equal_only_where_they_paint_alike_under_any_sheet():
@@ -1153,6 +1173,39 @@ def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions
                     "overflow scroll": (True, True), "overflow_x clip": (True, False),
                     "overflow_y clip": (False, True), "overflow visible": (False, False)}
 
+    # A point in the border hits the box, not what runs under it; a point inside the border hits what it holds.
+    tree = Tree(100, 100)
+    tree.render(box(box(box(key="held", width=200, height=200, flex_shrink=0, margin=-30), key="frame", width=60,
+                        height=60, border_width=10, overflow="hidden")))
+    assert (tree.hit(3, 30).key, tree.hit(30, 30).key, tree.hit(70, 30)) == ("frame", "held", None)
+
+    # Cut across alone, what runs far below the box is painted and hit along all its length.
+    tree = Tree(100, 200)
+    tree.render(box(box(box(key="tall", width=20, height=150, fill="#ff0000", flex_shrink=0), width=40, height=40,
+                        overflow_x="clip"), padding=10))
+    image = numpy.frombuffer(pixels(tree).rgba8(), numpy.uint8).reshape(200, 100, 4)
+    assert (int((image[..., 3] > 128).sum()), tree.hit(20, 155).key) == (3000, "tall")
+
+    # Turned and drawn four pixels a unit, a cut in one direction stands where a rectangle just covering what it
+    # holds would cut it.
+    def drawn(**overflow):
+        tree = Tree(200, 200)
+        tree.render(box(box(box(width=300, height=300, fill="#ff0000", margin_left=-100, margin_top=-100,
+                                flex_shrink=0), width=60, height=60, rotate="30deg", margin_left=70, margin_top=70,
+                            **overflow)))
+        return numpy.frombuffer(_native.render_cpu(tree.paint(), 200, 200, 4.0, None, True).rgba8(), numpy.uint8)
+
+    def covered(graphics, placed):
+        with graphics.layer(clip=Path.rect(0, -400, 60, 860)):
+            graphics.no_stroke()
+            graphics.fill("#ff0000")
+            graphics.rect(-100, -100, 300, 300)
+
+    tree = Tree(200, 200)
+    tree.render(box(box(width=60, height=60, rotate="30deg", margin_left=70, margin_top=70, paint=[covered])))
+    expected = numpy.frombuffer(_native.render_cpu(tree.paint(), 200, 200, 4.0, None, True).rgba8(), numpy.uint8)
+    assert int(numpy.abs(drawn(overflow_x="clip").astype(int) - expected).max()) <= 2
+
 
 def test_a_box_shadow_fades_as_one_gaussian_of_half_its_blur_whatever_its_corners():
     sigma = 6.0
@@ -2160,6 +2213,25 @@ def test_every_number_an_element_declares_out_of_its_range_is_refused_when_writt
         with pytest.raises(ValueError, match=re.escape(name)):
             Tree(100, 100).render(box(make()))
 
+    # However far an integer or a fraction is written, it is out of range, not other than a number.
+    beyond = "takes numbers no further than 16777216 from zero"
+    signed = ("z_index", "rotate", "translate_x", "letter_spacing")
+    for far in (10 ** 400, -10 ** 400, Fraction(10 ** 400)):
+        for name in signed if far < 0 else ("width", "padding", "size", "opacity", "border_radius", "blur",
+                                            "weight") + signed:
+            with pytest.raises(ValueError, match=f"'{name}' {beyond}"):
+                Tree(100, 100).render(box(**{name: far}))
+            with pytest.raises(ValueError, match=f"'{name}' {beyond}"):
+                Tree(100, 100).render(box(classes="a", sheet=[rule(".a", **{name: far})]))
+            tree = Tree(100, 100)
+            tree.render(box(key="a"))
+            with pytest.raises(ValueError, match=f"'{name}' {beyond}"):
+                tree.find("a").set(**{name: far})
+        with pytest.raises(ValueError, match=f"'x' {beyond}"):
+            Shadow(far)
+        with pytest.raises(ValueError, match=f"'a stop' {beyond}"):
+            linear(("#f00", far), "#00f")
+
     # What CSS clamps is clamped: an opacity is read from 0 to 1.
     tree = Tree(100, 100)
     tree.render([box(key="over", opacity=10), box(key="under", opacity=-1)])
@@ -2186,10 +2258,20 @@ def test_every_number_declaration_takes_what_python_reads_as_a_number_but_a_trut
         given = {name: kind(str(value)) if kind in (Fraction, Decimal) else kind(value) for name, value in declared.items()}
         assert placed(**given) == read, kind
     for name in declared:
-        with pytest.raises(TypeError, match=f"'{name}' takes"):
-            Tree(100, 100).render(box(**{name: True}))
+        for truth in (True, numpy.bool_(True), numpy.bool_(False)):
+            with pytest.raises(TypeError, match=f"'{name}' takes"):
+                Tree(100, 100).render(box(**{name: truth}))
     # A stop's place and a direction are numbers too.
     assert linear(numpy.float32(0.5), ("#f00", Fraction(1, 4)), "#00f") == linear(0.5, ("#f00", 0.25), "#00f")
+
+    # A setting written as numpy's number and then otherwise is read again each time, as Python's is.
+    tree = Tree(100, 100)
+    for padding in (numpy.float32(4), (4, 8), "2px 6px", numpy.int64(3), [1, 2], 5):
+        tree.render(box(box(key="card", padding=padding, margin=padding)))
+        expected = Tree(100, 100)
+        expected.render(box(box(key="card", padding=padding, margin=padding)))
+        assert tree.find("card").padding == expected.find("card").padding, padding
+        assert tree.bounds("card") == expected.bounds("card"), padding
 
 
 def test_a_measured_size_that_is_not_a_finite_number_is_refused_naming_the_kind_and_one_below_zero_is_none():
@@ -2243,7 +2325,7 @@ def test_an_animated_length_is_read_once_a_frame_and_what_the_box_layout_keeps_o
     assert sum(name == "height" for name, _ in told) == frames + frames
     # CSS text is tried once before it is given, and what the layout keeps of the text it tried stays bounded.
     assert sum(name == "grid-template-columns" for name, _ in told) == 2 * frames
-    assert len(layout._accepted) <= 1024
+    assert len(layout._accepted) <= layout._accepted.bound
 
 
 def test_a_layout_of_a_sketchs_own_is_given_its_settings_as_written():
@@ -2398,10 +2480,45 @@ def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_
 def test_a_selector_and_a_text_of_class_names_are_read_once_for_each_text_within_a_bound():
     assert selector.parsed(".a, text.b") is selector.parsed(".a, text.b")
     assert box(classes="a b").classes is box(classes="a b").classes is text("x", classes="a b").classes
-    for index in range(selector._KEPT + 10):
+    for index in range(selector._PARSED.bound + 10):
         rule(f".made{index}")
         box(classes=f"made{index}")
-    assert (len(selector._PARSED), len(selector._CLASSES)) == (selector._KEPT, selector._KEPT)
+    assert len(selector._PARSED) <= selector._PARSED.bound and len(selector._CLASSES) <= selector._CLASSES.bound
+
+
+def test_what_is_read_where_it_is_written_is_read_once_while_each_frame_asks_for_it_again_however_many(monkeypatch):
+    read, tried = [], []
+    reading = style.colors.rgba
+    monkeypatch.setattr(style.colors, "rgba", lambda colour: read.append(colour) or reading(colour))
+    tree = Tree(400, 400)
+    scratch, boxes = tree.layout._scratch, tree.layout._boxes
+
+    class Told:
+        """The layout's boxes, with every value tried on the box no element has told."""
+
+        def __getattr__(self, name):
+            return getattr(boxes, name)
+
+        def set(self, handle, name, value):
+            if handle == scratch:
+                tried.append(value)
+            return boxes.set(handle, name, value)
+
+    tree.layout._boxes = Told()
+    count = 2000
+
+    def described(frame):
+        return row([box(width=f"{(index + frame) % count / 100:.2f}%", height=2,
+                        fill=f"#{index:06x}", classes=f"cell{index}") for index in range(count)], flex_wrap="wrap")
+
+    # Each frame describes as many colours, widths and classes as there are cells, each again the next frame.
+    for frame in range(3):
+        read.clear(), tried.clear()
+        tree.render(described(frame))
+        if frame == 0:
+            assert 0 < len(read) <= count and len(tried) >= count
+        else:
+            assert (len(read), len(tried)) == (0, 0), frame
 
 
 def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
@@ -2615,7 +2732,8 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     # An element's own colour or blend is refused where it is written, as a rule's is.
     for declared, sentence in {(("blend", "overly"),): "'blend' takes the name of a blend, such as 'multiply', "
                                                       "not 'overly': ",
-                               (("fill", "#ff000"),): "'fill' takes a colour, or a paint, not '#ff000'"}.items():
+                               (("fill", "#ff000"),): "'fill' takes a colour, a paint or a fill laid against the box, "
+                                                      "not '#ff000'"}.items():
         with pytest.raises(ValueError, match=re.escape(sentence)):
             box(**dict(declared))
     with pytest.raises(ValueError, match="a shadow's color is a colour, not '#12'"):
@@ -2632,6 +2750,41 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     for tree in (ruled, own):
         with pytest.raises(ValueError, match="'squash' is not a way an image fits its box"):
             tree.paint()
+
+
+def test_a_fill_border_colour_or_ink_taken_where_written_is_painted_and_any_other_is_refused_there_naming_it():
+    gradient = Gradient.linear(0, 0, 40, 0, [(0, "#f00"), (1, "#00f")])
+    picture = _native.Image.from_rgba8(1, 1, bytes(4))
+    maker = Graphics(4, 4)
+    # Colours in every form, a surface named with its size, a gradient, an image and a composition are
+    # painted by all three; a fill laid against the box is the fill's alone.
+    colours = ["#ff0000", (1, 0, 0), [1, 0, 0], (1.0, 0.0, 0.0, 0.5), [numpy.float32(1), Fraction(0), 0, 1]]
+    paints = colours + [("feed", 40, 40), ["feed", 40.0, 40.0], gradient, picture, maker]
+    taken = {"fill": paints + [linear("#f00", "#00f"), lambda width, height: "#ff0000"],
+             "border_color": paints, "ink": paints}
+    for name, values in taken.items():
+        for value in values:
+            tree = Tree(40, 40)
+            tree.render(box(text("a"), width=40, height=40, border_width=2, **{name: value}))
+            tree.paint()
+            if isinstance(value, (tuple, list)) and isinstance(value[0], str) and value[0] == "feed":
+                assert "surface feed 40 by 40" in tree.paint().transcript(), (name, value)
+            assert box(**{name: value}) == box(**{name: value}), (name, value)
+
+    # Anything else is refused where it is written, on an element, in a rule and through set, naming it.
+    refused = {"fill": [(1, 2), ("feed", "x", 40), [1, "a", 0], (True, 0, 0), object(), 5],
+               "border_color": [linear("#f00", "#00f"), lambda width, height: "#ff0000", (1, 2), object()],
+               "ink": [radial("#f00", "#00f"), lambda width, height: "#ff0000", ("feed", 40, -1), object()]}
+    for name, values in refused.items():
+        for value in values:
+            with pytest.raises((TypeError, ValueError), match=f"^'{name}' takes "):
+                box(**{name: value})
+            with pytest.raises((TypeError, ValueError), match=f"^in the rule '.x': '{name}' takes "):
+                rule(".x", **{name: value})
+            tree = Tree(40, 40)
+            tree.render(box(key="a"))
+            with pytest.raises((TypeError, ValueError), match=f"'{name}' takes "):
+                tree.find("a").set(**{name: value})
 
 
 def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_element_holds_what_was_written():
@@ -2754,4 +2907,4 @@ def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not
     tree = Tree(100, 100, sheet=[rule(".lit", fill="#ff0000")])
     for frame in range(sheets._KEPT + 50):
         tree.render(box(key="b", classes=["lit", f"step{frame}"]))
-    assert len(tree.root._scope._matched) == sheets._KEPT and tree.find("b").own == {"fill": "#ff0000"}
+    assert len(tree.root._scope._matched) <= sheets._KEPT and tree.find("b").own == {"fill": "#ff0000"}

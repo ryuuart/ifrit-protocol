@@ -336,7 +336,9 @@ checkout.
 
 Sigil's own components are a tree of elements laid out in boxes and
 painted by the drawing verbs. An element is a function call and a plain
-value, not changed after it is made: `box(...)` stacks its children
+value, not changed after it is made: setting anything on one is refused,
+and another is described instead, or a mounted one restated with
+`placed.set`. `box(...)` stacks its children
 downward, `row(...)` runs them across, `grid(...)` fills tracks,
 `text(...)` is text. Children are
 positional, lists and generators among them are opened in order, a
@@ -376,8 +378,11 @@ Keyword arguments are declarations, of three groups:
   `padding` or `gap`, it keeps.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
-  with or a fill laid against the box, below; `border_color` with
-  `border_width`; `border_radius`; `box_shadow`; and `shape`, the
+  with (a colour, a `Gradient`, an `Image`, a composition, or a surface a
+  device is handed, as its name with its width and height) or a fill
+  laid against the box, below; `border_color`, any of those but a fill
+  laid against the box, with `border_width`; `border_radius`;
+  `box_shadow`; and `shape`, the
   outline all of those follow in place of the box.
   The group it makes with what is in it: `opacity` fades them as one,
   from 0 to 1, a number beyond either read as that end, as CSS reads it;
@@ -413,11 +418,13 @@ of the text or span it is in.
 When the size an em or a rem is times changes, by a new description or
 by `placed.set`, every length worked out from it changes too.
 
-A number is anything Python reads as one, numpy's and a `Fraction`
-among them, but not `True` or `False`, in every declaration that takes
-one. Every number has a range: it is finite and no further from zero than
-2^24 (`sigil.elements.length.FURTHEST`), past which single precision no
-longer holds every whole number; and as CSS has them, sizes, `padding`,
+A number is anything Python counts as one (a `numbers.Number`), numpy's
+and a `Fraction` among them, but not a truth value, `True`, `False` or
+numpy's, in every declaration that takes one. Every number has a range:
+it is finite and no further from zero than 2^24
+(`sigil.elements.length.FURTHEST`), however large an integer is written,
+past which single precision no longer holds every whole number; and as
+CSS has them, sizes, `padding`,
 border widths, gaps, flex factors, grid tracks, `size`, `blur`, radii,
 `line_height` and `stretch` are zero or more, `aspect_ratio` is above
 zero, and `weight` is from 1 to 1000. `letter_spacing`, `word_spacing`,
@@ -434,8 +441,9 @@ of element, and every name that would have been taken. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
 size="big")` is refused by `text`. So is a `fill`, `border_color` or
-`ink` written as colour text or numbers that are not a colour
-(`fill="#ff000"`), a `blend` no layer has (`blend="overly"`), a
+`ink` that is not a colour or a paint (`fill="#ff000"`), a fill laid
+against the box given as a `border_color` or an `ink`, which are not
+laid against a box, a `blend` no layer has (`blend="overly"`), a
 `family`, `variations` or `features` that is not text, an `italic`,
 `underline` or `strikethrough` that is not `True` or `False`, and an
 `align` that is not `start`, `center`, `end`, `left`, `right` or
@@ -525,12 +533,16 @@ remains.
 Matching costs a lookup, not a scan. A rule is read once, when it is
 written, and a selector's text parsed once however many rules are
 written with it, as a text of class names is checked once however many
-elements carry it; each is kept up to a bound past which the earliest
-kept is let go. A sheet is indexed once, by the classes, kinds and
-`:root` its selectors name. What an element's kind, classes and
-rootness match is kept while the same sheets are in force, up to a
-bound past which the earliest kept is let go, so classes made from data
-each frame do not grow it without end; a sheet built anew each frame
+elements carry it; each is kept up to a bound. A sheet is indexed
+once, by the classes, kinds and `:root` its selectors name. What an
+element's kind, classes and rootness match is kept while the same
+sheets are in force, up to a bound, so classes made from data each
+frame do not grow it without end. Past a bound, what has not been asked
+for longest is let go: whatever a frame asks for again is kept as long
+as it is less than half the bound, which is 16384 texts of each sort
+and 1024 sets of classes. The same holds of the colour text an element
+is given, read where it is written, and of the CSS text the box layout
+tries before it gives it to a box. A sheet built anew each frame
 but equal to the last is not indexed again. What a mounted element
 matched is kept with it too, while the sheets in force, its kind, its
 classes and whether it holds a sheet are the same, so stating it again
