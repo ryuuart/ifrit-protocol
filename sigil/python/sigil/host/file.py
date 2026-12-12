@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from .._native import Image
+from ..session import Drawn
 
 __all__ = ["File"]
 
@@ -16,13 +16,13 @@ class File:
         self.path = os.fspath(path)
         self.closed = False
 
-    def show(self, image: Image | None, status: dict) -> None:
-        if image is None:
+    def show(self, drawn: Drawn | None, status: dict) -> None:
+        if drawn is None:
             return
         # Written beside and renamed over, so a viewer never reads half a file.
         partial = self.path + ".partial"
         with open(partial, "wb") as file:
-            file.write(image.to_png())
+            file.write(drawn.image().to_png())
         os.replace(partial, self.path)
 
     def events(self) -> list[dict]:

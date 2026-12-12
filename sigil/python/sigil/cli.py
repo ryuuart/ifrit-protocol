@@ -167,9 +167,9 @@ class _Hosts:
     def closed(self) -> bool:
         return any(host.closed for host in self.hosts)
 
-    def show(self, image, status) -> None:
+    def show(self, drawn, status) -> None:
         for host in self.hosts:
-            host.show(image, status)
+            host.show(drawn, status)
 
     def events(self) -> list[dict]:
         return [event for host in self.hosts for event in host.events()]

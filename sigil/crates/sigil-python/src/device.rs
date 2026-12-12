@@ -1,5 +1,6 @@
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -14,6 +15,11 @@ use crate::world::World;
 /// How many frames an uploaded image is kept for after a frame last used
 /// it.
 const IMAGE_RETENTION: u64 = 120;
+
+/// How many textures the device keeps to draw finished frames into. A
+/// frame is drawn into one nothing else holds, so this many frames can be
+/// held at once before a texture is made for the next.
+const OUTPUTS: usize = 4;
 
 /// How textures combine into a frame: a comparable description.
 #[pyclass(module = "sigil._native", frozen, from_py_object)]
@@ -129,6 +135,57 @@ impl Node {
 struct Slot {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
+}
+
+/// A finished frame, still a texture on the graphics device.
+///
+/// It is what a host is handed: one that shows textures takes it as it
+/// is, and one that wants pixels asks for them, which reads the texture
+/// back once however many ask. The texture is this frame's for as long as
+/// the frame is held; the device draws the next frame into another.
+#[pyclass(module = "sigil._native", unsendable)]
+pub(crate) struct Texture {
+    gpu: Gpu,
+    slot: Rc<Slot>,
+    image: OnceCell<sigil_picture::Image>,
+}
+
+impl Texture {
+    /// The device the texture is on, and the texture.
+    pub(crate) fn on_device(&self) -> (&Gpu, &wgpu::Texture) {
+        (&self.gpu, &self.slot.texture)
+    }
+}
+
+#[pymethods]
+impl Texture {
+    /// How many pixels across.
+    #[getter]
+    fn width(&self) -> u32 {
+        self.slot.texture.width()
+    }
+
+    /// How many pixels down.
+    #[getter]
+    fn height(&self) -> u32 {
+        self.slot.texture.height()
+    }
+
+    /// The frame's pixels, read back from the device the first time they
+    /// are asked for.
+    fn image(&self) -> PyResult<Image> {
+        if self.image.get().is_none() {
+            let rgba = self.gpu.read(&self.slot.texture).map_err(failed)?;
+            let image = sigil_picture::Image::from_rgba8(self.width(), self.height(), rgba).map_err(failed)?;
+            let _ = self.image.set(image);
+        }
+        let inner = self.image.get().expect("the pixels were read above").clone();
+        Ok(Image { inner })
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Texture({}x{})", self.width(), self.height())
+    }
 }
 
 /// A picture as the compositor asks for it: rasterised into whatever
@@ -256,7 +313,9 @@ pub(crate) struct Device {
     seen: HashMap<(u64, String), Seen>,
     /// How many different pictures have been seen.
     versions: u64,
-    output: Option<Slot>,
+    /// The textures finished frames are drawn into. One a frame still
+    /// holds is left alone.
+    outputs: Vec<Rc<Slot>>,
     frame: u64,
 }
 
@@ -280,7 +339,7 @@ impl Device {
             uploads: HashMap::new(),
             seen: HashMap::new(),
             versions: 0,
-            output: None,
+            outputs: Vec::new(),
             frame: 0,
         })
     }
@@ -305,7 +364,9 @@ impl Device {
         self.compositor.forget(stream);
     }
 
-    /// Renders one frame on the device, and reads it back when asked.
+    /// Renders one frame on the device and returns it as the texture it
+    /// was drawn into. Nothing is read back until the frame's pixels are
+    /// asked for.
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised into a texture the size of the composition
@@ -316,15 +377,14 @@ impl Device {
     /// it, which compositions, pictures and worlds alike read as a
     /// texture, with a fourth number where it is that many times finer
     /// than its reader. Everything is made on the device in the order it
-    /// is read, and only the finished frame is read back. The frame is
-    /// `width` by `height` units, so `width * scale` pixels across, and a
-    /// length in a composition is in units too.
+    /// is read. The frame is `width` by `height` units, so
+    /// `width * scale` pixels across, and a length in a composition is in
+    /// units too.
     ///
     /// `stream` says which run of frames this one belongs to: a composition
     /// that reads the previous frame reads the last one rendered on the
-    /// same stream. Without `read` the frame is drawn and kept as that
-    /// previous frame but not read back, and nothing is returned.
-    #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0, read=true))]
+    /// same stream.
+    #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0))]
     #[allow(clippy::too_many_arguments)]
     fn render(
         &mut self,
@@ -335,8 +395,7 @@ impl Device {
         scale: f64,
         time: f32,
         stream: u64,
-        read: bool,
-    ) -> PyResult<Option<Image>> {
+    ) -> PyResult<Texture> {
         let pixels = |units: f64| (units * scale).ceil();
         let (pixel_width, pixel_height) = (pixels(width), pixels(height));
         if !(pixel_width >= 1.0 && pixel_height >= 1.0 && scale > 0.0) {
@@ -410,15 +469,22 @@ impl Device {
         self.uploads.retain(|_, (_, last)| frame - *last <= IMAGE_RETENTION);
         self.seen.retain(|_, seen| frame - seen.frame <= IMAGE_RETENTION);
 
-        let fits = self.output.as_ref().is_some_and(|slot| {
-            (slot.texture.width(), slot.texture.height()) == (pixel_width, pixel_height)
-        });
-        if !fits {
-            let texture = self.gpu.texture(pixel_width, pixel_height, "sigil frame").map_err(failed)?;
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            self.output = Some(Slot { texture, view });
-        }
-        let output = self.output.as_ref().expect("the output was made above");
+        // A texture of another size is of no use to this frame, and one a
+        // frame still holds is that frame's.
+        self.outputs
+            .retain(|slot| (slot.texture.width(), slot.texture.height()) == (pixel_width, pixel_height));
+        let output = match self.outputs.iter().find(|slot| Rc::strong_count(slot) == 1) {
+            Some(free) => Rc::clone(free),
+            None => {
+                let texture = self.gpu.texture(pixel_width, pixel_height, "sigil frame").map_err(failed)?;
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                let made = Rc::new(Slot { texture, view });
+                if self.outputs.len() < OUTPUTS {
+                    self.outputs.push(Rc::clone(&made));
+                }
+                made
+            }
+        };
         let mut encoder = self
             .gpu
             .device
@@ -439,12 +505,10 @@ impl Device {
             )
             .map_err(refused)?;
         self.gpu.queue.submit([encoder.finish()]);
-        if !read {
-            return Ok(None);
-        }
-        let rgba = self.gpu.read(&output.texture).map_err(failed)?;
-        sigil_picture::Image::from_rgba8(pixel_width, pixel_height, rgba)
-            .map(|inner| Some(Image { inner }))
-            .map_err(failed)
+        Ok(Texture {
+            gpu: self.gpu.clone(),
+            slot: output,
+            image: OnceCell::new(),
+        })
     }
 }

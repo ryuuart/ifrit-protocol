@@ -22,7 +22,7 @@ mod _native {
     #[pymodule_export]
     use crate::convert::{parse_color, parse_duration, set_reporter};
     #[pymodule_export]
-    use crate::device::{Device, Node};
+    use crate::device::{Device, Node, Texture};
     #[pymodule_export]
     use crate::layout::Boxes;
     #[pymodule_export]

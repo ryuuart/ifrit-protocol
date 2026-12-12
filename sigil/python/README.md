@@ -785,8 +785,8 @@ and `shader(MASK, drawing, cover)` reads two. In an element tree a
 All of this happens on the graphics device: each maker's picture is
 rasterised into a texture there, a composition a drawing shows is a
 texture that drawing samples, the compositor makes them in the order
-they read one another, and the finished frame alone is read back, when
-pixels are asked for. A frame with a composition in a drawing therefore
+they read one another, and the finished frame stays there, a texture,
+until its pixels are asked for. A frame with a composition in a drawing therefore
 needs a device, and painted it is a surface named `composition`,
 `composition 2` and so on, which the frame's transcript shows with its
 size. `previous()` in one is that composition the frame before.
@@ -816,7 +816,11 @@ print(frame.transcript())                                 # the frame as text
 frame.render("cpu")                                       # pixels
 ```
 
-A `Frame` is still a description. `frame.render(target)` rasterises it:
+A `Frame` is still a description. `frame.draw(target)` draws it and
+gives a `Drawn`, the frame as it was drawn: on the graphics device a
+texture there, `drawn.texture`, whose pixels `drawn.image()` reads back
+the first time they are asked for; off it, its pixels and no texture.
+`frame.render(target)` is `frame.draw(target).image()`. The targets:
 
 | Target | What draws | Use |
 | --- | --- | --- |
@@ -853,10 +857,16 @@ writes the frame on show as a PNG. With no sketch it starts from an empty
 one. `save_sketch(name)` keeps the sketch in the sketchbook and
 `open_sketch(name)` runs a kept sketch or a sketch file in its place.
 
-The hosts are `sigil.host.preview.Preview` (a local web page) and
-`sigil.host.file.File` (the latest frame as a PNG, rewritten in place).
-The preview's server answers any program that asks as its page does: a
-frame as a PNG or as raw pixels, and input posted back. `sigil-window`,
+A host is anything with `show(drawn, status)`, `events()` and `closed`.
+It is shown each frame as a `Drawn` and takes from it what it shows: a
+host that shows textures takes `drawn.texture`, a host that shows pixels
+asks for `drawn.image()`, and a frame nobody asks the pixels of is never
+read back from the device. The hosts are `sigil.host.preview.Preview` (a
+local web page) and `sigil.host.file.File` (the latest frame as a PNG,
+rewritten in place). The preview reads a frame back only while something
+is asking it for pixels. Its server answers any program that asks as its
+page does: a frame as a PNG or as raw pixels, or its number and size
+alone, and input posted back. `sigil-window`,
 the program built from `hosts/window`, is such a program, and shows a
 sketch in a window of its own. `watch --until-eof` stops when its
 standard input ends, which is how a program that started it takes it

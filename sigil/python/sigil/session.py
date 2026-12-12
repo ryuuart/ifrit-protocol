@@ -3,7 +3,9 @@
 A :class:`Session` owns one sketch's instance, its context and its clock,
 and turns a moment of it into a :class:`Frame`: what ``draw`` returned,
 painted into named surfaces and the composition that joins them. A frame
-is still a description; :meth:`Frame.render` rasterises one.
+is still a description; :meth:`Frame.draw` draws one, which on the
+graphics device leaves it a texture there, and :meth:`Frame.render`
+gives its pixels.
 
 The clock is the caller's. Nothing here reads the time of day, so the
 same calls give the same frames on any machine. The session owns the
@@ -31,7 +33,7 @@ from .size import Size
 from .sketch import Sketch, as_sketch
 from .world import Staged
 
-__all__ = ["Frame", "Session", "device", "has_device"]
+__all__ = ["Drawn", "Frame", "Session", "device", "has_device"]
 
 _device: _native.Device | None = None
 _streams = itertools.count(1)
@@ -57,6 +59,41 @@ def has_device() -> bool:
     except RuntimeError:
         return False
     return True
+
+
+class Drawn:
+    """A frame as it was drawn.
+
+    Drawn on the graphics device it is a texture there: a host that
+    shows textures takes :attr:`texture` as it is, and :meth:`image`
+    reads the pixels back the first time they are asked for and not
+    before. Drawn without a device it is its pixels, and has no texture.
+    """
+
+    __slots__ = ("texture", "_image")
+
+    def __init__(self, *, texture: _native.Texture | None = None, image: _native.Image | None = None):
+        if (texture is None) == (image is None):
+            raise ValueError("a drawn frame is a texture on the device or an image, one of the two")
+        #: The frame on the graphics device, or ``None`` when it was drawn without one.
+        self.texture = texture
+        self._image = image
+
+    @property
+    def width(self) -> int:
+        """How many pixels across."""
+        return (self.texture or self._image).width
+
+    @property
+    def height(self) -> int:
+        """How many pixels down."""
+        return (self.texture or self._image).height
+
+    def image(self) -> _native.Image:
+        """The frame's pixels."""
+        if self._image is None:
+            self._image = self.texture.image()
+        return self._image
 
 
 @dataclass
@@ -122,7 +159,7 @@ class Frame:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
-    def _drawn(self, scale: float) -> dict[str, object]:
+    def _sources(self, scale: float) -> dict[str, object]:
         """The surfaces as the device takes them.
 
         A world goes as its renderer readied with its scene, which the
@@ -131,15 +168,15 @@ class Frame:
         description with its size in units, for the device to make as
         fine as whatever reads it, times its own density.
         """
-        drawn = dict(self.surfaces)
+        sources = dict(self.surfaces)
         for name, world in self.worlds().items():
-            drawn[name] = world.staged(scale)
+            sources[name] = world.staged(scale)
         for name, composed in self.composed().items():
-            drawn[name] = composed._native()
-        return drawn
+            sources[name] = composed._native()
+        return sources
 
-    def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
-        """Rasterises the frame.
+    def draw(self, target: str = "auto", scale: float | None = None) -> Drawn:
+        """Draws the frame.
 
         ``cpu`` draws with the reference rasteriser, whose pixels are the
         same on every machine, and refuses a frame that needs a device;
@@ -152,7 +189,7 @@ class Frame:
         On the device every surface is made there in the order it is
         read, a drawing sampling the compositions it shows as textures
         and a world wearing what it wears as textures, and the finished
-        frame alone is read back.
+        frame stays there, a texture, until its pixels are asked for.
         """
         scale = self.scale if scale is None else scale
         if target not in ("auto", "cpu", "device", "live"):
@@ -163,15 +200,18 @@ class Frame:
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
-            return device().render(self.composition._native(), self._drawn(scale), self.width,
-                                   self.height, scale, self.time, self.stream)
-        return _native.render_cpu(self.picture(), self.width, self.height, scale, None, target != "fast")
+            return Drawn(texture=device().render(self.composition._native(), self._sources(scale), self.width,
+                                                 self.height, scale, self.time, self.stream))
+        return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, scale, None,
+                                              target != "fast"))
+
+    def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
+        """The frame's pixels: :meth:`draw`, read back where it was drawn on the device."""
+        return self.draw(target, scale).image()
 
     def feed(self, scale: float | None = None) -> None:
-        """Draws the frame on the device only so that the next one can read it back as the frame before."""
-        scale = self.scale if scale is None else scale
-        device().render(self.composition._native(), self._drawn(scale), self.width, self.height,
-                        scale, self.time, self.stream, False)
+        """Draws the frame on the device only so that the next one can read it as the frame before."""
+        self.draw("device", scale)
 
 
 def _indent(text: str) -> str:

@@ -69,7 +69,7 @@ def test_the_device_and_the_reference_agree_on_a_stack(needs_device):
     composed = painter.composition(stack(solid("#202020"), square("#ff0000"),
                                          layer(square("#0000ff", x=10), opacity=0.5)))
     reference = sigil.render_cpu(_flatten(composed, painter.surfaces, 40, 20), 40, 20)
-    drawn = sigil.device().render(composed._native(), painter.surfaces, 40, 20)
+    drawn = sigil.device().render(composed._native(), painter.surfaces, 40, 20).image()
     report = sigil.compare_images(reference, drawn)
     assert report["content"]["max"] <= 2 and report["clear"]["max"] <= 2
 
@@ -79,7 +79,7 @@ def test_lengths_in_a_composition_are_units_whatever_the_scale(needs_device):
     composed = painter.composition(stack(solid("#000000"),
                                          layer(square("#ffffff", size=10), transform=Transform.translate(20, 0))))
     for scale in (1.0, 2.0):
-        image = sigil.device().render(composed._native(), painter.surfaces, 40, 20, scale)
+        image = sigil.device().render(composed._native(), painter.surfaces, 40, 20, scale).image()
         assert (image.width, image.height) == (40 * scale, 20 * scale)
         # The square sits from 20 to 30 units across at either scale.
         assert image.pixel(int(25 * scale), int(5 * scale))[0] == 255
@@ -94,7 +94,7 @@ def test_a_shader_reads_its_inputs_uniforms_and_clock(needs_device):
     }
     """
     composed = shader(tint, solid("#404040"), gain=2.0, tint=(0.0, 0.25, 0.0, 0.0))
-    image = sigil.device().render(composed._native(), {}, 8, 8, 1.0, 2.0)
+    image = sigil.device().render(composed._native(), {}, 8, 8, 1.0, 2.0).image()
     assert image.pixel(4, 4) == (128, 255, 128, 255)
     with pytest.raises(ValueError, match="shade"):
         sigil.device().render(shader("fn wrong() {}", solid("#000"))._native(), {}, 8, 8)

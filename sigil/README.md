@@ -162,6 +162,12 @@ reads only such surfaces. A picture can tell; a composition can, with
 the time counted where a shader in it reads the clock; a world can, by
 its scene and what it wears.
 
+**A frame leaves as it entered, a texture.** The finished frame is a
+texture on the one device, and that is what a host is handed. A host
+that shows textures takes it as it is; a host that shows pixels asks
+for them, which reads the texture back once however many ask. A frame
+whose pixels nobody wants is never read back.
+
 **The session is the stage and the clock.** A `Session` owns a sketch's
 time and state and turns a moment into a frame. It reads no clock of its
 own. A host (a headless render, the browser preview, a Bevy window)
@@ -397,7 +403,8 @@ and drops their machinery:
 
 - The live hosts are a browser preview over a local socket, a file that
   is rewritten each frame, and a window (`hosts/window`) that takes
-  frames over the same socket. Each frame reaches them through the CPU.
+  frames over the same socket. Each of them shows pixels, so a frame it
+  shows is read back from the device.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
 - Audio, video and capture devices are not adapted yet.

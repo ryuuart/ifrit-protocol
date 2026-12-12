@@ -15,7 +15,9 @@ What the page says is what any other viewer says:
     ``playing``, ``generation`` and ``error``. The body is a PNG. With
     ``&pixels=rgba8`` it is instead the frame's pixels, four bytes each,
     row after row from the top, colour not multiplied by alpha, with
-    ``X-Width`` and ``X-Height`` their counts. The body is empty when
+    ``X-Width`` and ``X-Height`` their counts. With ``&pixels=none``
+    there is no body, for a viewer that has the frame some other way and
+    wants its number, its size and the status. The body is empty when
     only the status changed and no frame has been drawn yet.
 ``POST /event``
     Takes one JSON object: ``{"type": "pointer", "x", "y", "pressed",
@@ -28,12 +30,18 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .._native import Image
+from ..session import Drawn
 
-__all__ = ["Preview"]
+__all__ = ["Preview", "WATCHED"]
+
+#: How many seconds after pixels were last asked for a frame is still read
+#: back as it is shown, so that whoever asked finds the next one ready.
+WATCHED = 2.0
 
 _PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>sigil</title>
@@ -111,13 +119,25 @@ loop();
 
 
 class Preview:
-    """Serves a running sketch to a browser on this machine."""
+    """Serves a running sketch to a browser on this machine.
+
+    A frame is read back from the graphics device only for someone who
+    asks for its pixels: while a browser is watching, as each frame is
+    shown, and otherwise not at all. The first to ask after nobody was
+    watching waits for the sketch's own thread to read the frame that
+    stands, which it does the next time it asks for input.
+    """
 
     def __init__(self, port: int = 8765, address: str = "127.0.0.1"):
         self.closed = False
         self._ready = threading.Condition()
         self._index = 0
+        # The frame on show, and its pixels once somebody has wanted them.
+        self._drawn: Drawn | None = None
         self._image: Image | None = None
+        # When pixels were last asked for, and how many askers are waiting for them now.
+        self._asked = float("-inf")
+        self._asking = 0
         # The frame on show in each form asked for so far: encoded once, served to every asker.
         self._encoded: dict[str, bytes] = {}
         self._status = "{}"
@@ -169,43 +189,66 @@ class Preview:
         self._thread.start()
 
     def _serve_frame(self, handler, after: int, form: str) -> None:
-        if form not in ("png", "rgba8"):
-            handler._reply(400, "text/plain", b"pixels is png or rgba8")
+        if form not in ("png", "rgba8", "none"):
+            handler._reply(400, "text/plain", b"pixels is png, rgba8 or none")
             return
         with self._ready:
-            self._ready.wait_for(lambda: self._index > after or self.closed, timeout=5.0)
-            if self._index <= after:
-                handler._reply(204, "image/png", b"")
-                return
-            index, image, status = self._index, self._image, self._status
-            if image is None:
+            if form != "none":
+                self._asked = time.monotonic()
+                self._asking += 1
+            try:
+                self._ready.wait_for(lambda: self._index > after or self.closed, timeout=5.0)
+                if self._index <= after:
+                    handler._reply(204, "image/png", b"")
+                    return
+                if form != "none":
+                    # The pixels of the frame that stands are read on the
+                    # sketch's thread, which is told here that they are wanted.
+                    self._ready.wait_for(lambda: self._image is not None or self._drawn is None or self.closed,
+                                         timeout=5.0)
+            finally:
+                if form != "none":
+                    self._asked = time.monotonic()
+                    self._asking -= 1
+            index, drawn, image, status = self._index, self._drawn, self._image, self._status
+            if form == "none" or image is None:
                 body = b""
             elif form in self._encoded:
                 body = self._encoded[form]
             else:
                 body = self._encoded[form] = bytes(image.to_png() if form == "png" else image.rgba8())
         headers = {"X-Frame": str(index), "X-Status": urllib.parse.quote(status)}
-        if form == "rgba8" and image is not None:
-            headers.update({"X-Width": str(image.width), "X-Height": str(image.height)})
+        if form != "png" and drawn is not None:
+            headers.update({"X-Width": str(drawn.width), "X-Height": str(drawn.height)})
         try:
             handler._reply(200, "image/png" if form == "png" else "application/octet-stream", body, headers)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def show(self, image: Image | None, status: dict) -> None:
-        """Publishes a frame, or with no image the status alone over the frame that stands."""
+    def _watched(self) -> bool:
+        """Whether someone is asking for pixels, or was a moment ago."""
+        return self._asking > 0 or time.monotonic() - self._asked <= WATCHED
+
+    def show(self, drawn: Drawn | None, status: dict) -> None:
+        """Publishes a frame, or with none the status alone over the frame that stands."""
         text = json.dumps(status)
         with self._ready:
-            if image is None and text == self._status:
+            if drawn is None and text == self._status:
                 return
-            if image is not None:
-                self._image = image
+            if drawn is not None:
+                self._drawn = drawn
+                # Pixels that are already here cost nothing to keep.
+                self._image = drawn.image() if drawn.texture is None or self._watched() else None
                 self._encoded = {}
             self._status = text
             self._index += 1
             self._ready.notify_all()
 
     def events(self) -> list[dict]:
+        with self._ready:
+            if self._image is None and self._drawn is not None and self._asking:
+                self._image = self._drawn.image()
+                self._ready.notify_all()
         with self._events_lock:
             events, self._events = self._events, []
         return events

@@ -22,7 +22,7 @@ import traceback
 
 from . import loader, reload
 from ._native import Image
-from .session import Session
+from .session import Drawn, Session
 from .sketch import Sketch, _from_namespace
 
 __all__ = ["CATCH_UP", "Clock", "Live", "run"]
@@ -62,7 +62,8 @@ class Live:
         self.error: str | None = None
         #: How many times a version of the sketch was taken up.
         self.generation = 0
-        self.image: Image | None = None
+        #: The last frame that drew, as it was drawn.
+        self.drawn: Drawn | None = None
         self.session: Session | None = None
         self._report = report or (lambda message: print(message, file=sys.stderr))
         self._stamps: dict[str, float] = {}
@@ -197,12 +198,17 @@ class Live:
 
     # -- frames -----------------------------------------------------------
 
-    def step(self, elapsed: float) -> Image | None:
+    @property
+    def image(self) -> Image | None:
+        """The pixels of the last frame that drew, read back from the device when it was drawn there."""
+        return None if self.drawn is None else self.drawn.image()
+
+    def step(self, elapsed: float) -> Drawn | None:
         """Moves the clock by ``elapsed`` seconds of wall time, at most :data:`CATCH_UP`, and draws.
 
-        Returns the new image, or ``None`` when there is nothing new to
-        show: the clock is paused and nothing changed, or drawing failed
-        and the last good image stands.
+        Returns the new frame as it was drawn, or ``None`` when there is
+        nothing new to show: the clock is paused and nothing changed, or
+        drawing failed and the last good frame stands.
         """
         moved = self.clock.tick(min(elapsed, CATCH_UP))
         if not (moved or self._dirty):
@@ -210,7 +216,7 @@ class Live:
         self._dirty = False
         try:
             frame = self.session.frame(self.clock.time)
-            self.image = frame.render(self.target, self.scale)
+            self.drawn = frame.draw(self.target, self.scale)
         except Exception:
             self._fail("drawing a frame")
             if self._undo is not None:
@@ -222,7 +228,7 @@ class Live:
         self._undo = None
         if self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
-        return self.image
+        return self.drawn
 
     def status(self) -> dict:
         width, height = self.session.settings.size
@@ -247,8 +253,12 @@ def _stamp(file: str) -> float:
 def run(live: Live, host, *, fps: float | None = None, prompt=None, until=None) -> None:
     """Runs a live sketch on a host until the host closes or ``until()`` says so.
 
-    A host has ``show(image, status)``, ``events()`` returning what input
-    arrived since it was last asked, and ``closed``.
+    A host has ``show(drawn, status)``, ``events()`` returning what input
+    arrived since it was last asked, and ``closed``. What it is shown is
+    the frame as it was drawn, a :class:`~sigil.session.Drawn`: a host
+    that shows textures takes its texture, and one that wants pixels asks
+    it for its image, so a frame nobody wants the pixels of is never read
+    back from the device.
     """
     last = time.perf_counter()
     while not host.closed and not (until and until()):
@@ -260,10 +270,10 @@ def run(live: Live, host, *, fps: float | None = None, prompt=None, until=None) 
         for event in host.events():
             _deliver(live, event)
         now = time.perf_counter()
-        image = live.step(now - last)
+        drawn = live.step(now - last)
         last = now
-        if image is not None:
-            host.show(image, live.status())
+        if drawn is not None:
+            host.show(drawn, live.status())
         elif live.error is not None:
             host.show(None, live.status())
         spare = period - (time.perf_counter() - now)

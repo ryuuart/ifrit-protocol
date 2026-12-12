@@ -95,7 +95,7 @@ def test_saving_keeps_the_running_data_and_gives_it_the_new_code(tmp_path):
 
     write(path, COUNTER.format(step=10, ink="#00ff00"), later=2)
     assert live.poll() and live.generation == 2
-    image = live.step(0.2)
+    image = live.step(0.2).image()
     # The same instance and the same tally, stepping by the new code; setup did not run again.
     assert live.session.instance is instance and instance.setups == 1
     assert instance.tally.count == 22
@@ -115,13 +115,13 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     path = write(tmp_path / "live.py", COUNTER.format(step=1, ink="#ff0000"))
     reports = []
     live = Live(path, target="cpu", report=reports.append)
-    assert live.step(0.5).pixel(5, 5) == (255, 0, 0, 255)
+    assert live.step(0.5).image().pixel(5, 5) == (255, 0, 0, 255)
     instance = live.session.instance
 
     write(path, "class Counter:\n    def draw(self:", later=2)
     assert live.poll() and live.generation == 1
     assert "SyntaxError" in live.error and len(reports) == 1
-    assert live.step(0.5).pixel(5, 5) == (255, 0, 0, 255)
+    assert live.step(0.5).image().pixel(5, 5) == (255, 0, 0, 255)
 
     failing = COUNTER.format(step="1 / 0", ink="#00ff00")
     write(path, failing, later=4)
@@ -131,14 +131,14 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     assert live.image.pixel(5, 5) == (255, 0, 0, 255)
     # The code that worked runs on: the next frame steps and draws by it,
     # and the failure stays on show until a version that draws is saved.
-    assert live.step(0.1).pixel(5, 5) == (255, 0, 0, 255)
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
     assert live.session.instance is instance
     assert "ZeroDivisionError" in live.error and "ZeroDivisionError" in live.status()["error"]
     assert len(reports) == 2
 
     write(path, COUNTER.format(step=1, ink="#00ff00"), later=6)
     assert live.poll() and live.generation == 3 and live.error is None
-    assert live.step(0.5).pixel(5, 5) == (0, 255, 0, 255)
+    assert live.step(0.5).image().pixel(5, 5) == (0, 255, 0, 255)
     # The clock ran on through every version, at most a catch-up a frame.
     assert live.clock.time == pytest.approx(CATCH_UP * 4 + 0.1)
 
@@ -183,11 +183,12 @@ def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
 
     from sigil import Image, io
     from sigil.host.preview import Preview
+    from sigil.session import Drawn
 
     image = Image.from_rgba8(4, 2, bytes([255, 0, 0, 255]) * 8)
     preview = Preview(0)
     try:
-        preview.show(image, {"name": "dot", "width": 4.0, "height": 2.0})
+        preview.show(Drawn(image=image), {"name": "dot", "width": 4.0, "height": 2.0})
         with urllib.request.urlopen(preview.url + "frame?after=0&pixels=rgba8") as reply:
             pixels = reply.read()
             assert (reply.headers["X-Frame"], reply.headers["X-Width"], reply.headers["X-Height"]) == ("1", "4", "2")
@@ -198,6 +199,79 @@ def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
         event = {"type": "key", "key": "a", "pressed": True}
         urllib.request.urlopen(urllib.request.Request(preview.url + "event", json.dumps(event).encode())).close()
         assert preview.events() == [event] and preview.events() == []
+    finally:
+        preview.close()
+
+
+def test_a_frame_drawn_on_the_device_is_a_texture_until_its_pixels_are_asked_for(needs_device):
+    from sigil import Graphics
+    from sigil.painter import Painter
+    from sigil.session import Frame
+
+    def framed(color):
+        canvas = Graphics(8, 8)
+        canvas.clear(color)
+        painter = Painter()
+        composed = painter.composition(canvas)
+        return Frame(8, 8, 0.0, 0, painter.surfaces, composed)
+
+    red = framed("#ff0000").draw("device", 2.0)
+    assert red.texture is not None and (red.width, red.height) == (16, 16)
+    # A frame that is held is not drawn over by the one after it.
+    blue = framed("#0000ff").draw("device", 2.0)
+    assert red.image().pixel(8, 8) == (255, 0, 0, 255)
+    assert blue.image().pixel(8, 8) == (0, 0, 255, 255)
+    # The pixels are read back once.
+    assert red.image() is red.image()
+    # Drawn without a device a frame is its pixels and has no texture.
+    plain = framed("#00ff00").draw("cpu")
+    assert plain.texture is None and plain.image().pixel(4, 4) == (0, 255, 0, 255)
+
+
+def test_the_preview_reads_a_frame_back_only_for_someone_who_asks_for_its_pixels():
+    import threading
+    import urllib.request
+
+    from sigil import Image
+    from sigil.host.preview import Preview
+
+    class OnDevice:
+        """A drawn frame that counts how often its pixels are read back."""
+
+        texture = object()
+        width, height = 4, 2
+
+        def __init__(self):
+            self.reads = 0
+
+        def image(self):
+            self.reads += 1
+            return Image.from_rgba8(4, 2, bytes([0, 0, 255, 255]) * 8)
+
+    preview = Preview(0)
+    try:
+        first = OnDevice()
+        preview.show(first, {"name": "dot"})
+        # A viewer that has the frame some other way is told its number and size, and nothing is read.
+        with urllib.request.urlopen(preview.url + "frame?after=0&pixels=none") as reply:
+            assert reply.read() == b""
+            assert (reply.headers["X-Frame"], reply.headers["X-Width"], reply.headers["X-Height"]) == ("1", "4", "2")
+        assert preview.events() == [] and first.reads == 0
+
+        # The first to ask for pixels waits for the sketch's thread to read the frame that stands.
+        pixels = []
+        asker = threading.Thread(
+            target=lambda: pixels.append(urllib.request.urlopen(preview.url + "frame?after=0&pixels=rgba8").read()))
+        asker.start()
+        while asker.is_alive():
+            preview.events()
+            asker.join(0.01)
+        assert pixels == [bytes([0, 0, 255, 255]) * 8] and first.reads == 1
+
+        # While someone is watching, a frame is read as it is shown.
+        second = OnDevice()
+        preview.show(second, {"name": "dot"})
+        assert second.reads == 1
     finally:
         preview.close()
 
