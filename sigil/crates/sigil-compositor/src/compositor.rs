@@ -94,9 +94,33 @@ struct Retained {
     read: u64,
 }
 
-/// Which kept texture is which: the run of frames, the surface's name,
-/// and, for a drawing with no size of its own, the room it was drawn in.
+/// Which kept texture is which: the run of frames, the surface's name
+/// (the frame's own composition has none), and, for a surface made for
+/// whatever reads it, the room it was made in.
 type Place = (u64, String, Option<(Size, u64)>);
+
+/// Which readers the texture a surface was made in serves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fits {
+    /// Every one: the surface has a size of its own in pixels.
+    Any,
+    /// Those that read it at this many pixels a unit: a composition has a
+    /// size in units, and is made as fine as its reader.
+    Scale(f64),
+    /// Those drawn in this room: a drawing with no size of its own fills
+    /// its reader's.
+    Room(Room),
+}
+
+impl Fits {
+    fn serves(self, reader: Room) -> bool {
+        match self {
+            Fits::Any => true,
+            Fits::Scale(scale) => scale == reader.scale,
+            Fits::Room(room) => room == reader,
+        }
+    }
+}
 
 /// What one composition is evaluated in: its size, the clock, the texture
 /// of every source it names, and whose history it reads.
@@ -106,14 +130,12 @@ struct Scope<'a> {
     scale: f64,
     time: f32,
     sources: &'a HashMap<String, wgpu::TextureView>,
-    history: &'a (u64, String),
+    history: &'a Place,
 }
 
 /// One texture a surface was made in.
 struct Ready {
-    /// The room it was made for, when that was its reader's and another
-    /// reader's may differ.
-    room: Option<Room>,
+    fits: Fits,
     view: wgpu::TextureView,
     /// A number for what it was made from, when that could be told.
     version: Option<u64>,
@@ -122,9 +144,8 @@ struct Ready {
 /// What a render has made of its frame's surfaces so far.
 #[derive(Default)]
 struct Made {
-    /// The texture of each surface made, by name. A drawing with no size of
-    /// its own has one for each room it was read in; anything else has one,
-    /// whatever reads it.
+    /// The texture of each surface made, by name: one for each kind of
+    /// reader it was made for.
     views: HashMap<String, Vec<Ready>>,
     /// The pooled textures behind them, given back once the frame is
     /// recorded, since any later reader may still name them.
@@ -178,9 +199,10 @@ pub struct Compositor {
     renders: u64,
     /// Textures by size. A size the last frame did not use is let go.
     pool: HashMap<Size, Bucket>,
-    /// The finished composition before this one, by run and by the name of
-    /// the surface the composition makes; the frame's own has no name.
-    previous: HashMap<(u64, String), Kept>,
+    /// The finished composition before this one, by where it was made.
+    previous: HashMap<Place, Kept>,
+    /// Whether each assembled pass reads the frame's time.
+    clocked: HashMap<String, bool>,
     /// The textures of surfaces that could tell what they were made from,
     /// kept so that one that has not changed is not made again.
     retained: HashMap<Place, Retained>,
@@ -203,6 +225,7 @@ impl Compositor {
             renders: 0,
             pool: HashMap::new(),
             previous: HashMap::new(),
+            clocked: HashMap::new(),
             retained: HashMap::new(),
         }
     }
@@ -210,7 +233,7 @@ impl Compositor {
     /// Forgets a run of frames: what its compositions kept for the frame
     /// after.
     pub fn forget(&mut self, run: u64) {
-        self.previous.retain(|(of, _), _| *of != run);
+        self.previous.retain(|(of, _, _), _| *of != run);
         self.retained.retain(|(of, _, _), _| *of != run);
     }
 
@@ -245,7 +268,8 @@ impl Compositor {
             size: (frame.width, frame.height),
             scale: frame.scale,
         };
-        let rendered = self.compose(node, room, "", self.output, target, frame, &mut made, encoder);
+        let own = (frame.run, String::new(), None);
+        let rendered = self.compose(node, room, own, self.output, target, frame, &mut made, encoder);
         for held in made.held {
             self.give_back(held);
         }
@@ -253,20 +277,21 @@ impl Compositor {
         // frame before it to offer the next time it is made.
         let (run, renders) = (frame.run, self.renders);
         self.previous
-            .retain(|(of, _), kept| *of != run || kept.kept == renders);
+            .retain(|(of, _, _), kept| *of != run || kept.kept == renders);
         self.retained.retain(|_, kept| renders - kept.read <= RETENTION);
         self.pool.retain(|_, bucket| bucket.used == renders);
         rendered
     }
 
     /// Records one composition into `target`: the frame's own, or the one
-    /// that makes the surface called `name`.
+    /// that makes a surface. `history` is where it keeps itself for the
+    /// frame after to read.
     #[allow(clippy::too_many_arguments)]
     fn compose<'a>(
         &mut self,
         node: &Node,
         room: Room,
-        name: &str,
+        history: Place,
         format: wgpu::TextureFormat,
         target: &wgpu::TextureView,
         frame: &mut Frame<'a>,
@@ -275,7 +300,6 @@ impl Compositor {
     ) -> Result<()> {
         let size = room.size;
         let (sources, _) = self.surfaces(&node.sources(), room, frame, made, encoder)?;
-        let history = (frame.run, name.to_owned());
         let scope = Scope {
             size,
             scale: room.scale,
@@ -343,7 +367,7 @@ impl Compositor {
         let ready = made.views.get(name).and_then(|sized| {
             sized
                 .iter()
-                .find(|ready| ready.room.is_none_or(|room| room == reader))
+                .find(|ready| ready.fits.serves(reader))
         });
         if let Some(ready) = ready {
             return Ok((ready.view.clone(), ready.version));
@@ -366,18 +390,17 @@ impl Compositor {
         let outcome = self.make(name, &mut surface, reader, frame, made, encoder);
         made.open.pop();
         frame.surfaces.insert(name.to_owned(), surface);
-        let (room, view, version) = outcome?;
+        let (fits, view, version) = outcome?;
         made.views.entry(name.to_owned()).or_default().push(Ready {
-            room,
+            fits,
             view: view.clone(),
             version,
         });
         Ok((view, version))
     }
 
-    /// Makes a surface: its texture, the room it was made for when that
-    /// is its reader's and another reader's may differ, and a number for
-    /// what it was made from when that can be told. A surface that can
+    /// Makes a surface: its texture, which readers that texture serves,
+    /// and a number for what it was made from when that can be told. A surface that can
     /// tell, and whose number is the one its kept texture was made from,
     /// is not made again.
     fn make<'a>(
@@ -388,9 +411,9 @@ impl Compositor {
         frame: &mut Frame<'a>,
         made: &mut Made,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<(Option<Room>, wgpu::TextureView, Option<u64>)> {
+    ) -> Result<(Fits, wgpu::TextureView, Option<u64>)> {
         match surface {
-            Surface::Texture(view) => Ok((None, view.clone(), None)),
+            Surface::Texture { view, version } => Ok((Fits::Any, view.clone(), *version)),
             Surface::Drawn(drawing) => {
                 let own = drawing.size();
                 let room = Room {
@@ -405,10 +428,11 @@ impl Compositor {
                 let reads = drawing.reads();
                 let (read, versions) = self.surfaces(&reads, room, frame, made, encoder)?;
                 let version = drawing.version().and_then(|own| told(own, room, &reads, &versions));
-                let at = if own.is_some() { None } else { Some(room) };
-                let place = (frame.run, name.to_owned(), at.map(|room| (room.size, room.scale.to_bits())));
+                let fits = if own.is_some() { Fits::Any } else { Fits::Room(room) };
+                let at = own.is_none().then(|| (room.size, room.scale.to_bits()));
+                let place = (frame.run, name.to_owned(), at);
                 if let Some(view) = self.kept(&place, version, room.size) {
-                    return Ok((at, view, version));
+                    return Ok((fits, view, version));
                 }
                 let target = self.take(room.size)?;
                 let view = target.view.clone();
@@ -425,40 +449,58 @@ impl Compositor {
                 });
                 self.keep(place, version.filter(|_| drawn.is_ok()), target, made);
                 drawn?;
-                Ok((at, view, version))
+                Ok((fits, view, version))
             }
             Surface::Composed {
                 node,
                 width,
                 height,
-                scale,
+                density,
             } => {
-                let room = Room {
-                    size: (*width, *height),
-                    scale: *scale,
-                };
-                if room.size.0 == 0 || room.size.1 == 0 {
+                let fits = Fits::Scale(reader.scale);
+                let scale = reader.scale * *density;
+                let pixels = |units: f64| (units * scale).ceil();
+                let (across, down) = (pixels(*width), pixels(*height));
+                if !(across >= 1.0 && down >= 1.0 && across <= f64::from(u32::MAX) && down <= f64::from(u32::MAX)) {
                     return Err(Error::new(format!(
                         "the surface named '{name}' is a composition with no pixels"
                     )));
                 }
+                let room = Room {
+                    size: (across as u32, down as u32),
+                    scale,
+                };
                 let sources = node.sources();
                 let (_, versions) = self.surfaces(&sources, room, frame, made, encoder)?;
                 let version = node
-                    .version(frame.time)
+                    .version(frame.time, &mut |shader| self.reads_clock(shader))
                     .and_then(|own| told(own, room, &sources, &versions));
-                let place = (frame.run, name.to_owned(), None);
+                let place = (frame.run, name.to_owned(), Some((room.size, room.scale.to_bits())));
                 if let Some(view) = self.kept(&place, version, room.size) {
-                    return Ok((None, view, version));
+                    return Ok((fits, view, version));
                 }
                 let target = self.take(room.size)?;
                 let view = target.view.clone();
-                let composed = self.compose(node, room, name, FORMAT, &view, frame, made, encoder);
+                let composed = self.compose(node, room, place.clone(), FORMAT, &view, frame, made, encoder);
                 self.keep(place, version.filter(|_| composed.is_ok()), target, made);
                 composed?;
-                Ok((None, view, version))
+                Ok((fits, view, version))
             }
         }
+    }
+
+    /// Whether a shader's program reads the frame's time, asked of the
+    /// device's own reading of it once for each program.
+    fn reads_clock(&mut self, shader: &Shader) -> bool {
+        let Ok(source) = assemble(&shader.wgsl, shader.inputs.len(), &shader.uniforms) else {
+            return true;
+        };
+        if let Some(known) = self.clocked.get(&source) {
+            return *known;
+        }
+        let reads = crate::shader::reads_clock(&source);
+        self.clocked.insert(source, reads);
+        reads
     }
 
     /// The texture kept at a place, when it was made from `version` at
@@ -577,10 +619,12 @@ impl Compositor {
                 if *sigma <= 0.0 {
                     return Ok(value);
                 }
-                let across = self.blur(&value.view, [1.0, 0.0], *sigma, scope, encoder);
+                // A blur's reach is in units, and the pass counts pixels.
+                let sigma = *sigma * scope.scale as f32;
+                let across = self.blur(&value.view, [1.0, 0.0], sigma, scope, encoder);
                 self.release(value);
                 let across = across?;
-                let down = self.blur(&across.view, [0.0, 1.0], *sigma, scope, encoder);
+                let down = self.blur(&across.view, [0.0, 1.0], sigma, scope, encoder);
                 self.give_back(across);
                 Ok(owned(down?))
             }
@@ -636,7 +680,10 @@ impl Compositor {
         } else if layer.transform.determinant().abs() < 1e-12 {
             return Ok(());
         } else {
-            layer.transform.inverse()
+            // A placement is in units and the pass walks pixels, so what
+            // it moves by is carried into pixels.
+            let [a, b, c, d, e, f] = layer.transform.as_coeffs();
+            Affine::new([a, b, c, d, e * scope.scale, f * scope.scale]).inverse()
         };
         let [a, b, c, d, e, f] = placement.as_coeffs().map(|value| value as f32);
         let uniforms = [

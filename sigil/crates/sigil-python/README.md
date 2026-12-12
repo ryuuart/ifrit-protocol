@@ -23,9 +23,9 @@ surfaces to one compositor on one graphics device:
 | A surface given as | Is made by |
 | --- | --- |
 | a `Picture` | the device's rasteriser, recording when the compositor asks, at the pixels a unit of whatever reads it |
-| an `Image` | an upload, once |
+| an `Image` | an upload, once; an image is never drawn on, so the one it is says what its texture holds |
 | a `World` readied with a scene | the world's renderer, started on the same device, rendering into the texture the compositor hands it |
-| `(node, width, height)`, with a fourth number for pixels a unit of its own | the compositor |
+| `(node, width, height)` in units, with a fourth number for how many times finer than its reader it is | the compositor |
 
 The compositor makes them in the order they read one another and the
 device reads back the finished frame only when asked to. Each stream of

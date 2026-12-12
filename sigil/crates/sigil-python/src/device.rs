@@ -92,7 +92,7 @@ impl Node {
         })))
     }
 
-    /// This node under a Gaussian blur of `sigma` pixels.
+    /// This node under a Gaussian blur of `sigma` units.
     fn blurred(&self, sigma: f32) -> Self {
         Self::of(self.inner.clone().blurred(sigma))
     }
@@ -308,15 +308,17 @@ impl Device {
     /// Renders one frame on the device, and reads it back when asked.
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
-    /// `Picture`, rasterised at `scale` pixels a unit into a texture the
-    /// size of the composition that reads it; an `Image`, uploaded once; a
-    /// `World` readied with a scene, rendered at its own size into a
-    /// texture of the frame's; or `(node, width, height)`, a composition
-    /// made at that size in units, which compositions, pictures and worlds
-    /// alike read as a texture, with a fourth number where it is made at
-    /// its own pixels a unit and not the frame's. Everything is made on the device in the order it
-    /// is read, and only the finished frame is read back. The frame is `width` by `height` units, so
-    /// `width * scale` pixels across.
+    /// `Picture`, rasterised into a texture the size of the composition
+    /// that reads it, at that composition's pixels a unit; an `Image`,
+    /// uploaded once; a `World` readied with a scene, rendered at its own
+    /// size into a texture of the frame's; or `(node, width, height)`, a
+    /// composition made at that size in units, as fine as whatever reads
+    /// it, which compositions, pictures and worlds alike read as a
+    /// texture, with a fourth number where it is that many times finer
+    /// than its reader. Everything is made on the device in the order it
+    /// is read, and only the finished frame is read back. The frame is
+    /// `width` by `height` units, so `width * scale` pixels across, and a
+    /// length in a composition is in units too.
     ///
     /// `stream` says which run of frames this one belongs to: a composition
     /// that reads the previous frame reads the last one rendered on the
@@ -376,22 +378,26 @@ impl Device {
                         view
                     }
                 };
-                Surface::Texture(view)
-            } else if let Ok((composed, across, down, its)) = value
+                // An image is never drawn on, so the one it is says what
+                // its texture holds.
+                Surface::Texture {
+                    view,
+                    version: Some(image.id()),
+                }
+            } else if let Ok((composed, width, height, density)) = value
                 .extract::<(Node, f64, f64, f64)>()
-                .or_else(|_| value.extract::<(Node, f64, f64)>().map(|(node, across, down)| (node, across, down, scale)))
+                .or_else(|_| value.extract::<(Node, f64, f64)>().map(|(node, width, height)| (node, width, height, 1.0)))
             {
-                let (across, down) = ((across * its).ceil(), (down * its).ceil());
-                if !(across >= 1.0 && down >= 1.0) {
+                if !(width > 0.0 && height > 0.0 && density > 0.0) {
                     return Err(PyValueError::new_err(format!(
                         "the surface '{name}' is a composition with no pixels"
                     )));
                 }
                 Surface::Composed {
                     node: composed.inner,
-                    width: across as u32,
-                    height: down as u32,
-                    scale: its,
+                    width,
+                    height,
+                    density,
                 }
             } else {
                 return Err(PyTypeError::new_err(format!(

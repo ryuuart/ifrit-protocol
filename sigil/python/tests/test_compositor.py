@@ -79,7 +79,7 @@ def test_lengths_in_a_composition_are_units_whatever_the_scale(needs_device):
     composed = painter.composition(stack(solid("#000000"),
                                          layer(square("#ffffff", size=10), transform=Transform.translate(20, 0))))
     for scale in (1.0, 2.0):
-        image = sigil.device().render(composed._native(scale), painter.surfaces, 40, 20, scale)
+        image = sigil.device().render(composed._native(), painter.surfaces, 40, 20, scale)
         assert (image.width, image.height) == (40 * scale, 20 * scale)
         # The square sits from 20 to 30 units across at either scale.
         assert image.pixel(int(25 * scale), int(5 * scale))[0] == 255

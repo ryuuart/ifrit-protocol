@@ -101,29 +101,45 @@ impl Pass<'_> {
 /// What a name stands for in a frame.
 pub enum Surface<'a> {
     /// A texture made before the frame: an image uploaded once, a texture a
-    /// host fills by its own means.
-    Texture(wgpu::TextureView),
+    /// host fills by its own means. `version` is a number that stays the
+    /// same only while the texture's pixels do, when whoever supplies it
+    /// can tell; without one, whatever reads the texture is made every
+    /// frame.
+    Texture {
+        view: wgpu::TextureView,
+        version: Option<u64>,
+    },
     /// Something drawn for the frame, at the size [`Draw::size`] gives or,
     /// when it gives none, into a texture the size of whatever reads it.
     Drawn(Box<dyn Draw + 'a>),
-    /// A composition made at a size of its own, in pixels, and read as a
+    /// A composition made at a size of its own, in units, and read as a
     /// texture by whatever names it: another composition, or a drawing.
-    /// `scale` is how many pixels a unit is inside it, which is what a
-    /// drawing it reads is told.
-    Composed { node: Node, width: u32, height: u32, scale: f64 },
+    /// It is made at the pixels a unit of whatever reads it, times
+    /// `density`, so it is as fine as its reader, or finer.
+    Composed {
+        node: Node,
+        width: f64,
+        height: f64,
+        density: f64,
+    },
 }
 
 impl fmt::Debug for Surface<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Surface::Texture(_) => formatter.write_str("Texture"),
+            Surface::Texture { version, .. } => formatter.debug_struct("Texture").field("version", version).finish(),
             Surface::Drawn(_) => formatter.write_str("Drawn"),
-            Surface::Composed { node, width, height, scale } => formatter
+            Surface::Composed {
+                node,
+                width,
+                height,
+                density,
+            } => formatter
                 .debug_struct("Composed")
                 .field("node", node)
                 .field("width", width)
                 .field("height", height)
-                .field("scale", scale)
+                .field("density", density)
                 .finish(),
         }
     }

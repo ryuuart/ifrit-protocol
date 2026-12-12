@@ -62,6 +62,42 @@ pub(crate) fn assemble(body: &str, inputs: usize, uniforms: &[(String, Uniform)]
     Ok(source)
 }
 
+/// Whether an assembled pass reads the frame's time anywhere in it, by
+/// the device's own reading of the source: a member named `time` of the
+/// `frame` it is handed, or the whole of `frame` taken at once. A source
+/// that cannot be read is taken to, since nothing says it does not.
+pub(crate) fn reads_clock(source: &str) -> bool {
+    use wgpu::naga::{Expression, TypeInner};
+
+    let Ok(module) = wgpu::naga::front::wgsl::parse_str(source) else {
+        return true;
+    };
+    let frame = module
+        .global_variables
+        .iter()
+        .find(|(_, variable)| variable.name.as_deref() == Some("frame"));
+    let Some((frame, variable)) = frame else {
+        return true;
+    };
+    let TypeInner::Struct { members, .. } = &module.types[variable.ty].inner else {
+        return true;
+    };
+    let Some(time) = members.iter().position(|member| member.name.as_deref() == Some("time")) else {
+        return true;
+    };
+    let functions = module.functions.iter().map(|(_, function)| function);
+    functions
+        .chain(module.entry_points.iter().map(|entry| &entry.function))
+        .any(|function| {
+            let is_frame = |at| matches!(function.expressions[at], Expression::GlobalVariable(of) if of == frame);
+            function.expressions.iter().any(|(_, expression)| match expression {
+                Expression::AccessIndex { base, index } => is_frame(*base) && *index as usize == time,
+                Expression::Load { pointer } => is_frame(*pointer),
+                _ => false,
+            })
+        })
+}
+
 fn is_identifier(name: &str) -> bool {
     let mut characters = name.chars();
     characters.next().is_some_and(|first| first.is_ascii_alphabetic())
@@ -120,6 +156,20 @@ mod tests {
             [1.0, 0.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]
         );
         assert_eq!(pack(&[]).len(), 16);
+    }
+
+    #[test]
+    fn a_pass_reads_the_clock_when_its_program_does_and_not_when_it_spells_the_word() {
+        let assembled = |body: &str| assemble(body, 0, &[("time_scale".to_owned(), Uniform::Float(1.0))]).unwrap();
+        let still = "// no time passes here\nfn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(params.time_scale); }";
+        assert!(!reads_clock(&assembled(still)));
+        let direct = "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(frame.time); }";
+        assert!(reads_clock(&assembled(direct)));
+        let through = "fn phase() -> f32 { let now = frame; return now.time; }\n\
+                       fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(phase()); }";
+        assert!(reads_clock(&assembled(through)));
+        // What the device would refuse is taken to read it.
+        assert!(reads_clock("fn shade("));
     }
 
     #[test]

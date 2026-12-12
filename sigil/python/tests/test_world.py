@@ -285,6 +285,15 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     assert image.pixel(12, 16) == (255, 255, 0, 255)
     assert image.pixel(20, 16) == (0, 0, 255, 255)
 
+    # What a drawing shows is made as fine as the drawing is worn: sixteen
+    # units across at a density of two is thirty-two pixels.
+    sized = Graphics(16, 16)
+    sized.image(shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(frame.resolution.x / 255.0, 0.0, 0.0, 1.0); }"),
+                0, 0, 16, 16)
+    fine = World(32, 32)
+    fine.render(flat(sheet(1, 1, texture=texture(sized, density=2), unlit=True), background="#000000"))
+    assert fine.image().pixel(16, 16) == (32, 0, 0, 255)
+
     # A world worn by a world is one too, and a density is pixels a unit
     # of the texture, which changes how fine it is and not where it lies.
     outer = World(32, 32)

@@ -128,14 +128,14 @@ class Frame:
         A world goes as its renderer readied with its scene, which the
         device has render into a texture of the frame's, and a
         composition a drawing shows or a world wears goes as its
-        description with its size, for the device to make at ``scale``
-        times its own density.
+        description with its size in units, for the device to make as
+        fine as whatever reads it, times its own density.
         """
         drawn = dict(self.surfaces)
         for name, world in self.worlds().items():
             drawn[name] = world.staged(scale)
         for name, composed in self.composed().items():
-            drawn[name] = composed._native(scale)
+            drawn[name] = composed._native()
         return drawn
 
     def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
@@ -163,14 +163,14 @@ class Frame:
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
-            return device().render(self.composition._native(scale), self._drawn(scale), self.width,
+            return device().render(self.composition._native(), self._drawn(scale), self.width,
                                    self.height, scale, self.time, self.stream)
         return _native.render_cpu(self.picture(), self.width, self.height, scale, None, target != "fast")
 
     def feed(self, scale: float | None = None) -> None:
         """Draws the frame on the device only so that the next one can read it back as the frame before."""
         scale = self.scale if scale is None else scale
-        device().render(self.composition._native(scale), self._drawn(scale), self.width, self.height,
+        device().render(self.composition._native(), self._drawn(scale), self.width, self.height,
                         scale, self.time, self.stream, False)
 
 

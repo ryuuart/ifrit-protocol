@@ -17,6 +17,8 @@ struct Bench {
     surfaces: HashMap<String, Surface<'static>>,
     width: u32,
     height: u32,
+    /// The pixels a unit of the frames rendered.
+    scale: f64,
 }
 
 impl Bench {
@@ -33,11 +35,17 @@ impl Bench {
             surfaces: HashMap::new(),
             width,
             height,
+            scale: 1.0,
         })
     }
 
     /// Supplies a source whose pixels are given by a function of position.
     fn source(&mut self, name: &str, pixel: impl Fn(u32, u32) -> [u8; 4]) {
+        self.source_told(name, pixel, None);
+    }
+
+    /// Supplies a source that says what it holds by a number, or cannot.
+    fn source_told(&mut self, name: &str, pixel: impl Fn(u32, u32) -> [u8; 4], version: Option<u64>) {
         let mut rgba = Vec::new();
         for y in 0..self.height {
             for x in 0..self.width {
@@ -46,21 +54,23 @@ impl Bench {
         }
         let texture = self.gpu.upload(self.width, self.height, &rgba).unwrap();
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.surfaces.insert(name.to_owned(), Surface::Texture(view));
+        self.surfaces
+            .insert(name.to_owned(), Surface::Texture { view, version });
     }
 
-    /// Supplies a composition made at a size of its own.
+    /// Supplies a composition made at a size of its own, in units.
     fn composed(&mut self, name: &str, node: Node, width: u32, height: u32) {
         self.composed_at(name, node, width, height, 1.0);
     }
 
-    /// Supplies a composition made at a size and a scale of its own.
-    fn composed_at(&mut self, name: &str, node: Node, width: u32, height: u32, scale: f64) {
+    /// Supplies a composition made at a size of its own, `density` times
+    /// as fine as whatever reads it.
+    fn composed_at(&mut self, name: &str, node: Node, width: u32, height: u32, density: f64) {
         let composed = Surface::Composed {
             node,
-            width,
-            height,
-            scale,
+            width: f64::from(width),
+            height: f64::from(height),
+            density,
         };
         self.surfaces.insert(name.to_owned(), composed);
     }
@@ -78,7 +88,7 @@ impl Bench {
         let mut frame = Frame {
             width: self.width,
             height: self.height,
-            scale: 1.0,
+            scale: self.scale,
             time,
             run: 0,
             surfaces: std::mem::take(&mut self.surfaces),
@@ -394,8 +404,40 @@ fn a_composition_is_a_surface_made_at_a_size_of_its_own() {
         inputs: vec![],
         uniforms: vec![],
     });
-    bench.composed("sized", sized, 3, 5);
+    bench.composed("sized", sized.clone(), 3, 5);
     assert_eq!(bench.render(&Node::source("sized")).at(2, 2), [3, 5, 0, 255]);
+
+    // Its size is in units: it is made as fine as whatever reads it, and
+    // finer by its own density. The frame reads this one at two pixels a
+    // unit, and a composition half as fine again reads it at three.
+    bench.scale = 2.0;
+    bench.composed_at("fine", sized, 3, 5, 1.5);
+    assert_eq!(bench.render(&Node::source("fine")).at(2, 2), [9, 15, 0, 255]);
+    bench.composed_at("finer", Node::source("fine"), 8, 8, 1.5);
+    assert_eq!(bench.render(&Node::source("finer")).at(2, 2), [14, 23, 0, 255]);
+}
+
+#[test]
+fn a_length_in_a_composition_is_in_units_however_many_pixels_a_unit_is() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    bench.scale = 2.0;
+    bench.source("red", |_, _| RED);
+    // Two units to the right is four pixels at two pixels a unit.
+    let moved = Layer {
+        transform: Affine::translate((2.0, 0.0)),
+        ..Layer::new(Node::source("red"))
+    };
+    let pixels = bench.render(&Node::Stack(vec![moved]));
+    assert_eq!(pixels.at(3, 4), CLEAR);
+    assert_eq!(pixels.at(4, 4), RED);
+
+    // A blur of one unit reaches as far as one of two pixels does at one
+    // pixel a unit.
+    bench.source("dot", |x, y| if (x, y) == (4, 4) { RED } else { CLEAR });
+    let soft = bench.render(&Node::source("dot").blurred(1.0));
+    bench.scale = 1.0;
+    let same = bench.render(&Node::source("dot").blurred(2.0));
+    assert_eq!(soft.rgba, same.rgba);
 }
 
 #[test]
@@ -403,7 +445,8 @@ fn a_drawing_is_drawn_once_a_frame_for_each_room_it_is_read_in_and_told_the_room
     let Some(mut bench) = Bench::new(8, 8) else { return };
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     bench.drawn("flood", Flood::new(wgpu::Color::GREEN, &asked));
-    // The frame reads it twice and a composition of another size and scale once.
+    // The frame reads it twice and a composition of another size, three
+    // times as fine, once.
     bench.composed_at("small", Node::source("flood"), 2, 2, 3.0);
     let node = Node::Stack(vec![
         Layer::new(Node::source("flood")),
@@ -411,7 +454,7 @@ fn a_drawing_is_drawn_once_a_frame_for_each_room_it_is_read_in_and_told_the_room
         Layer::new(Node::source("small")),
     ]);
     assert_eq!(bench.render_at(&node, 0.5).unwrap().at(3, 3), [0, 255, 0, 255]);
-    assert_eq!(*asked.borrow(), [(8, 8, 1.0, 0.5), (2, 2, 3.0, 0.5)]);
+    assert_eq!(*asked.borrow(), [(8, 8, 1.0, 0.5), (6, 6, 3.0, 0.5)]);
 }
 
 #[test]
@@ -520,7 +563,30 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
     assert_eq!(bench.render(&node).at(2, 2), [0, 255, 0, 255]);
     assert_eq!((drawn(&flooded), drawn(&read)), (4, 4));
 
-    // A shader pass moves with the clock only when it spells the clock.
+    // A texture that says what it holds keeps what reads it, and one that
+    // cannot has it drawn every frame.
+    let of_texture = counter();
+    let shows = Flood {
+        reads: vec!["image".to_owned()],
+        version: Some(1),
+        ..Flood::new(wgpu::Color::RED, &of_texture)
+    };
+    bench.drawn("shows", shows);
+    bench.source_told("image", |_, _| BLUE, Some(3));
+    let node = Node::source("shows");
+    let _ = bench.render(&node);
+    let _ = bench.render(&node);
+    assert_eq!(drawn(&of_texture), 1);
+    bench.source_told("image", |_, _| BLUE, Some(4));
+    let _ = bench.render(&node);
+    assert_eq!(drawn(&of_texture), 2);
+    bench.source("image", |_, _| BLUE);
+    let _ = bench.render(&node);
+    let _ = bench.render(&node);
+    assert_eq!(drawn(&of_texture), 4);
+
+    // A shader pass moves with the clock only when its program reads the
+    // clock, whatever words it spells.
     let (still, moving) = (counter(), counter());
     let reads = |name: &str, counted| Flood {
         reads: vec![name.to_owned()],
@@ -533,7 +599,13 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
         inputs: vec![],
         uniforms: vec![],
     });
-    bench.composed("halves", halves(), 4, 4);
+    let timeless = Node::Shader(Shader {
+        wgsl: "// time is not read here\nfn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(params.time_scale); }"
+            .to_owned(),
+        inputs: vec![],
+        uniforms: vec![("time_scale".to_owned(), Uniform::Float(1.0))],
+    });
+    bench.composed("halves", timeless, 4, 4);
     bench.composed("clock", clock, 4, 4);
     bench.drawn("of halves", reads("halves", &still));
     bench.drawn("of clock", reads("clock", &moving));
@@ -563,4 +635,21 @@ fn each_composition_that_reads_the_frame_before_reads_its_own() {
     // A frame went by that did not make the first trail, so it starts over.
     bench.source("dot", |_, _| CLEAR);
     assert_eq!(bench.render(&Node::source("left")).at(1, 1), CLEAR);
+
+    // A trail read at two finenesses in one frame is made at each, and
+    // each has a history of its own.
+    bench.source("dot", |x, y| if (x, y) == (1, 1) { RED } else { CLEAR });
+    bench.composed_at("finer", Node::source("left"), 8, 8, 2.0);
+    let beside = Layer {
+        transform: Affine::translate((4.0, 0.0)),
+        ..Layer::new(Node::source("finer"))
+    };
+    let both = Node::Stack(vec![Layer::new(Node::source("left")), beside]);
+    let _ = bench.render(&both);
+    bench.source("dot", |_, _| CLEAR);
+    let after = bench.render(&both);
+    assert_eq!(after.at(1, 1), RED);
+    // The finer one's dot was stretched on its way in and on its way out,
+    // so it is there, and soft.
+    assert!(after.at(5, 1)[3] > 64, "{:?}", after.at(5, 1));
 }

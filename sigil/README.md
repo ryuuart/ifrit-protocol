@@ -395,8 +395,6 @@ and drops their machinery:
 
 ## Known limits of the whole
 
-- A composition a drawing shows is made at the frame's pixels a unit,
-  whatever density the drawing is worn at.
 - The live hosts are a browser preview over a local socket, a file that
   is rewritten each frame, and a window (`hosts/window`) that takes
   frames over the same socket. Each frame reaches them through the CPU.

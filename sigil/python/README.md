@@ -752,9 +752,9 @@ canvas.image(trail.keyed("right"), 220, 0, 200, 200)
 `frame.resolution` in the program is the pixels of the size it was given,
 so a program written against it looks the same at any size and scale;
 `frame.scale` is the pixels a unit there, for a measure the program
-means in units, and `frame.time` the frame's time. A program that
-nowhere spells `time` is taken not to move with the clock, and is made
-again only when what it reads changes. A
+means in units, and `frame.time` the frame's time. A program that does
+not read `frame.time` does not move with the clock, and is made again
+only when what it reads changes. A
 maker inside is painted once a frame however many compositions read it,
 and `shader(MASK, drawing, cover)` reads two. In an element tree a
 `paint=` function or a `canvas` draws one with the same verb, and an
@@ -935,10 +935,8 @@ engine was found and where the sketchbook is.
 
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
-- A composition shown in a drawing a world wears is made at the frame's
-  scale, whatever `density` the drawing is worn at.
 - A composition shown in a drawing is made at its size in units times
-  the frame's scale. A transform that enlarges the drawing enlarges those
+  the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
   pixels with it.
 - There is no stock program for a composition: a field, a noise, a
   pattern, a bevel or a mask is WGSL the sketch writes.

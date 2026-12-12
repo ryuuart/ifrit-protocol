@@ -22,7 +22,9 @@ on the way.
 
 Every texture it touches holds premultiplied colour in sRGB encoding, and
 every node evaluates to a texture the size of what is being composed: the
-frame, or the size a composed surface states.
+frame, or the size a composed surface states. A length in a node (a
+blur's reach, where a layer is placed) is in units, and the compositor
+turns it into pixels by the pixels a unit of what is being composed.
 
 ## Surfaces
 
@@ -32,9 +34,9 @@ whatever the frame shows), its time and the run it belongs to.
 
 | Surface | What it is | Its size | Its pixels a unit |
 | --- | --- | --- | --- |
-| `Texture(view)` | a texture that exists already | its own; a composition stretches it | |
-| `Drawn(draw)` | something that draws itself into a target when asked | the one it states, or that of whatever reads it | those of whatever reads it |
-| `Composed { node, width, height, scale }` | another composition | the one it states | the ones it states |
+| `Texture { view, version }` | a texture that exists already | its own; a composition stretches it | |
+| `Drawn(draw)` | something that draws itself into a target when asked | the one it states in pixels, or that of whatever reads it | those of whatever reads it |
+| `Composed { node, width, height, density }` | another composition | the one it states in units | those of whatever reads it, times `density` |
 
 **`Draw`** is how a library that makes textures joins a frame without the
 compositor knowing it. It answers four things:
@@ -66,7 +68,7 @@ frame into `encoder`, and the caller submits it:
   `reads`;
 - it is made before whatever reads it, and once a frame however many
   read it: a `Drawn` surface with no size of its own once for each size
-  and scale it is read at;
+  and scale it is read at, and a `Composed` one once for each scale;
 - a surface that would be read in making itself is refused, and so is a
   name no surface has.
 
@@ -77,20 +79,22 @@ of a size no frame asked for the last time.
 ## What is kept between frames
 
 **A surface that has not changed is not made again.** A `Drawn` surface
-says what it draws with `version`; a `Composed` one is told from its
-node, with the time added where a shader in it spells `time`. Either can
-tell only when everything it reads can. A surface that can tell keeps
-its texture, and the next frame of the same run reads that texture as it
-is while the surface's number, its size, its scale and the numbers of
+says what it draws with `version`; a `Texture` is given with one by
+whoever knows what it holds; a `Composed` one is told from its node,
+with the time added where a shader in it reads `frame.time`, which the
+compositor finds by parsing the program as the device does. A surface
+can tell only when everything it reads can. One that can keeps its
+texture, and the next frame of the same run reads that texture as it is
+while the surface's number, its size, its scale and the numbers of
 everything it reads stand. A drawing whose `version` is `None`, a
-`Texture`, and a composition that reads `Previous` cannot tell, and are
-made every frame along with whatever reads them. A kept texture is let
+`Texture` given without one, and a composition that reads `Previous`
+cannot tell, and are made every frame along with whatever reads them. A kept texture is let
 go eight renders after the last one that read it.
 
 A **`Compositor`** also keeps its compiled passes, its pool of textures,
 and what `Previous` reads. `Previous` in the frame's own node is the finished
 frame before; in a `Composed` surface it is that surface the frame
-before. Each is kept for the frame's `run`, so two runs of frames drawn
+before, as fine as it is being made now. Each is kept for the frame's `run`, so two runs of frames drawn
 through one compositor never read each other's, and is dropped when a
 frame of that run does not make it again or makes it at another size.
 `forget(run)` drops a run's history at once. `check` compiles a shader
@@ -120,8 +124,6 @@ are stacked when an author says nothing are the caller's
 - `Blend` is normal, add, multiply and screen.
 - Textures have one level: a source drawn much smaller than it is
   shimmers. Rasterise a picture at the size it is shown.
-- A `Texture` cannot tell whether it has changed, so whatever reads one
-  is made every frame.
 - A device that is not the compositor's cannot take part: a renderer that
   opens its own hands its frame over as pixels, uploaded into a
   `Texture`.

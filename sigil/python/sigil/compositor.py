@@ -73,8 +73,8 @@ class Node:
         """The nodes this one is made from."""
         return ()
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
-        """The composition as the device takes it, with lengths turned into pixels."""
+    def _native(self) -> _native.Node:
+        """The composition as the device takes it. Lengths stay in units: the device knows the pixels a unit."""
         raise NotImplementedError
 
     def describe(self, indent: str = "") -> str:
@@ -116,8 +116,8 @@ class Keyed(Node):
     def needs_device(self) -> bool:
         return self.node.needs_device
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
-        return self.node._native(scale)
+    def _native(self) -> _native.Node:
+        return self.node._native()
 
     def describe(self, indent: str = "") -> str:
         return self.node.describe(indent)
@@ -150,8 +150,8 @@ class Composed:
 
     ``node`` is the composition with every maker in it already a surface
     by name; ``width`` and ``height`` are in units, and the device makes
-    it at the frame's scale times ``density``, which is more than one
-    for a texture a camera comes close to.
+    it as fine as whatever reads it, times ``density``, which is more
+    than one for a texture a camera comes close to.
     """
 
     node: Node
@@ -162,10 +162,9 @@ class Composed:
     def describe(self, indent: str = "") -> str:
         return self.node.describe(indent)
 
-    def _native(self, scale: float) -> tuple:
-        """The composition as the device takes it for a frame of ``scale`` pixels a unit."""
-        scale = scale * self.density
-        return (self.node._native(scale), self.width, self.height, scale)
+    def _native(self) -> tuple:
+        """The composition as the device takes it: its description, its size in units and its density."""
+        return (self.node._native(), self.width, self.height, self.density)
 
 
 def _size(maker) -> str:
@@ -200,7 +199,7 @@ class Source(Node):
     def needs_device(self) -> bool:
         return False
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self) -> _native.Node:
         return _native.Node.source(self.name)
 
     def describe(self, indent: str = "") -> str:
@@ -217,7 +216,7 @@ class Solid(Node):
     def needs_device(self) -> bool:
         return False
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self) -> _native.Node:
         return _native.Node.solid(self.color)
 
     def describe(self, indent: str = "") -> str:
@@ -250,16 +249,13 @@ class Stack(Node):
     def needs_device(self) -> bool:
         return any(item.node.needs_device for item in self.layers)
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
-        # A placement is in units and the device works in pixels, so it is
-        # carried into pixels: scale down, place, scale back up.
-        to_pixels, to_units = Transform.scale(scale), Transform.scale(1.0 / scale)
+    def _native(self) -> _native.Node:
         return _native.Node.stack([
             (
-                item.node._native(scale),
+                item.node._native(),
                 item.opacity,
                 item.blend,
-                None if item.transform == IDENTITY else (to_pixels @ item.transform @ to_units).coefficients,
+                None if item.transform == IDENTITY else item.transform.coefficients,
             )
             for item in self.layers
         ])
@@ -304,8 +300,8 @@ class Shader(Node):
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
-        return _native.Node.shader(self.wgsl, [node._native(scale) for node in self.inputs],
+    def _native(self) -> _native.Node:
+        return _native.Node.shader(self.wgsl, [node._native() for node in self.inputs],
                                    [(name, value) for name, value in self.uniforms])
 
     def describe(self, indent: str = "") -> str:
@@ -328,8 +324,8 @@ class Blur(Node):
     def sources(self) -> set[str]:
         return self.input.sources()
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
-        return self.input._native(scale).blurred(self.sigma * scale)
+    def _native(self) -> _native.Node:
+        return self.input._native().blurred(self.sigma)
 
     def describe(self, indent: str = "") -> str:
         return f"{indent}blur {self.sigma:g}\n{self.input.describe(indent + '  ')}"
@@ -343,7 +339,7 @@ class Previous(Node):
     def feeds_back(self) -> bool:
         return True
 
-    def _native(self, scale: float = 1.0) -> _native.Node:
+    def _native(self) -> _native.Node:
         return _native.Node.previous()
 
     def describe(self, indent: str = "") -> str:

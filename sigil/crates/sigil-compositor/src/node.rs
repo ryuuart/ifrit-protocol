@@ -14,7 +14,7 @@ pub enum Node {
     Stack(Vec<Layer>),
     /// A fragment shader run once for every pixel of the frame.
     Shader(Shader),
-    /// A Gaussian blur of standard deviation `sigma`, in pixels.
+    /// A Gaussian blur of standard deviation `sigma`, in units.
     Blur { input: Box<Node>, sigma: f32 },
     /// This composition as it was finished the frame before, so that it can
     /// leave trails or accumulate. Transparent the first time, after it
@@ -59,10 +59,18 @@ impl Node {
     /// A number that stays the same only while what the node makes of the
     /// same sources at the same size does; `None` for a node that reads
     /// the frame before, which no description settles.
-    pub(crate) fn version(&self, time: f32) -> Option<u64> {
+    ///
+    /// `clocked` says whether a shader reads the clock: the time is part
+    /// of what such a node makes, and of no other.
+    pub(crate) fn version(&self, time: f32, clocked: &mut dyn FnMut(&Shader) -> bool) -> Option<u64> {
         use std::hash::{Hash, Hasher};
 
-        fn walk(node: &Node, time: f32, into: &mut impl Hasher) -> bool {
+        fn walk(
+            node: &Node,
+            time: f32,
+            clocked: &mut dyn FnMut(&Shader) -> bool,
+            into: &mut impl Hasher,
+        ) -> bool {
             match node {
                 Node::Source(name) => (0_u8, name).hash(into),
                 Node::Solid(color) => (1_u8, [color.r, color.g, color.b, color.a].map(f32::to_bits)).hash(into),
@@ -70,15 +78,14 @@ impl Node {
                     (2_u8, layers.len()).hash(into);
                     for layer in layers {
                         (layer.opacity.to_bits(), layer.blend, layer.transform.as_coeffs().map(f64::to_bits)).hash(into);
-                        if !walk(&layer.node, time, into) {
+                        if !walk(&layer.node, time, clocked, into) {
                             return false;
                         }
                     }
                 }
                 Node::Shader(shader) => {
                     (3_u8, &shader.wgsl, shader.inputs.len()).hash(into);
-                    // A pass reads the clock only by spelling it.
-                    if shader.wgsl.contains("time") {
+                    if clocked(shader) {
                         time.to_bits().hash(into);
                     }
                     for (name, uniform) in &shader.uniforms {
@@ -90,18 +97,18 @@ impl Node {
                             Uniform::Vec4(values) => values.map(f32::to_bits).hash(into),
                         }
                     }
-                    return shader.inputs.iter().all(|input| walk(input, time, into));
+                    return shader.inputs.iter().all(|input| walk(input, time, clocked, into));
                 }
                 Node::Blur { input, sigma } => {
                     (4_u8, sigma.to_bits()).hash(into);
-                    return walk(input, time, into);
+                    return walk(input, time, clocked, into);
                 }
                 Node::Previous => return false,
             }
             true
         }
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        walk(self, time, &mut hasher).then(|| hasher.finish())
+        walk(self, time, clocked, &mut hasher).then(|| hasher.finish())
     }
 
     pub(crate) fn reads_previous(&self) -> bool {
@@ -122,7 +129,7 @@ pub struct Layer {
     /// Multiplies the layer's colour and alpha; 1 leaves it as it is.
     pub opacity: f32,
     pub blend: Blend,
-    /// Where the layer sits in the frame, in pixels: the identity lays it
+    /// Where the layer sits in the frame, in units: the identity lays it
     /// edge to edge, and what a transform moves in from outside the layer
     /// is transparent.
     pub transform: Affine,
