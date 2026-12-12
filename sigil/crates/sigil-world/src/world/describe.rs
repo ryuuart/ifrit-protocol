@@ -1,0 +1,325 @@
+//! A scene told to the renderer: its camera, lights and objects made into
+//! the renderer's entities, meshes and materials, with only what changed
+//! since the scene before it made again.
+
+use std::collections::HashMap;
+
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::{ClearColorConfig, ScalingMode};
+use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::GlobalAmbientLight;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::post_process::bloom::Bloom;
+use bevy::prelude::*;
+use sigil_core::{Error, Result};
+
+use super::World;
+use super::textures::Worn;
+use crate::scene::{self, Alpha, Light, Scene, Tonemap};
+
+pub(super) struct Placed {
+    entity: Entity,
+    pub(super) described: scene::Object,
+    mesh: Handle<Mesh>,
+    pub(super) material: Handle<StandardMaterial>,
+}
+
+impl World {
+    /// Makes the renderer's entities match a scene, changing only what
+    /// differs from the scene before it.
+    pub(super) fn describe(&mut self, scene: &Scene) -> Result<()> {
+        // A scene is refused whole, before anything of it is shown.
+        let mut keys = std::collections::HashSet::with_capacity(scene.objects.len());
+        for object in &scene.objects {
+            if !keys.insert(object.key.as_str()) {
+                return Err(Error::new(format!("two objects in the scene are keyed '{}'", object.key)));
+            }
+            for name in object.material.textures() {
+                if !self.textures.contains_key(name) {
+                    return Err(Error::new(format!(
+                        "the object '{}' is textured with '{name}', which has been given no pixels",
+                        object.key
+                    )));
+                }
+            }
+            check_mesh(&object.mesh, &object.key)?;
+        }
+        let before = self.described.as_ref();
+        let world = self.apps.main.world_mut();
+
+        if before.map(|before| (&before.camera, &before.background, &before.bloom, before.tonemap))
+            != Some((&scene.camera, &scene.background, &scene.bloom, scene.tonemap))
+        {
+            let camera = &scene.camera;
+            let transform = Transform::from_translation(Vec3::from(camera.position))
+                .looking_at(Vec3::from(camera.target), Vec3::from(camera.up));
+            let projection = match camera.orthographic {
+                Some(height) => Projection::Orthographic(OrthographicProjection {
+                    near: camera.near,
+                    far: camera.far,
+                    scaling_mode: ScalingMode::FixedVertical { viewport_height: height },
+                    ..OrthographicProjection::default_3d()
+                }),
+                None => Projection::Perspective(PerspectiveProjection {
+                    fov: camera.fov,
+                    near: camera.near,
+                    far: camera.far,
+                    ..default()
+                }),
+            };
+            let tonemapping = match scene.tonemap {
+                Tonemap::None => Tonemapping::None,
+                Tonemap::Reinhard => Tonemapping::Reinhard,
+                Tonemap::Aces => Tonemapping::AcesFitted,
+                Tonemap::AgX => Tonemapping::AgX,
+                Tonemap::Tony => Tonemapping::TonyMcMapface,
+            };
+            let mut entity = world.entity_mut(self.camera);
+            entity.insert((transform, projection, tonemapping));
+            entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
+                ClearColorConfig::Custom(color(scene.background));
+            match scene.bloom {
+                Some(intensity) => {
+                    entity.insert(Bloom {
+                        intensity,
+                        ..Bloom::NATURAL
+                    });
+                }
+                None => {
+                    entity.remove::<Bloom>();
+                }
+            }
+        }
+
+        if before.map(|before| &before.ambient) != Some(&scene.ambient) {
+            world.insert_resource(GlobalAmbientLight {
+                color: color(scene.ambient.color),
+                brightness: scene.ambient.brightness,
+                ..default()
+            });
+        }
+
+        if self.lit != scene.lights {
+            for entity in self.lights.drain(..) {
+                world.despawn(entity);
+            }
+            for light in &scene.lights {
+                self.lights.push(spawn_light(world, light));
+            }
+            self.lit = scene.lights.clone();
+        }
+
+        let mut kept = HashMap::with_capacity(scene.objects.len());
+        for object in &scene.objects {
+            let transform = Transform {
+                translation: Vec3::from(object.translation),
+                rotation: Quat::from_array(object.rotation).normalize(),
+                scale: Vec3::from(object.scale),
+            };
+            let placed = match self.objects.remove(&object.key) {
+                Some(mut placed) => {
+                    let relief = object.material.normal_texture.is_some();
+                    if placed.described.mesh != object.mesh
+                        || placed.described.material.normal_texture.is_some() != relief
+                    {
+                        let mesh = build_mesh(&object.mesh, relief);
+                        let _ = world.resource_mut::<Assets<Mesh>>().insert(placed.mesh.id(), mesh);
+                    }
+                    if placed.described.material != object.material {
+                        let material = build_material(&object.material, &self.textures);
+                        let _ = world
+                            .resource_mut::<Assets<StandardMaterial>>()
+                            .insert(placed.material.id(), material);
+                    }
+                    world.entity_mut(placed.entity).insert(transform);
+                    placed.described = object.clone();
+                    placed
+                }
+                None => {
+                    let mesh = build_mesh(&object.mesh, object.material.normal_texture.is_some());
+                    let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
+                    let material = world
+                        .resource_mut::<Assets<StandardMaterial>>()
+                        .add(build_material(&object.material, &self.textures));
+                    let entity = world
+                        .spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform))
+                        .id();
+                    Placed {
+                        entity,
+                        described: object.clone(),
+                        mesh,
+                        material,
+                    }
+                }
+            };
+            kept.insert(object.key.clone(), placed);
+        }
+        for (_, gone) in self.objects.drain() {
+            world.despawn(gone.entity);
+        }
+        self.objects = kept;
+        self.described = Some(scene.clone());
+        Ok(())
+    }
+}
+
+fn color(color: sigil_core::Color) -> Color {
+    Color::srgba(color.r, color.g, color.b, color.a)
+}
+
+fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
+    match light {
+        Light::Directional {
+            direction,
+            color: tint,
+            illuminance,
+            shadows,
+        } => world
+            .spawn((
+                DirectionalLight {
+                    color: color(*tint),
+                    illuminance: *illuminance,
+                    shadow_maps_enabled: *shadows,
+                    ..default()
+                },
+                Transform::IDENTITY.looking_to(Vec3::from(*direction), up_for(Vec3::from(*direction))),
+            ))
+            .id(),
+        Light::Point {
+            position,
+            color: tint,
+            intensity,
+            range,
+            shadows,
+        } => world
+            .spawn((
+                PointLight {
+                    color: color(*tint),
+                    intensity: *intensity,
+                    range: *range,
+                    shadow_maps_enabled: *shadows,
+                    ..default()
+                },
+                Transform::from_translation(Vec3::from(*position)),
+            ))
+            .id(),
+        Light::Spot {
+            position,
+            target,
+            color: tint,
+            intensity,
+            range,
+            angle,
+            shadows,
+        } => {
+            let toward = Vec3::from(*target) - Vec3::from(*position);
+            world
+                .spawn((
+                    SpotLight {
+                        color: color(*tint),
+                        intensity: *intensity,
+                        range: *range,
+                        outer_angle: *angle,
+                        inner_angle: *angle * 0.8,
+                        shadow_maps_enabled: *shadows,
+                        ..default()
+                    },
+                    Transform::from_translation(Vec3::from(*position)).looking_to(toward, up_for(toward)),
+                ))
+                .id()
+        }
+    }
+}
+
+/// An up direction that is never along `direction`, so that looking along
+/// it is always defined.
+fn up_for(direction: Vec3) -> Vec3 {
+    if direction.normalize_or_zero().dot(Vec3::Y).abs() > 0.999 { Vec3::Z } else { Vec3::Y }
+}
+
+/// Refuses a mesh whose lists do not describe whole triangles.
+fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
+    let scene::Mesh::Triangles {
+        positions,
+        normals,
+        uvs,
+        indices,
+    } = mesh
+    else {
+        return Ok(());
+    };
+    let count = positions.len();
+    if normals.len() != count || uvs.len() != count {
+        return Err(Error::new(format!(
+            "the mesh of '{key}' has {count} positions, {} normals and {} texture coordinates: \
+             there is one of each a point",
+            normals.len(),
+            uvs.len()
+        )));
+    }
+    if indices.len() % 3 != 0 || indices.iter().any(|index| *index as usize >= count) {
+        return Err(Error::new(format!(
+            "the mesh of '{key}' has indices that are not whole triangles over its {count} points"
+        )));
+    }
+    Ok(())
+}
+
+/// The mesh the renderer draws. A surface in relief needs to know which
+/// way its texture runs across it at every point, which is worked out
+/// here from the mesh's texture coordinates.
+fn build_mesh(mesh: &scene::Mesh, relief: bool) -> Mesh {
+    let built = unoriented(mesh);
+    if !relief {
+        return built;
+    }
+    // A mesh whose texture coordinates give no direction is drawn smooth.
+    match built.clone().with_generated_tangents() {
+        Ok(oriented) => oriented,
+        Err(_) => built,
+    }
+}
+
+fn unoriented(mesh: &scene::Mesh) -> Mesh {
+    match mesh {
+        scene::Mesh::Rectangle { width, height } => Rectangle::new(*width, *height).into(),
+        scene::Mesh::Box { size } => Cuboid::new(size[0], size[1], size[2]).into(),
+        scene::Mesh::Sphere { radius } => Sphere::new(*radius).mesh().uv(64, 32),
+        scene::Mesh::Cylinder { radius, height } => Cylinder::new(*radius, *height).mesh().resolution(64).build(),
+        scene::Mesh::Torus { minor, major } => Torus::new(*major - *minor, *major + *minor).into(),
+        scene::Mesh::Triangles {
+            positions,
+            normals,
+            uvs,
+            indices,
+        } => Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions.clone())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.clone())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.clone())
+            .with_inserted_indices(Indices::U32(indices.clone())),
+    }
+}
+
+fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> StandardMaterial {
+    let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
+    let [red, green, blue] = material.emissive;
+    StandardMaterial {
+        base_color: color(material.color),
+        base_color_texture: texture(&material.texture),
+        emissive: LinearRgba::rgb(red, green, blue),
+        emissive_texture: texture(&material.emissive_texture),
+        metallic: material.metallic,
+        perceptual_roughness: material.roughness,
+        metallic_roughness_texture: texture(&material.surface_texture),
+        normal_map_texture: texture(&material.normal_texture),
+        unlit: material.unlit,
+        double_sided: material.double_sided,
+        cull_mode: if material.double_sided { None } else { Some(bevy::render::render_resource::Face::Back) },
+        alpha_mode: match material.alpha {
+            Alpha::Opaque => AlphaMode::Opaque,
+            Alpha::Blend => AlphaMode::Blend,
+            Alpha::Mask(threshold) => AlphaMode::Mask(threshold),
+        },
+        ..default()
+    }
+}
