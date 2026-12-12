@@ -3017,3 +3017,36 @@ def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not
     for frame in range(sheets._KEPT + 50):
         tree.render(box(key="b", classes=["lit", f"step{frame}"]))
     assert len(tree.root._scope._matched) <= sheets._KEPT and tree.find("b").own == {"fill": "#ff0000"}
+
+
+def test_a_tree_let_go_on_another_thread_is_let_go_on_its_own(monkeypatch):
+    import gc
+    import sys
+    import threading
+
+    from sigil import _bound
+
+    # What earlier work left to the collector is let go here first.
+    gc.collect()
+    _bound.release()
+    raised = []
+    monkeypatch.setattr(sys, "unraisablehook", raised.append)
+    tree = Tree(120, 60, padding=8)
+    tree.render(row(text("held"), box(width=20, height=20, fill="#58a6ff")))
+    tree.paint()
+    # A tree holds itself in cycles, so the collector lets it go on
+    # whichever thread it runs on: here, one the tree was not made on.
+    held = [tree]
+    del tree
+
+    def let_go():
+        held.clear()
+        gc.collect()
+
+    thread = threading.Thread(target=let_go)
+    thread.start()
+    thread.join()
+    assert [str(problem.exc_value) for problem in raised] == []
+    # Its boxes waited for the thread that made them, and are let go there.
+    assert (_bound.release(), _bound.release()) == (1, 0)
+    assert raised == []

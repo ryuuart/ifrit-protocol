@@ -396,3 +396,79 @@ def test_a_sketch_is_declared_at_an_empty_prompt_as_a_file_declares_one(tmp_path
     assert type(live.session.instance).__name__ == "Made" and live.session.settings.size == (10.0, 10.0)
     assert io.image(out).pixel(5, 5) == (0, 0, 255, 255)
     assert prompt.source().startswith("from sigil import sketch\n")
+
+
+class Panic(BaseException):
+    """What a panic in native code reaches Python as: an exception that does not derive from Exception."""
+
+
+def test_a_failure_of_any_kind_but_a_request_to_stop_leaves_the_last_good_frame(tmp_path):
+    path = write(tmp_path / "counter.py", COUNTER.format(step=1, ink="#ff0000"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+
+    def panics():
+        raise Panic("assertion failed in a native call")
+
+    live.session.instance.draw = panics
+    assert live.step(0.1) is None
+    assert "Panic: assertion failed" in live.error and len(reports) == 1
+    assert live.image.pixel(5, 5) == (255, 0, 0, 255)
+
+    def stops():
+        raise KeyboardInterrupt
+
+    live.session.instance.draw = stops
+    with pytest.raises(KeyboardInterrupt):
+        live.step(0.1)
+
+
+def test_the_loop_keeps_its_pace_through_frames_that_end_late(tmp_path, monkeypatch):
+    import sigil.live
+
+    class Clock:
+        """Seconds that pass only as the loop works and sleeps; every sleep overshoots by a millisecond."""
+
+        def __init__(self):
+            self.now = 0.0
+
+        def perf_counter(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds + 0.001
+
+    clock = Clock()
+    monkeypatch.setattr(sigil.live, "time", clock)
+
+    class Host:
+        closed = False
+
+        def __init__(self):
+            self.shown = 0
+
+        def events(self):
+            return []
+
+        def show(self, drawn, status):
+            self.shown += 1
+            clock.now += 0.002   # the frame takes two milliseconds to show
+
+    live = Live(write(tmp_path / "dot.py", DOT), target="cpu")
+    host = Host()
+    run(live, host, fps=60, until=lambda: clock.now >= 1.0)
+    assert host.shown >= 59
+
+    # A frame far later than its period is followed by frames at the
+    # pace again, not by frames drawn back to back to make up for it.
+    clock.now, host.shown = 0.0, 0
+    slow = iter([0.5])
+
+    def show(drawn, status):
+        host.shown += 1
+        clock.now += next(slow, 0.002)
+
+    host.show = show
+    run(live, host, fps=60, until=lambda: clock.now >= 1.5)
+    assert 59 <= host.shown <= 62

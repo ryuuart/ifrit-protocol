@@ -20,7 +20,7 @@ import sys
 import time
 import traceback
 
-from . import guest, loader, reload
+from . import _bound, guest, loader, reload
 from ._native import Image
 from .session import Drawn, Session
 from .sketch import Sketch, _from_namespace
@@ -31,6 +31,12 @@ __all__ = ["CATCH_UP", "Clock", "Live", "run"]
 #: (a slow frame, a sleep, a breakpoint) is not followed by every step it
 #: missed.
 CATCH_UP = 0.25
+
+# What asks the program to stop, which passes through. Anything else a
+# version of a sketch raises is that version's failure, which the host
+# shows and outlives: a panic in native code among them, which reaches
+# Python as an exception that does not derive from Exception.
+_STOPPING = (KeyboardInterrupt, SystemExit, GeneratorExit)
 
 
 class Clock:
@@ -128,7 +134,9 @@ class Live:
                 self._start(sketch)
             else:
                 self._reload(sketch)
-        except Exception:
+        except _STOPPING:
+            raise
+        except BaseException:
             self._fail("reading " + os.path.basename(self.path))
         watched = loader.files(self.session.sketch) if self.session else {self.path}
         watched.add(self.path)
@@ -217,7 +225,9 @@ class Live:
         try:
             frame = self.session.frame(self.clock.time)
             self.drawn = frame.draw(self.target, self.scale)
-        except Exception:
+        except _STOPPING:
+            raise
+        except BaseException:
             self._fail("drawing a frame")
             if self._undo is not None:
                 self._undo()
@@ -261,16 +271,24 @@ def run(live: Live, host, *, fps: float | None = None, prompt=None, until=None) 
     back from the device.
 
     The loop is where a sketch is live, so it is also where what other
-    programs publish reaches the sketch's guests.
+    programs publish reaches the sketch's guests, and where what was made
+    on this thread and dropped on another is let go at last.
     """
     with guest.receiving():
         _run(live, host, fps, prompt, until)
 
 
 def _run(live: Live, host, fps: float | None, prompt, until) -> None:
-    last = time.perf_counter()
+    # Frames are due a period apart from the first: a frame that ends late,
+    # or a sleep that overshoots, shortens the wait for the next instead of
+    # putting every later frame back. A loop that falls a whole period
+    # behind starts its count again from where it is, rather than drawing
+    # frames back to back to catch up.
+    last = due = time.perf_counter()
     while not host.closed and not (until and until()):
         period = 1.0 / (fps or live.session.settings.fps)
+        due += period
+        _bound.release()
         live.poll()
         if prompt is not None and prompt.drain():
             live.adopt()
@@ -284,9 +302,11 @@ def _run(live: Live, host, fps: float | None, prompt, until) -> None:
             host.show(drawn, live.status())
         elif live.error is not None:
             host.show(None, live.status())
-        spare = period - (time.perf_counter() - now)
+        spare = due - time.perf_counter()
         if spare > 0:
             time.sleep(spare)
+        elif spare < -period:
+            due = time.perf_counter()
 
 
 def _deliver(live: Live, event: dict) -> None:
@@ -307,5 +327,7 @@ def _deliver(live: Live, event: dict) -> None:
             elif command == "toggle":
                 live.clock.playing = not live.clock.playing
                 live.touch()
-    except Exception:
+    except _STOPPING:
+        raise
+    except BaseException:
         live._fail("handling input")

@@ -22,43 +22,20 @@ from dataclasses import dataclass
 
 from . import _native
 from . import compositor as composition
+from ._device import device, forget, has_device
 from .clock import Clock
 from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
 from .keys import Keys
-from .painter import Names, Painter
+from .painter import Names, Painter, Staged, sources
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
-from .world import Staged
 
 __all__ = ["Drawn", "Frame", "Session", "device", "has_device"]
 
-_device: _native.Device | None = None
 _streams = itertools.count(1)
-
-
-def device() -> _native.Device:
-    """The machine's graphics device, opened the first time it is asked for."""
-    global _device
-    if _device is None:
-        _device = _native.Device()
-    return _device
-
-
-def _forget(stream: int) -> None:
-    if _device is not None:
-        _device.forget(stream)
-
-
-def has_device() -> bool:
-    """Whether the machine has a graphics device this process can open."""
-    try:
-        device()
-    except RuntimeError:
-        return False
-    return True
 
 
 class Drawn:
@@ -169,22 +146,6 @@ class Frame:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
-    def _sources(self, scale: float) -> dict[str, object]:
-        """The surfaces as the device takes them.
-
-        A world goes as its renderer readied with its scene, which the
-        device has render into a texture of the frame's, and a
-        composition a drawing shows or a world wears goes as its
-        description with its size in units, for the device to make as
-        fine as whatever reads it, times its own density.
-        """
-        sources = dict(self.surfaces)
-        for name, world in self.worlds().items():
-            sources[name] = world.staged(scale)
-        for name, composed in self.composed().items():
-            sources[name] = composed._native()
-        return sources
-
     def draw(self, target: str = "auto", scale: float | None = None) -> Drawn:
         """Draws the frame.
 
@@ -211,8 +172,8 @@ class Frame:
         if target == "live":
             target = "device" if self.needs_device or has_device() else "fast"
         if target == "device" or (target == "auto" and self.needs_device):
-            return Drawn(texture=device().render(self.composition._native(), self._sources(scale), self.width,
-                                                 self.height, scale, self.time, self.stream))
+            return Drawn(texture=device().render(self.composition._native(), sources(self.surfaces, scale),
+                                                 self.width, self.height, scale, self.time, self.stream))
         return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, scale, None,
                                               target != "fast"))
 
@@ -240,7 +201,7 @@ class Session:
         self.instance = None
         self._stream = next(_streams)
         self._names = Names()
-        self._forgetting = weakref.finalize(self, _forget, self._stream)
+        self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
         if start:
             self.start()
@@ -286,7 +247,7 @@ class Session:
         self._forgetting()
         self._stream = next(_streams)
         self._names = Names()
-        self._forgetting = weakref.finalize(self, _forget, self._stream)
+        self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
         self.start()
 

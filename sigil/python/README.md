@@ -1306,9 +1306,12 @@ of the file's helper classes take their new methods too and stay
 instances of the class the file names. Only a restart (the preview's
 button, `restart()` at the prompt) runs `finish`, makes a new instance
 and runs `setup`. A file that fails to load, or a new version that raises
-in `update` or `draw`, leaves the last code that worked running, with the
-error under the frame until a version that draws is saved; time carries
-on across reloads.
+in `update` or `draw` (a panic in native code among what it raises),
+leaves the last code that worked running, with the error under the frame
+until a version that draws is saved; time carries on across reloads. Only
+an interrupt or an exit stops the loop. Frames are due a period of `fps`
+apart, so a frame that ends late shortens the wait for the next rather
+than putting every later one back.
 
 `python -m sigil repl [SKETCH]` does the same with a prompt in the
 terminal. Statements run between frames, inside the sketch's own

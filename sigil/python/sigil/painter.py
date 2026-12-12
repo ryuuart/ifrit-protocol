@@ -27,13 +27,13 @@ from __future__ import annotations
 
 import weakref
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Iterator
 
 from . import _native
 from . import compositor as composition
 
-__all__ = ["Names", "Painter"]
+__all__ = ["Names", "Painter", "Staged", "sources"]
 
 
 class Names:
@@ -252,3 +252,43 @@ class Painter:
             flat = isinstance(painted, (_native.Picture, _native.Image))
             self._contents[key] = painted if flat else composition.Shown(maker)
         return self._contents[key]
+
+
+@dataclass(frozen=True, eq=False)
+class Staged:
+    """A world's scene as painted at one time, everything it wears a surface of the frame it is painted in."""
+
+    #: The :class:`~sigil.world.World` that was painted.
+    world: object
+    #: The :class:`~sigil.world.Scene` it was given.
+    scene: object
+    #: The scene as the renderer reads it.
+    lowered: dict
+    #: What each texture the scene names is: an image, or the name of a surface of the frame.
+    wears: dict[str, object]
+
+    def staged(self, scale: float = 1.0) -> _native.World:
+        """The world's renderer readied with the scene, for a frame of ``scale`` pixels a unit to have it render.
+
+        The frame has it render into a texture of the frame's own, on the
+        graphics device they share, at the world's own scale on top.
+        """
+        return self.world._stage(self.lowered, self.wears, scale * self.world.scale)
+
+
+def sources(surfaces: dict[str, object], scale: float) -> dict[str, object]:
+    """Painted surfaces as the device takes them, for a frame of ``scale`` pixels a unit.
+
+    A world goes as its renderer readied with its scene, which the device
+    has render into a texture of the frame's, and a composition a drawing
+    shows or a world wears goes as its description with its size in
+    units, for the device to make as fine as whatever reads it, times its
+    own density.
+    """
+    taken = dict(surfaces)
+    for name, surface in surfaces.items():
+        if isinstance(surface, Staged):
+            taken[name] = surface.staged(scale)
+        elif isinstance(surface, composition.Composed):
+            taken[name] = surface._native()
+    return taken

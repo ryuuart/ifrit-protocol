@@ -226,3 +226,48 @@ def test_a_composition_shown_on_the_canvas_is_made_on_the_device_every_frame(nee
     assert session.frame(1.0).render().pixel(30, 10) == (255, 0, 0, 255)
     with pytest.raises(ValueError, match="only a graphics device draws"):
         frame.render("cpu")
+
+
+def test_only_what_runs_a_sketch_imports_the_session_and_no_module_imports_itself_back():
+    import ast
+    import pathlib
+
+    package = pathlib.Path(sigil.__file__).parent
+    modules = {}
+    for file in package.rglob("*.py"):
+        parts = file.relative_to(package.parent).with_suffix("").parts
+        modules[".".join(parts[:-1] if parts[-1] == "__init__" else parts)] = file
+    imports = {}
+    for name, file in modules.items():
+        within = name if file.name == "__init__.py" else name.rpartition(".")[0]
+        found = set()
+        # Every import counts, the ones inside functions too.
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                base = within.split(".")[: len(within.split(".")) - node.level + 1] if node.level else []
+                target = ".".join(base + ([node.module] if node.module else []))
+                for alias in node.names:
+                    inner = f"{target}.{alias.name}"
+                    found.add(inner if node.module is None or inner in modules else target)
+            elif isinstance(node, ast.Import):
+                found |= {alias.name for alias in node.names}
+        # A package a module is in is imported before it, so it is no import of the module's.
+        imports[name] = {found_name for found_name in found & modules.keys()
+                         if found_name != name and not name.startswith(found_name + ".")}
+
+    runners = {"sigil", "sigil.cli", "sigil.live", "sigil.plates", "sigil.sketchbook", "sigil.prompt"}
+    importers = {name for name, found in imports.items() if "sigil.session" in found}
+    assert {name for name in importers if not name.startswith("sigil.host.")} <= runners
+
+    cycles = []
+    for start in sorted(imports):
+        reached, frontier = set(), set(imports[start])
+        while frontier:
+            module = frontier.pop()
+            if module == start:
+                cycles.append(start)
+                break
+            if module not in reached:
+                reached.add(module)
+                frontier |= imports[module]
+    assert cycles == []

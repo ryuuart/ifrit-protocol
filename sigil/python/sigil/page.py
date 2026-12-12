@@ -28,6 +28,7 @@ from collections.abc import Mapping, Set
 from typing import Callable, Iterable, Iterator
 
 from . import _native
+from ._bound import bind
 from .color import css as color_text
 from .draw import Graphics
 from .geometry import Transform
@@ -313,6 +314,7 @@ class Page:
             self.stylesheet(_DESCRIBED)
         else:
             self._native = _native.Page.from_html(markup, int(width), int(height))
+        bind(self, self._native)
         self.width, self.height = self._native.size
         self._mounted: list[_Mounted] = []
         self._time = 0.0

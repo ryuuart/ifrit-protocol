@@ -29,6 +29,9 @@ from typing import Callable, Iterable, Sequence
 
 from . import _native
 from . import compositor as composition
+from ._bound import bind
+from ._device import device
+from .painter import Painter, Staged, sources
 
 __all__ = [
     "Mesh", "Object", "Scene", "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group",
@@ -1028,12 +1031,10 @@ class World:
 
     def image(self, scale: float = 1.0, time: float = 0.0) -> _native.Image:
         """The world on its own as an image of ``scale`` pixels a unit, read back from the graphics device."""
-        from .painter import Painter
-        from .session import Frame
-
         painter = Painter(time, scale)
         shown = painter.composition(self)
-        return Frame(self.width, self.height, time, 0, painter.surfaces, shown, scale).render("device")
+        return device().render(shown._native(), sources(painter.surfaces, scale), self.width, self.height, scale,
+                               time, 0).image()
 
     def _paint(self, painter) -> "Staged":
         if self.scene is None:
@@ -1044,33 +1045,12 @@ class World:
         """The renderer readied with a scene at ``scale`` pixels a unit, for a frame on the device to draw."""
         pixels = (max(1, math.ceil(self.width * scale)), max(1, math.ceil(self.height * scale)))
         if self._renderer is None:
-            from .session import device
-
             # A world renders on the device everything else in a frame is
             # drawn on, which is what lets each read the other's textures.
             self._renderer = _native.World(device(), *pixels)
+            bind(self, self._renderer)
         self._renderer.stage(lowered, wears, *pixels)
         return self._renderer
-
-
-@dataclass(frozen=True, eq=False)
-class Staged:
-    """A world's scene as painted at one time, everything it wears a surface of the frame it is painted in."""
-
-    world: World
-    scene: Scene
-    #: The scene as the renderer reads it.
-    lowered: dict
-    #: What each texture the scene names is: an image, or the name of a surface of the frame.
-    wears: dict[str, object]
-
-    def staged(self, scale: float = 1.0) -> _native.World:
-        """The world's renderer readied with the scene, for a frame of ``scale`` pixels a unit to have it render.
-
-        The frame has it render into a texture of the frame's own, on the
-        graphics device they share, at the world's own scale on top.
-        """
-        return self.world._stage(self.lowered, self.wears, scale * self.world.scale)
 
 
 # A map of roughness, in green, and metal, in blue, from a drawing of each

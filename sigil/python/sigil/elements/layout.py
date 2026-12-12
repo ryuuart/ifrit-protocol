@@ -31,6 +31,7 @@ import re
 from typing import NamedTuple
 
 from .. import _native
+from .._bound import bind
 from . import length as lengths
 from .kept import Kept
 from .style import INHERITED, ROOT
@@ -302,6 +303,7 @@ class BoxLayout(Layout):
 
     def __init__(self):
         self._boxes = _native.Boxes()
+        bind(self, self._boxes)
         self._placed: dict[int, object] = {}
         # What each box was last given, by its handle: the settings object and its stated fields.
         self._applied: dict[int, tuple[object, dict]] = {}
