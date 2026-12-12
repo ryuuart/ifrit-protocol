@@ -1,0 +1,61 @@
+//! The textures a compositor draws into, kept by size and handed out again
+//! once nothing holds them.
+
+use sigil_core::Result;
+
+use super::{Compositor, Size};
+
+/// A texture the compositor owns.
+#[derive(Debug)]
+pub(super) struct Target {
+    pub(super) view: wgpu::TextureView,
+    pub(super) size: Size,
+}
+
+/// The textures of one size that nothing holds at the moment.
+#[derive(Debug, Default)]
+pub(super) struct Bucket {
+    free: Vec<Target>,
+    /// The render that last took a texture of this size or gave one back.
+    pub(super) used: u64,
+}
+
+/// What a node evaluated to: a view to read, and the pooled texture behind
+/// it when the compositor made one for the purpose.
+pub(super) struct Value {
+    pub(super) view: wgpu::TextureView,
+    pub(super) owned: Option<Target>,
+}
+
+impl Compositor {
+    /// A texture of a size, holding whatever it last held.
+    pub(super) fn take(&mut self, size: Size) -> Result<Target> {
+        let bucket = self.pool.entry(size).or_default();
+        bucket.used = self.renders;
+        if let Some(target) = bucket.free.pop() {
+            return Ok(target);
+        }
+        let texture = self.gpu.texture(size.0, size.1, "sigil compositor")?;
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        Ok(Target { view, size })
+    }
+
+    pub(super) fn give_back(&mut self, target: Target) {
+        let bucket = self.pool.entry(target.size).or_default();
+        bucket.used = self.renders;
+        bucket.free.push(target);
+    }
+
+    pub(super) fn release(&mut self, value: Value) {
+        if let Some(target) = value.owned {
+            self.give_back(target);
+        }
+    }
+}
+
+pub(super) fn owned(target: Target) -> Value {
+    Value {
+        view: target.view.clone(),
+        owned: Some(target),
+    }
+}
