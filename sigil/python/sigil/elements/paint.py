@@ -14,6 +14,10 @@ what it holds is painted over them, back to front:
 2. :func:`content`, what the element shows, which is its kind's: text, an
    image, a canvas.
 
+What it holds is a step as well, :func:`children`. A list that names it
+says where among the steps the children are painted, so a step after it
+lies over them; a list that does not has them painted last.
+
 Every part of :func:`box` follows the element's outline, which is its box
 with the corners rounded unless the element declares a ``shape``. The
 parts are steps of their own too, each given what it paints, so a
@@ -38,8 +42,8 @@ from . import shadow as shadows
 from . import transform
 from .outline import corners, inset, outline
 
-__all__ = ["USUAL", "border", "box", "clips", "content", "content_outline", "fill", "outline", "shadow", "shown",
-           "subtree"]
+__all__ = ["USUAL", "border", "box", "children", "clips", "content", "content_outline", "fill", "outline", "shadow",
+           "shown", "subtree"]
 
 #: A step of an element's painting.
 Step = Callable[[Graphics, object], None]
@@ -74,25 +78,15 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
 
 def _own_then_children(graphics: Graphics, placed) -> None:
     steps = placed.element.painters
-    for step in USUAL if steps is None else steps:
+    if steps is None:
+        steps = USUAL
+    for step in steps:
         # What one step leaves the graphics set to is not the next one's.
         with graphics.state():
             step(graphics, placed)
-    if not placed.children:
-        return
-    here = placed.bounds[:2]
-    # Children are painted back to front: by the depth the layout gave each,
-    # and in the tree's order where depths are equal.
-    children = placed.children
-    if any(child.place.z for child in children):
-        children = sorted(children, key=_depth)
-    if clips(placed):
-        with graphics.layer(clip=outlines.of(placed)):
-            for child in children:
-                subtree(graphics, child, here)
-    else:
-        for child in children:
-            subtree(graphics, child, here)
+    # What the element holds is painted last unless a step already painted it.
+    if children not in steps:
+        children(graphics, placed)
 
 
 def clips(placed) -> bool:
@@ -148,7 +142,31 @@ def content(graphics: Graphics, placed) -> None:
     placed.element.kind.paint(graphics, placed)
 
 
+def children(graphics: Graphics, placed) -> None:
+    """What the element holds, back to front, cut to the element's outline where it cuts off what runs over.
+
+    An element's steps are painted under what it holds unless this is
+    among them: a step listed after it lies over what the element holds.
+    """
+    if not placed.children:
+        return
+    here = placed.bounds[:2]
+    # Back to front: by the depth the layout gave each, and in the tree's
+    # order where depths are equal.
+    held = placed.children
+    if any(child.place.z for child in held):
+        held = sorted(held, key=_depth)
+    if clips(placed):
+        with graphics.layer(clip=outlines.of(placed)):
+            for child in held:
+                subtree(graphics, child, here)
+    else:
+        for child in held:
+            subtree(graphics, child, here)
+
+
 #: The steps that paint an element which states no ``paint`` of its own.
+#: What it holds is painted after them.
 USUAL: tuple[Step, ...] = (box, content)
 
 

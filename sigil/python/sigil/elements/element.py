@@ -25,7 +25,8 @@ class Element:
     painted, what it holds apart: a function of a graphics, whose origin
     is the box's top left corner, and the :class:`~sigil.elements.Placed`
     being painted, or a list of such functions, each painted over the one
-    before. :mod:`sigil.elements.paint` has the steps an element is
+    before. What the element holds is painted after them, unless the list
+    says where. :mod:`sigil.elements.paint` has the steps an element is
     painted by when it states none.
     ``content`` is whatever the kind shows: a text's string or
     :class:`~sigil.elements.Span`, a canvas's function, an image's source. ``options`` are the kind's own settings

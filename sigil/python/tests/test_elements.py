@@ -907,6 +907,13 @@ def test_an_element_is_painted_by_the_steps_it_states():
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((53, 30), (30, 30), (13, 30))] == [WHITE, GROUND, BLUE]
 
+    # What an element holds is painted over its steps, unless the list says where: a step after that lies over it.
+    held = box(width=40, height=40, fill="#0000ff")
+    tree.render(box(held, key="a", width=40, height=40, paint=[paint.fill("#ff0000"), mark]))
+    assert [pixels(tree).pixel(*point) for point in ((12, 12), (30, 30))] == [BLUE, BLUE]
+    tree.render(box(held, key="a", width=40, height=40, paint=[paint.fill("#ff0000"), paint.children, mark]))
+    assert [pixels(tree).pixel(*point) for point in ((12, 12), (30, 30))] == [WHITE, BLUE]
+
     with pytest.raises(TypeError, match="'paint' takes a function of a graphics and the placed element, or a list"):
         box(paint="red")
     with pytest.raises(TypeError, match="'shadow' takes a Shadow or a list of them"):
