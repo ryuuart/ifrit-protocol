@@ -7,7 +7,9 @@ answers the path, for an outline that is more than a stretch. Either way
 the path is written from the box's top left corner.
 
 Corner radii are one number when every corner is alike, or four clockwise
-from the top left. Every function here that takes radii takes either.
+from the top left. Each of the four is a number, for a corner that is a
+quarter of a circle, or ``(across, down)``, for a quarter of an ellipse.
+Every function here that takes radii takes any of these.
 """
 
 from __future__ import annotations
@@ -64,7 +66,7 @@ def hole(path: _native.Path) -> _native.Path:
 def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _native.Path:
     """A rectangle as a path, its corners rounded by one radius or by four clockwise from the top left."""
     if isinstance(radius, tuple):
-        if any(radius):
+        if any(corner != 0.0 and corner != (0.0, 0.0) for corner in radius):
             return _native.Path.rounded_rect(x, y, width, height, radius)
     elif radius > 0.0:
         return _native.Path.rounded_rect(x, y, width, height, radius)
@@ -87,18 +89,48 @@ def corners(placed, width: float, height: float):
     return tuple(max(0.0, radius * fits) for radius in radii)
 
 
+def _pair(corner) -> tuple[float, float]:
+    return corner if isinstance(corner, tuple) else (corner, corner)
+
+
+def _radii(corners) -> float | tuple:
+    """Four corners as radii: one number when they are one circle's, else four, each a number or a pair."""
+    corners = tuple(across if across == down else (across, down) for across, down in corners)
+    return corners[0] if corners.count(corners[0]) == 4 and not isinstance(corners[0], tuple) else corners
+
+
 def inset(radii, top: float, right: float, bottom: float, left: float):
     """The radii of an outline that stands in from the one ``radii`` round, by a distance a side.
 
-    A corner gives up the larger of the two distances beside it.
+    As CSS rounds a box's padding edge, a corner gives up the distance of
+    the side beside it in each direction: across, the left or right
+    distance, and down, the top or bottom one. So where those differ the
+    corner is a quarter of an ellipse.
     """
     if not isinstance(radii, tuple):
         if top == right == bottom == left:
             return max(0.0, radii - top)
         radii = (radii, radii, radii, radii)
-    top_left, top_right, bottom_right, bottom_left = radii
-    return (max(0.0, top_left - max(top, left)), max(0.0, top_right - max(top, right)),
-            max(0.0, bottom_right - max(bottom, right)), max(0.0, bottom_left - max(bottom, left)))
+    top_left, top_right, bottom_right, bottom_left = (_pair(corner) for corner in radii)
+    return _radii((
+        (max(0.0, top_left[0] - left), max(0.0, top_left[1] - top)),
+        (max(0.0, top_right[0] - right), max(0.0, top_right[1] - top)),
+        (max(0.0, bottom_right[0] - right), max(0.0, bottom_right[1] - bottom)),
+        (max(0.0, bottom_left[0] - left), max(0.0, bottom_left[1] - bottom))))
+
+
+def _spread(radius: float, by: float) -> float:
+    """One radius of an outline ``by`` outside the one it rounds, or inside it when negative.
+
+    Grown, a radius smaller than ``by`` grows by less, by ``by`` times
+    ``1 + (radius / by - 1) ** 3``, as CSS grows a shadow's corners, so
+    that a square corner stays square and a small one stays nearly so.
+    """
+    if by <= 0.0:
+        return max(0.0, radius + by)
+    if radius >= by:
+        return radius + by
+    return radius + by * (1.0 + (radius / by - 1.0) ** 3)
 
 
 def grown(radii, by: float):
@@ -107,12 +139,12 @@ def grown(radii, by: float):
     A square corner stays square however far its outline is grown.
     """
     if isinstance(radii, tuple):
-        return tuple(max(0.0, radius + by) if radius > 0.0 else 0.0 for radius in radii)
-    return max(0.0, radii + by) if radii > 0.0 else 0.0
+        return _radii((_spread(across, by), _spread(down, by)) for across, down in map(_pair, radii))
+    return _spread(radii, by)
 
 
 def uniform(radii) -> float | None:
-    """The one radius of corners that are all alike, or ``None`` when they differ."""
+    """The one radius of corners that are all one circle's, or ``None`` when they differ."""
     if isinstance(radii, tuple):
-        return radii[0] if radii.count(radii[0]) == 4 else None
+        return radii[0] if radii.count(radii[0]) == 4 and not isinstance(radii[0], tuple) else None
     return radii

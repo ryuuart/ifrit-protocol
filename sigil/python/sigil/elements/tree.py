@@ -699,7 +699,8 @@ class Tree:
         """The topmost element with a key whose box holds a point, as the elements are painted.
 
         An element is hit where its offset and its transform paint it, and
-        what it holds is not hit outside a box that cuts it off.
+        what it holds is not hit outside the room inside the border of a box
+        that cuts it off.
         """
         if self._root is None:
             return None
@@ -721,8 +722,18 @@ class Tree:
                 # A transform that flattens the element paints nothing of it.
                 return None
             x, y = x + left, y + top
-        inside = left <= x < left + placed.place.width and top <= y < top + placed.place.height
-        if inside or not painting.clips(placed):
+        width, height = placed.place.width, placed.place.height
+        inside = left <= x < left + width and top <= y < top + height
+        # What the element holds is hit only in the room inside its border,
+        # in each direction it is cut off in.
+        across, down = painting.clips(placed)
+        if across or down:
+            border_top, border_right, border_bottom, border_left = placed.place.border
+            held = ((not across or left + border_left <= x < left + width - border_right)
+                    and (not down or top + border_top <= y < top + height - border_bottom))
+        else:
+            held = True
+        if held:
             children = placed.children
             if any(child.place.z for child in children):
                 children = sorted(children, key=lambda child: child.place.z)

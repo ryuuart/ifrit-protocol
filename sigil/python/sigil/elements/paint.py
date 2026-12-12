@@ -160,9 +160,53 @@ def _record(graphics: Graphics, placed) -> None:
                      and all(child._clean for child in placed.children))
 
 
-def clips(placed) -> bool:
-    """Whether what an element holds is cut to its outline."""
-    return getattr(placed.settings, "overflow", None) in ("hidden", "clip")
+# What lets what an element holds run over it, along one direction.
+_UNCUT = (None, "visible")
+_UNCLIPPED = (False, False)
+
+# How far a cut along one direction only reaches along the other, in units
+# either way from the box: further than anything an element holds is painted.
+_UNBOUNDED = 1e6
+
+
+def clips(placed) -> tuple[bool, bool]:
+    """Whether what an element holds is cut off where it runs over, across and down.
+
+    ``overflow_x`` and ``overflow_y`` say it for one direction each and
+    ``overflow`` for both where they say nothing. As in CSS, ``clip`` cuts
+    in its own direction alone, and ``hidden`` or ``scroll`` in either
+    direction cuts in both.
+    """
+    settings = placed.settings
+    overflow = getattr(settings, "overflow", None)
+    across = getattr(settings, "overflow_x", None) or overflow
+    down = getattr(settings, "overflow_y", None) or overflow
+    if across is None and down is None or across in _UNCUT and down in _UNCUT:
+        return _UNCLIPPED
+    if across in _UNCUT or across == "clip":
+        if down in _UNCUT or down == "clip":
+            return (across == "clip", down == "clip")
+    return (True, True)
+
+
+def _cut(placed, across: bool = True, down: bool = True) -> _native.Path:
+    """The edge what an element holds is cut to, from its box's top left corner.
+
+    It is the room inside the element's border, rounded as far as the
+    box's corners reach in, as CSS cuts to the padding edge; an element
+    that declares a shape cuts to the shape. Cut in one direction alone,
+    it is that room's two sides in that direction, unbounded in the other.
+    """
+    if "shape" in placed.own and across and down:
+        return outlines.of(placed)
+    _, _, width, height = placed.bounds
+    top, right, bottom, left = placed.border
+    inner_width, inner_height = max(0.0, width - left - right), max(0.0, height - top - bottom)
+    if not across:
+        return _native.Path.rect(-_UNBOUNDED, top, width + 2 * _UNBOUNDED, inner_height)
+    if not down:
+        return _native.Path.rect(left, -_UNBOUNDED, inner_width, height + 2 * _UNBOUNDED)
+    return outline(left, top, inner_width, inner_height, inset(corners(placed, width, height), top, right, bottom, left))
 
 
 def _depth(placed) -> float:
@@ -214,7 +258,7 @@ def content(graphics: Graphics, placed) -> None:
 
 
 def children(graphics: Graphics, placed) -> None:
-    """What the element holds, back to front, cut to the element's outline where it cuts off what runs over.
+    """What the element holds, back to front, cut to the room inside its border where it cuts off what runs over.
 
     An element's steps are painted under what it holds unless this is
     among them: a step listed after it lies over what the element holds.
@@ -227,8 +271,9 @@ def children(graphics: Graphics, placed) -> None:
     held = placed.children
     if any(child.place.z for child in held):
         held = sorted(held, key=_depth)
-    if clips(placed):
-        with graphics.layer(clip=outlines.of(placed)):
+    across, down = clips(placed)
+    if across or down:
+        with graphics.layer(clip=_cut(placed, across, down)):
             for child in held:
                 subtree(graphics, child, here)
     else:
@@ -330,14 +375,14 @@ def _fill(graphics: Graphics, placed, filled, shape) -> None:
 
 def _cast(graphics: Graphics, placed, cast, shape, inward: bool) -> None:
     _, _, width, height = placed.bounds
-    if width <= 0 or height <= 0:
-        return
     if not _boxed(placed, shape):
-        (shadows.cast_inset_path if inward else shadows.cast_path)(graphics, cast, outlines.of(placed, shape))
+        if width > 0 and height > 0:
+            (shadows.cast_inset_path if inward else shadows.cast_path)(graphics, cast, outlines.of(placed, shape))
         return
     radius = corners(placed, width, height)
     if not inward:
-        shadows.cast(graphics, cast, width, height, radius)
+        # A box with no room still casts what its spread grows it to.
+        shadows.cast(graphics, cast, max(0.0, width), max(0.0, height), radius)
         return
     # A shadow cast into a box falls on the room inside its border.
     top, right, bottom, left = placed.border
@@ -365,19 +410,24 @@ def _border(graphics: Graphics, placed, color, width, shape) -> None:
                 graphics.stroke_weight(2 * top)
                 graphics.path(path)
         return
-    radius = corners(placed, across, down)
-    if top == right == bottom == left:
-        if top > 0.0:
-            graphics.stroke(color)
-            graphics.stroke_weight(top)
-            half = top / 2
-            graphics.path(outline(half, half, across - top, down - top, inset(radius, half, half, half, half)))
-        return
     if max(top, right, bottom, left) <= 0.0:
         return
-    # An uneven border is everything between the box's outline and the
-    # outline of what the border surrounds, which runs the other way round
-    # so that the non-zero rule leaves it empty.
+    radius = corners(placed, across, down)
+    if (top == right == bottom == left and 2 * top < across and 2 * top < down
+            and (all(corner == 0.0 or corner >= top for corner in radius) if isinstance(radius, tuple)
+                 else radius == 0.0 or radius >= top)):
+        # A border of one width that leaves room inside, round corners that
+        # are square or at least as round as it is wide, is exactly a line
+        # along the middle of it, whose corners are rounded half its width less.
+        graphics.stroke(color)
+        graphics.stroke_weight(top)
+        half = top / 2
+        graphics.path(outline(half, half, across - top, down - top, inset(radius, half, half, half, half)))
+        return
+    # A border is everything between the box's outline and the outline of
+    # what the border surrounds, which runs the other way round so that the
+    # non-zero rule leaves it empty. A border too wide to leave room inside
+    # covers the whole outline and nothing past it.
     ring = outline(0.0, 0.0, across, down, radius)
     inner_across, inner_down = across - left - right, down - top - bottom
     if inner_across > 0.0 and inner_down > 0.0:

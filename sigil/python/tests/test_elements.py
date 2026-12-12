@@ -964,6 +964,94 @@ def test_corners_are_rounded_together_or_one_by_one():
         box(border_radius=-2)
 
 
+def test_a_border_lies_between_the_outline_and_the_edge_inside_it_whatever_its_width():
+    green, red = (0, 255, 0, 255), (255, 0, 0, 255)
+    tree = Tree(60, 60)
+    # A border wider than twice the radius keeps the outline's corner outside and is square inside.
+    tree.render(box(width=40, height=40, fill="#ff0000", border_radius=4, border_width=10, border_color="#00ff00"))
+    image = pixels(tree)
+    assert [image.pixel(x, y) for x, y in ((0, 0), (20, 5), (10, 10), (20, 20))] == [(0, 0, 0, 0), green, red, red]
+
+    # Inside, each corner gives up the width of the side beside it in each direction: with radius 20, a right
+    # border of 16 and a top border of 4, the inner top right corner is 4 across and 16 down.
+    tree.render(box(width=60, height=60, fill="#ff0000", border_radius=20, border_width=(4, 16, 4, 4),
+                    border_color="#00ff00"))
+    image = pixels(tree)
+    assert [image.pixel(x, y) for x, y in ((42, 5), (43, 8), (42, 14), (43, 30))] == [green, green, red, red]
+
+    # A border step as wide as half the box or wider covers the box and nothing past it.
+    def green_pixels(width):
+        tree = Tree(100, 100, padding=40)
+        tree.render(box(width=20, height=20, paint=[paint.border("#00ff00", width)]))
+        image = numpy.frombuffer(pixels(tree).rgba8(), numpy.uint8).reshape(100, 100, 4)
+        return int((image[..., 1] > 128).sum())
+
+    assert {width: green_pixels(width) for width in (10, 20, 30)} == {10: 400, 20: 400, 30: 400}
+
+
+def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions_its_overflow_says():
+    green, blue = (0, 255, 0, 255), (0, 0, 255, 255)
+    tree = Tree(100, 80)
+    tree.render(box(box(width=200, height=200, fill="#0000ff"), width=100, height=80, border_radius=20, border_width=6,
+                    border_color="#00ff00", overflow="hidden"))
+    image = pixels(tree)
+    # The border stays over what runs past it, round the corner too, and inside it the child shows.
+    assert [image.pixel(x, y) for x, y in ((97, 40), (50, 77), (8, 8), (50, 40))] == [green, green, green, blue]
+
+    # 'clip' cuts in its own direction alone; 'hidden' or 'scroll' in either direction cuts in both.
+    def cut(**overflow):
+        tree = Tree(100, 100)
+        tree.render(box(box(key="held", width=200, height=200, fill="#0000ff", flex_shrink=0),
+                        key="frame", width=50, height=50, **overflow))
+        image = pixels(tree)
+        return tuple(image.pixel(x, y)[3] == 0 and tree.hit(x, y) is None for x, y in ((75, 25), (25, 75)))
+
+    cuts = {"overflow_x hidden": cut(overflow_x="hidden"), "overflow_y hidden": cut(overflow_y="hidden"),
+            "overflow scroll": cut(overflow="scroll"), "overflow_x clip": cut(overflow_x="clip"),
+            "overflow_y clip": cut(overflow_y="clip"), "overflow visible": cut(overflow="visible")}
+    assert cuts == {"overflow_x hidden": (True, True), "overflow_y hidden": (True, True),
+                    "overflow scroll": (True, True), "overflow_x clip": (True, False),
+                    "overflow_y clip": (False, True), "overflow visible": (False, False)}
+
+
+def test_a_box_shadow_fades_as_one_gaussian_of_half_its_blur_whatever_its_corners():
+    sigma = 6.0
+
+    def edge(radius):
+        tree = Tree(180, 240, padding=40)
+        tree.render(box(width=100, height=160, fill="#ffffff", border_radius=radius,
+                        box_shadow=Shadow(0, 0, 2 * sigma, color="#000000")))
+        image = pixels(tree)
+        return [image.pixel(x, 120)[3] for x in range(15, 40)]
+
+    gaussian = [255 * 0.5 * math.erfc((40 - x - 0.5) / (sigma * math.sqrt(2))) for x in range(15, 40)]
+    for radius in (0, (0.01, 0, 0, 0)):
+        assert max(abs(found - expected) for found, expected in zip(edge(radius), gaussian)) <= 2, radius
+
+
+def test_a_spread_shadow_grows_its_corners_as_css_does_and_a_box_with_no_room_casts_its_spread():
+    from sigil.elements import outline
+
+    # A radius smaller than the spread grows by the spread times 1 + (radius / spread - 1) cubed.
+    grown = {(4, 10): 11.84, (0, 10): 0.0, (20, 10): 30.0, (4, -10): 0.0, (20, -5): 15.0}
+    assert {given: round(outline.grown(*given), 2) for given in grown} == grown
+    top_left, top_right, (across, down), bottom_left = outline.grown((4, 0, (4, 20), 20), 10)
+    assert [round(radius, 2) for radius in (top_left, top_right, across, down, bottom_left)] == [
+        11.84, 0.0, 11.84, 30.0, 30.0]
+
+    tree = Tree(80, 80, padding=40)
+    tree.render(box(width=0, height=0, box_shadow=Shadow(spread=10, color="#000000")))
+    image = numpy.frombuffer(pixels(tree).rgba8(), numpy.uint8).reshape(80, 80, 4)
+    assert int((image[..., 3] == 255).sum()) == 400 and int((image[..., 3] > 0).sum()) == 400
+
+    # A sharp shadow's curved edge is smoothed as a filled outline's is: the shadow of a box at (20, 20)
+    # spread 10 has a corner of 11.84 at (10, 10), which crosses the pixels beside (17, 10) in part.
+    tree = Tree(80, 80, padding=20)
+    tree.render(box(width=40, height=40, border_radius=4, box_shadow=Shadow(spread=10, color="#000000")))
+    image = pixels(tree)
+    assert [0 < image.pixel(x, y)[3] < 255 for x, y in ((17, 10), (10, 17))] == [True, True]
+
+
 def test_a_fill_is_laid_against_the_box_it_fills():
     red, blue, half = (255, 0, 0), (0, 0, 255), (128, 0, 128)
 

@@ -110,11 +110,13 @@ def cast(graphics: Graphics, shadows, width: float, height: float, radii) -> Non
         outside = _native.Path.rect(left - reach, top - reach, across + 2 * reach, down + 2 * reach)
         outside.extend(box.reversed())
         radius = uniform(rounded)
-        if radius is not None:
+        if radius is not None and shadow.sigma > 0.0:
             graphics.picture.blurred_rect(left, top, across, down, radius, shadow.sigma, shadow.color,
                                           coefficients(graphics.transform), outside, False)
             continue
-        # Corners that differ have no closed form: the outline is filled and blurred as a layer.
+        # Corners that differ have no closed form: the outline is filled and
+        # blurred as a layer. So is a sharp shadow, whose edge is then
+        # smoothed as any other filled outline's is.
         with graphics.state(), graphics.layer(clip=outside):
             graphics.no_stroke()
             graphics.fill(shadow.color)
@@ -148,7 +150,7 @@ def cast_inset(graphics: Graphics, shadows, inside: tuple[float, float, float, f
             continue
         shrunk = grown(radii, -shadow.spread)
         radius = uniform(shrunk)
-        if radius is not None:
+        if radius is not None and shadow.sigma > 0.0:
             graphics.picture.blurred_rect(left, top, across, down, radius, shadow.sigma, shadow.color,
                                           coefficients(graphics.transform), room, True)
             continue

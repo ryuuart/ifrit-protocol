@@ -493,16 +493,24 @@ border, its own content (text, an image, a canvas), then what it holds.
 What it holds is painted in the order described, except that under the
 box layout a child with the greater `z_index` is painted over one with
 the lesser, and is the one a point hits. `overflow="hidden"` cuts what
-an element holds to its outline: its box and its rounded corners, or its
-shape. An element with
+an element holds to the room inside its border, rounded as far as the
+box's corners reach in, as CSS cuts to the padding edge, or to its
+shape; what it holds is hit only inside that room too. `overflow_x` and
+`overflow_y` say it for one direction each, and `overflow` for both where
+they say nothing: `"clip"` cuts in its own direction alone, and
+`"hidden"` or `"scroll"` in either direction cuts in both. An element with
 `display="none"`, and everything in it, is neither laid out, painted nor
 hit.
 
 `border_radius` is one radius for every corner or, as CSS writes them, up
 to four clockwise from the top left: `(8, 0)` rounds the top left and
-bottom right. Radii too large for the box are scaled down together. A
-border follows the corners on both its edges, whatever width each side
-has.
+bottom right. Radii too large for the box are scaled down together until
+the two on every side fit it, and radii that fit are drawn as given. A
+border lies between the box's outline and the edge inside it, whatever
+width each side has: inside, a corner gives up the width of the side
+beside it in each direction, so a corner between sides of different
+widths is a quarter of an ellipse there, and one narrower than the
+border is square.
 
 A colour, a `sigil.Gradient` or an image fills a box in the surface's
 units from the box's top left corner, whatever size layout gives the box.
@@ -542,7 +550,12 @@ blur, spread, color, inset=False)`. `box_shadow` takes one, or a list
 whose first lies over the rest. A shadow cast outward lies beneath the
 fill and shows only outside the box, so a see-through box has none behind
 it; one cast `inset` lies over the fill, inside the border and under the
-content. `text_shadow` takes the same values with no spread and no inset,
+content. A shadow's edge fades as a Gaussian of half its `blur`, as
+CSS's does, whatever corners the box has. Its `spread` grows the box's
+corners with it, a corner rounder than the spread by the spread, a
+sharper one by less, as CSS grows them, so a square corner stays square;
+a box with no room still casts the rectangle its spread grows it to.
+`text_shadow` takes the same values with no spread and no inset,
 is cast by each glyph, and reaches every text under the element that
 states it.
 
