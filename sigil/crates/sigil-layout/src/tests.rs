@@ -109,6 +109,36 @@ fn a_leaf_with_content_is_asked_its_size_until_it_is_marked() {
 }
 
 #[test]
+fn what_changed_answers_the_boxes_a_compute_moved_and_no_others() {
+    let mut boxes = Boxes::new();
+    let (a, b, c) = (
+        styled(&mut boxes, &[("width", "10px"), ("height", "10px")]),
+        styled(&mut boxes, &[("width", "20px"), ("height", "10px")]),
+        styled(&mut boxes, &[("width", "30px"), ("height", "10px")]),
+    );
+    let row = styled(&mut boxes, &[("display", "flex")]);
+    let below = styled(&mut boxes, &[("width", "10px"), ("height", "10px")]);
+    let column = styled(
+        &mut boxes,
+        &[("display", "flex"), ("flex-direction", "column"), ("align-items", "start"), ("width", "200px")],
+    );
+    boxes.set_children(row, &[a, b, c]).unwrap();
+    boxes.set_children(column, &[row, below]).unwrap();
+
+    // Every box is answered the first time, a box before what it holds.
+    boxes.compute(column, Some(200.0), None, unmeasured).unwrap();
+    assert_eq!(boxes.changed(column).unwrap(), [column, row, a, b, c, below]);
+
+    // A wider first box: it, the two it pushes along and the row that holds them; not the column or the box below.
+    boxes.set(a, "width", "15px").unwrap();
+    boxes.compute(column, Some(200.0), None, unmeasured).unwrap();
+    assert_eq!(boxes.changed(column).unwrap(), [row, a, b, c]);
+
+    boxes.compute(column, Some(200.0), None, unmeasured).unwrap();
+    assert!(boxes.changed(column).unwrap().is_empty());
+}
+
+#[test]
 fn children_are_replaced_whole_and_a_removed_box_is_gone() {
     let mut boxes = Boxes::new();
     let (a, b, c) = (

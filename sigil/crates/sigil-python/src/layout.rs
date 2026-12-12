@@ -60,12 +60,16 @@ impl Boxes {
         self.inner.mark(node.into()).map_err(refused)
     }
 
-    /// Lays out `root` and everything under it.
+    /// Lays out `root` and everything under it, and answers every box in it
+    /// whose place is not the one the last answer gave it, or that no
+    /// answer gave one, as `(box, place)`, a box before what it holds.
     ///
     /// `measure(content, known_width, known_height, width, height)` returns
     /// the `(width, height)` of a leaf's content. A known length is one
     /// already decided, or `None`; the room along an axis is a length, zero
     /// for the least the content can take, or infinity for all it wants.
+    /// When `measure` raises, nothing is answered, and the next answer holds
+    /// what this layout changed too.
     #[pyo3(signature = (root, width=None, height=None, measure=None))]
     fn compute(
         &mut self,
@@ -73,7 +77,7 @@ impl Boxes {
         width: Option<f32>,
         height: Option<f32>,
         measure: Option<Bound<'_, PyAny>>,
-    ) -> PyResult<()> {
+    ) -> PyResult<Vec<(u64, Placed)>> {
         let mut raised: Option<PyErr> = None;
         let room = |extent: Extent| match extent {
             Extent::Within(length) => length,
@@ -94,7 +98,11 @@ impl Boxes {
                 })
             })
             .map_err(refused)?;
-        raised.map_or(Ok(()), Err)
+        if let Some(problem) = raised {
+            return Err(problem);
+        }
+        let changed = self.inner.changed(root.into()).map_err(refused)?;
+        changed.into_iter().map(|node| Ok((node.into(), self.placed(node.into())?))).collect()
     }
 
     /// Where the last layout put a box.

@@ -29,6 +29,15 @@ for a caller that describes its boxes one property at a time:
 - **`Boxes::layout`** is where the last layout put a box: Taffy's
   `Layout`, the border box relative to the parent's with the padding,
   border and margin the style resolved to.
+- **`Boxes::changed`** answers the boxes in a tree whose layout is not
+  the one it last answered for them (where each stands in its parent, its
+  size, its padding or its border), and those it never answered, a box
+  before what it holds. A caller that asks after each compute reads back
+  only what that compute moved, and nothing after a compute that changed
+  nothing. Taffy keeps no record of what a compute changed, so this is a
+  walk of the tree, comparing each box with what was answered; a removed
+  box is forgotten. A caller whose compute failed does not ask, and the
+  next answer holds what that compute moved as well.
 
 ## Boundary
 

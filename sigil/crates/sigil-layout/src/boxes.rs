@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sigil_core::{Error, Result};
-use taffy::{AvailableSpace, Layout, NodeId, Size, Style, TaffyTree};
+use taffy::{AvailableSpace, Layout, NodeId, Point, Rect, Size, Style, TaffyTree, TraversePartialTree};
 
 use crate::property;
 
@@ -26,6 +26,22 @@ impl From<AvailableSpace> for Extent {
     }
 }
 
+/// What of a box's layout [`Boxes::changed`] compares: where it stands in
+/// its parent, its size, its padding and its border.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Answered {
+    location: Point<f32>,
+    size: Size<f32>,
+    padding: Rect<f32>,
+    border: Rect<f32>,
+}
+
+impl From<&Layout> for Answered {
+    fn from(layout: &Layout) -> Self {
+        Self { location: layout.location, size: layout.size, padding: layout.padding, border: layout.border }
+    }
+}
+
 /// A tree of boxes, kept between layouts.
 ///
 /// A box is a Taffy node. A change to a box's style, children or measured
@@ -35,6 +51,8 @@ impl From<AvailableSpace> for Extent {
 pub struct Boxes {
     tree: TaffyTree<u64>,
     live: HashSet<NodeId>,
+    /// The layout [`Boxes::changed`] last answered for each box it answered.
+    answered: HashMap<NodeId, Answered>,
 }
 
 impl Default for Boxes {
@@ -45,7 +63,7 @@ impl Default for Boxes {
 
 impl Boxes {
     pub fn new() -> Self {
-        Self { tree: TaffyTree::new(), live: HashSet::new() }
+        Self { tree: TaffyTree::new(), live: HashSet::new(), answered: HashMap::new() }
     }
 
     /// A box with Taffy's default style and no children.
@@ -63,6 +81,7 @@ impl Boxes {
         self.known(node)?;
         self.tree.remove(node).map_err(taffy_error)?;
         self.live.remove(&node);
+        self.answered.remove(&node);
         Ok(())
     }
 
@@ -173,6 +192,32 @@ impl Boxes {
                 )
             })
             .map_err(taffy_error)
+    }
+
+    /// The boxes in `root`'s tree, `root` among them, whose layout is not
+    /// the one this last answered for them: where each stands in its
+    /// parent, its size, its padding or its border differ, or it was never
+    /// answered. Each is answered in the tree's order, a box before what it
+    /// holds, and is remembered as it is now, so asking again after a
+    /// [`Boxes::compute`] that changed nothing answers none.
+    ///
+    /// A caller that asks after every compute it takes the layout of is told
+    /// exactly what each compute moved; one whose compute failed does not
+    /// ask, and the next answer holds what that compute moved too.
+    pub fn changed(&mut self, root: NodeId) -> Result<Vec<NodeId>> {
+        self.known(root)?;
+        let mut changed = Vec::new();
+        let mut waiting = vec![root];
+        while let Some(node) = waiting.pop() {
+            let now = Answered::from(self.tree.layout(node).map_err(taffy_error)?);
+            if self.answered.insert(node, now) != Some(now) {
+                changed.push(node);
+            }
+            let first = waiting.len();
+            waiting.extend(self.tree.child_ids(node));
+            waiting[first..].reverse();
+        }
+        Ok(changed)
     }
 
     /// Where the last layout put a box: its border box relative to its
