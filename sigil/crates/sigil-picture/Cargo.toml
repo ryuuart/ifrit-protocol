@@ -24,6 +24,7 @@ vello_gpu = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 png.workspace = true
+skrifa.workspace = true
 
 [lints]
 workspace = true

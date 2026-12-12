@@ -61,10 +61,31 @@ pub(crate) trait ImageSources {
     fn surface(&mut self, name: &str) -> Option<(ImageSource, u32, u32)>;
 }
 
-/// Draws `picture` onto `target` with every coordinate scaled by `scale`.
-pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
+/// Draws `picture` onto `target` with every coordinate scaled by `scale`,
+/// and answers how many operations it drew.
+///
+/// With `within`, a rectangle in the picture's units, an operation that
+/// can leave no ink inside it is left out, and a layer that can leave none
+/// is left out with everything in it. Nothing left out could have changed
+/// a pixel inside the rectangle.
+pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, within: Option<Rect>) -> usize {
     let surface = Affine::scale(scale);
-    for op in picture.ops() {
+    let ops = picture.ops();
+    let ink = within.map(|within| (picture.ink(), within));
+    let mut drawn = 0;
+    let mut index = 0;
+    while index < ops.len() {
+        let op = &ops[index];
+        // A pop is reached only when its push was drawn.
+        if let Some((ink, within)) = ink
+            && !matches!(op, Op::Pop)
+            && ink.misses(index, within)
+        {
+            index = ink.end(index) + 1;
+            continue;
+        }
+        index += 1;
+        drawn += 1;
         match op {
             Op::Fill {
                 shape,
@@ -189,6 +210,7 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
             Op::Pop => target.pop_layer(),
         }
     }
+    drawn
 }
 
 /// A paint as the rasteriser takes it, with how its own coordinates are

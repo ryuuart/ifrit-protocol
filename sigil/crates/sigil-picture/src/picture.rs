@@ -4,6 +4,7 @@
 use kurbo::{Affine, Shape, Stroke};
 use peniko::Fill;
 
+use crate::ink::{Ink, Kept};
 use crate::{GlyphRun, Image, Layer, Op, Paint};
 
 /// A drawing recorded as a list of operations.
@@ -16,6 +17,7 @@ use crate::{GlyphRun, Image, Layer, Op, Paint};
 pub struct Picture {
     ops: Vec<Op>,
     open_layers: usize,
+    ink: Kept,
 }
 
 impl Picture {
@@ -31,6 +33,38 @@ impl Picture {
         self.ops.is_empty()
     }
 
+    /// A rectangle in the picture's units outside which drawing the picture
+    /// changes no pixel, at any scale and on either executor; `None` when
+    /// it changes none anywhere.
+    ///
+    /// It is never smaller than the ink and may be larger. A shape answers
+    /// the box of its points under its transform; a stroke grows that by
+    /// half its width, as far as its joins and caps carry it; a glyph run
+    /// answers its font's outlines at its size and position on the font's
+    /// axes; a blur or a shadow grows what it filters by as far as the
+    /// executors carry it, and a layer's clip cuts what it holds. A layer
+    /// that replaces what lies beneath it where it holds nothing answers
+    /// its whole clip, and without one reaches everywhere, as does a run in
+    /// a font with colour or bitmap glyphs: their sides are infinite.
+    ///
+    /// It is worked out the first time it is asked and kept until the
+    /// picture changes.
+    pub fn ink_bounds(&self) -> Option<kurbo::Rect> {
+        self.ink().whole()
+    }
+
+    /// Where each operation can leave ink, worked out once.
+    pub(crate) fn ink(&self) -> &Ink {
+        self.ink.get_or_work_out(&self.ops)
+    }
+
+    /// The operations, to be changed: what was worked out from them is let
+    /// go.
+    fn edit(&mut self) -> &mut Vec<Op> {
+        self.ink = Kept::default();
+        &mut self.ops
+    }
+
     pub fn fill(&mut self, shape: &impl Shape, paint: impl Into<Paint>, transform: Affine) {
         self.fill_with(shape, Fill::NonZero, paint, transform);
     }
@@ -42,7 +76,7 @@ impl Picture {
         paint: impl Into<Paint>,
         transform: Affine,
     ) {
-        self.ops.push(Op::Fill {
+        self.edit().push(Op::Fill {
             shape: shape.to_path(TOLERANCE),
             rule,
             paint: paint.into(),
@@ -58,7 +92,7 @@ impl Picture {
         paint: impl Into<Paint>,
         transform: Affine,
     ) {
-        self.ops.push(Op::Stroke {
+        self.edit().push(Op::Stroke {
             shape: shape.to_path(TOLERANCE),
             stroke: stroke.clone(),
             paint: paint.into(),
@@ -69,12 +103,12 @@ impl Picture {
 
     pub fn glyphs(&mut self, run: GlyphRun) {
         if !run.glyphs.is_empty() {
-            self.ops.push(Op::Glyphs(run));
+            self.edit().push(Op::Glyphs(run));
         }
     }
 
     pub fn image(&mut self, image: &Image, transform: Affine, opacity: f32) {
-        self.ops.push(Op::Image {
+        self.edit().push(Op::Image {
             image: image.clone(),
             transform,
             opacity,
@@ -84,7 +118,7 @@ impl Picture {
     /// Shows the texture an executor is handed under `name` over the
     /// rectangle from the origin to `(width, height)`, under `transform`.
     pub fn surface(&mut self, name: impl Into<String>, width: f64, height: f64, transform: Affine, opacity: f32) {
-        self.ops.push(Op::Surface {
+        self.edit().push(Op::Surface {
             name: name.into(),
             width,
             height,
@@ -111,7 +145,7 @@ impl Picture {
     /// Every name is read before any is written, so two surfaces can trade
     /// names.
     pub fn rename_surfaces(&mut self, names: &std::collections::HashMap<String, String>) {
-        for op in &mut self.ops {
+        for op in self.edit() {
             if let Some(name) = op.surface_mut()
                 && let Some(renamed) = names.get(name.as_str())
             {
@@ -128,7 +162,7 @@ impl Picture {
             Op::Push(layer) => self.push(layer),
             Op::Pop => self.pop(),
             Op::Glyphs(run) => self.glyphs(run),
-            op => self.ops.push(op),
+            op => self.edit().push(op),
         }
     }
 
@@ -137,7 +171,7 @@ impl Picture {
     ///
     /// [`pop`]: Picture::pop
     pub fn push(&mut self, layer: Layer) {
-        self.ops.push(Op::Push(layer));
+        self.edit().push(Op::Push(layer));
         self.open_layers += 1;
     }
 
@@ -154,7 +188,7 @@ impl Picture {
     /// nothing, so a picture's layers always balance.
     pub fn pop(&mut self) {
         if self.open_layers > 0 {
-            self.ops.push(Op::Pop);
+            self.edit().push(Op::Pop);
             self.open_layers -= 1;
         }
     }
@@ -164,12 +198,13 @@ impl Picture {
     /// Layers the other picture left open are closed at the end of what is
     /// appended, so a fragment can never swallow what follows it.
     pub fn append(&mut self, other: &Picture, transform: Affine) {
-        self.ops.reserve(other.ops.len() + other.open_layers);
+        let ops = self.edit();
+        ops.reserve(other.ops.len() + other.open_layers);
         for op in &other.ops {
-            self.ops.push(op.transformed(transform));
+            ops.push(op.transformed(transform));
         }
         for _ in 0..other.open_layers {
-            self.ops.push(Op::Pop);
+            ops.push(Op::Pop);
         }
     }
 }

@@ -16,6 +16,7 @@ pub mod cpu;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 mod image;
+mod ink;
 mod op;
 mod picture;
 mod replay;

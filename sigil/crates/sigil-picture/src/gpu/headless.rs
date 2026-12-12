@@ -372,4 +372,126 @@ mod tests {
             assert_eq!(again, first);
         }
     }
+
+    /// The device's ink lies inside the rectangle each operation answers,
+    /// as the CPU's does, surfaces included, drawn with nothing left out.
+    #[test]
+    fn every_operation_inks_only_inside_its_rectangle_on_the_device() {
+        use crate::ink::tests::{HEIGHT, SCALES, SURFACE, WIDTH, breaches, specimens};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        headless.rasteriser.leaves_out = false;
+        let glow: Vec<u8> = (0..4 * 4).flat_map(|index| [index * 16, 255 - index * 16, 128, 200]).collect();
+        let surfaces = HashMap::from([(SURFACE.to_owned(), texture(&headless, 4, 4, &glow))]);
+        let mut broken = Vec::new();
+        for (name, picture) in specimens() {
+            for scale in SCALES {
+                let mut render = |picture: &Picture| {
+                    headless
+                        .render_showing(picture, WIDTH, HEIGHT, scale, None, &surfaces)
+                        .unwrap()
+                };
+                for breach in breaches(&picture, scale, &mut render) {
+                    broken.push(format!("{name} at {scale}: {breach}"));
+                }
+            }
+        }
+        assert!(broken.is_empty(), "on {}:\n{}", headless.adapter(), broken.join("\n"));
+    }
+
+    /// What lies wholly outside the target is left out, a layer with
+    /// everything in it, and the pixels are those of drawing everything.
+    #[test]
+    fn what_misses_the_target_is_left_out_and_changes_no_pixel() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let sans = crate::Font::new(
+            peniko::Blob::from(include_bytes!("../../../../assets/fonts/Sans.ttf").to_vec()),
+            0,
+        );
+        let words = |x: f32, y: f32| crate::GlyphRun {
+            font: sans.clone(),
+            size: 20.0,
+            coords: Vec::new(),
+            glyphs: (0..6).map(|index| crate::Glyph { id: 40 + index, x: x + 12.0 * index as f32, y }).collect(),
+            paint: Paint::Solid(Color::WHITE),
+            transform: Affine::IDENTITY,
+            glyph_transform: None,
+            stroke: None,
+        };
+        let ink = Color::parse("#f5d66e").unwrap();
+        let clip = |rect: Rect| Some(rect.to_path(0.1));
+        let mut picture = Picture::new();
+        // Drawn: the ground the rest lies on.
+        picture.fill(&Rect::new(0.0, 0.0, 160.0, 120.0), Color::parse("#152334").unwrap(), Affine::IDENTITY);
+        // Left out: wholly to the left, above, below and to the right.
+        picture.fill(&Circle::new((-40.0, 60.0), 20.0), ink, Affine::IDENTITY);
+        picture.stroke(&kurbo::Line::new((0.0, -30.0), (160.0, -30.0)), &Stroke::new(4.0), ink, Affine::IDENTITY);
+        picture.glyphs(words(10.0, 200.0));
+        let checker = Image::from_rgba8(2, 2, vec![255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]).unwrap();
+        picture.image(&checker, Affine::translate((200.0, 40.0)) * Affine::scale(8.0), 1.0);
+        picture.surface("glow", 30.0, 30.0, Affine::translate((170.0, 10.0)), 1.0);
+        // Drawn, with the part of it that lies outside left out.
+        picture.push(Layer {
+            clip: clip(Rect::new(0.0, 0.0, 80.0, 60.0)),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(10.0, 10.0, 50.0, 50.0), ink, Affine::IDENTITY);
+        picture.fill(&Rect::new(-50.0, -50.0, -10.0, -10.0), ink, Affine::IDENTITY);
+        picture.pop();
+        // Left out whole: a blurred layer that lies outside even blurred.
+        picture.push(Layer {
+            filter: Some(Filter::Blur { sigma: 4.0 }),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(-80.0, 20.0, -50.0, 90.0), ink, Affine::IDENTITY);
+        picture.glyphs(words(-140.0, 60.0));
+        picture.pop();
+        // Drawn: outside, but its blur reaches in.
+        picture.push(Layer {
+            filter: Some(Filter::Blur { sigma: 3.0 }),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(-10.0, 30.0, -2.0, 90.0), Color::WHITE, Affine::IDENTITY);
+        picture.pop();
+        // Drawn: a layer that replaces what lies beneath it inside its
+        // clip, holding only what lies outside, which is left out.
+        picture.push(Layer {
+            clip: clip(Rect::new(100.0, 80.0, 160.0, 120.0)),
+            blend: peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::Copy),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(200.0, 80.0, 220.0, 120.0), ink, Affine::IDENTITY);
+        picture.pop();
+        // Left out whole: what it holds lies inside, its clip outside.
+        picture.push(Layer {
+            clip: clip(Rect::new(200.0, 0.0, 260.0, 120.0)),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(10.0, 70.0, 60.0, 110.0), ink, Affine::IDENTITY);
+        picture.pop();
+        // Drawn: across the target's edge.
+        picture.fill(&Rect::new(150.0, 100.0, 170.0, 130.0), ink, Affine::IDENTITY);
+        assert_eq!(picture.ops().len(), 24);
+
+        let glow = texture(&headless, 1, 1, &[255, 0, 255, 255]);
+        let surfaces = HashMap::from([("glow".to_owned(), glow)]);
+        for scale in [1.0, 2.0, 0.75] {
+            headless.rasteriser.leaves_out = false;
+            let everything = headless
+                .render_showing(&picture, 160.0, 120.0, scale, None, &surfaces)
+                .unwrap();
+            assert_eq!(headless.rasteriser.drawn, 24, "at {scale}, with nothing left out");
+            headless.rasteriser.leaves_out = true;
+            let left_out = headless
+                .render_showing(&picture, 160.0, 120.0, scale, None, &surfaces)
+                .unwrap();
+            assert_eq!(headless.rasteriser.drawn, 10, "at {scale}, what misses the target is left out");
+            assert!(left_out == everything, "at {scale} the pixels differ: {:?}", compare(&everything, &left_out));
+        }
+    }
 }

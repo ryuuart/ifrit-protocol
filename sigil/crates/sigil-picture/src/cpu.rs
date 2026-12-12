@@ -89,6 +89,8 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
             f64::from(pixel_height),
         ));
     }
+    // Every operation is drawn, whatever lands outside the surface: this
+    // executor is the reference what the device leaves out is held to.
     replay(
         picture,
         &mut CpuTarget {
@@ -97,6 +99,7 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
             images: &mut Pixmaps,
         },
         options.scale,
+        None,
     );
 
     let mut pixmap = Pixmap::new(pixel_width, pixel_height);

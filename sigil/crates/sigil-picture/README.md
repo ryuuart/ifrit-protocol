@@ -30,6 +30,40 @@ an operation means.
   share one submission in the order they were encoded. `gpu::Headless`
   owns a device for tests and tools.
 
+The device leaves out what cannot reach its target: an operation whose
+ink bounds miss the target is not drawn, nor a layer whose ink bounds
+miss it, with everything in it. Nothing left out could have changed a
+pixel, so the pixels are those of drawing everything. The CPU executor
+draws every operation: it is the reference what the device leaves out is
+held to.
+
+## Ink bounds
+
+`Picture::ink_bounds()` answers a rectangle in the picture's units
+outside which drawing the picture changes no pixel, at any scale, on
+either executor, or `None` when it changes none. It is never smaller than
+the ink and may be larger:
+
+- a fill, an image and a surface answer the box of their points under
+  their transform, control points included;
+- a stroke grows that by half its width, as far as a miter join or a
+  square cap carries it;
+- a glyph run answers its font's outlines at its size: the box the font
+  states around its default instance, or each glyph's outline read at
+  the run's position on the font's axes;
+- a blurred rectangle grows by as far as its blur is painted, and is cut
+  by the outline that confines it;
+- a layer reaches as far as what it holds, grown by its blur or shadow as
+  far as the executors carry them and cut by its clip; one that replaces
+  what lies beneath it where it holds nothing (copy, clear, source-in
+  and the like) reaches its whole clip.
+
+Each operation's rectangle is worked out in the layers it stands in, the
+first time anything asks, and kept with the picture until it changes, so
+asking again costs nothing. Each kind of operation, filter and
+composition is named where the rectangles are worked out, so one added
+without an answer does not compile.
+
 ## Surfaces
 
 `Op::Surface` shows something the picture does not hold: the texture its
@@ -74,5 +108,7 @@ image libraries hand pixels in.
 - The filters are blur and drop shadow. Other effects belong to the
   compositor, which works on finished textures.
 - A glyph run the rasteriser cannot draw is skipped and reported once.
-- A surface is an operation, not a paint: it fills its rectangle, and a
-  shape or a text is filled with one by clipping to it.
+- Ink bounds have infinite sides for a run in a font with colour or
+  bitmap glyphs, whose extent is not read from outlines, and for a layer
+  that replaces what lies beneath it with no clip. The device draws
+  those whatever its target.

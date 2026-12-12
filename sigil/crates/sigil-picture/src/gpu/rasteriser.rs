@@ -17,6 +17,11 @@ pub struct Rasteriser {
     renderer: Renderer,
     resources: Resources,
     textures: Textures,
+    /// Whether what can leave no ink on the target is left out. Only the
+    /// tests turn it off, to draw what it is held to.
+    pub(super) leaves_out: bool,
+    /// How many operations the last draw drew.
+    pub(super) drawn: usize,
 }
 
 impl std::fmt::Debug for Rasteriser {
@@ -43,6 +48,8 @@ impl Rasteriser {
             renderer,
             resources,
             textures: Textures::new(device, queue),
+            leaves_out: true,
+            drawn: 0,
         }
     }
 
@@ -67,6 +74,10 @@ impl Rasteriser {
     /// is when the draw runs. A surface the picture shows and `surfaces`
     /// lacks is an error and leaves `target` as it was, and the target
     /// cannot be one of its own surfaces.
+    ///
+    /// An operation whose ink bounds miss the target is not drawn, nor a
+    /// layer whose ink bounds miss it, with everything in it: the pixels
+    /// are those of drawing everything.
     pub fn draw(
         &mut self,
         picture: &Picture,
@@ -90,7 +101,16 @@ impl Rasteriser {
             scene.set_paint(vello_gpu::peniko::Color::from(background));
             scene.fill_rect(&kurbo::Rect::new(0.0, 0.0, f64::from(width), f64::from(height)));
         }
-        replay(
+        // The target in the picture's units, a pixel wider on every side
+        // so that what rounds onto its edge is drawn.
+        let pixel = 1.0 / scale;
+        let within = kurbo::Rect::new(
+            -pixel,
+            -pixel,
+            f64::from(width) / scale + pixel,
+            f64::from(height) / scale + pixel,
+        );
+        self.drawn = replay(
             picture,
             &mut GpuTarget {
                 context: &mut scene,
@@ -98,6 +118,7 @@ impl Rasteriser {
                 images: &mut self.textures,
             },
             scale,
+            self.leaves_out.then_some(within),
         );
         let drawn = self.renderer.render(
             &scene,

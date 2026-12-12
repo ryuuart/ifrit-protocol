@@ -723,6 +723,17 @@ impl Picture {
         self.inner.append(&other.inner, affine(transform));
     }
 
+    /// A rectangle `(left, top, right, bottom)` in the picture's units
+    /// outside which drawing it changes no pixel, at any scale, or `None`
+    /// when it changes none. It may be larger than the ink, never smaller;
+    /// a side is infinite where the picture can change pixels without
+    /// bound. Worked out once, and kept until the picture changes.
+    fn ink_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        self.inner
+            .ink_bounds()
+            .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
+    }
+
     /// The picture as text, one line an operation.
     fn transcript(&self) -> String {
         self.inner.transcript()

@@ -3876,6 +3876,7 @@ dependencies = [
  "png",
  "pollster",
  "sigil-core",
+ "skrifa",
  "vello_common",
  "vello_cpu",
  "vello_gpu",
