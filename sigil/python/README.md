@@ -711,7 +711,9 @@ Blends are `normal`, `add`, `multiply` and `screen`.
 
 Painted, each maker in a composition is a surface under a name (`canvas`
 for the lent canvas, else its kind: `graphics`, `page 2`, `world`), which
-is what a frame's transcript shows. Stacks of graphics, pages and solids
+is what a frame's transcript shows. **A name belongs to what made the
+surface, for the whole run of frames**: a maker keeps the one it was
+first given for as long as it lives, whatever else is shown beside it. Stacks of graphics, pages and solids
 flatten into one picture and need no device. A blur, a shader, a world or
 `previous()` does. A composition that reads `previous()` is drawn on the
 device at every frame of `Session.run_to`, so a still has its history.
@@ -731,6 +733,20 @@ from sigil.compositor import shader
         with canvas.layer(clip=self.star):
             canvas.image(marble, 0, 0, 240, 240)          # a generated fill in a shape
         canvas.image(shader(BEVEL, self.badge), 250, 0, 240, 240)   # a filter over a drawing
+```
+
+**A composition shown in a drawing is the same one from frame to frame
+while its steps, its programs and what it reads stay**, whatever numbers
+it is given, so one that reads `previous()` finds its own history and
+not another's, and one whose uniforms move with the clock is still
+itself. Two that are alike in that are told apart by the order they are
+shown in; `composition.keyed(key)` gives each a name that stays when the
+other is not shown:
+
+```python
+trail = shader(TRAIL, previous(), decay=0.93)
+canvas.image(trail.keyed("left"), 0, 0, 200, 200)
+canvas.image(trail.keyed("right"), 220, 0, 200, 200)
 ```
 
 `frame.resolution` in the program is the pixels of the size it was given,

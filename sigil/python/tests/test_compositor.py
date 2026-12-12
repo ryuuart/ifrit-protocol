@@ -216,3 +216,55 @@ def test_a_maker_in_a_shown_composition_is_painted_once_and_cannot_be_what_shows
     canvas.image(shader(invert, canvas), 0, 0, 40, 20)
     with pytest.raises(ValueError, match="a graphics is shown inside itself"):
         framed(canvas)
+
+
+# What it was the frame before, with `gain` added to the red of it.
+GROWS = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    return vec4<f32>(min(sample(input0, uv).r + params.gain, 1.0), 0.0, 0.0, 1.0);
+}
+"""
+
+
+def test_a_composition_is_the_one_it_was_whatever_is_shown_beside_it(needs_device):
+    @sigil.sketch(size=(60, 20))
+    class Trails:
+        def setup(self):
+            self.first, self.gain = True, 0.25
+
+        def draw(self):
+            canvas = self.context.canvas
+            reddens = stack(solid("#ff0000"), layer(previous(), opacity=1.0))
+            waits = stack(layer(previous(), opacity=1.0))
+            grows = shader(GROWS, previous(), gain=self.gain)
+            if self.first:
+                canvas.image(reddens, 0, 0, 20, 20)
+            canvas.image(waits, 20, 0, 20, 20)
+            # Two alike, each under a key, so each has a history of its own.
+            canvas.image(grows.keyed("slow"), 40, 0, 10, 20)
+            canvas.image(grows.keyed("fast"), 50, 0, 10, 20)
+
+    session = sigil.Session(Trails, start=True)
+    session.frame(0.0).render("device")
+    frame = session.frame(1 / 60)
+    assert sorted(frame.surfaces) == ["canvas", "composition", "composition 2", "composition fast", "composition slow"]
+    frame.render("device")
+
+    # The first is no longer shown. The second keeps its name, and with
+    # it a history in which nothing was ever drawn.
+    session.instance.first = False
+    # A number given to an effect moves, and the effect is still itself.
+    session.instance.gain = 0.5
+    frame = session.frame(2 / 60)
+    assert sorted(frame.surfaces) == ["canvas", "composition 2", "composition fast", "composition slow"]
+    image = frame.render("device")
+    assert image.pixel(30, 10) == (0, 0, 0, 0)
+    assert image.pixel(45, 10)[0] == 255 and image.pixel(55, 10)[0] == 255
+
+    # A maker keeps its name while it lives, whatever is shown before it.
+    one, other = Graphics(8, 8), Graphics(8, 8)
+    names = sigil.painter.Names()
+    assert Painter(names=names).composition(stack(one, other)).sources() == {"graphics", "graphics 2"}
+    assert Painter(names=names).composition(stack(other)).sources() == {"graphics 2"}
+    del one
+    assert Painter(names=names).composition(stack(Graphics(8, 8), other)).sources() == {"graphics", "graphics 2"}

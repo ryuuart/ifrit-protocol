@@ -44,6 +44,17 @@ class Node:
         """This node under a Gaussian blur of ``sigma`` units."""
         return Blur(self, float(sigma))
 
+    def keyed(self, key) -> "Keyed":
+        """This composition as one told apart by ``key`` from another that is alike.
+
+        A composition shown in a drawing is the same one from frame to
+        frame while its program and what it reads stay, whatever numbers
+        it is given, so one that reads :func:`previous` finds its own
+        history. Two that are alike in that are told apart by the order
+        they are shown in, which a key replaces with a name that stays.
+        """
+        return Keyed(self, key)
+
     def sources(self) -> set[str]:
         """The names of the surfaces this composition reads, once painted."""
         return set()
@@ -86,6 +97,51 @@ class Shown(Node):
 
     def describe(self, indent: str = "") -> str:
         return f"{indent}{type(self.maker).__name__.lower()} {_size(self.maker)}"
+
+
+@dataclass(frozen=True)
+class Keyed(Node):
+    """A composition under a key, which says which one it is among those alike. It draws as the composition does."""
+
+    node: Node
+    key: object
+
+    def _inputs_of(self) -> tuple[Node, ...]:
+        return (self.node,)
+
+    def sources(self) -> set[str]:
+        return self.node.sources()
+
+    @property
+    def needs_device(self) -> bool:
+        return self.node.needs_device
+
+    def _native(self, scale: float = 1.0) -> _native.Node:
+        return self.node._native(scale)
+
+    def describe(self, indent: str = "") -> str:
+        return self.node.describe(indent)
+
+
+def _signature(node: Node) -> tuple:
+    """What a painted composition is, apart from the numbers it is given.
+
+    Its steps, the program of each shader with the names of its uniforms,
+    and the names of the surfaces it reads. Two compositions with one
+    signature are the same effect given different numbers.
+    """
+    if isinstance(node, Keyed):
+        return _signature(node.node)
+    if isinstance(node, Source):
+        return ("source", node.name)
+    if isinstance(node, Stack):
+        return ("stack", tuple(_signature(item.node) for item in node.layers))
+    if isinstance(node, Shader):
+        return ("shader", node.wgsl, tuple(name for name, _ in node.uniforms),
+                tuple(_signature(item) for item in node.inputs))
+    if isinstance(node, Blur):
+        return ("blur", _signature(node.input))
+    return (type(node).__name__.lower(),)
 
 
 @dataclass(frozen=True)
@@ -376,7 +432,9 @@ def _flatten(node: Node, surfaces: dict, width: float, height: float) -> _native
 def _flatten_into(node: Node, surfaces: dict, width: float, height: float, picture: _native.Picture,
              placed: Transform) -> None:
     frame = _native.Path.rect(0, 0, width, height)
-    if isinstance(node, Solid):
+    if isinstance(node, Keyed):
+        _flatten_into(node.node, surfaces, width, height, picture, placed)
+    elif isinstance(node, Solid):
         picture.fill(frame, node.color, placed.coefficients)
     elif isinstance(node, Source):
         surface = surfaces.get(node.name)

@@ -25,7 +25,7 @@ from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
 from .keys import Keys
-from .painter import Painter
+from .painter import Names, Painter
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
@@ -188,6 +188,7 @@ class Session:
         #: The instance of the sketch's class, once :meth:`start` made it.
         self.instance = None
         self._stream = next(_streams)
+        self._names = Names()
         self._forgetting = weakref.finalize(self, _forget, self._stream)
         self._warned = False
         if start:
@@ -233,6 +234,7 @@ class Session:
         self.context = self._context()
         self._forgetting()
         self._stream = next(_streams)
+        self._names = Names()
         self._forgetting = weakref.finalize(self, _forget, self._stream)
         self._warned = False
         self.start()
@@ -283,7 +285,8 @@ class Session:
         elif not (isinstance(product, composition.Node) or is_maker(product)):
             raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: "
                             f"a Graphics, a Page, a World, or stack(...) of them, not {product!r}")
-        painter = Painter(clock.time, self.settings.scale, canvas=canvas)
+        self._names.turn()
+        painter = Painter(clock.time, self.settings.scale, canvas=canvas, names=self._names)
         composed = painter.composition(product)
         width, height = self.settings.size
         frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.scale,

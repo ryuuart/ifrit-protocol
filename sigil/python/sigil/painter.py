@@ -16,10 +16,16 @@ surface under a name of its own, made at the size it is shown at. What a
 world wears is such a surface, and so is a world a drawing shows, so
 neither leaves the graphics device on its way. A maker that would show
 itself, directly or through others, is refused.
+
+A surface's name is how the device knows it from one frame to the next:
+what it kept of it, and the frame before that a composition reads. So a
+name belongs to what made the surface, and :class:`Names` keeps it for a
+run of frames, whatever else is shown beside it.
 """
 
 from __future__ import annotations
 
+import weakref
 from contextlib import contextmanager
 from dataclasses import replace
 from typing import Iterator
@@ -27,7 +33,81 @@ from typing import Iterator
 from . import _native
 from . import compositor as composition
 
-__all__ = ["Painter"]
+__all__ = ["Names", "Painter"]
+
+
+class Names:
+    """The name each surface of a run of frames goes by, kept from one frame to the next.
+
+    - A maker (a graphics, a page, a world) keeps the name it was first
+      given for as long as it lives.
+    - A composition shown in a drawing is known by what it is: its
+      steps, its programs and the surfaces it reads, and not the numbers
+      it is given, so one whose numbers move with the clock is still
+      itself. Two that are alike are told apart by a key
+      (``composition.keyed(key)``), or else by the order they are shown
+      in. It keeps its name while it is shown in each frame.
+
+    A name is its kind, numbered from the second of that kind on.
+    """
+
+    def __init__(self) -> None:
+        self.frame = 0
+        # "canvas" is the canvas a sketch is lent, and nothing else's.
+        self._taken: set[str] = {"canvas"}
+        self._makers: dict[int, tuple[weakref.ref, str]] = {}
+        self._composed: dict[tuple, list] = {}
+
+    def turn(self) -> None:
+        """Begins the next frame, letting go of the compositions the frame before did not show."""
+        self.frame += 1
+        for identity in [identity for identity, (_, shown) in self._composed.items() if shown < self.frame - 1]:
+            self._taken.discard(self._composed.pop(identity)[0])
+
+    def fresh(self, kind: str, beside=()) -> str:
+        """A name of ``kind`` that nothing has, neither here nor among ``beside``."""
+        named, count = kind, 1
+        while named in self._taken or named in beside:
+            count += 1
+            named = f"{kind} {count}"
+        return named
+
+    def maker(self, maker, beside=()) -> str:
+        """The name ``maker`` goes by, given to it the first time it is asked for."""
+        key = id(maker)
+        known = self._makers.get(key)
+        if known is not None and known[0]() is maker:
+            return known[1]
+        named = self.fresh(type(maker).__name__.lower(), beside)
+        try:
+            alive = weakref.ref(maker, lambda _, key=key, named=named: self._let_go(key, named))
+        except TypeError:
+            # Nothing says when this maker is gone, so its name is its own for one frame only.
+            return named
+        self._makers[key] = (alive, named)
+        self._taken.add(named)
+        return named
+
+    def _let_go(self, key: int, named: str) -> None:
+        known = self._makers.get(key)
+        if known is not None and known[1] == named:
+            del self._makers[key]
+            self._taken.discard(named)
+
+    def composed(self, kind: str, signature: tuple, key=None, place: int = 0, beside=()) -> str:
+        """The name of the composition of ``kind`` that ``signature`` says it is.
+
+        Among those alike it is the one under ``key``, or without a key
+        the one at ``place`` in the order they are shown in.
+        """
+        identity = (kind, signature, ("place", place) if key is None else ("key", key))
+        known = self._composed.get(identity)
+        if known is None:
+            wanted = kind if key is None else f"{kind} {key}"
+            known = self._composed[identity] = [self.fresh(wanted, beside), self.frame]
+            self._taken.add(known[0])
+        known[1] = self.frame
+        return known[0]
 
 # The painters at work, innermost last, so that a maker shown inside a
 # page finds the painter painting the page.
@@ -37,11 +117,14 @@ _working: list["Painter"] = []
 class Painter:
     """Paints makers at ``time`` seconds on the clock, for a frame of ``scale`` pixels a unit."""
 
-    def __init__(self, time: float = 0.0, scale: float = 1.0, *, canvas=None):
+    def __init__(self, time: float = 0.0, scale: float = 1.0, *, canvas=None, names: Names | None = None):
         self.time = float(time)
         self.scale = float(scale)
         #: What each maker shown in the composition made, by its name.
         self.surfaces: dict[str, object] = {}
+        #: The names of the run of frames this one belongs to; its own when it stands alone.
+        self.names = Names() if names is None else names
+        self._alike: dict[tuple, int] = {}
         self._canvas = canvas
         self._painted: dict[int, object] = {}
         self._named: dict[int, str] = {}
@@ -83,6 +166,8 @@ class Painter:
             return replace(node, inputs=tuple(self._lower(item) for item in node.inputs))
         if isinstance(node, composition.Blur):
             return replace(node, input=self._lower(node.input))
+        if isinstance(node, composition.Keyed):
+            return replace(node, node=self._lower(node.node))
         return node
 
     def name(self, maker) -> str:
@@ -91,17 +176,9 @@ class Painter:
         if named is not None:
             return named
         surface = self.paint(maker)
-        named = "canvas" if maker is self._canvas else self._fresh(type(maker).__name__.lower())
+        named = "canvas" if maker is self._canvas else self.names.maker(maker, self.surfaces)
         self._named[id(maker)] = named
         self.surfaces[named] = surface
-        return named
-
-    def _fresh(self, kind: str) -> str:
-        """A name no surface has yet: the kind, numbered from the second of it on."""
-        named, count = kind, 1
-        while named in self.surfaces:
-            count += 1
-            named = f"{kind} {count}"
         return named
 
     def show(self, shown, width: float, height: float, density: float = 1.0, kind: str = "composition") -> str:
@@ -110,7 +187,9 @@ class Painter:
         The makers in it are painted and it is entered among
         :attr:`surfaces` the first time, named for its ``kind``; the same
         composition shown again at the same size and ``density``, pixels
-        a unit on top of the frame's, is the same surface.
+        a unit on top of the frame's, is the same surface. Which name it
+        has is :class:`Names`' to say, so that it is the one it had the
+        frame before.
         """
         if not (width > 0.0 and height > 0.0):
             raise ValueError(f"a composition is shown at a size, and {width:g} by {height:g} is none")
@@ -119,7 +198,15 @@ class Painter:
         key = (lowered, float(width), float(height), float(density))
         named = self._composed.get(key)
         if named is None:
-            named = self._composed[key] = self._fresh(kind)
+            signature = composition._signature(lowered)
+            if isinstance(lowered, composition.Keyed):
+                named = self.names.composed(kind, signature, key=lowered.key, beside=self.surfaces)
+            else:
+                alike = (kind, signature)
+                place = self._alike.get(alike, 0)
+                self._alike[alike] = place + 1
+                named = self.names.composed(kind, signature, place=place, beside=self.surfaces)
+            self._composed[key] = named
             self.surfaces[named] = composition.Composed(*key)
         return named
 
@@ -128,7 +215,7 @@ class Painter:
         named = self._held.get(id(drawn))
         if named is None:
             kind = "image" if isinstance(drawn, _native.Image) else "picture"
-            named = self._held[id(drawn)] = self._fresh(kind)
+            named = self._held[id(drawn)] = self.names.fresh(kind, self.surfaces)
             self.surfaces[named] = drawn
             self._kept.append(drawn)
         return named
