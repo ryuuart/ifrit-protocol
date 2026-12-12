@@ -319,8 +319,11 @@ listed here.
   host, the world is a plugin in the host's app.
 - `sigil.io` decodes images in Python, and nothing reads or writes
   video.
-- The window host, `hosts/window`, shows frames it is sent as pixels: it shares no device with a
-  sketch, and nothing in it is a control over one.
+- The window host, `hosts/window`, reads a sketch's frames as textures
+  only on a Mac with Syphon, and is sent pixels everywhere else; nothing
+  in it is a control over a sketch.
+- A texture another program shares is not yet something a sketch can
+  draw with: frames go out through `sigil-syphon` and none come in.
 - Sigil's own components, `sigil.elements` over `sigil-layout`, have boxes,
   text, images and canvases, painted with fills, borders, rounded
   corners, gradients laid against the box, shadows, blends, blurs and
@@ -412,9 +415,11 @@ and drops their machinery:
 ## Known limits of the whole
 
 - The live hosts are a browser preview over a local socket, a file that
-  is rewritten each frame, and a window (`hosts/window`) that takes
-  frames over the same socket. Each of them shows pixels, so a frame it
-  shows is read back from the device.
+  is rewritten each frame, a Syphon publication on a Mac, and a window
+  (`hosts/window`) that follows a sketch over the same socket. The
+  preview and the file show pixels, so a frame they show is read back
+  from the device; the window is sent pixels too wherever it cannot read
+  the publication.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
 - Audio, video and capture devices are not adapted yet.

@@ -276,6 +276,35 @@ def test_the_preview_reads_a_frame_back_only_for_someone_who_asks_for_its_pixels
         preview.close()
 
 
+def test_the_preview_serves_a_frame_drawn_on_the_device_from_another_thread(tmp_path, needs_device):
+    import threading
+    import urllib.request
+
+    from sigil.host.preview import Preview
+
+    live = Live(write(tmp_path / "dot.py", DOT), target="device")
+    preview = Preview(0)
+    try:
+        preview.show(live.step(0.0), live.status())
+        replies = []
+
+        def ask(form):
+            with urllib.request.urlopen(preview.url + f"frame?after=0&pixels={form}") as reply:
+                replies.append((reply.headers["X-Width"], reply.headers["X-Height"], reply.read()))
+
+        for form in ("none", "rgba8"):
+            asker = threading.Thread(target=ask, args=(form,))
+            asker.start()
+            while asker.is_alive():
+                preview.events()
+                asker.join(0.01)
+        (width, height, nothing), (_, _, pixels) = replies
+        assert nothing == b"" and len(pixels) == int(width) * int(height) * 4
+        assert pixels[:4] == bytes(live.image.pixel(0, 0))
+    finally:
+        preview.close()
+
+
 def test_a_frame_is_offered_through_syphon_as_the_texture_it_is(tmp_path, needs_device):
     from sigil.host.syphon import Syphon
 

@@ -125,15 +125,18 @@ class Preview:
     asks for its pixels: while a browser is watching, as each frame is
     shown, and otherwise not at all. The first to ask after nobody was
     watching waits for the sketch's own thread to read the frame that
-    stands, which it does the next time it asks for input.
+    stands, which it does the next time it asks for input. A frame on the
+    device belongs to the thread that drew it, so the threads that answer
+    requests never touch one: they are handed its size and its pixels.
     """
 
     def __init__(self, port: int = 8765, address: str = "127.0.0.1"):
         self.closed = False
         self._ready = threading.Condition()
         self._index = 0
-        # The frame on show, and its pixels once somebody has wanted them.
+        # The frame on show, its size in pixels, and its pixels once somebody has wanted them.
         self._drawn: Drawn | None = None
+        self._size: tuple[int, int] | None = None
         self._image: Image | None = None
         # When pixels were last asked for, and how many askers are waiting for them now.
         self._asked = float("-inf")
@@ -210,7 +213,7 @@ class Preview:
                 if form != "none":
                     self._asked = time.monotonic()
                     self._asking -= 1
-            index, drawn, image, status = self._index, self._drawn, self._image, self._status
+            index, size, image, status = self._index, self._size, self._image, self._status
             if form == "none" or image is None:
                 body = b""
             elif form in self._encoded:
@@ -218,8 +221,8 @@ class Preview:
             else:
                 body = self._encoded[form] = bytes(image.to_png() if form == "png" else image.rgba8())
         headers = {"X-Frame": str(index), "X-Status": urllib.parse.quote(status)}
-        if form != "png" and drawn is not None:
-            headers.update({"X-Width": str(drawn.width), "X-Height": str(drawn.height)})
+        if form != "png" and size is not None:
+            headers.update({"X-Width": str(size[0]), "X-Height": str(size[1])})
         try:
             handler._reply(200, "image/png" if form == "png" else "application/octet-stream", body, headers)
         except (BrokenPipeError, ConnectionResetError):
@@ -237,6 +240,7 @@ class Preview:
                 return
             if drawn is not None:
                 self._drawn = drawn
+                self._size = (drawn.width, drawn.height)
                 # Pixels that are already here cost nothing to keep.
                 self._image = drawn.image() if drawn.texture is None or self._watched() else None
                 self._encoded = {}

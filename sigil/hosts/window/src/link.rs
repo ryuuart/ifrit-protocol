@@ -10,9 +10,13 @@
 //! `N`. It answers 200 with straight RGBA8 pixels, row after row from the
 //! top, `X-Frame` the frame's number, `X-Width` and `X-Height` the pixel
 //! counts, and `X-Status` the sketch's status as percent-encoded JSON; or
-//! 204 when no frame came in time. `POST /event` takes one JSON object.
+//! 204 when no frame came in time. With `pixels=none` the answer has no
+//! pixels, for a window that has the frame as a texture and wants the
+//! status. `POST /event` takes one JSON object.
 
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::Duration;
@@ -44,6 +48,10 @@ pub struct Status {
     /// What went wrong last, or `None` while all is well.
     #[serde(default)]
     pub error: Option<String>,
+    /// The identity of the publication the sketch's frames are shared
+    /// through as textures, when they are.
+    #[serde(default)]
+    pub syphon: Option<String>,
 }
 
 /// One frame of the sketch.
@@ -102,6 +110,8 @@ pub enum Input {
 pub struct Link {
     arrivals: Receiver<Arrival>,
     inputs: Sender<Input>,
+    /// Whether frames are asked for with their pixels.
+    pixels: Arc<AtomicBool>,
 }
 
 impl Link {
@@ -113,15 +123,28 @@ impl Link {
         let (arrived, arrivals) = channel();
         let (inputs, taken) = channel();
         let frames_base = base.clone();
+        let pixels = Arc::new(AtomicBool::new(true));
+        let wanted = Arc::clone(&pixels);
         thread::Builder::new()
             .name("sigil frames".into())
-            .spawn(move || ask(&frames_base, &arrived))
+            .spawn(move || ask(&frames_base, &arrived, &wanted))
             .expect("the system starts a thread");
         thread::Builder::new()
             .name("sigil input".into())
             .spawn(move || post(&base, &taken))
             .expect("the system starts a thread");
-        Self { arrivals, inputs }
+        Self {
+            arrivals,
+            inputs,
+            pixels,
+        }
+    }
+
+    /// Says whether frames are to come with their pixels. A window that
+    /// has the frame as a texture asks for none, and the sketch then reads
+    /// none back from its graphics device.
+    pub fn pixels(&self, wanted: bool) {
+        self.pixels.store(wanted, Ordering::Relaxed);
     }
 
     /// The newest frame that arrived since the last call, and whether the
@@ -164,12 +187,20 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn ask(base: &str, arrived: &Sender<Arrival>) {
+fn ask(base: &str, arrived: &Sender<Arrival>, pixels: &AtomicBool) {
     let agent = agent();
     let mut after = 0u64;
     let mut lost = false;
+    let mut with_pixels = true;
     loop {
-        match frame(&agent, base, after) {
+        let wanted = pixels.load(Ordering::Relaxed);
+        if wanted && !with_pixels {
+            // The frame that stands was taken without its pixels, so it is
+            // asked for again with them.
+            after = 0;
+        }
+        with_pixels = wanted;
+        match frame(&agent, base, after, with_pixels) {
             Ok(Some(frame)) => {
                 lost = false;
                 // A sketch started again counts its frames from one.
@@ -191,10 +222,12 @@ fn ask(base: &str, arrived: &Sender<Arrival>) {
     }
 }
 
-/// One request for a frame after `after`: the frame, or `None` when none came in time.
-fn frame(agent: &ureq::Agent, base: &str, after: u64) -> Result<Option<Frame>, String> {
+/// One request for a frame after `after`, with its pixels or without: the
+/// frame, or `None` when none came in time.
+fn frame(agent: &ureq::Agent, base: &str, after: u64, pixels: bool) -> Result<Option<Frame>, String> {
+    let form = if pixels { "rgba8" } else { "none" };
     let mut reply = agent
-        .get(format!("{base}/frame?after={after}&pixels=rgba8"))
+        .get(format!("{base}/frame?after={after}&pixels={form}"))
         .call()
         .map_err(|problem| problem.to_string())?;
     if reply.status().as_u16() == 204 {
@@ -292,13 +325,20 @@ mod tests {
 
     use super::*;
 
+    /// What a miniature endpoint was posted, and what it was asked for
+    /// frames with.
+    type Kept = Arc<Mutex<Vec<String>>>;
+
     /// A sketch's endpoint in miniature: it serves `frames` in order, then
-    /// answers 204, and keeps the bodies posted to it.
-    fn serve(frames: Vec<(u64, u32, u32, Vec<u8>, &'static str)>) -> (String, Arc<Mutex<Vec<String>>>) {
+    /// answers 204, and keeps the bodies posted to it and the requests for
+    /// frames made of it.
+    fn serve(frames: Vec<(u64, u32, u32, Vec<u8>, &'static str)>) -> (String, Kept, Kept) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
-        let posted = Arc::new(Mutex::new(Vec::new()));
+        let posted = Kept::default();
         let kept = posted.clone();
+        let asked = Kept::default();
+        let requests = asked.clone();
         thread::spawn(move || {
             let mut frames = frames.into_iter();
             for stream in listener.incoming() {
@@ -324,8 +364,10 @@ mod tests {
                     stream
                         .write_all(b"HTTP/1.0 204 No Content\r\nContent-Length: 0\r\n\r\n")
                         .unwrap();
-                } else if let Some((index, width, height, pixels, status)) = frames.next() {
-                    assert!(request.contains("pixels=rgba8"), "{request}");
+                } else if let Some((index, width, height, pixels, status)) = {
+                    requests.lock().unwrap().push(request.clone());
+                    frames.next()
+                } {
                     let head = format!(
                         "HTTP/1.0 200 OK\r\nContent-Length: {}\r\nX-Frame: {index}\r\nX-Width: {width}\r\n\
                          X-Height: {height}\r\nX-Status: {status}\r\n\r\n",
@@ -341,7 +383,7 @@ mod tests {
                 }
             }
         });
-        (url, posted)
+        (url, posted, asked)
     }
 
     fn within<T>(mut found: impl FnMut() -> Option<T>) -> T {
@@ -362,7 +404,7 @@ mod tests {
         let failed = "%7B%22width%22%3A%202.0%2C%20%22height%22%3A%201.0%2C%20%22error%22%3A%20%22drawing%20failed%22%7D";
         let red = vec![255, 0, 0, 255, 255, 0, 0, 255];
         let blue = vec![0, 0, 255, 255, 0, 0, 255, 255];
-        let (url, _) = serve(vec![
+        let (url, _, _) = serve(vec![
             (1, 2, 1, red, status),
             (2, 2, 1, blue.clone(), status),
             (3, 0, 0, Vec::new(), failed),
@@ -380,6 +422,24 @@ mod tests {
     }
 
     #[test]
+    fn frames_come_without_their_pixels_while_none_are_wanted() {
+        let status = "%7B%22width%22%3A%202.0%2C%20%22height%22%3A%201.0%7D";
+        let (url, _, asked) = serve(vec![(7, 2, 1, vec![255, 0, 0, 255, 255, 0, 0, 255], status)]);
+        let last = |wanted: &'static str| {
+            let asked = asked.clone();
+            move || asked.lock().unwrap().last().filter(|request| request.contains(wanted)).map(|_| ())
+        };
+        let link = Link::open(&url);
+        within(last("after=7&pixels=rgba8"));
+        link.pixels(false);
+        within(last("after=7&pixels=none"));
+        // The frame that stands was last taken without its pixels, so it
+        // is asked for again with them.
+        link.pixels(true);
+        within(last("after=0&pixels=rgba8"));
+    }
+
+    #[test]
     fn a_sketch_that_is_not_there_is_lost_once() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
@@ -393,7 +453,7 @@ mod tests {
 
     #[test]
     fn input_is_posted_in_order_as_the_sketch_reads_it() {
-        let (url, posted) = serve(Vec::new());
+        let (url, posted, _) = serve(Vec::new());
         let link = Link::open(&url);
         link.send(Input::Key {
             key: "ArrowLeft".into(),

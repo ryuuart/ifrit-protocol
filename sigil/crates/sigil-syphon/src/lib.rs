@@ -13,4 +13,4 @@
 mod syphon;
 
 #[cfg(target_os = "macos")]
-pub use syphon::{Client, Description, FRAMEWORK, Server, turn};
+pub use syphon::{Client, Description, FRAMEWORK, Server, available, turn};

@@ -69,6 +69,9 @@ frames that never come. The framework's directory drops a publication
 that stops answering, and a client attached by identity counts itself
 attached only while the directory lists what it is attached to.
 
+`available()` says whether Syphon is on the machine at all, for a
+program that would sooner choose another route than be refused.
+
 ## Finding one another
 
 Programs learn of one another's publications by notifications between

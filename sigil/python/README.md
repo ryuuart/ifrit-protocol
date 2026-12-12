@@ -873,7 +873,8 @@ is asking it for pixels. Its server answers any program that asks as its
 page does: a frame as a PNG or as raw pixels, or its number and size
 alone, and input posted back. `sigil-window`,
 the program built from `hosts/window`, is such a program, and shows a
-sketch in a window of its own. `watch --until-eof` stops when its
+sketch in a window of its own, reading its frames as textures where the
+sketch publishes them and the window can read them. `watch --until-eof` stops when its
 standard input ends, which is how a program that started it takes it
 along when it goes.
 

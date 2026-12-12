@@ -21,11 +21,14 @@ impl Backend {
     /// Runs `sketch` (a file, a folder holding a file of its own name, or
     /// a name the sketchbook keeps) with `python`, serving on a port that
     /// was free when asked for. What the sketch prints, and what goes
-    /// wrong in it, goes to this program's own terminal.
-    pub fn start(python: &str, sketch: &str) -> io::Result<Self> {
+    /// wrong in it, goes to this program's own terminal. With `share` the
+    /// sketch also publishes each frame as a texture, for a window that
+    /// can read one.
+    pub fn start(python: &str, sketch: &str, share: bool) -> io::Result<Self> {
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let child = Command::new(python)
             .args(["-m", "sigil", "watch", sketch, "--port", &port.to_string(), "--until-eof"])
+            .args(share.then_some("--syphon"))
             // The sketch stops when its input ends, and this process holds
             // the other end: however this process goes, the sketch follows.
             .stdin(Stdio::piped())

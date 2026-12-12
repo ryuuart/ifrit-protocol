@@ -62,6 +62,12 @@ fn load() -> Result<()> {
         .map_err(Error::new)
 }
 
+/// Whether Syphon is on this machine: whether a server or a client can be
+/// made at all.
+pub fn available() -> bool {
+    load().is_ok()
+}
+
 /// A class of the framework's, by name.
 fn framework_class(name: &CStr) -> Result<&'static AnyClass> {
     load()?;

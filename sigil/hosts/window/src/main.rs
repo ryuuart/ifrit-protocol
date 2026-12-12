@@ -19,6 +19,7 @@
 
 mod backend;
 mod link;
+mod shared;
 
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -33,6 +34,7 @@ use bevy::window::{CursorLeft, CursorMoved, PrimaryWindow};
 
 use backend::Backend;
 use link::{Frame, Input, Link, Status};
+use shared::{Shared, SharedPlugin};
 
 const USAGE: &str = "\
 usage: sigil-window SKETCH [--python PROGRAM]
@@ -89,7 +91,12 @@ struct Sketch {
 /// What the window knows of the sketch from the frames so far.
 #[derive(Resource, Debug, Default)]
 struct Shown {
+    /// The image the pixels the sketch sends are shown as.
     image: Handle<Image>,
+    /// The image a frame the sketch shares as a texture is drawn into.
+    texture: Handle<Image>,
+    /// Whether the picture shows the shared texture and not sent pixels.
+    sharing: bool,
     status: Option<Status>,
     /// Why no frames are coming, when none are.
     lost: Option<String>,
@@ -119,7 +126,7 @@ fn main() -> ExitCode {
     };
     let (url, backend) = match asked {
         Asked::Connect { url } => (url, None),
-        Asked::Run { sketch, python } => match Backend::start(&python, &sketch) {
+        Asked::Run { sketch, python } => match Backend::start(&python, &sketch, Shared::available()) {
             Ok(backend) => (backend.url.clone(), Some(Mutex::new(backend))),
             Err(problem) => {
                 eprintln!("sigil-window: {problem}");
@@ -142,6 +149,7 @@ fn main() -> ExitCode {
             }),
             ..default()
         }))
+        .add_plugins(SharedPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(0x0b, 0x0d, 0x10)))
         .insert_resource(sketch)
         .init_resource::<Shown>()
@@ -159,6 +167,7 @@ fn main() -> ExitCode {
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut shown: ResMut<Shown>) {
     commands.spawn(Camera2d);
     shown.image = images.add(image(1, 1, vec![0; 4]));
+    shown.texture = images.add(shared::image(1, 1));
     commands.spawn((Picture, Sprite::from_image(shown.image.clone())));
     commands.spawn((
         Notice,
@@ -196,14 +205,42 @@ fn image(width: u32, height: u32, pixels: Vec<u8>) -> Image {
 }
 
 /// Takes the newest frame, if one came, and makes the window the sketch's
-/// size the first time the sketch says what that is.
+/// size the first time the sketch says what that is. A frame the sketch
+/// shares as a texture is shown in place of the pixels it sends, and
+/// while one is, no pixels are asked for. When there is no longer a
+/// texture to read, its last frame stays on show until pixels arrive.
 fn receive(
     sketch: Res<Sketch>,
+    shared: Res<Shared>,
     mut shown: ResMut<Shown>,
     mut images: ResMut<Assets<Image>>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut picture: Single<&mut Sprite, With<Picture>>,
 ) {
-    let (frame, lost) = sketch.link.lock().expect("the link's lock holds").take();
+    let link = sketch.link.lock().expect("the link's lock holds");
+    let published = shown.status.as_ref().and_then(|status| status.syphon.as_deref());
+    shared.seek(published, shown.texture.id());
+    if let Some((width, height)) = shared.size() {
+        // The renderer draws into an image the size of the frame it reads.
+        let fits = images
+            .get(&shown.texture)
+            .is_some_and(|image| (image.width(), image.height()) == (width, height));
+        if !fits {
+            let _ = images.insert(&shown.texture, shared::image(width, height));
+        }
+    }
+    let sharing = shared.shown();
+    if sharing != shown.sharing {
+        shown.sharing = sharing;
+        link.pixels(!sharing);
+        if sharing {
+            picture.image = shown.texture.clone();
+            info!("showing the sketch's frames as the texture it shares");
+        } else {
+            info!("showing the sketch's frames as the pixels it sends");
+        }
+    }
+    let (frame, lost) = link.take();
     if let Some(Frame {
         width,
         height,
@@ -212,9 +249,12 @@ fn receive(
         ..
     }) = frame
     {
-        if !pixels.is_empty() {
+        if !pixels.is_empty() && !shown.sharing {
             // A sprite follows the asset under its handle, so the handle stays.
             let _ = images.insert(&shown.image, image(width, height, pixels));
+            if picture.image != shown.image {
+                picture.image = shown.image.clone();
+            }
         }
         if shown.status.is_none() {
             window.resolution.set(status.width, status.height);
