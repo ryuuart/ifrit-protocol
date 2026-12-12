@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use sigil_core::{Error, Result};
-use taffy::{AvailableSpace, Layout, NodeId, Point, Rect, Size, Style, TaffyTree, TraversePartialTree};
+use taffy::{AvailableSpace, Layout, NodeId, Point, Rect, RunMode, Size, Style, TaffyTree, TraversePartialTree};
 
 use crate::property;
 
@@ -151,9 +151,12 @@ impl Boxes {
     ///
     /// `measure` answers the size of a leaf's content: it is called with the
     /// number given to [`Boxes::set_content`], the width and height already
-    /// decided for the content, if any, and the room on offer along each
-    /// axis. Taffy asks about one leaf more than once, at different widths,
-    /// and remembers the answers until the leaf is marked.
+    /// decided for the content, if any, inside the leaf's padding and
+    /// border, and the room on offer along each axis. Taffy asks about one
+    /// leaf more than once, at different widths, and remembers the answers
+    /// until the leaf is marked. The last a layout asks of a leaf it lays
+    /// out gives both lengths as decided: they are the room the content
+    /// is laid out in, before the leaf's edges are rounded to whole units.
     pub fn compute(
         &mut self,
         root: NodeId,
@@ -168,12 +171,26 @@ impl Boxes {
         };
         self.tree
             .compute_layout_with_measure(root, room, |inputs, _, content, style| {
+                let laying_out = inputs.run_mode == RunMode::PerformLayout;
                 taffy::compute_leaf_layout(
                     inputs,
                     style,
                     |_, _| 0.0,
                     |known, available| {
-                        if let Size { width: Some(width), height: Some(height) } = known {
+                        // Taffy gives the border box's lengths as known, and
+                        // along an axis whose length is known the room on
+                        // offer is the content's share of it, inside the
+                        // padding and border. Laying a leaf out, it gives no
+                        // length as known and offers the content exactly
+                        // the room it is laid out in.
+                        let content_box = |known: Option<f32>, offered: AvailableSpace| {
+                            if known.is_some() || laying_out { offered.into_option() } else { None }
+                        };
+                        let known = Size {
+                            width: content_box(known.width, available.width),
+                            height: content_box(known.height, available.height),
+                        };
+                        if let (Size { width: Some(width), height: Some(height) }, false) = (known, laying_out) {
                             return Size { width, height };
                         }
                         let Some(&mut content) = content else {
@@ -184,10 +201,7 @@ impl Boxes {
                             (known.width, known.height),
                             (available.width.into(), available.height.into()),
                         );
-                        Size {
-                            width: known.width.unwrap_or(width),
-                            height: known.height.unwrap_or(height),
-                        }
+                        Size { width, height }
                     },
                 )
             })

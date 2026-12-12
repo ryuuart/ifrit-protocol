@@ -73,7 +73,12 @@ impl Paragraph {
         let Some(unset) = self.unset_from(&whole) else {
             return whole;
         };
-        let Some(ellipsis) = self.ellipsis.as_deref().filter(|ellipsis| !ellipsis.is_empty()) else {
+        // With no line to stand on, the ellipsis is left unset with the text.
+        let Some(ellipsis) = self
+            .ellipsis
+            .as_deref()
+            .filter(|ellipsis| !ellipsis.is_empty() && self.max_lines != Some(0))
+        else {
             if let Some(most) = self.max_lines {
                 whole.lines.truncate(most);
                 whole.runs.retain(|run| run.line < most);
@@ -243,6 +248,16 @@ mod tests {
         assert_eq!(clamped.lines.len(), 2);
         assert_eq!((clamped.height, clamped.overflow), (20.0, Some(16)));
         assert!(clamped.runs.iter().all(|run| run.line < 2));
+        // No line at all holds no text and no ellipsis either.
+        for ellipsis in [None, Some("...".to_string())] {
+            let none = Paragraph {
+                max_lines: Some(0),
+                ellipsis: ellipsis.clone(),
+                ..paragraph("aaa bbb ccc ddd eee fff")
+            }
+            .layout(&mut fonts());
+            assert_eq!((none.lines.len(), none.runs.len(), none.height, none.overflow), (0, 0, 0.0, Some(0)), "{ellipsis:?}");
+        }
         // Text that fits is not marked.
         let whole = Paragraph {
             max_lines: Some(3),

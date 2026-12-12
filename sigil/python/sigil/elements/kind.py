@@ -29,6 +29,7 @@ else, so a sketch that needs another kind writes one the same way::
 from __future__ import annotations
 
 import math
+import re
 
 from .. import _native
 from .. import compositor as composition
@@ -86,9 +87,12 @@ class Kind:
                 width: float, height: float) -> tuple[float, float]:
         """The size of the element's content, asked only of a kind that is :attr:`measured`.
 
-        A known length is one layout has already decided. Otherwise the
-        room on offer along an axis is a length, zero for the least the
-        content can take, or infinity for all it wants.
+        A known length is one layout has already decided for the content,
+        inside the padding and border. Otherwise the room on offer along an
+        axis is a length, zero for the least the content can take, or
+        infinity for all it wants. When both are known they are the room
+        the content is laid out in: the box layout tells each content it
+        lays out so last, before it rounds the box's edges to whole units.
         """
         return (0.0, 0.0)
 
@@ -143,10 +147,12 @@ class _Text(Kind):
 
     The text is shaped once for each change to what it shows or how it is
     set, and broken once for each length a line may be that layout asks
-    about, of which the last few are kept. It is painted as it was set at
-    the length layout measured it at, so it paints the lines it was
-    measured to have. A span's ink is painted, not set: a span whose ink
-    alone changed is painted in it with nothing set again.
+    about, of which the last few are kept. It is painted with the lines it
+    was set in for the room layout laid it out in, before that room was
+    rounded to whole units, so it paints the lines its box was measured
+    for, aligned in the room it is painted in. A span's ink is painted,
+    not set: a span whose ink alone changed is painted in it with nothing
+    set again.
     """
 
     name = "text"
@@ -196,9 +202,9 @@ class _Text(Kind):
     def placed(self, placed) -> tuple[typesetting.Layout, float, float]:
         """The element's text as it is set in the room layout gave it, and where its top left corner is.
 
-        It is set at the length layout measured it at, when that is the
-        room's to within the rounding of the room to whole units, so it
-        has the lines it was measured to have. Its spans are in the inks
+        It has the lines it was measured to have in the room it was laid
+        out in, before that room was rounded to whole units, and its lines
+        are aligned in the room it is painted in. Its spans are in the inks
         they state now. Columns that stack from the right start at the
         right of the room.
         """
@@ -206,9 +212,17 @@ class _Text(Kind):
         vertical = self.vertical(placed)
         extent = height if vertical else width
         measured = placed.state.get(_MEASURED)
-        if measured is not None and abs(measured - extent) < 1.0:
-            extent = measured
-        set_text = self.set(placed, extent)
+        if measured is None or measured == extent or abs(measured - extent) > 1.0:
+            set_text = self.set(placed, extent)
+        else:
+            set_text = self.set(placed, measured)
+            # Set in the rounded room too, it is aligned there; it is
+            # painted so when that breaks it into the same lines. Text
+            # that lines up with the left of any room is not set again.
+            if not self.leftward(placed):
+                in_room = self.set(placed, extent)
+                if in_room.overflow == set_text.overflow and _breaks(in_room) == _breaks(set_text):
+                    set_text = in_room
         shows = placed.shows
         if shows.__class__ is not str:
             inks = _inks(flat(shows)[1])
@@ -219,23 +233,31 @@ class _Text(Kind):
         from_right = placed.element.options["writing_mode"] == "vertical-rl"
         return (set_text, x + (width - set_text.width if from_right else 0.0), y)
 
+    @staticmethod
+    def leftward(placed) -> bool:
+        """Whether every line of the element's text starts at the left of the room it is set in, or the top of a column, however long that room is."""
+        align = placed.inherited["align"]
+        return align == "left" or (align == "start" and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
+
     def measure(self, placed, known_width, known_height, width, height):
+        # A box is a whole number of units each way, so that one rounded to
+        # the surface's grid is never smaller than what is set in it. Both
+        # lengths known are the room the text is laid out in, which it is
+        # painted as set in.
         if self.vertical(placed):
             if known_height is not None:
-                placed.state[_MEASURED] = known_height
-                return (self.set(placed, known_height).width, known_height)
+                if known_width is not None:
+                    placed.state[_MEASURED] = known_height
+                return (math.ceil(self.set(placed, known_height).width), known_height)
             set_text = self.set(placed, None if math.isinf(height) else height)
-            # A whole number of units down, so that a box rounded to the
-            # surface's grid is never shorter than the columns set in it.
-            return (set_text.width, math.ceil(set_text.height))
+            return (math.ceil(set_text.width), math.ceil(set_text.height))
         if known_width is not None:
-            placed.state[_MEASURED] = known_width
-            return (known_width, self.set(placed, known_width).height)
+            if known_height is not None:
+                placed.state[_MEASURED] = known_width
+            return (known_width, math.ceil(self.set(placed, known_width).height))
         set_text = self.set(placed, None if math.isinf(width) else width)
-        # As wide as its widest line with the indent before it, and a whole
-        # number of units, so that a box rounded to the surface's grid is
-        # never narrower than the lines set in it.
-        return (math.ceil(max(set_text.width, 0.0)), set_text.height)
+        # As wide as its widest line with the indent before it.
+        return (math.ceil(max(set_text.width, 0.0)), math.ceil(set_text.height))
 
     def paint(self, graphics, placed):
         set_text, x, y = self.placed(placed)
@@ -255,13 +277,24 @@ class _Text(Kind):
 
 # What a text keeps in its element's state: the text ready to be set, the
 # inks of its spans when it was made, the settings at each extent asked,
-# and the extent layout last measured it at with that extent known.
+# and the extent of the room layout last laid it out in.
 _PARAGRAPH, _INKS, _SETTINGS, _MEASURED = "paragraph", "inks", "settings", "measured"
 
-# How many settings of one text are kept, the most recently asked: as many
-# as the questions layout asks of a text in one pass, the least and the
-# most it can take and the room it has, and the room it had before.
-_KEPT = 6
+# How many settings of one text are kept, the most recently asked: the
+# least and the most it can take, and enough rooms besides for one that
+# moves among a dozen lengths and back, as an animation that repeats does,
+# to find each set.
+_KEPT = 16
+
+# A character of a script written from right to left, or a mark that
+# starts text running that way: text with none of them is set from the left.
+_RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\u200f\u202b\u202e\u2067\ufb1d-\ufdff\ufe70-\ufefc"
+                            "\U00010800-\U00010fff\U0001e800-\U0001efff]")
+
+
+def _breaks(set_text: typesetting.Layout) -> list:
+    """Where each line of a setting starts and ends in its text."""
+    return [line[:2] for line in set_text._native.lines()]
 
 
 def _named(name: str, value, names) -> str:

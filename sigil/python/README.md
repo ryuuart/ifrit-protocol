@@ -270,7 +270,8 @@ A layout keeps what setting found, for an author to use:
   `layout.overflow` is then the character the unset text starts at.
   `ellipsis="…"` ends text that is not all set, for want of lines or
   because its flow ran out, with the end of what is set giving way until
-  the ellipsis fits within the width.
+  the ellipsis fits within the width. `max_lines=0` sets nothing, the
+  ellipsis included.
 
 `sketches/text_flow.py` uses most of these.
 
@@ -379,8 +380,13 @@ Keyword arguments are declarations, of three groups:
   height at its corner, whatever its own declarations or a rule state of
   its size or where it stands; what it states inside it, such as
   `padding` or `gap`, it keeps. The box layout puts every edge it places
-  on a whole unit of the surface, as Taffy rounds: a box 10.4 wide is 10,
-  one 10.6 wide is 11, and where a box stands is rounded the same way.
+  on the whole unit of the surface nearest it, as Taffy rounds, so how
+  wide a box comes out depends on where it starts: a box 10.4 wide is 10
+  wide where it starts at 0, and 11 where it starts at 0.4 and so ends at
+  10.8. A text's box is a whole number of units each way, so that rounded
+  it is never smaller than what is set in it, and the text keeps the
+  lines it was laid out with in the room it had before its edges were
+  rounded, aligned in the room it is painted in.
   An element whose `position` is `"absolute"` stands at its `inset` from
   the outer edge of the box it is in, whatever that box's own
   `position`, where CSS measures from the padding edge of the nearest box
@@ -951,8 +957,10 @@ methods the tree calls: `depends(placed)`, what the size of its
 content depends on, asked when the element is stated and so worked out
 from the element, what reaches it and what it shows; `measure(placed,
 known_width, known_height, width, height)`, that size, for a kind that
-is `measured`; and `paint(graphics, placed)`, which draws what the
-element shows. Its box is painted before that, the same way for every
+is `measured`, where a known length is one layout decided for the
+content inside the padding and border, and both known are the room the
+content is laid out in, which the box layout tells it last; and
+`paint(graphics, placed)`, which draws what the element shows. Its box is painted before that, the same way for every
 kind. A fourth, `volatile(placed)`, says whether the element may paint,
 or measure, otherwise with nothing about it changed, and is false unless
 a kind says otherwise. A tree keeps what an element painted, from its

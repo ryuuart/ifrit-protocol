@@ -109,6 +109,44 @@ fn a_leaf_with_content_is_asked_its_size_until_it_is_marked() {
 }
 
 #[test]
+fn a_content_is_told_the_lengths_of_its_own_room_and_last_the_room_it_is_laid_out_in() {
+    // Content 30 units for every 1,500 square units of width it is given:
+    // as tall as a paragraph of that area set at that width.
+    fn paragraph(_: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
+        let width = known.0.unwrap_or(match room.0 {
+            Extent::Within(width) => width.min(100.0),
+            Extent::Least => 25.0,
+            Extent::Most => 100.0,
+        });
+        (width, (1500.0 / width).ceil() * 10.0)
+    }
+
+    for (padding, border, inset) in [("0px", "0px", 0.0), ("5px", "0px", 10.0), ("0px", "2px", 4.0),
+                                     ("5px", "2px", 14.0)] {
+        let mut boxes = Boxes::new();
+        let leaf = styled(&mut boxes, &[("padding", padding), ("border-width", border)]);
+        boxes.set_content(leaf, Some(1)).unwrap();
+        let column = styled(
+            &mut boxes,
+            &[("display", "flex"), ("flex-direction", "column"), ("align-items", "stretch"), ("width", "64px")],
+        );
+        boxes.set_children(column, &[leaf]).unwrap();
+        let mut asked = Vec::new();
+        boxes
+            .compute(column, Some(64.0), None, |content, known, room| {
+                asked.push(known);
+                paragraph(content, known, room)
+            })
+            .unwrap();
+        let inner: f32 = 64.0 - inset;
+        let height = (1500.0 / inner).ceil() * 10.0;
+        assert!(asked.iter().all(|known| known.0.is_none_or(|width| width == inner)), "{padding} {border}: {asked:?}");
+        assert_eq!(asked.last(), Some(&(Some(inner), Some(height))), "{padding} {border}");
+        assert_eq!(rect(&boxes, leaf), (0.0, 0.0, 64.0, height + inset), "{padding} {border}");
+    }
+}
+
+#[test]
 fn what_changed_answers_the_boxes_a_compute_moved_and_no_others() {
     let mut boxes = Boxes::new();
     let (a, b, c) = (

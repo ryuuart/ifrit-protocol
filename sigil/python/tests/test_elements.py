@@ -1595,10 +1595,90 @@ def test_text_paints_the_lines_it_was_measured_to_have_whatever_whole_units_its_
     # not fit the 33 units the first and last boxes are rounded to.
     tree = Tree(100, 50, family=instrument, size=10.06, line_height=1.0, align_items="start", flex_direction="row")
     tree.render([text("aaaa a", key=index, flex_grow=1, flex_basis=0) for index in range(3)])
-    assert [tree.bounds(index) for index in range(3)] == [(0, 0, 33, 10), (33, 0, 34, 10), (67, 0, 33, 10)]
+    assert [tree.bounds(index) for index in range(3)] == [(0, 0, 33, 11), (33, 0, 34, 11), (67, 0, 33, 11)]
     assert [len(tree.find(index).text.lines) for index in range(3)] == [1, 1, 1]
     runs = [line.strip() for line in tree.paint().transcript().splitlines() if line.strip().startswith("glyphs")]
     assert [run.split(" from ")[0] for run in runs] == ["glyphs 6 size 10.06"] * 3
+
+
+def test_a_text_paints_the_lines_its_box_was_made_for_inside_its_padding_and_whatever_rooms_it_had_before(instrument):
+    def painted(tree):
+        placed = tree.find("t")
+        return len(placed.text.lines), placed.inner[3], tree.paint().transcript()
+
+    # 'on a' at this size is 24.15 wide: one line in a room 24.45 wide, two in one 23.85 wide.
+    narrow = lambda inner, **declared: box(text("on a", key="t", **declared), width=inner + 2.6, padding=1.3)
+    # Two words of four letters and a space are 51 wide: two to a line in a room of 60, one in a room of 50.
+    padded = lambda inner, **declared: box(text("aaaa aaaa aaaa aaaa", key="t", **declared), width=inner,
+                                           align_items="stretch")
+    for size, rooms, described, lines in [
+        (11.5, (23.85,), narrow, 2), (11.5, (23.85, 24.45, 23.85), narrow, 2),
+        (11.5, (23.85, 80, 24.45, 23.85), narrow, 2), (11.5, (24.45, 23.85, 24.45), narrow, 1),
+        (10, (60,), lambda room: padded(room, padding=5), 4), (10, (60,), lambda room: padded(room, border_width=5), 4),
+        (10, (60,), lambda room: padded(room, padding_right=10), 4), (10, (50, 60, 50), padded, 4),
+    ]:
+        live = Tree(140, 80, family=instrument, size=size, line_height=1.0)
+        for room in rooms:
+            live.render(described(room))
+            live.paint()
+        fresh = Tree(140, 80, family=instrument, size=size, line_height=1.0)
+        fresh.render(described(rooms[-1]))
+        # As many lines as its box was made for, the picture of a tree that only ever had the last room.
+        assert painted(live) == painted(fresh), rooms
+        assert painted(live)[:2] == (lines, math.ceil(lines * size)), rooms
+
+
+def test_a_text_set_in_a_room_rounded_to_whole_units_is_aligned_in_the_room_it_is_painted_in(instrument):
+    def edges(align, inner):
+        tree = Tree(140, 40, family=instrument, size=10)
+        tree.render(box(text("on a", key="t", align=align), width=inner + 2.6, padding=1.3))
+        placed = tree.find("t")
+        set_text, x, _ = TEXT.placed(placed)
+        glyphs = set_text.glyphs
+        room_x, _, room_width, _ = placed.inner
+        return (x + glyphs[0].x - room_x, room_x + room_width - (x + glyphs[-1].x + glyphs[-1].advance))
+
+    for inner in (43.6, 43.5, 44.0, 44.4):
+        # The last glyph of text aligned to the end ends where its box's room does, and centred text is as far
+        # from either side.
+        assert edges("end", inner)[1] == pytest.approx(0.0, abs=0.01), inner
+        before, after = edges("center", inner)
+        assert before == pytest.approx(after, abs=0.01), inner
+        assert edges("start", inner)[0] == pytest.approx(0.0, abs=0.01), inner
+
+
+def test_a_texts_box_is_never_shorter_or_narrower_than_what_is_set_in_it_wherever_it_stands(instrument):
+    han = f"'Sigil Instrument Han Sans', '{instrument}'"
+    for size in (13.7, 9.3, 10.0, 18.6):
+        for offset in (0.0, 0.3, 0.6, 0.5, 0.9):
+            for mode in ("horizontal-tb", "vertical-rl"):
+                tree = Tree(200, 200, family=han, size=size, line_height=1.0, align_items="start",
+                            flex_direction="row" if mode == "horizontal-tb" else "column")
+                spacer = box(height=offset, width=10) if mode == "horizontal-tb" else box(width=offset, height=10)
+                tree.render(box(spacer, text("ab中", key="t", writing_mode=mode),
+                                flex_direction="column" if mode == "horizontal-tb" else "row", align_items="start"))
+                placed = tree.find("t")
+                set_text = placed.text
+                _, _, width, height = placed.inner
+                assert width >= set_text.width and height >= set_text.height, (size, offset, mode, placed.inner)
+
+
+def test_a_text_whose_room_comes_back_to_a_length_it_had_finds_it_set(instrument, monkeypatch):
+    from sigil.elements import kind as kinds
+
+    lengths = []
+    set_at = typesetting._Paragraph.layout
+    monkeypatch.setattr(typesetting._Paragraph, "layout",
+                        lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
+    tree = Tree(400, 100, family=instrument, size=10)
+    for frame in range(40):
+        lengths.clear()
+        # A room that moves among eight lengths and back, as an animation that repeats does.
+        tree.render(box(text("signal steady", key="a"), text("and strong", key="b"), width=96 + frame % 8))
+        tree.paint()
+        if frame >= 8:
+            assert lengths == [], frame
+        assert all(len(tree.find(key).state["settings"]) <= kinds._KEPT for key in "ab")
 
 
 def test_a_changed_text_is_made_ready_once_and_set_only_at_the_lengths_layout_asks_about(instrument, monkeypatch):
@@ -1625,11 +1705,13 @@ def test_a_changed_text_is_made_ready_once_and_set_only_at_the_lengths_layout_as
 
 
 def test_what_a_text_keeps_of_how_it_was_set_is_bounded_however_its_width_moves(instrument):
+    from sigil.elements import kind as kinds
+
     tree = Tree(400, 100, family=instrument, size=10)
     for frame in range(60):
         tree.render(box(text("signal steady and strong", key="label"), width=40 + frame))
         tree.paint()
-        assert len(tree.find("label").state["settings"]) <= 6
+        assert len(tree.find("label").state["settings"]) <= kinds._KEPT
     # What is kept is what the last frames asked for.
     assert 40 + 59 in tree.find("label").state["settings"]
 
@@ -3057,6 +3139,10 @@ def test_the_box_layout_rounds_every_edge_and_measures_absolute_from_the_outer_e
     tree.render([box(width=10.4, height=10.6), box(width=33.33, height=5)])
     tree.lay_out()
     assert [placed.bounds for placed in tree.root.children] == [(0, 0, 10, 11), (0, 11, 33, 5)]
+    # How wide a box comes out depends on where it starts: one 10.4 wide from 0.4 ends at 10.8.
+    tree.render(row(box(width=0.4), box(width=10.4), gap=0))
+    tree.lay_out()
+    assert tree.root.children[0].children[1].bounds == (0, 0, 11, 0)
 
     tree = Tree(200, 200)
     tree.render(box(box(position="absolute", left=5, top=5, width=10, height=10),

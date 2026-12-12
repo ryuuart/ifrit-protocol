@@ -66,8 +66,11 @@ impl Boxes {
     ///
     /// `measure(content, known_width, known_height, width, height)` returns
     /// the `(width, height)` of a leaf's content. A known length is one
-    /// already decided, or `None`; the room along an axis is a length, zero
-    /// for the least the content can take, or infinity for all it wants.
+    /// already decided for the content, inside the leaf's padding and
+    /// border, or `None`; the room along an axis is a length, zero for the
+    /// least the content can take, or infinity for all it wants. The last
+    /// call for a leaf a layout lays out knows both lengths: the room the
+    /// content is laid out in, before the leaf's edges are rounded.
     /// When `measure` raises, nothing is answered, and the next answer holds
     /// what this layout changed too. Every content Taffy asks about after
     /// that is given no size, and Taffy keeps that until its box is marked,

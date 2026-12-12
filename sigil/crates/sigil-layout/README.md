@@ -22,8 +22,11 @@ for a caller that describes its boxes one property at a time:
   only the caller knows, such as text, under a number of the caller's.
 - **`Boxes::compute`** lays out a box and everything under it in the room
   given, calling the caller's function for the size of each such content:
-  with the number, the lengths already decided, and the room on offer as
-  an `Extent` along each axis. Taffy remembers what it was told, so a
+  with the number, the lengths already decided for the content inside
+  the box's padding and border, and the room on offer as an `Extent`
+  along each axis. The last it asks of a box it lays out gives both
+  lengths as decided: the room the content is laid out in, before the
+  box's edges are rounded. Taffy remembers what it was told, so a
   layout after no change asks nothing, and **`Boxes::mark`** says a
   content's size has changed.
 - **`Boxes::layout`** is where the last layout put a box: Taffy's
@@ -52,7 +55,16 @@ it stays apart from `sigil-text`.
 - A length is in `px` or a percentage. Taffy's parser reads no other unit
   and no `calc()`.
 - Rectangles are rounded to whole units, as Taffy rounds them by default:
-  every edge lands on a whole unit of the root's room.
+  every edge lands on a whole unit of the root's room. Taffy rounds sums
+  in single precision, so where an edge falls on a half unit the room
+  inside a box's padding can come out a unit shorter than it was laid
+  out.
+- A flex container whose width comes from its content asks each child
+  its height at the width the child takes on its own, and keeps that
+  height when the child ends up narrower, from a percentage width that
+  only then resolves or from shrinking. CSS gives the child the height
+  it has at its final width: a text `50%` wide in a row as wide as the
+  text is one line high here, where it wraps.
 - A box whose `position` is `absolute` stands at its `inset` from the
   outer edge of its parent, whatever the parent's `position`. CSS
   measures from the padding edge of the nearest positioned box.
