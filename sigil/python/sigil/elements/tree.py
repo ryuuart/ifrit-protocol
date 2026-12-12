@@ -19,8 +19,11 @@ from ..draw import Graphics
 from ..geometry import IDENTITY, Transform
 from ..painter import Painter
 from ..reconcile import pair
+from . import length as lengths
 from . import outline as outlines
 from . import paint as painting
+from . import span as spans
+from . import style
 from . import transform as transforming
 from .element import Element, box
 from .kind import TEXT
@@ -37,8 +40,8 @@ class Placed:
     key, changes this one and makes no other.
     """
 
-    __slots__ = ("element", "parent", "children", "offset", "inherited", "depends", "state", "handle",
-                 "settings", "place", "_tree", "_origin")
+    __slots__ = ("element", "parent", "children", "offset", "inherited", "own", "shows", "depends", "state",
+                 "handle", "settings", "place", "_tree", "_origin", "_sizes")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -50,8 +53,15 @@ class Placed:
         #: rendered again.
         self.offset = (0.0, 0.0)
         #: The type and ink in force here: what the element states, over
-        #: what the element it is in has.
+        #: what the element it is in has, every length in units.
         self.inherited: dict = {}
+        #: The element's own paint declarations, every length in units. It
+        #: is ``element.own`` itself when the element states no em or rem.
+        self.own: dict = element.own
+        #: What the element shows, ``element.content``, with every length
+        #: its spans state in units. It is ``element.content`` itself when
+        #: no span in it states an em or a rem.
+        self.shows = element.content
         #: What the element's kind last said its content's size depends on.
         self.depends: object = None
         #: The kind's own workings for this element, emptied when
@@ -60,7 +70,8 @@ class Placed:
         #: The layout's own: whatever it keeps for this element.
         self.handle = None
         #: The element's layout settings as the tree's layout read them: an
-        #: object of the layout's ``Settings`` class.
+        #: object of the layout's ``Settings`` class. The box layout's hold
+        #: every length in px.
         self.settings = None
         #: Where the layout last put the element, from the corner of the
         #: box it is in. A sketch reads :attr:`bounds`, which is this on
@@ -68,6 +79,9 @@ class Placed:
         self.place = Place()
         self._tree = tree
         self._origin = (0.0, 0.0)
+        # The sizes of the element's own type and of the root's when the
+        # layout last read its settings: what an em and a rem were times.
+        self._sizes: tuple[float, float] | None = None
 
     @property
     def key(self):
@@ -129,7 +143,7 @@ class Placed:
         element that states none.
         """
         _, _, width, height = self.bounds
-        moved = transforming.matrix(self.element.own, width, height)
+        moved = transforming.matrix(self.own, width, height)
         return IDENTITY if moved is None else moved
 
     @property
@@ -179,7 +193,8 @@ class Tree:
     declarations of the surface itself, which is a box holding the
     described elements: its ``fill``, the ``ink`` and type everything is
     set in unless it says otherwise, and whatever settings the layout
-    takes, such as a box layout's ``padding``. Its size is the tree's.
+    takes, such as a box layout's ``padding``. Its size is the tree's,
+    and the ``size`` of its type is what a length in rems is times.
     """
 
     def __init__(self, width: float, height: float, *, layout: Layout | None = None, **declared):
@@ -191,8 +206,14 @@ class Tree:
             raise TypeError(f"{type(self.layout).__name__} names a setting {', '.join(taken)}, which every element "
                             f"already declares for the type and ink of its text: the setting needs another name")
         # Refused here, where they were written, if the layout does not take them.
-        self.layout.read(box(**declared))
+        surface = box(**declared)
+        *_, self._size, _ = _resolved(surface, ROOT, None)
+        self.layout.read(surface, self._size, self._size)
         self._declared = declared
+        # The size of the root's type: what a rem is times. The root is
+        # described with the same declarations every time, so a render
+        # starts from this, and only restating the root changes it.
+        self._rem = self._size
         self._root: Placed | None = None
         self._mounted: dict[int, Placed] = {}
         self._by_key: dict = {}
@@ -211,6 +232,7 @@ class Tree:
         mounted: the next description starts the tree afresh.
         """
         surface = box(description, **self._declared)
+        self._rem = self._size
         try:
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface], ROOT)[0]
         except BaseException:
@@ -258,9 +280,14 @@ class Tree:
         """
         if id(placed) not in self._mounted:
             raise ValueError("this element is no longer mounted: a later description left it out")
-        settings = self.layout.read(element)
+        inherited = ROOT if placed.parent is None else placed.parent.inherited
+        # Resolved and read before anything changes, so a refusal leaves the element as it was.
+        resolution = self._resolution(placed, element, inherited)
+        settings = self.layout.read(element, *resolution[3:])
         before, placed.element = placed.element, element
-        self._state(placed, before, element, ROOT if placed.parent is None else placed.parent.inherited, settings)
+        self._state(placed, before, element, inherited, resolution, settings)
+        if placed.parent is None:
+            self._rem = placed.inherited["size"]
         for inside in self._walk(placed):
             if inside is not placed:
                 self._state(inside, inside.element, inside.element, inside.parent.inherited)
@@ -276,15 +303,40 @@ class Tree:
         if changed:
             self.layout.ordered(placed)
 
+    def _resolution(self, placed: Placed, element: Element, inherited: dict) -> tuple:
+        """An element's type, own paint and content as the tree places them, every length in units, and its sizes.
+
+        ``inherited`` is the type of the element it is in. An element that
+        states no em or rem is answered with its own declarations, and only
+        the type it states is merged. The last two answered are the size
+        of its own type and of the root's, which an em and a rem in its
+        layout settings are times.
+        """
+        if not element._unresolved:
+            typed = {**inherited, **element.inherited} if element.inherited else inherited
+            size = typed["size"]
+            return (typed, element.own, element.content, size, size if placed.parent is None else self._rem)
+        return _resolved(element, inherited, None if placed.parent is None else self._rem)
+
     def _state(self, placed: Placed, before: Element | None, element: Element, inherited: dict,
-               settings=None) -> None:
-        """Brings a placed element's own layout, type and measured content up to a description."""
+               resolution: tuple | None = None, settings=None) -> None:
+        """Brings a placed element's own layout, type, paint and measured content up to a description.
+
+        Type comes first, so the element's layout settings and its own
+        paint are read with its em and rem in units. The layout reads the
+        settings again when they or the kind change, or when an em or a
+        rem in them is times a size that changed.
+        """
+        typed, own, content, *sizes = self._resolution(placed, element, inherited) if resolution is None else resolution
+        sizes = tuple(sizes)
         if settings is not None:
             placed.settings = settings
-        elif before is None or before.kind is not element.kind or before.settings != element.settings:
-            placed.settings = self.layout.read(element)
+        elif (before is None or before.kind is not element.kind or before.settings != element.settings
+              or (sizes != placed._sizes and _relative(element))):
+            placed.settings = self.layout.read(element, *sizes)
+        placed._sizes = sizes
         self.layout.stated(placed, before)
-        placed.inherited = {**inherited, **element.inherited} if element.inherited else inherited
+        placed.inherited, placed.own, placed.shows = typed, own, content
         kind = element.kind
         if kind.measured:
             depends = kind.depends(placed)
@@ -376,7 +428,7 @@ class Tree:
             return None
         x, y = x - placed.offset[0], y - placed.offset[1]
         left, top = placed._origin
-        moved = transforming.matrix(placed.element.own, placed.place.width, placed.place.height)
+        moved = transforming.matrix(placed.own, placed.place.width, placed.place.height)
         if moved is not None:
             # The point is taken back through the transform, to where it
             # falls on the element as layout placed it.
@@ -400,6 +452,47 @@ class Tree:
     def __len__(self) -> int:
         """How many elements are mounted, the surface among them."""
         return len(self._mounted)
+
+
+def _relative(element: Element) -> bool:
+    """Whether an element's layout settings, or those its kind starts it from, hold an em or a rem."""
+    return (any(lengths.unresolved(value) for value in element.settings.values())
+            or any(lengths.unresolved(value) for value in element.kind.layout.values()))
+
+
+def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
+    """An element's declarations with every em and rem in units, and the sizes an em and a rem are times.
+
+    This is where the sizes an em and a rem are times are worked out, and
+    where every em and rem but those of the layout settings becomes units.
+    ``inherited`` is the type of the element it is in, already in units,
+    and ``rem`` the size of the tree's root, or ``None`` for the root
+    itself. Type comes first: ``size`` in ems is times the size of the
+    element it is in, and in rems times the root's, which for the root's
+    own ``size`` is ``ROOT``'s. Every other em is times the element's own
+    size, so a ``letter_spacing``, a ``word_spacing`` or a ``text_shadow``
+    in ems becomes units here and is inherited as units. The element's own
+    paint and the spans of what it shows follow. The layout settings are
+    the layout's to read, and it is handed the two sizes to read them with.
+
+    Answers ``(type, own, content, size, rem)``: the type merged over
+    ``inherited``, as ``placed.inherited`` holds it, then the size of the
+    element's own type and of the root's.
+    """
+    stated = element.inherited
+    around = inherited["size"]
+    if "size" in stated:
+        size = lengths.resolved(stated["size"], around, ROOT["size"] if rem is None else rem)
+        stated = {**stated, "size": size}
+    else:
+        size = around
+    if rem is None:
+        rem = size
+    stated = style.resolved(stated, size, rem)
+    return ({**inherited, **stated} if stated else inherited,
+            style.resolved(element.own, size, rem),
+            spans.resolved(element.content, size, rem),
+            size, rem)
 
 
 def _identity(element: Element) -> tuple[bool, object]:

@@ -132,6 +132,7 @@ and 93.
 | Text along a path | `textOnPath` | 13 | the pen's `text_along`; in a tree, inside a `canvas` |
 | Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; a blurred layer added back in `sigil.compositor` |
 | Text standing in columns | `WritingMode` | 11 | `writing_mode` |
+| Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element, but not `text`'s `indent` or `paragraph_spacing`; CSS's own in `sigil.page` |
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit`, `Tree.find` |
 | Text in outline | `textStroke` | 5 | the pen's `stroke` with `no_fill`, before `text` |
 | Passes over a frame | `geometryPass`, `postPass` | 4 | `sigil.compositor`: `stack`, `layer`, `shader`, `previous` |

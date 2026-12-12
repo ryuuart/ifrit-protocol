@@ -34,7 +34,8 @@ has when given none.
 
 That layout is CSS's box model and its words: ``width``, ``padding``, ``gap``,
 ``flex_grow``, ``grid_template_columns`` and the rest, a number being a
-length in the surface's units. The words are the layout's, not the
+length in the surface's units, and text naming its unit as CSS does:
+``"12pt"``, ``"1.5em"``, ``"0.75rem"``. The words are the layout's, not the
 element's: an element keeps them as written, each layout states the
 settings it takes, and another layout takes others. This is not a page: there is no style sheet,
 no cascade and no HTML here. A document styled by CSS is a

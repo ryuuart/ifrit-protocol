@@ -41,9 +41,9 @@ def of(placed, shape=None) -> _native.Path:
     """
     _, _, width, height = placed.bounds
     if shape is None:
-        shape = placed.element.own.get("shape")
+        shape = placed.own.get("shape")
     if shape is None:
-        return outline(0.0, 0.0, width, height, corners(placed.element, width, height))
+        return outline(0.0, 0.0, width, height, corners(placed, width, height))
     if isinstance(shape, _native.Path):
         return fitted(shape, width, height)
     made = shape(width, height)
@@ -71,13 +71,13 @@ def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _nat
     return _native.Path.rect(x, y, width, height)
 
 
-def corners(element, width: float, height: float):
-    """An element's corner radii in a box ``width`` by ``height``.
+def corners(placed, width: float, height: float):
+    """A placed element's corner radii in a box ``width`` by ``height``.
 
     Radii too large for the box are all scaled down together until the two
     on every side fit it, as CSS scales them.
     """
-    radii = element.own.get("border_radius", 0.0)
+    radii = placed.own.get("border_radius", 0.0)
     if not isinstance(radii, tuple):
         return max(0.0, min(radii, width / 2, height / 2))
     top_left, top_right, bottom_right, bottom_left = radii

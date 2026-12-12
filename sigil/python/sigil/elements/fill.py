@@ -247,7 +247,8 @@ def sweep(*stops, start=0.0, at="center") -> Sweep:
 
 
 def _point(value) -> tuple:
-    return transforming.origin("at", "center center" if value == "center" else value)
+    # A fill is laid against the box alone, with no type to take an em or a rem from.
+    return transforming.origin("at", "center center" if value == "center" else value, relative=False)
 
 
 def laid(fill, width: float, height: float) -> tuple[object, Transform | None]:

@@ -17,7 +17,8 @@ this package's. An element keeps every declaration that is not paint or
 type as a setting, as written; the layout of the tree it is mounted on
 states the settings it takes as a ``Settings`` class, reads an element's
 into one, and refuses the rest by name. :class:`BoxLayout` takes CSS's box
-properties; a layout that places on a ring takes an angle.
+properties, and writes every pt, em and rem in them as px; a layout that
+places on a ring takes an angle.
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ import dataclasses
 from dataclasses import dataclass
 
 from .. import _native
-from .style import INHERITED
+from . import length as lengths
+from .style import INHERITED, ROOT
 
 __all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout", "Place"]
 
@@ -83,12 +85,17 @@ class Layout:
         return {field.name: field.type if isinstance(field.type, str) else getattr(field.type, "__name__", str(field.type))
                 for field in dataclasses.fields(cls.Settings)}
 
-    def read(self, element):
+    def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
         """An element's settings as this layout's :attr:`Settings`, or a refusal naming what it does not take.
 
         The settings a kind starts its elements from are taken where the
         layout has them and passed over where it has not; the ones the
-        element itself states must all be this layout's.
+        element itself states must all be this layout's. ``em`` and
+        ``rem`` are what an em and a rem in them are times: the size of
+        the element's own type and of the tree's root. This reads every
+        setting as it was written; a layout whose settings hold lengths
+        written as text brings them to units with these, as
+        :class:`BoxLayout` does.
         """
         names = self.settings()
         self.refuse(element, element.settings.keys() - names.keys())
@@ -151,9 +158,11 @@ BoxSettings.__doc__ = """What an element states for a :class:`BoxLayout`: CSS's 
 
 A number is a length in the surface's units, or a bare number where the
 property takes one; text is CSS as written, such as ``"50%"`` or
-``"1fr 2fr"``; a tuple is its parts in order, as ``padding=(8, 16)``. A
-field left ``None`` is unstated. On a placed element every stated field is
-the CSS text the layout read.
+``"1fr 2fr"``, whose lengths may be in ``px``, ``pt``, ``em`` or ``rem``;
+a tuple is its parts in order, as ``padding=(8, 16)``. A field left
+``None`` is unstated. On a placed element every stated field is the CSS
+text the layout read, every length in it in px, the settings its kind
+starts it from among them.
 
 ``z_index`` is a number: of two elements in one box the one with the
 greater is painted over the other and is the one a point hits, and equal
@@ -165,11 +174,6 @@ _BARE = frozenset({
     "flex_grow", "flex_shrink", "aspect_ratio", "grid_row", "grid_column", "grid_row_start",
     "grid_row_end", "grid_column_start", "grid_column_end", _DEPTH,
 })
-
-
-def _number(value: float) -> str:
-    rounded = round(float(value), 4)
-    return str(int(rounded)) if rounded == int(rounded) else repr(rounded)
 
 
 def length(name: str, value) -> str:
@@ -184,7 +188,7 @@ def length(name: str, value) -> str:
     if isinstance(value, bool):
         raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}")
     if isinstance(value, (int, float)):
-        return _number(value) if name in _BARE else _number(value) + "px"
+        return lengths.written(value) if name in _BARE else lengths.written(value) + "px"
     if isinstance(value, (tuple, list)):
         return " ".join(length(name, part) for part in value)
     raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}")
@@ -208,15 +212,21 @@ class BoxLayout(Layout):
         self._scratch = self._boxes.create()
         self._accepted: set[tuple[str, str]] = set()
 
-    def read(self, element):
+    def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
+        """An element's settings as :class:`BoxSettings`, each the CSS text Taffy takes, every length in px.
+
+        A pt is 96/72 px, an em ``em`` px and a rem ``rem`` px, in what the
+        element states and in what its kind starts it from alike.
+        """
         self.refuse(element, element.settings.keys() - LAYOUT)
         stated = {name: value for name, value in element.kind.layout.items() if name in LAYOUT}
         stated.update(element.settings)
-        return BoxSettings(**{name: self._checked(element, name, length(name, value))
-                              for name, value in stated.items()})
+        return BoxSettings(**{name: self._checked(element, name, value, em, rem) for name, value in stated.items()})
 
-    def _checked(self, element, name: str, value: str) -> str:
-        """``value`` once Taffy has taken it for ``name``, or a refusal naming the element."""
+    def _checked(self, element, name: str, written, em: float, rem: float) -> str:
+        """A setting as written, as the CSS text Taffy has taken for ``name``, or a refusal naming the element."""
+        text = length(name, written)
+        value = lengths.rewritten(text, em, rem)
         if name == _DEPTH:
             try:
                 float(value)
@@ -228,6 +238,8 @@ class BoxLayout(Layout):
             try:
                 self._boxes.set(self._scratch, name.replace("_", "-"), value)
             except ValueError as problem:
+                if text != value:
+                    problem = f"{problem}, which is {written!r} with its lengths in px"
                 raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
             self._accepted.add((name, value))
         return value

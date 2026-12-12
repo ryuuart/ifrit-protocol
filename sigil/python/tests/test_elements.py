@@ -1,10 +1,13 @@
 import math
+from dataclasses import dataclass
+from fractions import Fraction
 
+import numpy
 import pytest
 
 from sigil import Gradient, Graphics, _native
-from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, Shadow, Span, box, canvas, each,
-                            grid, image, linear, paint, radial, row, span, sweep, text)
+from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Shadow, Span, box,
+                            canvas, each, grid, image, linear, paint, radial, row, span, sweep, text)
 from sigil.elements.fill import Linear
 from sigil.elements.span import flat
 from sigil.elements.kind import IMAGE
@@ -318,8 +321,8 @@ def test_corners_are_rounded_together_or_one_by_one():
     assert [image.pixel(x, y) for x, y in ((2, 20), (5, 5), (8, 8), (26, 20), (27, 5), (30, 20), (38, 20))] == [
         red, red, blue, blue, blue, red, red]
 
-    with pytest.raises(TypeError, match="'border_radius' takes a number, or up to four"):
-        box(border_radius="8px")
+    with pytest.raises(TypeError, match="'border_radius' takes a length, or up to four"):
+        box(border_radius="8%")
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
         box(border_radius=-2)
 
@@ -920,3 +923,267 @@ def test_an_element_is_painted_by_the_steps_it_states():
         paint.shadow((0, 4, 8))
     with pytest.raises(TypeError, match="a border's width is a number of zero or more"):
         paint.border("#00ff00", "thick")
+
+
+def test_a_length_is_a_number_of_units_or_text_that_names_px_pt_em_or_rem():
+    # An element of size 10 in a root of size 20: an em is 10, a rem 20, and a point 96/72 of a unit.
+    widths = {30: 30, "30px": 30, "30pt": 40, "1.5em": 15, "0.75rem": 15, " 2e1px ": 20}
+    tree = Tree(200, 100, size=20, align_items="start")
+    tree.render([box(key=str(given), width=given, height=1, size=10) for given in widths])
+    assert {given: tree.bounds(str(given))[2] for given in widths} == widths
+
+    # A number is any that Python reads as one: numpy's, or a fraction.
+    for number in (numpy.int64(12), numpy.float32(12), Fraction(12)):
+        tree = Tree(200, 100, size=number, align_items="start")
+        tree.render(text(span("a", size=number, word_spacing=number), key="a", size=number, letter_spacing=number,
+                         word_spacing=number, line_height=numpy.float32(1), border_radius=number, blur=number,
+                         translate_x=number, box_shadow=Shadow(number, number)))
+        placed = tree.find("a")
+        assert (placed.inherited["size"], placed.own["border_radius"], placed.own["translate_x"]) == (12, 12, (12, False))
+
+    # A tree that states no size has a root of 16.
+    tree = Tree(200, 100, align_items="start")
+    tree.render(box(key="a", width="1rem", height="1em"))
+    assert tree.bounds("a")[2:] == (16, 16)
+
+
+def test_in_size_an_em_is_times_the_size_it_is_in_and_in_the_roots_own_size_times_16(instrument):
+    sizes = {"2em": 20, "2rem": 32, 15: 15, "15pt": 20}
+    tree = Tree(300, 100, family=instrument, line_height=1.0, align_items="start")
+    tree.render(box((text("abcde", key=str(given), size=given) for given in sizes), size=10, align_items="start"))
+    assert {given: tree.find(str(given)).inherited["size"] for given in sizes} == sizes
+    # Text is measured in the size it resolved to: five letters of 0.6 em, a line of one em.
+    assert [tree.bounds(str(given))[2:] for given in sizes] == [(3 * size, size) for size in sizes.values()]
+
+    roots = {"1.5em": 24, "1.5rem": 24, "12pt": 16}
+    for given, size in roots.items():
+        tree = Tree(100, 100, size=given, padding="1rem")
+        tree.render(box(key="a", width="1rem", height="1em"))
+        assert (tree.root.inherited["size"], tree.bounds("a")) == (size, (size, size, size, size))
+
+
+def test_every_declaration_that_takes_a_length_takes_them():
+    # An element of size 10 in a root of size 20: an em is 10, a rem 20, and six points are 8.
+    tree = Tree(400, 200, size=20)
+
+    def placed(**declared):
+        tree.render(box(key="it", **{"size": 10, **declared}))
+        return tree.find("it")
+
+    settings = {
+        ("padding", "0.5rem 1.5em"): "10px 15px",
+        ("padding", ("0.5rem", 24)): "10px 24px",
+        ("margin_left", "-1em"): "-10px",
+        ("width", "6pt"): "8px",
+        ("grid_template_columns", "1fr 2em"): "1fr 20px",
+        ("grid_template_columns", "repeat(2, 10em)"): "repeat(2, 100px)",
+        ("grid_template_columns", "minmax(4rem, 1fr)"): "minmax(80px, 1fr)",
+    }
+    assert {(name, value): getattr(placed(**{name: value}).settings, name) for name, value in settings} == settings
+
+    own = {
+        ("border_radius", "0.5em"): 5.0,
+        ("border_radius", ("1em", "6pt", 0)): (10.0, 8.0, 0.0, 8.0),
+        ("blur", "0.1rem"): 2.0,
+        ("translate_x", "1em"): (10.0, False),
+        ("translate_y", "6pt"): (8.0, False),
+        ("transform_origin", ("1em", "50%")): ((10.0, False), (0.5, True)),
+        ("box_shadow", Shadow("1em", "1rem", "6pt", "-0.5em")): (Shadow(10, 20, 8, -5),),
+    }
+    assert {(name, value): placed(**{name: value}).own[name] for name, value in own} == own
+
+    inherited = {
+        # In ``size`` itself an em is times the size the element is in, the root's.
+        ("size", "1.5em"): 30.0,
+        ("letter_spacing", "6pt"): 8.0,
+        ("word_spacing", "0.5rem"): 10.0,
+        ("text_shadow", Shadow("1em", "0.1rem")): (Shadow(10, 2),),
+    }
+    assert {(name, value): placed(**{name: value}).inherited[name] for name, value in inherited} == inherited
+
+    # On a span in a text of size 10, whose own size an em of its spacing is times.
+    spanned = {
+        ("size", "1.5em"): 15.0,
+        ("size", "1rem"): 20.0,
+        ("size", "12pt"): 16.0,
+        ("letter_spacing", "0.5em"): 5.0,
+        ("letter_spacing", "6pt"): 8.0,
+        ("word_spacing", "1em"): 10.0,
+        ("word_spacing", "0.5rem"): 10.0,
+        ("word_spacing", "3pt"): 4.0,
+    }
+
+    def shows(name, value):
+        tree.render(text("a", span("b", **{name: value}), key="it", size=10))
+        return tree.find("it").shows.parts[1].style[name]
+
+    assert {(name, value): shows(name, value) for name, value in spanned} == spanned
+
+    # The settings a kind starts its elements from, read as the element's own are.
+    class Started(Kind):
+        name = "started"
+        layout = {"width": "2em", "height": "6pt", "padding": "0.5rem 1em"}
+
+    tree.render(Element(Started(), key="it", size=10))
+    started = tree.find("it").settings
+    assert (started.width, started.height, started.padding) == ("20px", "8px", "10px 10px")
+
+
+def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_and_stops_and_nowhere_else():
+    tree = Tree(200, 100)
+    tree.render(box(key="a", width="50%", height=10, translate_x="50%", transform_origin=("0%", "100%")))
+    assert tree.bounds("a") == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
+    laid = radial(("#000000", "20%"), "#ffffff", at=("25%", "75%"))
+    assert (laid.stops[0][0], laid.at) == (0.2, ((0.25, True), (0.75, True)))
+
+    refused = {
+        lambda: box(size="50%"): "'50%' is not a length for 'size'",
+        lambda: box(letter_spacing="10%"): "'10%' is not a length for 'letter_spacing'",
+        lambda: box(word_spacing="10%"): "'10%' is not a length for 'word_spacing'",
+        lambda: box(border_radius="50%"): "'border_radius' takes a length",
+        lambda: box(blur="5%"): "'5%' is not a length for 'blur'",
+        lambda: span("a", size="50%"): "'50%' is not a length for 'size'",
+        lambda: Shadow("10%"): "a shadow's x is a length",
+    }
+    for call, sentence in refused.items():
+        with pytest.raises((TypeError, ValueError), match=sentence):
+            call()
+
+
+def test_line_height_is_a_multiple_of_the_size_and_refuses_a_length(instrument):
+    tree = Tree(100, 100, family=instrument, size=10, align_items="start")
+    tree.render(text("a", key="a", line_height=2))
+    assert tree.bounds("a")[3] == 20
+
+    refused = [lambda: text("a", line_height="24px"), lambda: box(line_height="1.5em"),
+               lambda: text("a", line_height="2"), lambda: span("a", line_height="1rem"),
+               lambda: Tree(10, 10, line_height="12pt")]
+    for call in refused:
+        with pytest.raises(TypeError, match="'line_height' takes a multiple of the size, a number such as 1.2"):
+            call()
+
+
+def test_spacing_and_text_shadows_in_ems_are_times_the_size_that_states_them_and_inherited_in_units(instrument):
+    tree = Tree(300, 100, family=instrument, line_height=1.0, ink="#ffffff", align_items="start")
+    tree.render(box(text("ab", key="near"), box(text("ab", key="far"), size=40),
+                    size=10, letter_spacing="0.1em", word_spacing="0.5em", text_shadow=Shadow("0.1em", "0.2em"),
+                    align_items="start"))
+    near, far = tree.find("near"), tree.find("far")
+    assert [(placed.inherited["letter_spacing"], placed.inherited["word_spacing"], placed.inherited["text_shadow"])
+            for placed in (near, far)] == [(1.0, 5.0, (Shadow(1, 2),))] * 2
+    # A letter of 0.6 em advances by the spacing besides, whatever size it is set in.
+    assert [glyph.advance for glyph in near.text.glyphs] == [7, 7]
+    assert [glyph.advance for glyph in far.text.glyphs] == [25, 25]
+
+
+def test_a_spans_size_in_ems_is_times_the_size_of_the_text_or_span_it_is_in(instrument):
+    tree = Tree(300, 100, family=instrument, line_height=1.0, size=20, align_items="start")
+    tree.render(text("a", span("b", span("c", size="0.5em"), size="2em", letter_spacing="0.1em"),
+                     span("d", size="1rem"), key="mixed", size=10))
+    # The text is 10; the outer span 2em of that, spaced by a tenth of its own 20; the span in it half of 20,
+    # spaced as the span round it is; the last a rem, the root's 20.
+    assert [glyph.advance for glyph in tree.find("mixed").text.glyphs] == [6, 14, 8, 12]
+
+
+def test_when_the_size_an_em_or_rem_is_times_changes_every_length_from_it_changes(instrument):
+    tree = Tree(300, 100, family=instrument, line_height=1.0, align_items="start")
+
+    def described(size):
+        return box(box(key="inner", width="2em", height="1rem", border_radius="0.5em"),
+                   text("ab", key="label", size="1.5em"), key="outer", size=size, align_items="start")
+
+    def lengths():
+        inner, label = tree.find("inner"), tree.find("label")
+        return (inner.bounds[2:], inner.own["border_radius"], label.bounds[2:])
+
+    tree.render(described(10))
+    inner = tree.find("inner")
+    assert lengths() == ((20, 16), 5.0, (18, 15))
+    # By a new description of the element round them.
+    tree.render(described(20))
+    assert tree.find("inner") is inner and lengths() == ((40, 16), 10.0, (36, 30))
+    # By stating the size anew on what is mounted.
+    tree.find("outer").set(size=40)
+    assert lengths() == ((80, 16), 20.0, (72, 60))
+    # By stating the root's size anew, which a rem is times; a new description restates the root as the tree has it.
+    tree.root.set(size=32)
+    assert lengths() == ((80, 32), 20.0, (72, 60))
+    tree.render(described(40))
+    assert lengths() == ((80, 16), 20.0, (72, 60))
+
+
+def test_a_paint_or_type_declaration_a_span_or_a_shadow_given_what_is_not_a_length_is_refused_where_written():
+    refused = {
+        lambda: text("a", size="big"): "'big' is not a length for 'size'",
+        lambda: box(letter_spacing=True): "'letter_spacing' takes a length",
+        lambda: box(word_spacing="1ex"): "'1ex' is not a length for 'word_spacing'",
+        lambda: box(blur="soft"): "'soft' is not a length for 'blur'",
+        lambda: box(translate_y="2vh"): "'2vh' is not a length for 'translate_y'",
+        lambda: span("a", size="big"): "'big' is not a length for 'size'",
+        lambda: Shadow(blur="soft"): "a shadow's blur is a length",
+        lambda: Tree(100, 100, size="big"): "'big' is not a length for 'size'",
+        # Where no type is, an em or a rem has nothing to be times.
+        lambda: radial("#000000", "#ffffff", at=("1em", "50%")): "'1em' is not a length for 'at'",
+        lambda: paint.shadow(Shadow("1em")): "a shadow a step paints is in units",
+    }
+    for call, sentence in refused.items():
+        with pytest.raises((TypeError, ValueError), match=sentence):
+            call()
+
+
+def test_a_layout_setting_the_layout_cannot_take_is_refused_when_the_tree_is_rendered():
+    refusals = {
+        ("width", "1em wide"): "'16px wide' is not a value of 'width', which is '1em wide' with its lengths in px",
+        ("padding", "1ex"): "'1ex' is not a value of 'padding'",
+        ("padding", "1e400em"): "'infpx' is not a value of 'padding', which is '1e400em' with its lengths in px",
+        ("width", "1e400pt"): "'infpx' is not a value of 'width', which is '1e400pt' with its lengths in px",
+    }
+    for (name, value), sentence in refusals.items():
+        written = box(**{name: value})
+        with pytest.raises(ValueError, match=f"on a box under BoxLayout: {sentence}"):
+            Tree(100, 100).render(box(written))
+
+
+def test_a_layout_of_a_sketchs_own_is_given_its_settings_as_written():
+    sizes = []
+
+    class Strip(Layout):
+        @dataclass(frozen=True)
+        class Settings:
+            reach: object = 10.0
+            caption: str = ""
+
+        def read(self, element, em=16.0, rem=16.0):
+            sizes.append((em, rem))
+            return super().read(element, em, rem)
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+
+    tree = Tree(100, 100, layout=Strip(), size=10)
+    tree.render(box(key="a", reach="2em", caption="set in 12pt type, 2em wide", size=20))
+    assert vars(tree.find("a").settings) == {"reach": "2em", "caption": "set in 12pt type, 2em wide"}
+    # It is told the sizes an em and a rem there are times: the element's own type and the root's.
+    assert sizes[-1] == (20, 10)
+
+
+def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_length_in_units():
+    tree = Tree(200, 100, size=20)
+    tree.render([box(key="relative", width="1rem", height=10, size=10, translate_x="1em", fill="#ff0000"),
+                 box(key="plain", width=20, height=10, translate_x=10, fill="#ff0000")])
+    relative, plain = tree.find("relative"), tree.find("plain")
+    # The element is the description as it was written.
+    assert relative.element.own == {"translate_x": ("1em", False), "fill": "#ff0000"}
+    assert relative.element.settings == {"width": "1rem", "height": 10}
+    assert (relative.own, relative.settings.width) == ({"translate_x": (10.0, False), "fill": "#ff0000"}, "20px")
+    # An element that states no em or rem is placed with its own declarations, not a copy of them.
+    assert plain.own is plain.element.own
+    assert relative.transform == plain.transform == Transform.translate(10, 0)
+
+    # What is painted is the same whichever way a length was written.
+    def painted(**declared):
+        return Tree(100, 100, size=20).picture(box(**declared)).transcript()
+
+    assert painted(width="2.5rem", height="30pt", size=10, fill="#ffffff", border_radius="1em", blur="0.1rem",
+                   box_shadow=Shadow("0.5em", "6pt", "1em")) == \
+        painted(width=50, height=40, size=10, fill="#ffffff", border_radius=10, blur=2, box_shadow=Shadow(5, 8, 10))

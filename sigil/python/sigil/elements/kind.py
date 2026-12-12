@@ -17,7 +17,7 @@ else, so a sketch that needs another kind writes one the same way::
             x, y, width, height = placed.inner
             graphics.no_stroke()
             graphics.fill(placed.ink)
-            graphics.rect(x, y, width * placed.element.own["level"], height)
+            graphics.rect(x, y, width * placed.own["level"], height)
 
     METER = Meter()
 
@@ -58,7 +58,9 @@ class Kind:
     name = "element"
     #: The layout settings every element of the kind starts from. A layout
     #: takes the ones it knows and passes over the rest, so a kind written
-    #: with boxes in mind still mounts under a layout that has none.
+    #: with boxes in mind still mounts under a layout that has none. The
+    #: layout reads them as it reads the element's own, so under the box
+    #: layout a length in them may be in px, pt, em or rem.
     layout: dict = {}
     #: The declarations an element of the kind may state besides layout settings and type.
     declares: frozenset[str] = PAINT
@@ -123,7 +125,8 @@ class _Text(Kind):
     def depends(self, placed) -> object:
         inherited = placed.inherited
         style = {name: value for name, value in inherited.items() if name in _TYPE}
-        string, stretches = flat(placed.element.content)
+        # What it shows with its spans' lengths in units, as the tree resolved them.
+        string, stretches = flat(placed.shows)
         return (string, stretches, {**placed.element.options, "align": inherited["align"]}, style)
 
     @staticmethod
@@ -271,7 +274,7 @@ class _Image(Kind):
         if not isinstance(made, (_native.Image, _native.Picture, composition.Node)):
             raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
         natural = placed.depends
-        x, y, width, height = self.fitted(placed.element.own.get("fit", "fill"), natural, room)
+        x, y, width, height = self.fitted(placed.own.get("fit", "fill"), natural, room)
         # The source is cut to the room only where it would show outside
         # it: where it runs over, or where the room is not a plain rectangle.
         runs_over = x < room[0] or y < room[1] or width > room[2] or height > room[3]
@@ -284,7 +287,7 @@ class _Image(Kind):
     @staticmethod
     def cut(placed) -> bool:
         """Whether the room the source is shown in is more than a plain rectangle: rounded, or a shape."""
-        own = placed.element.own
+        own = placed.own
         return bool(own.get("border_radius")) or "shape" in own
 
     @staticmethod

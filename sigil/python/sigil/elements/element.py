@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import Callable, Iterable, Iterator
 
+from . import style
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind
 from .span import Span, flat
-from .style import declarations
 
 __all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
 
@@ -40,7 +40,7 @@ class Element:
     """
 
     __slots__ = ("kind", "children", "key", "settings", "own", "inherited", "content", "options", "painters",
-                 "declared", "_typed")
+                 "declared", "_typed", "_unresolved")
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Callable | Iterable[Callable] | None = None,
@@ -56,7 +56,12 @@ class Element:
         self.declared = declared
         self._typed = layout
         #: What the element states for the layout that places it, as written.
-        self.settings, self.own, self.inherited = declarations(kind, declared, layout)
+        self.settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
+        # Whether its own paint, its type or a span of what it shows holds an
+        # em or a rem, which the tree brings to units where it places the
+        # element. Its layout settings are the layout's to read, with the
+        # sizes the tree hands it.
+        self._unresolved = relative or (isinstance(content, Span) and content._unresolved)
 
     def restated(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and ``None`` taking one back.

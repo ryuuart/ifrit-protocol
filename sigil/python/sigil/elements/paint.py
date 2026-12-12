@@ -58,7 +58,7 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
     """Paints an element and everything in it. ``origin`` is where the box it is in stands."""
     if not shown(placed):
         return
-    own = placed.element.own
+    own = placed.own
     opacity = own.get("opacity", 1.0)
     if opacity <= 0.0:
         return
@@ -105,12 +105,12 @@ def content_outline(placed) -> _native.Path:
     as the box's corners reach in. An element that declares a shape cuts
     its content to that shape.
     """
-    if "shape" in placed.element.own:
+    if "shape" in placed.own:
         return outlines.of(placed)
     _, _, width, height = placed.bounds
     x, y, inner_width, inner_height = placed.inner
     edges = [border + padding for border, padding in zip(placed.border, placed.padding)]
-    return outline(x, y, inner_width, inner_height, inset(corners(placed.element, width, height), *edges))
+    return outline(x, y, inner_width, inner_height, inset(corners(placed, width, height), *edges))
 
 
 # -- the steps ---------------------------------------------------------
@@ -123,7 +123,7 @@ def box(graphics: Graphics, placed) -> None:
     corners on both its edges: the outer is the box's own outline and the
     inner stands in from it by the border's width on each side.
     """
-    own = placed.element.own
+    own = placed.own
     cast = own.get("box_shadow", ())
     if cast:
         _cast(graphics, placed, cast, None, False)
@@ -212,9 +212,17 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
     ``inset`` only inside it, so a list places each where it belongs: the
     first beneath a fill and the second over it. Given a ``shape`` the
     shadows are that shape's in the element's box. A shape that is not
-    the box casts a shadow with no spread.
+    the box casts a shadow with no spread. The shadows' lengths are units,
+    px or pt: an em or a rem is times the type of the element that
+    declares it, and a step declares nothing, so one is refused.
     """
     listed = shadows.box_shadows("shadow", cast)
+    # A step is painted as it was made, so its lengths are units already.
+    for one in listed:
+        for part in shadows.LENGTHS:
+            if isinstance(getattr(one, part), str):
+                raise ValueError(f"a shadow a step paints is in units, px or pt, not {getattr(one, part)!r}: "
+                                 f"an em or a rem is times the type of an element that declares it")
     if shape is not None:
         outlines.shape("shape", shape)
 
@@ -230,7 +238,7 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
 
 def _boxed(placed, shape) -> bool:
     """Whether the outline a part follows is the element's box."""
-    return shape is None and "shape" not in placed.element.own
+    return shape is None and "shape" not in placed.own
 
 
 def _fill(graphics: Graphics, placed, filled, shape) -> None:
@@ -256,7 +264,7 @@ def _cast(graphics: Graphics, placed, cast, shape, inward: bool) -> None:
     if not _boxed(placed, shape):
         (shadows.cast_inset_path if inward else shadows.cast_path)(graphics, cast, outlines.of(placed, shape))
         return
-    radius = corners(placed.element, width, height)
+    radius = corners(placed, width, height)
     if not inward:
         shadows.cast(graphics, cast, width, height, radius)
         return
@@ -286,7 +294,7 @@ def _border(graphics: Graphics, placed, color, width, shape) -> None:
                 graphics.stroke_weight(2 * top)
                 graphics.path(path)
         return
-    radius = corners(placed.element, across, down)
+    radius = corners(placed, across, down)
     if top == right == bottom == left:
         if top > 0.0:
             graphics.stroke(color)

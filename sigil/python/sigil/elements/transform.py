@@ -9,8 +9,8 @@ Each declaration is a lane of its own, so one can change while the others
 hold:
 
 - ``translate_x`` and ``translate_y`` slide the element across and down:
-  a number of the surface's units, or text such as ``"50%"``, which is
-  that much of the element's own width or height.
+  a length, such as ``12``, ``"12pt"`` or ``"1.5em"``, or text such as
+  ``"50%"``, which is that much of the element's own width or height.
 - ``rotate`` turns it clockwise, in radians, or by CSS's angle text:
   ``"45deg"``, ``"0.25turn"``.
 - ``scale`` scales it, and ``scale_x`` and ``scale_y`` scale one axis,
@@ -18,8 +18,8 @@ hold:
 - ``skew_x`` leans its verticals and ``skew_y`` its horizontals, by an
   angle written as ``rotate``'s is.
 - ``transform_origin`` is the point the turn, the scale and the shear hold
-  still: two parts, across then down, each a number of units from the
-  box's top left corner, a percentage of the box, or ``left``, ``center``,
+  still: two parts, across then down, each a length from the box's top
+  left corner, a percentage of the box, or ``left``, ``center``,
   ``right``, ``top`` or ``bottom``. Unstated, it is the box's centre.
 
 The lanes combine in one fixed order whatever order they are written in:
@@ -33,6 +33,7 @@ from __future__ import annotations
 import math
 
 from ..geometry import IDENTITY, Transform
+from . import length as lengths
 
 __all__ = ["TRANSFORM", "angle", "distance", "factor", "matrix", "origin"]
 
@@ -48,7 +49,8 @@ _ANGLE_UNITS = {"deg": math.pi / 180.0, "grad": math.pi / 200.0, "rad": 1.0, "tu
 _SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100.0}
 
 # A length here is ``(amount, share)``: units when ``share`` is false, and
-# that fraction of the element's own extent when it is true.
+# that fraction of the element's own extent when it is true. An amount
+# that is still an em or a rem is text until the tree brings it to units.
 _CENTRE = ((0.5, True), (0.5, True))
 
 
@@ -78,27 +80,31 @@ def factor(name: str, value) -> float:
     return _number(name, value, "a number")
 
 
-def distance(name: str, value) -> tuple[float, bool]:
-    """A length along an axis: a number of units, ``"12px"``, or ``"50%"`` of the element's own extent."""
-    if isinstance(value, str):
-        text = value.strip()
+def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, bool]:
+    """A length along an axis, or ``"50%"`` of the element's own extent.
+
+    The length is read as every length is, so an em or a rem stays text
+    until the tree brings it to units; ``relative`` false refuses one.
+    """
+    if isinstance(value, str) and value.strip().endswith("%"):
         try:
-            if text.endswith("%"):
-                return (float(text[:-1]) / 100.0, True)
-            return (float(text[:-2] if text.endswith("px") else text), False)
+            return (float(value.strip()[:-1]) / 100.0, True)
         except ValueError:
-            raise ValueError(f"'{value}' is not a length for '{name}': write a number, or text such as "
-                             f"'12px' or '50%'") from None
-    return (_number(name, value, "a number or CSS length text"), False)
+            raise ValueError(f"'{value}' is not a percentage for '{name}': write a number before the '%'") from None
+    try:
+        return (lengths.read(name, value, relative=relative), False)
+    except ValueError as problem:
+        raise ValueError(f"{problem}, or a percentage such as '50%'") from None
 
 
-def origin(name: str, value) -> tuple[tuple[float, bool], tuple[float, bool]]:
-    """The point a turn holds still: two parts, across then down."""
+def origin(name: str, value, *, relative: bool = True) -> tuple[tuple[float | str, bool], tuple[float | str, bool]]:
+    """The point a turn holds still: two parts, across then down, each read as :func:`distance` reads it."""
     parts = value.split() if isinstance(value, str) else value
     if not isinstance(parts, (tuple, list)) or len(parts) != 2:
         raise TypeError(f"'{name}' takes two parts, across then down, such as ('0%', '100%') or 'left bottom', "
                         f"not {value!r}")
-    return tuple(distance(name, f"{_SIDES[part]}%" if part in _SIDES else part) for part in parts)
+    return tuple(distance(name, f"{_SIDES[part]}%" if part in _SIDES else part, relative=relative)
+                 for part in parts)
 
 
 def _along(length: tuple[float, bool] | None, extent: float) -> float:
@@ -111,7 +117,8 @@ def _along(length: tuple[float, bool] | None, extent: float) -> float:
 def matrix(own: dict, width: float, height: float) -> Transform | None:
     """The transform an element's lanes give a box ``width`` by ``height``, about the box's own corner.
 
-    ``own`` is the element's declarations as they were read. ``None``
+    ``own`` is the element's declarations as they were read, with every
+    length in units: a placed element's ``own``. ``None``
     when no lane is stated, which is how most elements are painted.
     """
     if own.keys().isdisjoint(TRANSFORM):

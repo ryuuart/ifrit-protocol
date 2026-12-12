@@ -20,6 +20,11 @@ it is written, by :data:`READ`, into the one form painting takes: an angle
 into radians, a corner radius into a number or four, a shadow into a
 list. One that cannot be read is refused there, naming itself: a shape
 that is neither a path nor a function, for one.
+
+A length is read by :mod:`sigil.elements.length`: a point becomes units
+where it is written, and an em or a rem is kept as it was written, since
+the sizes it is times are known only where the element is placed. There
+:func:`resolved` brings the declarations that hold one to units.
 """
 
 from __future__ import annotations
@@ -27,10 +32,11 @@ from __future__ import annotations
 import dataclasses
 
 from ..text import STYLE as _TEXT_STYLE
+from . import length as lengths
 from . import outline, shadow, transform
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations"]
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with, its border's colour, how its corners are rounded, the shadows it
@@ -54,15 +60,27 @@ INHERITED = frozenset({"ink", "align", "text_shadow"} | (set(_TEXT_STYLE) - {"co
 ROOT = {"ink": "#000000", "align": "start", "size": 16.0}
 
 
-def _radii(name: str, value) -> float | tuple[float, float, float, float]:
-    """Corner radii: one for every corner, or CSS's two, three or four, clockwise from the top left."""
+def _radii(name: str, value) -> float | str | tuple:
+    """Corner radii: one for every corner, or CSS's two, three or four, clockwise from the top left.
+
+    Each is a length, so a radius in ems or rems stays text until the tree
+    brings it to units.
+    """
+    # One radius for every corner, written as a number, is read without a question.
+    if value.__class__ is float or value.__class__ is int:
+        if value < 0:
+            raise ValueError(f"'{name}' takes radii of zero or more, not {value!r}")
+        return float(value)
     parts = value if isinstance(value, (tuple, list)) else (value,)
-    if not 1 <= len(parts) <= 4 or any(isinstance(part, bool) or not isinstance(part, (int, float)) for part in parts):
-        raise TypeError(f"'{name}' takes a number, or up to four for the corners clockwise from the top left, "
-                        f"not {value!r}")
-    if any(part < 0 for part in parts):
+    try:
+        if not 1 <= len(parts) <= 4:
+            raise TypeError
+        parts = tuple(lengths.read(name, part) for part in parts)
+    except (TypeError, ValueError):
+        raise TypeError(f"'{name}' takes a length, or up to four for the corners clockwise from the top left, each "
+                        f"a number or text such as '12px', '12pt', '1.5em' or '0.75rem', not {value!r}") from None
+    if any(lengths.resolved(part, 1.0, 1.0) < 0 for part in parts):
         raise ValueError(f"'{name}' takes radii of zero or more, not {value!r}")
-    parts = tuple(float(part) for part in parts)
     if len(parts) == 1:
         return parts[0]
     top_left, top_right, bottom_right, bottom_left = (
@@ -80,11 +98,21 @@ def _amount(name: str, value) -> float:
     return float(value)
 
 
-def _sigma(name: str, value) -> float:
-    sigma = _amount(name, value)
-    if sigma < 0:
+def _sigma(name: str, value) -> float | str:
+    sigma = lengths.read(name, value)
+    if lengths.resolved(sigma, 1.0, 1.0) < 0:
         raise ValueError(f"'{name}' takes a blur of zero or more, not {value!r}")
     return sigma
+
+
+def _multiple(name: str, value) -> float:
+    """A multiple of the size: anything Python reads as a number, such as numpy's, but not text or a truth value."""
+    if not isinstance(value, (str, bool)) and hasattr(value, "__float__"):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            pass
+    raise TypeError(f"'{name}' takes a multiple of the size, a number such as 1.2, not {value!r}")
 
 
 def _blend(name: str, value) -> str:
@@ -113,20 +141,33 @@ READ = {
     "scale_x": transform.factor,
     "scale_y": transform.factor,
     "transform_origin": transform.origin,
+    "size": lengths.read,
+    "letter_spacing": lengths.read,
+    "word_spacing": lengths.read,
+    "line_height": _multiple,
 }
 
+# The declarations whose values may hold an em or a rem once read, and the
+# ones among them that hold shadows.
+_RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
+                       "letter_spacing", "word_spacing", "box_shadow", "text_shadow"})
+_SHADOWS = frozenset({"box_shadow", "text_shadow"})
 
-def declarations(kind, given: dict, typed=None) -> tuple[dict, dict, dict]:
+
+def declarations(kind, given: dict, typed=None) -> tuple[dict, dict, dict, bool]:
     """An element's keyword arguments sorted into layout settings, own and inherited declarations.
 
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
     ``declares`` are the names the element may state of its own. ``typed``
     is a layout's settings object, whose stated fields are settings too.
-    Own and inherited declarations are read by :data:`READ` on the way.
+    Own and inherited declarations are read by :data:`READ` on the way,
+    and the last of the four answered is whether one of them, once read,
+    holds an em or a rem.
     """
     settings: dict = {}
     own: dict = {}
     inherited: dict = {}
+    relative = False
     if typed is not None:
         if not dataclasses.is_dataclass(typed) or isinstance(typed, type):
             raise TypeError(f"'layout' takes a layout's settings, such as BoxLayout.Settings(...), not {typed!r}")
@@ -137,10 +178,40 @@ def declarations(kind, given: dict, typed=None) -> tuple[dict, dict, dict]:
     for name, value in given.items():
         if value is None:
             settings.pop(name, None)
-        elif name in kind.declares:
-            own[name] = READ[name](name, value) if name in READ else value
-        elif name in INHERITED:
-            inherited[name] = READ[name](name, value) if name in READ else value
-        else:
+            continue
+        declared = own if name in kind.declares else inherited if name in INHERITED else None
+        if declared is None:
             settings[name] = value
-    return settings, own, inherited
+            continue
+        if name in READ:
+            value = READ[name](name, value)
+            if not relative and name in _RELATIVE:
+                relative = _unresolved(name, value)
+        declared[name] = value
+    return settings, own, inherited, relative
+
+
+def _unresolved(name: str, value) -> bool:
+    """Whether a declaration :data:`READ` has read holds an em or a rem, which it keeps as text."""
+    if name in _SHADOWS:
+        return any(isinstance(getattr(cast, part), str) for cast in value for part in shadow.LENGTHS)
+    return lengths.unresolved(value)
+
+
+def _in_units(name: str, value, em: float, rem: float):
+    if name in _SHADOWS:
+        return tuple(dataclasses.replace(cast, **{part: lengths.resolved(getattr(cast, part), em, rem)
+                                                  for part in shadow.LENGTHS})
+                     for cast in value)
+    return lengths.resolved(value, em, rem)
+
+
+def resolved(declared: dict, em: float, rem: float) -> dict:
+    """Declarations as :func:`declarations` read them, with every em times ``em`` and every rem times ``rem``.
+
+    The same dictionary when none holds an em or a rem, so declarations
+    that state none are never copied.
+    """
+    changed = {name: _in_units(name, value, em, rem) for name, value in declared.items()
+               if name in _RELATIVE and _unresolved(name, value)}
+    return {**declared, **changed} if changed else declared

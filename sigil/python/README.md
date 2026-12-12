@@ -372,10 +372,38 @@ Keyword arguments are declarations, of three groups:
   (`family`, `size`, `weight`, `line_height` and the others). An element
   that states none has the value of the element it is in.
 
+A length is a number of the surface's units, which are CSS's px, or text
+that names its unit: `"12px"`; `"12pt"`, a point being 96/72 of a unit;
+`"1.5em"`, times the size of the element's own type; `"0.75rem"`, times
+the size of the tree's root, which is 16 unless `Tree(size=...)` says
+otherwise. In `size` itself an em is times the size of the element it is
+in, and in the root's own `size` an em and a rem are times 16. Every
+declaration that takes a length takes these: the box layout's settings,
+several in one text or a tuple (`padding="0.5rem 1.5rem"`,
+`padding=("0.5rem", 24)`) and inside grid tracks (`"repeat(2, 10em)"`,
+`"minmax(4rem, 1fr)"`), and the settings a kind starts its elements
+from; `size`, `letter_spacing` and `word_spacing`, on an element or a
+span; `border_radius`; `blur`; `translate_x`, `translate_y` and
+`transform_origin`; and the lengths of a `Shadow`. A layout of a
+sketch's own is given its settings as written. A percentage is taken in
+CSS's box properties, in `translate_x`, `translate_y` and
+`transform_origin`, and in a gradient's `at` and stops, and nowhere
+else. `line_height` is a multiple of the size, a number, and refuses a
+length. A `letter_spacing`, `word_spacing` or `text_shadow` in ems is
+times the size of the element that states it, and what is in that
+element inherits it in units. A span's `size` in ems is times the size
+of the text or span it is in.
+When the size an em or a rem is times changes, by a new description or
+by `placed.set`, every length worked out from it changes too.
+
 What an element cannot declare is refused when a tree mounts it, because
 that is when its layout is known: the refusal names the layout, the kind
-of element, and every name that would have been taken. `key` names an
-element among its siblings.
+of element, and every name that would have been taken. A paint or type
+declaration, a span or a `Shadow` given a length that is not one is
+refused where it is written, naming the declaration: `text("a",
+size="big")` is refused by `text`. A layout setting is the layout's to
+read, so one it cannot take is refused when the tree is rendered. `key`
+names an element among its siblings.
 
 A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
@@ -421,7 +449,8 @@ beside them. `linear` may start with the way its line runs: an angle
 clockwise from straight up, in radians or CSS's text, or `"to"` and a
 side or a corner; unsaid, the colours run down the box, and the line is
 as long as it takes for the first and last colours to reach the corners.
-`radial` spreads from `at`, a point written as `transform_origin` is, as
+`radial` spreads from `at`, a point written as `transform_origin` is
+but with no em or rem, since a fill has no type, as
 an `"ellipse"` of the box's proportions or a `"circle"`, out to the
 `closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`.
 `sweep` turns round `at` from `start`. Beneath them is one seam: `fill`
@@ -471,15 +500,15 @@ or has four sides.
 The transform declarations paint an element away from where layout put
 it, moving no sibling and leaving its `bounds` where they were:
 
-- `translate_x`, `translate_y`: a number of units, or text such as
-  `"50%"`, that much of the element's own width or height;
+- `translate_x`, `translate_y`: a length, or text such as `"50%"`, that
+  much of the element's own width or height;
 - `rotate`: clockwise, in radians, or CSS's angle text, `"45deg"` or
   `"0.25turn"`;
 - `scale`, and `scale_x` and `scale_y`, each multiplied into `scale`;
 - `skew_x`, `skew_y`: a lean of the verticals or the horizontals, written
   as `rotate` is;
 - `transform_origin`: the point the turn, the scale and the lean hold
-  still, across then down, each a number from the box's corner, a
+  still, across then down, each a length from the box's corner, a
   percentage of the box, or `left`, `center`, `right`, `top`, `bottom`.
   Unstated, it is the box's centre.
 
@@ -518,7 +547,10 @@ so a sketch can stand between any two:
 
 - `tree.find(key)` is the `sigil.elements.Placed` element:
   its `bounds` and `content` rectangles on the surface, its `children`,
-  and for text its `text`, the `sigil.text.Layout` with every glyph.
+  and for text its `text`, the `sigil.text.Layout` with every glyph. Its
+  `element` is the description as it was written; its `own` paint, the
+  type it `inherited`, what it `shows` and its layout `settings` are what
+  the tree made of them, every length in units.
   `tree.bounds(key)` is the rectangle alone, and
   `tree.hit(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
@@ -586,8 +618,12 @@ A layout that places by another rule (a ring, a packing, a solver of
 constraints, positions read from data) is a class with an `arrange` of
 its own, and its vocabulary is its own too. Its `Settings` is a dataclass
 of what an element may state for it, with the value each has when
-unstated; the tree reads every element's settings into one, as
-`placed.settings`, and refuses a name that is not a field. A setting cannot have the name
+unstated; the tree has the layout `read(element, em, rem)` every
+element's settings into one, as `placed.settings`, and refuses a name
+that is not a field. `em` and `rem` are the sizes an em and a rem are
+times there; a layout that takes lengths written as text overrides `read`
+to bring them to units, as the box layout does, and one that does not
+is given its settings as written. A setting cannot have the name
 of a type declaration such as `size`, which every element already
 states for its text, and a tree refuses a layout that has one. The box
 layout's words mean nothing to it, and a kind's starting `layout` is
@@ -643,7 +679,7 @@ class Meter(Kind):
         x, y, width, height = placed.inner         # the room inside the border and padding
         graphics.no_stroke()
         graphics.fill(placed.ink)
-        graphics.rect(x, y, width * placed.element.own["level"], height)
+        graphics.rect(x, y, width * placed.own["level"], height)
 
 METER = Meter()
 

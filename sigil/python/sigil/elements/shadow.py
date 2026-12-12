@@ -18,9 +18,13 @@ from dataclasses import dataclass
 from .. import _native
 from ..draw import Graphics
 from ..geometry import coefficients
+from . import length as lengths
 from .outline import grown, hole, outline, uniform
 
-__all__ = ["Shadow", "box_shadows", "cast", "cast_inset", "cast_inset_path", "cast_path", "text_shadows"]
+__all__ = ["LENGTHS", "Shadow", "box_shadows", "cast", "cast_inset", "cast_inset_path", "cast_path", "text_shadows"]
+
+#: The parts of a :class:`Shadow` that are lengths.
+LENGTHS = ("x", "y", "blur", "spread")
 
 
 @dataclass(frozen=True)
@@ -32,21 +36,30 @@ class Shadow:
     either side of where a sharp one would end. ``spread`` grows the
     shadow on every side before it is blurred, or shrinks it when
     negative. ``inset`` casts it into the box in place of round it.
+
+    Each of the four is a length: a number of units, or text such as
+    ``"2pt"`` or ``"0.1em"``. A point is read into units here; an em or a
+    rem stays as it was written until the element that declares the
+    shadow is placed, and is then times that element's type.
     """
 
-    x: float = 0.0
-    y: float = 0.0
-    blur: float = 0.0
-    spread: float = 0.0
+    x: float | str = 0.0
+    y: float | str = 0.0
+    blur: float | str = 0.0
+    spread: float | str = 0.0
     color: object = "#000000"
     inset: bool = False
 
     def __post_init__(self):
-        for name in ("x", "y", "blur", "spread"):
+        for name in LENGTHS:
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise TypeError(f"a shadow's {name} is a number, not {value!r}")
-        if self.blur < 0:
+            try:
+                read = lengths.read(name, value)
+            except (TypeError, ValueError):
+                raise TypeError(f"a shadow's {name} is a length: a number, or text such as '2px', '2pt', '0.1em' "
+                                f"or '0.1rem', not {value!r}") from None
+            object.__setattr__(self, name, read)
+        if lengths.resolved(self.blur, 1.0, 1.0) < 0:
             raise ValueError(f"a shadow's blur is zero or more, not {self.blur!r}")
 
     @property
@@ -71,7 +84,7 @@ def text_shadows(name: str, value) -> tuple[Shadow, ...]:
     """What ``text_shadow`` was given. A glyph casts no shadow inward and has no spread."""
     listed = _shadows(name, value)
     for shadow in listed:
-        if shadow.inset or shadow.spread:
+        if shadow.inset or lengths.resolved(shadow.spread, 1.0, 1.0):
             raise ValueError(f"'{name}' takes shadows with no spread and no inset: a glyph casts its own shape")
     return listed
 
