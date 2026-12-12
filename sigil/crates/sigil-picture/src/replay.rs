@@ -73,11 +73,13 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
                 paint_transform,
                 transform,
             } => {
+                let Some((paint, laid)) = paint_type(paint, target) else {
+                    continue;
+                };
                 target.set_transform(surface * *transform);
                 target.set_fill_rule(*rule);
-                let paint = paint_type(paint, target);
                 target.set_paint(paint);
-                target.set_paint_transform(*paint_transform);
+                target.set_paint_transform(*paint_transform * laid);
                 target.fill_path(shape);
             }
             Op::Stroke {
@@ -87,11 +89,13 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
                 paint_transform,
                 transform,
             } => {
+                let Some((paint, laid)) = paint_type(paint, target) else {
+                    continue;
+                };
                 target.set_transform(surface * *transform);
                 target.set_stroke(stroke.clone());
-                let paint = paint_type(paint, target);
                 target.set_paint(paint);
-                target.set_paint_transform(*paint_transform);
+                target.set_paint_transform(*paint_transform * laid);
                 target.stroke_path(shape);
             }
             Op::BlurredRect {
@@ -116,10 +120,12 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
                 );
             }
             Op::Glyphs(run) => {
-                target.set_paint_transform(Affine::IDENTITY);
+                let Some((paint, laid)) = paint_type(&run.paint, target) else {
+                    continue;
+                };
+                target.set_paint_transform(laid);
                 target.set_transform(surface * run.transform);
                 target.set_fill_rule(Fill::NonZero);
-                let paint = paint_type(&run.paint, target);
                 target.set_paint(paint);
                 if let Some(stroke) = &run.stroke {
                     target.set_stroke(stroke.clone());
@@ -180,14 +186,26 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64) {
     }
 }
 
-fn paint_type(paint: &Paint, target: &mut impl Target) -> PaintType {
-    match paint {
-        Paint::Solid(color) => PaintType::Solid((*color).into()),
-        Paint::Gradient(gradient) => PaintType::Gradient(gradient.clone()),
-        Paint::Image { image, extend } => {
-            PaintType::Image(image_brush(target.image_source(image), *extend, 1.0))
+/// A paint as the rasteriser takes it, with how its own coordinates are
+/// laid in the coordinates of what it paints. `None` for a surface the
+/// executor was handed no texture for: each executor refuses such a
+/// picture before replaying it, so that is never a frame anyone sees.
+fn paint_type(paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Affine)> {
+    Some(match paint {
+        Paint::Solid(color) => (PaintType::Solid((*color).into()), Affine::IDENTITY),
+        Paint::Gradient(gradient) => (PaintType::Gradient(gradient.clone()), Affine::IDENTITY),
+        Paint::Image { image, extend } => (
+            PaintType::Image(image_brush(target.image_source(image), *extend, 1.0)),
+            Affine::IDENTITY,
+        ),
+        Paint::Surface { name, width, height } => {
+            // The texture's pixels are stretched to the size the paint
+            // states, whatever fineness it was made at.
+            let (source, pixel_width, pixel_height) = target.surface_source(name)?;
+            let laid = Affine::scale_non_uniform(width / f64::from(pixel_width), height / f64::from(pixel_height));
+            (PaintType::Image(image_brush(source, peniko::Extend::Pad, 1.0)), laid)
         }
-    }
+    })
 }
 
 fn image_brush(

@@ -317,8 +317,13 @@ impl Image {
     }
 }
 
-/// What a shape is painted with: a colour, a gradient or an image.
+/// What a shape is painted with: a colour, a gradient, an image, or
+/// `(name, width, height)`, the texture a device is handed under a name,
+/// laid over that many units from the shape's origin.
 pub(crate) fn paint(value: &Bound<'_, PyAny>) -> PyResult<Paint> {
+    if let Ok((name, width, height)) = value.extract::<(String, f64, f64)>() {
+        return Ok(Paint::Surface { name, width, height });
+    }
     if let Ok(gradient) = value.cast::<Gradient>() {
         return Ok(Paint::Gradient(gradient.get().inner.clone()));
     }
@@ -329,7 +334,7 @@ pub(crate) fn paint(value: &Bound<'_, PyAny>) -> PyResult<Paint> {
         });
     }
     color(value).map(Paint::Solid).map_err(|_| {
-        PyTypeError::new_err("a paint is a colour, a Gradient or an Image")
+        PyTypeError::new_err("a paint is a colour, a Gradient, an Image or a surface's name with its size")
     })
 }
 

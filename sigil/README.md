@@ -121,9 +121,9 @@ way of drawing is a new maker, never a change to an existing one.
 size of whatever shows it: the frame, when a sketch returns it, or the
 rectangle a drawing gives it. So a program over a drawing is not a
 feature of the thing it decorates. A generated fill, a filter, a mask
-are each a composition shown where the drawing wants it, and the library
-that offers one offers a composition and needs nothing from the drawing
-library.
+are each a composition shown where the drawing wants it, or painted
+with as a colour is, and the library that offers one offers a
+composition and needs nothing from the drawing library.
 
 **The compositor is independent, and it is the centre.** It owns the
 order of layers, their placement, blend, opacity and masks, the shader

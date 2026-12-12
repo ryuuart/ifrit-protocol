@@ -731,9 +731,31 @@ from sigil.compositor import shader
         canvas = self.context.canvas
         marble = shader(MARBLE, low="#12382f", high="#7fd1b0")
         with canvas.layer(clip=self.star):
-            canvas.image(marble, 0, 0, 240, 240)          # a generated fill in a shape
+            canvas.image(marble, 0, 0, 240, 240)          # shown in a rectangle, under a clip
         canvas.image(shader(BEVEL, self.badge), 250, 0, 240, 240)   # a filter over a drawing
 ```
+
+**A composition is a paint too.** `fill` and `stroke` take one as they
+take a colour or a gradient, and shapes, outlines and text are painted
+with it:
+
+```python
+        canvas.fill(marble)
+        canvas.circle(120, 130, 170)          # a shape filled with it
+        canvas.rect(230, 50, 150, 160, 24)    # another window onto the same marble
+        canvas.no_fill()
+        canvas.stroke(marble)
+        canvas.circle(500, 130, 150)          # an outline drawn with it
+        canvas.no_stroke()
+        canvas.fill(marble)
+        canvas.text("PLAQUE", 40, 320)        # text set in it
+```
+
+As a paint it is made once, at the size of the graphics, and laid from
+the origin of what it paints as a gradient is: the pen's origin for a
+shape, so that every shape is a window onto the one composition, and
+the top left of a text. A maker given to `fill` paints as the
+composition that shows it.
 
 **A composition shown in a drawing is the same one from frame to frame
 while its steps, its programs and what it reads stay**, whatever numbers

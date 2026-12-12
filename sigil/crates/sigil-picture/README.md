@@ -36,14 +36,21 @@ an operation means.
 executor is handed under a name, laid over a rectangle the operation
 states in units, under the transform and the layers it stands in like
 any other operation. The picture says where and how large; how many
-pixels the texture has is for whoever makes it to say. `surfaces()` lists
-the names a picture shows and `rename_surfaces` changes them, so the one
-that assembles a frame can name them after the picture was recorded.
+pixels the texture has is for whoever makes it to say.
+
+`Paint::Surface` is the same texture as a paint: a fill, a stroke or a
+run of glyphs painted with it shows the texture laid from the origin of
+what is painted over the size the paint states, and carried on past
+that by its edge, so a shape is a window onto it.
+
+`surfaces()` lists the names a picture shows or paints with and
+`rename_surfaces` changes them, so the one that assembles a frame can
+name them after the picture was recorded.
 
 Only the device executor draws one: `gpu::Rasteriser::draw` takes the
 textures by name, premultiplied and sRGB encoded, on its own device, and
 refuses a picture that names one it was not handed. `cpu::render` refuses
-any picture that shows a surface.
+any picture that shows a surface or paints with one.
 
 ## Images
 

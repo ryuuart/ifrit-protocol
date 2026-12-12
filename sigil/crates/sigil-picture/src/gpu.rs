@@ -415,7 +415,7 @@ mod tests {
     use kurbo::{Affine, Circle, Rect, Shape, Stroke};
 
     use super::*;
-    use crate::{Filter, Layer, compare, cpu};
+    use crate::{Filter, Layer, Paint, compare, cpu};
 
     /// A picture that exercises fills, a stroke, a clip, a faded layer, a
     /// blur and an image, so the two executors are held to agreement on
@@ -543,6 +543,28 @@ mod tests {
         assert_eq!(drawn.pixel(55, 15), [0, 0, 255, 255], "the right texel, stretched");
         assert_eq!(drawn.pixel(10, 15), [255, 255, 255, 255], "left of the surface");
         assert_eq!(drawn.pixel(25, 25), [255, 255, 255, 255], "cut off by the layer's clip");
+
+        // As a paint it is laid from the origin of what it paints over the
+        // size the paint states, and a shape or an outline is a window
+        // onto it.
+        let paint = || Paint::Surface {
+            name: "halves".to_owned(),
+            width: 80.0,
+            height: 40.0,
+        };
+        let mut painted = Picture::new();
+        painted.fill(&Rect::new(0.0, 0.0, 80.0, 40.0), Color::WHITE, Affine::IDENTITY);
+        painted.fill(&Rect::new(5.0, 5.0, 75.0, 15.0), paint(), Affine::IDENTITY);
+        let line = kurbo::Line::new((0.0, 30.0), (80.0, 30.0));
+        painted.stroke(&line, &Stroke::new(6.0), paint(), Affine::IDENTITY);
+        let drawn = headless
+            .render_showing(&painted, 80.0, 40.0, 1.0, None, &surfaces)
+            .unwrap();
+        assert_eq!(drawn.pixel(10, 10), [255, 0, 0, 255], "the shape's left, in the paint's left half");
+        assert_eq!(drawn.pixel(70, 10), [0, 0, 255, 255], "the shape's right, in the paint's right half");
+        assert_eq!(drawn.pixel(2, 10), [255, 255, 255, 255], "outside the shape");
+        assert_eq!(drawn.pixel(10, 30), [255, 0, 0, 255], "the outline's left");
+        assert_eq!(drawn.pixel(70, 30), [0, 0, 255, 255], "the outline's right");
 
         let refusal = headless.render(&picture, 80.0, 40.0, 1.0, None).unwrap_err();
         assert!(refusal.message().contains("'halves'"), "{refusal:?}");

@@ -147,6 +147,65 @@ def test_a_composition_shown_in_a_drawing_is_made_at_the_size_it_is_shown_at(nee
         assert image.pixel(int(12 * scale), int(17 * scale)) == (255, 255, 255, 255)
 
 
+def test_a_composition_paints_a_shape_an_outline_and_text(needs_device):
+    canvas = Graphics(40, 20)
+    canvas.clear("#ffffff")
+    halves = shader(HALVES)
+    canvas.no_stroke()
+    canvas.fill(halves)
+    canvas.rect(10, 5, 20, 10)
+    canvas.no_fill()
+    canvas.stroke(halves)
+    canvas.stroke_weight(4)
+    canvas.line(0, 18, 40, 18)
+
+    frame = framed(canvas)
+    assert frame.transcript() == (
+        "frame 40 by 20 at 0s\n"
+        "source graphics\n"
+        "surface composition\n"
+        "  composition 40 by 20\n"
+        "    shader of 5 lines\n"
+        "surface graphics\n"
+        "  fill rect (0, 0, 40, 20) #ffffff\n"
+        "  fill rect (10, 5, 30, 15) surface composition 40 by 20\n"
+        "  stroke path of 2 in (0, 18, 40, 18) surface composition 40 by 20 width 4\n"
+    )
+    assert frame.needs_device
+    with pytest.raises(ValueError, match="a composition shown in a drawing"):
+        frame.render("cpu")
+    for scale in (1.0, 2.0):
+        image = frame.render("device", scale)
+        # It is made once, at the size of the graphics, and a shape or an
+        # outline is a window onto it: its halves meet in the middle.
+        made = int(40 * scale)
+        at = lambda x, y: image.pixel(int(x * scale), int(y * scale))
+        assert at(12, 10) == (255, made, 0, 255)
+        assert at(28, 10) == (0, made, 255, 255)
+        assert at(5, 10) == (255, 255, 255, 255)
+        assert at(5, 18) == (255, made, 0, 255)
+        assert at(35, 18) == (0, made, 255, 255)
+
+    # Text is painted from its own top left, as it is by a gradient, and a
+    # maker paints as the composition that shows it.
+    lettered = Graphics(40, 20)
+    lettered.no_stroke()
+    lettered.fill(halves)
+    lettered.text_font("Inter", 12)
+    lettered.text("M", 2, 14)
+    lettered.fill(square("#ff0000"))
+    lettered.rect(0, 0, 40, 20)
+    frame = framed(lettered)
+    # The maker it is painted with is painted first, and so named first.
+    assert frame.surfaces["graphics 2"].transcript().splitlines() == [
+        "glyphs 1 size 12 from (0, 11.63) surface composition 40 by 20 at (2, 2.38)",
+        "fill rect (0, 0, 40, 20) surface composition 2 40 by 20",
+    ]
+    image = frame.render("device")
+    assert image.pixel(10, 10) == (255, 0, 0, 255)
+    assert image.pixel(30, 10)[3] == 0
+
+
 def test_a_drawing_names_what_it_shows_as_its_frame_does_and_keeps_the_names():
     halves = shader(HALVES)
     kept = Graphics(40, 20)

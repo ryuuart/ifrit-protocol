@@ -93,15 +93,29 @@ class Graphics:
     # -- paint ---------------------------------------------------------
 
     def fill(self, paint) -> None:
-        """What shapes and text are filled with: a colour, a gradient or an image."""
+        """What shapes and text are filled with: a colour, a gradient, an image or a composition.
+
+        A composition is made at the size of this graphics and laid from
+        the origin of what it paints, as a gradient is: the pen's origin
+        for a shape, so that a shape is a window onto it, and the top
+        left of a text. A maker (another graphics, a page, a world) is
+        painted with as the composition that shows it. Either stays on
+        the graphics device, so a frame painted with one is drawn there.
+        """
         self._state.fill = paint
 
     def no_fill(self) -> None:
         self._state.fill = None
 
     def stroke(self, paint) -> None:
-        """What outlines are drawn with."""
+        """What outlines are drawn with: any paint :meth:`fill` takes."""
         self._state.stroke = paint
+
+    def _paint_of(self, paint):
+        """A paint as the picture takes it: a composition as the surface it is made in, by its name here."""
+        if isinstance(paint, composition.Node) or composition.is_maker(paint):
+            return (self._show(composition._node(paint), self.width, self.height), self.width, self.height)
+        return paint
 
     def no_stroke(self) -> None:
         self._state.stroke = None
@@ -196,9 +210,9 @@ class Graphics:
         state = self._state
         transform = coefficients(state.transform)
         if state.fill is not None:
-            self.picture.fill(path, state.fill, transform, state.even_odd)
+            self.picture.fill(path, self._paint_of(state.fill), transform, state.even_odd)
         if state.stroke is not None and state.weight > 0.0:
-            self.picture.stroke(path, state.stroke, state.weight, transform, state.cap, state.join,
+            self.picture.stroke(path, self._paint_of(state.stroke), state.weight, transform, state.cap, state.join,
                                 state.miter_limit, None if state.dash is None else list(state.dash),
                                 state.dash_offset)
 
@@ -222,7 +236,7 @@ class Graphics:
     def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
         state = self._state
         if state.stroke is not None and state.weight > 0.0:
-            self.picture.stroke(Path.line(x0, y0, x1, y1), state.stroke, state.weight,
+            self.picture.stroke(Path.line(x0, y0, x1, y1), self._paint_of(state.stroke), state.weight,
                                 coefficients(state.transform), state.cap, state.join, state.miter_limit,
                                 None if state.dash is None else list(state.dash), state.dash_offset)
 
@@ -230,7 +244,8 @@ class Graphics:
         """A dot as wide as the stroke, in the stroke's paint."""
         state = self._state
         if state.stroke is not None and state.weight > 0.0:
-            self.picture.fill(Path.circle(x, y, state.weight / 2), state.stroke, coefficients(state.transform))
+            self.picture.fill(Path.circle(x, y, state.weight / 2), self._paint_of(state.stroke),
+                              coefficients(state.transform))
 
     def triangle(self, x0: float, y0: float, x1: float, y1: float, x2: float, y2: float) -> None:
         self.path(Path.polygon([(x0, y0), (x1, y1), (x2, y2)]))
@@ -364,7 +379,9 @@ class Graphics:
     def _show(self, shown: composition.Node, width: float, height: float) -> str:
         """The name the picture has a composition under at a size, entering it if it is new here."""
         for name, node, across, down in self._shows:
-            if node is shown and (across, down) == (width, height):
+            same = node is shown or (isinstance(node, composition.Shown) and isinstance(shown, composition.Shown)
+                                     and node.maker is shown.maker)
+            if same and (across, down) == (width, height):
                 return name
         name = f"{_UNPAINTED}{next(_unpainted)}"
         self._shows.append([name, shown, width, height])
@@ -463,9 +480,9 @@ class Graphics:
                    "bottom": set_text.height}[vertical]
         placed = self._state.transform @ Transform.translate(left, top)
         if self._state.fill is not None:
-            set_text._draw(self.picture, placed, self._state.fill)
+            set_text._draw(self.picture, placed, self._paint_of(self._state.fill))
         if self._state.stroke is not None and self._state.weight > 0.0 and self._state.fill is None:
-            set_text._draw(self.picture, placed, self._state.stroke, self._state.weight)
+            set_text._draw(self.picture, placed, self._paint_of(self._state.stroke), self._state.weight)
         return set_text
 
     def glyph(self, layout: typesetting.Layout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
@@ -478,8 +495,9 @@ class Graphics:
         where = Transform.translate(glyph.x, glyph.y)
         if transform is not None:
             where = where @ transform
-        layout._draw_placed(self.picture, [typesetting.Placed(glyph.run, glyph.index, where, paint)],
-                            self._state.transform @ Transform.translate(x, y), self._state.fill)
+        own = None if paint is None else self._paint_of(paint)
+        layout._draw_placed(self.picture, [typesetting.Placed(glyph.run, glyph.index, where, own)],
+                            self._state.transform @ Transform.translate(x, y), self._paint_of(self._state.fill))
 
     def glyphs(self, layout: typesetting.Layout, placed, x: float = 0.0, y: float = 0.0) -> None:
         """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
@@ -488,7 +506,7 @@ class Graphics:
         placed glyph with no paint of its own takes the current fill.
         """
         where = self._state.transform @ Transform.translate(x, y)
-        layout._draw_placed(self.picture, placed, where, self._state.fill)
+        layout._draw_placed(self.picture, placed, where, self._paint_of(self._state.fill))
 
     def text_along(self, content, path: Path, start: float = 0.0) -> list:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
@@ -498,7 +516,8 @@ class Graphics:
         """
         layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
         placed = layout.along(path, start)
-        layout._draw_placed(self.picture, placed, coefficients(self._state.transform), self._state.fill)
+        layout._draw_placed(self.picture, placed, coefficients(self._state.transform),
+                            self._paint_of(self._state.fill))
         return placed
 
     # -- finishing -----------------------------------------------------

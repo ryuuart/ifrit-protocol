@@ -20,6 +20,53 @@ pub enum Paint {
     /// An image laid with its top-left corner on the shape's origin, one
     /// image pixel to one unit, repeated or clamped per `extend`.
     Image { image: Image, extend: peniko::Extend },
+    /// A texture the executor is handed under `name` when the picture is
+    /// drawn, laid over the rectangle from the shape's origin to
+    /// `(width, height)` whatever its own size in pixels, and carried on
+    /// past that rectangle by its edge.
+    ///
+    /// The pixels are someone else's to make and stay on the device they
+    /// were made on, so only a device executor draws with this paint.
+    Surface { name: String, width: f64, height: f64 },
+}
+
+impl Paint {
+    /// The name of the surface this paint is, when it is one.
+    fn surface(&self) -> Option<&String> {
+        match self {
+            Paint::Surface { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
+    fn surface_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Paint::Surface { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+}
+
+impl Op {
+    /// The name of the surface this operation shows or paints with, when
+    /// it does either.
+    fn surface(&self) -> Option<&String> {
+        match self {
+            Op::Surface { name, .. } => Some(name),
+            Op::Fill { paint, .. } | Op::Stroke { paint, .. } => paint.surface(),
+            Op::Glyphs(run) => run.paint.surface(),
+            _ => None,
+        }
+    }
+
+    fn surface_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Op::Surface { name, .. } => Some(name),
+            Op::Fill { paint, .. } | Op::Stroke { paint, .. } => paint.surface_mut(),
+            Op::Glyphs(run) => run.paint.surface_mut(),
+            _ => None,
+        }
+    }
 }
 
 impl From<Color> for Paint {
@@ -258,12 +305,12 @@ impl Picture {
         });
     }
 
-    /// The names of the surfaces this picture shows, each once, in the
-    /// order they are first shown.
+    /// The names of the surfaces this picture shows or paints with, each
+    /// once, in the order they are first met.
     pub fn surfaces(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
         for op in &self.ops {
-            if let Op::Surface { name, .. } = op
+            if let Some(name) = op.surface()
                 && !names.contains(name)
             {
                 names.push(name.clone());
@@ -277,7 +324,7 @@ impl Picture {
     /// names.
     pub fn rename_surfaces(&mut self, names: &std::collections::HashMap<String, String>) {
         for op in &mut self.ops {
-            if let Op::Surface { name, .. } = op
+            if let Some(name) = op.surface_mut()
                 && let Some(renamed) = names.get(name.as_str())
             {
                 name.clone_from(renamed);
@@ -585,6 +632,7 @@ impl fmt::Display for Painted<'_> {
             Paint::Solid(color) => f.write_str(&color.to_hex()),
             Paint::Gradient(gradient) => write!(f, "gradient of {}", gradient.stops.len()),
             Paint::Image { image, .. } => write!(f, "image {}x{}", image.width(), image.height()),
+            Paint::Surface { name, width, height } => write!(f, "surface {name} {width} by {height}"),
         }
     }
 }
@@ -690,21 +738,31 @@ mod tests {
         fragment.surface("glow", 250.0, 120.0, Affine::IDENTITY, 0.5);
         fragment.surface("grain", 250.0, 120.0, Affine::IDENTITY, 1.0);
         fragment.surface("glow", 10.0, 10.0, Affine::IDENTITY, 1.0);
+        // A shape painted with a surface names it as one shown does.
+        let marble = Paint::Surface {
+            name: "marble".to_owned(),
+            width: 250.0,
+            height: 120.0,
+        };
+        fragment.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), marble, Affine::IDENTITY);
 
         let mut page = Picture::new();
         page.append(&fragment, Affine::translate((40.0, 30.0)));
-        assert_eq!(page.surfaces(), ["glow", "grain"]);
+        assert_eq!(page.surfaces(), ["glow", "grain", "marble"]);
 
-        // The two names are traded, which only works if both are read first.
+        // The two names are traded, which only works if both are read
+        // first, and a paint is renamed as a surface shown is.
         page.rename_surfaces(&std::collections::HashMap::from([
             ("glow".to_owned(), "grain".to_owned()),
             ("grain".to_owned(), "glow".to_owned()),
+            ("marble".to_owned(), "stone".to_owned()),
         ]));
         assert_eq!(
             page.transcript(),
             "surface grain 250 by 120 opacity 0.5 at (40, 30)\n\
              surface glow 250 by 120 at (40, 30)\n\
-             surface grain 10 by 10 at (40, 30)\n"
+             surface grain 10 by 10 at (40, 30)\n\
+             fill rect (0, 0, 10, 10) surface stone 250 by 120 at (40, 30)\n"
         );
     }
 
