@@ -6,7 +6,7 @@
 //! indent, its limits) is applied when the shaped text is broken into
 //! lines, which is done afresh every time it is set.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use parley::{Alignment, AlignmentOptions, IndentOptions};
@@ -174,6 +174,10 @@ struct Taken {
 #[derive(Default)]
 pub(crate) struct Store {
     kept: HashMap<u64, Vec<Kept>>,
+    /// The hash every kept text is under, by when it was last put back.
+    /// Its first entry is the least recently used, so letting one go reads
+    /// one entry however many texts are kept.
+    order: BTreeMap<u64, u64>,
     /// What the kept texts weigh together.
     weight: usize,
     /// Counts every putting back, so a later one has a larger `used`.
@@ -194,6 +198,7 @@ impl Store {
         if bucket.is_empty() {
             self.kept.remove(&hash);
         }
+        self.order.remove(&kept.used);
         self.weight -= kept.name.weight();
         Some(Taken {
             hash,
@@ -219,25 +224,23 @@ impl Store {
             shaped: taken.shaped,
             used: self.clock,
         });
+        self.order.insert(self.clock, taken.hash);
         // 3. While the store weighs too much, the text used longest ago
         //    goes. The text just kept is the newest, so it is never the
         //    one to go.
         while self.weight > BUDGET {
-            let Some((hash, at)) = self
-                .kept
-                .iter()
-                .flat_map(|(hash, bucket)| bucket.iter().enumerate().map(move |(at, kept)| (kept.used, *hash, at)))
-                .min_by_key(|(used, _, _)| *used)
-                .map(|(_, hash, at)| (hash, at))
-            else {
+            let Some((used, hash)) = self.order.pop_first() else {
                 break;
             };
-            if let Some(bucket) = self.kept.get_mut(&hash) {
+            let Some(bucket) = self.kept.get_mut(&hash) else {
+                continue;
+            };
+            if let Some(at) = bucket.iter().position(|kept| kept.used == used) {
                 let gone = bucket.swap_remove(at);
                 self.weight -= gone.name.weight();
-                if bucket.is_empty() {
-                    self.kept.remove(&hash);
-                }
+            }
+            if bucket.is_empty() {
+                self.kept.remove(&hash);
             }
         }
     }
