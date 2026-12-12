@@ -5,6 +5,9 @@ frame (the composition and every drawing operation of each surface it
 reads) and a ``.png`` of its pixels. The transcript says *what* changed
 when a sketch drifts; the image says whether it shows.
 
+A sketch with no plate is reported missing, which fails the check, until
+one is recorded with ``update``.
+
 A frame the reference rasteriser can draw has the same pixels on every
 machine and is compared exactly. A frame that needs a graphics device is
 compared within a tolerance, since devices round differently, and is
@@ -30,7 +33,7 @@ TOLERANCE = {"max": 48, "mean": 3.0}
 @dataclass
 class Result:
     name: str
-    #: match, new, updated, changed, skipped or failed.
+    #: match, missing, new, updated, changed, skipped or failed.
     status: str
     detail: str = ""
 
@@ -52,9 +55,10 @@ def capture(path: str | os.PathLike) -> tuple[str, Image | None, bool]:
 
 
 def check(paths, directory: str | os.PathLike | None = None, update: bool = False) -> list[Result]:
-    """Compares each sketch's still with its plate, writing plates that are missing.
+    """Compares each sketch's still with its plate.
 
-    With ``update`` a plate that differs is replaced. Plates live in
+    A sketch with no plate is ``missing``. With ``update`` a missing plate
+    is written and one that differs is replaced. Plates live in
     ``directory``, or in a ``plates`` folder beside each sketch.
     """
     results = []
@@ -97,8 +101,13 @@ def _check(path: str, name: str, folder: str, update: bool) -> Result:
             os.remove(actual)
         return Result(name, status)
 
+    def missing() -> Result:
+        if update:
+            return write("new")
+        return Result(name, "missing", f"no plate in {folder}; record one with --update")
+
     if not os.path.exists(text_plate):
-        return write("new")
+        return missing()
     with open(text_plate, encoding="utf-8") as file:
         differences = _text_difference(file.read(), transcript)
     if image is None:
@@ -106,7 +115,7 @@ def _check(path: str, name: str, folder: str, update: bool) -> Result:
             return write("updated") if update else Result(name, "changed", differences)
         return Result(name, "skipped", "the frame needs a graphics device and this machine has none")
     if not os.path.exists(image_plate):
-        return write("new")
+        return missing()
     report = compare_images(io.image(image_plate), image)
     pixels = _pixel_difference(report, on_device)
     if not differences and not pixels:

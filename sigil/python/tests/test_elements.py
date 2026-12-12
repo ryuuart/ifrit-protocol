@@ -3050,3 +3050,24 @@ def test_a_tree_let_go_on_another_thread_is_let_go_on_its_own(monkeypatch):
     # Its boxes waited for the thread that made them, and are let go there.
     assert (_bound.release(), _bound.release()) == (1, 0)
     assert raised == []
+
+
+def test_the_box_layout_rounds_every_edge_and_measures_absolute_from_the_outer_edge_of_the_box_it_is_in():
+    tree = Tree(100, 100)
+    tree.render([box(width=10.4, height=10.6), box(width=33.33, height=5)])
+    tree.lay_out()
+    assert [placed.bounds for placed in tree.root.children] == [(0, 0, 10, 11), (0, 11, 33, 5)]
+
+    tree = Tree(200, 200)
+    tree.render(box(box(position="absolute", left=5, top=5, width=10, height=10),
+                    padding=8, border_width=3, margin_left=50, width=60, height=60))
+    tree.lay_out()
+    assert tree.root.children[0].children[0].bounds == (55, 5, 10, 10)
+
+
+def test_a_rem_is_times_the_size_any_rule_states_for_the_surface():
+    for sheet in ([rule(":root", size=20)], [rule("box", size=20)], [rule("*", size=20)], []):
+        tree = Tree(200, 100, sheet=sheet)
+        tree.render(box(width="2rem", height=10))
+        tree.lay_out()
+        assert tree.root.children[0].bounds[2] == (40 if sheet else 32), sheet

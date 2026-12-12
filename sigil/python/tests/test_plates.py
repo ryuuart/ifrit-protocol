@@ -12,10 +12,13 @@ SKETCH = """
 """
 
 
-def test_a_plate_is_written_once_held_and_missed(tmp_path):
+def test_a_plate_is_missed_until_recorded_then_held_and_missed(tmp_path):
     path = tmp_path / "box.py"
     path.write_text(textwrap.dedent(SKETCH.format(color="#ff0000", side=10)))
-    statuses = [plates.check([path])[0].status, plates.check([tmp_path])[0].status]
+    missing = plates.check([path])[0]
+    assert (missing.status, missing.ok) == ("missing", False) and not (tmp_path / "plates").exists()
+    assert "--update" in missing.detail
+    statuses = [plates.check([path], update=True)[0].status, plates.check([tmp_path])[0].status]
     assert statuses == ["new", "match"]
     assert (tmp_path / "plates" / "box.txt").read_text().splitlines() == [
         "frame 30 by 20 at 0.1s",
@@ -24,6 +27,10 @@ def test_a_plate_is_written_once_held_and_missed(tmp_path):
         "  fill rect (5, 5, 15, 15) #ff0000",
     ]
     assert io.image(tmp_path / "plates" / "box.png").pixel(10, 10) == (255, 0, 0, 255)
+    # A plate whose image is gone is missing too.
+    (tmp_path / "plates" / "box.png").unlink()
+    assert plates.check([path])[0].status == "missing"
+    assert plates.check([path], update=True)[0].status == "new"
 
     path.write_text(textwrap.dedent(SKETCH.format(color="#ff0000", side=12)))
     changed = plates.check([path])[0]

@@ -48,3 +48,64 @@ def test_every_name_the_guide_spells_exists():
     worlds = text.split("## Worlds")[1].split("## Composition")[0]
     for shape in re.findall(r"- shapes: (.*?)\n- placement", worlds, re.S)[0].split("`")[1::2]:
         assert hasattr(sigil.world, shape.split(".")[-1]), shape
+
+
+SIGIL = README.parents[1]
+
+
+def programs():
+    """Every Python block of every README here that is a whole program, with where it starts.
+
+    A block that begins with its imports and goes on at the margin is a
+    program. One that goes on indented below its imports is part of a
+    sketch's class, its imports saying where its names come from, and
+    one with no imports is an excerpt.
+    """
+    found = []
+    for readme in sorted(SIGIL.glob("**/README.md")):
+        if any(part.startswith(".") or part == "target" for part in readme.relative_to(SIGIL).parts):
+            continue
+        text = readme.read_text(encoding="utf-8")
+        for block in re.finditer(r"^```python\n(.*?)^```", text, re.S | re.M):
+            lines = block[1].splitlines()
+            if not lines or not lines[0].startswith(("import ", "from ")):
+                continue
+            body = [line for line in lines if line.strip() and not line.startswith(("import ", "from "))]
+            if body and body[0][0].isspace():
+                continue
+            where = f"{readme.relative_to(SIGIL)}:{text[:block.start()].count(chr(10)) + 1}"
+            found.append((where, block[1]))
+    return found
+
+
+def run(where: str, source: str) -> dict:
+    namespace = {"__name__": "readme"}
+    exec(compile(source, where, "exec"), namespace)
+    return namespace
+
+
+def test_every_program_a_readme_shows_runs_as_written(tmp_path, monkeypatch, needs_device, needs_page_engine):
+    found = programs()
+    assert len(found) >= 8
+    # A program reads the sketches from where the tree keeps them and writes beside itself.
+    (tmp_path / "sketches").symlink_to(SIGIL / "sketches")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "sketchbook"))
+    failures = {}
+    for where, source in found:
+        try:
+            run(where, source)
+        except Exception as problem:  # every block is run before any is reported
+            failures[where] = f"{type(problem).__name__}: {problem}"
+    assert failures == {}
+
+
+def test_the_ring_a_layout_of_its_own_places_every_element_it_holds():
+    (where, source), = [(where, source) for where, source in programs() if "class Ring(Layout)" in source]
+    tree = run(where, source)["tree"]
+    tree.lay_out()
+    root = tree.root
+    for placed in root.children:
+        assert (placed.place.width, placed.place.height) == (placed.settings.span,) * 2
+    held = root.children[0].children[0]
+    assert held.place == held.place._replace(x=0, y=0, width=60, height=60)

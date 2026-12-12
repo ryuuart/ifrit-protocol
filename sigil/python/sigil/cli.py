@@ -84,7 +84,8 @@ def main(arguments: list[str] | None = None) -> int:
     plates = commands.add_parser("plates", help="check sketches against their plates")
     plates.add_argument("paths", nargs="+", help="sketch files, or folders of them")
     plates.add_argument("--dir", help="where the plates are; a plates folder beside each sketch when left out")
-    plates.add_argument("--update", action="store_true", help="replace plates that differ")
+    plates.add_argument("--update", action="store_true",
+                        help="record plates that are missing and replace those that differ")
 
     commands.add_parser("info", help="say what this machine draws with")
 

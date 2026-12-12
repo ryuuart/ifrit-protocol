@@ -51,6 +51,10 @@ it stays apart from `sigil-text`.
 
 - A length is in `px` or a percentage. Taffy's parser reads no other unit
   and no `calc()`.
-- Rectangles are rounded to whole units, as Taffy rounds them by default.
+- Rectangles are rounded to whole units, as Taffy rounds them by default:
+  every edge lands on a whole unit of the root's room.
+- A box whose `position` is `absolute` stands at its `inset` from the
+  outer edge of its parent, whatever the parent's `position`. CSS
+  measures from the padding edge of the nearest positioned box.
 - `display` is `flex`, `grid`, `block` or `none`. There is no inline
   layout: text is a leaf measured by the caller.

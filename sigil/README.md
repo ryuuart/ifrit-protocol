@@ -185,8 +185,8 @@ run, and a still shows what the sketch draws without it.
 Rust libraries on the device is a wgpu texture and nothing wraps it. A
 library built on another graphics stack joins through a texture shared
 with it or through pixels. Code that is unsafe, which reaching under
-wgpu or talking to a system framework is, lives in the one crate made
-for it and is denied everywhere else.
+wgpu or talking to a system framework is, lives only where the rule on
+`unsafe` below allows it.
 
 **The session is the stage and the clock.** A `Session` owns a sketch's
 time and state and turns a moment into a frame. It reads no clock of its
@@ -305,11 +305,18 @@ of the catalogue's drew is entered there.
 
 Comments and documentation follow the repository's conventions: they
 describe the code beside them, cite nothing, carry no measurements and no
-history. `unsafe` is denied across the workspace, with one exception:
-the modules of `sigil-page` that cross into the page engine (its loader,
+history. A Python block in a README that begins with its imports and goes
+on at the margin is a whole program, and `python/tests/test_readme.py`
+runs it as written; one that goes on indented is part of a sketch's
+class, and its imports say where its names come from.
+
+`unsafe` is denied across the workspace and allowed in two places, each
+made for it. `sigil-syphon` allows it in the whole crate, which talks to
+Objective-C and reaches the Metal objects under wgpu's. `sigil-page`
+allows it in the modules that cross into the page engine (its loader,
 the safe wrapper over the engine's table, and the functions the engine
-calls back), where each `unsafe` block names the interface rule it relies
-on. The engine itself is outside the workspace.
+calls back), where each `unsafe` block names the interface rule it
+relies on. The engine itself is outside the workspace.
 
 ## What does not follow the rules yet
 

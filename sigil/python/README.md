@@ -357,11 +357,11 @@ from data to an element:
 ```python
 from sigil.elements import Tree, box, row, text
 
-def channel(c):
-    return row(text(c.label), key=c.id, padding=12, fill="#203040")
+def channel(label):
+    return row(text(label), key=label, padding=12, fill="#203040")
 
 tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
-tree.render([text("Signal", size=24), box((channel(c) for c in channels), gap=8)])
+tree.render([text("Signal", size=24), box((channel(label) for label in ("Red", "Green")), gap=8)])
 ```
 
 Keyword arguments are declarations, of three groups:
@@ -378,7 +378,13 @@ Keyword arguments are declarations, of three groups:
   order, each a number or text. The surface is the tree's width by
   height at its corner, whatever its own declarations or a rule state of
   its size or where it stands; what it states inside it, such as
-  `padding` or `gap`, it keeps.
+  `padding` or `gap`, it keeps. The box layout puts every edge it places
+  on a whole unit of the surface, as Taffy rounds: a box 10.4 wide is 10,
+  one 10.6 wide is 11, and where a box stands is rounded the same way.
+  An element whose `position` is `"absolute"` stands at its `inset` from
+  the outer edge of the box it is in, whatever that box's own
+  `position`, where CSS measures from the padding edge of the nearest box
+  that is positioned.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
   with (a colour, a `Gradient`, an `Image`, a composition, or a surface a
@@ -400,8 +406,8 @@ Keyword arguments are declarations, of three groups:
 A length is a number of the surface's units, which are CSS's px, or text
 that names its unit: `"12px"`; `"12pt"`, a point being 96/72 of a unit;
 `"1.5em"`, times the size of the element's own type; `"0.75rem"`, times
-the size of the tree's root, which is 16 unless `Tree(size=...)` says
-otherwise. In `size` itself an em is times the size of the element it is
+the size of the tree's root, the surface, which is 16 unless
+`Tree(size=...)` or a rule that matches the surface says otherwise. In `size` itself an em is times the size of the element it is
 in, and in the root's own `size` an em and a rem are times 16. Every
 declaration that takes a length takes these: the box layout's settings,
 several in one text or a tuple (`padding="0.5rem 1.5rem"`,
@@ -512,8 +518,8 @@ kind; `*` weighs nothing; a comma list weighs the alternative that
 matched), then the rule of the sheet given nearer the element, then the
 later rule. Type a rule states is inherited as type written on the
 element is, an em or a rem in a rule is resolved as if written on the
-element, and a `size` a `:root` rule of the tree's sheet states is what a
-rem is times.
+element, and a `size` any rule of the tree's sheet states for the surface
+(a `:root`, a `box` or a `*` rule alike) is what a rem is times.
 
 What an element reads when it is written, a rule reads when it is
 written: a `size`, a spacing, an `opacity`, a colour, a `blend`, a
@@ -649,9 +655,6 @@ from those two alone. `placed.outline` is the outline as a path,
 whichever way it was said.
 
 ```python
-from sigil import Path
-from sigil.elements import Shadow, box, image, text
-
 image(portrait, width=96, height=96, shape=Path.circle(0, 0, 1))       # a circle, stretched over the box
 box(text("7"), width=96, height=96, fill="#c8743a", border_width=3, border_color="#f1ead9",
     box_shadow=Shadow(0, 4, 12), shape=lambda width, height: star(width, height))
@@ -908,8 +911,9 @@ taken where the layout has the name and passed over where it has not, so
 the stock kinds mount under any layout:
 
 ```python
+import math
 from dataclasses import dataclass
-from sigil.elements import Tree, Layout, Place, box
+from sigil.elements import Tree, Layout, Place, box, text
 
 class Ring(Layout):
     @dataclass(frozen=True)
@@ -925,9 +929,16 @@ class Ring(Layout):
             child.place = Place(width / 2 + 100 * math.cos(angle) - span / 2,
                                 height / 2 + 100 * math.sin(angle) - span / 2,
                                 span, span, z=child.settings.lift)
+            self.cover(child)
+
+    def cover(self, placed):
+        """Gives whatever a box on the ring holds the whole of it."""
+        for inner in placed.children:
+            inner.place = Place(0, 0, placed.place.width, placed.place.height)
+            self.cover(inner)
 
 tree = Tree(480, 480, layout=Ring())
-tree.render([box(span=60, lift=1, fill="#e6edf3"), box(fill="#58a6ff"), box(fill="#58a6ff")])
+tree.render([box(text("I"), span=60, lift=1, fill="#e6edf3"), box(fill="#58a6ff"), box(fill="#58a6ff")])
 ```
 
 `box(padding=8)` on that tree is refused: "'padding' is not something a
@@ -1357,9 +1368,6 @@ or else `sigil/sketches` under `XDG_DATA_HOME` (`~/.local/share` when
 unset). A kept sketch is an ordinary file, edited in place.
 
 ```python
-import sigil
-from sigil import sketchbook
-
 sketchbook.new("orbit")                      # a starter sketch; gives its file
 sketchbook.new()                             # the same, named for today: sketch_251231a, then b
 sketchbook.save("drafts/plaque.py")          # a copy of a file, under its own name
@@ -1405,9 +1413,11 @@ python -m sigil plates sketches --dir plates            # check
 python -m sigil plates sketches --dir plates --update   # record
 ```
 
-A frame the reference rasteriser can draw is compared exactly. A frame
-that needs a device is compared within `sigil.plates.TOLERANCE`, its
-transcript exactly, and is skipped on a machine with no device.
+A sketch that has no plate is reported `missing`, and the check fails,
+until `--update` records one; `--update` also replaces a plate that
+differs. A frame the reference rasteriser can draw is compared exactly.
+A frame that needs a device is compared within `sigil.plates.TOLERANCE`,
+its transcript exactly, and is skipped on a machine with no device.
 
 ## Data in and out: `sigil.io`
 
