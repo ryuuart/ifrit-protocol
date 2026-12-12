@@ -766,6 +766,33 @@ one picture and no other recording. That picture is the tree's own, so a
 sketch that draws onto what `tree.paint()` answers draws onto
 `picture.copy()`.
 
+On the graphics device the parts kept stay kept as textures. A frame a
+session draws live there, as a window shows it, tells the session so,
+and in the frames after, a tree the frame reads as a surface of its own
+shows a recording kept of an element from a texture the device keeps of
+it instead of painting it again, so a frame in which one thing changed
+draws only what changed. A part is shown so only where its pixels land
+on the frame's pixels one for one, and is painted as vectors where any
+of these holds: it is turned, scaled or skewed, or placed between
+pixels, by its own transform or by anything above it; it lies wholly
+off the tree's surface; something within it blends with what lies
+beneath the part (an element in it with a `blend` other than `"normal"`
+that no element between them groups apart, by an `opacity`, a `blur` or
+an `overflow` cut); or it shows a composition. Its own `opacity`,
+`blend` and `blur`, and the cuts of what holds it, stand around the
+texture as they stand around the recording.
+No more than eight parts become textures for the first time in a frame,
+so a frame in which a still tree starts to change costs no more than
+those, and the rest become textures in the frames after. A texture
+draws within two levels of 255 of painting the part afresh, and the
+device lets one go a few frames after the last frame that showed it. A
+tree painted for another maker to show (an `image` of it, a world that
+wears it, a composition at a density of its own) is painted as vectors.
+So is every frame of a still, which is drawn exactly as it would be had
+no frame been drawn live before, and every frame after one drawn other
+than live. A frame painted after one drawn live is one for the device:
+drawn on the CPU it is refused.
+
 What can paint otherwise with nothing about it changed is recorded every
 time, and so is everything it is in, while what stands beside it is still
 kept: an element with `paint=` steps of its own, a canvas, an image of
@@ -778,13 +805,15 @@ or otherwise.
 by the rules that match it, brought to units and told to the layout),
 the layout `arranged`, an element's painting steps were `recorded`, and
 a recording kept of a part of the tree was painted in its place
-(`kept`, the whole picture answered again among them). Each count only
+(`kept`, the whole picture answered again among them), and a part was
+shown from a texture the device keeps (`textured`). Each count only
 goes up, so a test or a bench reads them before and after and subtracts
 one from the other. `python/benches/elements.py`,
 run from `sigil/`, reports them for each kind of frame beside what each
-stage of the frame costs, the slowest of most frames, and the first frame
+stage of the frame costs, the slowest of most frames, the first frame
 after a tree that stood still, which splits what it kept along the path
-to what changed.
+to what changed, and, where there is a device, what drawing the frame
+live there costs.
 
 Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:

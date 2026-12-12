@@ -5,7 +5,7 @@ what they recorded when last painted. Painting may keep a recording of a
 clean element and paint that in its place, so whatever changes what an
 element's painting reads makes it not clean, and with it every element it
 is in, up to the first that is not clean already. A recording kept of an
-element is let go with its cleanness.
+element is let go with its cleanness, and so is what a texture of it is.
 
 What a change reaches depends on where its painting reads it. A
 recording is taken inside the element's placement, transform and group,
@@ -35,7 +35,7 @@ def unclean(placed) -> None:
     """
     while placed._clean:
         placed._clean = False
-        placed._kept = None
+        placed._kept = placed._part = None
         if placed.parent is None:
             placed._tree._painted = None
             return

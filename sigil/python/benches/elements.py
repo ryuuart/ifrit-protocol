@@ -20,8 +20,16 @@ which nineteen in twenty fall (``p95``), in microseconds, and the counts
 the tree's work moved in a frame. ``first`` is the whole of the first
 frame of warm-up, the one after a tree that did not change: it is the
 frame that splits the tree's recordings along the path to what changed,
-and the frame a sketch meets when something starts to move. ``--json``
-writes the same results to a file as well.
+and the frame a sketch meets when something starts to move.
+
+Where the machine has a graphics device, each case runs again in a
+session of a sketch that shows the tree, its frames drawn live as a
+window shows them, and ``device`` is the median of drawing a frame there
+and finishing it: the frame drawn, then one pixel of another frame read
+back, which waits for everything drawn before it. ``textured`` counts
+the parts a frame showed from textures the device keeps. Both are a dash
+where there is no device. ``--json`` writes the same results to a file
+as well.
 
 Only the public API is used, and the garbage collector runs as it does
 for a sketch.
@@ -34,6 +42,8 @@ import json
 import statistics
 import time
 
+import sigil
+from sigil import Frame, Session, compositor
 from sigil.elements import Shadow, Tree, box, row, rule, text
 
 SHEET = [
@@ -113,16 +123,57 @@ def frame(tree, case, number, first):
 
 
 STAGES = ("describe", "render", "lay_out", "paint")
-WHOLE = ("frame", "p95", "first")
-COUNTS = ("stated", "arranged", "recorded", "kept")
+WHOLE = ("frame", "p95", "first", "device")
+COUNTS = ("stated", "arranged", "recorded", "kept", "textured")
+WIDTH, HEIGHT = 1280, 720
+
+
+def scene_tree(rows, columns):
+    tree = Tree(WIDTH, HEIGHT, padding=16, gap=8, fill="#101820", sheet=SHEET)
+    tree.render(cards(rows, columns))
+    return tree
+
+
+def on_device(rows, columns, case):
+    """The median microseconds of drawing a frame of the case live on the device and finishing it, and the parts
+    a frame showed from textures."""
+
+    @sigil.sketch(size=(WIDTH, HEIGHT))
+    class Shown:
+        def setup(self):
+            self.tree, self.number = scene_tree(rows, columns), 0
+            self.first = self.tree.find("row 0").children[0]
+
+        def draw(self):
+            description = case if isinstance(case, list) else case(self.number, self.first)
+            if description is not None:
+                self.tree.render(description)
+            self.number += 1
+            return self.tree
+
+    session = Session(Shown)
+    # One pixel of another frame read back waits for everything drawn before it.
+    finish = Frame(1, 1, 0.0, 0, {}, compositor.solid("#000000"))
+    step = 1.0 / session.settings.fps
+    for number in range(WARM_UP + 1):
+        session.frame(number * step).draw("live")
+    finish.render("device")
+    timed, before, began = [], session.instance.tree.counts, time.perf_counter()
+    while len(timed) < FRAMES[1] and (len(timed) < FRAMES[0] or time.perf_counter() - began < SECONDS):
+        shown = session.frame((WARM_UP + 1 + len(timed)) * step)
+        start = time.perf_counter_ns()
+        shown.draw("live")
+        finish.render("device")
+        timed.append(time.perf_counter_ns() - start)
+    textured = (session.instance.tree.counts - before).textured
+    return statistics.median(timed) / 1000, textured / len(timed)
 
 
 def measure(scene, rows, columns):
     """Every case on a tree of its own showing the scene: each stage's median and the counts a frame moved."""
     results = []
     for name, case in cases(rows, columns).items():
-        tree = Tree(1280, 720, padding=16, gap=8, fill="#101820", sheet=SHEET)
-        tree.render(cards(rows, columns))
+        tree = scene_tree(rows, columns)
         tree.paint()
         first = tree.find("row 0").children[0]
         opening = frame(tree, case, 0, first)
@@ -138,8 +189,10 @@ def measure(scene, rows, columns):
         medians["frame"] = statistics.median(whole) / 1000
         medians["p95"] = whole[min(len(whole) - 1, len(whole) * 19 // 20)] / 1000
         medians["first"] = sum(opening[stage] or 0 for stage in STAGES) / 1000
+        counts = {count: getattr(moved, count) / len(timed) for count in COUNTS[:-1]}
+        medians["device"], counts["textured"] = on_device(rows, columns, case) if sigil.has_device() else (None, None)
         results.append({"scene": scene, "elements": len(tree), "case": name, "frames": len(timed), **medians,
-                        "counts": {count: getattr(moved, count) / len(timed) for count in COUNTS}})
+                        "counts": counts})
     return results
 
 
@@ -155,7 +208,8 @@ def table(results):
                 lines.append(f"{one['case']:<21}"
                              + "".join("       -" if one[stage] is None else f"{one[stage]:8.0f}"
                                        for stage in (*STAGES, *WHOLE))
-                             + "".join(f"{one['counts'][count]:9g}" for count in COUNTS))
+                             + "".join("        -" if one["counts"][count] is None else f"{one['counts'][count]:9g}"
+                                       for count in COUNTS))
     return "\n".join(lines[1:])
 
 

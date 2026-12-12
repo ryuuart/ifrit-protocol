@@ -163,7 +163,10 @@ page however many pixels the room has.
 it was made from keeps its texture between frames, and so does whatever
 reads only such surfaces. A picture can tell; a composition can, with
 the time counted where a shader in it reads the clock; a world can, by
-its scene and what it wears.
+its scene and what it wears. A picture with a size of its own is kept
+as a texture that size while it stands, which is how the parts of an
+element tree that did not change are drawn from textures in a frame
+drawn live, where their pixels land on the frame's one for one.
 
 **A frame leaves as it entered, a texture.** The finished frame is a
 texture on the one device, and that is what a host is handed. A host

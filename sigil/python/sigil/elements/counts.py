@@ -23,13 +23,16 @@ class Counts:
     arrange. ``recorded`` is how many times an element's painting steps
     were run. ``kept`` is how many times a recording kept of a part of the
     tree was painted in its place, the tree's whole picture answered again
-    among them.
+    among them. ``textured`` is how many times a part was shown from a
+    texture the graphics device keeps, in frames painted live, the parts
+    of a whole picture answered again among them.
     """
 
     stated: int = 0
     arranged: int = 0
     recorded: int = 0
     kept: int = 0
+    textured: int = 0
 
     def __sub__(self, other: "Counts") -> "Counts":
         """The work done since ``other`` was read: each count less the other's."""

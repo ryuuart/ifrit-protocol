@@ -18,7 +18,7 @@ from __future__ import annotations
 import itertools
 import warnings
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import _native
 from . import compositor as composition
@@ -28,7 +28,7 @@ from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
 from .keys import Keys
-from .painter import Names, Painter, Staged, sources
+from .painter import Names, Painter, Sized, Staged, sources
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
@@ -88,6 +88,8 @@ class Frame:
     #: Which run of frames this is one of, for a composition that reads
     #: the frame before it.
     stream: int = 0
+    # The session that painted it, told how it is drawn.
+    _session: "Session | None" = field(default=None, repr=False, compare=False)
 
     def worlds(self) -> dict[str, Staged]:
         """The worlds among the frame's surfaces, as staged when the frame was painted."""
@@ -102,16 +104,21 @@ class Frame:
         """The textures among the frame's surfaces: pictures that are on the graphics device already."""
         return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, _native.Texture)}
 
+    def sized(self) -> dict[str, Sized]:
+        """The pictures with a size of their own among the frame's surfaces: parts the device keeps as textures."""
+        return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, Sized)}
+
     @property
     def needs_device(self) -> bool:
         """Whether only a graphics device can draw this frame.
 
         A shader, a blur, feedback or a world needs one, and so do a
-        composition shown in a drawing and a picture that is a texture
-        on the device.
+        composition shown in a drawing, a picture that is a texture on
+        the device, and a frame painted live that shows parts of a maker
+        as textures kept there.
         """
         return (self.composition.needs_device or bool(self.worlds()) or bool(self.composed())
-                or bool(self.textures()))
+                or bool(self.textures()) or bool(self.sized()))
 
     def picture(self) -> _native.Picture:
         """The whole frame as one picture, when it needs no device."""
@@ -120,7 +127,7 @@ class Frame:
         if self.composed():
             raise ValueError("this frame has a composition shown in a drawing, which a graphics device makes, "
                              "not a picture")
-        if self.textures():
+        if self.textures() or self.sized():
             raise ValueError("this frame shows a texture on the graphics device, which only the device reads, "
                              "not a picture")
         return composition._flatten(self.composition, self.surfaces, self.width, self.height)
@@ -133,6 +140,9 @@ class Frame:
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
+            elif isinstance(surface, Sized):
+                parts.append(f"  picture {surface.width:g} by {surface.height:g}")
+                parts.append(_indent(_indent(surface.picture.transcript())))
             elif isinstance(surface, (_native.Image, _native.Texture)):
                 kind = "image" if isinstance(surface, _native.Image) else "texture"
                 parts.append(f"  {kind} {surface.width} by {surface.height}")
@@ -161,6 +171,12 @@ class Frame:
         read, a drawing sampling the compositions it shows as textures
         and a world wearing what it wears as textures, and the finished
         frame stays there, a texture, until its pixels are asked for.
+
+        A frame drawn ``live`` on the device tells its session so, and
+        the session's next frames are painted live at ``scale``: an
+        element tree among them shows the parts that did not change from
+        textures the device keeps. Drawn any other way, the next frames
+        are painted as vectors throughout.
         """
         scale = self.scale if scale is None else scale
         if target not in ("auto", "cpu", "device", "live"):
@@ -169,8 +185,11 @@ class Frame:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
                              "a texture on the device or a world in it, which only a graphics device draws: "
                              "render it with target='device'")
-        if target == "live":
+        live = target == "live"
+        if live:
             target = "device" if self.needs_device or has_device() else "fast"
+        if self._session is not None:
+            self._session._live = scale if live and target == "device" else None
         if target == "device" or (target == "auto" and self.needs_device):
             return Drawn(texture=device().render(self.composition._native(), sources(self.surfaces, scale),
                                                  self.width, self.height, scale, self.time, self.stream))
@@ -203,6 +222,9 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        # The pixels a unit its last frame was drawn at, live on the
+        # graphics device; ``None`` when it was drawn otherwise.
+        self._live: float | None = None
         if start:
             self.start()
 
@@ -249,6 +271,7 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        self._live = None
         self.start()
 
     def take_settings(self, sketch: Sketch) -> None:
@@ -275,8 +298,12 @@ class Session:
         Moving the clock runs ``update`` once for every whole step passed,
         each with input edges that arrived since the step before; then
         ``draw`` runs once and what it returns is painted at the moment
-        shown.
+        shown: live, when the frame before was drawn live on the device.
         """
+        return self._frame(time, self._live)
+
+    def _frame(self, time: float | None, live: float | None) -> Frame:
+        """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
         self.start()
         context = self.context
         clock = context.clock
@@ -298,11 +325,12 @@ class Session:
             raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: "
                             f"a Graphics, a Page, a World, or stack(...) of them, not {product!r}")
         self._names.turn()
-        painter = Painter(clock.time, self.settings.scale, canvas=canvas, names=self._names)
+        painter = Painter(clock.time, self.settings.scale if live is None else live, canvas=canvas,
+                          names=self._names, live=live is not None)
         composed = painter.composition(product)
         width, height = self.settings.size
         frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.scale,
-                      self._stream)
+                      self._stream, self)
         clock.frame += 1
         return frame
 
@@ -326,7 +354,8 @@ class Session:
         transitions start when its tree changed. Nothing is rasterised on
         the way, except for a composition that reads the frame before it,
         whose every frame is drawn on the device so the last one finds its
-        history there.
+        history there. No frame on the way is painted live, so a still of a
+        session that was shown live is the still of one that never was.
         """
         clock = self.context.clock
         step = 1.0 / self.settings.fps
@@ -344,7 +373,7 @@ class Session:
         for moment in times:
             if frame is not None and frame.composition.feeds_back:
                 frame.feed()
-            frame = self.frame(moment)
+            frame = self._frame(moment, None)
         return frame
 
     def render(self, at: float | None = None, target: str = "auto", scale: float | None = None) -> _native.Image:

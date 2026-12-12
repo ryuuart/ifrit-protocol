@@ -36,6 +36,10 @@ the recording is painted in its place, under whatever placement, offset,
 transform, opacity, blend or blur it has then. An element that states
 steps of its own, whose kind says it is volatile, or that showed a
 composition, is recorded every time, and so is everything it is in.
+
+In a frame painted live on the graphics device, a recording kept may be
+shown from a texture the device keeps of it instead, where
+:mod:`~sigil.elements.textures` says it may.
 """
 
 from __future__ import annotations
@@ -104,8 +108,11 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
         with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None) if grouped else _UNGROUPED:
             kept = placed._kept if placed._clean else None
             if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
-                graphics.picture.append(kept, graphics.transform.coefficients)
-                placed._tree._counts.kept += 1
+                tree = placed._tree
+                showing = tree._showing
+                if showing is None or not showing.show(graphics, placed, kept):
+                    graphics.picture.append(kept, graphics.transform.coefficients)
+                tree._counts.kept += 1
             elif placed._clean and not placed._tree._keeping:
                 _keep(graphics, placed)
             else:

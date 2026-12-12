@@ -21,6 +21,12 @@ A surface's name is how the device knows it from one frame to the next:
 what it kept of it, and the frame before that a composition reads. So a
 name belongs to what made the surface, and :class:`Names` keeps it for a
 run of frames, whatever else is shown beside it.
+
+A frame drawn on the graphics device as one of a run shown as they come
+is painted ``live``. A maker shown as a surface of its own may then show
+parts of what it makes as surfaces too, each a :class:`Sized` picture
+the device keeps as a texture while it stands: an element tree shows so
+the parts that did not change.
 """
 
 from __future__ import annotations
@@ -33,7 +39,7 @@ from typing import Iterator
 from . import _native
 from . import compositor as composition
 
-__all__ = ["Names", "Painter", "Staged", "sources"]
+__all__ = ["Names", "Painter", "Sized", "Staged", "sources"]
 
 
 class Names:
@@ -74,15 +80,19 @@ class Names:
 
     def maker(self, maker, beside=()) -> str:
         """The name ``maker`` goes by, given to it the first time it is asked for."""
-        key = id(maker)
+        return self.lasting(maker, type(maker).__name__.lower(), beside)
+
+    def lasting(self, thing, kind: str, beside=()) -> str:
+        """The name of ``kind`` that ``thing`` goes by for as long as it lives, given the first time it is asked for."""
+        key = id(thing)
         known = self._makers.get(key)
-        if known is not None and known[0]() is maker:
+        if known is not None and known[0]() is thing:
             return known[1]
-        named = self.fresh(type(maker).__name__.lower(), beside)
+        named = self.fresh(kind, beside)
         try:
-            alive = weakref.ref(maker, lambda _, key=key, named=named: self._let_go(key, named))
+            alive = weakref.ref(thing, lambda _, key=key, named=named: self._let_go(key, named))
         except TypeError:
-            # Nothing says when this maker is gone, so its name is its own for one frame only.
+            # Nothing says when this thing is gone, so its name is its own for one frame only.
             return named
         self._makers[key] = (alive, named)
         self._taken.add(named)
@@ -115,24 +125,33 @@ _working: list["Painter"] = []
 
 
 class Painter:
-    """Paints makers at ``time`` seconds on the clock, for a frame of ``scale`` pixels a unit."""
+    """Paints makers at ``time`` seconds on the clock, for a frame of ``scale`` pixels a unit.
 
-    def __init__(self, time: float = 0.0, scale: float = 1.0, *, canvas=None, names: Names | None = None):
+    ``live`` says the frame is drawn on the graphics device at ``scale``,
+    as one of a run of frames shown as they come.
+    """
+
+    def __init__(self, time: float = 0.0, scale: float = 1.0, *, canvas=None, names: Names | None = None,
+                 live: bool = False):
         self.time = float(time)
         self.scale = float(scale)
+        #: Whether the frame is drawn on the graphics device at :attr:`scale`, one of a run shown as they come.
+        self.live = bool(live)
         #: What each maker shown in the composition made, by its name.
         self.surfaces: dict[str, object] = {}
         #: The names of the run of frames this one belongs to; its own when it stands alone.
         self.names = Names() if names is None else names
         self._alike: dict[tuple, int] = {}
         self._canvas = canvas
-        self._painted: dict[int, object] = {}
+        self._painted: dict[tuple, object] = {}
         self._named: dict[int, str] = {}
         self._contents: dict[int, object] = {}
         self._composed: dict[tuple, str] = {}
         self._held: dict[int, str] = {}
         self._kept: list = []
         self._open: list = []
+        # How many compositions shown at a size of their own are being lowered.
+        self._sizing = 0
 
     @staticmethod
     def current(time: float = 0.0) -> "Painter":
@@ -175,7 +194,10 @@ class Painter:
         named = self._named.get(id(maker))
         if named is not None:
             return named
-        surface = self.paint(maker)
+        # Only a surface the frame itself reads is read at the frame's own
+        # pixels a unit: not one shown inside another maker, nor in a
+        # composition made at a size and density of its own.
+        surface = self._made(maker, not self._open and not self._sizing)
         named = "canvas" if maker is self._canvas else self.names.maker(maker, self.surfaces)
         self._named[id(maker)] = named
         self.surfaces[named] = surface
@@ -193,8 +215,12 @@ class Painter:
         """
         if not (width > 0.0 and height > 0.0):
             raise ValueError(f"a composition is shown at a size, and {width:g} by {height:g} is none")
-        with self._at_work():
-            lowered = self._lower(composition._node(shown))
+        self._sizing += 1
+        try:
+            with self._at_work():
+                lowered = self._lower(composition._node(shown))
+        finally:
+            self._sizing -= 1
         key = (lowered, float(width), float(height), float(density))
         named = self._composed.get(key)
         if named is None:
@@ -222,7 +248,19 @@ class Painter:
 
     def paint(self, maker):
         """What ``maker`` makes at this painter's time: a picture, an image, or a world's staged scene."""
-        key = id(maker)
+        return self._made(maker, False)
+
+    def _made(self, maker, apart: bool):
+        """What ``maker`` makes, painted once however often it is asked for.
+
+        Shown ``apart``, as a surface of its own the frame reads at its
+        own pixels a unit, in a frame painted :attr:`live`, a maker that
+        can is painted as such a surface, which may show parts of itself
+        as surfaces of their own; painted for another maker to show, or
+        for a surface read at other pixels a unit, it never is.
+        """
+        apart = apart and self.live and hasattr(maker, "_paint_apart")
+        key = (id(maker), apart)
         if key in self._painted:
             return self._painted[key]
         if any(maker is open_maker for open_maker in self._open):
@@ -231,7 +269,7 @@ class Painter:
         self._open.append(maker)
         try:
             with self._at_work():
-                painted = maker._paint(self)
+                painted = maker._paint_apart(self) if apart else maker._paint(self)
         finally:
             self._open.pop()
         self._painted[key] = painted
@@ -252,6 +290,20 @@ class Painter:
             flat = isinstance(painted, (_native.Picture, _native.Image))
             self._contents[key] = painted if flat else composition.Shown(maker)
         return self._contents[key]
+
+
+@dataclass(frozen=True, eq=False)
+class Sized:
+    """A picture with a size of its own in units, which the device draws as fine as whatever reads it.
+
+    Its texture covers ``width`` by ``height`` units from the picture's
+    origin, in as many whole pixels as that rounds up to, and is kept
+    while the picture under its name stands.
+    """
+
+    picture: _native.Picture
+    width: float
+    height: float
 
 
 @dataclass(frozen=True, eq=False)
@@ -280,10 +332,10 @@ def sources(surfaces: dict[str, object], scale: float) -> dict[str, object]:
     """Painted surfaces as the device takes them, for a frame of ``scale`` pixels a unit.
 
     A world goes as its renderer readied with its scene, which the device
-    has render into a texture of the frame's, and a composition a drawing
+    has render into a texture of the frame's, a composition a drawing
     shows or a world wears goes as its description with its size in
     units, for the device to make as fine as whatever reads it, times its
-    own density.
+    own density, and a picture with a size of its own goes with that size.
     """
     taken = dict(surfaces)
     for name, surface in surfaces.items():
@@ -291,4 +343,6 @@ def sources(surfaces: dict[str, object], scale: float) -> dict[str, object]:
             taken[name] = surface.staged(scale)
         elif isinstance(surface, composition.Composed):
             taken[name] = surface._native()
+        elif isinstance(surface, Sized):
+            taken[name] = (surface.picture, surface.width, surface.height)
     return taken
