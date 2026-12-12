@@ -167,7 +167,16 @@ state is a stack:
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
   `end_shape`
 - layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=):`
-  draws a group apart and composites it as one
+  draws a group apart and composites it as one. `blend=` names how the
+  group meets what is beneath it: a CSS `mix-blend-mode` name mixes
+  their colours, `"add"` sums them, and a 2D canvas's compositing name
+  says which of the two shows. `"destination-out"` cuts the group's
+  shape out of what is beneath and `"destination-in"` keeps what is
+  beneath only inside it, which is a mask; `"source-in"`,
+  `"source-out"`, `"source-atop"`, `"destination-over"`,
+  `"destination-atop"` and `"xor"` are the rest. What is beneath is
+  everything drawn so far in the enclosing layer, so a cut meant for one
+  drawing is made inside a layer that holds that drawing alone
 - pictures and images: `image`, `draw`. `image` draws an `Image` at a
   place, stretched to a size if one is given, and draws a composition of
   `sigil.compositor` at the size it is given, which is the size the

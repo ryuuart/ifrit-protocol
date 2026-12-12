@@ -346,7 +346,27 @@ pub(crate) fn paint(value: &Bound<'_, PyAny>) -> PyResult<Paint> {
     })
 }
 
+/// A blend by its name. How the colours of a layer mix with what is
+/// beneath goes by the names CSS gives `mix-blend-mode`; which of the two
+/// shows where they overlap goes by the names a 2D canvas gives its
+/// compositing operations, where the source is the layer and the
+/// destination what is beneath it; `add` sums them.
 fn blend(name: &str) -> PyResult<BlendMode> {
+    let compose = match name {
+        "add" => Some(Compose::Plus),
+        "source-in" => Some(Compose::SrcIn),
+        "source-out" => Some(Compose::SrcOut),
+        "source-atop" => Some(Compose::SrcAtop),
+        "destination-over" => Some(Compose::DestOver),
+        "destination-in" => Some(Compose::DestIn),
+        "destination-out" => Some(Compose::DestOut),
+        "destination-atop" => Some(Compose::DestAtop),
+        "xor" => Some(Compose::Xor),
+        _ => None,
+    };
+    if let Some(compose) = compose {
+        return Ok(BlendMode::new(Mix::Normal, compose));
+    }
     let mix = match name {
         "normal" => Mix::Normal,
         "multiply" => Mix::Multiply,
@@ -364,10 +384,10 @@ fn blend(name: &str) -> PyResult<BlendMode> {
         "saturation" => Mix::Saturation,
         "color" => Mix::Color,
         "luminosity" => Mix::Luminosity,
-        "add" => return Ok(BlendMode::new(Mix::Normal, Compose::Plus)),
         other => {
             return Err(PyValueError::new_err(format!(
-                "'{other}' is not a blend mode: use a CSS mix-blend-mode name, or 'add'"
+                "'{other}' is not a blend: use a CSS mix-blend-mode name, a canvas compositing name such as \
+                 'destination-out', or 'add'"
             )));
         }
     };

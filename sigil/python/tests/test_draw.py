@@ -57,6 +57,37 @@ def test_push_and_pop_restore_paint_type_and_placement():
         pen.pop()
 
 
+def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
+    def drawn(blend):
+        graphics = Graphics(40, 40)
+        graphics.no_stroke()
+        with graphics.layer():
+            graphics.fill("#ff0000")
+            graphics.rect(0, 0, 30, 30)
+            with graphics.layer(blend=blend):
+                graphics.fill("#0000ff")
+                graphics.rect(20, 20, 20, 20)
+        image = render_cpu(graphics.finish(), 40, 40)
+        # Where only the red is, where both are, and where only the blue is.
+        return [image.pixel(*point) for point in ((10, 10), (25, 25), (35, 35))]
+
+    red, blue, clear = (255, 0, 0, 255), (0, 0, 255, 255), (0, 0, 0, 0)
+    assert drawn("normal") == [red, blue, blue]
+    assert drawn("destination-out") == [red, clear, clear]
+    assert drawn("destination-in") == [clear, red, clear]
+    assert drawn("source-in") == [clear, blue, clear]
+    assert drawn("source-out") == [clear, clear, blue]
+    assert drawn("source-atop") == [red, blue, clear]
+    assert drawn("destination-over") == [red, red, blue]
+    assert drawn("destination-atop") == [clear, red, blue]
+    assert drawn("xor") == [red, clear, blue]
+
+    with pytest.raises(ValueError, match="'erase' is not a blend: use a CSS mix-blend-mode name, a canvas "
+                                         "compositing name such as 'destination-out', or 'add'"):
+        with Graphics(4, 4).layer(blend="erase"):
+            pass
+
+
 def test_a_layer_fades_a_group_as_one():
     pen = Graphics(40, 40)
     pen.no_stroke()

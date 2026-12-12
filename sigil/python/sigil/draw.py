@@ -189,11 +189,23 @@ class Graphics:
         """Draws what is inside the ``with`` apart, then composites it as one.
 
         ``opacity`` fades the group as a whole, so overlapping shapes
-        inside it do not show through each other; ``blend`` is a CSS
-        mix-blend-mode name or ``"add"``; ``blur`` is a Gaussian sigma;
-        ``shadow`` is ``(dx, dy, sigma, colour)``; ``clip`` is a path, in
-        the current placement, outside which nothing is drawn. A layer
-        takes a blur or a shadow, not both.
+        inside it do not show through each other; ``blur`` is a Gaussian
+        sigma; ``shadow`` is ``(dx, dy, sigma, colour)``; ``clip`` is a
+        path, in the current placement, outside which nothing is drawn. A
+        layer takes a blur or a shadow, not both.
+
+        ``blend`` names how the group meets what is beneath it in the
+        layer it is drawn in. A CSS mix-blend-mode name mixes their
+        colours, and ``"add"`` sums them. A compositing name of a 2D
+        canvas says which of the two shows, the source being this group
+        and the destination what is beneath: ``"destination-out"`` cuts
+        the group's shape out of what is beneath, ``"destination-in"``
+        keeps what is beneath only inside it, and ``"source-in"``,
+        ``"source-out"``, ``"source-atop"``, ``"destination-over"``,
+        ``"destination-atop"`` and ``"xor"`` are the rest. What is
+        beneath is everything drawn so far in the enclosing layer, so a
+        cut meant for one drawing is made inside a layer that holds that
+        drawing alone.
         """
         self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow)
         self._layers += 1
