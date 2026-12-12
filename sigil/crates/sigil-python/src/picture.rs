@@ -1,8 +1,11 @@
+use std::f64::consts::FRAC_PI_2;
+
 use kurbo::{
     BezPath, Cap, Circle, Ellipse, Join, Line, ParamCurve, ParamCurveArclen, ParamCurveDeriv, Point,
-    Rect, RoundedRect, RoundedRectRadii, Shape, Stroke,
+    Rect, Shape, Stroke, Vec2,
 };
 use peniko::{BlendMode, Compose, Extend, Fill, Mix};
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
@@ -12,6 +15,9 @@ use crate::convert::{affine, color, refused};
 
 /// The accuracy arc lengths along a path are measured to, in path units.
 const ARCLEN_ACCURACY: f64 = 1e-3;
+
+/// How far the curves a shape is made of may stray from the shape, in path units.
+const PATH_TOLERANCE: f64 = 0.01;
 
 /// An outline: straight and curved segments, open or closed.
 #[pyclass(module = "sigil._native", from_py_object)]
@@ -34,19 +40,23 @@ impl Path {
 
     /// A rectangle with rounded corners. `radius` is one radius for every
     /// corner, or four in the order top left, top right, bottom right,
-    /// bottom left.
+    /// bottom left, each a number or `(across, down)` for a corner that is
+    /// a quarter of an ellipse. Radii too large for the rectangle are all
+    /// scaled down together until the two on every side fit it, as CSS
+    /// scales a box's corners; radii that fit are drawn as given.
     #[staticmethod]
     fn rounded_rect(x: f64, y: f64, width: f64, height: f64, radius: &Bound<'_, PyAny>) -> PyResult<Self> {
         let radii = if let Ok(radius) = radius.extract::<f64>() {
-            RoundedRectRadii::from_single_radius(radius)
-        } else if let Ok((top_left, top_right, bottom_right, bottom_left)) = radius.extract::<(f64, f64, f64, f64)>() {
-            RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left)
+            [Vec2::new(radius, radius); 4]
         } else {
-            return Err(PyTypeError::new_err(
-                "a corner radius is one number, or four for the top left, top right, bottom right and bottom left corners",
-            ));
+            let corners = radius
+                .extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>)>()
+                .map_err(|_| corner_refused())?;
+            [corner(&corners.0)?, corner(&corners.1)?, corner(&corners.2)?, corner(&corners.3)?]
         };
-        Ok(Self::of(&RoundedRect::new(x, y, x + width, y + height, radii)))
+        Ok(Self {
+            inner: rounded(Rect::new(x, y, x + width, y + height).abs(), radii),
+        })
     }
 
     #[staticmethod]
@@ -191,7 +201,7 @@ impl Path {
 impl Path {
     fn of(shape: &impl Shape) -> Self {
         Self {
-            inner: shape.to_path(0.01),
+            inner: shape.to_path(PATH_TOLERANCE),
         }
     }
 
@@ -203,6 +213,57 @@ impl Path {
         }
         Ok(())
     }
+}
+
+fn corner_refused() -> PyErr {
+    PyTypeError::new_err(
+        "a corner radius is one number, or four for the top left, top right, bottom right and bottom left corners, \
+         each a number or (across, down)",
+    )
+}
+
+/// One corner's radii, across and down, from a number or a pair.
+fn corner(value: &Bound<'_, PyAny>) -> PyResult<Vec2> {
+    if let Ok(radius) = value.extract::<f64>() {
+        return Ok(Vec2::new(radius.abs(), radius.abs()));
+    }
+    let (across, down) = value.extract::<(f64, f64)>().map_err(|_| corner_refused())?;
+    Ok(Vec2::new(across.abs(), down.abs()))
+}
+
+/// A rectangle with each corner a quarter of an ellipse, the corners
+/// clockwise from the top left, scaled down together where the two on a
+/// side do not fit it.
+///
+/// kurbo's `RoundedRect` has circular corners and cuts each radius to half
+/// the shorter side on its own, so its elements are written here in the
+/// order and at the tolerance it writes them, from elliptical arcs.
+fn rounded(rect: Rect, radii: [Vec2; 4]) -> BezPath {
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let fits = [
+        (rect.width(), top_left.x + top_right.x),
+        (rect.width(), bottom_left.x + bottom_right.x),
+        (rect.height(), top_left.y + bottom_left.y),
+        (rect.height(), top_right.y + bottom_right.y),
+    ]
+    .into_iter()
+    .filter(|(_, total)| *total > 0.0)
+    .fold(1.0_f64, |fits, (side, total)| fits.min(side / total));
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(|radius| radius * fits);
+    let quarter = |center: Point, radius: Vec2, quadrant: f64| {
+        kurbo::Arc::new(center, radius, FRAC_PI_2 * quadrant, FRAC_PI_2, 0.0).append_iter(PATH_TOLERANCE)
+    };
+    let mut path = BezPath::new();
+    path.move_to((rect.x0, rect.y0 + top_left.y));
+    path.extend(quarter(Point::new(rect.x0 + top_left.x, rect.y0 + top_left.y), top_left, 2.0));
+    path.line_to((rect.x1 - top_right.x, rect.y0));
+    path.extend(quarter(Point::new(rect.x1 - top_right.x, rect.y0 + top_right.y), top_right, 3.0));
+    path.line_to((rect.x1, rect.y1 - bottom_right.y));
+    path.extend(quarter(Point::new(rect.x1 - bottom_right.x, rect.y1 - bottom_right.y), bottom_right, 0.0));
+    path.line_to((rect.x0 + bottom_left.x, rect.y1));
+    path.extend(quarter(Point::new(rect.x0 + bottom_left.x, rect.y1 - bottom_left.y), bottom_left, 1.0));
+    path.close_path();
+    path
 }
 
 fn at(segment: kurbo::PathSeg, t: f64) -> (f64, f64, f64) {
@@ -272,9 +333,22 @@ pub(crate) struct Image {
 
 #[pymethods]
 impl Image {
+    /// An image from its pixels, `width * height * 4` bytes. Anything that
+    /// holds bytes as a buffer (`bytes`, a `bytearray`, a `memoryview`, an
+    /// `array.array` of bytes, an array of NumPy's) is copied whole; any
+    /// other sequence of numbers is read one at a time.
     #[staticmethod]
-    fn from_rgba8(width: u32, height: u32, data: Vec<u8>) -> PyResult<Self> {
-        sigil_picture::Image::from_rgba8(width, height, data)
+    fn from_rgba8(py: Python<'_>, width: u32, height: u32, data: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let pixels = match PyBuffer::<u8>::get(data) {
+            Ok(buffer) => buffer.to_vec(py)?,
+            Err(_) => data.extract::<Vec<u8>>().map_err(|_| {
+                PyTypeError::new_err(format!(
+                    "an image's pixels are bytes, or a buffer or sequence of numbers from 0 to 255, not {}",
+                    data.get_type().name().map_or_else(|_| "that".to_owned(), |name| name.to_string())
+                ))
+            })?,
+        };
+        sigil_picture::Image::from_rgba8(width, height, pixels)
             .map(|inner| Self { inner })
             .map_err(refused)
     }
@@ -300,8 +374,10 @@ impl Image {
         PyBytes::new(py, self.inner.rgba8())
     }
 
+    /// The image as PNG bytes. Other threads run while it is encoded.
     fn to_png<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
-        PyBytes::new(py, &self.inner.to_png())
+        let encoded = py.detach(|| self.inner.to_png());
+        PyBytes::new(py, &encoded)
     }
 
     fn pixel(&self, x: u32, y: u32) -> PyResult<(u8, u8, u8, u8)> {

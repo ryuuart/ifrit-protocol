@@ -64,6 +64,11 @@ in which nothing moves is rendered once.
 A refusal of what the caller wrote is a `ValueError` or `TypeError` in
 the caller's terms; a failure of the machine is a `RuntimeError`.
 
+`Image.from_rgba8` copies its pixels whole from anything that holds bytes
+as a buffer (`bytes`, a `memoryview`, an `array.array`, an array of
+NumPy's), and reads any other sequence a number at a time. `render_cpu`
+and `Image.to_png` let other Python threads run while they work.
+
 ## Boundary
 
 Nothing an author composes with is defined here. A graphics, an element, a

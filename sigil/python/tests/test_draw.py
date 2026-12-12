@@ -166,6 +166,26 @@ def test_shapes_cover_what_they_say():
                        "inside the triangle": 255, "beyond the triangle": 0}
 
 
+def test_a_rounded_rectangle_has_the_corners_it_is_given_scaled_down_together_where_two_do_not_fit_a_side():
+    def covered(radius, points):
+        pen = Graphics(60, 40)
+        pen.no_stroke()
+        pen.fill("#ffffff")
+        pen.path(Path.rounded_rect(0, 0, 60, 40, radius))
+        image = render_cpu(pen.finish(), 60, 40)
+        return [image.pixel(*point)[3] > 128 for point in points]
+
+    # Corners of thirty on a side forty high fit it, and are drawn at thirty.
+    assert covered((30, 30, 0, 0), [(2, 9), (29, 0), (59, 39)]) == [False, True, True]
+    # Corners of forty do not fit a side sixty wide, and all are scaled down by the same three quarters.
+    assert Path.rounded_rect(0, 0, 60, 40, (40, 40, 0, 0)) == Path.rounded_rect(0, 0, 60, 40, (30, 30, 0, 0))
+    assert Path.rounded_rect(0, 0, 60, 40, (80, 80, 80, 80)) == Path.rounded_rect(0, 0, 60, 40, 20)
+    # A corner given across and down is a quarter of an ellipse.
+    assert covered(((10, 30), 0, 0, 0), [(1, 5), (1, 20), (8, 1)]) == [False, True, True]
+    with pytest.raises(TypeError, match="a corner radius is one number, or four"):
+        Path.rounded_rect(0, 0, 60, 40, (1, 2, 3))
+
+
 def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(horizontal, vertical="baseline"):
         pen = Graphics(200, 100)

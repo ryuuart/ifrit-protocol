@@ -38,3 +38,49 @@ def test_an_image_is_a_paint_and_a_thing_to_draw():
     pen.image(image, 0, 0, 8, 4)
     drawn = render_cpu(pen.finish(), 8, 4)
     assert drawn.pixel(1, 2) == (255, 0, 0, 255) and drawn.pixel(6, 2) == (0, 0, 255, 255)
+
+
+def test_an_images_pixels_are_read_from_any_buffer_of_bytes_and_encoding_one_lets_other_threads_run():
+    import array
+    import pickle
+    import sys
+    import threading
+    import time
+
+    numpy = pytest.importorskip("numpy")
+    pixels = bytes([255, 0, 0, 255, 0, 0, 255, 128])
+    given = {
+        "bytes": pixels, "bytearray": bytearray(pixels), "memoryview": memoryview(pixels),
+        "array": array.array("B", pixels), "numpy": numpy.frombuffer(pixels, numpy.uint8).reshape(1, 2, 4),
+        # A buffer and nothing else: it cannot be read one number at a time.
+        "buffer alone": pickle.PickleBuffer(pixels), "list": list(pixels),
+    }
+    expected = Image.from_rgba8(2, 1, pixels)
+    assert {name: Image.from_rgba8(2, 1, data) == expected for name, data in given.items()} == dict.fromkeys(given, True)
+    with pytest.raises(TypeError, match="an image's pixels are bytes, or a buffer or sequence of numbers"):
+        Image.from_rgba8(2, 1, "pixels")
+
+    # Another thread counts while it holds the interpreter. Switching is left
+    # to the threads themselves, so it counts while the image is encoded only
+    # if encoding lets it go.
+    large = Image.from_rgba8(1024, 1024, bytes(range(256)) * 4 * 4096)
+    counted, stop = [0], threading.Event()
+
+    def count():
+        while not stop.is_set():
+            counted[0] += 1
+            time.sleep(0)
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1000.0)
+    counter = threading.Thread(target=count)
+    try:
+        counter.start()
+        before = counted[0]
+        large.to_png()
+        during = counted[0] - before
+    finally:
+        stop.set()
+        sys.setswitchinterval(interval)
+        counter.join()
+    assert during > 0
