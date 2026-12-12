@@ -68,8 +68,9 @@ def test_turns_and_shapes_are_what_their_words_say():
 
     # A bent sheet is as wide along its curve as a flat one, and its edges
     # go away from the viewer when the angle is positive.
-    kind, positions, normals, uvs, indices = bent(2.0, 1.0, math.pi, columns=8).mesh._lower()
-    assert kind == "triangles" and len(positions) == 18 and len(indices) == 8 * 6
+    curved = bent(2.0, 1.0, math.pi, columns=8).mesh
+    positions, normals, uvs, indices = curved.measures
+    assert curved.kind == "triangles" and len(positions) == 18 and len(indices) == 8 * 6
     radius = 2.0 / math.pi
     assert positions[0] == pytest.approx((-radius, 0.5, -radius))
     assert positions[4] == pytest.approx((0.0, 0.5, 0.0))
@@ -79,22 +80,22 @@ def test_turns_and_shapes_are_what_their_words_say():
 
     # A relief with no depth faces the viewer everywhere, and a mesh
     # given without normals faces the way its triangles are wound.
-    _, positions, normals, _, _ = relief(2, 2, lambda u, v: 0.0, columns=2, rows=2).mesh._lower()
+    positions, normals, _, _ = relief(2, 2, lambda u, v: 0.0, columns=2, rows=2).mesh.measures
     assert positions[0] == (-1.0, 1.0, 0.0) and all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    _, _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2])._lower()
-    assert normals == [(0.0, 0.0, 1.0)] * 3
+    _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).measures
+    assert normals == ((0.0, 0.0, 1.0),) * 3
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
 
     # A lathe sweeps its profile about y with the outside away from the
     # axis; a surface faces the side from which u runs right and v down;
     # a solid's faces are flat and face outward.
-    _, positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh._lower()
+    positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh.measures
     assert positions[0] == pytest.approx((1, 0, 0)) and positions[1] == pytest.approx((0, 0, 1))
     assert normals[0] == pytest.approx((1, 0, 0)) and uvs[0] == (0.0, 1.0) and len(indices) == 4 * 6
-    _, positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh._lower()
+    positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh.measures
     assert all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    _, positions, normals, _, indices = dodecahedron(1.0).mesh._lower()
+    positions, normals, _, indices = dodecahedron(1.0).mesh.measures
     assert len(positions) == 12 * 5 and len(indices) == 12 * 3 * 3
     assert all(math.hypot(*point) == pytest.approx(1.0) for point in positions)
     assert all(sum(a * b for a, b in zip(point, normal)) > 0.7 for point, normal in zip(positions, normals))
@@ -194,6 +195,33 @@ def test_a_maker_that_shows_itself_is_refused(needs_device, needs_page_engine):
 
     with pytest.raises(ValueError, match="shown inside itself"):
         Session(Loop).frame(0.0)
+
+
+def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(needs_device, monkeypatch):
+    from sigil import _native
+
+    read = []
+    triangles = _native.Triangles
+    monkeypatch.setattr(_native, "Triangles", lambda *lists: read.append(len(lists[0])) or triangles(*lists))
+    mesh = Mesh.triangles([(-1, -1, 0), (1, -1, 0), (-1, 1, 0)], [0, 1, 2])
+    # The points are kept as they were given, so nothing changes them under a mesh read once.
+    assert all(isinstance(part, tuple) for part in mesh.measures)
+
+    @sketch(size=(32, 32))
+    class Shown:
+        def setup(self):
+            self.world = World(32, 32)
+
+        def draw(self):
+            moved = self.context.clock.time / 1000
+            self.world.render(flat(world.shape(mesh, at=(moved, 0, 0), unlit=True)))
+            return self.world
+
+    session = Session(Shown)
+    for step in range(5):
+        image = session.frame(step / 60).render()
+        assert image.pixel(4, 27) == (255, 255, 255, 255) and image.pixel(27, 4)[3] == 0
+    assert read == [3]
 
 
 def test_light_falls_on_a_world(needs_device):

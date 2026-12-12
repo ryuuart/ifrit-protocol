@@ -1032,7 +1032,10 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   sheet rolled about a vertical axis), `relief` (a sheet pushed toward
   the viewer by a function), `lathe` (a profile turned about y),
   `parametric` (a surface through a function of two parameters),
-  `polyhedron`, `dodecahedron`, and `shape` over any `sigil.world.Mesh`
+  `polyhedron`, `dodecahedron`, and `shape` over any `sigil.world.Mesh`;
+  a mesh of triangles keeps its points as it was given them and is read
+  into the renderer once, so a large one made once and shown every frame
+  costs nothing for its size
 - placement, on every shape: `at`, `rotate` (three turns about x, y, z or
   a quaternion from `sigil.world.turn`), `scale`, `key`;
   `sigil.world.group` moves several objects as one body

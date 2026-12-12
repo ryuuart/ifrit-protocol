@@ -4,6 +4,8 @@
 //! toward the viewer. Colours are straight sRGB; light is in the units a
 //! physically based renderer expects (lux for a sun, lumens for a lamp).
 
+use std::sync::Arc;
+
 use sigil_core::Color;
 
 /// Where the scene is seen from.
@@ -87,7 +89,7 @@ pub enum Light {
 }
 
 /// The shape of an object, centred on its own origin.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum Mesh {
     /// A flat sheet in the x-y plane facing +z, textured edge to edge with
     /// the texture's top at +y.
@@ -101,12 +103,49 @@ pub enum Mesh {
     /// Triangles given point by point. `normals` and `uvs` are as long as
     /// `positions`; every three `indices` are one triangle, wound
     /// anticlockwise seen from its front.
+    ///
+    /// The lists are shared, so a scene described again with the same
+    /// lists is copied and compared without reading them: a mesh that
+    /// stays the same from frame to frame costs nothing however many
+    /// points it has.
     Triangles {
-        positions: Vec<[f32; 3]>,
-        normals: Vec<[f32; 3]>,
-        uvs: Vec<[f32; 2]>,
-        indices: Vec<u32>,
+        positions: Arc<[[f32; 3]]>,
+        normals: Arc<[[f32; 3]]>,
+        uvs: Arc<[[f32; 2]]>,
+        indices: Arc<[u32]>,
     },
+}
+
+/// Two meshes are equal when they are the same shape at the same measures;
+/// lists that are one list are equal without being read.
+impl PartialEq for Mesh {
+    fn eq(&self, other: &Self) -> bool {
+        fn same<T: PartialEq>(one: &Arc<[T]>, other: &Arc<[T]>) -> bool {
+            Arc::ptr_eq(one, other) || one == other
+        }
+        match (self, other) {
+            (Self::Rectangle { width, height }, Self::Rectangle { width: w, height: h }) => (width, height) == (w, h),
+            (Self::Box { size }, Self::Box { size: other }) => size == other,
+            (Self::Sphere { radius }, Self::Sphere { radius: other }) => radius == other,
+            (Self::Cylinder { radius, height }, Self::Cylinder { radius: r, height: h }) => (radius, height) == (r, h),
+            (Self::Torus { minor, major }, Self::Torus { minor: n, major: m }) => (minor, major) == (n, m),
+            (
+                Self::Triangles {
+                    positions,
+                    normals,
+                    uvs,
+                    indices,
+                },
+                Self::Triangles {
+                    positions: p,
+                    normals: n,
+                    uvs: u,
+                    indices: i,
+                },
+            ) => same(positions, p) && same(normals, n) && same(uvs, u) && same(indices, i),
+            _ => false,
+        }
+    }
 }
 
 /// How a material's alpha is used.

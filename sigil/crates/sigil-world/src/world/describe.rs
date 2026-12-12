@@ -42,7 +42,10 @@ impl World {
                     )));
                 }
             }
-            check_mesh(&object.mesh, &object.key)?;
+            // A mesh the object was placed with was checked when it was.
+            if self.objects.get(&object.key).is_none_or(|placed| placed.described.mesh != object.mesh) {
+                check_mesh(&object.mesh, &object.key)?;
+            }
         }
         let before = self.described.as_ref();
         let world = self.apps.main.world_mut();
@@ -293,10 +296,10 @@ fn unoriented(mesh: &scene::Mesh) -> Mesh {
             uvs,
             indices,
         } => Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions.clone())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.clone())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.clone())
-            .with_inserted_indices(Indices::U32(indices.clone())),
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions.to_vec())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.to_vec())
+            .with_inserted_indices(Indices::U32(indices.to_vec())),
     }
 }
 

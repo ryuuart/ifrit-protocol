@@ -12,7 +12,10 @@ gets the frame back, as bytes or as a texture of that device.
 A scene is a `Camera`, an `Ambient` light, `Light`s (directional, point,
 spot) and keyed `Object`s. An object is a `Mesh` (a rectangle, box,
 sphere, cylinder, torus, or `Triangles` given point by point), a
-`Material` and a placement. A material names the pixels it wears, given
+`Material` and a placement. A mesh of triangles holds its lists shared,
+so a scene described again with the same lists is copied and compared
+without reading them, and a mesh that stays the same costs a render
+nothing however many points it has. A material names the pixels it wears, given
 with `World::set_texture` as bytes or with `World::set_texture_from` as
 a texture of the device, which is how a drawing made by another library
 becomes the face of a surface:

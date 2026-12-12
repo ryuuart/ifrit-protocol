@@ -20,6 +20,7 @@ or by its place among the scene's objects when it has none.
 
 from __future__ import annotations
 
+import functools
 import math
 import struct
 import zlib
@@ -447,20 +448,22 @@ class Mesh:
 
         ``uvs`` say where on a texture each point is, from (0, 0) at the
         texture's top left to (1, 1) at its bottom right. Without
-        ``normals`` each point faces the way its triangles do.
+        ``normals`` each point faces the way its triangles do. The mesh
+        keeps the points as they were given and is read into the renderer
+        once, however many frames show it.
         """
-        positions = [_vector(point, "a point") for point in positions]
-        indices = [int(index) for index in indices]
+        positions = tuple(_vector(point, "a point") for point in positions)
+        indices = tuple(int(index) for index in indices)
         if len(indices) % 3 or any(not 0 <= index < len(positions) for index in indices):
             raise ValueError(f"a mesh's indices are whole triangles over its {len(positions)} points")
         if normals is None:
-            normals = _facing(positions, indices)
+            normals = tuple(_facing(positions, indices))
         else:
-            normals = [_vector(normal, "a normal") for normal in normals]
+            normals = tuple(_vector(normal, "a normal") for normal in normals)
         if uvs is None:
-            uvs = [(0.0, 0.0)] * len(positions)
+            uvs = ((0.0, 0.0),) * len(positions)
         else:
-            uvs = [(float(u), float(v)) for u, v in uvs]
+            uvs = tuple((float(u), float(v)) for u, v in uvs)
         if len(normals) != len(positions) or len(uvs) != len(positions):
             raise ValueError(f"a mesh of {len(positions)} points has a normal and a texture coordinate a point")
         return Mesh("triangles", (positions, normals, uvs, indices))
@@ -483,7 +486,14 @@ class Mesh:
         return Mesh.triangles(positions, indices, flat, uvs)
 
     def _lower(self) -> tuple:
+        if self.kind == "triangles":
+            return ("triangles", self._triangles)
         return (self.kind, *self.measures)
+
+    @functools.cached_property
+    def _triangles(self) -> _native.Triangles:
+        """The points as the renderer reads them, read the first time a scene is staged with them."""
+        return _native.Triangles(*self.measures)
 
     def describe(self) -> str:
         if self.kind == "triangles":
@@ -493,7 +503,7 @@ class Mesh:
         return f"{self.kind} {' by '.join(f'{measure:g}' for measure in self.measures)}"
 
 
-def _facing(positions: list[Vector], indices: list[int]) -> list[Vector]:
+def _facing(positions: Sequence[Vector], indices: Sequence[int]) -> list[Vector]:
     """A normal a point: the way the triangles around it face, larger triangles counting for more."""
     sums = [[0.0, 0.0, 0.0] for _ in positions]
     for at in range(0, len(indices), 3):

@@ -207,19 +207,19 @@ fn a_world_renders_what_a_scene_describes() {
     assert!(near(pixel(&frame, 44, 44), [255, 0, 255, 255]), "repainted {:?}", pixel(&frame, 44, 44));
     let mut pointed = scene.clone();
     pointed.objects[0].mesh = Mesh::Triangles {
-        positions: vec![[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [-0.5, 0.5, 0.0]],
-        normals: vec![[0.0, 0.0, 1.0]; 3],
-        uvs: vec![[0.0, 1.0], [1.0, 1.0], [0.0, 0.0]],
-        indices: vec![0, 1, 2],
+        positions: vec![[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [-0.5, 0.5, 0.0]].into(),
+        normals: vec![[0.0, 0.0, 1.0]; 3].into(),
+        uvs: vec![[0.0, 1.0], [1.0, 1.0], [0.0, 0.0]].into(),
+        indices: vec![0, 1, 2].into(),
     };
     let frame = world.render(&pointed).unwrap();
     assert!(near(pixel(&frame, 19, 44), [255, 0, 255, 255]), "inside {:?}", pixel(&frame, 19, 44));
     assert!(near(pixel(&frame, 44, 19), [0, 0, 0, 255]), "outside {:?}", pixel(&frame, 44, 19));
     pointed.objects[0].mesh = Mesh::Triangles {
-        positions: vec![[0.0; 3]; 3],
-        normals: vec![[0.0, 0.0, 1.0]; 3],
-        uvs: vec![[0.0; 2]; 3],
-        indices: vec![0, 1, 7],
+        positions: vec![[0.0; 3]; 3].into(),
+        normals: vec![[0.0, 0.0, 1.0]; 3].into(),
+        uvs: vec![[0.0; 2]; 3].into(),
+        indices: vec![0, 1, 7].into(),
     };
     let refused = world.render(&pointed).unwrap_err().to_string();
     assert!(refused.contains("not whole triangles over its 3 points"), "{refused}");

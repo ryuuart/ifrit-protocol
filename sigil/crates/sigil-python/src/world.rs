@@ -1,6 +1,7 @@
 //! A scene in three dimensions read from Python values and rendered.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
@@ -15,6 +16,46 @@ use crate::picture::Image;
 /// How many different things worlds have been readied to render, all
 /// worlds together, so that no two of them go by one number.
 static READIED: AtomicU64 = AtomicU64::new(0);
+
+/// Triangles given point by point, read once: a scene that shows them in
+/// every frame hands the renderer the same lists without reading them
+/// again.
+#[pyclass(module = "sigil._native", frozen)]
+pub(crate) struct Triangles {
+    mesh: Mesh,
+}
+
+#[pymethods]
+impl Triangles {
+    /// `normals` and `uvs` are as long as `positions`, and every three
+    /// `indices` are one triangle over them, wound anticlockwise seen from
+    /// its front.
+    #[new]
+    fn new(positions: Vec<[f32; 3]>, normals: Vec<[f32; 3]>, uvs: Vec<[f32; 2]>, indices: Vec<u32>) -> PyResult<Self> {
+        let count = positions.len();
+        if normals.len() != count || uvs.len() != count {
+            return Err(PyValueError::new_err(format!(
+                "a mesh of {count} positions was given {} normals and {} texture coordinates: there is one \
+                 of each a point",
+                normals.len(),
+                uvs.len()
+            )));
+        }
+        if indices.len() % 3 != 0 || indices.iter().any(|index| *index as usize >= count) {
+            return Err(PyValueError::new_err(format!(
+                "a mesh's indices are whole triangles over its {count} points"
+            )));
+        }
+        Ok(Self {
+            mesh: Mesh::Triangles {
+                positions: Arc::from(positions),
+                normals: Arc::from(normals),
+                uvs: Arc::from(uvs),
+                indices: Arc::from(indices),
+            },
+        })
+    }
+}
 
 /// A renderer of scenes whose surfaces wear, as their materials, images
 /// and the surfaces of the frame the world is drawn in.
@@ -295,7 +336,8 @@ fn read_object(from: &Bound<'_, PyDict>) -> PyResult<Object> {
     })
 }
 
-/// A mesh is its kind followed by that kind's measures.
+/// A mesh is its kind followed by that kind's measures; triangles are
+/// followed by the `Triangles` they are.
 fn read_mesh(from: &Bound<'_, PyTuple>) -> PyResult<Mesh> {
     let kind: String = from.get_item(0)?.extract()?;
     let measure = |index: usize| -> PyResult<f32> { from.get_item(index)?.extract() };
@@ -316,12 +358,16 @@ fn read_mesh(from: &Bound<'_, PyTuple>) -> PyResult<Mesh> {
             minor: measure(1)?,
             major: measure(2)?,
         },
-        "triangles" => Mesh::Triangles {
-            positions: from.get_item(1)?.extract()?,
-            normals: from.get_item(2)?.extract()?,
-            uvs: from.get_item(3)?.extract()?,
-            indices: from.get_item(4)?.extract()?,
-        },
+        "triangles" => {
+            let given = from.get_item(1)?;
+            let Ok(triangles) = given.cast::<Triangles>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "a mesh of triangles is given as Triangles, which read its points once, not as {}",
+                    given.get_type().name()?
+                )));
+            };
+            triangles.get().mesh.clone()
+        }
         other => {
             return Err(PyValueError::new_err(format!(
                 "'{other}' is not a mesh: use rectangle, box, sphere, cylinder, torus or triangles"
