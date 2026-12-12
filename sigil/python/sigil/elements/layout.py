@@ -121,8 +121,15 @@ class Layout:
     def mounted(self, placed) -> None:
         """An element was mounted. Its description is stated next."""
 
-    def stated(self, placed, before) -> None:
-        """An element's description changed from ``before``, which is ``None`` for one just mounted."""
+    def stated(self, placed, before) -> bool | None:
+        """An element was stated anew from ``before``, which is ``None`` for one just mounted.
+
+        ``False`` says that what it was stated with moves nothing: every
+        place stands as it was, and the tree does not ask for an arrange
+        on its account. Anything else, as this answers, says places may
+        have changed. An element whose description, and what reaches it
+        from the elements it is in, did not change is not stated at all.
+        """
 
     def ordered(self, placed) -> None:
         """An element's children are now ``placed.children``, in that order."""
@@ -252,18 +259,23 @@ class BoxLayout(Layout):
         if placed.element.kind.measured:
             self._boxes.set_content(placed.handle, placed.handle)
 
-    def stated(self, placed, before) -> None:
+    def stated(self, placed, before) -> bool:
+        """Gives the element's box what its settings changed; ``False`` when they are the ones it already applied."""
         settings, was = self._applied.get(placed.handle, (None, {}))
         if settings is placed.settings:
-            return
+            return False
         declared = {name: value for name, value in vars(placed.settings).items()
                     if value is not None and name != _DEPTH}
+        moved = settings is None or settings.z_index != placed.settings.z_index
         for name in was.keys() - declared.keys():
             self._boxes.reset(placed.handle, name.replace("_", "-"))
+            moved = True
         for name, value in declared.items():
             if was.get(name) != value:
                 self._boxes.set(placed.handle, name.replace("_", "-"), value)
+                moved = True
         self._applied[placed.handle] = (placed.settings, declared)
+        return moved
 
     def ordered(self, placed) -> None:
         self._boxes.set_children(placed.handle, [child.handle for child in placed.children])

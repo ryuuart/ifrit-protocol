@@ -33,6 +33,21 @@ def pair(old: Sequence[Mounted], new: Sequence[Described],
     ``new`` and holds ``None`` where a child is new; the second holds, in
     their old order, the children no new one claimed.
     """
+    if len(old) == len(new):
+        # Where each new child is who the old one in its place was, and no
+        # key is given twice, the rule pairs them in place: that is checked
+        # first, as it is what a tree described again mostly meets.
+        keys: set = set()
+        for mounted, described in zip(old, new):
+            who = described_as(described)
+            if who != mounted_as(mounted):
+                break
+            if who[0]:
+                if who[1] in keys:
+                    break
+                keys.add(who[1])
+        else:
+            return list(old), []
     keyed: dict[Hashable, Mounted] = {}
     loose: dict[Hashable, list[Mounted]] = {}
     for mounted in old:

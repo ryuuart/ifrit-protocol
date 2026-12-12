@@ -2,7 +2,10 @@
 
 An element is a value. It holds what was declared and nothing that was
 computed, so two built from the same arguments are equal, and a function
-from data to an element is all a component is.
+from data to an element is all a component is. It is not changed after
+it is made: a tree takes an element equal to the one it mounted as
+saying nothing new, and the very element it mounted, given again, as
+saying nothing new of anything in it either.
 """
 
 from __future__ import annotations
@@ -97,6 +100,32 @@ class Element:
         stated._unresolved = self._unresolved or relative
         return stated
 
+    def _alike(self, other: "Element") -> bool:
+        """Whether ``other`` states what this element does, whatever children each holds.
+
+        The cheaper parts are compared first, and each by identity before
+        equality. Declarations written alike are read alike, so those are
+        compared as written first, and as read only where they were
+        written otherwise. Parts that cannot be compared are taken to
+        differ.
+        """
+        if self is other:
+            return True
+        try:
+            return bool(
+                self.kind is other.kind
+                and (self.key is other.key or self.key == other.key)
+                and (self.painters is other.painters or self.painters == other.painters)
+                and (self.classes is other.classes or self.classes == other.classes)
+                and (self.sheet is other.sheet or self.sheet == other.sheet)
+                and (self.content is other.content or self.content == other.content)
+                and (self.options is other.options or self.options == other.options)
+                and ((self.declared == other.declared and self._typed == other._typed)
+                     or (self.own == other.own and self.inherited == other.inherited
+                         and self.settings == other.settings and _taken(self) == _taken(other))))
+        except Exception:
+            return False
+
     def _parts(self) -> tuple:
         return (self.kind, self.children, self.key, self.classes, self.sheet, self.settings, self.own,
                 self.inherited, self.content, self.options, self.painters)
@@ -110,6 +139,11 @@ class Element:
         named = "".join(f".{name}" for name in sorted(self.classes))
         key = "" if self.key is None else f" key={self.key!r}"
         return f"<{self.kind.name}{named}{key} with {len(self.children)} children>"
+
+
+def _taken(element: Element) -> set[str]:
+    """The names an element takes back with ``None``, which take them back from the rules that match it too."""
+    return {name for name, value in element.declared.items() if value is None}
 
 
 def _steps(paint) -> tuple[Callable, ...] | None:

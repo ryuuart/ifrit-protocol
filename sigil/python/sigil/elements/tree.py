@@ -4,8 +4,12 @@ A :class:`Tree` is a reconciler. It keeps one :class:`Placed` for
 every element of the last description, and describing again changes only
 what differs: a child with a key is the same child wherever it moves, one
 without is the next of its kind, and what is no longer described is let
-go. It decides nothing else. Where each element stands it asks of its
-:class:`~sigil.elements.Layout`, and what an element is, of the element's
+go. An element is a value, so one equal to the element mounted, under
+what the element it is in passed down before, is not stated again, and
+the very element mounted, given again, is passed over with everything in
+it. It decides nothing else. Where each element stands it asks of its
+:class:`~sigil.elements.Layout`, and only when something the layout reads
+changed; what an element is, it asks of the element's
 :class:`~sigil.elements.Kind`; painting walks the placed elements in order.
 """
 
@@ -43,18 +47,16 @@ class Placed:
     key, changes this one and makes no other.
     """
 
-    __slots__ = ("element", "parent", "children", "offset", "inherited", "own", "shows", "rules", "depends",
-                 "state", "handle", "settings", "place", "_tree", "_origin", "_sizes", "_scope", "_styled")
+    __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
+                 "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_styled",
+                 "_context", "_altered")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
         self.element = element
         self.parent = parent
         self.children: list[Placed] = []
-        #: How far, across and down, the element and everything in it is
-        #: painted from where layout put it. It lasts until a description is
-        #: rendered again.
-        self.offset = (0.0, 0.0)
+        self._offset = (0.0, 0.0)
         #: The type and ink in force here: what the element and the rules
         #: that match it state, over what the element it is in has, every
         #: length in units.
@@ -95,10 +97,31 @@ class Placed:
         # match it state it, when the tree last stated it.
         self._scope: sheets.Scope | None = None
         self._styled: Element | None = None
+        # What the element it is in passed down when it was last stated:
+        # the type and ink in force there, the sheets in force there, and
+        # the size a rem was times. ``None`` until it is first stated.
+        self._context: tuple | None = None
+        # Whether an element in it was stated anew by ``set`` since it was
+        # last described, so that what is mounted inside it is not what its
+        # element describes.
+        self._altered = False
 
     @property
     def key(self):
         return self.element.key
+
+    @property
+    def offset(self) -> tuple[float, float]:
+        """How far, across and down, the element and everything in it is painted from where layout put it.
+
+        It lasts until a description is rendered again.
+        """
+        return self._offset
+
+    @offset.setter
+    def offset(self, moved: tuple[float, float]) -> None:
+        self._offset = moved
+        self._tree._offsets.add(self)
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
@@ -177,8 +200,10 @@ class Placed:
         The element keeps its children and its place; ``None`` takes a
         declaration back, and ``content`` replaces what the element shows,
         such as a text's string. This is how what was described once is
-        changed afterwards. A later description given to the tree states
-        everything again, this element included.
+        changed afterwards. What the element holds is stated again only
+        where what the element passes down to it changed, and nothing else
+        in the tree is visited. A later description given to the tree
+        brings the element back to what that description says.
         """
         self._tree._restate(self, self.element.restated(content=content, **declared))
 
@@ -236,7 +261,12 @@ class Tree:
         self._rem = self._size
         self._root: Placed | None = None
         self._mounted: dict[int, Placed] = {}
-        self._by_key: dict = {}
+        # The first element with each key, in the tree's order, or ``None``
+        # when something was mounted, let go or reordered since it was made.
+        self._by_key: dict | None = None
+        # The elements whose offset was set since the last render.
+        self._offsets: set[Placed] = set()
+        # Whether something the layout reads changed since it last arranged.
         self._stale = True
         self._counts = Counts()
 
@@ -250,13 +280,20 @@ class Tree:
         return dataclasses.replace(self._counts)
 
     def resize(self, width: float, height: float) -> None:
-        self.width, self.height = float(width), float(height)
-        self._stale = True
+        width, height = float(width), float(height)
+        if (width, height) != (self.width, self.height):
+            self.width, self.height = width, height
+            self._stale = True
 
     # -- description to what is mounted ------------------------------------------
 
     def render(self, description) -> None:
         """Makes what is mounted match a description, changing only what differs.
+
+        An element equal to the one mounted where it falls, under the same
+        type, ink, sheets and rem as before, is not stated again, and the
+        very element mounted, given again, is passed over with everything
+        in it. Every offset set since the last render is set back.
 
         A description the layout refuses raises, and leaves nothing
         mounted: the next description starts the tree afresh.
@@ -264,27 +301,26 @@ class Tree:
         surface = box(description, **self._declared)
         self._rem = self._size
         try:
-            self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface], ROOT)[0]
+            self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
+                                         (ROOT, None, self._rem))[0]
         except BaseException:
             # Part of the description is mounted and part is not, and no
             # description stands for that, so the layout is told to let
             # everything go.
             for placed in self._mounted.values():
                 self.layout.released(placed)
-            self._mounted, self._root, self._by_key, self._stale = {}, None, {}, True
+            self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
             raise
-        for placed in self._walk(self._root):
-            placed.offset = (0.0, 0.0)
-        self._index()
+        for placed in self._offsets:
+            placed._offset = (0.0, 0.0)
+        self._offsets.clear()
 
-    def _index(self) -> None:
-        self._by_key = {}
-        for placed in self._walk(self._root):
-            if placed.key is not None:
-                self._by_key.setdefault(placed.key, placed)
-        self._stale = True
+    def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple) -> list[Placed]:
+        """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
-    def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], inherited: dict) -> list[Placed]:
+        ``context`` is that: the type and ink in force in ``parent``, the
+        sheets in force there, and the size a rem is times.
+        """
         was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
         for placed in left:
             self._release(placed)
@@ -294,31 +330,53 @@ class Tree:
                 placed = Placed(self, element, parent)
                 self._mounted[id(placed)] = placed
                 self.layout.mounted(placed)
-                self._describe(placed, None, element, inherited)
+                self._describe(placed, None, element, context)
             else:
-                before, placed.element = placed.element, element
-                self._describe(placed, before, element, inherited)
+                self._redescribe(placed, element, context)
             result.append(placed)
         return result
+
+    def _redescribe(self, placed: Placed, element: Element, context: tuple) -> None:
+        """Brings a mounted element and what it holds up to a new description, stating only what changed."""
+        before = placed.element
+        if _unchanged(placed._context, context):
+            if element is before and not placed._altered:
+                return
+            if before._alike(element):
+                # Nothing it states changed and nothing that reaches it
+                # did, so it is not stated. The equal element is its
+                # description now, and what it held of the one before as
+                # that one wrote it, it holds of this one.
+                placed.element = element
+                if placed.own is before.own:
+                    placed.own = element.own
+                if placed.shows is before.content:
+                    placed.shows = element.content
+                if placed._styled is before:
+                    placed._styled = element
+                self._describe_children(placed, element)
+                return
+        placed.element = element
+        self._describe(placed, before, element, context)
 
     def _restate(self, placed: Placed, element: Element) -> None:
         """States one mounted element anew, leaving what it holds mounted as it is.
 
         What is in it is not described again, so a change made to one of
-        them earlier stands; each only takes the type and ink that now
-        reach it.
+        them earlier stands; each is stated again only where the type,
+        ink, sheets or rem that reach it changed.
         """
         if id(placed) not in self._mounted:
             raise ValueError("this element is no longer mounted: a later description left it out")
-        inherited = ROOT if placed.parent is None else placed.parent.inherited
+        context = self._context_of(placed.parent)
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
         styling = self._styling(placed, element)
-        resolution = self._resolution(placed, styling[2], inherited)
+        resolution = self._resolution(placed, styling[2], context[0])
         settings = _read(self.layout, element, styling[2], styling[1], resolution[3:])
         before, placed.element = placed.element, element
         rem = self._rem
         try:
-            self._state(placed, before, element, inherited, styling, resolution, settings)
+            self._state(placed, before, element, context, styling, resolution, settings)
             if placed.parent is None:
                 self._rem = placed.inherited["size"]
             self._state_inside(placed)
@@ -328,27 +386,50 @@ class Tree:
             # everything in it are stated back as they were, so a refusal
             # leaves them all as they were.
             placed.element, self._rem = before, rem
-            self._state(placed, element, before, inherited)
+            self._state(placed, element, before, context)
             self._state_inside(placed)
             self._stale = True
             raise
-        self._index()
+        # What is mounted in the elements it is in is no longer what their descriptions say.
+        above = placed.parent
+        while above is not None and not above._altered:
+            above._altered = True
+            above = above.parent
 
     def _state_inside(self, placed: Placed) -> None:
-        """States everything in an element anew as it is described, under what the element now passes down."""
-        for inside in self._walk(placed):
-            if inside is not placed:
-                self._state(inside, inside.element, inside.element, inside.parent.inherited)
+        """States again, as each is described, what an element holds where what reaches it changed, and nothing else."""
+        context = self._context_of(placed)
+        for inside in placed.children:
+            if not _unchanged(inside._context, context):
+                self._state(inside, inside.element, inside.element, context)
+                self._state_inside(inside)
 
-    def _describe(self, placed: Placed, before: Element | None, element: Element, inherited: dict) -> None:
-        """Brings a placed element and what it holds up to its new description."""
-        self._state(placed, before, element, inherited)
-        children = self._reconcile(placed, placed.children, list(element.children), placed.inherited)
-        changed = len(children) != len(placed.children) or any(
-            now is not was for now, was in zip(children, placed.children))
+    def _context_of(self, placed: Placed | None) -> tuple:
+        """What an element passes down to the elements in it; for ``None``, what the root is stated under."""
+        if placed is None:
+            return (ROOT, None, self._rem)
+        return (placed.inherited, placed._scope, self._rem)
+
+    def _describe(self, placed: Placed, before: Element | None, element: Element, context: tuple) -> None:
+        """States a placed element anew, then brings what it holds up to its description."""
+        self._state(placed, before, element, context)
+        self._describe_children(placed, element)
+
+    def _describe_children(self, placed: Placed, element: Element) -> None:
+        """Brings what a placed element holds up to its description, under what the element passes down."""
+        placed._altered = False
+        if not element.children and not placed.children:
+            return
+        children = self._reconcile(placed, placed.children, element.children, self._context_of(placed))
+        # Placed elements compare by identity, so this says whether any child is another or in another place.
+        changed = children != placed.children
         placed.children = children
         if changed:
+            # Whatever is mounted or let go changes the children of the
+            # element it is in, so this is where the layout and the key
+            # index learn of it.
             self.layout.ordered(placed)
+            self._by_key, self._stale = None, True
 
     def _styling(self, placed: Placed, element: Element) -> tuple:
         """The sheets in force at an element, the rules that match it, and it as they and it state it.
@@ -381,17 +462,21 @@ class Tree:
             return (typed, element.own, element.content, size, size if placed.parent is None else self._rem)
         return _resolved(element, inherited, None if placed.parent is None else self._rem)
 
-    def _state(self, placed: Placed, before: Element | None, element: Element, inherited: dict,
+    def _state(self, placed: Placed, before: Element | None, element: Element, context: tuple,
                styling: tuple | None = None, resolution: tuple | None = None, settings=None) -> None:
         """Brings a placed element's own layout, type, paint and measured content up to a description.
 
-        The rules that match the element come first, then type, so the
-        element's layout settings and its own paint are read with its em
-        and rem in units. The layout reads the settings again when they,
-        with the rules', or the kind change, or when an em or a rem in
-        them is times a size that changed.
+        ``context`` is what the element it is in passes down. The rules
+        that match the element come first, then type, so the element's
+        layout settings and its own paint are read with its em and rem in
+        units. The layout reads the settings again when they, with the
+        rules', or the kind change, or when an em or a rem in them is
+        times a size that changed. Type equal to what the element passed
+        down before is passed down as the same dict, so what is in it
+        finds what reaches it unchanged.
         """
         self._counts.stated += 1
+        inherited = context[0]
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
         sizes = tuple(sizes)
@@ -403,14 +488,19 @@ class Tree:
             placed.settings = _read(self.layout, element, styled, matched, sizes)
         placed._sizes = sizes
         placed._scope, placed._styled, placed.rules = scope, styled, matched.rules
-        self.layout.stated(placed, before)
+        if self.layout.stated(placed, before) is not False:
+            self._stale = True
+        if typed is not placed.inherited and typed is not inherited and _equal(typed, placed.inherited):
+            typed = placed.inherited
         placed.inherited, placed.own, placed.shows = typed, own, content
+        placed._context = context
         kind = element.kind
         if kind.measured:
             depends = kind.depends(placed)
             if before is None or depends != placed.depends:
                 placed.depends, placed.state = depends, {}
                 self.layout.remeasure(placed)
+                self._stale = True
 
     def _release(self, placed: Placed) -> None:
         for child in placed.children:
@@ -426,13 +516,24 @@ class Tree:
     # -- what is mounted to places -------------------------------------------
 
     def lay_out(self) -> None:
-        """Gives every element its rectangle, if the description changed since they were last given."""
+        """Gives every element its rectangle, if something the layout reads changed since they were last given.
+
+        That is an element mounted, let go or stated anew in a way its
+        layout says may move something, children reordered, content to be
+        measured anew, or the surface resized. An arrange that raises is
+        asked again by the next question.
+        """
         if not self._stale or self._root is None:
             return
-        self._stale = False
         self._counts.arranged += 1
-        self.layout.arrange(self._root, self.width, self.height)
-        self._locate(self._root, 0.0, 0.0)
+        # Done while it arranges, so a question asked from inside the layout is not an arrange of its own.
+        self._stale = False
+        try:
+            self.layout.arrange(self._root, self.width, self.height)
+            self._locate(self._root, 0.0, 0.0)
+        except BaseException:
+            self._stale = True
+            raise
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
@@ -474,6 +575,12 @@ class Tree:
 
     def find(self, key) -> Placed | None:
         """The element with a key, the first in the tree's order when several have it."""
+        if self._by_key is None:
+            self._by_key = {}
+            if self._root is not None:
+                for placed in self._walk(self._root):
+                    if placed.key is not None:
+                        self._by_key.setdefault(placed.key, placed)
         return self._by_key.get(key)
 
     def bounds(self, key) -> tuple[float, float, float, float] | None:
@@ -582,6 +689,23 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
             style.resolved(element.own, size, rem),
             spans.resolved(element.content, size, rem),
             size, rem)
+
+
+def _unchanged(before: tuple | None, context: tuple) -> bool:
+    """Whether what reaches an element is what reached it when it was last stated.
+
+    The type and the sheets are the same objects, which a stated element
+    keeps while they are equal, and the rem is equal.
+    """
+    return before is not None and before[0] is context[0] and before[1] is context[1] and before[2] == context[2]
+
+
+def _equal(one: dict, other: dict) -> bool:
+    """Whether two dicts of type are equal; one whose values cannot be compared is not."""
+    try:
+        return bool(one == other)
+    except Exception:
+        return False
 
 
 def _identity(element: Element) -> tuple[bool, object]:

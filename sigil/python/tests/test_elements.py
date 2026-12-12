@@ -52,9 +52,15 @@ def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_u
 
     # A refused description leaves nothing mounted, and the next starts afresh.
     tree.render(box(key="kept"))
+    kept = tree.find("kept")
+    kept.offset = (5, 5)
     with pytest.raises(TypeError, match="'colour'"):
         tree.render([box(key="kept"), box(box(colour="red"))])
     assert (len(tree), tree.root, tree.find("kept"), len(tree.layout._boxes)) == (0, None, None, 1)
+    before = tree.counts
+    tree.render(box(key="kept"))
+    assert tree.find("kept") is not kept and tree.find("kept").offset == (0, 0)
+    assert tree.bounds("kept") == (0, 0, 100, 0) and tree.counts - before == Counts(stated=2, arranged=1)
 
     # A refused restatement leaves the element as it was.
     tree.render(box(key="a", width=10, height=10))
@@ -153,6 +159,203 @@ def test_a_tree_counts_the_work_it_does():
     before = tree.counts
     tree.paint()
     assert tree.counts - before == Counts(recorded=8)
+
+
+CARDS = [rule(":root", size="12pt"), rule(".card", padding="0.5em", gap="0.25rem", fill="#203040"),
+         rule(".title", size="1.5em", weight=700)]
+
+
+def cards(titles={}, **first):
+    """Three cards in a row, styled by ``CARDS``, titled as ``titles`` says, the first declaring ``first`` too."""
+    return row((box(text(titles.get(name, f"Card {name}"), classes="title"), text("body", letter_spacing="0.1em"),
+                    key=name, classes="card", width="6rem", **(first if name == "a" else {}))
+                for name in "abc"), gap=8)
+
+
+def test_a_description_equal_to_the_last_states_nothing_again_and_arranges_nothing():
+    tree = Tree(400, 200, sheet=CARDS)
+    tree.render(cards())
+    tree.lay_out()
+    placed = [tree.find(name) for name in "abc"]
+    where = [tree.bounds(name) for name in "abc"]
+
+    before = tree.counts
+    tree.render(cards())
+    tree.lay_out()
+    assert tree.counts - before == Counts()
+    assert [tree.find(name) for name in "abc"] == placed and [tree.bounds(name) for name in "abc"] == where
+
+
+def test_of_a_description_that_changes_one_element_only_that_element_is_stated():
+    tree = Tree(400, 200, sheet=CARDS)
+    tree.render(cards())
+    tree.lay_out()
+
+    # A fill reaches nothing in the card, and moves nothing.
+    before = tree.counts
+    tree.render(cards(fill="#ff0000"))
+    tree.lay_out()
+    assert tree.counts - before == Counts(stated=1)
+    assert tree.find("a").own["fill"] == "#ff0000"
+
+    # The card that was red is described without its fill again, and one text in the next is other text,
+    # which is measured anew and so laid out.
+    before = tree.counts
+    tree.render(cards({"b": "Card B"}))
+    tree.lay_out()
+    assert tree.counts - before == Counts(stated=2, arranged=1)
+    assert (tree.find("b").children[0].text.text, tree.find("a").own["fill"]) == ("Card B", "#203040")
+
+
+def test_the_very_element_mounted_given_again_is_passed_over_with_everything_in_it(monkeypatch):
+    compared = []
+    alike = Element._alike
+    monkeypatch.setattr(Element, "_alike", lambda one, other: compared.append(other) or alike(one, other))
+    held = box(text("Card", classes="title"), text("body"), key="held", classes="card")
+    tree = Tree(400, 200, sheet=CARDS)
+    tree.render([held, text("one", key="other")])
+
+    # Another part of the description changed; the held element and what it holds are not looked into.
+    compared.clear()
+    before = tree.counts
+    tree.render([held, text("two", key="other")])
+    assert tree.counts - before == Counts(stated=1)
+    assert not {id(element) for element in compared} & {id(held), *(id(child) for child in held.children)}
+
+    # An element in it stated anew is brought back to what the very same element describes.
+    body = tree.find("held").children[1]
+    body.set(content="changed", ink="#ff0000")
+    tree.render([held, text("two", key="other")])
+    assert (body.element is held.children[1], body.shows, body.ink) == (True, "body", "#000000")
+
+
+def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_new_value():
+    def described(size=10, sheet=None):
+        return [box(text("a", key="inside", letter_spacing="0.5em"), key="outer", size=size, sheet=sheet),
+                box(text("b", key="beside"), key="sibling")]
+
+    tree = Tree(200, 100)
+    tree.render(described())
+    assert tree.find("inside").inherited["letter_spacing"] == 5
+
+    # Its type: the text in it is stated, and an em in it is times the new size.
+    before = tree.counts
+    tree.render(described(size=20))
+    assert tree.counts - before == Counts(stated=2)
+    assert tree.find("inside").inherited["letter_spacing"] == 10
+
+    # Its sheet: what is in it is matched by the new rules.
+    before = tree.counts
+    tree.render(described(size=20, sheet=[rule("text", ink="#ff0000")]))
+    assert tree.counts - before == Counts(stated=2)
+    assert (tree.find("inside").ink, tree.find("beside").ink) == ("#ff0000", "#000000")
+
+
+def test_setting_an_element_states_it_alone_unless_what_it_passes_down_changed_and_arranges_for_layout_alone():
+    for count in (3, 300):
+        tree = Tree(1000, 1000, sheet=CARDS)
+        tree.render(grid((box(text(f"{index}"), key=index, classes="card", size=12) for index in range(count)),
+                         grid_template_columns="repeat(10, 1fr)"))
+        tree.lay_out()
+        card = tree.find(1)
+        leaf = card.children[0]
+
+        before = tree.counts
+        leaf.set(fill="#ff0000", ink="#00ff00")
+        tree.lay_out()
+        assert tree.counts - before == Counts(stated=1), count
+        assert (leaf.own["fill"], leaf.ink) == ("#ff0000", "#00ff00")
+
+        # A fill of the card's own reaches nothing in it, though the card states type; its ink does, and the
+        # text in it is stated too.
+        before = tree.counts
+        card.set(fill="#0000ff")
+        tree.lay_out()
+        assert tree.counts - before == Counts(stated=1), count
+        card.set(fill="#0000ff", ink="#ffffff")
+        tree.lay_out()
+        assert tree.counts - before == Counts(stated=3), count
+        assert leaf.ink == "#00ff00" and tree.find(2).children[0].ink == "#000000"
+
+        before = tree.counts
+        leaf.set(width=40)
+        assert leaf.bounds[2] == 40
+        assert tree.counts - before == Counts(stated=1, arranged=1), count
+
+
+def test_a_layout_is_asked_to_arrange_when_its_stated_does_not_say_nothing_moved():
+    class Stack(Layout):
+        """Every child of the root a ten unit square, one under the other."""
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+            for index, child in enumerate(root.children):
+                child.place = Place(0, 10 * index, 10, 10)
+
+    for layout, arranged in ((BoxLayout(), 0), (Stack(), 1)):
+        tree = Tree(100, 100, layout=layout)
+        tree.render([box(key="a"), box(key="b")])
+        tree.lay_out()
+        before = tree.counts
+        tree.render([box(key="a"), box(key="b")])
+        tree.lay_out()
+        assert tree.counts - before == Counts()
+        # A fill moves nothing under the box layout; a layout that says nothing may have moved anything.
+        tree.render([box(key="a", fill="#ff0000"), box(key="b")])
+        tree.lay_out()
+        assert tree.counts - before == Counts(stated=1, arranged=arranged), layout
+
+
+def test_find_answers_the_first_in_the_trees_order_as_elements_are_mounted_let_go_and_reordered():
+    tree = Tree(100, 100)
+    nested = box(box(key="x", width=1), key="holder")
+    tree.render([nested, box(key="x", width=2)])
+    assert tree.find("x").element.settings["width"] == 1
+    tree.render([box(key="x", width=2)])
+    assert tree.find("x").element.settings["width"] == 2 and tree.find("holder") is None
+    tree.render([box(key="x", width=2), nested])
+    assert tree.find("x").element.settings["width"] == 2
+    tree.render([nested, box(key="x", width=2)])
+    assert tree.find("x").element.settings["width"] == 1
+
+
+def test_offsets_set_on_several_elements_are_back_at_zero_after_the_next_render():
+    tree = Tree(100, 100, fill="#000000")
+    described = row(box(box(key="inner", width=10, height=10, fill="#00ff00"), key="a", fill="#ff0000", padding=5),
+                    box(key="b", width=20, height=20, fill="#0000ff"))
+    tree.render(described)
+    still = tree.paint()
+    for key, moved in (("a", (3, 4)), ("inner", (1, 0)), ("b", (0, 7))):
+        tree.find(key).offset = moved
+    assert tree.paint() != still
+    tree.render(described)
+    assert [tree.find(key).offset for key in ("a", "inner", "b")] == [(0, 0)] * 3 and tree.paint() == still
+
+
+def test_an_arrange_that_raises_is_asked_again_and_never_answers_places_it_did_not_give():
+    class Flaky(Layout):
+        def __init__(self, failures):
+            self.failures = failures
+
+        def arrange(self, root, width, height):
+            if self.failures:
+                self.failures -= 1
+                raise RuntimeError("not placed")
+            root.place = Place(0, 0, width, height)
+            for child in root.children:
+                child.place = Place(5, 5, 10, 10)
+
+    once = Tree(100, 100, layout=Flaky(1))
+    once.render(box(key="a"))
+    with pytest.raises(RuntimeError, match="not placed"):
+        once.bounds("a")
+    assert once.bounds("a") == (5, 5, 10, 10)
+
+    always = Tree(100, 100, layout=Flaky(math.inf))
+    always.render(box(key="a"))
+    for question in range(2):
+        with pytest.raises(RuntimeError, match="not placed"):
+            always.bounds("a")
 
 
 def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):

@@ -331,8 +331,9 @@ checkout.
 
 Sigil's own components are a tree of elements laid out in boxes and
 painted by the drawing verbs. An element is a function call and a plain
-value: `box(...)` stacks its children downward, `row(...)` runs them
-across, `grid(...)` fills tracks, `text(...)` is text. Children are
+value, not changed after it is made: `box(...)` stacks its children
+downward, `row(...)` runs them across, `grid(...)` fills tracks,
+`text(...)` is text. Children are
 positional, lists and generators among them are opened, and a string is
 text. A component is any function from data to an element:
 
@@ -615,7 +616,18 @@ right of a room wider than they need.
 maker. A sketch makes one in `setup`, hands it the whole description
 with `tree.render(description)` in `draw`, and returns or stacks it. Describing
 again changes only what differs: a child with a key is the same child
-wherever it moves, one without is the next of its kind in order.
+wherever it moves, one without is the next of its kind in order. An
+element equal to the one mounted in its place, in everything but its
+children, under the same type, ink, sheets and rem as before, is not
+styled, resolved or told to the layout again, and the tree goes on to
+what it holds; the very element mounted, given again, is passed over
+with everything in it. So a description equal to the last states
+nothing again, and a sketch that keeps an element it built and hands it
+over each frame pays nothing for that part of the tree. The tree relies
+on an element being a value: it is never changed after it is made, and
+a changed one is a new element. An element stated anew passes down the
+same type it did when what it passes down is equal, so what is in it is
+not stated on its account.
 
 `tree.counts` is the work the tree did since it was made, as a
 `sigil.elements.Counts`: how many times an element was `stated` (styled
@@ -648,7 +660,11 @@ so a sketch can stand between any two:
   with no new description: a tree described once in `setup` is changed
   this way afterwards. `None` takes a declaration back, `content=`
   replaces a text's string, and `classes=` and `sheet=` replace the
-  element's.
+  element's. What the element holds is stated again only where what it
+  passes down changed (its type and ink, its sheets, or, for the
+  surface, the size a rem is times), and nothing else in the tree is
+  visited. The next description brings the element back to what it
+  says.
 - `paint=` on an element states how it is painted, what it holds apart:
   a function `(graphics, placed)` that draws with the box's top left
   corner at the origin, or a list of them, each painted over the one
@@ -700,6 +716,17 @@ Taffy. A layout is told what is mounted, restated, reordered and let go
 with its padding and border, and a depth `z`. Of two elements in the same
 box the one with the greater `z` is painted over the other and is the one
 `hit` finds; a layout that places in the plane leaves it zero.
+
+The tree asks for an arrange only when something a layout reads changed
+since the last: an element mounted or let go, children reordered,
+content to be measured anew, the surface resized, or an element stated
+anew whose layout's `stated(placed, before)` did not answer `False`.
+`False` says the statement moves nothing; anything else, `None` as the
+base class answers, says any place may have changed. The box layout
+answers `False` when the element's settings are the ones it already
+holds, so a new description or a `set` that changes only paint, a fill or
+an ink, leaves every place as it was and arranges nothing. An arrange
+that raises is asked again by the next question that needs places.
 
 A layout that places by another rule (a ring, a packing, a solver of
 constraints, positions read from data) is a class with an `arrange` of
