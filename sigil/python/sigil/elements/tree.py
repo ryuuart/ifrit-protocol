@@ -51,7 +51,7 @@ class Placed:
 
     __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_styled",
-                 "_context", "_altered", "_clean", "_kept", "_kept_under", "_located")
+                 "_context", "_altered", "_clean", "_kept", "_kept_under", "_located", "_released")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -65,7 +65,10 @@ class Placed:
         self.inherited: dict = {}
         #: The element's own paint declarations over those of the rules
         #: that match it, every length in units. It is ``element.own``
-        #: itself when no rule matches and the element states no em or rem.
+        #: itself when no rule matches and the element states no em or rem,
+        #: so it is read and never written, as :attr:`inherited`, which the
+        #: elements in it share, and :attr:`shows` are: :meth:`set` is how
+        #: a declaration is changed.
         self.own: dict = element.own
         #: What the element shows, ``element.content``, with every length
         #: its spans state in units. It is ``element.content`` itself when
@@ -115,6 +118,8 @@ class Placed:
         self._kept_under: tuple | None = None
         # The place it had when the tree last worked out where it stands.
         self._located: Place | None = None
+        # Whether the tree let it go, so that layout no longer places it.
+        self._released = False
 
     @property
     def key(self):
@@ -130,6 +135,8 @@ class Placed:
 
     @offset.setter
     def offset(self, moved: tuple[float, float]) -> None:
+        if self._released:
+            _refuse_released("offset")
         if not clean.same(moved, self._offset):
             clean.moved(self)
         self._offset = moved
@@ -138,18 +145,24 @@ class Placed:
     @property
     def bounds(self) -> tuple[float, float, float, float]:
         """``(x, y, width, height)`` of the element's box, border included, on the surface."""
+        if self._released:
+            _refuse_released("bounds")
         self._tree.lay_out()
         return (self._origin[0], self._origin[1], self.place.width, self.place.height)
 
     @property
     def padding(self) -> tuple[float, float, float, float]:
         """The padding layout resolved, as ``(top, right, bottom, left)``."""
+        if self._released:
+            _refuse_released("padding")
         self._tree.lay_out()
         return self.place.padding
 
     @property
     def border(self) -> tuple[float, float, float, float]:
         """The border widths layout resolved, as ``(top, right, bottom, left)``."""
+        if self._released:
+            _refuse_released("border")
         self._tree.lay_out()
         return self.place.border
 
@@ -159,6 +172,8 @@ class Placed:
 
         This is the rectangle a kind paints its content in.
         """
+        if self._released:
+            _refuse_released("inner")
         _, _, width, height = self.bounds
         (pad_top, pad_right, pad_bottom, pad_left), (top, right, bottom, left) = self.place.padding, self.place.border
         return (left + pad_left, top + pad_top,
@@ -174,11 +189,15 @@ class Placed:
         shadows follow it, and what the element holds is cut to it where
         the element cuts off what runs over.
         """
+        if self._released:
+            _refuse_released("outline")
         return outlines.of(self)
 
     @property
     def content(self) -> tuple[float, float, float, float]:
         """``(x, y, width, height)`` of the room inside the border and padding, on the surface."""
+        if self._released:
+            _refuse_released("content")
         x, y, width, height = self.inner
         return (self._origin[0] + x, self._origin[1] + y, width, height)
 
@@ -190,6 +209,8 @@ class Placed:
         corner, to where that point is painted. The identity for an
         element that states none.
         """
+        if self._released:
+            _refuse_released("transform")
         _, _, width, height = self.bounds
         moved = transforming.matrix(self.own, width, height)
         return IDENTITY if moved is None else moved
@@ -202,6 +223,8 @@ class Placed:
     @property
     def text(self) -> typesetting.Layout | None:
         """A text element's text as it is set in the room layout gave it: its lines and every glyph."""
+        if self._released:
+            _refuse_released("text")
         if self.element.kind is not TEXT:
             return None
         return TEXT.placed(self)[0]
@@ -217,6 +240,9 @@ class Placed:
         in the tree is visited. A later description given to the tree
         brings the element back to what that description says.
         """
+        if self._released:
+            _refuse_released("set")
+        self._tree._refuse_while_busy("placed.set")
         self._tree._restate(self, self.element.restated(content=content, **declared))
 
     def paint_own(self, graphics: Graphics) -> None:
@@ -293,6 +319,9 @@ class Tree:
         # How deep painting is in recordings it makes to keep: one made
         # inside another keeps nothing of its own.
         self._keeping = 0
+        # What the tree is in the middle of, a key of ``_INSIDE``, while it
+        # renders, lays out or paints; else ``None``.
+        self._busy: str | None = None
 
     @property
     def counts(self) -> Counts:
@@ -323,29 +352,55 @@ class Tree:
         image of a maker, is asked what the size of its content depends on
         at every render, stated or not, and at every paint.
 
-        A description the layout refuses raises, and leaves nothing
-        mounted: the next description starts the tree afresh.
+        A render that raises, whatever raised (the description, the
+        layout, a kind), leaves nothing mounted: the next description
+        starts the tree afresh. A render asked for from inside the tree's
+        own render, layout or painting is refused and changes nothing.
         """
-        surface = box(description, **self._declared)
-        self._rem = self._size
+        self._refuse_while_busy("Tree.render")
+        self._busy = "rendering"
         try:
+            surface = box(description, **self._declared)
+            self._rem = self._size
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem))[0]
             self._watch()
-        except BaseException:
-            # Part of the description is mounted and part is not, and no
-            # description stands for that, so the layout is told to let
-            # everything go.
-            for placed in self._mounted.values():
-                self.layout.released(placed)
-            self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
-            self._unlocated, self._watched, self._painted = [], set(), None
+            for placed in self._offsets:
+                if not clean.same(placed._offset, (0.0, 0.0)):
+                    clean.moved(placed)
+                    placed._offset = (0.0, 0.0)
+            self._offsets.clear()
+        except BaseException as error:
+            # Part of the description may be mounted and part not, and no
+            # description stands for that, so everything is let go.
+            self._let_go(error)
             raise
-        for placed in self._offsets:
-            if not clean.same(placed._offset, (0.0, 0.0)):
-                clean.moved(placed)
-                placed._offset = (0.0, 0.0)
-        self._offsets.clear()
+        finally:
+            self._busy = None
+
+    def _let_go(self, error: BaseException) -> None:
+        """Lets go of everything mounted and everything the tree keeps of it, telling the layout of each.
+
+        Each element is let go after everything in it. What the layout
+        raises as it lets one go does not stop the rest, and is noted on
+        ``error``, the reason they are let go.
+        """
+        mounted = self._mounted
+        self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
+        self._unlocated, self._watched, self._painted = [], set(), None
+        # An element is mounted after the element it is in, so the latest mounted is let go first.
+        for placed in reversed(mounted.values()):
+            placed._clean, placed._kept, placed._released = False, None, True
+            try:
+                self.layout.released(placed)
+            except BaseException as problem:
+                error.add_note(f"letting go of {placed!r}, the layout raised {problem!r}")
+
+    def _refuse_while_busy(self, called: str) -> None:
+        """Refuses a call that changes what is mounted while the tree renders, lays out or paints."""
+        if self._busy is not None:
+            raise RuntimeError(f"'{called}' is called from inside {_INSIDE[self._busy]}: a tree is described "
+                               f"between its renders, lay-outs and paints, never inside one")
 
     def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple) -> list[Placed]:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
@@ -357,7 +412,15 @@ class Tree:
         two calls a level, so that a tree is described as deep as the
         interpreter's recursion allows.
         """
-        was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
+        try:
+            was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
+        except TypeError:
+            for element in new:
+                try:
+                    hash(element.key)
+                except TypeError:
+                    raise TypeError(f"'key' takes a value a dict can hold as a key, not {element.key!r}") from None
+            raise
         for placed in left:
             self._release(placed)
         result = []
@@ -402,8 +465,6 @@ class Tree:
         them earlier stands; each is stated again only where the type,
         ink, sheets or rem that reach it changed.
         """
-        if id(placed) not in self._mounted:
-            raise ValueError("this element is no longer mounted: a later description left it out")
         context = self._context_of(placed.parent)
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
         styling = self._styling(placed, element)
@@ -555,7 +616,7 @@ class Tree:
             self._release(child)
         self._mounted.pop(id(placed), None)
         self._watched.discard(placed)
-        placed._clean, placed._kept = False, None
+        placed._clean, placed._kept, placed._released = False, None, True
         self.layout.released(placed)
 
     def _walk(self, placed: Placed) -> Iterator[Placed]:
@@ -581,11 +642,14 @@ class Tree:
         self._counts.arranged += 1
         # Done while it arranges, so a question asked from inside the layout is not an arrange of its own.
         self._stale = False
+        busy, self._busy = self._busy, "laying out"
         try:
             changed = self.layout.arrange(self._root, self.width, self.height)
         except BaseException:
             self._stale = True
             raise
+        finally:
+            self._busy = busy
         unlocated, self._unlocated = self._unlocated, []
         if changed is None:
             self._locate(self._root, 0.0, 0.0)
@@ -635,6 +699,13 @@ class Tree:
     # -- places to a picture ---------------------------------------
 
     def _paint(self, painter) -> _native.Picture:
+        busy, self._busy = self._busy, "painting"
+        try:
+            return self._painted_now(painter)
+        finally:
+            self._busy = busy
+
+    def _painted_now(self, painter) -> _native.Picture:
         root = self._root
         if root is not None:
             self._watch()
@@ -746,6 +817,20 @@ class Tree:
     def __len__(self) -> int:
         """How many elements are mounted, the surface among them."""
         return len(self._mounted)
+
+
+# What a tree is in the middle of, and from where a call made there comes.
+_INSIDE = {
+    "rendering": "the tree's render (its layout's or a kind's methods)",
+    "laying out": "the tree's layout (its layout's arrange or a kind's measure)",
+    "painting": "the tree's painting (a paint step, a canvas's function or a kind's paint)",
+}
+
+
+def _refuse_released(asked: str) -> None:
+    """Refuses what is asked of an element its tree let go, which layout no longer places."""
+    raise ValueError(f"'{asked}' is asked of an element no longer mounted: a later description left it out, "
+                     f"or a render that raised let everything go")
 
 
 def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Matched, sizes: tuple):

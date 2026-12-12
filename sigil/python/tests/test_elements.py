@@ -150,6 +150,98 @@ def test_describing_again_keeps_what_did_not_change():
     assert second[0] is first[0] and second[1] is first[2] and len(tree) == 4
 
 
+def test_siblings_given_one_key_are_matched_in_order_among_themselves():
+    from sigil.reconcile import pair
+
+    def who(child):
+        key, kind, _ = child
+        return (False, kind) if key is None else (True, key)
+
+    # Each old child is (key, kind, name); each new one is (key, kind), and is paired with the name of the old.
+    table = {
+        ("a1 a2", "a a"): (["a1", "a2"], []),
+        ("a1 a2", "a"): (["a1"], ["a2"]),
+        ("a1 b a2", "b a a"): (["b", "a1", "a2"], []),
+        ("a1", "a a"): (["a1", None], []),
+        ("a1 x a2", "a x a"): (["a1", "x", "a2"], []),
+    }
+    def children(written):
+        return [(None if name == "x" else name[0], "box", name) for name in written.split()]
+    answered = {}
+    for old, new in table:
+        was, left = pair(children(old), [(None if name == "x" else name, "box") for name in new.split()], who,
+                         lambda child: who((*child, None)))
+        answered[old, new] = ([None if child is None else child[2] for child in was], [child[2] for child in left])
+    assert answered == table
+    # Keys are compared as Python compares them, so 1, 1.0 and True are one key.
+    was, left = pair([(1, "box", "one"), (True, "box", "true")], [(1.0, "box"), (1, "box")], who,
+                     lambda child: who((*child, None)))
+    assert ([child[2] for child in was], left) == (["one", "true"], [])
+
+    # So a description that gives one key twice is the same elements when described again, each its own.
+    tree = Tree(100, 50)
+    described = lambda second: [box(key=1, width=1, height=1), box(key=second, width=2, height=2)]
+    tree.render(described(1))
+    first = list(tree.root.children)
+    before = tree.counts
+    tree.render(described(True))
+    assert tree.root.children == first and tree.counts - before == Counts()
+    assert [placed.bounds[2] for placed in first] == [1, 2]
+
+
+def test_a_render_that_raises_wherever_it_raises_leaves_nothing_mounted_and_the_next_starts_afresh():
+    class Fragile(Kind):
+        name = "fragile"
+        measured = True
+
+        def depends(self, placed):
+            if placed.key == "new":
+                raise RuntimeError("depends")
+
+        def measure(self, placed, known_width, known_height, width, height):
+            return (1.0, 1.0)
+
+    class Refusing(BoxLayout):
+        def __init__(self, where):
+            super().__init__()
+            self.where = where
+
+        def mounted(self, placed):
+            super().mounted(placed)
+            if self.where == "mounted" and placed.key == "new":
+                raise RuntimeError("mounted")
+
+        def released(self, placed):
+            super().released(placed)
+            # Every element let go raises, those let go after the render failed among them.
+            if self.where == "released":
+                raise RuntimeError("released")
+
+    failing = {
+        "the description": ([box(key="kept"), object()], TypeError),
+        "pairing": ([box(key="kept"), box(key=["unhashable"])], TypeError),
+        "stating": ([box(key="kept"), box(colour="red")], TypeError),
+        "the layout's mounted": ([box(key="kept"), box(key="new")], RuntimeError),
+        "the layout's released": ([box(key="kept")], RuntimeError),
+        "a kind's depends": ([box(key="kept"), Element(Fragile(), key="new")], RuntimeError),
+    }
+    answered = {}
+    for where, (description, refusal) in failing.items():
+        layout = Refusing(where.removeprefix("the layout's "))
+        tree = Tree(100, 50, layout=layout)
+        tree.render([box(key="kept"), box(box(key="gone"), key="gone")])
+        tree.paint()
+        with pytest.raises(refusal) as refused:
+            tree.render(description)
+        if where == "pairing":
+            assert str(refused.value) == "'key' takes a value a dict can hold as a key, not ['unhashable']"
+        left = (len(tree), tree.root, tree.find("kept"), len(layout._boxes))
+        layout.where = None
+        tree.render(box(key="again", width=5, height=5, fill="#ff0000"))
+        answered[where] = (left, tree.bounds("again"), len(layout._boxes) - len(tree), pixels(tree).pixel(2, 2))
+    assert answered == {where: ((0, None, None, 1), (0, 0, 5, 5), 1, (255, 0, 0, 255)) for where in failing}
+
+
 def test_a_tree_counts_the_work_it_does():
     tree = Tree(200, 100)
     assert tree.counts == Counts()
@@ -1456,6 +1548,79 @@ def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument)
     tree.render(row(box(key="b")))
     with pytest.raises(ValueError, match="no longer mounted"):
         a.set(width=10)
+
+
+def test_an_element_let_go_refuses_what_layout_would_give_it_as_it_refuses_a_statement():
+    tree = Tree(100, 50)
+    tree.render(box(text("a", key="label"), key="a", width=10, height=10))
+    a, label = tree.find("a"), tree.find("label")
+    tree.render(box(key="b"))
+    asked = {"bounds": lambda placed: placed.bounds, "padding": lambda placed: placed.padding,
+             "border": lambda placed: placed.border, "inner": lambda placed: placed.inner,
+             "content": lambda placed: placed.content, "outline": lambda placed: placed.outline,
+             "transform": lambda placed: placed.transform, "text": lambda placed: placed.text,
+             "offset": lambda placed: setattr(placed, "offset", (1, 1)), "set": lambda placed: placed.set(width=1)}
+    refused = {}
+    for name, ask in asked.items():
+        for placed in (a, label):
+            try:
+                ask(placed)
+            except ValueError as refusal:
+                refused.setdefault(name, []).append(str(refusal))
+    assert refused == {name: [f"'{name}' is asked of an element no longer mounted: a later description left it "
+                              f"out, or a render that raised let everything go"] * 2 for name in asked}
+    # A render that raises lets every element go.
+    b = tree.find("b")
+    with pytest.raises(TypeError):
+        tree.render(box(colour="red"))
+    with pytest.raises(ValueError, match="'bounds' is asked of an element no longer mounted"):
+        b.bounds
+
+
+def test_a_tree_is_not_described_while_it_paints_or_lays_out():
+    tree = Tree(100, 50)
+
+    def renders(graphics, placed):
+        tree.render(box())
+
+    def sets(graphics, placed):
+        placed.set(fill="red")
+
+    class Painting(Kind):
+        name = "painting"
+
+        def paint(self, graphics, placed):
+            tree.render(box())
+
+    class Arranging(BoxLayout):
+        def arrange(self, root, width, height):
+            tree.render(box())
+
+    described = {
+        "a paint step": box(key="a", paint=renders),
+        "a paint step that sets": box(key="a", paint=sets),
+        "a canvas": canvas(lambda graphics: tree.render(box()), key="a", width=10, height=10),
+        "a kind's paint": Element(Painting(), key="a"),
+    }
+    refused = {}
+    for where, description in described.items():
+        tree.render(description)
+        try:
+            tree.paint()
+        except RuntimeError as refusal:
+            # What is mounted is what was described: the refusal changed nothing.
+            refused[where] = (str(refusal), tree.find("a").element is description)
+    inside = ("is called from inside the tree's painting (a paint step, a canvas's function or a kind's paint): "
+              "a tree is described between its renders, lay-outs and paints, never inside one")
+    assert refused == {where: (f"'{'placed.set' if where.endswith('sets') else 'Tree.render'}' {inside}", True)
+                       for where in described}
+
+    tree = Tree(100, 50, layout=Arranging())
+    tree.render(box(key="a"))
+    with pytest.raises(RuntimeError, match=re.escape("'Tree.render' is called from inside the tree's layout (its "
+                                                     "layout's arrange or a kind's measure): a tree is described")):
+        tree.lay_out()
+    assert tree.find("a") is not None
 
 
 def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():

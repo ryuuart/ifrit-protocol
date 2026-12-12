@@ -663,7 +663,11 @@ right of a room wider than they need.
 maker. A sketch makes one in `setup`, hands it the whole description
 with `tree.render(description)` in `draw`, and returns or stacks it. Describing
 again changes only what differs: a child with a key is the same child
-wherever it moves, one without is the next of its kind in order. An
+wherever it moves, one without is the next of its kind in order.
+Siblings of one kind given an equal key are matched among themselves in
+order, as children without keys are; keys are equal as a dict's are, so
+`1`, `1.0` and `True` are one key, and a key a dict cannot hold is
+refused when the tree is rendered. An
 element equal to the one mounted in its place, in everything but its
 children, under the same type, ink, sheets and rem as before, is not
 styled, resolved or told to the layout again, and the tree goes on to
@@ -675,6 +679,14 @@ on an element being a value: it is never changed after it is made, and
 a changed one is a new element. An element stated anew passes down the
 same type it did when what it passes down is equal, so what is in it is
 not stated on its account.
+
+A render that raises, whatever raised (the description, a declaration
+refused, the layout or a kind), leaves nothing mounted, and the next
+description starts the tree afresh. A tree is described between its
+renders, lay-outs and paints: `tree.render` or `placed.set` called from
+inside one (a paint step, a canvas's function, a kind's methods, the
+layout) is refused with `RuntimeError` naming the call and where it came
+from, and changes nothing.
 
 Painting keeps what did not change too. `tree.paint()` answers the very
 picture it answered before while nothing the picture shows has changed
@@ -694,8 +706,8 @@ recording is painted only where the drawing settings in force (the
 fill, stroke, dash, type and the rest a graphics holds) are those it was
 recorded under, so a step that sets them and then paints what its
 element holds has that recorded again. A recording is let go when
-anything in it changes, when its element is let go, and when a refused
-description leaves nothing mounted. A tree that never changes keeps its
+anything in it changes, when its element is let go, and when a render
+that raises leaves nothing mounted. A tree that never changes keeps its
 one picture and no other recording. That picture is the tree's own, so a
 sketch that draws onto what `tree.paint()` answers draws onto
 `picture.copy()`.
@@ -732,7 +744,13 @@ so a sketch can stand between any two:
   in units. Each of its `own` is a declaration that reads as itself: a
   translate or a `transform_origin` is held as `(amount, share)`, units
   when `share` is false and that fraction of the element's own extent
-  when it is true, and is taken back as it is held.
+  when it is true, and is taken back as it is held. These are read,
+  never written: where no rule matches and no em or rem is stated, each
+  is the very value the element holds, so a write would change the
+  description itself; `placed.set` is how one is changed. An element a
+  later description left out, or a render that raised let go, refuses
+  its `bounds`, `padding`, `border`, `inner`, `content`, `outline`,
+  `transform`, `text`, a new `offset` and `set` with `ValueError`.
   `tree.bounds(key)` is the rectangle alone, and
   `tree.hit(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
