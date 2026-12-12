@@ -10,11 +10,12 @@ use vello_gpu::{TextureBindings, TextureId, TextureRegion};
 
 use super::FORMAT;
 use crate::replay::ImageSources;
-use crate::{Image, Picture};
+use crate::{Image, Picture, WeakImage};
 
 /// How many draws an uploaded image is kept for after the last picture that
 /// used it, so that an image shown every frame is uploaded once and one
-/// that stops being shown is released.
+/// that stops being shown is released. An image no copy of which is left
+/// is released at the next draw, since nothing can show it again.
 const IMAGE_RETENTION: u64 = 120;
 
 /// The images a device executor has uploaded, each keyed by the image's
@@ -31,6 +32,7 @@ pub(crate) struct Textures {
 }
 
 struct Uploaded {
+    image: WeakImage,
     last_used: u64,
     translucent: bool,
 }
@@ -70,6 +72,7 @@ impl ImageSources for Textures {
             self.bindings
                 .insert(id, texture.create_view(&wgpu::TextureViewDescriptor::default()));
             Uploaded {
+                image: image.downgrade(),
                 last_used: draw,
                 translucent,
             }
@@ -127,11 +130,16 @@ impl Textures {
         }
     }
 
+    /// How many images are uploaded.
+    pub(super) fn images(&self) -> usize {
+        self.uploaded.len()
+    }
+
     pub(super) fn release_unused(&mut self) {
         let draw = self.draw;
         let bindings = &mut self.bindings;
         self.uploaded.retain(|&id, uploaded| {
-            let keep = draw - uploaded.last_used <= IMAGE_RETENTION;
+            let keep = uploaded.image.is_held() && draw - uploaded.last_used <= IMAGE_RETENTION;
             if !keep {
                 bindings.remove(TextureId(id));
             }

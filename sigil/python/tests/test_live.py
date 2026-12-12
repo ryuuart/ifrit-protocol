@@ -276,6 +276,50 @@ def test_the_preview_reads_a_frame_back_only_for_someone_who_asks_for_its_pixels
         preview.close()
 
 
+def test_the_preview_publishes_a_frame_while_another_is_being_encoded():
+    import threading
+    import urllib.request
+
+    from sigil.host.preview import Preview
+
+    encoding, finish = threading.Event(), threading.Event()
+
+    class Slow:
+        """Pixels whose encoding waits until it is let finish."""
+
+        width, height = 1, 1
+
+        def to_png(self):
+            encoding.set()
+            finish.wait(5.0)
+            return b"png"
+
+    class Drawn:
+        texture = None
+        width, height = 1, 1
+
+        def image(self):
+            return Slow()
+
+    preview = Preview(0)
+    try:
+        preview.show(Drawn(), {"name": "dot"})
+        bodies = []
+        asker = threading.Thread(target=lambda: bodies.append(urllib.request.urlopen(preview.url + "frame?after=0").read()))
+        asker.start()
+        assert encoding.wait(5.0)
+        shower = threading.Thread(target=preview.show, args=(Drawn(), {"name": "dot"}))
+        shower.start()
+        shower.join(2.0)
+        published = not shower.is_alive()
+        finish.set()
+        asker.join(5.0)
+        assert published and bodies == [b"png"]
+    finally:
+        finish.set()
+        preview.close()
+
+
 def test_the_preview_serves_a_frame_drawn_on_the_device_from_another_thread(tmp_path, needs_device):
     import threading
     import urllib.request

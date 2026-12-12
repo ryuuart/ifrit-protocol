@@ -127,7 +127,9 @@ class Preview:
     watching waits for the sketch's own thread to read the frame that
     stands, which it does the next time it asks for input. A frame on the
     device belongs to the thread that drew it, so the threads that answer
-    requests never touch one: they are handed its size and its pixels.
+    requests never touch one: they are handed its size and its pixels, and
+    encode them apart from the sketch's thread, which publishes the next
+    frame meanwhile.
     """
 
     def __init__(self, port: int = 8765, address: str = "127.0.0.1"):
@@ -143,6 +145,8 @@ class Preview:
         self._asking = 0
         # The frame on show in each form asked for so far: encoded once, served to every asker.
         self._encoded: dict[str, bytes] = {}
+        # Taken by whoever encodes, so that askers of one frame encode it once; publishing never waits on it.
+        self._encoding = threading.Lock()
         self._status = "{}"
         self._events: list[dict] = []
         self._events_lock = threading.Lock()
@@ -214,12 +218,7 @@ class Preview:
                     self._asked = time.monotonic()
                     self._asking -= 1
             index, size, image, status = self._index, self._size, self._image, self._status
-            if form == "none" or image is None:
-                body = b""
-            elif form in self._encoded:
-                body = self._encoded[form]
-            else:
-                body = self._encoded[form] = bytes(image.to_png() if form == "png" else image.rgba8())
+        body = b"" if form == "none" or image is None else self._encode(image, form)
         headers = {"X-Frame": str(index), "X-Status": urllib.parse.quote(status)}
         if form != "png" and size is not None:
             headers.update({"X-Width": str(size[0]), "X-Height": str(size[1])})
@@ -227,6 +226,18 @@ class Preview:
             handler._reply(200, "image/png" if form == "png" else "application/octet-stream", body, headers)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def _encode(self, image: Image, form: str) -> bytes:
+        """The pixels of ``image`` in ``form``, encoded once while it is the frame on show."""
+        with self._encoding:
+            with self._ready:
+                body = self._encoded.get(form) if image is self._image else None
+            if body is None:
+                body = bytes(image.to_png() if form == "png" else image.rgba8())
+                with self._ready:
+                    if image is self._image:
+                        self._encoded[form] = body
+        return body
 
     def _watched(self) -> bool:
         """Whether someone is asking for pixels, or was a moment ago."""

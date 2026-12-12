@@ -1328,7 +1328,7 @@ that reads Syphon: `watch SKETCH --syphon [NAME]` adds it, under `NAME`
 or else the sketch's name, and the status every other host is shown then
 carries `syphon`, the publication's identity, for a viewer that would
 sooner read the texture than ask for pixels. The preview reads a frame back only while something
-is asking it for pixels. Its server answers any program that asks as its
+is asking it for pixels, and encodes it apart from the sketch, which goes on drawing meanwhile. Its server answers any program that asks as its
 page does: a frame as a PNG or as raw pixels, or its number and size
 alone, and input posted back. `sigil-window`,
 the program built from `hosts/window`, is such a program, and shows a

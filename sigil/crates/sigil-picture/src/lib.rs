@@ -22,7 +22,7 @@ mod replay;
 mod transcript;
 
 pub use compare::{Bucket, Comparison, compare};
-pub use image::Image;
+pub use image::{Image, WeakImage};
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
 pub use picture::Picture;
 

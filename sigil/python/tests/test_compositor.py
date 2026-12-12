@@ -327,3 +327,55 @@ def test_a_composition_is_the_one_it_was_whatever_is_shown_beside_it(needs_devic
     assert Painter(names=names).composition(stack(other)).sources() == {"graphics 2"}
     del one
     assert Painter(names=names).composition(stack(Graphics(8, 8), other)).sources() == {"graphics", "graphics 2"}
+
+
+def test_an_image_a_frame_shows_is_kept_on_the_device_only_while_it_is_held(needs_device):
+    from sigil import _native
+
+    device = _native.Device()
+    held = _native.Image.from_rgba8(2, 2, bytes([0, 0, 255, 255]) * 4)
+    both = _native.Node.stack([(_native.Node.source(name), 1.0, "normal", None) for name in ("held", "fresh")])
+    for index in range(200):
+        fresh = _native.Image.from_rgba8(2, 2, bytes([index, 0, 0, 255]) * 4)
+        pictured = _native.Picture()
+        pictured.image(fresh, None, 1.0)
+        pictured.image(held, None, 1.0)
+        device.render(both, {"held": held, "fresh": fresh}, 2, 2)
+        device.render(_native.Node.source("picture"), {"picture": pictured}, 2, 2)
+        del fresh, pictured
+    # Each kind holds the image still held and the last fresh one, which
+    # is let go at the frame after its own.
+    assert device._kept()["images"] == 2 and device._kept()["images in pictures"] == 2
+    pictured = _native.Picture()
+    pictured.image(held, None, 1.0)
+    device.render(_native.Node.source("held"), {"held": held}, 2, 2)
+    device.render(_native.Node.source("picture"), {"picture": pictured}, 2, 2)
+    assert device._kept()["images"] == 1 and device._kept()["images in pictures"] == 1
+
+
+def test_frames_of_two_sizes_in_turn_each_find_a_texture_kept_for_them(needs_device):
+    from sigil import _native
+
+    device = _native.Device()
+    solid = _native.Node.solid("#ff0000")
+    for _ in range(3):
+        for size in ((8, 8), (16, 4)):
+            assert device.render(solid, {}, *size).image().pixel(1, 1) == (255, 0, 0, 255)
+    assert device._kept()["frames"] == 2
+    # A size no frame has used for a while is let go.
+    for _ in range(10):
+        device.render(solid, {}, 8, 8)
+    assert device._kept()["frames"] == 1
+
+
+def test_a_world_is_one_source_of_a_frame_whatever_it_is_named(needs_device):
+    from sigil import _native, world
+    from sigil.painter import Painter
+
+    shown = world.World(8, 8)
+    shown.render(world.scene(world.box(1, 1, 1)))
+    renderer = shown._paint(Painter()).staged()
+    twice = _native.Node.stack([(_native.Node.source(name), 1.0, "normal", None) for name in ("a", "b")])
+    with pytest.raises(ValueError, match="the sources 'a' and 'b' are one World"):
+        sigil.device().render(twice, {"a": renderer, "b": renderer}, 8, 8)
+    assert sigil.device().render(_native.Node.source("a"), {"a": renderer}, 8, 8).width == 8

@@ -332,6 +332,32 @@ mod tests {
         assert!(refusal.message().contains("only a device draws it"), "{refusal:?}");
     }
 
+    /// An image is uploaded once however many draws show it, and its
+    /// upload is let go once no copy of the image is left.
+    #[test]
+    fn an_upload_lives_as_long_as_its_image() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let shown = |images: &[&Image]| {
+            let mut picture = Picture::new();
+            for image in images {
+                picture.image(image, Affine::IDENTITY, 1.0);
+            }
+            picture
+        };
+        let kept = Image::from_rgba8(4, 4, vec![255; 64]).unwrap();
+        for index in 0..200u32 {
+            let fresh = Image::from_rgba8(4, 4, vec![(index % 256) as u8; 64]).unwrap();
+            headless.render(&shown(&[&kept, &fresh]), 4.0, 4.0, 1.0, None).unwrap();
+        }
+        // The last fresh image is let go at the draw after its own.
+        assert_eq!(headless.rasteriser.images(), 2, "the image still held and the last one drawn");
+        headless.render(&shown(&[&kept]), 4.0, 4.0, 1.0, None).unwrap();
+        assert_eq!(headless.rasteriser.images(), 1, "only the image still held");
+    }
+
     #[test]
     fn the_device_draws_the_same_bytes_every_time() {
         let Ok(mut headless) = Headless::new() else {

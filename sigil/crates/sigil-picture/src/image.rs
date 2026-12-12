@@ -1,7 +1,7 @@
 use std::fmt;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 use sigil_core::{Error, Result};
 use vello_common::paint::ImageSource;
@@ -60,6 +60,13 @@ impl Image {
     /// cost more than the preparation saves.
     pub fn id(&self) -> u64 {
         self.inner.id
+    }
+
+    /// This image as something prepared from it holds it: without keeping
+    /// its pixels, and able to tell when no copy of the image is left, at
+    /// which point nothing can show it again.
+    pub fn downgrade(&self) -> WeakImage {
+        WeakImage(Arc::downgrade(&self.inner))
     }
 
     pub fn width(&self) -> u32 {
@@ -145,6 +152,24 @@ impl Image {
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+/// An image held without its pixels, as [`Image::downgrade`] gives it.
+#[derive(Clone)]
+pub struct WeakImage(Weak<Inner>);
+
+impl WeakImage {
+    /// Whether any copy of the image is still held anywhere. Once none
+    /// is, its pixels are gone and its identity is never given again.
+    pub fn is_held(&self) -> bool {
+        self.0.strong_count() > 0
+    }
+}
+
+impl fmt::Debug for WeakImage {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("WeakImage").field(&self.is_held()).finish()
+    }
+}
 
 /// Two images are equal when they are the same size and every byte agrees.
 impl PartialEq for Image {

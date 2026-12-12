@@ -24,7 +24,7 @@ surfaces to one compositor on one graphics device:
 | A surface given as | Is made by |
 | --- | --- |
 | a `Picture` | the device's rasteriser, recording when the compositor asks, at the pixels a unit of whatever reads it |
-| an `Image` | an upload, once; an image is never drawn on, so the one it is says what its texture holds |
+| an `Image` | an upload, once; an image is never drawn on, so the one it is says what its texture holds, and the upload is let go once no copy of the image is left |
 | a `World` readied with a scene | the world's renderer, started on the same device, rendering into the texture the compositor hands it |
 | a `Texture` on this device | whatever made it, before the frame; it is read where it is, and one on another device is refused |
 | `(node, width, height)` in units, with a fourth number for how many times finer than its reader it is | the compositor |
@@ -33,9 +33,14 @@ The compositor makes them in the order they read one another, and
 `Device.render` returns the finished frame as a `Texture`: the texture
 it was drawn into, on the device, whose `image()` reads it back the
 first time it is asked for. The texture is that frame's for as long as
-the frame is held, and the device draws the next into another. Each stream of
+the frame is held, and the device draws the next into another, keeping
+a few of each size a recent frame was drawn at, so frames of two sizes
+rendered in turn each find theirs. A world is one source of a frame: one
+`World` under two names is refused. Each stream of
 frames is a run of the compositor's, so a composition that reads the
-frame before finds its own.
+frame before finds its own. `Device._kept()` counts what the device
+keeps between frames (uploaded images, the images of the pictures it
+rasterised, the textures frames are drawn into), for a test to read.
 
 A `Texture` is a picture that is a texture on the graphics device: a
 finished frame, or one a library brought onto the device from outside,
@@ -68,8 +73,9 @@ the caller's terms; a failure of the machine is a `RuntimeError`.
 
 `Image.from_rgba8` copies its pixels whole from anything that holds bytes
 as a buffer (`bytes`, a `memoryview`, an `array.array`, an array of
-NumPy's), and reads any other sequence a number at a time. `render_cpu`
-and `Image.to_png` let other Python threads run while they work.
+NumPy's), and reads any other sequence a number at a time. `render_cpu`,
+`Image.to_png` and `Texture.image` let other Python threads run while
+they work.
 
 ## Boundary
 

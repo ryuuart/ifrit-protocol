@@ -14,13 +14,20 @@ use crate::picture::{Image, Picture};
 use crate::world::World;
 
 /// How many frames an uploaded image is kept for after a frame last used
-/// it.
+/// it, while some copy of the image is still held. An image no copy of
+/// which is left is let go at the next frame, since nothing can show it
+/// again.
 const IMAGE_RETENTION: u64 = 120;
 
-/// How many textures the device keeps to draw finished frames into. A
-/// frame is drawn into one nothing else holds, so this many frames can be
-/// held at once before a texture is made for the next.
+/// How many textures of each size the device keeps to draw finished frames
+/// into. A frame is drawn into one nothing else holds, so this many frames
+/// of a size can be held at once before a texture is made for the next.
 const OUTPUTS: usize = 4;
+
+/// How many frames a texture finished frames are drawn into is kept for
+/// after a frame last used it, so that frames of two sizes rendered in
+/// turn, a live frame and a still, each find theirs.
+const OUTPUT_RETENTION: u64 = 8;
 
 /// How textures combine into a frame: a comparable description.
 #[pyclass(module = "sigil._native", frozen, from_py_object)]
@@ -138,6 +145,21 @@ struct Slot {
     view: wgpu::TextureView,
 }
 
+/// A texture finished frames are drawn into, and the frame that last did.
+struct Output {
+    slot: Rc<Slot>,
+    frame: u64,
+}
+
+/// An image uploaded as a frame's source.
+struct Upload {
+    view: wgpu::TextureView,
+    /// The image, held without its pixels, to tell when it is gone.
+    image: sigil_picture::WeakImage,
+    /// The frame that last read it.
+    frame: u64,
+}
+
 /// The numbers textures say what they hold by, each given out once.
 static HOLDINGS: AtomicU64 = AtomicU64::new(1);
 
@@ -200,9 +222,10 @@ impl Texture {
 
     /// The texture's pixels, read back from the device the first time they
     /// are asked for.
-    fn image(&self) -> PyResult<Image> {
+    fn image(&self, py: Python<'_>) -> PyResult<Image> {
         if self.image.get().is_none() {
-            let rgba = self.gpu.read(&self.slot.texture).map_err(failed)?;
+            let (gpu, texture) = (&self.gpu, &self.slot.texture);
+            let rgba = py.detach(|| gpu.read(texture)).map_err(failed)?;
             let image = sigil_picture::Image::from_rgba8(self.width(), self.height(), rgba).map_err(failed)?;
             let _ = self.image.set(image);
         }
@@ -334,15 +357,15 @@ pub(crate) struct Device {
     gpu: Gpu,
     rasteriser: RefCell<Rasteriser>,
     compositor: Compositor,
-    /// Uploaded images by identity, with the frame that last used each.
-    uploads: HashMap<u64, (wgpu::TextureView, u64)>,
+    /// Uploaded images by identity.
+    uploads: HashMap<u64, Upload>,
     /// The picture each name was last drawn from, in each run of frames.
     seen: HashMap<(u64, String), Seen>,
     /// How many different pictures have been seen.
     versions: u64,
     /// The textures finished frames are drawn into. One a frame still
     /// holds is left alone.
-    outputs: Vec<Rc<Slot>>,
+    outputs: Vec<Output>,
     frame: u64,
 }
 
@@ -391,6 +414,20 @@ impl Device {
         self.compositor.forget(stream);
     }
 
+    /// How many textures the device keeps between frames, by what they
+    /// hold: `images`, the images uploaded as a frame's sources;
+    /// `images in pictures`, those the pictures it rasterised show; and
+    /// `frames`, the textures finished frames are drawn into. What is kept
+    /// is read here to be counted, not used.
+    #[pyo3(name = "_kept")]
+    fn kept(&self) -> HashMap<&'static str, usize> {
+        HashMap::from([
+            ("images", self.uploads.len()),
+            ("images in pictures", self.rasteriser.borrow().images()),
+            ("frames", self.outputs.len()),
+        ])
+    }
+
     /// Renders one frame on the device and returns it as the texture it
     /// was drawn into. Nothing is read back until the frame's pixels are
     /// asked for.
@@ -436,6 +473,9 @@ impl Device {
         let frame = self.frame;
 
         let mut surfaces = HashMap::with_capacity(sources.len());
+        // The world each name stands for, by the world's place in memory:
+        // a world renders into one texture a frame.
+        let mut worlds: HashMap<*mut pyo3::ffi::PyObject, String> = HashMap::new();
         for (name, value) in sources.iter() {
             let name: String = name.extract()?;
             let surface = if let Ok(picture) = value.cast::<Picture>() {
@@ -445,15 +485,21 @@ impl Device {
                     rasteriser: &self.rasteriser,
                 }))
             } else if let Ok(world) = value.cast::<World>() {
+                if let Some(before) = worlds.insert(world.as_ptr(), name.clone()) {
+                    return Err(PyValueError::new_err(format!(
+                        "the sources '{before}' and '{name}' are one World: a world is rendered once a \
+                         frame, under one name, and read under that name wherever the frame shows it"
+                    )));
+                }
                 Surface::Drawn(Box::new(Staging {
                     world: world.try_borrow_mut()?,
                 }))
             } else if let Ok(image) = value.cast::<Image>() {
                 let image = &image.get().inner;
                 let view = match self.uploads.get_mut(&image.id()) {
-                    Some((view, last)) => {
-                        *last = frame;
-                        view.clone()
+                    Some(upload) => {
+                        upload.frame = frame;
+                        upload.view.clone()
                     }
                     None => {
                         let texture = self
@@ -461,7 +507,12 @@ impl Device {
                             .upload(image.width(), image.height(), image.rgba8())
                             .map_err(failed)?;
                         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                        self.uploads.insert(image.id(), (view.clone(), frame));
+                        let upload = Upload {
+                            view: view.clone(),
+                            image: image.downgrade(),
+                            frame,
+                        };
+                        self.uploads.insert(image.id(), upload);
                         view
                     }
                 };
@@ -506,21 +557,35 @@ impl Device {
             };
             surfaces.insert(name, surface);
         }
-        self.uploads.retain(|_, (_, last)| frame - *last <= IMAGE_RETENTION);
+        self.uploads
+            .retain(|_, upload| upload.image.is_held() && frame - upload.frame <= IMAGE_RETENTION);
         self.seen.retain(|_, seen| frame - seen.frame <= IMAGE_RETENTION);
 
-        // A texture of another size is of no use to this frame, and one a
-        // frame still holds is that frame's.
-        self.outputs
-            .retain(|slot| (slot.texture.width(), slot.texture.height()) == (pixel_width, pixel_height));
-        let output = match self.outputs.iter().find(|slot| Rc::strong_count(slot) == 1) {
-            Some(free) => Rc::clone(free),
+        // A texture a recent frame was drawn into is kept, whatever its
+        // size. This frame is drawn into one of its own size that no frame
+        // still holds, since one a frame holds is that frame's.
+        self.outputs.retain(|output| frame - output.frame <= OUTPUT_RETENTION);
+        let sized = |output: &Output| {
+            (output.slot.texture.width(), output.slot.texture.height()) == (pixel_width, pixel_height)
+        };
+        let output = match self
+            .outputs
+            .iter_mut()
+            .find(|output| sized(output) && Rc::strong_count(&output.slot) == 1)
+        {
+            Some(free) => {
+                free.frame = frame;
+                Rc::clone(&free.slot)
+            }
             None => {
                 let texture = self.gpu.texture(pixel_width, pixel_height, "sigil frame").map_err(failed)?;
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
                 let made = Rc::new(Slot { texture, view });
-                if self.outputs.len() < OUTPUTS {
-                    self.outputs.push(Rc::clone(&made));
+                if self.outputs.iter().filter(|output| sized(output)).count() < OUTPUTS {
+                    self.outputs.push(Output {
+                        slot: Rc::clone(&made),
+                        frame,
+                    });
                 }
                 made
             }

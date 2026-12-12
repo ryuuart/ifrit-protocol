@@ -55,7 +55,10 @@ any picture that shows a surface or paints with one.
 ## Images
 
 An **`Image`** is straight sRGB RGBA8 with a stable `id()`, made from
-pixels or PNG bytes. `compare` measures how far two images are apart,
+pixels or PNG bytes. `downgrade()` gives a `WeakImage`, which holds the
+image without its pixels and tells whether any copy is left: the device
+rasteriser keeps what it uploaded from an image only while one is, and
+for a while after the last draw that showed it. `compare` measures how far two images are apart,
 separating antialiased edges from interiors, which is what lets a device
 frame be checked against a reference within a stated tolerance.
 

@@ -46,6 +46,12 @@ impl Rasteriser {
         }
     }
 
+    /// How many images the rasteriser holds uploaded: those shown in the
+    /// last few draws whose image some copy still holds.
+    pub fn images(&self) -> usize {
+        self.textures.images()
+    }
+
     /// Records the drawing of `picture` onto `target` into `encoder`.
     ///
     /// The target is cleared to `background`, or to transparent, and every
