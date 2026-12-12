@@ -21,6 +21,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            │                                built apart (engines/blitz)
            ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
+           ├─ sigil-syphon      a finished frame shared with other programs as a texture (macOS)
            └─ sigil-core        colour, time, errors, reporting
 ```
 
@@ -166,7 +167,16 @@ its scene and what it wears.
 texture on the one device, and that is what a host is handed. A host
 that shows textures takes it as it is; a host that shows pixels asks
 for them, which reads the texture back once however many ask. A frame
-whose pixels nobody wants is never read back.
+whose pixels nobody wants is never read back. `sigil-syphon` is the
+first host of the first kind: it shares the texture with every program
+on a Mac that reads Syphon.
+
+**wgpu is where the libraries meet.** What crosses between two of the
+Rust libraries on the device is a wgpu texture and nothing wraps it. A
+library built on another graphics stack joins through a texture shared
+with it or through pixels. Code that is unsafe, which reaching under
+wgpu or talking to a system framework is, lives in the one crate made
+for it and is denied everywhere else.
 
 **The session is the stage and the clock.** A `Session` owns a sketch's
 time and state and turns a moment into a frame. It reads no clock of its

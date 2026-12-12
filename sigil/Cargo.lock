@@ -3894,8 +3894,23 @@ dependencies = [
  "sigil-layout",
  "sigil-page",
  "sigil-picture",
+ "sigil-syphon",
  "sigil-text",
  "sigil-world",
+ "wgpu",
+]
+
+[[package]]
+name = "sigil-syphon"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-metal",
+ "sigil-compositor",
+ "sigil-core",
  "wgpu",
 ]
 

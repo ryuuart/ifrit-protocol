@@ -15,6 +15,7 @@ and the other wrapped classes:
 | `Boxes` | `sigil-layout` |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World` | `sigil-world` |
+| `Syphon` | `sigil-syphon`: a publication a finished frame's `Texture` is published through, on a Mac |
 | `parse_color`, `parse_duration`, `set_reporter` | `sigil-core` |
 
 `Device` is the one class that joins primitives. It hands a frame's

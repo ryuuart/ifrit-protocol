@@ -1,0 +1,38 @@
+[package]
+name = "sigil-syphon"
+description = "A frame shared with other programs on a Mac while it is still a texture, through Syphon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+
+# Everything else is the Mac's: on any other system the crate is empty.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu.workspace = true
+# The releases wgpu's Metal backend is built on, so that a Metal object it
+# hands over is the type named here.
+objc2 = "0.6.3"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSString", "objc2-core-foundation"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "CFDate", "CFRunLoop"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLCommandBuffer", "MTLCommandQueue", "MTLDevice", "MTLPixelFormat", "MTLTexture"] }
+# Looks up the one constant of the framework's that is a symbol and not a
+# class.
+libc = "0.2"
+
+[dev-dependencies]
+sigil-compositor.workspace = true
+
+# The workspace denies unsafe code. This crate is where it is allowed:
+# talking to Objective-C and reaching the Metal objects under wgpu's are
+# both unsafe, and both are kept here so that nothing else needs any.
+[lints.rust]
+unsafe_code = "allow"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"

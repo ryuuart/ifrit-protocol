@@ -276,6 +276,28 @@ def test_the_preview_reads_a_frame_back_only_for_someone_who_asks_for_its_pixels
         preview.close()
 
 
+def test_a_frame_is_offered_through_syphon_as_the_texture_it_is(tmp_path, needs_device):
+    from sigil.host.syphon import Syphon
+
+    try:
+        host = Syphon("sigil test")
+    except RuntimeError as problem:
+        pytest.skip(str(problem))
+    live = Live(write(tmp_path / "dot.py", DOT), target="device")
+    try:
+        drawn = live.step(0.0)
+        host.show(drawn, live.status())
+        assert host.identity and host.events() == []
+        # Nothing read the frame back to publish it.
+        assert drawn._image is None
+        # A frame drawn without the device has no texture to offer.
+        plain = Live(write(tmp_path / "plain.py", DOT), target="cpu").step(0.0)
+        with pytest.raises(RuntimeError, match="drawn without one"):
+            host.show(plain, live.status())
+    finally:
+        host.close()
+
+
 def test_a_sketch_is_declared_at_an_empty_prompt_as_a_file_declares_one(tmp_path):
     from sigil.prompt import vocabulary
 

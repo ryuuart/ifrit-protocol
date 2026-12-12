@@ -862,8 +862,13 @@ It is shown each frame as a `Drawn` and takes from it what it shows: a
 host that shows textures takes `drawn.texture`, a host that shows pixels
 asks for `drawn.image()`, and a frame nobody asks the pixels of is never
 read back from the device. The hosts are `sigil.host.preview.Preview` (a
-local web page) and `sigil.host.file.File` (the latest frame as a PNG,
-rewritten in place). The preview reads a frame back only while something
+local web page), `sigil.host.file.File` (the latest frame as a PNG,
+rewritten in place) and, on a Mac, `sigil.host.syphon.Syphon`, which
+offers each frame as the texture it is to every program on the machine
+that reads Syphon: `watch SKETCH --syphon [NAME]` adds it, under `NAME`
+or else the sketch's name, and the status every other host is shown then
+carries `syphon`, the publication's identity, for a viewer that would
+sooner read the texture than ask for pixels. The preview reads a frame back only while something
 is asking it for pixels. Its server answers any program that asks as its
 page does: a frame as a PNG or as raw pixels, or its number and size
 alone, and input posted back. `sigil-window`,

@@ -57,6 +57,9 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
         live.add_argument("--open", action="store_true", help="open the preview in the default browser")
         live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
+        live.add_argument("--syphon", nargs="?", const="", metavar="NAME",
+                          help="also offer each frame, as a texture, to the programs on this Mac that read "
+                               "Syphon, under NAME or else the sketch's name")
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
         live.add_argument("--scale", type=float)
         live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
@@ -158,16 +161,18 @@ def _render(options) -> int:
 
 
 class _Hosts:
-    """Several hosts driven as one."""
+    """Several hosts driven as one, each told with the status what the others offer."""
 
-    def __init__(self, hosts: list):
+    def __init__(self, hosts: list, offers: dict | None = None):
         self.hosts = hosts
+        self.offers = offers or {}
 
     @property
     def closed(self) -> bool:
         return any(host.closed for host in self.hosts)
 
     def show(self, drawn, status) -> None:
+        status = {**status, **self.offers}
         for host in self.hosts:
             host.show(drawn, status)
 
@@ -196,6 +201,23 @@ def _live(options) -> int:
         live.namespace.update(vocabulary())
 
     hosts = []
+    offers = {}
+    if options.syphon is not None:
+        from .host.syphon import Syphon
+
+        if options.target not in ("live", "device"):
+            print("--syphon offers a texture on the graphics device: leave --target at live, or give device",
+                  file=sys.stderr)
+            return 2
+        try:
+            syphon = Syphon(options.syphon or live.session.sketch.name)
+        except RuntimeError as problem:
+            print(f"--syphon: {problem}", file=sys.stderr)
+            return 2
+        # Ahead of the preview, so that a viewer told of a frame finds it published.
+        hosts.append(syphon)
+        offers["syphon"] = syphon.identity
+        print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
     if not options.no_preview:
         preview = Preview(options.port)
         hosts.append(preview)
@@ -207,9 +229,9 @@ def _live(options) -> int:
     if options.out:
         hosts.append(File(options.out))
     if not hosts:
-        print("nothing to show the sketch on: give --out, or leave the preview on", file=sys.stderr)
+        print("nothing to show the sketch on: give --out or --syphon, or leave the preview on", file=sys.stderr)
         return 2
-    host = _Hosts(hosts)
+    host = _Hosts(hosts, offers)
 
     prompt = None
     if options.command == "repl":

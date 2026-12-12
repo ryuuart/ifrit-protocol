@@ -29,5 +29,9 @@ peniko.workspace = true
 wgpu.workspace = true
 pyo3.workspace = true
 
+# The Mac's way of sharing a texture with other programs.
+[target.'cfg(target_os = "macos")'.dependencies]
+sigil-syphon.workspace = true
+
 [lints]
 workspace = true

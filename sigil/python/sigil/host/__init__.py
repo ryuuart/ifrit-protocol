@@ -7,5 +7,6 @@ there, and a host asks it for pixels only if pixels are what it shows.
 :class:`~sigil.host.preview.Preview` shows frames in a web browser,
 which every machine has, and reads a frame back only while something is
 asking for its pixels; :class:`~sigil.host.file.File` writes each frame
-over one image file.
+over one image file; :class:`~sigil.host.syphon.Syphon` offers each
+frame to the other programs on a Mac as the texture it is.
 """

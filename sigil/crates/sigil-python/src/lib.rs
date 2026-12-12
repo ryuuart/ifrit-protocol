@@ -14,6 +14,7 @@ mod device;
 mod layout;
 mod page;
 mod picture;
+mod syphon;
 mod text;
 mod world;
 
@@ -29,6 +30,8 @@ mod _native {
     use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
     #[pymodule_export]
     use crate::picture::{Gradient, Image, Path, Picture, compare_images, render_cpu};
+    #[pymodule_export]
+    use crate::syphon::Syphon;
     #[pymodule_export]
     use crate::text::{Flow, Fonts, TextLayout, hyphenate, layout_text};
     #[pymodule_export]

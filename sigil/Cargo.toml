@@ -18,6 +18,7 @@ sigil-page = { path = "crates/sigil-page" }
 sigil-page-interface = { path = "crates/sigil-page-interface" }
 sigil-compositor = { path = "crates/sigil-compositor" }
 sigil-world = { path = "crates/sigil-world" }
+sigil-syphon = { path = "crates/sigil-syphon" }
 
 # The 2D stack: curves, brushes, and the sparse-strip renderers that share
 # one drawing vocabulary between a CPU executor and a wgpu one.
