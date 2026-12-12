@@ -1,14 +1,64 @@
-"""Outlines: a box's edge as a path, and the radii that round its corners.
+"""Outlines: the edge of an element as a path.
+
+An element's outline is its box with the corners rounded, unless it
+declares a ``shape``. A shape is a path, which is stretched until its own
+bounds lie on the box, or a function of the box's width and height that
+answers the path, for an outline that is more than a stretch. Either way
+the path is written from the box's top left corner.
 
 Corner radii are one number when every corner is alike, or four clockwise
-from the top left. Every function here takes either.
+from the top left. Every function here that takes radii takes either.
 """
 
 from __future__ import annotations
 
 from .. import _native
 
-__all__ = ["corners", "grown", "inset", "outline", "uniform"]
+__all__ = ["corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
+
+
+def shape(name: str, value):
+    """A shape as it is written: a path, or a function of a box's width and height that answers one."""
+    if not isinstance(value, _native.Path) and not callable(value):
+        raise TypeError(f"'{name}' takes a path, which is stretched over the box, or a function of the box's width "
+                        f"and height that answers one, not {value!r}")
+    return value
+
+
+def fitted(path: _native.Path, width: float, height: float) -> _native.Path:
+    """``path`` stretched until its own bounds lie on a box ``width`` by ``height`` whose corner is the origin."""
+    left, top, right, bottom = path.bounds()
+    across = width / (right - left) if right > left else 1.0
+    down = height / (bottom - top) if bottom > top else 1.0
+    return path.transformed([across, 0.0, 0.0, down, -left * across, -top * down])
+
+
+def of(placed, shape=None) -> _native.Path:
+    """A placed element's outline, from its box's top left corner.
+
+    It is ``shape`` in the element's box when one is given, else the shape
+    the element declares, else the box with its corners rounded.
+    """
+    _, _, width, height = placed.bounds
+    if shape is None:
+        shape = placed.element.own.get("shape")
+    if shape is None:
+        return outline(0.0, 0.0, width, height, corners(placed.element, width, height))
+    if isinstance(shape, _native.Path):
+        return fitted(shape, width, height)
+    made = shape(width, height)
+    if not isinstance(made, _native.Path):
+        raise TypeError(f"a shape answers a path for a box's width and height, not {made!r}")
+    return made
+
+
+def hole(path: _native.Path) -> _native.Path:
+    """``path`` run the way that leaves it empty when it is added to a rectangle that holds it.
+
+    Under the non-zero rule a subpath run against the one that holds it is
+    a hole in it, and a rectangle runs the way of a positive area.
+    """
+    return path.reversed() if path.area() > 0.0 else path
 
 
 def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _native.Path:

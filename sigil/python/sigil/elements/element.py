@@ -21,9 +21,12 @@ class Element:
 
     ``key`` names the element among its siblings: across descriptions the
     element with a key is the same one wherever it moves, and a tree
-    answers questions by it. ``paint`` replaces how this one element's own
-    box is painted: a function of a graphics, whose origin is the box's top
-    left corner, and the :class:`~sigil.elements.Placed` being painted.
+    answers questions by it. ``paint`` replaces how this one element is
+    painted, what it holds apart: a function of a graphics, whose origin
+    is the box's top left corner, and the :class:`~sigil.elements.Placed`
+    being painted, or a list of such functions, each painted over the one
+    before. :mod:`sigil.elements.paint` has the steps an element is
+    painted by when it states none.
     ``content`` is whatever the kind shows: a text's string or
     :class:`~sigil.elements.Span`, a canvas's function, an image's source. ``options`` are the kind's own settings
     that are not declarations, such as how a text wraps.
@@ -35,15 +38,17 @@ class Element:
     them named and completed as they type; a keyword beside it wins.
     """
 
-    __slots__ = ("kind", "children", "key", "settings", "own", "inherited", "content", "options", "painter",
+    __slots__ = ("kind", "children", "key", "settings", "own", "inherited", "content", "options", "painters",
                  "declared", "_typed")
 
-    def __init__(self, kind: Kind, children: Iterable = (), *, key=None, paint: Callable | None = None,
+    def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
+                 paint: Callable | Iterable[Callable] | None = None,
                  content=None, options: dict | None = None, layout=None, **declared):
         self.kind = kind
         self.children = tuple(_flatten(children))
         self.key = key
-        self.painter = paint
+        #: The steps that paint the element, or ``None`` for the usual ones.
+        self.painters = _steps(paint)
         self.content = content
         self.options = dict(options or {})
         #: Every declaration as it was written.
@@ -58,13 +63,13 @@ class Element:
         ``content`` replaces what the element shows. The children, the key
         and the rest stay.
         """
-        return Element(self.kind, self.children, key=self.key, paint=self.painter,
+        return Element(self.kind, self.children, key=self.key, paint=self.painters,
                        content=self.content if content is None else content, options=self.options,
                        layout=self._typed, **{**self.declared, **declared})
 
     def _parts(self) -> tuple:
         return (self.kind, self.children, self.key, self.settings, self.own, self.inherited,
-                self.content, self.options, self.painter)
+                self.content, self.options, self.painters)
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Element) and self._parts() == other._parts()
@@ -74,6 +79,17 @@ class Element:
     def __repr__(self) -> str:
         key = "" if self.key is None else f" key={self.key!r}"
         return f"<{self.kind.name}{key} with {len(self.children)} children>"
+
+
+def _steps(paint) -> tuple[Callable, ...] | None:
+    """What ``paint`` was given, as the steps it states in order."""
+    if paint is None:
+        return None
+    steps = (paint,) if callable(paint) else tuple(paint) if isinstance(paint, (tuple, list)) else None
+    if steps is None or not all(callable(step) for step in steps):
+        raise TypeError(f"'paint' takes a function of a graphics and the placed element, or a list of them, "
+                        f"not {paint!r}")
+    return steps
 
 
 def _flatten(children) -> Iterator[Element]:

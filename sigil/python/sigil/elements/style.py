@@ -18,7 +18,8 @@ three groups, and the set decides which step reads it:
 A paint or type declaration that has more than one spelling is read where
 it is written, by :data:`READ`, into the one form painting takes: an angle
 into radians, a corner radius into a number or four, a shadow into a
-list. One that cannot be read is refused there, naming itself.
+list. One that cannot be read is refused there, naming itself: a shape
+that is neither a path nor a function, for one.
 """
 
 from __future__ import annotations
@@ -26,15 +27,15 @@ from __future__ import annotations
 import dataclasses
 
 from ..text import STYLE as _TEXT_STYLE
-from . import shadow, transform
+from . import outline, shadow, transform
 from .transform import TRANSFORM
 
 __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations"]
 
 #: The declarations that paint an element's own box: what it is filled
-#: with, its border's colour, how its corners are rounded and the shadows
-#: it casts.
-BOX = frozenset({"fill", "border_color", "border_radius", "box_shadow"})
+#: with, its border's colour, how its corners are rounded, the shadows it
+#: casts, and the shape all of those follow in place of the box.
+BOX = frozenset({"fill", "border_color", "border_radius", "box_shadow", "shape"})
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred.
@@ -97,6 +98,7 @@ def _blend(name: str, value) -> str:
 #: value painting takes.
 READ = {
     "border_radius": _radii,
+    "shape": outline.shape,
     "box_shadow": shadow.box_shadows,
     "text_shadow": shadow.text_shadows,
     "opacity": _amount,

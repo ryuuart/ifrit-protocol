@@ -339,13 +339,15 @@ listed here.
   pass of its own, beside the one `sigil-syphon`'s reader has.
 - Sigil's own components, `sigil.elements` over `sigil-layout`, have boxes,
   text, images and canvases, painted with fills, borders, rounded
-  corners, gradients laid against the box, shadows, blends, blurs and
-  transforms, and text whose spans state their own type and ink. They
+  corners or a shape of their own, gradients laid against the box,
+  shadows, blends, blurs and transforms, by a list of steps a sketch
+  restates or adds to, and text whose spans state their own type and ink. They
   have no style rules, no transitions and no exits; text in them does
   not flow round other elements and holds no element among its spans; an
   image a box is filled with is not fitted to the box; and an element
-  has no outline but its box, no brush strokes, no masks and no filter
-  over what lies beneath it.
+  has no brush strokes, no masks and no filter over what lies beneath
+  it. A shape is painted and cut to, not laid out or hit: those read the
+  box.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
@@ -393,6 +395,7 @@ a page or a world holds it and returns it.
 | `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
+| `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
 | `document.py` | one document tree in two voices it inherits from a style sheet |
 | `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |

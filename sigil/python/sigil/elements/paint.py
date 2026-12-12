@@ -1,34 +1,48 @@
 """Painting placed elements through the drawing verbs.
 
-Each function draws on a :class:`~sigil.Graphics` whose origin is the top
-left corner of the box being painted. Nothing here decides where a box is
-or what it declares: it reads a :class:`~sigil.elements.Placed` and draws.
+An element is painted by a list of steps, each a function of a
+:class:`~sigil.Graphics`, whose origin is the top left corner of the box
+being painted, and the :class:`~sigil.elements.Placed` element. Nothing
+here decides where a box is or what it declares: a step reads a placed
+element and draws.
 
-An element is painted in this order, each step over the one before:
+An element that states no ``paint`` is painted by two steps, and then
+what it holds is painted over them, back to front:
 
-1. the shadows its box casts outward;
-2. its fill;
-3. the shadows cast into it;
-4. its border;
-5. its own content, which is its kind's: text, an image, a canvas;
-6. what it holds, back to front.
+1. :func:`box`, the box as it declares it: the shadows it casts outward,
+   its fill, the shadows cast into it, and its border;
+2. :func:`content`, what the element shows, which is its kind's: text, an
+   image, a canvas.
 
-The first four are :func:`box`, which a kind's own painting starts with.
+Every part of :func:`box` follows the element's outline, which is its box
+with the corners rounded unless the element declares a ``shape``. The
+parts are steps of their own too, each given what it paints, so a
+``paint`` list states them one by one, puts a step of the author's
+between them, or hands one of them another shape: :func:`shadow`,
+:func:`fill` and :func:`border`.
+
 The whole is painted where the element's transform puts it and, when it
 is faded, blended or blurred, apart as one group.
 """
 
 from __future__ import annotations
 
+from typing import Callable
+
 from .. import _native
 from ..draw import Graphics
 from ..geometry import coefficients
 from . import fill as fills
+from . import outline as outlines
 from . import shadow as shadows
 from . import transform
 from .outline import corners, inset, outline
 
-__all__ = ["box", "clips", "content_outline", "outline", "shown", "subtree"]
+__all__ = ["USUAL", "border", "box", "clips", "content", "content_outline", "fill", "outline", "shadow", "shown",
+           "subtree"]
+
+#: A step of an element's painting.
+Step = Callable[[Graphics, object], None]
 
 
 def shown(placed) -> bool:
@@ -53,18 +67,17 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
         blend, blur = own.get("blend", "normal"), own.get("blur", 0.0)
         if opacity < 1.0 or blend != "normal" or blur > 0.0:
             with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None):
-                _own_then_children(graphics, placed, width, height)
+                _own_then_children(graphics, placed)
         else:
-            _own_then_children(graphics, placed, width, height)
+            _own_then_children(graphics, placed)
 
 
-def _own_then_children(graphics: Graphics, placed, width: float, height: float) -> None:
-    element = placed.element
-    with graphics.state():
-        if element.painter is None:
-            element.kind.paint(graphics, placed)
-        else:
-            element.painter(graphics, placed)
+def _own_then_children(graphics: Graphics, placed) -> None:
+    steps = placed.element.painters
+    for step in USUAL if steps is None else steps:
+        # What one step leaves the graphics set to is not the next one's.
+        with graphics.state():
+            step(graphics, placed)
     if not placed.children:
         return
     here = placed.bounds[:2]
@@ -74,7 +87,7 @@ def _own_then_children(graphics: Graphics, placed, width: float, height: float) 
     if any(child.place.z for child in children):
         children = sorted(children, key=_depth)
     if clips(placed):
-        with graphics.layer(clip=outline(0.0, 0.0, width, height, corners(element, width, height))):
+        with graphics.layer(clip=outlines.of(placed)):
             for child in children:
                 subtree(graphics, child, here)
     else:
@@ -83,7 +96,7 @@ def _own_then_children(graphics: Graphics, placed, width: float, height: float) 
 
 
 def clips(placed) -> bool:
-    """Whether what an element holds is cut to its box."""
+    """Whether what an element holds is cut to its outline."""
     return getattr(placed.settings, "overflow", None) in ("hidden", "clip")
 
 
@@ -92,65 +105,185 @@ def _depth(placed) -> float:
 
 
 def content_outline(placed) -> _native.Path:
-    """The room inside an element's border and padding as a path, rounded as far as the box's corners reach in."""
+    """The room an element's content is cut to, as a path.
+
+    For a box it is the room inside the border and padding, rounded as far
+    as the box's corners reach in. An element that declares a shape cuts
+    its content to that shape.
+    """
+    if "shape" in placed.element.own:
+        return outlines.of(placed)
     _, _, width, height = placed.bounds
     x, y, inner_width, inner_height = placed.inner
     edges = [border + padding for border, padding in zip(placed.border, placed.padding)]
     return outline(x, y, inner_width, inner_height, inset(corners(placed.element, width, height), *edges))
 
 
-def box(graphics: Graphics, placed) -> None:
-    """An element's box as it declares it: the shadows it casts, its ``fill``, and its border in ``border_color``.
+# -- the steps ---------------------------------------------------------
 
-    A border follows the box's rounded corners on both its edges: the
-    outer is the box's own outline and the inner stands in from it by the
-    border's width on each side.
+
+def box(graphics: Graphics, placed) -> None:
+    """An element's box as it declares it: its ``box_shadow``, its ``fill``, and its border in ``border_color``.
+
+    Each follows the element's outline. A box's border follows its rounded
+    corners on both its edges: the outer is the box's own outline and the
+    inner stands in from it by the border's width on each side.
     """
-    element = placed.element
-    own = element.own
+    own = placed.element.own
+    cast = own.get("box_shadow", ())
+    if cast:
+        _cast(graphics, placed, cast, None, False)
+    filled = own.get("fill")
+    if filled is not None:
+        _fill(graphics, placed, filled, None)
+    if cast:
+        _cast(graphics, placed, cast, None, True)
+    color = own.get("border_color")
+    if color is not None:
+        _border(graphics, placed, color, None, None)
+
+
+def content(graphics: Graphics, placed) -> None:
+    """What the element shows, painted by its kind: a text's lines, an image's source, a canvas's drawing."""
+    placed.element.kind.paint(graphics, placed)
+
+
+#: The steps that paint an element which states no ``paint`` of its own.
+USUAL: tuple[Step, ...] = (box, content)
+
+
+def fill(paint, shape=None) -> Step:
+    """A step that fills the element's outline with ``paint``, which is whatever ``fill`` takes.
+
+    Given a ``shape`` it fills that in the element's box, whatever the
+    element's own outline is.
+    """
+    if shape is not None:
+        outlines.shape("shape", shape)
+
+    def step(graphics: Graphics, placed) -> None:
+        _fill(graphics, placed, paint, shape)
+
+    return step
+
+
+def border(color, width: float | None = None, shape=None) -> Step:
+    """A step that paints a border in ``color`` just inside the element's outline.
+
+    With no ``width`` the border is as wide on each side as layout made
+    it; a ``width`` is one width on every side, and takes no room in
+    layout. Given a ``shape`` the border runs inside that in the
+    element's box. Round a shape that is not the box a border is one
+    width on every side.
+    """
+    if shape is not None:
+        outlines.shape("shape", shape)
+    if width is not None and (isinstance(width, bool) or not isinstance(width, (int, float)) or width < 0):
+        raise TypeError(f"a border's width is a number of zero or more, not {width!r}")
+
+    def step(graphics: Graphics, placed) -> None:
+        _border(graphics, placed, color, width, shape)
+
+    return step
+
+
+def shadow(*cast: shadows.Shadow, shape=None) -> Step:
+    """A step that paints shadows of the element's outline, the first given on top.
+
+    One cast outward shows only outside the outline, and one cast
+    ``inset`` only inside it, so a list places each where it belongs: the
+    first beneath a fill and the second over it. Given a ``shape`` the
+    shadows are that shape's in the element's box. A shape that is not
+    the box casts a shadow with no spread.
+    """
+    listed = shadows.box_shadows("shadow", cast)
+    if shape is not None:
+        outlines.shape("shape", shape)
+
+    def step(graphics: Graphics, placed) -> None:
+        _cast(graphics, placed, listed, shape, False)
+        _cast(graphics, placed, listed, shape, True)
+
+    return step
+
+
+# -- how each part is painted -----------------------------------------
+
+
+def _boxed(placed, shape) -> bool:
+    """Whether the outline a part follows is the element's box."""
+    return shape is None and "shape" not in placed.element.own
+
+
+def _fill(graphics: Graphics, placed, filled, shape) -> None:
     _, _, width, height = placed.bounds
     if width <= 0 or height <= 0:
         return
-    radius = corners(element, width, height)
-    cast = own.get("box_shadow", ())
-    if cast:
-        shadows.cast(graphics, cast, width, height, radius)
-    fill = own.get("fill")
-    if fill is not None:
-        paint, placing = fills.laid(fill, width, height)
-        if placing is None:
-            graphics.no_stroke()
-            graphics.fill(paint)
-            graphics.path(outline(0.0, 0.0, width, height, radius))
-        else:
-            # A paint with a placing of its own is recorded with it: the
-            # outline stays where the box is and only the paint is moved.
-            graphics.picture.fill(outline(0.0, 0.0, width, height, radius), paint, coefficients(graphics.transform),
-                                  False, coefficients(placing))
-    top, right, bottom, left = placed.border
-    if cast:
-        shadows.cast_inset(graphics, cast, (left, top, width - left - right, height - top - bottom),
-                           inset(radius, top, right, bottom, left))
-    color = own.get("border_color")
-    if color is None:
+    path = outlines.of(placed, shape)
+    paint, placing = fills.laid(filled, width, height)
+    if placing is None:
+        graphics.no_stroke()
+        graphics.fill(paint)
+        graphics.path(path)
+    else:
+        # A paint with a placing of its own is recorded with it: the
+        # outline stays where the box is and only the paint is moved.
+        graphics.picture.fill(path, paint, coefficients(graphics.transform), False, coefficients(placing))
+
+
+def _cast(graphics: Graphics, placed, cast, shape, inward: bool) -> None:
+    _, _, width, height = placed.bounds
+    if width <= 0 or height <= 0:
         return
+    if not _boxed(placed, shape):
+        (shadows.cast_inset_path if inward else shadows.cast_path)(graphics, cast, outlines.of(placed, shape))
+        return
+    radius = corners(placed.element, width, height)
+    if not inward:
+        shadows.cast(graphics, cast, width, height, radius)
+        return
+    # A shadow cast into a box falls on the room inside its border.
+    top, right, bottom, left = placed.border
+    shadows.cast_inset(graphics, cast, (left, top, width - left - right, height - top - bottom),
+                       inset(radius, top, right, bottom, left))
+
+
+def _border(graphics: Graphics, placed, color, width, shape) -> None:
+    _, _, across, down = placed.bounds
+    if across <= 0 or down <= 0:
+        return
+    top, right, bottom, left = placed.border if width is None else (float(width),) * 4
     graphics.no_stroke()
     graphics.no_fill()
+    if not _boxed(placed, shape):
+        if not top == right == bottom == left:
+            raise ValueError("a border round a shape other than the box is one width on every side, "
+                             f"not {top:g}, {right:g}, {bottom:g} and {left:g}")
+        if top > 0.0:
+            # A line twice the border's width along the outline, of which
+            # the half inside the outline is kept.
+            path = outlines.of(placed, shape)
+            with graphics.layer(clip=path):
+                graphics.stroke(color)
+                graphics.stroke_weight(2 * top)
+                graphics.path(path)
+        return
+    radius = corners(placed.element, across, down)
     if top == right == bottom == left:
         if top > 0.0:
             graphics.stroke(color)
             graphics.stroke_weight(top)
             half = top / 2
-            graphics.path(outline(half, half, width - top, height - top, inset(radius, half, half, half, half)))
+            graphics.path(outline(half, half, across - top, down - top, inset(radius, half, half, half, half)))
         return
     if max(top, right, bottom, left) <= 0.0:
         return
     # An uneven border is everything between the box's outline and the
     # outline of what the border surrounds, which runs the other way round
     # so that the non-zero rule leaves it empty.
-    ring = outline(0.0, 0.0, width, height, radius)
-    across, down = width - left - right, height - top - bottom
-    if across > 0.0 and down > 0.0:
-        ring.extend(outline(left, top, across, down, inset(radius, top, right, bottom, left)).reversed())
+    ring = outline(0.0, 0.0, across, down, radius)
+    inner_across, inner_down = across - left - right, down - top - bottom
+    if inner_across > 0.0 and inner_down > 0.0:
+        ring.extend(outline(left, top, inner_across, inner_down, inset(radius, top, right, bottom, left)).reversed())
     graphics.fill(color)
     graphics.path(ring)

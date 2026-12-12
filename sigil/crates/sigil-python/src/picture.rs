@@ -152,6 +152,14 @@ impl Path {
         self.inner.segments().map(|segment| segment.arclen(ARCLEN_ACCURACY)).sum()
     }
 
+    /// The area the path encloses, every subpath taken as closed. It is
+    /// positive for a path that runs the way `rect` does and negative for
+    /// one that runs against it, so its sign says which way round a path
+    /// was drawn; a hole counts against the subpath that holds it.
+    fn area(&self) -> f64 {
+        self.inner.area()
+    }
+
     /// The point `distance` along the path and the direction the path is
     /// heading there, as `(x, y, angle)` with the angle in radians. A
     /// distance before the start or past the end is held at that end.

@@ -352,7 +352,8 @@ Keyword arguments are declarations, of three groups:
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
   with or a fill laid against the box, below; `border_color` with
-  `border_width`; `border_radius`; `box_shadow`.
+  `border_width`; `border_radius`; `box_shadow`; and `shape`, the
+  outline all of those follow in place of the box.
   The group it makes with what is in it: `opacity` fades them as one,
   `blend` names how they meet what is beneath, by the names
   `Graphics.layer` takes, and `blur` blurs them by a Gaussian of that
@@ -379,7 +380,8 @@ border, its own content (text, an image, a canvas), then what it holds.
 What it holds is painted in the order described, except that under the
 box layout a child with the greater `z_index` is painted over one with
 the lesser, and is the one a point hits. `overflow="hidden"` cuts what
-an element holds to its box and its rounded corners. An element with
+an element holds to its outline: its box and its rounded corners, or its
+shape. An element with
 `display="none"`, and everything in it, is neither laid out, painted nor
 hit.
 
@@ -432,6 +434,30 @@ box(text("Signal", text_shadow=Shadow(0, 1, 2, color="#00000080")),
     padding=16, fill="#203040", border_radius=(12, 12, 0, 0),
     box_shadow=[Shadow(0, 8, 24, color="#00000066"), Shadow(0, 1, 0, color="#ffffff22", inset=True)])
 ```
+
+An element's outline is its box with the corners rounded, until it
+declares a `shape`. Its fill, border and shadows then follow the shape,
+an image it shows is cut to it, and so is what it holds where `overflow`
+cuts. A shape is a `sigil.Path`, stretched until its own bounds lie on
+the box, so a path written at any size and in any place is the shape of
+a box of any size. For an outline that is more than a stretch it is a
+function of the box's width and height that answers the path, written
+from the box's top left corner. `placed.outline` is the outline as a
+path, whichever way it was said.
+
+```python
+from sigil import Path
+from sigil.elements import Shadow, box, image, text
+
+image(portrait, width=96, height=96, shape=Path.circle(0, 0, 1))       # a circle, stretched over the box
+box(text("7"), width=96, height=96, fill="#c8743a", border_width=3, border_color="#f1ead9",
+    box_shadow=Shadow(0, 4, 12), shape=lambda width, height: star(width, height))
+```
+
+A shape changes what is painted and nothing else: layout places the box
+and a point hits the box. A shadow of a shape takes no `spread` and a
+border round one is one width on every side, since only a box is grown
+or has four sides.
 
 The transform declarations paint an element away from where layout put
 it, moving no sibling and leaving its `bounds` where they were:
@@ -495,9 +521,41 @@ so a sketch can stand between any two:
   with no new description: a tree described once in `setup` is changed
   this way afterwards. `None` takes a declaration back and `content=`
   replaces a text's string.
-- `paint=function` on an element replaces how its own box is painted:
-  `function(graphics, placed)` draws with the box's top left corner at
-  the origin, and `placed.paint_own(graphics)` is the usual painting.
+- `paint=` on an element states how it is painted, what it holds apart:
+  a function `(graphics, placed)` that draws with the box's top left
+  corner at the origin, or a list of them, each painted over the one
+  before. `placed.paint_own(graphics)` is the usual painting, for a
+  function that adds to it.
+
+The usual painting is two steps of `sigil.elements.paint`: `paint.box`,
+the element's shadows, fill and border as it declares them, then
+`paint.content`, what its kind shows. The parts of `paint.box` are steps
+too, each given what it paints: `paint.shadow(*shadows)`,
+`paint.fill(paint)` and `paint.border(color, width=None)`. Every one
+follows the element's outline unless it is handed a `shape` of its own.
+So a `paint` list says exactly what an element is painted by and in what
+order, with a step of the sketch's own anywhere in it:
+
+```python
+from sigil import Path
+from sigil.elements import box, paint, text
+
+def hatch(graphics, placed):                       # a step is any function of these two
+    _, _, width, height = placed.bounds
+    with graphics.layer(clip=placed.outline):      # the element's outline, whatever it is
+        graphics.stroke("#c8743a")
+        for along in range(-int(height), int(width), 13):
+            graphics.line(along, 0, along + height, height)
+
+box(text("7"), fill="#2a2f3a", paint=[paint.box, hatch, paint.content])    # between the box and what it shows
+box(text("7"), paint=[paint.fill("#2a2f3a"), paint.fill("#c8743a", Path.circle(0, 0, 1)),
+                      paint.border("#f1ead9", 3), paint.content])          # a square box with a round fill
+```
+
+A list replaces the usual painting, so what the element declares for its
+box is painted only where `paint.box` is in the list. A border step with
+no `width` is as wide on each side as layout made the border; given one
+it is that wide on every side and takes no room.
 
 Where elements stand is not the tree's to decide. The tree is a
 reconciler: it mounts descriptions, keeps what did not change, and paints
@@ -556,7 +614,8 @@ elements may declare beside layout and type (`declares`), and three
 methods the tree calls: `depends(placed)`, what the size of its
 content depends on; `measure(placed, known_width, known_height, width,
 height)`, that size, for a kind that is `measured`; and
-`paint(graphics, placed)`. The box, text, canvas and image are kinds
+`paint(graphics, placed)`, which draws what the element shows. Its box
+is painted before that, the same way for every kind. The box, text, canvas and image are kinds
 written this way, and a sketch writes another the same way and builds
 its elements with `sigil.elements.Element(kind, children, **declared)`:
 
@@ -569,8 +628,7 @@ class Meter(Kind):
     declares = PAINT | {"level"}
 
     def paint(self, graphics, placed):
-        super().paint(graphics, placed)            # the fill and the border
-        x, y, width, height = placed.inner         # the room inside them
+        x, y, width, height = placed.inner         # the room inside the border and padding
         graphics.no_stroke()
         graphics.fill(placed.ink)
         graphics.rect(x, y, width * placed.element.own["level"], height)
@@ -598,9 +656,9 @@ the page engine is not needed. Text is a leaf: it wraps in its own box
 and does not flow round its siblings, and a span in it holds text and
 spans, never an element. A border is one colour on every side. An
 image a box is filled with is laid at its own size from the box's top
-left corner, and only an image element is fitted to its room. An
-element has its box for an outline: none is drawn as another shape,
-stroked with a brush or masked, and none filters what lies beneath it.
+left corner, and only an image element is fitted to its room. No
+element is stroked with a brush or masked, and none filters what lies
+beneath it.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),

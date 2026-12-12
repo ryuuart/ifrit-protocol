@@ -4,7 +4,7 @@ import pytest
 
 from sigil import Gradient, Graphics, _native
 from sigil.elements import (PAINT, BoxLayout, Tree, Element, Kind, LAYOUT, Placed, Shadow, Span, box, canvas, each,
-                            grid, image, linear, radial, row, span, sweep, text)
+                            grid, image, linear, paint, radial, row, span, sweep, text)
 from sigil.elements.fill import Linear
 from sigil.elements.span import flat
 from sigil.elements.kind import IMAGE
@@ -693,7 +693,7 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
             return (100 * placed.depends, 0)
 
         def paint(self, graphics, placed):
-            super().paint(graphics, placed)
+            # The box is painted before a kind is asked: this is the content alone.
             x, y, width, height = placed.inner
             graphics.no_stroke()
             graphics.fill(placed.ink)
@@ -804,3 +804,112 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
     assert tree.hit(15, 10) is tree.find("near")
     painted = tree.paint().transcript()
     assert painted.index("#0000ff") < painted.index("#00ff00")
+
+
+GROUND, RED, GREEN, BLUE, WHITE = (0, 0, 0, 255), (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (255, 255, 255, 255)
+ROUND = _native.Path.circle(0, 0, 1)
+
+
+def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
+    # A box forty units a side at (10, 10) whose shape is a circle: its
+    # corner at (12, 12) lies in the box and outside the circle.
+    tree = Tree(60, 60, fill="#000000", padding=10)
+    tree.render(box(key="a", width=40, height=40, fill="#ff0000", border_width=4, border_color="#00ff00", shape=ROUND))
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((30, 30), (17, 30), (12, 30), (30, 12), (12, 12), (47, 47))] == [
+        RED, RED, GREEN, GREEN, GROUND, GROUND]
+    # A shape is paint: the box stands where it stood, and its outline is a path from its own corner.
+    assert tree.bounds("a") == (10, 10, 40, 40)
+    assert tree.find("a").outline.bounds() == pytest.approx((0, 0, 40, 40))
+
+    # A shadow is the shape's: cast outward it shows only outside the shape, and cast inward only inside it.
+    tree.render(box(width=40, height=40, shape=ROUND, box_shadow=[
+        Shadow(6, 0, color="#ffffff"), Shadow(6, 0, color="#0000ff", inset=True)]))
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((53, 30), (30, 30), (13, 30), (12, 12))] == [WHITE, GROUND, BLUE, GROUND]
+
+    # What the element holds is cut to the shape where the element cuts off what runs over.
+    held = box(width=40, height=40, fill="#0000ff")
+    tree.render(box(held, width=40, height=40, shape=ROUND, overflow="hidden"))
+    assert [pixels(tree).pixel(*point) for point in ((30, 30), (12, 12))] == [BLUE, GROUND]
+    tree.render(box(held, width=40, height=40, shape=ROUND))
+    assert pixels(tree).pixel(12, 12) == BLUE
+
+    # Only a box is grown, and only a box has a border of a width a side.
+    tree.render(box(width=40, height=40, shape=ROUND, box_shadow=Shadow(spread=2)))
+    with pytest.raises(ValueError, match="a shadow cast by a shape other than the box takes no spread"):
+        tree.paint()
+    tree.render(box(width=40, height=40, shape=ROUND, border_width=(2, 4), border_color="#00ff00"))
+    with pytest.raises(ValueError, match="a border round a shape other than the box is one width on every side"):
+        tree.paint()
+
+
+def test_a_shape_is_a_path_stretched_over_the_box_or_a_function_of_its_size():
+    tree = Tree(60, 60, fill="#000000", padding=10)
+    # A triangle written two units by one covers the half of the box above its falling diagonal.
+    tree.render(box(width=40, height=40, fill="#ff0000", shape=_native.Path.polygon([(3, 7), (5, 7), (3, 8)])))
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((15, 15), (45, 45))] == [RED, GROUND]
+
+    asked = []
+
+    def left_half(width, height):
+        asked.append((width, height))
+        return _native.Path.rect(0, 0, width / 2, height)
+
+    tree.render(box(width=40, height=20, fill="#ff0000", shape=left_half))
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((20, 20), (40, 20))] == [RED, GROUND]
+    assert set(asked) == {(40, 20)}
+
+    with pytest.raises(TypeError, match="'shape' takes a path, which is stretched over the box, or a function"):
+        box(shape="circle")
+    tree.render(box(width=40, height=20, fill="#ff0000", shape=lambda width, height: (width, height)))
+    with pytest.raises(TypeError, match="a shape answers a path for a box's width and height"):
+        tree.paint()
+
+
+def test_an_element_is_painted_by_the_steps_it_states():
+    def usual(**stated):
+        tree = Tree(60, 60, fill="#000000", padding=10, ink="#ffffff")
+        tree.render(box(text("7"), key="a", width=40, height=40, fill="#ff0000", border_width=4,
+                        border_color="#00ff00", box_shadow=Shadow(4, 4, color="#0000ff"), **stated))
+        return tree
+
+    # An element that states no steps is painted by its box and then what it shows.
+    assert bytes(pixels(usual(paint=[paint.box, paint.content])).rgba8()) == bytes(pixels(usual()).rgba8())
+
+    # The steps it states are all that paints it, each over the one before:
+    # here the fill it declares is not among them.
+    order = []
+
+    def mark(graphics, placed):
+        order.append(placed.key)
+        graphics.no_stroke()
+        graphics.fill("#ffffff")
+        graphics.rect(0, 0, 6, 6)
+
+    tree = usual(paint=[paint.fill("#0000ff"), paint.fill("#00ff00", ROUND), mark])
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((12, 12), (47, 12), (30, 30))] == [WHITE, BLUE, GREEN]
+    assert order == ["a"]
+
+    # A border of a stated width is painted inside the outline and takes no room.
+    tree = Tree(60, 60, fill="#000000", padding=10)
+    tree.render(box(key="a", width=40, height=40, paint=[paint.fill("#ff0000"), paint.border("#00ff00", 4)]))
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((12, 30), (15, 30))] == [GREEN, RED]
+    assert tree.find("a").inner == (0, 0, 40, 40)
+
+    # A shadow step places each shadow where it belongs: outside the outline, or inside it.
+    tree.render(box(width=40, height=40, paint=[
+        paint.shadow(Shadow(6, 0, color="#ffffff"), Shadow(6, 0, color="#0000ff", inset=True), shape=ROUND)]))
+    image = pixels(tree)
+    assert [image.pixel(*point) for point in ((53, 30), (30, 30), (13, 30))] == [WHITE, GROUND, BLUE]
+
+    with pytest.raises(TypeError, match="'paint' takes a function of a graphics and the placed element, or a list"):
+        box(paint="red")
+    with pytest.raises(TypeError, match="'shadow' takes a Shadow or a list of them"):
+        paint.shadow((0, 4, 8))
+    with pytest.raises(TypeError, match="a border's width is a number of zero or more"):
+        paint.border("#00ff00", "thick")

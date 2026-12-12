@@ -19,6 +19,7 @@ from ..draw import Graphics
 from ..geometry import IDENTITY, Transform
 from ..painter import Painter
 from ..reconcile import pair
+from . import outline as outlines
 from . import paint as painting
 from . import transform as transforming
 from .element import Element, box
@@ -103,6 +104,17 @@ class Placed:
                 max(0.0, height - top - pad_top - bottom - pad_bottom))
 
     @property
+    def outline(self) -> _native.Path:
+        """The element's outline as a path, from its box's own top left corner.
+
+        It is the shape the element declares, in its box, or with none the
+        box with its corners rounded. The element's fill, border and
+        shadows follow it, and what the element holds is cut to it where
+        the element cuts off what runs over.
+        """
+        return outlines.of(self)
+
+    @property
     def content(self) -> tuple[float, float, float, float]:
         """``(x, y, width, height)`` of the room inside the border and padding, on the surface."""
         x, y, width, height = self.inner
@@ -144,13 +156,15 @@ class Placed:
         self._tree._restate(self, self.element.restated(content=content, **declared))
 
     def paint_own(self, graphics: Graphics) -> None:
-        """Paints the element's own box as its kind does, with the box's top left corner at the origin.
+        """Paints the element's box and what it shows, with the box's top left corner at the origin.
 
         This is what an element with no ``paint`` of its own is painted
         by, so a ``paint`` function calls it to add to the usual painting
         and leaves it out to replace it.
         """
-        self.element.kind.paint(graphics, self)
+        for step in painting.USUAL:
+            with graphics.state():
+                step(graphics, self)
 
     def __repr__(self) -> str:
         return f"<placed {self.element!r}>"

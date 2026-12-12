@@ -2,7 +2,9 @@
 
 A :class:`Kind` answers the three questions the tree asks of an
 element: what its box is before anything is declared, how large its own
-content is, and how it is painted. The kinds this package offers (a box,
+content is, and how that content is painted. The box itself, its fill,
+border and shadows, is no kind's: it is painted first, the same way for
+every kind. The kinds this package offers (a box,
 text, a canvas, an image) are written against this interface and nothing
 else, so a sketch that needs another kind writes one the same way::
 
@@ -12,7 +14,6 @@ else, so a sketch that needs another kind writes one the same way::
         declares = PAINT | {"level"}
 
         def paint(self, graphics, placed):
-            super().paint(graphics, placed)
             x, y, width, height = placed.inner
             graphics.no_stroke()
             graphics.fill(placed.ink)
@@ -45,7 +46,7 @@ _TYPE = frozenset(typesetting.STYLE) - {"color"}
 
 
 class Kind:
-    """What an element is: its box by default, the size of its content, and its painting.
+    """What an element is: its box by default, the size of its content, and the painting of that content.
 
     An instance is shared by every element of the kind and keeps nothing
     about any one of them. What it works out for one element it keeps in
@@ -84,8 +85,12 @@ class Kind:
         return (0.0, 0.0)
 
     def paint(self, graphics: Graphics, placed) -> None:
-        """Paints the element's own box, with the box's top left corner at the origin: its fill and its border."""
-        painting.box(graphics, placed)
+        """Paints what the element shows, with the box's top left corner at the origin.
+
+        The box is already painted when this is called: a kind draws its
+        content in ``placed.inner``, the room inside the border and
+        padding. A kind that shows nothing of its own paints nothing.
+        """
 
     def __repr__(self) -> str:
         return f"<kind {self.name}>"
@@ -167,7 +172,6 @@ class _Text(Kind):
         return (math.ceil(longest), set_text.height)
 
     def paint(self, graphics, placed):
-        painting.box(graphics, placed)
         set_text, x, y = self.placed(placed)
         graphics.no_stroke()
         graphics.text_align("left", "top")
@@ -192,7 +196,6 @@ class _Canvas(Kind):
     name = "canvas"
 
     def paint(self, graphics, placed):
-        painting.box(graphics, placed)
         x, y, width, height = placed.inner
         if width > 0 and height > 0:
             surface = Graphics(width, height)
@@ -212,7 +215,8 @@ class _Image(Kind):
     unasked; ``contain`` shows all of it, as large as fits; ``cover``
     fills the room with it, cut where it runs over; ``none`` shows it at
     its own size. The last three centre it. The source is cut to the
-    room, rounded as far as the box's corners reach in.
+    room, rounded as far as the box's corners reach in, or to the shape
+    the element declares.
     """
 
     name = "image"
@@ -250,14 +254,13 @@ class _Image(Kind):
         return (x + (width - drawn_width) / 2, y + (height - drawn_height) / 2, drawn_width, drawn_height)
 
     def paint(self, graphics, placed):
-        painting.box(graphics, placed)
         room = placed.inner
         if room[2] <= 0 or room[3] <= 0:
             return
         source = placed.element.content
         if isinstance(source, composition.Node):
             # A composition has no size of its own: it is made at the room's.
-            if placed.element.own.get("border_radius"):
+            if self.cut(placed):
                 with graphics.layer(clip=painting.content_outline(placed)):
                     graphics.image(source, *room)
             else:
@@ -270,14 +273,19 @@ class _Image(Kind):
         natural = placed.depends
         x, y, width, height = self.fitted(placed.element.own.get("fit", "fill"), natural, room)
         # The source is cut to the room only where it would show outside
-        # it: where it runs over, or where the room's corners are round.
+        # it: where it runs over, or where the room is not a plain rectangle.
         runs_over = x < room[0] or y < room[1] or width > room[2] or height > room[3]
-        rounded = bool(placed.element.own.get("border_radius"))
-        if runs_over or rounded:
+        if runs_over or self.cut(placed):
             with graphics.layer(clip=painting.content_outline(placed)):
                 self._draw(graphics, made, natural, x, y, width, height)
         else:
             self._draw(graphics, made, natural, x, y, width, height)
+
+    @staticmethod
+    def cut(placed) -> bool:
+        """Whether the room the source is shown in is more than a plain rectangle: rounded, or a shape."""
+        own = placed.element.own
+        return bool(own.get("border_radius")) or "shape" in own
 
     @staticmethod
     def _draw(graphics, made, natural, x, y, width, height):

@@ -21,7 +21,10 @@ containers, grids and blocks, and every element is given a rectangle.
 *Paint*: each element paints at its rectangle through a
 :class:`~sigil.Graphics`: its shadows, fill and border, its content, then
 what it holds, moved by its transform and composited as one group when it
-is faded, blended or blurred. Because the steps are apart, a sketch can ask
+is faded, blended or blurred. The shadows, fill and border follow the
+element's outline, which is its box unless it declares a ``shape``, and
+each is a step of :mod:`sigil.elements.paint` that an element's ``paint``
+list states, replaces or adds to. Because the steps are apart, a sketch can ask
 where layout put an element, move it, or paint it itself, between one step
 and the next.
 
@@ -38,6 +41,7 @@ no cascade and no HTML here. A document styled by CSS is a
 :class:`sigil.page.Page`.
 """
 
+from . import paint
 from .tree import Placed, Tree
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .fill import linear, radial, sweep
@@ -49,6 +53,6 @@ from .style import INHERITED, PAINT
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place", "Placed",
-    "Shadow", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "radial", "row", "span", "sweep",
-    "text",
+    "Shadow", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "paint", "radial", "row", "span",
+    "sweep", "text",
 ]
