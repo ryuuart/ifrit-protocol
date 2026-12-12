@@ -358,6 +358,78 @@ def test_an_arrange_that_raises_is_asked_again_and_never_answers_places_it_did_n
             always.bounds("a")
 
 
+def test_a_place_is_a_tuple_with_names():
+    place = Place(1, 2, 30, 40, z=1)
+    assert place == (1, 2, 30, 40, (0, 0, 0, 0), (0, 0, 0, 0), 1)
+    assert (place.x, place.y, place.width, place.height, place.z) == (1, 2, 30, 40, 1)
+    assert place._replace(z=0) == Place(1, 2, 30, 40) and Place() == (0, 0, 0, 0, (0, 0, 0, 0), (0, 0, 0, 0), 0)
+
+
+def test_a_box_layout_answers_the_elements_a_change_placed_otherwise_and_no_others():
+    class Answering(BoxLayout):
+        def arrange(self, root, width, height):
+            self.answered = super().arrange(root, width, height)
+            return self.answered
+
+    def described(first=10, lifted=None):
+        return [row(box(key="a", width=first, height=10), box(key="b", width=20, height=10, z_index=lifted),
+                    box(box(key="inner", width=5, height=5), key="c", width=30, height=10), key="row"),
+                box(key="below", width=10, height=10)]
+
+    layout = Answering()
+    tree = Tree(200, 100, layout=layout)
+    tree.render(described())
+    tree.lay_out()
+    assert len(layout.answered) == len(tree)
+
+    # A wider first box: it and the two it pushes along, and not what they push holds, the row or the box below.
+    tree.find("a").set(width=15)
+    tree.lay_out()
+    assert {placed.key for placed in layout.answered} == {"a", "b", "c"}
+    # A z_index alone is a different place too.
+    tree.find("b").set(z_index=1)
+    tree.lay_out()
+    assert [placed.key for placed in layout.answered] == ["b"] and tree.find("b").place.z == 1
+
+    afresh = Tree(200, 100)
+    afresh.render(described(first=15, lifted=1))
+    for key in ("row", "a", "b", "c", "inner", "below"):
+        assert tree.bounds(key) == afresh.bounds(key), key
+
+
+def test_a_layout_that_does_not_say_what_it_placed_otherwise_paints_what_it_placed():
+    class Stack(Layout):
+        """Every child of the root as tall as it says, one under the other, and what each holds in its corner."""
+
+        @dataclass(frozen=True)
+        class Settings:
+            tall: float = 10.0
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+            top = 0.0
+            for child in root.children:
+                child.place = Place(0, top, width / 2, child.settings.tall)
+                top += child.settings.tall
+                for inner in child.children:
+                    inner.place = Place(2, 2, 4, 4)
+
+    def described(tall):
+        return [box(box(fill="#ff0000"), key="a", fill="#00ff00", tall=tall),
+                box(box(fill="#0000ff"), key="b", fill="#ffffff")]
+
+    tree = Tree(40, 60, layout=Stack(), fill="#000000")
+    tree.render(described(10))
+    pixels(tree)
+    # The first moves what stands below; a resize makes both wider with nothing about either stated anew.
+    for tall, width in ((30, 40), (20, 40), (20, 30)):
+        tree.find("a").set(tall=tall)
+        tree.resize(width, 60)
+        afresh = Tree(width, 60, layout=Stack(), fill="#000000")
+        afresh.render(described(tall))
+        assert [pixels(tree), pixels(tree)] == [pixels(afresh)] * 2, (tall, width)
+
+
 def test_a_tree_nothing_changed_in_answers_the_picture_it_answered_before_and_records_nothing():
     tree = Tree(400, 200, sheet=CARDS)
     tree.render(cards())

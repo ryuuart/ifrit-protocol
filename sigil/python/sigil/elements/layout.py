@@ -10,7 +10,9 @@ another. A tree is given the layout it uses when it is made.
 A layout is told what the tree mounts, restates, reorders and lets
 go, and when asked to :meth:`~Layout.arrange` gives every mounted element
 a :class:`Place`: a rectangle, because that is what painting on a surface
-reads, and a depth, which orders what is painted over what.
+reads, and a depth, which orders what is painted over what. It may answer
+which elements it gave a different place, so that the tree works out
+again only where those stand.
 
 What an element says to its layout is the layout's own vocabulary, not
 this package's. An element keeps every declaration that is not paint or
@@ -24,7 +26,7 @@ places on a ring takes an angle.
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass
+from typing import NamedTuple
 
 from .. import _native
 from . import length as lengths
@@ -35,8 +37,7 @@ __all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout", "Place"]
 _NO_EDGES = (0.0, 0.0, 0.0, 0.0)
 
 
-@dataclass(frozen=True)
-class Place:
+class Place(NamedTuple):
     """Where a layout put an element: its box from the corner of the box it is in.
 
     ``padding`` and ``border`` are how far the element's content stands in
@@ -46,6 +47,9 @@ class Place:
     ``z`` is painted over the other and is the one a point hits, and equal
     ones keep the tree's order. A layout that places in the plane leaves
     it zero.
+
+    A place is a tuple with names: two are equal when every field is, and
+    ``place._replace(z=1)`` is another with one field changed.
     """
 
     x: float = 0.0
@@ -140,13 +144,21 @@ class Layout:
     def released(self, placed) -> None:
         """An element was let go. Everything in it was let go before it."""
 
-    def arrange(self, root, width: float, height: float) -> None:
+    def arrange(self, root, width: float, height: float):
         """Gives ``root`` and every element in it a :class:`Place`, as ``placed.place``, on a surface this size.
 
         The root is the surface itself and states no size: it is ``width``
         by ``height``. The size of an element's own content is its kind's
         to say: ``placed.element.kind.measure(placed, ...)``, for a kind
         that is ``measured``.
+
+        It may answer the placed elements whose place it changed, in any
+        order: every element whose place is not the one it had must be
+        among them, and one whose place is the same may be. The tree then
+        works out where elements stand on the surface, and what must be
+        painted again, only for those and what is in them. Answering
+        ``None`` says any place may have changed, and is always right: the
+        tree then compares every element's place with the one it had.
         """
         raise NotImplementedError
 
@@ -217,6 +229,9 @@ class BoxLayout(Layout):
         self._placed: dict[int, object] = {}
         # What each box was last given, by its handle: the settings object and its stated fields.
         self._applied: dict[int, tuple[object, dict]] = {}
+        # The elements whose z_index was stated anew since the last arrange,
+        # which the boxes know nothing of.
+        self._deepened: set = set()
         # A box no element has, on which a value is tried before an element is given it.
         self._scratch = self._boxes.create()
         self._accepted: set[tuple[str, str]] = set()
@@ -267,6 +282,8 @@ class BoxLayout(Layout):
         declared = {name: value for name, value in vars(placed.settings).items()
                     if value is not None and name != _DEPTH}
         moved = settings is None or settings.z_index != placed.settings.z_index
+        if moved:
+            self._deepened.add(placed)
         for name in was.keys() - declared.keys():
             self._boxes.reset(placed.handle, name.replace("_", "-"))
             moved = True
@@ -286,21 +303,37 @@ class BoxLayout(Layout):
     def released(self, placed) -> None:
         del self._placed[placed.handle]
         self._applied.pop(placed.handle, None)
+        self._deepened.discard(placed)
         self._boxes.remove(placed.handle)
 
-    def arrange(self, root, width: float, height: float) -> None:
+    def arrange(self, root, width: float, height: float) -> list:
+        """Lays the boxes out and answers the elements it gave a different place.
+
+        The boxes answer those whose box Taffy laid out otherwise than
+        before, and only those are read; an element whose ``z_index``
+        alone changed is answered too.
+        """
         self._boxes.set(root.handle, "width", length("width", width))
         self._boxes.set(root.handle, "height", length("height", height))
-        self._boxes.compute(root.handle, width, height, self._measure)
-        self._read(root)
+        changed = []
+        for handle, (box, padding, border) in self._boxes.compute(root.handle, width, height, self._measure):
+            placed = self._placed[handle]
+            placed.place = Place(*box, padding, border, _depth(placed))
+            changed.append(placed)
+        deepened, self._deepened = self._deepened, set()
+        for placed in deepened:
+            depth = _depth(placed)
+            if placed.place.z != depth:
+                placed.place = placed.place._replace(z=depth)
+                changed.append(placed)
+        return changed
 
     def _measure(self, handle: int, known_width, known_height, width: float, height: float) -> tuple[float, float]:
         placed = self._placed[handle]
         return placed.element.kind.measure(placed, known_width, known_height, width, height)
 
-    def _read(self, placed) -> None:
-        box, padding, border = self._boxes.placed(placed.handle)
-        depth = placed.settings.z_index
-        placed.place = Place(*box, padding, border, 0.0 if depth is None else float(depth))
-        for child in placed.children:
-            self._read(child)
+
+def _depth(placed) -> float:
+    """How near an element stands among the others in its box, from the ``z_index`` it states."""
+    depth = placed.settings.z_index
+    return 0.0 if depth is None else float(depth)

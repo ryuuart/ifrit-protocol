@@ -745,7 +745,19 @@ Taffy. A layout is told what is mounted, restated, reordered and let go
 `sigil.elements.Place`: a rectangle from the corner of the box it is in,
 with its padding and border, and a depth `z`. Of two elements in the same
 box the one with the greater `z` is painted over the other and is the one
-`hit` finds; a layout that places in the plane leaves it zero.
+`hit` finds; a layout that places in the plane leaves it zero. A `Place`
+is a named tuple, so two compare field by field and
+`place._replace(z=1)` is another with one field changed.
+
+`arrange` may answer the placed elements it gave a different place, in
+any order: every one whose place changed must be among them, and one
+whose place is the same may be. The tree then works out where elements
+stand on the surface, and what must be painted again, only for those and
+what is in them. Answering `None`, as a layout that answers nothing does,
+is always right and costs a comparison of every element's place. The box
+layout answers exactly the elements whose box Taffy laid out otherwise,
+and those whose `z_index` alone changed, so a change to one box's width
+reads back that box and what it pushed along, not the whole tree.
 
 The tree asks for an arrange only when something a layout reads changed
 since the last: an element mounted or let go, children reordered,

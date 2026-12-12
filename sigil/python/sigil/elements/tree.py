@@ -546,8 +546,11 @@ class Tree:
 
         That is an element mounted, let go or stated anew in a way its
         layout says may move something, children reordered, content to be
-        measured anew, or the surface resized. An arrange that raises is
-        asked again by the next question.
+        measured anew, or the surface resized. Where elements stand on the
+        surface is worked out again for those the layout answers it placed
+        otherwise and what is in them, or for every element when it does
+        not say. An arrange that raises is asked again by the next
+        question.
         """
         if not self._stale or self._root is None:
             return
@@ -555,8 +558,11 @@ class Tree:
         # Done while it arranges, so a question asked from inside the layout is not an arrange of its own.
         self._stale = False
         try:
-            self.layout.arrange(self._root, self.width, self.height)
-            self._locate(self._root, 0.0, 0.0)
+            changed = self.layout.arrange(self._root, self.width, self.height)
+            if changed is None:
+                self._locate(self._root, 0.0, 0.0)
+            else:
+                self._relocate(changed)
         except BaseException:
             self._stale = True
             raise
@@ -571,6 +577,34 @@ class Tree:
         placed._origin = (left + place.x, top + place.y)
         for child in placed.children:
             self._locate(child, *placed._origin)
+
+    def _relocate(self, changed) -> None:
+        """Works out where the elements a layout placed otherwise stand on the surface, and what is in them.
+
+        An element is worked out after the elements it is in, so each
+        starts from where the one it is in stands now; what an element
+        holds moves with it only when it stands elsewhere on the surface.
+        """
+        for placed in sorted({id(placed): placed for placed in changed}.values(), key=_depth):
+            if id(placed) not in self._mounted:
+                continue
+            place, before = placed.place, placed._located
+            if before is not place:
+                placed._located = place
+                clean.located(placed, before)
+            left, top = (0.0, 0.0) if placed.parent is None else placed.parent._origin
+            origin = (left + place.x, top + place.y)
+            if origin != placed._origin:
+                placed._origin = origin
+                for child in placed.children:
+                    self._shift(child, *origin)
+
+    def _shift(self, placed: Placed, left: float, top: float) -> None:
+        """Works out where an element and what is in it stand on the surface, the one it is in standing at ``left``, ``top``."""
+        place = placed.place
+        placed._origin = (left + place.x, top + place.y)
+        for child in placed.children:
+            self._shift(child, *placed._origin)
 
     # -- places to a picture ---------------------------------------
 
@@ -733,6 +767,14 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
             style.resolved(element.own, size, rem),
             spans.resolved(element.content, size, rem),
             size, rem)
+
+
+def _depth(placed: Placed) -> int:
+    """How many elements a placed element is in."""
+    depth = 0
+    while placed.parent is not None:
+        placed, depth = placed.parent, depth + 1
+    return depth
 
 
 def _unchanged(before: tuple | None, context: tuple) -> bool:
