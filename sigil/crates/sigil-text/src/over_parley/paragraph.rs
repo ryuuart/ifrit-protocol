@@ -112,14 +112,43 @@ pub struct Partial {
     pub strikethrough: Option<bool>,
 }
 
+impl Partial {
+    /// Why Parley cannot read the features or the variations this states,
+    /// or `None` when it reads all of each. Parley sets a list as far as
+    /// the first setting it cannot read and drops the rest, so a list it
+    /// cannot read whole is refused here before it is set. `normal` and
+    /// nothing at all are no settings, and are read.
+    pub fn unread(&self) -> Option<String> {
+        fn stated(text: &Option<String>) -> Option<&str> {
+            text.as_deref().filter(|text| !(text.trim().is_empty() || text.trim() == "normal"))
+        }
+        if let Some(text) = stated(&self.features)
+            && let Some(Err(problem)) = parley::FontFeature::parse_css_list(text).find(Result::is_err)
+        {
+            return Some(format!(
+                "'{text}' is not a list of feature settings as CSS writes them, such as '\"liga\" 0, \"tnum\"': {problem}"
+            ));
+        }
+        if let Some(text) = stated(&self.variations)
+            && let Some(Err(problem)) = parley::FontVariation::parse_css_list(text).find(Result::is_err)
+        {
+            return Some(format!(
+                "'{text}' is not a list of variation settings as CSS writes them, such as '\"wght\" 650': {problem}"
+            ));
+        }
+        None
+    }
+}
+
 /// What the shaper carries with each stretch of text as its brush: the
-/// colour, and whether a span stated it. A colour the paragraph's own
-/// style gave is a different brush from the same colour stated by a span,
-/// so the two are never set as one run.
+/// colour, and which span stated it, by its place among the paragraph's
+/// spans. A colour the paragraph's own style gave is a different brush
+/// from the same colour stated by a span, and so is the same colour
+/// stated by two spans, so none of them are set as one run.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Ink {
     pub(crate) color: Color,
-    pub(crate) span: bool,
+    pub(crate) span: Option<usize>,
 }
 
 /// A stretch of a paragraph's text styled apart from the rest, by byte
@@ -219,7 +248,7 @@ impl Paragraph {
         // bottom, with the forms and the advances their face has for one.
         builder.set_vertical(self.writing_mode.is_vertical());
         push_style(&self.style, |property| builder.push_default(property));
-        for span in &self.spans {
+        for (index, span) in self.spans.iter().enumerate() {
             let start = span.range.start.min(self.text.len());
             let end = span.range.end.clamp(start, self.text.len());
             if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
@@ -229,7 +258,7 @@ impl Paragraph {
                 );
                 continue;
             }
-            push_partial(&span.style, |property| builder.push(property, start..end));
+            push_partial(&span.style, index, |property| builder.push(property, start..end));
         }
         builder.build(&self.text)
     }
@@ -269,12 +298,14 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(&style.variations))));
     push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
-    push(StyleProperty::Brush(Ink { color: style.color, span: false }));
+    push(StyleProperty::Brush(Ink { color: style.color, span: None }));
     push(StyleProperty::Underline(style.underline));
     push(StyleProperty::Strikethrough(style.strikethrough));
 }
 
-fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
+/// Pushes what `partial` states, as the span at `index` among the
+/// paragraph's spans states it.
+fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
     if let Some(family) = &partial.family {
         push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(family))));
     }
@@ -306,7 +337,7 @@ fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a,
         push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
     }
     if let Some(color) = partial.color {
-        push(StyleProperty::Brush(Ink { color, span: true }));
+        push(StyleProperty::Brush(Ink { color, span: Some(index) }));
     }
     if let Some(underline) = partial.underline {
         push(StyleProperty::Underline(underline));
@@ -409,9 +440,31 @@ mod tests {
             ..Paragraph::new("abcde", ten())
         };
         let layout = paragraph.layout(&mut fonts());
-        let stated: Vec<(usize, bool)> = layout.runs.iter().map(|run| (run.text[0], run.span_color)).collect();
-        assert_eq!(stated, [(0, false), (1, true), (2, false), (3, false), (4, false)]);
+        let stated: Vec<(usize, Option<usize>)> = layout.runs.iter().map(|run| (run.text[0], run.colored_by)).collect();
+        assert_eq!(stated, [(0, None), (1, Some(0)), (2, None), (3, None), (4, None)]);
         assert!(layout.runs.iter().all(|run| run.glyphs.paint == Paint::Solid(Color::BLACK)));
+    }
+
+    #[test]
+    fn settings_parley_cannot_read_whole_are_named() {
+        let partial = |features: &str, variations: &str| Partial {
+            features: Some(features.to_owned()),
+            variations: Some(variations.to_owned()),
+            ..Partial::default()
+        };
+        for (features, variations) in [("", ""), ("normal", " normal "), ("\"liga\" 0, 'tnum',", "\"wght\" 650.5")] {
+            assert_eq!(partial(features, variations).unread(), None, "{features} {variations}");
+        }
+        for (features, variations, named) in [
+            ("liga", "", "'liga' is not a list of feature settings"),
+            ("\"liga\" 0, \"tnum\" maybe", "", "feature settings"),
+            ("\"liga\" 70000", "", "feature settings"),
+            ("", "\"wght\"", "'\"wght\"' is not a list of variation settings"),
+            ("", "\"wght\" heavy", "variation settings"),
+        ] {
+            let refused = partial(features, variations).unread().unwrap_or_default();
+            assert!(refused.contains(named), "{refused}");
+        }
     }
 
     #[test]

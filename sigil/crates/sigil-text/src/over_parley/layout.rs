@@ -65,9 +65,11 @@ pub struct Run {
     pub advances: Vec<f32>,
     /// The underline and strikethrough bars, when the style asks for them.
     pub decorations: Vec<(Rect, Color)>,
-    /// Whether a span stated the colour the run is in. Such a run keeps
-    /// its colour where the rest of the text is given another paint.
-    pub span_color: bool,
+    /// The span that stated the colour the run is in, by its place among
+    /// the paragraph's spans, or `None` where the paragraph's own style
+    /// gave it. A run a span coloured keeps its colour where the rest of
+    /// the text is given another paint.
+    pub colored_by: Option<usize>,
     /// For a run shaped top to bottom, to stand upright in a column: how
     /// far across and down the column each glyph's origin is from the
     /// point at the column's middle where the glyph starts.
@@ -223,7 +225,7 @@ impl Layout {
                     words: Vec::new(),
                     advances,
                     decorations,
-                    span_color: style.brush.span,
+                    colored_by: style.brush.span,
                     upright,
                 });
             }
@@ -279,6 +281,25 @@ impl Layout {
             }
         }
     }
+
+    /// This layout with each run a span coloured, and its decorations, in
+    /// the colour `colors` gives that span, by the span's place among the
+    /// paragraph's spans. A run whose span `colors` gives no colour keeps
+    /// its own. Nothing is set again: a span whose colour alone changed
+    /// needs no other lines.
+    pub fn with_span_colors(&self, colors: &[Option<Color>]) -> Layout {
+        let mut layout = self.clone();
+        for run in &mut layout.runs {
+            let Some(color) = run.colored_by.and_then(|span| colors.get(span).copied().flatten()) else {
+                continue;
+            };
+            run.glyphs.paint = Paint::Solid(color);
+            for (_, bar) in &mut run.decorations {
+                *bar = color;
+            }
+        }
+        layout
+    }
 }
 
 /// Joins the last run of a line, which holds the soft hyphen at byte
@@ -292,7 +313,7 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     let (a, b) = (&before.glyphs, &end.glyphs);
     let adjoining = |left: f32, right: f32| (left - right).abs() < 0.01;
     let joins = end.text.contains(&soft)
-        && before.span_color == end.span_color
+        && before.colored_by == end.colored_by
         && before.upright.is_none()
         && end.upright.is_none()
         && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke)
@@ -396,6 +417,36 @@ mod tests {
         let last: Vec<usize> =
             layout.glyphs().iter().filter(|glyph| glyph.line == 1).map(|glyph| glyph.word).collect();
         assert_eq!(last, [2, 2, 2]);
+    }
+
+    #[test]
+    fn a_span_takes_another_colour_with_its_decoration_and_keeps_its_glyphs() {
+        let (red, blue) = (Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0));
+        let span = |range: Range<usize>, color| Span {
+            range,
+            style: Partial {
+                color: Some(color),
+                underline: Some(true),
+                ..Partial::default()
+            },
+        };
+        let layout = Paragraph {
+            // Two spans of one colour are two runs, each its span's.
+            spans: vec![span(1..2, red), span(2..3, red)],
+            ..Paragraph::new("abcd", ten())
+        }
+        .layout(&mut fonts());
+        let colored: Vec<Option<usize>> = layout.runs.iter().map(|run| run.colored_by).collect();
+        assert_eq!(colored, [None, Some(0), Some(1), None]);
+        let recolored = layout.with_span_colors(&[None, Some(blue)]);
+        let paints: Vec<&Paint> = recolored.runs.iter().map(|run| &run.glyphs.paint).collect();
+        assert_eq!(
+            paints,
+            [&Paint::Solid(Color::BLACK), &Paint::Solid(red), &Paint::Solid(blue), &Paint::Solid(Color::BLACK)]
+        );
+        assert_eq!(recolored.runs[2].decorations[0].1, blue);
+        assert_eq!(recolored.runs[1].decorations[0].1, red);
+        assert_eq!(recolored.glyphs(), layout.glyphs());
     }
 
     #[test]

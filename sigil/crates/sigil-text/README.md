@@ -13,17 +13,22 @@ and where each line may go.
   a family, and a generic name such as `sans-serif` resolves the way the
   machine resolves it.
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
-  `Span`s that restyle byte ranges with a `Partial`.
+  `Span`s that restyle byte ranges with a `Partial`. Feature and
+  variation settings are read as CSS writes them, and
+  `Partial::unread` names a list Parley cannot read whole, which would
+  otherwise be set by only the settings before its first fault.
 - A **`Layout`** is the result: `Line`s with their baselines, `Run`s the
   picture records as glyph runs, and `glyphs()`, each glyph's position,
   advance, cluster and word.
 
 `Layout::draw` records the whole layout into a picture under a transform.
-Each run is in the colour its style gave it, and `Run::span_color` says
-whether a span stated that colour or the paragraph's own style did, so a
+Each run is in the colour its style gave it, and `Run::colored_by` says
+which span stated that colour, or that the paragraph's own style did, so a
 caller that paints the text in a paint of its own can leave what a span
-coloured as it is. The paragraph's colour and the same colour stated by a
-span are never set as one run.
+coloured as it is. Runs coloured by different spans, or by a span and the
+paragraph, are never set as one, whatever their colours, so
+`Layout::with_span_colors` gives each span a colour of its own afterwards,
+its decorations with it, without setting the text again.
 
 ## Shaping once
 
@@ -54,7 +59,8 @@ Limits:
 - Text that changes every frame is shaped every frame, and each version
   is kept until newer texts push it out.
 - A changed colour, underline or strikethrough is a changed style, and
-  shapes again.
+  shapes again; a caller that changes only the colours spans state can
+  recolour a layout with `Layout::with_span_colors` instead.
 - Each text the ellipsis is tried with is a text of its own, shaped and
   kept as any other.
 - Fonts installed on the machine while a collection is in use are not
@@ -174,8 +180,8 @@ when a flow runs out of room.
 `Paragraph::ellipsis` is what stands at the end of the text that is set
 when not all of it is, for either reason. The end of the text gives way a
 character at a time, white space before the cut going with it, until the
-ellipsis fits after what is left; the ellipsis is set as the text it
-follows is. Its glyphs report the byte the text was cut at, which is also
+ellipsis fits after what is left and every line stands within the width;
+the ellipsis is set as the text it follows is. Its glyphs report the byte the text was cut at, which is also
 what `overflow` holds, so every position in the layout is a position in
 the text the caller gave.
 

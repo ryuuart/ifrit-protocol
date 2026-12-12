@@ -162,13 +162,18 @@ impl Paragraph {
         let kept = self.text[..end].trim_end();
         let end = kept.len();
         let text = format!("{kept}{ellipsis}");
-        // The ellipsis is set as the text it follows is.
+        // The ellipsis is set as the text it follows is. A span that starts
+        // past the cut covers nothing, and keeps its place among the spans,
+        // so every run still names the span that coloured it.
         let spans = self
             .spans
             .iter()
-            .filter(|span| span.range.start < end.max(1))
             .map(|span| Span {
-                range: span.range.start..if span.range.end >= end { text.len() } else { span.range.end },
+                range: if span.range.start < end.max(1) {
+                    span.range.start..if span.range.end >= end { text.len() } else { span.range.end }
+                } else {
+                    text.len()..text.len()
+                },
                 style: span.style.clone(),
             })
             .collect();
@@ -179,9 +184,17 @@ impl Paragraph {
             ellipsis: None,
             ..self.clone()
         };
+        // The widest a line may be, where the paragraph says: a line wider
+        // holds a word that overflows it, and the ellipsis after that word
+        // would stand outside.
+        let widest = match &flow {
+            Some(flow) => Some(flow.width()),
+            None => self.width,
+        };
         let mut layout = shortened.whole(fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
-            && self.max_lines.is_none_or(|most| layout.lines.len() <= most);
+            && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
+            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width <= widest));
         // Every position is one of the text as it was given: the
         // ellipsis stands at the byte the text was cut at.
         for run in &mut layout.runs {
@@ -268,6 +281,23 @@ mod tests {
         }
         .layout_in(&mut fonts(), &mut block);
         assert_eq!(flowed.lines, marked.lines);
+    }
+
+    #[test]
+    fn the_ellipsis_stands_inside_the_width_when_a_word_before_it_overflows() {
+        // A word of eight letters is forty-eight wide, past the forty a
+        // line has: the word gives way too, until the ellipsis fits.
+        let ended = Paragraph {
+            max_lines: Some(1),
+            ellipsis: Some("...".into()),
+            ..paragraph("aaaaaaaa bbb ccc")
+        }
+        .layout(&mut fonts());
+        assert_eq!(ended.lines.len(), 1);
+        assert!(ended.lines[0].width <= 40.0, "{:?}", ended.lines);
+        // Four letters and three full stops are thirty-six wide of forty.
+        assert_eq!((ended.lines[0].width, ended.overflow), (36.0, Some(4)));
+        assert_eq!(ended.glyphs().last().unwrap().text, 4);
     }
 
     #[test]
