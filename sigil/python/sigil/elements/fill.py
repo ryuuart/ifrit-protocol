@@ -11,9 +11,13 @@ from the size layout gave it, the way CSS lays a gradient::
     box(fill=radial("#ffffff", "#101820"))                    # out from the centre to the corners
     box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
 
-A stop is a colour, or ``(colour, place)`` with the place a number from 0
-to 1 or a percentage. Stops given no place are spread evenly between the
-ones beside them, the first at 0 and the last at 1.
+A stop is a colour, or ``(colour, place)`` with the place a number,
+0 where the colours start and 1 where they end, or a percentage. Stops
+given no place are spread evenly between the ones beside them, the first
+at 0 and the last at 1. A place before 0 or past 1 stands where it is
+written, as in CSS: the box shows the colours from 0 to 1 of a gradient
+that runs on beyond them, and a radial fill shows its colours past 1
+where the box reaches past its edge.
 
 Beneath these is one seam: a fill may be any function of the box's width
 and height that returns what a graphics fills with::
@@ -29,6 +33,7 @@ from dataclasses import dataclass
 from .. import _native
 from .. import color as colors
 from ..geometry import Transform
+from . import length as lengths
 from . import transform as transforming
 
 __all__ = ["Laid", "Linear", "Radial", "Sweep", "laid", "linear", "radial", "sweep"]
@@ -65,13 +70,14 @@ def _place(value) -> float:
         text = value.strip()
         if text.endswith("%"):
             try:
-                return float(text[:-1]) / 100.0
+                share = float(text[:-1])
             except ValueError:
                 pass
-        raise ValueError(f"'{value}' is not where a stop stands: write a number from 0 to 1 or text such as '20%'")
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise TypeError(f"a stop stands at a number from 0 to 1 or a percentage, not {value!r}")
-    return float(value)
+            else:
+                return lengths.ranged("a stop", share, "a place", value) / 100.0
+        raise ValueError(f"'{value}' is not where a stop stands: write a number, 0 to 1 across the gradient, or text "
+                         f"such as '20%'")
+    return lengths.number("a stop", value, "a place: a number, 0 to 1 across the gradient, or a percentage")
 
 
 def _color(value):
@@ -95,10 +101,10 @@ def _stops(given) -> Stops:
     if read[-1][0] is None:
         read[-1][0] = 1.0
     # A stop placed before the one ahead of it stands where that one does.
-    furthest = 0.0
+    furthest = -math.inf
     for stop in read:
         if stop[0] is not None:
-            stop[0] = furthest = max(furthest, min(1.0, stop[0]))
+            stop[0] = furthest = max(furthest, stop[0])
     index = 1
     while index < len(read):
         if read[index][0] is None:
@@ -111,14 +117,48 @@ def _stops(given) -> Stops:
     return tuple((place, colour) for place, colour in read)
 
 
+def _spanned(stops: Stops) -> tuple[float, float, Stops]:
+    """Where a gradient laid from 0 to 1 must start and end to hold every stop, and the stops laid along that.
+
+    Stops from 0 to 1 are answered as they are, with 0 and 1.
+    """
+    low, high = min(0.0, stops[0][0]), max(1.0, stops[-1][0])
+    if low == 0.0 and high == 1.0:
+        return (0.0, 1.0, stops)
+    return (low, high, tuple(((place - low) / (high - low), colour) for place, colour in stops))
+
+
+def _from_zero(stops: Stops) -> Stops:
+    """Stops with those before 0 given up for the colour they make at 0.
+
+    The colour is mixed as a gradient mixes its stops, in sRGB with each
+    colour's channels multiplied by its alpha.
+    """
+    if stops[0][0] >= 0.0:
+        return stops
+    after = next((index for index, (place, _) in enumerate(stops) if place >= 0.0), None)
+    if after is None:
+        return ((0.0, stops[-1][1]), (1.0, stops[-1][1]))
+    (before, first), (beyond, second) = stops[after - 1], stops[after]
+    share = (0.0 - before) / (beyond - before) if beyond > before else 1.0
+    red, green, blue, alpha = (
+        start + (end - start) * share
+        for start, end in zip(_premultiplied(first), _premultiplied(second)))
+    mixed = (red / alpha, green / alpha, blue / alpha, alpha) if alpha > 0.0 else (0.0, 0.0, 0.0, 0.0)
+    return ((0.0, mixed), *stops[after:])
+
+
+def _premultiplied(colour) -> tuple[float, float, float, float]:
+    red, green, blue, alpha = colors.rgba(colour)
+    return (red * alpha, green * alpha, blue * alpha, alpha)
+
+
 def _toward(value) -> float | str | None:
     """A linear fill's direction when ``value`` is one: an angle, or the corner it runs toward."""
     if isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
-        return float(value)
     if not isinstance(value, str):
-        return None
+        return lengths.number("linear", value, "an angle") if hasattr(value, "__float__") else None
     text = value.strip()
     if text.startswith("to "):
         sides = text[3:].split()
@@ -150,8 +190,11 @@ class Linear(Laid):
         across, down = math.sin(angle), -math.cos(angle)
         half = (abs(width * across) + abs(height * down)) / 2
         x, y = width / 2, height / 2
-        return (_native.Gradient.linear(x - across * half, y - down * half, x + across * half, y + down * half,
-                                        list(self.stops)), None)
+        # The line runs on past its ends to the first and last stops.
+        low, high, stops = _spanned(self.stops)
+        start, end = half * (2 * low - 1), half * (2 * high - 1)
+        return (_native.Gradient.linear(x + across * start, y + down * start, x + across * end, y + down * end,
+                                        list(stops)), None)
 
 
 @dataclass(frozen=True)
@@ -180,7 +223,10 @@ class Radial(Laid):
         if across <= 0.0 or down <= 0.0:
             # Nothing to spread the colours over: the box is all the last one.
             return (self.stops[-1][1], None)
-        circle = _native.Gradient.radial(x, y, across, list(self.stops))
+        # The colours run out from the centre, where they are what they are at 0, and on past the edge to the last.
+        _, high, stops = _spanned(_from_zero(self.stops))
+        across, down = across * high, down * high
+        circle = _native.Gradient.radial(x, y, across, list(stops))
         if across == down:
             return (circle, None)
         squeeze = Transform.translate(x, y) @ Transform.scale(1.0, down / across) @ Transform.translate(-x, -y)
@@ -201,7 +247,9 @@ class Sweep(Laid):
         # a whole turn, so the colours are laid from there and the paint is
         # turned to where they start.
         turned = Transform.translate(x, y) @ Transform.rotate(self.start - math.pi / 2) @ Transform.translate(-x, -y)
-        return (_native.Gradient.sweep(x, y, 0.0, math.tau, list(self.stops)), turned)
+        # The turn shows the colours from 0 to 1 of a sweep that runs on past them to the first and last stops.
+        low, high, stops = _spanned(self.stops)
+        return (_native.Gradient.sweep(x, y, low * math.tau, high * math.tau, list(stops)), turned)
 
 
 def linear(*parts) -> Linear:

@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .. import _native
+from .. import color as colors
 from ..draw import Graphics
 from ..geometry import coefficients
 from . import length as lengths
@@ -53,14 +54,21 @@ class Shadow:
     def __post_init__(self):
         for name in LENGTHS:
             value = getattr(self, name)
+            takes = (f"a shadow's {name} is a length: a number, or text such as '2px', '2pt', '0.1em' or '0.1rem', "
+                     f"not {value!r}")
             try:
                 read = lengths.read(name, value)
-            except (TypeError, ValueError):
-                raise TypeError(f"a shadow's {name} is a length: a number, or text such as '2px', '2pt', '0.1em' "
-                                f"or '0.1rem', not {value!r}") from None
+            except TypeError:
+                raise TypeError(takes) from None
+            except ValueError as problem:
+                raise ValueError(f"{takes}: {problem}") from None
             object.__setattr__(self, name, read)
         if lengths.resolved(self.blur, 1.0, 1.0) < 0:
             raise ValueError(f"a shadow's blur is zero or more, not {self.blur!r}")
+        try:
+            colors.rgba(self.color)
+        except (TypeError, ValueError):
+            raise ValueError(f"a shadow's color is a colour, not {self.color!r}") from None
 
     @property
     def sigma(self) -> float:

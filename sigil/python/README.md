@@ -358,13 +358,17 @@ Keyword arguments are declarations, of three groups:
   `justify_content`, `grid_template_columns`, `position`, `inset`,
   `overflow` and the rest. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`), a tuple is its parts in
-  order.
+  order, each a number or text. The surface is the tree's width by
+  height at its corner, whatever its own declarations or a rule state of
+  its size or where it stands; what it states inside it, such as
+  `padding` or `gap`, it keeps.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
   with or a fill laid against the box, below; `border_color` with
   `border_width`; `border_radius`; `box_shadow`; and `shape`, the
   outline all of those follow in place of the box.
   The group it makes with what is in it: `opacity` fades them as one,
+  from 0 to 1, a number beyond either read as that end, as CSS reads it;
   `blend` names how they meet what is beneath, by the names
   `Graphics.layer` takes, and `blur` blurs them by a Gaussian of that
   sigma. Where they are painted: the transform declarations below.
@@ -397,20 +401,41 @@ of the text or span it is in.
 When the size an em or a rem is times changes, by a new description or
 by `placed.set`, every length worked out from it changes too.
 
+A number is anything Python reads as one, numpy's and a `Fraction`
+among them, but not `True` or `False`, in every declaration that takes
+one. Every number has a range: it is finite and no further from zero than
+2^24 (`sigil.elements.length.FURTHEST`), past which single precision no
+longer holds every whole number; and as CSS has them, sizes, `padding`,
+border widths, gaps, flex factors, grid tracks, `size`, `blur`, radii,
+`line_height` and `stretch` are zero or more, `aspect_ratio` is above
+zero, and `weight` is from 1 to 1000. `letter_spacing`, `word_spacing`,
+`margin` and the transform's numbers take either sign. A number out of
+its range is refused with the declaration's name, where it is written,
+or for a layout setting when the tree is rendered. A size a kind
+measures its content as that is not two finite numbers is refused when
+the tree is laid out, naming the kind, and a length it measures below
+zero is none.
+
 What an element cannot declare is refused when a tree mounts it, because
 that is when its layout is known: the refusal names the layout, the kind
 of element, and every name that would have been taken. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
-size="big")` is refused by `text`. A layout setting is the layout's to
-read, so one it cannot take is refused when the tree is rendered. `key`
-names an element among its siblings.
+size="big")` is refused by `text`. So is a `fill`, `border_color` or
+`ink` written as colour text or numbers that are not a colour
+(`fill="#ff000"`), and a `blend` no layer has (`blend="overly"`). A
+layout setting is the layout's to read, so one it cannot take is refused
+when the tree is rendered. `key` names an element among its siblings.
 
 A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
 settings can be written as one object that an editor or a prompt
 completes: `box(layout=BoxLayout.Settings(width=120, gap=8))` is
-`box(width=120, gap=8)`.
+`box(width=120, gap=8)`. A setting the element states, by its keywords or
+a rule, beats the same setting its kind starts from, under any layout.
+CSS text the box layout has read once is not read again while it is
+kept, and it keeps a bounded number, so a length that changes every frame
+is read once a frame and does not grow what it keeps.
 
 Declarations shared by many elements are written once, in rules. Every
 element takes `classes=`: names in one text separated by spaces, or a
@@ -461,13 +486,13 @@ element, and a `size` a `:root` rule of the tree's sheet states is what a
 rem is times.
 
 What an element reads when it is written, a rule reads when it is
-written: a `size`, a spacing, an `opacity`, a shadow, a transform or a
-`shape` that is wrong is refused by `rule`, naming the selector. A
-layout setting is the layout's to read, so one a rule states is refused
-when the tree is rendered, by the layout, naming the selector. A value
-an element reads only when it is painted, such as a colour, a family or
-an image's `fit`, is refused when the tree is painted, as the element's
-own is, and that refusal does not name the rule.
+written: a `size`, a spacing, an `opacity`, a colour, a `blend`, a
+shadow, a transform or a `shape` that is wrong is refused by `rule`,
+naming the selector. A layout setting is the layout's to read, so one a
+rule states is refused when the tree is rendered, by the layout, naming
+the selector. A value an element reads only when it is painted, such as
+a family or an image's `fit`, is refused when the tree is painted, as
+the element's own is, and that refusal does not name the rule.
 
 `placed.rules` are the rules that matched a placed element, weakest
 first, so a sketch can show where a value came from; its `own`,
@@ -527,9 +552,14 @@ box(fill=radial("#ffffff", "#101820", at="left top", shape="circle", size="farth
 box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e", start="90deg"))
 ```
 
-A stop is a colour, or `(colour, place)` with the place from 0 to 1 or a
-percentage; stops given no place are spread evenly between the ones
-beside them. `linear` may start with the way its line runs: an angle
+A stop is a colour, or `(colour, place)` with the place a number, 0
+where the colours start and 1 where they end, or a percentage; stops
+given no place are spread evenly between the ones beside them. A stop
+before 0 or past 1 stands where it is written, as in CSS: the box shows
+the part from 0 to 1 of colours that run on beyond it, so
+`linear("to right", ("red", -0.5), ("blue", 1.5))` starts a quarter of
+the way to blue. Colours are mixed in sRGB with each multiplied by its
+alpha. `linear` may start with the way its line runs: an angle
 clockwise from straight up, in radians or CSS's text, or `"to"` and a
 side or a corner; unsaid, the colours run down the box, and the line is
 as long as it takes for the first and last colours to reach the corners.
@@ -699,7 +729,10 @@ so a sketch can stand between any two:
   `element` is the description as it was written; its `own` paint, the
   type it `inherited`, what it `shows` and its layout `settings` are what
   the tree made of them and of the `rules` that match it, every length
-  in units.
+  in units. Each of its `own` is a declaration that reads as itself: a
+  translate or a `transform_origin` is held as `(amount, share)`, units
+  when `share` is false and that fraction of the element's own extent
+  when it is true, and is taken back as it is held.
   `tree.bounds(key)` is the rectangle alone, and
   `tree.hit(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box

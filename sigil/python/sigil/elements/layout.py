@@ -26,6 +26,8 @@ places on a ring takes an angle.
 from __future__ import annotations
 
 import dataclasses
+import math
+import re
 from typing import NamedTuple
 
 from .. import _native
@@ -107,8 +109,9 @@ class Layout:
         self.refuse(element, element.settings.keys() - names.keys())
         if self.Settings is None:
             return None
-        return self.Settings(**{name: value for name, value in element.kind.layout.items() if name in names},
-                             **element.settings)
+        stated = {name: value for name, value in element.kind.layout.items() if name in names}
+        stated.update(element.settings)
+        return self.Settings(**stated)
 
     def refuse(self, element, unknown) -> None:
         """Raises for settings this layout does not take, naming the layout and everything the element may declare."""
@@ -148,7 +151,8 @@ class Layout:
         """Gives ``root`` and every element in it a :class:`Place`, as ``placed.place``, on a surface this size.
 
         The root is the surface itself and states no size: it is ``width``
-        by ``height``. The size of an element's own content is its kind's
+        by ``height`` at the surface's corner, whatever its settings say of
+        its size and where it stands. The size of an element's own content is its kind's
         to say: ``placed.element.kind.measure(placed, ...)``, for a kind
         that is ``measured``.
 
@@ -190,6 +194,11 @@ starts it from among them.
 ``z_index`` is a number: of two elements in one box the one with the
 greater is painted over the other and is the one a point hits, and equal
 ones keep the order they were described in. It moves nothing.
+
+Every number in a setting, as written or in its text, is no further from
+zero than :data:`sigil.elements.length.FURTHEST`; in sizes, padding,
+borders, gaps, flex factors and grid tracks it is zero or more, as CSS
+has it, and an ``aspect_ratio`` is above zero.
 """
 
 # Box properties whose numbers are numbers, not lengths.
@@ -198,23 +207,87 @@ _BARE = frozenset({
     "grid_row_end", "grid_column_start", "grid_column_end", _DEPTH,
 })
 
+# Box properties that take one length or more, so a number written as px is always one of their values.
+_LENGTHS = frozenset({
+    "width", "height", "min_width", "min_height", "max_width", "max_height", "flex_basis",
+    "inset", "top", "right", "bottom", "left",
+    "margin", "margin_top", "margin_right", "margin_bottom", "margin_left",
+    "padding", "padding_top", "padding_right", "padding_bottom", "padding_left",
+    "border_width", "border_top_width", "border_right_width", "border_bottom_width", "border_left_width",
+    "gap", "row_gap", "column_gap",
+    "grid_template_columns", "grid_template_rows", "grid_auto_columns", "grid_auto_rows",
+})
+# Box properties that take one number of any size within their range, written bare.
+_NUMBERS = frozenset({"flex_grow", "flex_shrink", "aspect_ratio"})
+
+# Box properties whose every number is zero or more, as CSS has them.
+_UNSIGNED = frozenset({
+    "width", "height", "min_width", "min_height", "max_width", "max_height", "flex_basis",
+    "padding", "padding_top", "padding_right", "padding_bottom", "padding_left",
+    "border_width", "border_top_width", "border_right_width", "border_bottom_width", "border_left_width",
+    "gap", "row_gap", "column_gap", "flex_grow", "flex_shrink",
+    "grid_template_columns", "grid_template_rows", "grid_auto_columns", "grid_auto_rows",
+})
+# A number above zero: the ratio of a box's width to its height.
+_RATIO = "aspect_ratio"
+
+# The settings that size the surface or place it in the room round it. The
+# surface is the tree's size at its corner, so its own are not applied.
+_SURFACE = frozenset({
+    "width", "height", "min_width", "min_height", "max_width", "max_height", "aspect_ratio", "box_sizing",
+    "flex_basis", "position", "inset", "top", "right", "bottom", "left",
+    "margin", "margin_top", "margin_right", "margin_bottom", "margin_left",
+})
+
+# A number in CSS text, standing on its own: not part of a name, such as ``col-2``.
+_NUMBER = re.compile(r"(?<![\w.\-])[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+# One length in px, as a number is written for the layout.
+_PIXELS = re.compile(r"-?\d+(?:\.\d+)?px")
+
+# How many pieces of CSS text a box layout keeps as tried, past which the earliest kept is let go.
+_KEPT = 1024
+
 
 def length(name: str, value) -> str:
     """A box setting as the CSS text the layout reads.
 
     A number is a length in the surface's units, or a bare number where
     the property takes one; text is CSS as written; a tuple is its parts
-    in order.
+    in order, each a number or text. A number is refused, naming the
+    setting, where it is out of the setting's range.
     """
     if isinstance(value, str):
         return value
-    if isinstance(value, bool):
-        raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}")
-    if isinstance(value, (int, float)):
-        return lengths.written(value) if name in _BARE else lengths.written(value) + "px"
     if isinstance(value, (tuple, list)):
-        return " ".join(length(name, part) for part in value)
-    raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}")
+        parts = []
+        for part in value:
+            if isinstance(part, (tuple, list)):
+                raise TypeError(f"'{name}' takes a number or CSS text, not {part!r}")
+            parts.append(length(name, part))
+        return " ".join(parts)
+    amount = lengths.number(name, value, "a number or CSS text")
+    _signed(name, amount, value)
+    return lengths.written(amount) if name in _BARE else lengths.written(amount) + "px"
+
+
+def _signed(name: str, amount: float, written) -> None:
+    """Refuses a number below what the setting ``name`` takes, quoting it as ``written``."""
+    if name in _UNSIGNED:
+        if amount < 0.0:
+            what = "numbers" if name in _BARE else "lengths"
+            raise ValueError(f"'{name}' takes {what} of zero or more, not {written!r}")
+    elif name == _RATIO and amount <= 0.0:
+        raise ValueError(f"'{name}' takes a ratio above zero, not {written!r}")
+
+
+def _ranged(name: str, text: str, written) -> None:
+    """Refuses CSS text for ``name`` that holds a number out of the setting's range, quoting it as ``written``."""
+    for found in _NUMBER.finditer(text):
+        amount = float(found[0])
+        if not -lengths.FURTHEST <= amount <= lengths.FURTHEST:
+            raise ValueError(f"'{name}' takes numbers no further than {lengths.FURTHEST:.0f} from zero, "
+                             f"not {written!r}")
+        _signed(name, amount, written)
 
 
 class BoxLayout(Layout):
@@ -234,9 +307,10 @@ class BoxLayout(Layout):
         # The elements whose z_index was stated anew since the last arrange,
         # which the boxes know nothing of.
         self._deepened: set = set()
-        # A box no element has, on which a value is tried before an element is given it.
+        # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
-        self._accepted: set[tuple[str, str]] = set()
+        # The CSS text tried and taken, by setting, the earliest tried first.
+        self._accepted: dict[tuple[str, str], None] = {}
 
     def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
         """An element's settings as :class:`BoxSettings`, each the CSS text Taffy takes, every length in px.
@@ -250,24 +324,45 @@ class BoxLayout(Layout):
         return BoxSettings(**{name: self._checked(element, name, value, em, rem) for name, value in stated.items()})
 
     def _checked(self, element, name: str, written, em: float, rem: float) -> str:
-        """A setting as written, as the CSS text Taffy has taken for ``name``, or a refusal naming the element."""
-        text = length(name, written)
+        """A setting as written, as CSS text Taffy takes for ``name``, or a refusal naming the element.
+
+        A number is written as one length, or one bare number, which the
+        properties that take one always take, so it is given to the box
+        alone, once. So is text that is one length once its ems and rems
+        are px. Other text is tried on a box no element has first. Text
+        read is kept as taken, up to a bound past which the earliest kept
+        is let go, and is not read again while it is kept.
+        """
+        try:
+            text = length(name, written)
+        except ValueError as problem:
+            raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
+        if not isinstance(written, (str, tuple, list)) and (name in _LENGTHS or name in _NUMBERS or name == _DEPTH):
+            return text
         value = lengths.rewritten(text, em, rem)
+        key = (name, value)
+        if key in self._accepted:
+            return value
+        try:
+            _ranged(name, value, written)
+        except ValueError as problem:
+            raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
         if name == _DEPTH:
             try:
                 float(value)
             except ValueError:
                 raise ValueError(f"on a {element.kind.name} under BoxLayout: '{value}' is not a value of "
                                  f"'z-index': write a number") from None
-            return value
-        if (name, value) not in self._accepted:
+        elif not (name in _LENGTHS and _PIXELS.fullmatch(value)):
             try:
                 self._boxes.set(self._scratch, name.replace("_", "-"), value)
             except ValueError as problem:
                 if text != value:
                     problem = f"{problem}, which is {written!r} with its lengths in px"
                 raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
-            self._accepted.add((name, value))
+        if len(self._accepted) >= _KEPT:
+            del self._accepted[next(iter(self._accepted))]
+        self._accepted[key] = None
         return value
 
     def mounted(self, placed) -> None:
@@ -283,6 +378,9 @@ class BoxLayout(Layout):
             return False
         declared = {name: value for name, value in vars(placed.settings).items()
                     if value is not None and name != _DEPTH}
+        if placed.parent is None:
+            # The surface is the tree's size at its corner: what would size or place it otherwise is not applied.
+            declared = {name: value for name, value in declared.items() if name not in _SURFACE}
         moved = settings is None or settings.z_index != placed.settings.z_index
         if moved:
             self._deepened.add(placed)
@@ -340,8 +438,21 @@ class BoxLayout(Layout):
         return changed
 
     def _measure(self, handle: int, known_width, known_height, width: float, height: float) -> tuple[float, float]:
+        """The size of an element's content as its kind measures it, refused where it is not two finite numbers.
+
+        A length below zero is no room at all, and is taken as zero.
+        """
         placed = self._placed[handle]
-        return placed.element.kind.measure(placed, known_width, known_height, width, height)
+        kind = placed.element.kind
+        measured = kind.measure(placed, known_width, known_height, width, height)
+        try:
+            across, down = measured
+            across, down = float(across), float(down)
+        except (TypeError, ValueError):
+            raise TypeError(f"a {kind.name} measured its content as {measured!r}: a size is two numbers") from None
+        if not (math.isfinite(across) and math.isfinite(down)):
+            raise ValueError(f"a {kind.name} measured its content as {measured!r}: a size is two finite numbers")
+        return (max(across, 0.0), max(down, 0.0))
 
 
 def _depth(placed) -> float:

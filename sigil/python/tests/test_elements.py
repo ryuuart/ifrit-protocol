@@ -35,6 +35,17 @@ def test_a_declaration_is_read_as_the_css_the_layout_takes():
     assert {given: length(*given) for given in table} == table
     assert {"width", "padding_top", "grid_template_columns", "flex_grow"} <= LAYOUT
 
+    # A number is given to the layout untried, so every property that takes a length takes one written in px,
+    # and every one that takes a bare number takes one written bare.
+    from sigil.elements import layout as layouts
+    boxes = _native.Boxes()
+    handle = boxes.create()
+    assert layouts._LENGTHS | layouts._NUMBERS | layouts._UNSIGNED | layouts._SURFACE <= LAYOUT
+    for name in layouts._LENGTHS:
+        boxes.set(handle, name.replace("_", "-"), length(name, 2.5))
+    for name in layouts._NUMBERS:
+        boxes.set(handle, name.replace("_", "-"), length(name, 2.5))
+
 
 def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_under():
     tree = Tree(100, 50)
@@ -958,8 +969,11 @@ def test_corners_are_rounded_together_or_one_by_one():
     assert [image.pixel(x, y) for x, y in ((2, 20), (5, 5), (8, 8), (26, 20), (27, 5), (30, 20), (38, 20))] == [
         red, red, blue, blue, blue, red, red]
 
-    with pytest.raises(TypeError, match="'border_radius' takes a length, or up to four"):
+    # Text that is not a length is a value it does not take; what is not text or a number is a type it does not.
+    with pytest.raises(ValueError, match="'border_radius' takes a length, or up to four"):
         box(border_radius="8%")
+    with pytest.raises(TypeError, match="'border_radius' takes a length, or up to four"):
+        box(border_radius=(1, 2, 3, 4, 5))
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
         box(border_radius=-2)
 
@@ -1124,6 +1138,43 @@ def test_a_fill_is_laid_against_the_box_it_fills():
         radial("#ff0000", "#0000ff", size="huge")
     with pytest.raises(ValueError, match="'square' is not a shape of a radial fill"):
         radial("#ff0000", "#0000ff", shape="square")
+
+
+def test_stops_outside_zero_and_one_stand_where_they_are_written_as_css_lays_them():
+    def colours(fill, points, **declared):
+        tree = Tree(100, 60)
+        tree.render(box(width=100, height=60, fill=fill, **declared))
+        image = pixels(tree)
+        return [image.pixel(x, y)[:3] for x, y in points]
+
+    def near(found, expected, within=3):
+        return all(abs(a - b) <= within for pixel, wanted in zip(found, expected, strict=True)
+                   for a, b in zip(pixel, wanted))
+
+    # Red at -0.5 and blue at 1.5: the box shows the middle half of the colours between them.
+    quarter, three_quarters, half = (191, 0, 64), (64, 0, 191), (128, 0, 128)
+    beyond = (("#ff0000", -0.5), ("#0000ff", 1.5))
+    assert near(colours(linear("to right", *beyond), ((0, 30), (99, 30))), [quarter, three_quarters])
+    # A radial fill runs from its centre, where the colour is that at zero, to beyond its edge.
+    circle = dict(shape="circle", size="closest-side")
+    assert near(colours(radial(("#ff0000", -1), ("#0000ff", 1), **circle), ((50, 30),)), [half])
+    assert near(colours(radial("#ff0000", ("#0000ff", 2), **circle), ((50, 30), (80, 30))), [(255, 0, 0), half])
+    # Round the centre, the turn shows the stretch from zero to one.
+    assert near(colours(sweep(*beyond), ((51, 1),)), [quarter], within=6)
+
+
+def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration():
+    tree = Tree(100, 100, size=10)
+    every = dict(fill=linear("#f00", "#00f"), border_color="#0f0", border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
+                 shape=ROUND, opacity=0.5, blend="multiply", blur="0.2em", translate_x="50%", translate_y="1em",
+                 rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
+                 transform_origin=("left", "1em"))
+    assert every.keys() == PAINT
+    tree.render(box(key="a", **every))
+    own = tree.find("a").own
+    for name in PAINT:
+        tree.render(box(key="b", **{name: own[name]}))
+        assert tree.find("b").own[name] == own[name], name
 
 
 def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
@@ -1860,13 +1911,140 @@ def test_a_layout_setting_the_layout_cannot_take_is_refused_when_the_tree_is_ren
     refusals = {
         ("width", "1em wide"): "'16px wide' is not a value of 'width', which is '1em wide' with its lengths in px",
         ("padding", "1ex"): "'1ex' is not a value of 'padding'",
-        ("padding", "1e400em"): "'infpx' is not a value of 'padding', which is '1e400em' with its lengths in px",
-        ("width", "1e400pt"): "'infpx' is not a value of 'width', which is '1e400pt' with its lengths in px",
+        ("padding", "1e400em"): "'padding' takes numbers no further than 16777216 from zero, not '1e400em'",
+        ("width", "1e400pt"): "'width' takes numbers no further than 16777216 from zero, not '1e400pt'",
     }
     for (name, value), sentence in refusals.items():
         written = box(**{name: value})
-        with pytest.raises(ValueError, match=f"on a box under BoxLayout: {sentence}"):
+        with pytest.raises(ValueError, match=f"on a box under BoxLayout: {re.escape(sentence)}"):
             Tree(100, 100).render(box(written))
+    # A part of a tuple is a number or text, never another tuple.
+    with pytest.raises(TypeError, match=re.escape("'padding' takes a number or CSS text, not (1, 2)")):
+        Tree(100, 100).render(box(padding=(8, (1, 2))))
+
+
+def test_every_number_an_element_declares_out_of_its_range_is_refused_when_written_or_rendered_naming_it():
+    nan, inf = math.nan, math.inf
+    refused = [
+        # Type: a size is zero or more, a weight from 1 to 1000, a width of the face and a line height zero or more.
+        (lambda: text("a", size=-16), "size"), (lambda: text("a", size=nan), "size"),
+        (lambda: text("a", size="1e400em"), "size"), (lambda: Tree(100, 100, size="-1em"), "size"),
+        (lambda: text("a", letter_spacing=nan), "letter_spacing"), (lambda: text("a", word_spacing=inf), "word_spacing"),
+        (lambda: text("a", line_height=-1), "line_height"), (lambda: text("a", line_height=nan), "line_height"),
+        (lambda: text("a", weight=0), "weight"), (lambda: text("a", weight=nan), "weight"),
+        (lambda: text("a", weight=1001), "weight"), (lambda: text("a", stretch=-1), "stretch"),
+        (lambda: span("a", size=-1), "size"), (lambda: span("a", weight=2000), "weight"),
+        # Layout: padding, borders, gaps and sizes are zero or more, an aspect ratio above zero, and every length
+        # within what layout's single precision holds.
+        (lambda: box(padding=-10), "padding"), (lambda: box(padding="-10px"), "padding"),
+        (lambda: box(padding=(1, "-1em")), "padding"), (lambda: box(gap=-10), "gap"),
+        (lambda: box(border_width=-3), "border_width"), (lambda: box(width=-5), "width"),
+        (lambda: box(padding=1e40), "padding"), (lambda: box(width=1e40), "width"),
+        (lambda: box(width="1e400px"), "width"), (lambda: box(width=nan), "width"),
+        (lambda: box(aspect_ratio=0), "aspect_ratio"), (lambda: box(aspect_ratio=-1), "aspect_ratio"),
+        (lambda: box(flex_grow=-1), "flex_grow"), (lambda: box(z_index=nan), "z_index"),
+        (lambda: box(grid_template_columns="repeat(2, -10px)"), "grid_template_columns"),
+        (lambda: box(layout=BoxLayout.Settings(min_height=-1)), "min_height"),
+        # Paint: a blur is zero or more, and every number is finite and within the same reach.
+        (lambda: box(opacity=nan), "opacity"), (lambda: box(blur=inf), "blur"), (lambda: box(blur=1e30), "blur"),
+        (lambda: box(rotate=inf), "rotate"), (lambda: box(rotate="infdeg"), "rotate"), (lambda: box(scale=nan), "scale"),
+        (lambda: box(translate_x=inf), "translate_x"), (lambda: box(translate_x="nan%"), "translate_x"),
+        (lambda: box(border_radius=inf), "border_radius"), (lambda: box(border_radius=(1, nan)), "border_radius"),
+        (lambda: box(transform_origin=(nan, 0)), "transform_origin"),
+        (lambda: Shadow(nan, 0, 2), "x"), (lambda: Shadow(0, 0, 2, inf), "spread"),
+        (lambda: linear(("#f00", nan), "#00f"), "a stop"), (lambda: linear(nan, "#f00", "#00f"), "linear"),
+        (lambda: sweep("#f00", "#00f", start=inf), "start"),
+        (lambda: box(classes="a", sheet=[rule(".a", padding=-1)]), "padding"), (lambda: rule(".a", size=-1), "size"),
+    ]
+    for make, name in refused:
+        # Refused when written or when rendered, never later: laying out and painting see only numbers in range.
+        with pytest.raises(ValueError, match=re.escape(name)):
+            Tree(100, 100).render(box(make()))
+
+    # What CSS clamps is clamped: an opacity is read from 0 to 1.
+    tree = Tree(100, 100)
+    tree.render([box(key="over", opacity=10), box(key="under", opacity=-1)])
+    assert (tree.find("over").own["opacity"], tree.find("under").own["opacity"]) == (1.0, 0.0)
+
+
+def test_every_number_declaration_takes_what_python_reads_as_a_number_but_a_truth_value():
+    from decimal import Decimal
+
+    declared = {"width": 12, "padding": 12, "flex_grow": 12, "z_index": 12, "rotate": 12, "scale": 12, "opacity": 1,
+                "size": 12, "blur": 12, "line_height": 12, "weight": 500, "stretch": 2, "letter_spacing": 12}
+    read = {"width": "12px", "padding": "12px", "flex_grow": "12", "z_index": "12", "rotate": 12.0, "scale": 12.0,
+            "opacity": 1.0, "size": 12.0, "blur": 12.0, "line_height": 12.0, "weight": 500.0, "stretch": 2.0,
+            "letter_spacing": 12.0}
+
+    def placed(**given):
+        tree = Tree(100, 100)
+        tree.render(box(key="a", **given))
+        found = tree.find("a")
+        return {name: getattr(found.settings, name) if name in LAYOUT else found.own.get(name, found.inherited.get(name))
+                for name in given}
+
+    for kind in (numpy.float32, numpy.int64, numpy.float64, Fraction, Decimal, float):
+        given = {name: kind(str(value)) if kind in (Fraction, Decimal) else kind(value) for name, value in declared.items()}
+        assert placed(**given) == read, kind
+    for name in declared:
+        with pytest.raises(TypeError, match=f"'{name}' takes"):
+            Tree(100, 100).render(box(**{name: True}))
+    # A stop's place and a direction are numbers too.
+    assert linear(numpy.float32(0.5), ("#f00", Fraction(1, 4)), "#00f") == linear(0.5, ("#f00", 0.25), "#00f")
+
+
+def test_a_measured_size_that_is_not_a_finite_number_is_refused_naming_the_kind_and_one_below_zero_is_none():
+    class Block(Kind):
+        name = "block"
+        measured = True
+
+        def depends(self, placed):
+            return placed.element.content
+
+        def measure(self, placed, known_width, known_height, width, height):
+            return placed.element.content
+
+    block = Block()
+    tree = Tree(100, 100, align_items="start")
+    tree.render(Element(block, content=(-10.0, 5.0), key="a"))
+    assert tree.bounds("a") == (0, 0, 0, 5)
+    tree.render(Element(block, content=(math.nan, 5.0), key="a"))
+    with pytest.raises(ValueError, match="a block measured its content as \\(nan, 5.0\\)"):
+        tree.lay_out()
+
+
+def test_an_animated_length_is_read_once_a_frame_and_what_the_box_layout_keeps_of_values_is_bounded():
+    tree = Tree(400, 100, align_items="start")
+    layout = tree.layout
+    told = []
+
+    class Told:
+        """The layout's boxes, with every value given to one told."""
+
+        def __init__(self, boxes):
+            self.boxes = boxes
+
+        def __getattr__(self, name):
+            return getattr(self.boxes, name)
+
+        def set(self, handle, name, value):
+            told.append((name, value))
+            return self.boxes.set(handle, name, value)
+
+    layout._boxes = Told(layout._boxes)
+    frames = 3000
+    for frame in range(frames):
+        tree.render(box(key="a", width=frame / 10, height=f"{frame / 1000}em",
+                        grid_template_columns=f"repeat(2, {frame}px)", display="grid"))
+        tree.lay_out()
+    last = tree.find("a").settings
+    assert (last.width, last.height) == (f"{(frames - 1) / 10:g}px", f"{16 * (frames - 1) / 1000:g}px")
+    # A length is given to the layout once a frame, by the box it is given to, whether written as a number or in ems.
+    assert sum(name == "width" for name, _ in told) == frames + frames   # the element's own, and the surface's
+    assert sum(name == "height" for name, _ in told) == frames + frames
+    # CSS text is tried once before it is given, and what the layout keeps of the text it tried stays bounded.
+    assert sum(name == "grid-template-columns" for name, _ in told) == 2 * frames
+    assert len(layout._accepted) <= 1024
 
 
 def test_a_layout_of_a_sketchs_own_is_given_its_settings_as_written():
@@ -1890,6 +2068,31 @@ def test_a_layout_of_a_sketchs_own_is_given_its_settings_as_written():
     assert vars(tree.find("a").settings) == {"reach": "2em", "caption": "set in 12pt type, 2em wide"}
     # It is told the sizes an em and a rem there are times: the element's own type and the root's.
     assert sizes[-1] == (20, 10)
+
+    # What a kind starts its elements from lies beneath what a rule and the element state, as under the box layout.
+    class Started(Kind):
+        name = "started"
+        layout = {"reach": 20.0}
+
+    started = Started()
+    tree = Tree(100, 100, layout=Strip(), sheet=[rule(".far", reach=40.0)])
+    tree.render([Element(started, key="own", reach=60.0), Element(started, key="ruled", classes="far"),
+                 Element(started, key="unstated")])
+    assert [tree.find(key).settings.reach for key in ("own", "ruled", "unstated")] == [60.0, 40.0, 20.0]
+
+
+def test_the_surface_is_the_trees_width_by_height_at_its_corner_whatever_it_or_a_rule_states():
+    stated = [dict(margin=20), dict(position="absolute", left=30, top=5), dict(max_width=50), dict(min_width=400),
+              dict(sheet=[rule(":root", width=10, height=10)]), dict(inset=7, position="relative"), dict(padding=10, box_sizing="content-box"),
+              dict(sheet=[rule("*", margin=8)]), dict(sheet=[rule(":root", margin_left=8, max_height=5)])]
+    for declared in stated:
+        tree = Tree(200, 100, **declared)
+        tree.render(box(key="a", flex_grow=1))
+        assert tree.root.bounds == (0, 0, 200, 100), declared
+    # What it states of its own room stands: the padding still holds what it holds in.
+    tree = Tree(200, 100, padding=10)
+    tree.render(box(key="a", flex_grow=1))
+    assert tree.bounds("a") == (10, 10, 180, 80)
 
 
 def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_length_in_units():
@@ -2115,6 +2318,11 @@ def test_type_a_rule_states_is_inherited_and_its_ems_and_rems_resolve_as_if_writ
 def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector_unless_read_when_painted():
     written = {
         lambda: rule(".x", opacity="x"): "in the rule '.x': 'opacity' takes a number, not 'x'",
+        lambda: rule(".x", blend="overly"): "in the rule '.x': 'blend' takes the name of a blend",
+        lambda: rule(".x", fill="#ff000"): "in the rule '.x': 'fill' takes a colour",
+        lambda: rule(".x", fill=5): "in the rule '.x': 'fill' takes a colour",
+        lambda: rule(".x", border_color=(1, 0)): "in the rule '.x': 'border_color' takes a colour",
+        lambda: rule(".x", ink="nope"): "in the rule '.x': 'ink' takes a colour",
         lambda: rule(".x", size="big"): "in the rule '.x': 'big' is not a length for 'size'",
         lambda: rule(".x", box_shadow="soft"): "in the rule '.x': ",
         lambda: rule(".x", rotate="far"): "in the rule '.x': ",
@@ -2142,19 +2350,26 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     # A setting the element's own keyword replaces is not read.
     rendered([rule(".x", padding="1ex")], box(classes="x", padding=2))
 
+    # An element's own colour or blend is refused where it is written, as a rule's is.
+    for declared, sentence in {(("blend", "overly"),): "'blend' takes the name of a blend, such as 'multiply', "
+                                                      "not 'overly': ",
+                               (("fill", "#ff000"),): "'fill' takes a colour, or a paint, not '#ff000'"}.items():
+        with pytest.raises(ValueError, match=re.escape(sentence)):
+            box(**dict(declared))
+    with pytest.raises(ValueError, match="a shadow's color is a colour, not '#12'"):
+        Shadow(color="#12")
+    # A colour that is not text or numbers, such as a gradient or a function of the box's size, is a paint as written.
+    assert box(fill=Gradient.linear(0, 0, 1, 0, [(0, "#f00"), (1, "#00f")])).own["fill"] is not None
+
     # A value an element reads only when painted is refused when painted, as the element's own is.
-    painted = [
-        (dict(fill=5), "a paint is a colour"),
-        (dict(blend="nope"), "'nope' is not a blend"),
-    ]
-    for declared, sentence in painted:
-        ruled = Tree(50, 50, sheet=[rule(".x", **declared)])
-        ruled.render(text("a", classes="x"))
-        own = Tree(50, 50)
-        own.render(text("a", **declared))
-        for tree in (ruled, own):
-            with pytest.raises((TypeError, ValueError), match=sentence):
-                tree.paint()
+    picture = _native.Image.from_rgba8(1, 1, bytes(4))
+    ruled = Tree(50, 50, sheet=[rule(".x", fit="squash")])
+    ruled.render(image(picture, classes="x"))
+    own = Tree(50, 50)
+    own.render(image(picture, fit="squash"))
+    for tree in (ruled, own):
+        with pytest.raises(ValueError, match="'squash' is not a way an image fits its box"):
+            tree.paint()
 
 
 def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_element_holds_what_was_written():

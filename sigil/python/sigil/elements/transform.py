@@ -54,12 +54,6 @@ _SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100
 _CENTRE = ((0.5, True), (0.5, True))
 
 
-def _number(name: str, value, takes: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise TypeError(f"'{name}' takes {takes}, not {value!r}")
-    return float(value)
-
-
 def angle(name: str, value) -> float:
     """An angle in radians: a number as it is, or CSS's text, such as ``"45deg"`` or ``"0.25turn"``."""
     if isinstance(value, str):
@@ -67,17 +61,18 @@ def angle(name: str, value) -> float:
         for unit, radians in _ANGLE_UNITS.items():
             if text.endswith(unit):
                 try:
-                    return float(text[: -len(unit)]) * radians
+                    amount = float(text[: -len(unit)])
                 except ValueError:
                     break
+                return lengths.ranged(name, amount, "an angle", value) * radians
         raise ValueError(f"'{value}' is not an angle for '{name}': write a number of radians, "
                          f"or text ending in {', '.join(sorted(_ANGLE_UNITS))}")
-    return _number(name, value, "a number of radians or CSS angle text")
+    return lengths.number(name, value, "a number of radians or CSS angle text")
 
 
 def factor(name: str, value) -> float:
     """A scale: 1 leaves the element the size layout gave it."""
-    return _number(name, value, "a number")
+    return lengths.number(name, value)
 
 
 def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, bool]:
@@ -85,12 +80,22 @@ def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, b
 
     The length is read as every length is, so an em or a rem stays text
     until the tree brings it to units; ``relative`` false refuses one.
+    What this answers is taken back as it is: ``(amount, share)``, a
+    length when ``share`` is false and that fraction of the element's own
+    extent when it is true, so a placed element's ``own`` can be declared
+    again.
     """
     if isinstance(value, str) and value.strip().endswith("%"):
         try:
-            return (float(value.strip()[:-1]) / 100.0, True)
+            share = float(value.strip()[:-1])
         except ValueError:
             raise ValueError(f"'{value}' is not a percentage for '{name}': write a number before the '%'") from None
+        return (lengths.ranged(name, share, "a percentage", value) / 100.0, True)
+    if isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], bool):
+        amount, share = value
+        if share:
+            return (lengths.number(name, amount, "a fraction of the element's extent"), True)
+        return distance(name, amount, relative=relative)
     try:
         return (lengths.read(name, value, relative=relative), False)
     except ValueError as problem:

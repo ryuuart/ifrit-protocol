@@ -12,6 +12,12 @@ round it, so :func:`read` keeps it as it was written, and the tree brings
 it to units with :func:`resolved`. CSS text the box layout reads, such as
 ``"0.5rem 1.5rem"`` or ``"repeat(2, 10em)"``, has each length in it
 brought to px by :func:`rewritten` before the layout sees it.
+
+A length is a number, and every number an element declares is read by
+:func:`number`: anything Python reads as one but a truth value, finite,
+and no further from zero than :data:`FURTHEST`. A declaration that takes
+less, such as a size that is zero or more, says so where it reads its
+number.
 """
 
 from __future__ import annotations
@@ -19,7 +25,13 @@ from __future__ import annotations
 import math
 import re
 
-__all__ = ["read", "resolved", "rewritten", "unresolved", "written"]
+__all__ = ["FURTHEST", "number", "ranged", "read", "resolved", "rewritten", "unresolved", "written"]
+
+#: The furthest from zero a number an element declares may be. Layout and
+#: painting work in single precision, which past it no longer holds every
+#: whole number, so a box placed or painted there would not stand where it
+#: was declared.
+FURTHEST = 2.0 ** 24
 
 # Units in a point.
 _POINT = 96.0 / 72.0
@@ -57,6 +69,49 @@ def written(units: float) -> str:
     return str(int(rounded)) if rounded == int(rounded) else repr(rounded)
 
 
+def number(name: str, value, takes: str = "a number", *, least: float | None = None,
+           most: float | None = None) -> float:
+    """A number as it is written, read for the declaration ``name``.
+
+    A number is anything Python reads as one, such as numpy's or a
+    fraction, but not ``True`` or ``False`` and not text; anything else is
+    refused with a :class:`TypeError` saying the declaration ``takes``
+    what it does. A number that is not finite, that is further from zero
+    than :data:`FURTHEST`, or that is below ``least`` or above ``most``,
+    is refused with a :class:`ValueError` naming ``name``.
+    """
+    # Python's own numbers are the ones most often written, and are read without a question.
+    if value.__class__ is float or value.__class__ is int:
+        amount = float(value)
+    else:
+        if isinstance(value, (bool, str)) or not hasattr(value, "__float__"):
+            raise TypeError(f"'{name}' takes {takes}, not {value!r}")
+        try:
+            amount = float(value)
+        except (TypeError, ValueError, OverflowError):
+            raise TypeError(f"'{name}' takes {takes}, not {value!r}") from None
+    return ranged(name, amount, takes, value, least=least, most=most)
+
+
+def ranged(name: str, amount: float, takes: str, written, *, least: float | None = None,
+           most: float | None = None) -> float:
+    """``amount``, read from ``written`` for the declaration ``name``, or a refusal of a number out of its range.
+
+    A number is finite and no further from zero than :data:`FURTHEST`,
+    and no less than ``least`` and no more than ``most`` where they are
+    given.
+    """
+    if not -FURTHEST <= amount <= FURTHEST:
+        if math.isfinite(amount):
+            raise ValueError(f"'{name}' takes numbers no further than {FURTHEST:.0f} from zero, not {written!r}")
+        raise ValueError(f"'{name}' takes a finite number, not {written!r}")
+    if least is not None and amount < least:
+        raise ValueError(f"'{name}' takes {takes}, and {written!r} is below {least:g}")
+    if most is not None and amount > most:
+        raise ValueError(f"'{name}' takes {takes}, and {written!r} is above {most:g}")
+    return amount
+
+
 def read(name: str, value, *, relative: bool = True) -> float | str:
     """A length as it is written, read for the declaration ``name``.
 
@@ -64,20 +119,17 @@ def read(name: str, value, *, relative: bool = True) -> float | str:
     a rem is answered as the text it was written in, until
     :func:`resolved` is given the sizes it is times. ``relative`` false
     refuses an em or a rem, for a length that is read where no type is.
-    A number is anything Python reads as one, such as numpy's, but not
-    ``True`` or ``False``. Anything that is not a length is refused,
-    naming ``name``.
+    A number is read by :func:`number`, and so is the number written
+    before a unit. Anything that is not a length is refused, naming
+    ``name``.
     """
     # Python's own numbers are the lengths most often written, and are read without a question.
     if value.__class__ is float or value.__class__ is int:
-        return float(value)
-    if not isinstance(value, str):
-        if isinstance(value, bool) or not hasattr(value, "__float__"):
-            raise TypeError(f"'{name}' takes a length: {_EXAMPLES}, not {value!r}")
-        try:
+        if -FURTHEST <= value <= FURTHEST:
             return float(value)
-        except (TypeError, ValueError):
-            raise TypeError(f"'{name}' takes a length: {_EXAMPLES}, not {value!r}") from None
+        return ranged(name, float(value), "a length", value)
+    if not isinstance(value, str):
+        return number(name, value, f"a length: {_EXAMPLES}")
     text = value.strip()
     found = _LENGTH.fullmatch(text)
     if found is None:
@@ -88,8 +140,9 @@ def read(name: str, value, *, relative: bool = True) -> float | str:
             raise ValueError(f"'{value}' is not a length for '{name}': an em or a rem is times the size of type, "
                              f"and '{name}' is read where there is none: write a number, or text such as '12px' "
                              f"or '12pt'")
+        ranged(name, amount, "a length", value)
         return text
-    return _units(amount, unit, 0.0, 0.0)
+    return ranged(name, _units(amount, unit, 0.0, 0.0), "a length", value)
 
 
 def resolved(value, em: float, rem: float):
@@ -112,7 +165,9 @@ def rewritten(text: str, em: float, rem: float) -> str:
 
     Only the lengths change: ``"minmax(4rem, 1fr)"`` with a rem of 16 is
     ``"minmax(64px, 1fr)"``, and text with no pt, em or rem in it is
-    answered as it is.
+    answered as it is. A length whose number has no end, such as
+    ``"1e400em"``, is left as it was written, so whoever reads the text
+    finds the number and refuses it.
     """
     # Text with no such unit in it is passed over without a search.
     if "em" not in text and "pt" not in text:
@@ -121,7 +176,10 @@ def rewritten(text: str, em: float, rem: float) -> str:
     def unit(found: re.Match) -> str:
         if found[2] is None or found[2] == "px":
             return found[0]
-        return written(_units(float(found[1]), found[2], em, rem)) + "px"
+        amount = float(found[1])
+        if not math.isfinite(amount):
+            return found[0]
+        return written(_units(amount, found[2], em, rem)) + "px"
 
     return _LENGTH.sub(unit, text)
 

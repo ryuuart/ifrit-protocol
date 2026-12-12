@@ -15,11 +15,14 @@ three groups, and the set decides which step reads it:
   of what they mean: the layout of the tree it is mounted on reads them,
   and refuses the ones it does not take.
 
-A paint or type declaration that has more than one spelling is read where
-it is written, by :data:`READ`, into the one form painting takes: an angle
-into radians, a corner radius into a number or four, a shadow into a
-list. One that cannot be read is refused there, naming itself: a shape
-that is neither a path nor a function, for one.
+A paint or type declaration that has more than one spelling, or a range,
+is read where it is written, by :data:`READ`, into the one form painting
+takes: an angle into radians, a corner radius into a number or four, a
+shadow into a list. One that cannot be read is refused there, naming
+itself: a shape that is neither a path nor a function, a colour that is
+not one, a blend no layer has, a number that is not finite, or a size
+below zero. Every number is read by :func:`sigil.elements.length.number`,
+so it is anything Python reads as one but a truth value.
 
 A length is read by :mod:`sigil.elements.length`: a point becomes units
 where it is written, and an em or a rem is kept as it was written, since
@@ -31,6 +34,8 @@ from __future__ import annotations
 
 import dataclasses
 
+from .. import _native
+from .. import color as colors
 from ..text import STYLE as _TEXT_STYLE
 from . import length as lengths
 from . import outline, shadow, transform
@@ -68,17 +73,22 @@ def _radii(name: str, value) -> float | str | tuple:
     """
     # One radius for every corner, written as a number, is read without a question.
     if value.__class__ is float or value.__class__ is int:
+        if 0 <= value <= lengths.FURTHEST:
+            return float(value)
         if value < 0:
             raise ValueError(f"'{name}' takes radii of zero or more, not {value!r}")
-        return float(value)
+        return lengths.ranged(name, float(value), "radii", value)
     parts = value if isinstance(value, (tuple, list)) else (value,)
+    takes = (f"'{name}' takes a length, or up to four for the corners clockwise from the top left, each a number "
+             f"or text such as '12px', '12pt', '1.5em' or '0.75rem', not {value!r}")
     try:
         if not 1 <= len(parts) <= 4:
             raise TypeError
         parts = tuple(lengths.read(name, part) for part in parts)
-    except (TypeError, ValueError):
-        raise TypeError(f"'{name}' takes a length, or up to four for the corners clockwise from the top left, each "
-                        f"a number or text such as '12px', '12pt', '1.5em' or '0.75rem', not {value!r}") from None
+    except TypeError:
+        raise TypeError(takes) from None
+    except ValueError as problem:
+        raise ValueError(f"{takes}: {problem}") from None
     if any(lengths.resolved(part, 1.0, 1.0) < 0 for part in parts):
         raise ValueError(f"'{name}' takes radii of zero or more, not {value!r}")
     if len(parts) == 1:
@@ -92,10 +102,9 @@ def _radii(name: str, value) -> float | str | tuple:
     return (top_left, top_right, bottom_right, bottom_left)
 
 
-def _amount(name: str, value) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise TypeError(f"'{name}' takes a number, not {value!r}")
-    return float(value)
+def _opacity(name: str, value) -> float:
+    """How opaque: from 0 to 1, a number beyond either read as that end, as CSS reads one."""
+    return min(1.0, max(0.0, lengths.number(name, value)))
 
 
 def _sigma(name: str, value) -> float | str:
@@ -105,19 +114,76 @@ def _sigma(name: str, value) -> float | str:
     return sigma
 
 
+def _size(name: str, value) -> float | str:
+    size = lengths.read(name, value)
+    if lengths.resolved(size, 1.0, 1.0) < 0:
+        raise ValueError(f"'{name}' takes a size of zero or more, not {value!r}")
+    return size
+
+
 def _multiple(name: str, value) -> float:
-    """A multiple of the size: anything Python reads as a number, such as numpy's, but not text or a truth value."""
-    if not isinstance(value, (str, bool)) and hasattr(value, "__float__"):
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            pass
-    raise TypeError(f"'{name}' takes a multiple of the size, a number such as 1.2, not {value!r}")
+    """A multiple of the size, zero or more."""
+    return lengths.number(name, value, "a multiple of the size, a number such as 1.2", least=0.0)
+
+
+def _weight(name: str, value) -> float:
+    """How heavy a face is asked for: from 1 to 1000, 400 regular, as CSS weighs one."""
+    return lengths.number(name, value, "a weight from 1 to 1000, such as 400 or 700", least=1.0, most=1000.0)
+
+
+def _stretch(name: str, value) -> float:
+    """How wide a face is asked for: a multiple of its normal width, zero or more."""
+    return lengths.number(name, value, "a multiple of the face's normal width, such as 1.25", least=0.0)
+
+
+# The names a layer has taken as blends: the binding holds the one list of them.
+_BLENDS: set[str] = set()
 
 
 def _blend(name: str, value) -> str:
     if not isinstance(value, str):
         raise TypeError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}")
+    if value not in _BLENDS:
+        try:
+            _native.Picture().push(blend=value)
+        except ValueError as problem:
+            raise ValueError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}: "
+                             f"{problem}") from None
+        _BLENDS.add(value)
+    return value
+
+
+# Colours read as text, kept so that text written again is not read again,
+# up to a bound past which the earliest kept is let go.
+_COLOURS: dict[str, None] = {}
+_KEPT = 1024
+
+
+def _paint(name: str, value):
+    """A colour, read where it is written, or any other paint as it is written.
+
+    A colour is CSS colour text or three or four numbers, and one that
+    cannot be read is refused here. Anything else, a gradient, an image, a
+    composition or a fill laid against the box, is the painting's to read.
+    """
+    if isinstance(value, str):
+        if value in _COLOURS:
+            return value
+        try:
+            colors.rgba(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"'{name}' takes a colour, or a paint, not {value!r}") from None
+        if len(_COLOURS) >= _KEPT:
+            del _COLOURS[next(iter(_COLOURS))]
+        _COLOURS[value] = None
+        return value
+    if isinstance(value, (bool, int, float)):
+        raise TypeError(f"'{name}' takes a colour, or a paint, not {value!r}")
+    if isinstance(value, (tuple, list)):
+        try:
+            colors.rgba(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"'{name}' takes a colour, or a paint, not {value!r}") from None
     return value
 
 
@@ -125,11 +191,14 @@ def _blend(name: str, value) -> str:
 #: reader is given the name and the value as written, and answers the
 #: value painting takes.
 READ = {
+    "fill": _paint,
+    "border_color": _paint,
+    "ink": _paint,
     "border_radius": _radii,
     "shape": outline.shape,
     "box_shadow": shadow.box_shadows,
     "text_shadow": shadow.text_shadows,
-    "opacity": _amount,
+    "opacity": _opacity,
     "blend": _blend,
     "blur": _sigma,
     "translate_x": transform.distance,
@@ -141,10 +210,12 @@ READ = {
     "scale_x": transform.factor,
     "scale_y": transform.factor,
     "transform_origin": transform.origin,
-    "size": lengths.read,
+    "size": _size,
     "letter_spacing": lengths.read,
     "word_spacing": lengths.read,
     "line_height": _multiple,
+    "weight": _weight,
+    "stretch": _stretch,
 }
 
 # The declarations whose values may hold an em or a rem once read, and the
