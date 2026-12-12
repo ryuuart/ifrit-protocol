@@ -22,7 +22,8 @@ class Counts:
     layout. ``arranged`` is how many times the layout was asked to
     arrange. ``recorded`` is how many times an element's painting steps
     were run. ``kept`` is how many times a recording kept of a part of the
-    tree was painted in its place.
+    tree was painted in its place, the tree's whole picture answered again
+    among them.
     """
 
     stated: int = 0

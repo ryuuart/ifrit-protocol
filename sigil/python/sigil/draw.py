@@ -66,6 +66,11 @@ class _State:
         copied.type, copied.align, copied.even_odd = self.type, self.align, self.even_odd
         return copied
 
+    def unplaced(self) -> tuple:
+        """Every field but the transform: what decides how something is drawn, wherever it is placed."""
+        return (self.fill, self.stroke, self.weight, self.cap, self.join, self.miter_limit, self.dash,
+                self.dash_offset, self.type, self.align, self.even_odd)
+
 
 class _Saving:
     """What ``with graphics.state():`` enters: a push on the way in and a pop on the way out."""
@@ -93,6 +98,9 @@ class Graphics:
         #: Each composition the picture shows: the name the picture has it
         #: under, the composition, and the size it is shown at.
         self._shows: list[list] = []
+        #: How many times a composition was shown or painted with, whether
+        #: or not the picture already showed it.
+        self._shown = 0
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
@@ -427,6 +435,7 @@ class Graphics:
 
     def _show(self, shown: composition.Node, width: float, height: float) -> str:
         """The name the picture has a composition under at a size, entering it if it is new here."""
+        self._shown += 1
         for name, node, across, down in self._shows:
             same = node is shown or (isinstance(node, composition.Shown) and isinstance(shown, composition.Shown)
                                      and node.maker is shown.maker)
@@ -439,6 +448,7 @@ class Graphics:
     def _adopt(self, other: "Graphics") -> Picture:
         """Another graphics' picture as this one can hold it, with what it shows entered here too."""
         picture = other.finish()
+        self._shown += len(other._shows)
         # A name a frame gave may be one this picture has for something
         # else, so each goes back to a name nothing shares.
         painted = {show[0]: f"{_UNPAINTED}{next(_unpainted)}" for show in other._shows

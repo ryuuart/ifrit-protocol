@@ -358,6 +358,204 @@ def test_an_arrange_that_raises_is_asked_again_and_never_answers_places_it_did_n
             always.bounds("a")
 
 
+def test_a_tree_nothing_changed_in_answers_the_picture_it_answered_before_and_records_nothing():
+    tree = Tree(400, 200, sheet=CARDS)
+    tree.render(cards())
+    painted = tree.paint()
+
+    before = tree.counts
+    assert tree.paint() is painted
+    tree.render(cards())
+    tree.find("a").offset = (0, 0)
+    tree.resize(400, 200)
+    assert tree.paint() is painted
+    assert tree.counts - before == Counts(kept=2)
+
+
+def test_after_a_change_what_changed_and_what_holds_it_are_recorded_and_the_rest_is_painted_from_what_was_kept():
+    tree = Tree(400, 200, sheet=CARDS)
+    tree.render(cards())
+    tree.paint()
+
+    # The surface, the row and the card that changed are recorded; the two
+    # texts in it and the two cards beside it are painted from what was kept.
+    for frame, fill in enumerate(("#ff0000", "#00ff00", "#0000ff")):
+        before = tree.counts
+        tree.render(cards(fill=fill))
+        tree.paint()
+        if frame:
+            assert tree.counts - before == Counts(stated=1, recorded=3, kept=4), fill
+
+
+def test_an_element_faded_turned_or_moved_is_not_recorded_again_and_what_holds_it_is():
+    tree = Tree(400, 200, sheet=CARDS)
+    tree.render(cards())
+    first = tree.find("a")
+    tree.paint()
+    # The first change records the card and the two beside it apart, and keeps what they record.
+    first.set(opacity=0.9)
+    tree.paint()
+    for name, change in (("faded", lambda: first.set(opacity=0.5)),
+                         ("turned", lambda: first.set(rotate="10deg")),
+                         ("moved by its transform", lambda: first.set(translate_x=6)),
+                         ("moved by its offset", lambda: setattr(first, "offset", (0, 5)))):
+        before = tree.counts
+        change()
+        tree.paint()
+        moved = tree.counts - before
+        # The surface and the row are recorded; the card and the two beside it are painted from what was kept.
+        assert (moved.recorded, moved.kept) == (2, 3), name
+
+
+def test_a_canvas_and_an_element_with_its_own_steps_are_painted_every_time_and_what_stands_beside_them_is_kept():
+    called = {"canvas": 0, "step": 0}
+
+    def draw(graphics):
+        called["canvas"] += 1
+        graphics.clear("#ff0000")
+
+    def step(graphics, placed):
+        called["step"] += 1
+        placed.paint_own(graphics)
+
+    tree = Tree(200, 100)
+    tree.render(row(canvas(draw, width=20, height=20), box(width=20, height=20, fill="#00ff00", paint=step),
+                    box(text("still"), key="still", fill="#0000ff")))
+    for frame in range(3):
+        before = tree.counts
+        tree.paint()
+    # The surface and the row hold what is painted every time, so they are recorded with it; the box beside
+    # them, and the text it holds, are painted from what was kept.
+    assert tree.counts - before == Counts(recorded=4, kept=1)
+    assert called == {"canvas": 3, "step": 3}
+
+
+def test_an_image_that_shows_a_maker_shows_what_the_maker_has_each_time():
+    dial = Graphics(40, 20)
+    dial.clear("#336699")
+    tree = Tree(200, 60)
+    tree.render(row(image(dial, width=40, height=20), box(width=20, height=20, fill="#00ff00")))
+    assert "#336699" in tree.paint().transcript()
+    dial.clear("#996633")
+    shown = tree.paint().transcript()
+    assert "#996633" in shown and "#336699" not in shown
+
+
+def test_an_image_that_shows_a_composition_shows_what_it_makes_each_time(needs_device):
+    from sigil.compositor import Shown
+    from sigil.painter import Painter
+    from sigil.session import Frame
+
+    dial = Graphics(40, 20)
+    tree = Tree(100, 40)
+    tree.render(row(image(Shown(dial), width=40, height=20), box(width=20, height=20, fill="#00ff00")))
+    for colour, red in (("#ff0000", 255), ("#0000ff", 0)):
+        dial.clear(colour)
+        painter = Painter()
+        frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+        assert frame.render("auto").pixel(10, 10)[0] == red, colour
+
+
+def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(instrument):
+    """After each change, the tree's picture is pixel for pixel that of a new tree given the same state."""
+    shade = {"canvas": "#ff0000", "dash": None}
+
+    def draw(graphics):
+        graphics.clear(shade["canvas"])
+
+    def echo(graphics, placed):
+        # A step that sets a drawing setting and then paints another element, which it reaches.
+        graphics.dash(shade["dash"])
+        framed = next(child for child in placed.parent.children if child.key == "framed")
+        paint.subtree(graphics, framed, framed.bounds[:2])
+
+    sheet = [rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", ink="#e0e0e0")]
+    knobs = {"titles": {}, "fills": {}, "order": "abc", "lifted": None, "hidden": None, "overflow": None,
+             "faded": None, "turned": None, "lit": "a", "size": (260, 120)}
+
+    def described(knobs):
+        cards = (box(text(knobs["titles"].get(key, f"card {key}")), text("body", size=8), key=key, width=48,
+                     height=40, padding=4, border_width=1, border_color="#808080",
+                     fill=knobs["fills"].get(key, "#203040"), classes="lit" if knobs["lit"] == key else None,
+                     z_index=knobs["lifted"] if key == "b" else None,
+                     display=knobs["hidden"] if key == "c" else None,
+                     opacity=knobs["faded"] if key == "a" else None,
+                     rotate=knobs["turned"] if key == "b" else None,
+                     margin_left=-8 if key == "b" else None)
+                 for key in knobs["order"])
+        return [row(cards, key="row", gap=4, padding=4, height=56, overflow=knobs["overflow"]),
+                row(canvas(draw, width=20, height=20), box(height=24, flex_grow=1, fill="#00ffff", key="beside"),
+                    box(width=16, height=16, border_width=2, border_color="#ffff00", key="framed"),
+                    box(width=16, height=16, paint=echo), gap=4)]
+
+    def made(knobs, actions):
+        tree = Tree(*knobs["size"], family=instrument, size=10, fill="#101820", sheet=sheet)
+        tree.render(described(knobs))
+        for action in actions:
+            action(tree)
+        return tree
+
+    def described_anew(**changed):
+        def step(live, knobs, actions):
+            knobs.update(changed)
+            actions.clear()
+            live.render(described(knobs))
+        return step
+
+    def acted(action):
+        def step(live, knobs, actions):
+            actions.append(action)
+            action(live)
+        return step
+
+    def resized(width, height):
+        def step(live, knobs, actions):
+            knobs["size"] = (width, height)
+            live.resize(width, height)
+        return step
+
+    def shaded(**changed):
+        """What a canvas or a step reads when it paints, changed with nothing about its element changed."""
+        def step(live, knobs, actions):
+            shade.update(changed)
+        return step
+
+    steps = {
+        "one text": described_anew(titles={"a": "first"}),
+        "a fill": described_anew(fills={"b": "#802020"}),
+        "a child added": described_anew(order="abcd"),
+        "one removed": described_anew(order="acd"),
+        "reordered by key": described_anew(order="dca"),
+        "reordered and one added back": described_anew(order="dbca"),
+        "z_index": described_anew(lifted=1),
+        "display none": described_anew(hidden="none"),
+        "display back": described_anew(hidden=None),
+        "overflow hidden": described_anew(overflow="hidden"),
+        "overflow visible": described_anew(overflow=None),
+        "opacity 0": described_anew(faded=0),
+        "opacity back": described_anew(faded=None),
+        "a rotate": described_anew(turned="90deg"),
+        "an offset": acted(lambda tree: setattr(tree.find("a"), "offset", (3, 2))),
+        "a set of a fill": acted(lambda tree: tree.find("d").set(fill="#208020")),
+        "a set of a width": acted(lambda tree: tree.find("d").set(width=60)),
+        "a class toggled": described_anew(lit="c"),
+        "the root's type size": acted(lambda tree: tree.root.set(size=14)),
+        "a resize": resized(300, 130),
+        "a canvas that draws otherwise": shaded(canvas="#0000ff"),
+        "a dash a step sets": shaded(dash=(3, 2)),
+        "a set inside": acted(lambda tree: tree.find("c").children[0].set(content="third")),
+        "described again as it was": described_anew(),
+    }
+    live = made(knobs, [])
+    actions = []
+    pixels(live)
+    for name, step in steps.items():
+        step(live, knobs, actions)
+        afresh = pixels(made(knobs, actions))
+        # Painted once after the change, and once more, from what the first painting kept.
+        assert [pixels(live), pixels(live)] == [afresh, afresh], name
+
+
 def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
     # Every letter of the instrument advances 0.6 em and a space 0.3 em.
     tree = Tree(200, 100, family=instrument, size=10, line_height=1.0)

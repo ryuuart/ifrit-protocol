@@ -1,8 +1,9 @@
 """Kinds: what an element is.
 
-A :class:`Kind` answers the three questions the tree asks of an
-element: what its box is before anything is declared, how large its own
-content is, and how that content is painted. The box itself, its fill,
+A :class:`Kind` answers the questions the tree asks of an element: what
+its box is before anything is declared, how large its own content is,
+how that content is painted, and whether that painting may come out
+otherwise with nothing about the element changed. The box itself, its fill,
 border and shadows, is no kind's: it is painted first, the same way for
 every kind. The kinds this package offers (a box,
 text, a canvas, an image) are written against this interface and nothing
@@ -93,6 +94,18 @@ class Kind:
         content in ``placed.inner``, the room inside the border and
         padding. A kind that shows nothing of its own paints nothing.
         """
+
+    def volatile(self, placed) -> bool:
+        """Whether the element may paint otherwise with nothing about it changed.
+
+        A tree keeps what an element painted and paints that again for as
+        long as nothing the element states, holds or is placed by changes.
+        A kind whose painting reads something else says so here, and the
+        element is painted every time; what stands beside it is still
+        kept. The canvas is one: its function is called each time it is
+        painted, and may draw otherwise each time.
+        """
+        return False
 
     def __repr__(self) -> str:
         return f"<kind {self.name}>"
@@ -198,6 +211,10 @@ class _Canvas(Kind):
 
     name = "canvas"
 
+    def volatile(self, placed) -> bool:
+        """A canvas's function is called every time it is painted, and may draw otherwise each time."""
+        return True
+
     def paint(self, graphics, placed):
         x, y, width, height = placed.inner
         if width > 0 and height > 0:
@@ -232,6 +249,10 @@ class _Image(Kind):
 
     def depends(self, placed) -> object:
         return self.natural(placed.element.content)
+
+    def volatile(self, placed) -> bool:
+        """Only an image is shown as it was: a maker makes anew, and a composition or a picture may show otherwise."""
+        return not isinstance(placed.element.content, _native.Image)
 
     def measure(self, placed, known_width, known_height, width, height):
         natural_width, natural_height = placed.depends

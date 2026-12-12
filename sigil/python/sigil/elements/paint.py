@@ -27,6 +27,15 @@ between them, or hands one of them another shape: :func:`shadow`,
 
 The whole is painted where the element's transform puts it and, when it
 is faded, blended or blurred, apart as one group.
+
+A tree keeps what it painted. An element whose painting reads nothing
+that changed since it was last painted is clean, and a clean element
+beside one that changed is recorded apart once, with what it holds, from
+its own top left corner and inside its transform and group; after that
+the recording is painted in its place, under whatever placement, offset,
+transform, opacity, blend or blur it has then. An element that states
+steps of its own, whose kind says it is volatile, or that showed a
+composition, is recorded every time, and so is everything it is in.
 """
 
 from __future__ import annotations
@@ -35,7 +44,8 @@ from typing import Callable
 
 from .. import _native
 from ..draw import Graphics
-from ..geometry import coefficients
+from ..geometry import IDENTITY, coefficients
+from . import clean
 from . import fill as fills
 from . import outline as outlines
 from . import shadow as shadows
@@ -55,12 +65,21 @@ def shown(placed) -> bool:
 
 
 def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)) -> None:
-    """Paints an element and everything in it. ``origin`` is where the box it is in stands."""
+    """Paints an element and everything in it. ``origin`` is where the box it is in stands.
+
+    What the element and everything in it record is painted from a
+    recording kept of them where the tree keeps one, and recorded where it
+    does not.
+    """
     if not shown(placed):
+        # Nothing of it is painted, so nothing it records differs from what
+        # it last did: a change to it later reaches what it is in.
+        placed._clean = True
         return
     own = placed.own
     opacity = own.get("opacity", 1.0)
     if opacity <= 0.0:
+        placed._clean = True
         return
     x, y, width, height = placed.bounds
     # Only the placement is changed here, so only the placement is put back.
@@ -73,11 +92,69 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
         blend, blur = own.get("blend", "normal"), own.get("blur", 0.0)
         if opacity < 1.0 or blend != "normal" or blur > 0.0:
             with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None):
-                _own_then_children(graphics, placed)
+                _inside(graphics, placed)
         else:
-            _own_then_children(graphics, placed)
+            _inside(graphics, placed)
     finally:
         graphics._state.transform = placement
+
+
+def _inside(graphics: Graphics, placed) -> None:
+    """What an element and everything in it record, inside its placement, transform and group.
+
+    A clean element is painted from the recording kept of it when it was
+    recorded under the same drawing settings. One with none is recorded
+    apart and kept, unless it is being recorded into a recording kept of an
+    element it is in, which holds it already. Any other is recorded.
+    """
+    if placed._clean:
+        kept = placed._kept
+        if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
+            graphics.picture.append(kept, graphics.transform.coefficients)
+            placed._tree._counts.kept += 1
+            return
+        if not placed._tree._keeping:
+            _keep(graphics, placed)
+            return
+    _record(graphics, placed)
+
+
+def _keep(graphics: Graphics, placed) -> None:
+    """Records an element apart, from the origin under the drawing settings in force, and paints the recording.
+
+    The recording is kept while the element is clean after it.
+    """
+    tree = placed._tree
+    apart = Graphics(graphics.width, graphics.height)
+    apart._state = graphics._state.copy()
+    apart._state.transform = IDENTITY
+    under = apart._state.unplaced()
+    tree._keeping += 1
+    try:
+        _record(apart, placed)
+    finally:
+        tree._keeping -= 1
+    if placed._clean:
+        recording = apart.finish()
+        placed._kept, placed._kept_under = recording, under
+    else:
+        recording = graphics._adopt(apart)
+    graphics.picture.append(recording, graphics.transform.coefficients)
+
+
+def _record(graphics: Graphics, placed) -> None:
+    """Runs an element's steps and paints what it holds.
+
+    Afterwards the element is clean when everything it holds is and it is
+    not volatile: it states no steps of its own, its kind does not say it
+    is, and nothing it recorded showed a composition.
+    """
+    placed._kept = None
+    entered = graphics._shown
+    _own_then_children(graphics, placed)
+    element = placed.element
+    placed._clean = (element.painters is None and graphics._shown == entered and not element.kind.volatile(placed)
+                     and all(child._clean for child in placed.children))
 
 
 def _own_then_children(graphics: Graphics, placed) -> None:

@@ -10,7 +10,8 @@ the very element mounted, given again, is passed over with everything in
 it. It decides nothing else. Where each element stands it asks of its
 :class:`~sigil.elements.Layout`, and only when something the layout reads
 changed; what an element is, it asks of the element's
-:class:`~sigil.elements.Kind`; painting walks the placed elements in order.
+:class:`~sigil.elements.Kind`; painting walks the placed elements in order,
+and paints what did not change since it last painted from what it kept.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from ..draw import Graphics
 from ..geometry import IDENTITY, Transform
 from ..painter import Painter
 from ..reconcile import pair
+from . import clean
 from . import length as lengths
 from . import outline as outlines
 from . import paint as painting
@@ -49,7 +51,7 @@ class Placed:
 
     __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_styled",
-                 "_context", "_altered")
+                 "_context", "_altered", "_clean", "_kept", "_kept_under", "_located")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -105,6 +107,14 @@ class Placed:
         # last described, so that what is mounted inside it is not what its
         # element describes.
         self._altered = False
+        # Whether what it and everything in it record is what they recorded
+        # when last painted, and when it is, the recording kept of them, if
+        # any, and the drawing settings it was recorded under.
+        self._clean = False
+        self._kept: _native.Picture | None = None
+        self._kept_under: tuple | None = None
+        # The place it had when the tree last worked out where it stands.
+        self._located: Place | None = None
 
     @property
     def key(self):
@@ -120,6 +130,8 @@ class Placed:
 
     @offset.setter
     def offset(self, moved: tuple[float, float]) -> None:
+        if not clean.same(moved, self._offset):
+            clean.moved(self)
         self._offset = moved
         self._tree._offsets.add(self)
 
@@ -269,6 +281,12 @@ class Tree:
         # Whether something the layout reads changed since it last arranged.
         self._stale = True
         self._counts = Counts()
+        # The picture last answered, and the size of the surface it was
+        # painted at, while the surface itself is clean; else ``None``.
+        self._painted: tuple | None = None
+        # How deep painting is in recordings it makes to keep: one made
+        # inside another keeps nothing of its own.
+        self._keeping = 0
 
     @property
     def counts(self) -> Counts:
@@ -310,9 +328,12 @@ class Tree:
             for placed in self._mounted.values():
                 self.layout.released(placed)
             self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
+            self._painted = None
             raise
         for placed in self._offsets:
-            placed._offset = (0.0, 0.0)
+            if not clean.same(placed._offset, (0.0, 0.0)):
+                clean.moved(placed)
+                placed._offset = (0.0, 0.0)
         self._offsets.clear()
 
     def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple) -> list[Placed]:
@@ -425,6 +446,7 @@ class Tree:
         changed = children != placed.children
         placed.children = children
         if changed:
+            clean.unclean(placed)
             # Whatever is mounted or let go changes the children of the
             # element it is in, so this is where the layout and the key
             # index learn of it.
@@ -476,6 +498,7 @@ class Tree:
         finds what reaches it unchanged.
         """
         self._counts.stated += 1
+        held = (placed.own, placed.inherited, placed.shows, placed.settings)
         inherited = context[0]
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
@@ -501,11 +524,14 @@ class Tree:
                 placed.depends, placed.state = depends, {}
                 self.layout.remeasure(placed)
                 self._stale = True
+        if before is not None:
+            clean.restated(placed, before, *held)
 
     def _release(self, placed: Placed) -> None:
         for child in placed.children:
             self._release(child)
         self._mounted.pop(id(placed), None)
+        placed._clean, placed._kept = False, None
         self.layout.released(placed)
 
     def _walk(self, placed: Placed) -> Iterator[Placed]:
@@ -537,23 +563,41 @@ class Tree:
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
-        placed._origin = (left + placed.place.x, top + placed.place.y)
+        place = placed.place
+        before = placed._located
+        if before is not place:
+            placed._located = place
+            clean.located(placed, before)
+        placed._origin = (left + place.x, top + place.y)
         for child in placed.children:
             self._locate(child, *placed._origin)
 
     # -- places to a picture ---------------------------------------
 
     def _paint(self, painter) -> _native.Picture:
-        graphics = Graphics(self.width, self.height)
-        if self._root is not None:
+        root = self._root
+        if root is not None:
             self.lay_out()
-            painting.subtree(graphics, self._root)
-        return graphics._paint(painter)
+            painted = self._painted
+            if painted is not None and root._clean and painted[1:] == (self.width, self.height):
+                self._counts.kept += 1
+                return painted[0]
+            # The surface is recorded into the frame itself, never kept apart.
+            clean.unclean(root)
+        graphics = Graphics(self.width, self.height)
+        if root is not None:
+            painting.subtree(graphics, root)
+        picture = graphics._paint(painter)
+        self._painted = (picture, self.width, self.height) if root is not None and root._clean else None
+        return picture
 
     def paint(self) -> _native.Picture:
         """What is mounted as a picture, every element painted where it stands.
 
-        A composition an element shows is composed by the painter at
+        While nothing the picture shows changed since the last, and the
+        surface is the same size, it is the very picture answered before;
+        otherwise what did not change is painted from recordings kept of
+        it. A composition an element shows is composed by the painter at
         work, which is the frame's while a frame is painted. With none at
         work the picture names it and nothing makes it: show the tree
         itself, in what ``draw`` returns or in another maker.

@@ -629,13 +629,43 @@ a changed one is a new element. An element stated anew passes down the
 same type it did when what it passes down is equal, so what is in it is
 not stated on its account.
 
+Painting keeps what did not change too. `tree.paint()` answers the very
+picture it answered before while nothing the picture shows has changed
+since and the surface is the same size. Otherwise only what changed is
+recorded again: an element whose own paint, type, ink, content, kind,
+options, steps or layout settings changed, whose children were mounted,
+let go or reordered, or whose size, padding or border layout changed, is
+recorded again with everything it is in, and the rest is painted from
+recordings kept of it. A recording is kept of an element where it stands
+beside one that changed: the first frame after a change records it apart,
+with everything it holds, and every frame after paints that recording in
+its place. The recording is taken inside the element's placement,
+transform and group, so moving an element (by its offset, by layout, or
+by `translate_x`, `rotate` and the rest of its transform) or changing its
+`opacity`, `blend` or `blur` records again only what it is in. A
+recording is painted only where the drawing settings in force (the
+fill, stroke, dash, type and the rest a graphics holds) are those it was
+recorded under, so a step that sets them and then paints what its
+element holds has that recorded again. A recording is let go when
+anything in it changes, when its element is let go, and when a refused
+description leaves nothing mounted. A tree that never changes keeps its
+one picture and no other recording.
+
+What can paint otherwise with nothing about it changed is recorded every
+time, and so is everything it is in, while what stands beside it is still
+kept: an element with `paint=` steps of its own, a canvas, an image of
+anything but an `Image` (a maker, which makes anew, a composition or a
+`Picture`), and any element that shows a composition, as a fill or an ink
+or otherwise.
+
 `tree.counts` is the work the tree did since it was made, as a
 `sigil.elements.Counts`: how many times an element was `stated` (styled
 by the rules that match it, brought to units and told to the layout),
 the layout `arranged`, an element's painting steps were `recorded`, and
 a recording kept of a part of the tree was painted in its place
-(`kept`). Each count only goes up, so a test or a bench reads them before
-and after and subtracts one from the other. `python/benches/elements.py`,
+(`kept`, the whole picture answered again among them). Each count only
+goes up, so a test or a bench reads them before and after and subtracts
+one from the other. `python/benches/elements.py`,
 run from `sigil/`, reports them for each kind of frame beside what each
 stage of the frame costs.
 
@@ -777,7 +807,13 @@ methods the tree calls: `depends(placed)`, what the size of its
 content depends on; `measure(placed, known_width, known_height, width,
 height)`, that size, for a kind that is `measured`; and
 `paint(graphics, placed)`, which draws what the element shows. Its box
-is painted before that, the same way for every kind. The box, text, canvas and image are kinds
+is painted before that, the same way for every kind. A fourth,
+`volatile(placed)`, says whether the element may paint otherwise with
+nothing about it changed, and is false unless a kind says otherwise: a
+tree keeps what an element painted and paints it again while nothing the
+element states, holds or is placed by changes, so a kind whose `paint`
+reads anything else answers true and is painted every time. The canvas
+does, since its function is called each time it is painted. The box, text, canvas and image are kinds
 written this way, and a sketch writes another the same way and builds
 its elements with `sigil.elements.Element(kind, children, **declared)`:
 
