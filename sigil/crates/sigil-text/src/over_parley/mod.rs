@@ -18,6 +18,7 @@ mod frames;
 mod hyphen;
 mod layout;
 mod outline;
+mod paragraph;
 mod place;
 mod shaped;
 #[cfg(test)]
@@ -30,7 +31,8 @@ pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;
 pub use frames::Frames;
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
-pub use layout::{Align, Glyph, Layout, Line, Paragraph, Partial, Run, Span, Style};
+pub use layout::{Glyph, Layout, Line, Run};
+pub use paragraph::{Align, Paragraph, Partial, Span, Style};
 pub use place::Placed;
 pub use vertical::WritingMode;
 pub use wrap::Wrap;

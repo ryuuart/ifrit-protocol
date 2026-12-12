@@ -1,0 +1,425 @@
+//! What a paragraph is before it is set: its text, the style it is set
+//! in and the spans styled apart from it, how its lines are broken and
+//! aligned, and how that is handed to Parley to shape.
+
+use std::borrow::Cow;
+use std::ops::Range;
+
+use parley::{
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontVariations,
+    FontWeight, FontWidth, IndentOptions, LayoutContext, LineHeight, StyleProperty,
+};
+use sigil_core::Color;
+
+use crate::over_parley::{Block, Fonts, Layout, Wrap, WritingMode};
+
+/// How text looks, with every property stated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    /// A CSS `font-family` list: names tried in order, generic names
+    /// included.
+    pub family: String,
+    /// The em size in the layout's units.
+    pub size: f32,
+    /// 1 to 1000; 400 is regular and 700 bold.
+    pub weight: f32,
+    pub italic: bool,
+    /// The width of the face as a ratio of normal, for families that carry
+    /// condensed or expanded faces.
+    pub stretch: f32,
+    /// The distance between baselines as a multiple of `size`. `None` uses
+    /// the face's own ascent, descent and line gap.
+    pub line_height: Option<f32>,
+    /// Added after every character, in the layout's units.
+    pub letter_spacing: f32,
+    /// Added after every space, in the layout's units.
+    pub word_spacing: f32,
+    /// A CSS `font-variation-settings` list, such as `"wght" 520, "opsz" 14`.
+    pub variations: String,
+    /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
+    pub features: String,
+    pub color: Color,
+    pub underline: bool,
+    pub strikethrough: bool,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            family: "sans-serif".to_owned(),
+            size: 16.0,
+            weight: 400.0,
+            italic: false,
+            stretch: 1.0,
+            line_height: None,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            variations: String::new(),
+            features: String::new(),
+            color: Color::BLACK,
+            underline: false,
+            strikethrough: false,
+        }
+    }
+}
+
+impl Style {
+    /// This style with whatever `partial` states laid over it.
+    pub fn with(&self, partial: &Partial) -> Style {
+        let mut style = self.clone();
+        macro_rules! lay {
+            ($($field:ident),*) => {
+                $(if let Some(value) = &partial.$field { style.$field = value.clone(); })*
+            };
+        }
+        lay!(
+            family,
+            size,
+            weight,
+            italic,
+            stretch,
+            letter_spacing,
+            word_spacing,
+            variations,
+            features,
+            color,
+            underline,
+            strikethrough
+        );
+        if let Some(line_height) = partial.line_height {
+            style.line_height = Some(line_height);
+        }
+        style
+    }
+}
+
+/// The properties an author wrote, and nothing else. Laid over a [`Style`],
+/// what is `None` here is left as the style has it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Partial {
+    pub family: Option<String>,
+    pub size: Option<f32>,
+    pub weight: Option<f32>,
+    pub italic: Option<bool>,
+    pub stretch: Option<f32>,
+    pub line_height: Option<f32>,
+    pub letter_spacing: Option<f32>,
+    pub word_spacing: Option<f32>,
+    pub variations: Option<String>,
+    pub features: Option<String>,
+    pub color: Option<Color>,
+    pub underline: Option<bool>,
+    pub strikethrough: Option<bool>,
+}
+
+/// What the shaper carries with each stretch of text as its brush: the
+/// colour, and whether a span stated it. A colour the paragraph's own
+/// style gave is a different brush from the same colour stated by a span,
+/// so the two are never set as one run.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Ink {
+    pub(crate) color: Color,
+    pub(crate) span: bool,
+}
+
+/// A stretch of a paragraph's text styled apart from the rest, by byte
+/// range. Later spans lie over earlier ones.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Span {
+    pub range: Range<usize>,
+    pub style: Partial,
+}
+
+/// Where each line sits in the width it was broken to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    /// The side the paragraph's script starts reading from.
+    #[default]
+    Start,
+    Center,
+    End,
+    Left,
+    Right,
+    /// Both edges flush, the last line excepted.
+    Justify,
+}
+
+/// Text and how it is to be set: a value that compares, so the same
+/// paragraph twice is known to need setting once.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Paragraph {
+    pub text: String,
+    pub style: Style,
+    pub spans: Vec<Span>,
+    pub align: Align,
+    /// The width lines break at. `None` breaks only where the text does.
+    pub width: Option<f32>,
+    /// How the breaks are chosen when the text is set to a `width`. Text
+    /// set into a flow always takes all that fits in each stretch.
+    pub wrap: Wrap,
+    /// How far the first line of every paragraph of the text starts in
+    /// from the edge. A line break in the text ends a paragraph.
+    pub indent: f32,
+    /// Whether the indent is taken by every line but a paragraph's first
+    /// instead, which is what a bullet or a number hangs into.
+    pub hanging: bool,
+    /// The room left between one paragraph of the text and the next,
+    /// besides what their lines take.
+    pub paragraph_spacing: f32,
+    /// The most lines that are set. Text past them is left unset and
+    /// [`Layout::overflow`] says where it starts.
+    pub max_lines: Option<usize>,
+    /// What stands at the end of the text that is set when not all of it
+    /// is: the last of the text gives way until this fits after it.
+    pub ellipsis: Option<String>,
+    /// Which way lines run and stack. For vertical text `width` is how
+    /// long a column may be, and the layout's lines are its columns.
+    pub writing_mode: WritingMode,
+}
+
+impl Paragraph {
+    pub fn new(text: impl Into<String>, style: Style) -> Self {
+        Self {
+            text: text.into(),
+            style,
+            ..Self::default()
+        }
+    }
+
+    /// Breaks the text into lines and positions every glyph, all of it
+    /// however many lines that takes, from the text shaped as `fonts`
+    /// keeps it.
+    pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
+        if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap) {
+            return fonts.shaped(self, |shaped| self.layout_chosen(shaped, width));
+        }
+        // Only the filling of a flow keeps room between paragraphs.
+        if self.paragraph_spacing != 0.0 {
+            let mut column = Block {
+                width: self.width.unwrap_or(f32::MAX),
+                height: None,
+            };
+            let mut layout = self.set_in(fonts, &mut column);
+            if let Some(width) = self.width {
+                layout.width = width;
+            }
+            return layout;
+        }
+        fonts.shaped(self, |shaped| {
+            shaped.layout.break_all_lines(self.width);
+            Layout::read(&shaped.layout, &self.text)
+        })
+    }
+
+    /// The text shaped and styled, with no lines yet and nothing set on it
+    /// that is not read while shaping: what a kept text holds.
+    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
+        let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
+        // Characters that stand upright in a column are shaped top to
+        // bottom, with the forms and the advances their face has for one.
+        builder.set_vertical(self.writing_mode.is_vertical());
+        push_style(&self.style, |property| builder.push_default(property));
+        for span in &self.spans {
+            let start = span.range.start.min(self.text.len());
+            let end = span.range.end.clamp(start, self.text.len());
+            if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
+                sigil_core::report_once(
+                    "text",
+                    "a span that starts or ends inside a character is not applied",
+                );
+                continue;
+            }
+            push_partial(&span.style, |property| builder.push(property, start..end));
+        }
+        builder.build(&self.text)
+    }
+
+    /// Sets on shaped text what lines are broken by and placed with but
+    /// shaping never reads: the alignment and the indent.
+    pub(crate) fn arrange(&self, set: &mut parley::Layout<Ink>) {
+        set.set_alignment(
+            match self.align {
+                Align::Start => Alignment::Start,
+                Align::Center => Alignment::Center,
+                Align::End => Alignment::End,
+                Align::Left => Alignment::Left,
+                Align::Right => Alignment::Right,
+                Align::Justify => Alignment::Justify,
+            },
+            AlignmentOptions::default(),
+        );
+        set.set_text_indent(
+            self.indent,
+            IndentOptions {
+                each_line: true,
+                hanging: self.hanging,
+            },
+        );
+    }
+}
+
+fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
+    push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(&style.family))));
+    push(StyleProperty::FontSize(style.size));
+    push(StyleProperty::FontWeight(FontWeight::new(style.weight)));
+    push(StyleProperty::FontStyle(font_style(style.italic)));
+    push(StyleProperty::FontWidth(FontWidth::from_ratio(style.stretch)));
+    push(StyleProperty::LineHeight(line_height(style.line_height)));
+    push(StyleProperty::LetterSpacing(style.letter_spacing));
+    push(StyleProperty::WordSpacing(style.word_spacing));
+    push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(&style.variations))));
+    push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
+    push(StyleProperty::Brush(Ink { color: style.color, span: false }));
+    push(StyleProperty::Underline(style.underline));
+    push(StyleProperty::Strikethrough(style.strikethrough));
+}
+
+fn push_partial<'a>(partial: &'a Partial, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
+    if let Some(family) = &partial.family {
+        push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(family))));
+    }
+    if let Some(size) = partial.size {
+        push(StyleProperty::FontSize(size));
+    }
+    if let Some(weight) = partial.weight {
+        push(StyleProperty::FontWeight(FontWeight::new(weight)));
+    }
+    if let Some(italic) = partial.italic {
+        push(StyleProperty::FontStyle(font_style(italic)));
+    }
+    if let Some(stretch) = partial.stretch {
+        push(StyleProperty::FontWidth(FontWidth::from_ratio(stretch)));
+    }
+    if let Some(height) = partial.line_height {
+        push(StyleProperty::LineHeight(line_height(Some(height))));
+    }
+    if let Some(spacing) = partial.letter_spacing {
+        push(StyleProperty::LetterSpacing(spacing));
+    }
+    if let Some(spacing) = partial.word_spacing {
+        push(StyleProperty::WordSpacing(spacing));
+    }
+    if let Some(variations) = &partial.variations {
+        push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(variations))));
+    }
+    if let Some(features) = &partial.features {
+        push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
+    }
+    if let Some(color) = partial.color {
+        push(StyleProperty::Brush(Ink { color, span: true }));
+    }
+    if let Some(underline) = partial.underline {
+        push(StyleProperty::Underline(underline));
+    }
+    if let Some(strikethrough) = partial.strikethrough {
+        push(StyleProperty::Strikethrough(strikethrough));
+    }
+}
+
+fn font_style(italic: bool) -> FontStyle {
+    if italic { FontStyle::Italic } else { FontStyle::Normal }
+}
+
+fn line_height(multiple: Option<f32>) -> LineHeight {
+    match multiple {
+        Some(multiple) => LineHeight::FontSizeRelative(multiple),
+        None => LineHeight::MetricsRelative(1.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sigil_picture::Paint;
+
+    use super::*;
+
+    /// The instrument face: its letters advance 0.6 em, its space advances
+    /// 0.3 em, and it sets `ffi` as one glyph.
+    const INSTRUMENT: &str = "Sigil Instrument Sans";
+
+    fn fonts() -> Fonts {
+        crate::over_parley::testing::fonts()
+    }
+
+    fn ten() -> Style {
+        Style {
+            family: INSTRUMENT.to_owned(),
+            size: 10.0,
+            ..Style::default()
+        }
+    }
+
+    #[test]
+    fn a_ligature_is_one_glyph_until_the_feature_is_turned_off() {
+        let set = Paragraph::new("ffi", ten()).layout(&mut fonts());
+        assert_eq!(set.glyphs().len(), 1);
+        assert_eq!(set.width, 15.0);
+
+        let apart = Paragraph::new(
+            "ffi",
+            Style {
+                features: "\"liga\" 0".to_owned(),
+                ..ten()
+            },
+        )
+        .layout(&mut fonts());
+        let text: Vec<usize> = apart.glyphs().iter().map(|glyph| glyph.text).collect();
+        assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_span_restyles_its_range_and_every_glyph_still_knows_its_byte() {
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let paragraph = Paragraph {
+            spans: vec![Span {
+                range: 1..2,
+                style: Partial {
+                    color: Some(red),
+                    ..Partial::default()
+                },
+            }],
+            ..Paragraph::new("abc", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let paints: Vec<&Paint> = layout.runs.iter().map(|run| &run.glyphs.paint).collect();
+        assert_eq!(
+            paints,
+            [&Paint::Solid(Color::BLACK), &Paint::Solid(red), &Paint::Solid(Color::BLACK)]
+        );
+        let text: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
+        assert_eq!(text, [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_run_knows_whether_a_span_stated_its_colour() {
+        let span = |range: Range<usize>, style: Partial| Span { range, style };
+        let paragraph = Paragraph {
+            spans: vec![
+                // The paragraph's own colour, stated again by a span.
+                span(1..2, Partial {
+                    color: Some(Color::BLACK),
+                    ..Partial::default()
+                }),
+                // A span that states something else leaves the colour the paragraph's.
+                span(3..4, Partial {
+                    underline: Some(true),
+                    ..Partial::default()
+                }),
+            ],
+            ..Paragraph::new("abcde", ten())
+        };
+        let layout = paragraph.layout(&mut fonts());
+        let stated: Vec<(usize, bool)> = layout.runs.iter().map(|run| (run.text[0], run.span_color)).collect();
+        assert_eq!(stated, [(0, false), (1, true), (2, false), (3, false), (4, false)]);
+        assert!(layout.runs.iter().all(|run| run.glyphs.paint == Paint::Solid(Color::BLACK)));
+    }
+
+    #[test]
+    fn the_same_paragraph_twice_is_one_value() {
+        let once = Paragraph::new("ab c", ten());
+        assert_eq!(once, once.clone());
+        let mut fonts = fonts();
+        assert_eq!(once.layout(&mut fonts), once.layout(&mut fonts));
+        assert_ne!(once, Paragraph::new("ab d", ten()));
+    }
+}

@@ -3,7 +3,7 @@ use std::fmt;
 use parley::fontique::{Collection, CollectionOptions, SourceCache};
 use parley::{FontContext, LayoutContext};
 
-use crate::over_parley::layout::Ink;
+use crate::over_parley::paragraph::Ink;
 use crate::over_parley::shaped::Store;
 
 /// The fonts installed on this machine, the scratch space setting reuses,

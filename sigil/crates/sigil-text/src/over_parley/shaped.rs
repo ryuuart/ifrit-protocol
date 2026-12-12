@@ -12,7 +12,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
-use crate::over_parley::layout::Ink;
+use crate::over_parley::paragraph::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
 use crate::over_parley::{Fonts, Paragraph, Partial, Span, Style};
 

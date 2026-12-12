@@ -7,7 +7,7 @@
 
 use parley::BreakReason;
 
-use crate::over_parley::layout::Ink;
+use crate::over_parley::paragraph::Ink;
 use crate::over_parley::shaped::Shaped;
 use crate::over_parley::{Layout, Paragraph, hyphen};
 

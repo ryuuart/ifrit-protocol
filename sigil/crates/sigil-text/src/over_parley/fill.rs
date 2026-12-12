@@ -3,7 +3,7 @@
 use parley::{BreakReason, YieldData};
 
 
-use crate::over_parley::layout::Ink;
+use crate::over_parley::paragraph::Ink;
 use crate::over_parley::{Flow, Fonts, Layout, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
