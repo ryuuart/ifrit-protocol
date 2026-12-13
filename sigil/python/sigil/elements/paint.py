@@ -110,7 +110,10 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
             if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
                 tree = placed._tree
                 showing = tree._showing
-                if showing is None or not showing.show(graphics, placed, kept):
+                textured = False if showing is None else showing.show(graphics, placed, kept)
+                if textured is None and placed.children and placed.element.painters is None:
+                    _apart(graphics, placed)
+                elif not textured:
                     graphics.picture.append(kept, graphics.transform.coefficients)
                 tree._counts.kept += 1
             elif placed._clean and not placed._tree._keeping:
@@ -142,6 +145,19 @@ def _keep(graphics: Graphics, placed) -> None:
     else:
         recording = graphics._adopt(apart)
     graphics.picture.append(recording, graphics.transform.coefficients)
+
+
+def _apart(graphics: Graphics, placed) -> None:
+    """Paints a clean element's steps afresh and what it holds each by itself, leaving its recording kept.
+
+    A part that may not be shown whole from a texture is painted so,
+    letting the parts it holds be shown from textures of their own.
+    """
+    placed._tree._counts.recorded += 1
+    for step in USUAL:
+        with graphics.state():
+            step(graphics, placed)
+    children(graphics, placed)
 
 
 def _record(graphics: Graphics, placed) -> None:

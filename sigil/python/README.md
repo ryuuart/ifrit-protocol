@@ -786,9 +786,12 @@ them), which is worked out on the pixels it is drawn on; it lies over
 part of one shown from a texture before it; it shows a composition; or
 it is small, fewer than four operations (a fill, a border, a run of
 text) or less than a square 48 pixels on a side, which draws from its
-operations for no more than a texture would cost. Its own `opacity` and
-`blur`, and the cuts of what holds it, stand around the texture as they
-stand around the recording.
+operations for no more than a texture would cost. Where a part is not
+shown whole for what it holds, for its size or for a texture shown under
+it, the element itself is painted afresh and the parts it holds are
+shown by the same rules, each from the paint after it was first so
+painted. Its own `opacity` and `blur`, and the cuts of what holds it,
+stand around the texture as they stand around the recording.
 No more than eight parts become textures for the first time in a frame,
 covering together no more pixels than the tree's surface, and the rest
 become textures in the frames after. A texture draws within two levels

@@ -206,6 +206,13 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
         ("of three operations", small(border_width=0), {}, 0),
         ("smaller than a square 48 pixels on a side", small(width=30, height=24), {}, 0),
         ("larger than the surface", beside(width=300, flex_shrink=0), {}, 1),
+        # What may not be shown whole for what it holds or its size shows
+        # the parts it holds, kept apart from the paint after it is not.
+        ("holding a part, larger than the surface",
+         beside(width=300, height=100, flex_shrink=0, holding=[card("g")]), {"frames": 4}, 2),
+        ("holding a part and a blur",
+         beside(width=140, height=100, holding=[card("g"), box(width=8, height=8, fill="#e0a030", blur=1)]),
+         {"frames": 4}, 3),
         ("moved a unit at one and a half pixels a unit", beside(translate_x=-1), {"scale": 1.5}, 2),
         ("moved two units at one and a half pixels a unit", beside(translate_x=-2), {"scale": 1.5}, 3),
         ("in a frame not painted live", beside(), {"live": False}, 0),

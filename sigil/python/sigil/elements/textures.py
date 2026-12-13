@@ -35,6 +35,10 @@ recording when any does not:
   rest are painted from their recordings and become textures in the
   paints after.
 
+Where a part is not shown whole for what it holds, for its size or for
+a texture shown under it, the element is painted afresh and what it
+holds is shown part by part by the same rules.
+
 Whatever groups the part stands in (its own opacity and blur, the clips
 of what holds it) stand around the texture as they stood around the
 recording.
@@ -69,7 +73,7 @@ _CELL = 128
 class _Part:
     """What a texture of one recording is, worked out once for it at one scale."""
 
-    __slots__ = ("kept", "scale", "left", "top", "across", "down", "sized", "shown")
+    __slots__ = ("kept", "scale", "left", "top", "across", "down", "sized", "shown", "apart")
 
     def __init__(self, kept: _native.Picture, scale: float):
         self.kept = kept
@@ -83,10 +87,14 @@ class _Part:
         self.sized: Sized | None = None
         #: Whether it was shown from its texture since it was worked out.
         self.shown = False
-        if len(kept) < _FEWEST_OPERATIONS or kept.surfaces() or kept.reads_beneath() or kept.filtered():
+        #: Whether what it holds keeps it from being one texture, though a part within it may be.
+        self.apart = False
+        if len(kept) < _FEWEST_OPERATIONS:
             return
         bounds = kept.ink_bounds()
-        if bounds is None or not all(math.isfinite(side) for side in bounds):
+        if (kept.surfaces() or kept.reads_beneath() or kept.filtered() or bounds is None
+                or not all(math.isfinite(side) for side in bounds)):
+            self.apart = True
             return
         left, top = math.floor(bounds[0] * scale), math.floor(bounds[1] * scale)
         across, down = math.ceil(bounds[2] * scale) - left, math.ceil(bounds[3] * scale) - top
@@ -129,8 +137,12 @@ class Showing:
         # The textures shown, in pixels of the surface, by each square of it they lie over.
         self._cells: dict[tuple[int, int], list[tuple[int, int, int, int]]] = {}
 
-    def show(self, graphics, placed, kept: _native.Picture) -> bool:
-        """Shows a clean element's recording from a texture where it may be, and says whether it was."""
+    def show(self, graphics, placed, kept: _native.Picture) -> bool | None:
+        """Shows a clean element's recording from a texture where it may be, and says whether it was.
+
+        ``None`` says it was not, for what it holds, how large it is or
+        what was shown under it, so that a part within it may be.
+        """
         tree = placed._tree
         if tree._keeping or graphics._blended:
             # It is being recorded into a recording kept of what holds it,
@@ -143,7 +155,9 @@ class Showing:
         part = placed._part
         if part is None or part.kept is not kept or part.scale != scale:
             part = placed._part = _Part(kept, scale)
-        if not (0 < part.across <= self.across and 0 < part.down <= self.down):
+        if part.apart or part.across > self.across or part.down > self.down:
+            return None
+        if not part.across:
             return False
         left, top = (right + part.left) * scale, (below + part.top) * scale
         whole_left, whole_top = round(left), round(top)
@@ -157,7 +171,7 @@ class Showing:
         for cell in cells:
             for other in self._cells.get(cell, ()):
                 if covered[0] < other[2] and other[0] < covered[2] and covered[1] < other[3] and other[1] < covered[3]:
-                    return False
+                    return None
         if not part.shown:
             pixels = part.across * part.down
             if self.made >= _NEW_IN_A_PAINT or self.pixels + pixels > self.across * self.down:
