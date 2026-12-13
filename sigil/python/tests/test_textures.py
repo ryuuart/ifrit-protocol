@@ -302,9 +302,7 @@ def test_a_tree_that_stops_changing_keeps_showing_its_parts_from_textures(needs_
     session = Session(Stopping)
     textured = []
     for number in range(1, 9):
-        frame = session.frame(number / 60)
-        before = session.instance.tree.counts
-        live = frame.draw("live").image()
+        live = session.frame(number / 60).draw("live").image()
         textured.append(session.instance.tree.counts.textured)
         assert most(live, fresh(instrument, described, number, 1.0)) <= 2, number
     # From the fifth frame nothing changes, and the picture answered again shows the same parts.
@@ -337,6 +335,11 @@ def test_a_frame_painted_live_is_drawn_from_vectors_wherever_it_is_not_drawn_as_
         assert most(frame.draw("live", drawn_at).image(), other.draw("device", drawn_at).image()) <= 2, number
         assert live._live == drawn_at
     assert live.instance.tree.counts.textured > 0
+    # Drawn other than live, the frame tells the session to paint the next as vectors.
+    frame.draw("device")
+    textured = live.instance.tree.counts.textured
+    live.frame(8 / 60)
+    assert live.instance.tree.counts.textured == textured
 
 
 def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_there(needs_device, instrument):
