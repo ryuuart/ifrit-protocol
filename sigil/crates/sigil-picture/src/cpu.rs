@@ -140,7 +140,7 @@ pub(crate) fn pixel_size(width: f64, height: f64, scale: f64) -> Result<(u16, u1
 
 #[cfg(test)]
 mod tests {
-    use kurbo::{Affine, Circle, Rect};
+    use kurbo::{Affine, Circle, Rect, Shape};
 
     use super::*;
     use crate::{Filter, Layer, Op};
@@ -256,6 +256,45 @@ mod tests {
         let (closed, layered) = (edge(&closed), edge(&layered));
         let apart = closed.iter().zip(&layered).map(|(a, b)| (a - b).abs()).max().unwrap();
         assert!(apart <= 3, "the edges differ by {apart}: {closed:?} against {layered:?}");
+    }
+
+    #[test]
+    fn a_layers_clip_is_filled_by_the_non_zero_rule_whatever_was_filled_before_it() {
+        // Two squares one inside the other, wound the same way: the
+        // non-zero rule fills the inner one, the even-odd rule leaves it a hole.
+        let mut squares = Rect::new(0.0, 0.0, 40.0, 40.0).to_path(0.1);
+        squares.extend(Rect::new(10.0, 10.0, 30.0, 30.0).to_path(0.1));
+        let ink = Color::parse("#f5d66e").unwrap();
+        let clipped = |before: Option<peniko::Fill>| {
+            let mut picture = Picture::new();
+            if let Some(rule) = before {
+                picture.fill_with(&Rect::new(50.0, 0.0, 60.0, 10.0), rule, ink, Affine::IDENTITY);
+            }
+            picture.push(Layer {
+                clip: Some(squares.clone()),
+                ..Layer::default()
+            });
+            picture.fill(&Rect::new(0.0, 0.0, 40.0, 40.0), ink, Affine::IDENTITY);
+            picture.pop();
+            render(&picture, 64.0, 40.0, &reference()).unwrap().pixel(20, 20)
+        };
+        let found = [None, Some(peniko::Fill::NonZero), Some(peniko::Fill::EvenOdd)].map(clipped);
+        assert_eq!(found, [[245, 214, 110, 255]; 3]);
+    }
+
+    #[test]
+    fn a_layer_left_open_is_closed_at_the_end_of_the_picture() {
+        let ink = Color::parse("#f5d66e").unwrap();
+        let mut open = Picture::new();
+        open.push(Layer {
+            opacity: 0.5,
+            ..Layer::default()
+        });
+        open.fill(&Rect::new(2.0, 2.0, 6.0, 6.0), ink, Affine::IDENTITY);
+        let mut closed = open.clone();
+        closed.pop();
+        let open = render(&open, 8.0, 8.0, &reference()).unwrap();
+        assert!(open == render(&closed, 8.0, 8.0, &reference()).unwrap());
     }
 
     #[test]

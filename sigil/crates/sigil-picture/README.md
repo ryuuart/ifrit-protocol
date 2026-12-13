@@ -12,7 +12,8 @@ picture: a graphics' strokes, a typeset paragraph, a painted page.
 Geometry and brushes are `kurbo`'s and `peniko`'s, re-exported, so a
 caller spells one vocabulary. A `Layer` groups what is drawn inside it
 and composites the group as one: clipped, faded, blended, or under a
-`Filter` (a Gaussian blur or a drop shadow).
+`Filter` (a Gaussian blur or a drop shadow). Its clip is filled by the
+non-zero rule, and a layer the picture leaves open is closed at its end.
 
 ## Executors
 
@@ -67,11 +68,13 @@ without an answer does not compile.
 `Picture::reads_beneath()` says whether drawing the picture over
 something reads what lies beneath it otherwise than by laying the
 picture over it: whether a layer outside every other blends or
-composites otherwise than normally. A picture that does not can be drawn
+composites otherwise than normally; a layer inside another blends only
+with what that one holds. `Picture::filtered()` says whether a layer of
+it is blurred or casts a shadow, which is worked out on the pixels of the
+target the layer is drawn on. A picture that does neither can be drawn
 alone into a texture covering its ink bounds, and the texture laid where
 the picture would have been drawn, its pixels on the frame's pixels, with
-the same pixels but for the rounding of the texture's own; a layer inside
-another blends only with what that one holds.
+the same pixels but for the rounding of the texture's own.
 
 ## Surfaces
 
@@ -88,7 +91,11 @@ that by its edge, so a shape is a window onto it.
 
 `surfaces()` lists the names a picture shows or paints with and
 `rename_surfaces` changes them, so the one that assembles a frame can
-name them after the picture was recorded.
+name them after the picture was recorded. `with_surfaces` answers the
+picture with each surface it shows that a given picture stands for drawn
+from that picture in its place: under the surface's transform and
+opacity, whole, so a surface that was a picture drawn into a texture can
+be drawn as that picture where no texture can stand for it.
 
 Only the device executor draws one: `gpu::Rasteriser::draw` takes the
 textures by name, premultiplied and sRGB encoded, on its own device, and

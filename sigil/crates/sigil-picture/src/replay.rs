@@ -68,11 +68,16 @@ pub(crate) trait ImageSources {
 /// can leave no ink inside it is left out, and a layer that can leave none
 /// is left out with everything in it. Nothing left out could have changed
 /// a pixel inside the rectangle.
+///
+/// A layer's clip is filled by the non-zero rule, whatever rule the
+/// operation drawn before it filled by, and a layer left open is closed
+/// at the end of the picture.
 pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, within: Option<Rect>) -> usize {
     let surface = Affine::scale(scale);
     let ops = picture.ops();
     let ink = within.map(|within| (picture.ink(), within));
     let mut drawn = 0;
+    let mut open = 0_usize;
     let mut index = 0;
     while index < ops.len() {
         let op = &ops[index];
@@ -198,6 +203,7 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
             }
             Op::Push(layer) => {
                 target.set_transform(surface * layer.transform);
+                target.set_fill_rule(Fill::NonZero);
                 let blend = (layer.blend != BlendMode::default()).then_some(layer.blend);
                 let opacity = (layer.opacity != 1.0).then_some(layer.opacity);
                 target.push_layer(
@@ -206,9 +212,16 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                     opacity,
                     layer.filter.map(renderer_filter),
                 );
+                open += 1;
             }
-            Op::Pop => target.pop_layer(),
+            Op::Pop => {
+                target.pop_layer();
+                open = open.saturating_sub(1);
+            }
         }
+    }
+    for _ in 0..open {
+        target.pop_layer();
     }
     drawn
 }

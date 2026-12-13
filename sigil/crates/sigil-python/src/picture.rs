@@ -741,6 +741,25 @@ impl Picture {
         self.inner.reads_beneath()
     }
 
+    /// Whether a layer of the picture is filtered: blurred, or casting a
+    /// shadow, which is worked out on the pixels of the target it is drawn
+    /// on.
+    fn filtered(&self) -> bool {
+        self.inner.filtered()
+    }
+
+    /// This picture with each surface named in `pictures` drawn from the
+    /// picture it maps to instead, under the surface's transform and
+    /// opacity, whole. A surface used as a paint is left as it is.
+    fn with_surfaces(&self, pictures: std::collections::HashMap<String, PyRef<'_, Picture>>) -> Self {
+        Self {
+            inner: self
+                .inner
+                .with_surfaces(|name| pictures.get(name).map(|picture| &*picture.inner))
+                .into(),
+        }
+    }
+
     /// The picture as text, one line an operation.
     fn transcript(&self) -> String {
         self.inner.transcript()

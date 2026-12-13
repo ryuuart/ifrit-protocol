@@ -85,7 +85,8 @@ pub enum Filter {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     /// The region the layer's content is confined to, in the coordinates
-    /// `transform` maps to the surface. `None` leaves it unconfined.
+    /// `transform` maps to the surface, filled by the non-zero rule. `None`
+    /// leaves it unconfined.
     pub clip: Option<BezPath>,
     pub transform: Affine,
     pub blend: BlendMode,

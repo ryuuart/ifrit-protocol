@@ -169,6 +169,55 @@ impl Picture {
         false
     }
 
+    /// Whether a layer of the picture is filtered: blurred, or casting a
+    /// shadow. A filter is worked out on the pixels of the target the layer
+    /// is drawn on, so a filtered picture drawn alone into a texture and
+    /// the texture laid where the picture would have been drawn is not the
+    /// picture drawn in place, even on whole pixels.
+    pub fn filtered(&self) -> bool {
+        self.ops
+            .iter()
+            .any(|op| matches!(op, Op::Push(layer) if layer.filter.is_some()))
+    }
+
+    /// This picture with each surface for whose name `pictures` answers a
+    /// picture drawn from that picture instead: under the surface's
+    /// transform and the layers it stands in, faded by its opacity, and
+    /// whole, not cut to the rectangle the surface states. A surface used
+    /// as a paint is left as it is.
+    pub fn with_surfaces<'a>(&self, pictures: impl Fn(&str) -> Option<&'a Picture>) -> Picture {
+        let mut drawn = Picture::new();
+        for op in &self.ops {
+            let Op::Surface {
+                name,
+                transform,
+                opacity,
+                ..
+            } = op
+            else {
+                drawn.ops.push(op.clone());
+                continue;
+            };
+            let Some(picture) = pictures(name) else {
+                drawn.ops.push(op.clone());
+                continue;
+            };
+            let faded = *opacity != 1.0;
+            if faded {
+                drawn.ops.push(Op::Push(Layer {
+                    opacity: *opacity,
+                    ..Layer::default()
+                }));
+            }
+            drawn.append(picture, *transform);
+            if faded {
+                drawn.ops.push(Op::Pop);
+            }
+        }
+        drawn.open_layers = self.open_layers;
+        drawn
+    }
+
     /// Gives each surface named by a key of `names` the name it maps to.
     /// Every name is read before any is written, so two surfaces can trade
     /// names.
@@ -315,6 +364,70 @@ mod tests {
              surface grain 10 by 10 at (40, 30)\n\
              fill rect (0, 0, 10, 10) surface stone 250 by 120 at (40, 30)\n"
         );
+    }
+
+    #[test]
+    fn a_surface_drawn_from_a_picture_is_that_picture_appended_in_its_place() {
+        let mut part = Picture::new();
+        part.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), ink(), Affine::IDENTITY);
+        part.push_clip(&Rect::new(0.0, 0.0, 4.0, 4.0), Affine::IDENTITY);
+
+        let marble = Paint::Surface {
+            name: "part".to_owned(),
+            width: 10.0,
+            height: 10.0,
+        };
+        let mut shown = Picture::new();
+        shown.surface("part", 10.0, 10.0, Affine::translate((5.0, 6.0)), 1.0);
+        shown.surface("glow", 10.0, 10.0, Affine::IDENTITY, 1.0);
+        shown.surface("part", 10.0, 10.0, Affine::translate((20.0, 0.0)), 0.5);
+        shown.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), marble.clone(), Affine::IDENTITY);
+
+        let mut expected = Picture::new();
+        expected.append(&part, Affine::translate((5.0, 6.0)));
+        expected.surface("glow", 10.0, 10.0, Affine::IDENTITY, 1.0);
+        expected.push(Layer {
+            opacity: 0.5,
+            ..Layer::default()
+        });
+        expected.append(&part, Affine::translate((20.0, 0.0)));
+        expected.pop();
+        expected.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), marble, Affine::IDENTITY);
+
+        let drawn = shown.with_surfaces(|name| (name == "part").then_some(&part));
+        assert_eq!(drawn.transcript(), expected.transcript());
+        assert_eq!(drawn, expected);
+    }
+
+    #[test]
+    fn a_picture_is_filtered_when_a_layer_of_it_is_blurred_or_casts_a_shadow() {
+        use crate::Filter;
+
+        let holding = |filter: Option<Filter>| {
+            let mut inner = Picture::new();
+            inner.push(Layer {
+                filter,
+                ..Layer::default()
+            });
+            inner.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), ink(), Affine::IDENTITY);
+            inner.pop();
+            let mut picture = Picture::new();
+            picture.push(Layer {
+                opacity: 0.5,
+                ..Layer::default()
+            });
+            picture.append(&inner, Affine::IDENTITY);
+            picture.pop();
+            picture
+        };
+        let shadow = Filter::DropShadow {
+            dx: 1.0,
+            dy: 2.0,
+            sigma: 3.0,
+            color: ink(),
+        };
+        let found = [None, Some(Filter::Blur { sigma: 2.0 }), Some(shadow)].map(|filter| holding(filter).filtered());
+        assert_eq!(found, [false, true, true]);
     }
 
     #[test]

@@ -474,9 +474,21 @@ mod tests {
         });
         picture.fill(&Rect::new(10.0, 70.0, 60.0, 110.0), ink, Affine::IDENTITY);
         picture.pop();
+        // Left out: a fill by the even-odd rule, then drawn: a layer whose
+        // clip, two squares one inside the other, is filled by the
+        // non-zero rule whatever was filled before it.
+        picture.fill_with(&Rect::new(200.0, 0.0, 220.0, 20.0), peniko::Fill::EvenOdd, ink, Affine::IDENTITY);
+        let mut squares = Rect::new(100.0, 10.0, 140.0, 50.0).to_path(0.1);
+        squares.extend(Rect::new(110.0, 20.0, 130.0, 40.0).to_path(0.1));
+        picture.push(Layer {
+            clip: Some(squares),
+            ..Layer::default()
+        });
+        picture.fill(&Rect::new(100.0, 10.0, 140.0, 50.0), ink, Affine::IDENTITY);
+        picture.pop();
         // Drawn: across the target's edge.
         picture.fill(&Rect::new(150.0, 100.0, 170.0, 130.0), ink, Affine::IDENTITY);
-        assert_eq!(picture.ops().len(), 24);
+        assert_eq!(picture.ops().len(), 28);
 
         let glow = texture(&headless, 1, 1, &[255, 0, 255, 255]);
         let surfaces = HashMap::from([("glow".to_owned(), glow)]);
@@ -485,12 +497,12 @@ mod tests {
             let everything = headless
                 .render_showing(&picture, 160.0, 120.0, scale, None, &surfaces)
                 .unwrap();
-            assert_eq!(headless.rasteriser.drawn, 24, "at {scale}, with nothing left out");
+            assert_eq!(headless.rasteriser.drawn, 28, "at {scale}, with nothing left out");
             headless.rasteriser.leaves_out = true;
             let left_out = headless
                 .render_showing(&picture, 160.0, 120.0, scale, None, &surfaces)
                 .unwrap();
-            assert_eq!(headless.rasteriser.drawn, 10, "at {scale}, what misses the target is left out");
+            assert_eq!(headless.rasteriser.drawn, 13, "at {scale}, what misses the target is left out");
             assert!(left_out == everything, "at {scale} the pixels differ: {:?}", compare(&everything, &left_out));
         }
     }
