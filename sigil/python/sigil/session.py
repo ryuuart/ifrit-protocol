@@ -28,7 +28,7 @@ from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
 from .keys import Keys
-from .painter import Names, Painter, Sized, Staged, sources
+from .painter import Names, Painter, Staged, sources
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
@@ -89,7 +89,11 @@ class Frame:
     #: the frame before it.
     stream: int = 0
     # The session that painted it, told how it is drawn.
-    _session: "Session | None" = field(default=None, repr=False, compare=False)
+    _session: "Session | None" = field(default=None, init=False, repr=False, compare=False)
+    # The pixels a unit it was painted live for, and the parts each of its
+    # surfaces shows from textures there, by the surface's name.
+    _live: float | None = field(default=None, init=False, repr=False, compare=False)
+    _parts: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def worlds(self) -> dict[str, Staged]:
         """The worlds among the frame's surfaces, as staged when the frame was painted."""
@@ -104,21 +108,34 @@ class Frame:
         """The textures among the frame's surfaces: pictures that are on the graphics device already."""
         return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, _native.Texture)}
 
-    def sized(self) -> dict[str, Sized]:
-        """The pictures with a size of their own among the frame's surfaces: parts the device keeps as textures."""
-        return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, Sized)}
-
     @property
     def needs_device(self) -> bool:
         """Whether only a graphics device can draw this frame.
 
         A shader, a blur, feedback or a world needs one, and so do a
-        composition shown in a drawing, a picture that is a texture on
-        the device, and a frame painted live that shows parts of a maker
-        as textures kept there.
+        composition shown in a drawing and a picture that is a texture
+        on the device.
         """
         return (self.composition.needs_device or bool(self.worlds()) or bool(self.composed())
-                or bool(self.textures()) or bool(self.sized()))
+                or bool(self.textures()))
+
+    def _vectors(self) -> dict[str, object]:
+        """The surfaces, each that shows parts from textures showing them from their pictures instead."""
+        if not self._parts:
+            return self.surfaces
+        surfaces = dict(self.surfaces)
+        for name, parts in self._parts.items():
+            surfaces[name] = surfaces[name].with_surfaces({part: sized.picture for part, sized in parts.items()})
+        return surfaces
+
+    def _sources(self, scale: float) -> dict[str, object]:
+        """The surfaces as the device takes them: the parts from their textures where they land as painted."""
+        if scale != self._live:
+            return sources(self._vectors(), scale)
+        taken = sources(self.surfaces, scale)
+        for parts in self._parts.values():
+            taken.update(sources(parts, scale))
+        return taken
 
     def picture(self) -> _native.Picture:
         """The whole frame as one picture, when it needs no device."""
@@ -127,22 +144,20 @@ class Frame:
         if self.composed():
             raise ValueError("this frame has a composition shown in a drawing, which a graphics device makes, "
                              "not a picture")
-        if self.textures() or self.sized():
+        if self.textures():
             raise ValueError("this frame shows a texture on the graphics device, which only the device reads, "
                              "not a picture")
-        return composition._flatten(self.composition, self.surfaces, self.width, self.height)
+        return composition._flatten(self.composition, self._vectors(), self.width, self.height)
 
     def transcript(self) -> str:
         """The frame as text: the composition, then what each maker in it made."""
         parts = [f"frame {self.width:g} by {self.height:g} at {self.time:g}s", self.composition.describe()]
-        for name in sorted(self.composition.sources() | set(self.surfaces)):
-            surface = self.surfaces.get(name)
+        surfaces = self._vectors()
+        for name in sorted(self.composition.sources() | set(surfaces)):
+            surface = surfaces.get(name)
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
-            elif isinstance(surface, Sized):
-                parts.append(f"  picture {surface.width:g} by {surface.height:g}")
-                parts.append(_indent(_indent(surface.picture.transcript())))
             elif isinstance(surface, (_native.Image, _native.Texture)):
                 kind = "image" if isinstance(surface, _native.Image) else "texture"
                 parts.append(f"  {kind} {surface.width} by {surface.height}")
@@ -175,8 +190,10 @@ class Frame:
         A frame drawn ``live`` on the device tells its session so, and
         the session's next frames are painted live at ``scale``: an
         element tree among them shows the parts that did not change from
-        textures the device keeps. Drawn any other way, the next frames
-        are painted as vectors throughout.
+        textures the device keeps, where drawn on the device at that
+        scale. Drawn any other way, such a frame shows every part from
+        its picture, and the next frames are painted as vectors
+        throughout.
         """
         scale = self.scale if scale is None else scale
         if target not in ("auto", "cpu", "device", "live"):
@@ -191,7 +208,7 @@ class Frame:
         if self._session is not None:
             self._session._live = scale if live and target == "device" else None
         if target == "device" or (target == "auto" and self.needs_device):
-            return Drawn(texture=device().render(self.composition._native(), sources(self.surfaces, scale),
+            return Drawn(texture=device().render(self.composition._native(), self._sources(scale),
                                                  self.width, self.height, scale, self.time, self.stream))
         return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, scale, None,
                                               target != "fast"))
@@ -330,7 +347,10 @@ class Session:
         composed = painter.composition(product)
         width, height = self.settings.size
         frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.scale,
-                      self._stream, self)
+                      self._stream)
+        frame._session = self
+        if painter.parts:
+            frame._live, frame._parts = painter.scale, painter.parts
         clock.frame += 1
         return frame
 

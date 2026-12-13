@@ -321,8 +321,8 @@ class Tree:
         self._counts = Counts()
         # The picture last answered, the size of the surface it was painted
         # at, how it was painted (the names and pixels a unit of the frames
-        # it was painted live for, or ``None``) and the parts it showed from
-        # textures, while the surface itself is clean; else ``None``.
+        # it was painted live for, or ``None``) and the parts it shows from
+        # textures by name, while the surface itself is clean; else ``None``.
         self._painted: tuple | None = None
         # The paint under way that shows parts from textures, if any.
         self._showing: textures.Showing | None = None
@@ -708,51 +708,54 @@ class Tree:
 
     # -- places to a picture ---------------------------------------
 
-    def _paint(self, painter, live: bool = False) -> _native.Picture:
+    def _paint(self, painter) -> _native.Picture:
+        return self._painting(painter, False)[0]
+
+    def _paint_apart(self, painter) -> tuple[_native.Picture, dict]:
+        """What is mounted as the surface of its own a painter shows in a frame painted live, and its parts.
+
+        The parts the tree kept are shown from textures the device keeps,
+        where :mod:`~sigil.elements.textures` says they may be: the
+        picture shows each as a surface, by the name it has among the
+        parts answered beside the picture.
+        """
+        return self._painting(painter, True)
+
+    def _painting(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         busy, self._busy = self._busy, "painting"
         try:
             return self._painted_now(painter, live)
         finally:
             self._busy = busy
 
-    def _paint_apart(self, painter) -> _native.Picture:
-        """What is mounted as the surface of its own a painter shows in a frame painted live.
-
-        The parts the tree kept are shown from textures the device keeps,
-        where :mod:`~sigil.elements.textures` says they may be.
-        """
-        return self._paint(painter, True)
-
-    def _painted_now(self, painter, live: bool) -> _native.Picture:
+    def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         root = self._root
         how = (painter.names, painter.scale) if live else None
         if root is not None:
             self._watch()
             self.lay_out()
             painted = self._painted
+            # A picture that shows no part from a texture serves however it is painted.
             if (painted is not None and root._clean and painted[1:3] == (self.width, self.height)
-                    and clean.same(painted[3], how)):
+                    and (not painted[4] or clean.same(painted[3], how))):
                 self._counts.kept += 1
-                if painted[4]:
-                    # The frame shows the parts the picture answered again shows.
-                    painter.surfaces.update(painted[4])
-                    self._counts.textured += len(painted[4])
-                return painted[0]
+                self._counts.textured += len(painted[4])
+                return painted[0], painted[4]
             # The surface is recorded into the frame itself, never kept apart.
             clean.unclean(root)
         graphics = Graphics(self.width, self.height)
-        showing = self._showing = textures.Showing(painter) if live else None
+        showing = self._showing = textures.Showing(painter, self.width, self.height) if live else None
         try:
             if root is not None:
                 painting.subtree(graphics, root)
         finally:
             self._showing = None
         picture = graphics._paint(painter)
+        parts = {} if showing is None else showing.parts
         # A picture that left a part for a later paint to make a texture of is not answered again.
         kept = root is not None and root._clean and not (showing is not None and showing.deferred)
-        self._painted = (picture, self.width, self.height, how, {} if showing is None else showing.parts) \
-            if kept else None
-        return picture
+        self._painted = (picture, self.width, self.height, how, parts) if kept else None
+        return picture, parts
 
     def paint(self) -> _native.Picture:
         """What is mounted as a picture, every element painted where it stands.

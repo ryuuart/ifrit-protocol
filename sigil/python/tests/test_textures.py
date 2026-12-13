@@ -1,11 +1,14 @@
 """The parts of an element tree a frame painted live shows from textures the device keeps."""
 
+import numpy
+
 from sigil import sketch
-from sigil.elements import Shadow, Tree, box, image, row, rule, text
+from sigil.compositor import layer, stack
+from sigil.elements import Shadow, Tree, box, image, linear, row, rule, text
 from sigil.painter import Names, Painter
 from sigil.session import Frame, Session
 
-WIDTH, HEIGHT = 120, 80
+WIDTH, HEIGHT = 240, 160
 
 # Every blend but normal: the CSS mixes, add, and the canvas compositing operations.
 BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
@@ -15,13 +18,14 @@ BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "
 
 
 def sheet(family):
-    return [rule(":root", family=family, size=9, ink="#e6edf3"),
-            rule(".card", width=30, height=24, padding=3, fill="#2d4a66", border_width=1,
-                 border_color="#8fb0d0", border_radius=4)]
+    return [rule(":root", family=family, size=12, ink="#e6edf3"),
+            rule(".card", width=60, height=48, padding=4, fill="#2d4a66", border_width=1,
+                 border_color="#8fb0d0", border_radius=6)]
 
 
 def card(key, *held, **declared):
-    return box(text(key), *held, key=key, classes="card", **declared)
+    """A card of four operations: its fill, its border and two lines of text."""
+    return box(text(key), text("ok"), *held, key=key, classes="card", **declared)
 
 
 def ink(number):
@@ -35,8 +39,8 @@ def cards(first=None, beside=None, second=None, last=None):
             row(card("d"), card("e"), card("f", **(last or {})), gap=4)]
 
 
-def tree(family):
-    return Tree(WIDTH, HEIGHT, padding=4, gap=4, fill="#101820", sheet=sheet(family))
+def tree(family, fill="#101820"):
+    return Tree(WIDTH, HEIGHT, padding=4, gap=4, fill=fill, sheet=sheet(family))
 
 
 def scenes(family):
@@ -45,7 +49,21 @@ def scenes(family):
 
     def nested(number):
         inner.render(cards(first={"fill": ink(number)}))
-        return [row(image(inner, width=60, height=40), card("b"), gap=4), row(card("d"), card("e"), gap=4)]
+        return [row(image(inner, width=120, height=80), card("b"), gap=4), row(card("d"), card("e"), gap=4)]
+
+    def overlapping(number):
+        # Four translucent parts over one place, beside one that changes.
+        held = [box(text("Wg"), text("ok"), key=f"over {index}", width=60, height=48, fill="#c080401a",
+                    ink="#f0e0d01a", border_width=1, border_color="#8fb0d01a", translate_x=-56 * index)
+                for index in range(4)]
+        return [row(box(width=10, height=10, fill=ink(number)), *held)]
+
+    def wide(number):
+        # A part far wider than the surface, holding a blur, partly on it.
+        blurred = box(text("blurred"), width=40, height=20, fill="#e0a030", blur=2)
+        return [*cards(first={"fill": ink(number)}),
+                box(blurred, text("wide"), key="wide", width=5000, height=30, fill="#405060", border_width=1,
+                    border_color="#8fb0d0")]
 
     found = {
         "a fill": (lambda number: cards(first={"fill": ink(number)}), False),
@@ -55,37 +73,62 @@ def scenes(family):
         "a turn": (lambda number: [box(*cards(), rotate=f"{7 * number}deg")], True),
         "a scale": (lambda number: [box(*cards(), scale=1 + 0.05 * number)], True),
         "a blur": (lambda number: cards(first={"blur": 0.5 * (number % 3)}), False),
+        "a blur inside a part": (lambda number: cards(first={"fill": ink(number)},
+                                                      beside=[box(text("x"), width=16, height=16,
+                                                                  fill="#e0a030", blur=1.5)]), False),
+        "a part wider than the surface holding a blur": (wide, False),
         "a shadow": (lambda number: cards(first={"box_shadow": Shadow(0, number % 4, 2 + number % 3,
                                                                      color="#000000aa")}), False),
         "an overflow clip": (lambda number: [box(*cards(first={"fill": ink(number)}), overflow="hidden",
-                                                 height=40)], False),
+                                                 height=80)], False),
         "a part partly off the surface": (lambda number: cards(first={"fill": ink(number)},
-                                                               last={"translate_x": 30, "translate_y": 20}),
+                                                               last={"translate_x": 60, "translate_y": 40}),
                                           False),
         "a nested tree": (nested, False),
+        "translucent parts over one place": (overlapping, False),
     }
     for blend in BLENDS:
         isolated = box(width=12, height=12, fill="#e0a030", blend=blend)
         found[f"{blend} inside a part"] = (
             lambda number, isolated=isolated: cards(first={"fill": ink(number)}, beside=[isolated]), False)
+        # Translucent ink, antialiased text and rounded corners over a dark gradient, blended as a group.
         found[f"{blend} around a part"] = (
-            lambda number, blend=blend: cards(first={"fill": ink(number)}, last={"blend": blend}), False)
+            lambda number, blend=blend: [*cards(first={"fill": ink(number)}),
+                                         box(card("g", fill="#c0804080", ink="#f8f0e0", blend=blend),
+                                             padding=4, fill=linear("#000000", "#303030"))], False)
     return found
 
 
+def premultiplied(image):
+    """An image's channels each multiplied by its alpha, in levels of 255."""
+    channels = numpy.frombuffer(bytes(image.rgba8()), dtype=numpy.uint8).reshape(-1, 4).astype(float)
+    channels[:, :3] *= channels[:, 3:] / 255.0
+    return channels
+
+
 def most(one, other):
-    """The largest difference of a channel between two images, in levels of 255."""
-    return max(abs(left - right) for left, right in zip(one.rgba8(), other.rgba8()))
+    """The largest difference of a premultiplied channel between two images, in levels of 255."""
+    return float(numpy.abs(premultiplied(one) - premultiplied(other)).max())
+
+
+def fresh(family, described, number, scale, fill="#101820"):
+    """The frame a tree that kept nothing draws of a description, on the device."""
+    shown = tree(family, fill)
+    shown.render(described(number))
+    painter = Painter(scale=scale)
+    return Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, painter.composition(shown), scale).render("device", scale)
 
 
 def test_every_frame_shown_live_is_within_two_levels_of_one_drawn_by_a_tree_that_kept_nothing(needs_device,
                                                                                               instrument):
+    # The tree's own fill is translucent, so every pixel is.
+    fill = "#10182099"
     for name, (described, vectors) in scenes(instrument).items():
-        for scale in (1.0, 1.5, 2.0):
+        for scale in (1.0, 1.5, 2.0, 3.0):
             @sketch(size=(WIDTH, HEIGHT))
             class Shown:
                 def setup(self):
-                    self.tree, self.number = tree(instrument), 0
+                    self.tree, self.number = tree(instrument, fill), 0
 
                 def draw(self):
                     self.number += 1
@@ -95,11 +138,7 @@ def test_every_frame_shown_live_is_within_two_levels_of_one_drawn_by_a_tree_that
             session = Session(Shown)
             for number in range(1, 6):
                 live = session.frame(number / 60).draw("live", scale).image()
-                fresh_tree = tree(instrument)
-                fresh_tree.render(described(number))
-                painter = Painter(scale=scale)
-                fresh = Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, painter.composition(fresh_tree), scale)
-                difference = most(live, fresh.draw("device", scale).image())
+                difference = most(live, fresh(instrument, described, number, scale, fill))
                 if vectors:
                     assert difference == 0, (name, scale, number)
                 else:
@@ -134,24 +173,41 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
         held = declared.pop("holding", ())
         return lambda number: cards(first={"fill": ink(number)}, beside=held, second=declared)
 
-    # Four parts are kept beside the card that changes: the text in it, the
-    # two cards beside it and the second row; the cases move the first card beside it.
+    def small(**declared):
+        """The first card changes; the others are as small as ``declared`` makes them."""
+        return lambda number: [row(card("a", fill=ink(number)),
+                                   *(box(text("b"), text("ok"), key=f"{index}", classes="card", **declared)
+                                     for index in range(4)), gap=4, flex_wrap="wrap")]
+
+    # Three parts are kept beside the card that changes: the two cards
+    # beside it and the second row. The cases change the card beside it,
+    # what holds them, or the rest.
     cases = [
-        ("on whole pixels", beside(), {}, 4),
-        ("placed between pixels", beside(translate_x=0.5), {}, 3),
-        ("turned", beside(rotate="3deg"), {}, 3),
-        ("scaled", beside(scale=1.1), {}, 3),
-        ("skewed", beside(skew_x="5deg"), {}, 3),
-        ("off the surface", beside(translate_x=200), {}, 3),
-        ("partly off the surface", beside(translate_x=70), {}, 4),
-        ("faded, blended and blurred", beside(opacity=0.5, blend="screen", blur=1), {}, 4),
+        ("on whole pixels", beside(), {}, 3),
+        ("placed between pixels", beside(translate_x=0.5), {}, 2),
+        ("turned", beside(rotate="3deg"), {}, 2),
+        ("scaled", beside(scale=1.1), {}, 2),
+        ("skewed", beside(skew_x="5deg"), {}, 2),
+        ("off the surface", beside(translate_x=400), {}, 2),
+        ("partly off the surface", beside(translate_x=150), {}, 3),
+        ("faded and blurred", beside(opacity=0.5, blur=1), {}, 3),
+        ("blended", beside(blend="screen"), {}, 2),
+        ("inside a blended group", lambda number: [box(*cards(first={"fill": ink(number)}), blend="screen")], {},
+         0),
         ("clipped by what holds it", lambda number: [box(*cards(first={"fill": ink(number)}), overflow="hidden",
-                                                         height=40)], {}, 4),
-        ("holding a blend", beside(holding=[multiply]), {}, 3),
-        ("holding a blend inside a group of its own", beside(holding=[box(multiply, opacity=0.9)]), {}, 4),
-        ("holding a blend inside a cut of its own", beside(holding=[box(multiply, overflow="hidden")]), {}, 4),
-        ("moved a whole unit at one and a half pixels a unit", beside(translate_x=1), {"scale": 1.5}, 3),
-        ("moved two units at one and a half pixels a unit", beside(translate_x=2), {"scale": 1.5}, 4),
+                                                         height=80, gap=4)], {}, 3),
+        ("holding a blend", beside(holding=[multiply]), {}, 2),
+        ("holding a blend inside a group of its own", beside(holding=[box(multiply, opacity=0.9)]), {}, 3),
+        ("holding a blend inside a cut of its own", beside(holding=[box(multiply, overflow="hidden")]), {}, 3),
+        ("holding a blur", beside(holding=[box(width=8, height=8, fill="#e0a030", blur=1)]), {}, 2),
+        ("whose ink reaches everywhere", beside(holding=[box(box(width=8, height=8, fill="#e0a030",
+                                                                 blend="destination-in"), opacity=0.5)]), {}, 2),
+        ("under a part shown before it", beside(translate_x=40), {}, 2),
+        ("of three operations", small(border_width=0), {}, 0),
+        ("smaller than a square 48 pixels on a side", small(width=30, height=24), {}, 0),
+        ("larger than the surface", beside(width=300, flex_shrink=0), {}, 1),
+        ("moved a unit at one and a half pixels a unit", beside(translate_x=-1), {"scale": 1.5}, 2),
+        ("moved two units at one and a half pixels a unit", beside(translate_x=-2), {"scale": 1.5}, 3),
         ("in a frame not painted live", beside(), {"live": False}, 0),
         ("painted for another maker to show", beside(), {"read": "by another maker"}, 0),
         ("shown in a composition made at a density of its own", beside(), {"read": "at a density"}, 0),
@@ -160,23 +216,30 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
     assert found == {name: expected for name, _, _, expected in cases}
 
 
-def test_a_paint_makes_no_more_than_eight_new_textures_and_the_rest_in_the_paints_after(instrument):
-    def described(number):
-        return [row(card("a", fill=ink(number)),
-                    *(box(key=f"{index}", width=4, height=4, fill="#5a6b7d") for index in range(19)),
-                    gap=1, flex_wrap="wrap")]
+def test_a_paint_makes_no_more_than_eight_new_textures_nor_more_pixels_than_the_surface(instrument):
+    def made(size, described):
+        shown, names = Tree(size, size, gap=8, sheet=sheet(instrument)), Names()
+        found = []
+        for number in range(1, 8):
+            shown.render(described(number))
+            before = shown.counts
+            Painter(names=names, live=True).composition(shown)
+            found.append((shown.counts - before).textured)
+        return found
 
-    shown, names = tree(instrument), Names()
-    made = []
-    for number in range(1, 8):
-        shown.render(described(number))
-        before = shown.counts
-        Painter(names=names, live=True).composition(shown)
-        made.append((shown.counts - before).textured)
+    def boxes(number, width, height):
+        return [card("a", fill=ink(number)),
+                *(box(text("b"), text("ok"), key=f"{index}", classes="card", width=width, height=height, flex_shrink=0)
+                  for index in range(19))]
+
     # The card changes in every paint, and what stands beside it is kept
-    # from the second; from the third, the text in the card and the
-    # nineteen boxes become textures eight at a time.
-    assert made == [0, 0, 8, 16, 20, 20, 20]
+    # from the second; from the third, the nineteen boxes become textures
+    # eight at a time.
+    assert made(1000, lambda number: [row(*boxes(number, 60, 60), gap=8, flex_wrap="wrap")]) == \
+        [0, 0, 8, 16, 19, 19, 19]
+    # Four of them lie on the surface, and three cover as many pixels as
+    # it holds but for a few, so the fourth waits for the paint after.
+    assert made(400, lambda number: boxes(number, 390, 100)) == [0, 0, 3, 4, 4, 4, 4]
 
 
 def test_the_textures_of_parts_no_longer_shown_are_let_go(needs_device, instrument):
@@ -202,6 +265,100 @@ def test_the_textures_of_parts_no_longer_shown_are_let_go(needs_device, instrume
     # and eight renders after the last that read them they are let go.
     assert kept[5] > kept[-1]
     assert kept[14:] == [kept[-1]] * 5
+
+
+def test_a_part_never_shown_from_a_texture_holds_no_copy_of_its_recording(instrument):
+    shown, names = tree(instrument), Names()
+    for number in range(1, 4):
+        shown.render([box(*cards(first={"fill": ink(number)}), translate_x=0.37)])
+        Painter(names=names, live=True).composition(shown)
+    parts = [placed._part for placed in shown._mounted.values() if placed._part is not None]
+    assert parts and all(part.sized is None for part in parts)
+
+
+def test_a_still_tree_painted_live_after_it_was_painted_from_vectors_records_nothing(instrument):
+    shown, names = tree(instrument), Names()
+    shown.render(cards())
+    Painter(names=names).composition(shown)
+    before = shown.counts
+    Painter(names=names, live=True).composition(shown)
+    assert (shown.counts - before).recorded == 0
+
+
+def test_a_tree_that_stops_changing_keeps_showing_its_parts_from_textures(needs_device, instrument):
+    @sketch(size=(WIDTH, HEIGHT))
+    class Stopping:
+        def setup(self):
+            self.tree, self.number = tree(instrument), 0
+
+        def draw(self):
+            self.number += 1
+            self.tree.render(cards(first={"fill": ink(min(self.number, 4))}))
+            return self.tree
+
+    def described(number):
+        return cards(first={"fill": ink(min(number, 4))})
+
+    session = Session(Stopping)
+    textured = []
+    for number in range(1, 9):
+        frame = session.frame(number / 60)
+        before = session.instance.tree.counts
+        live = frame.draw("live").image()
+        textured.append(session.instance.tree.counts.textured)
+        assert most(live, fresh(instrument, described, number, 1.0)) <= 2, number
+    # From the fifth frame nothing changes, and the picture answered again shows the same parts.
+    shown = [after - earlier for earlier, after in zip(textured, textured[1:])]
+    assert shown[4:] == [shown[4]] * 3 and shown[4] > 0
+
+
+def test_a_frame_painted_live_is_drawn_from_vectors_wherever_it_is_not_drawn_as_painted(needs_device,
+                                                                                        instrument):
+    """Drawn at another scale, on the CPU, or as a picture, a frame shows its parts from their recordings."""
+
+    @sketch(size=(WIDTH, HEIGHT))
+    class Changing:
+        def setup(self):
+            # An odd number of units in, so what lands on whole pixels at one does not at one and a half.
+            self.tree, self.number = Tree(WIDTH, HEIGHT, padding=5, gap=4, sheet=sheet(instrument)), 0
+
+        def draw(self):
+            self.number += 1
+            self.tree.render(cards(first={"fill": ink(self.number)}))
+            return self.tree
+
+    live, never = Session(Changing), Session(Changing)
+    for number, (painted_at, drawn_at) in enumerate([(1.0, 1.0)] * 4 + [(1.0, 1.5), (1.5, 1.5), (1.5, 1.0)],
+                                                    start=1):
+        frame, other = live.frame(number / 60), never.frame(number / 60)
+        assert sorted(frame.surfaces) == sorted(other.surfaces) and not frame.needs_device
+        assert frame.transcript() == other.transcript()
+        assert bytes(frame.render("cpu").rgba8()) == bytes(other.render("cpu").rgba8())
+        assert most(frame.draw("live", drawn_at).image(), other.draw("device", drawn_at).image()) <= 2, number
+        assert live._live == drawn_at
+    assert live.instance.tree.counts.textured > 0
+
+
+def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_there(needs_device, instrument):
+    from sigil.world import World, camera, scene, sheet as plane, texture
+
+    @sketch(size=(WIDTH, HEIGHT))
+    class Worn:
+        def setup(self):
+            self.tree, self.world, self.number = tree(instrument), World(WIDTH, HEIGHT), 0
+
+        def draw(self):
+            self.number += 1
+            self.tree.render(cards(first={"fill": ink(self.number)}))
+            self.world.render(scene(plane(WIDTH / HEIGHT * 2, 2, texture=texture(self.tree, density=1.5),
+                                          unlit=True), camera(orthographic=2.0), tonemap="none"))
+            # The frame reads the tree first, at its own pixels a unit, and shows only the world.
+            return stack(layer(self.tree, opacity=0.0), self.world)
+
+    live, never = Session(Worn), Session(Worn)
+    for number in range(1, 7):
+        shown = live.frame(number / 60).draw("live").image()
+        assert most(shown, never.frame(number / 60).draw("device").image()) <= 2, number
 
 
 def test_a_still_of_a_session_shown_live_is_the_still_of_one_that_never_was(needs_device, instrument):

@@ -23,14 +23,20 @@ name belongs to what made the surface, and :class:`Names` keeps it for a
 run of frames, whatever else is shown beside it.
 
 A frame drawn on the graphics device as one of a run shown as they come
-is painted ``live``. A maker shown as a surface of its own may then show
-parts of what it makes as surfaces too, each a :class:`Sized` picture
-the device keeps as a texture while it stands: an element tree shows so
-the parts that did not change.
+is painted ``live``. A maker the frame reads as a surface of its own, at
+the frame's own pixels a unit, may then show parts of what it makes as
+surfaces too, each a :class:`Sized` picture the device keeps as a
+texture while it stands: an element tree shows so the parts that did not
+change. The parts are named among :attr:`Painter.parts`, by the surface
+that shows them, not among the surfaces, so that a frame drawn otherwise
+draws each part from its picture where the surface shows it. A maker
+that something else reads too, at other pixels a unit, is drawn from its
+pictures throughout.
 """
 
 from __future__ import annotations
 
+import bisect
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -63,20 +69,52 @@ class Names:
         self._taken: set[str] = {"canvas"}
         self._makers: dict[int, tuple[weakref.ref, str]] = {}
         self._composed: dict[tuple, list] = {}
+        # The kind and number of each name given, the numbers of each kind
+        # that were taken and let go, in order, and the number after the
+        # highest of each kind ever taken.
+        self._numbers: dict[str, tuple[str, int]] = {}
+        self._free: dict[str, list[int]] = {}
+        self._next: dict[str, int] = {}
 
     def turn(self) -> None:
         """Begins the next frame, letting go of the compositions the frame before did not show."""
         self.frame += 1
         for identity in [identity for identity, (_, shown) in self._composed.items() if shown < self.frame - 1]:
-            self._taken.discard(self._composed.pop(identity)[0])
+            self._release(self._composed.pop(identity)[0])
 
     def fresh(self, kind: str, beside=()) -> str:
         """A name of ``kind`` that nothing has, neither here nor among ``beside``."""
-        named, count = kind, 1
-        while named in self._taken or named in beside:
-            count += 1
-            named = f"{kind} {count}"
+        for count in self._free.get(kind, ()):
+            named = kind if count == 1 else f"{kind} {count}"
+            if named not in self._taken and named not in beside:
+                break
+        else:
+            count = self._next.get(kind, 1)
+            named = kind if count == 1 else f"{kind} {count}"
+            while named in self._taken or named in beside:
+                count += 1
+                named = f"{kind} {count}"
+        self._numbers[named] = (kind, count)
         return named
+
+    def _take(self, named: str) -> None:
+        self._taken.add(named)
+        kind, count = self._numbers[named]
+        free = self._free.get(kind)
+        if free:
+            place = bisect.bisect_left(free, count)
+            if place < len(free) and free[place] == count:
+                del free[place]
+        if count >= self._next.get(kind, 1):
+            self._next[kind] = count + 1
+
+    def _release(self, named: str) -> None:
+        if named not in self._taken:
+            return
+        self._taken.discard(named)
+        numbered = self._numbers.get(named)
+        if numbered is not None:
+            bisect.insort(self._free.setdefault(numbered[0], []), numbered[1])
 
     def maker(self, maker, beside=()) -> str:
         """The name ``maker`` goes by, given to it the first time it is asked for."""
@@ -95,14 +133,14 @@ class Names:
             # Nothing says when this thing is gone, so its name is its own for one frame only.
             return named
         self._makers[key] = (alive, named)
-        self._taken.add(named)
+        self._take(named)
         return named
 
     def _let_go(self, key: int, named: str) -> None:
         known = self._makers.get(key)
         if known is not None and known[1] == named:
             del self._makers[key]
-            self._taken.discard(named)
+            self._release(named)
 
     def composed(self, kind: str, signature: tuple, key=None, place: int = 0, beside=()) -> str:
         """The name of the composition of ``kind`` that ``signature`` says it is.
@@ -115,7 +153,7 @@ class Names:
         if known is None:
             wanted = kind if key is None else f"{kind} {key}"
             known = self._composed[identity] = [self.fresh(wanted, beside), self.frame]
-            self._taken.add(known[0])
+            self._take(known[0])
         known[1] = self.frame
         return known[0]
 
@@ -139,11 +177,15 @@ class Painter:
         self.live = bool(live)
         #: What each maker shown in the composition made, by its name.
         self.surfaces: dict[str, object] = {}
+        #: The parts each surface shows as surfaces of their own, by the
+        #: surface's name, each part by its own name.
+        self.parts: dict[str, dict[str, Sized]] = {}
         #: The names of the run of frames this one belongs to; its own when it stands alone.
         self.names = Names() if names is None else names
         self._alike: dict[tuple, int] = {}
         self._canvas = canvas
         self._painted: dict[tuple, object] = {}
+        self._shown_apart: dict[int, dict[str, Sized]] = {}
         self._named: dict[int, str] = {}
         self._contents: dict[int, object] = {}
         self._composed: dict[tuple, str] = {}
@@ -191,16 +233,25 @@ class Painter:
 
     def name(self, maker) -> str:
         """The name what ``maker`` made goes by among :attr:`surfaces`, painting it if it is not yet."""
-        named = self._named.get(id(maker))
-        if named is not None:
-            return named
         # Only a surface the frame itself reads is read at the frame's own
         # pixels a unit: not one shown inside another maker, nor in a
         # composition made at a size and density of its own.
-        surface = self._made(maker, not self._open and not self._sizing)
+        apart = not self._open and not self._sizing
+        named = self._named.get(id(maker))
+        if named is not None:
+            parts = None if apart else self.parts.pop(named, None)
+            if parts:
+                # Read at other pixels a unit too, it shows its parts from their pictures to every reader.
+                pictures = {part: sized.picture for part, sized in parts.items()}
+                self.surfaces[named] = self.surfaces[named].with_surfaces(pictures)
+            return named
+        surface = self._made(maker, apart)
         named = "canvas" if maker is self._canvas else self.names.maker(maker, self.surfaces)
         self._named[id(maker)] = named
         self.surfaces[named] = surface
+        parts = self._shown_apart.get(id(maker)) if apart else None
+        if parts:
+            self.parts[named] = parts
         return named
 
     def show(self, shown, width: float, height: float, density: float = 1.0, kind: str = "composition") -> str:
@@ -256,8 +307,9 @@ class Painter:
         Shown ``apart``, as a surface of its own the frame reads at its
         own pixels a unit, in a frame painted :attr:`live`, a maker that
         can is painted as such a surface, which may show parts of itself
-        as surfaces of their own; painted for another maker to show, or
-        for a surface read at other pixels a unit, it never is.
+        as surfaces of their own, answered beside what it makes; painted
+        for another maker to show, or for a surface read at other pixels
+        a unit, it never is.
         """
         apart = apart and self.live and hasattr(maker, "_paint_apart")
         key = (id(maker), apart)
@@ -269,7 +321,10 @@ class Painter:
         self._open.append(maker)
         try:
             with self._at_work():
-                painted = maker._paint_apart(self) if apart else maker._paint(self)
+                if apart:
+                    painted, self._shown_apart[id(maker)] = maker._paint_apart(self)
+                else:
+                    painted = maker._paint(self)
         finally:
             self._open.pop()
         self._painted[key] = painted

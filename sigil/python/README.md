@@ -771,27 +771,38 @@ session draws live there, as a window shows it, tells the session so,
 and in the frames after, a tree the frame reads as a surface of its own
 shows a recording kept of an element from a texture the device keeps of
 it instead of painting it again, so a frame in which one thing changed
-draws only what changed. A part is shown so only where its pixels land
-on the frame's pixels one for one, and is painted as vectors where any
-of these holds: it is turned, scaled or skewed, or placed between
-pixels, by its own transform or by anything above it; it lies wholly
-off the tree's surface; something within it blends with what lies
+draws only what changed. A texture holds the part's colours rounded to
+whole levels, so a part is shown so only where its pixels land on the
+frame's pixels one for one and nothing magnifies that rounding, and is
+painted as vectors where any of these holds: it is turned, scaled or
+skewed, or placed between pixels, by its own transform or by anything
+above it; it lies wholly off the tree's surface, or its texture would be
+larger than the surface either way; it or anything around it has a
+`blend` other than `"normal"`; something within it blends with what lies
 beneath the part (an element in it with a `blend` other than `"normal"`
 that no element between them groups apart, by an `opacity`, a `blur` or
-an `overflow` cut); or it shows a composition. Its own `opacity`,
-`blend` and `blur`, and the cuts of what holds it, stand around the
-texture as they stand around the recording.
+an `overflow` cut), or has a `blur` (a `text_shadow` that blurs among
+them), which is worked out on the pixels it is drawn on; it lies over
+part of one shown from a texture before it; it shows a composition; or
+it is small, fewer than four operations (a fill, a border, a run of
+text) or less than a square 48 pixels on a side, which draws from its
+operations for no more than a texture would cost. Its own `opacity` and
+`blur`, and the cuts of what holds it, stand around the texture as they
+stand around the recording.
 No more than eight parts become textures for the first time in a frame,
-so a frame in which a still tree starts to change costs no more than
-those, and the rest become textures in the frames after. A texture
-draws within two levels of 255 of painting the part afresh, and the
-device lets one go a few frames after the last frame that showed it. A
-tree painted for another maker to show (an `image` of it, a world that
-wears it, a composition at a density of its own) is painted as vectors.
-So is every frame of a still, which is drawn exactly as it would be had
-no frame been drawn live before, and every frame after one drawn other
-than live. A frame painted after one drawn live is one for the device:
-drawn on the CPU it is refused.
+covering together no more pixels than the tree's surface, and the rest
+become textures in the frames after. A texture draws within two levels
+of 255 of painting the part afresh, in each channel multiplied by its
+alpha, and the device lets one go a few frames after the last frame that
+showed it. A tree painted for another maker to show (an `image` of it, a
+world that wears it, a composition at a density of its own) is painted
+as vectors, and so is one the frame reads too: then it is vectors for
+every reader. A frame painted live is a frame like any other: drawn on
+the device at another scale than the one it was painted for, drawn on
+the CPU, or asked for its picture or transcript, it shows each part from
+its recording, with the pixels and the text of a frame never painted
+live. Every frame of a still is painted as vectors, and so is every
+frame after one drawn other than live.
 
 What can paint otherwise with nothing about it changed is recorded every
 time, and so is everything it is in, while what stands beside it is still

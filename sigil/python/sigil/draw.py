@@ -104,6 +104,8 @@ class Graphics:
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
+        # How many of the layers open blend otherwise than normally.
+        self._blended = 0
         self._shape: Path | None = None
         self._shape_begun = False
 
@@ -125,7 +127,7 @@ class Graphics:
 
     def _wipe(self) -> None:
         """Wipes the surface and puts every setting back as a new graphics has it."""
-        self._layers = 0
+        self._layers = self._blended = 0
         self._shape = None
         self._saved = []
         self._state = _State()
@@ -244,11 +246,14 @@ class Graphics:
         drawing alone.
         """
         self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow)
+        blended = blend != "normal"
         self._layers += 1
+        self._blended += blended
         try:
             yield self
         finally:
             self._layers -= 1
+            self._blended -= blended
             self.picture.pop()
 
     # -- shapes --------------------------------------------------------
