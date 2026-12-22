@@ -679,6 +679,9 @@ class Tree:
         if changing is not None or not transitions.NAMES.isdisjoint(own):
             typed, own, settings = self._changed(placed, before, element, styled, matched, inherited, sizes,
                                                  Values(typed, own, settings))
+            if typed["size"] != sizes[0]:
+                sizes = (typed["size"], sizes[1])
+                content = spans.resolved(styled.content, *sizes)
         placed.settings = settings
         placed._sizes = sizes
         placed._scope, placed._matched, placed._styled, placed.rules = scope, matched, styled, matched.rules
@@ -730,13 +733,24 @@ class Tree:
                     settings = (target.settings if over.settings == styled.settings
                                 else _read(self.layout, element, over, matched, sizes))
                     shown = Values(typed, own, settings) if name == "starting_style" else None
-        shown = changing.state(plan, target, shown, self._following, placed._pinned)
+        shown = self._at_size(changing.state(plan, target, shown, self._following, placed._pinned), target, styled)
         if changing.under_way:
             self._moving[placed] = None
             self._waiting = self._waiting or not self._following
         elif not placed._leaving:
             self._moving.pop(placed, None)
         return shown
+
+    def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
+        """What an element shows, with the ems it states times the size its type has come to on the way to ``target``'s."""
+        size = shown.inherited["size"]
+        if size == target.inherited["size"] or not (styled._unresolved or _relative(styled)):
+            return shown
+        stated = style.resolved({name: value for name, value in styled.inherited.items() if name != "size"},
+                                size, self._rem)
+        resized = Values({**target.inherited, **stated}, style.resolved(styled.own, size, self._rem),
+                         self.layout.read(styled, size, self._rem))
+        return resized.replaced({name: shown.get(name) for name in shown.differing(target)})
 
     def update(self, seconds: float) -> None:
         """Shows the transitions under way as they are at ``seconds``, and begins those stated since the last time.
@@ -762,8 +776,12 @@ class Tree:
     def _advanced(self, placed: Placed, now: float | None) -> None:
         changing = placed._changing
         held = (placed.own, placed.inherited, placed.shows, placed.settings)
-        typed, own, placed.settings = changing.at(now)
-        self._take(placed, placed.element, typed, own, placed.shows, held)
+        typed, own, placed.settings = self._at_size(changing.at(now), changing.target, placed._styled)
+        content = placed.shows
+        if placed._styled._unresolved and typed["size"] != placed._sizes[0]:
+            content = spans.resolved(placed._styled.content, typed["size"], self._rem)
+        placed._sizes = (typed["size"], placed._sizes[1])
+        self._take(placed, placed.element, typed, own, content, held)
         if placed.inherited is not held[1]:
             self._following = True
             try:

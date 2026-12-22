@@ -8,7 +8,7 @@ import weakref
 import pytest
 
 from sigil import sketch
-from sigil.elements import Shadow, Tree, box, rule, text
+from sigil.elements import Shadow, Span, Tree, box, rule, span, text
 from sigil.painter import Painter
 from sigil.session import Session
 
@@ -136,6 +136,17 @@ def test_a_moving_width_moves_what_stands_beside_it_and_moving_type_reaches_what
         # What is inside states a transition of its own, and follows the type it is in.
         shown(tree, box(text("a", key="a", transition="all 5s"), size=size, transition="size 1s linear"), at)
     assert tree.find("a").inherited["size"] == 20.0
+
+
+def test_a_length_in_ems_is_times_the_size_its_type_has_come_to():
+    tree = Tree(200, 100)
+    for size, at in ((10, 0.0), (20, 0.0), (20, 0.5), (20, 1.0)):
+        shown(tree, text("a ", span("b", size="2em"), key="a", size=size, width="4em", letter_spacing="0.1em",
+                         border_radius="1em", transition="size 1s linear"), at)
+        placed, now = tree.find("a"), 10 + 10 * at if size == 20 else 10
+        assert (placed.inherited["size"], placed.inherited["letter_spacing"], placed.own["border_radius"],
+                placed.settings.width) == (now, now / 10, now, f"{4 * now:g}px")
+        assert placed.shows == Span("a ", span("b", size=2 * now))
 
 
 def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_it():
