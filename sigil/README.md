@@ -2,10 +2,11 @@
 
 Sigil draws pages, typesets them and puts them on lit surfaces, live. This
 tree is that written as a small set of Rust primitives and one Python
-package. **Python is the language sketches are written in and the place the
-authoring model lives.** Rust holds only what must be native: rasterising,
-shaping, CSS layout, GPU composition and 3D rendering, each as a crate that
-knows nothing of the others' authoring concerns.
+package. **Python is the language sketches are written in: it holds the
+authoring vocabulary and builds the description of a frame.** Rust does
+the work: rasterising, shaping, layout, GPU composition and 3D
+rendering, in crates that know nothing of Python and nothing of each
+other's authoring concerns.
 
 ```
 sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motion,
@@ -46,6 +47,9 @@ below is listed under *What does not follow the rules yet*.
   owns, what it refuses to own, and its known limits.
 - This file is the canon for how the pieces fit, how to build and verify
   them, and the rules new work follows.
+- **`AGENTS.md`** beside this file is the canon for the commands, where
+  new code goes, and how code is divided into crates, modules and
+  files.
 - **`PARITY.md`** is the ledger of what the catalogue of sketches under
   `apps/grimoire/sketches` draws against what this tree says: which of
   its words are said here, which a sketch reaches by hand, and which are
@@ -74,13 +78,14 @@ To work on the tree, `./setup.sh` does the steps below in one run and
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install maturin pytest numpy pillow
-.venv/bin/maturin develop            # builds crates/sigil-python into the venv
+.venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
+.venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
 (cd hosts/window && cargo build --release)    # the window host, built apart; optional
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
-.venv/bin/python python/benches/elements.py   # what a frame of sigil.elements costs, stage by stage
+.venv/bin/python python/benches/elements.py   # what a frame of sigil.elements costs, stage by stage; needs the release build
 .venv/bin/python -m sigil info       # what this machine draws with
 ```
 
@@ -199,18 +204,23 @@ drives it at the host's pace and presents what comes back, so no host
 owns a sketch's time and the same calls give the same frames under any
 of them.
 
-**Rust is primitives, Python is the frontend.** A primitive is something
-that cannot be written in Python at the pace of a frame. It takes plain
-values and returns plain values or pixels. What an element is, what a
-sketch is, how a tree is reconciled, how surfaces are named and stacked,
-how time runs: all of that is Python, and a new authoring feature starts
-there. A crate grows only when Python cannot express what is needed
-through it.
+**Python says what; Rust does it.** Python is the language of authoring:
+what an element, a sketch, a style and a surface are called, and the
+description of a frame. Work done for every element, glyph, point or
+pixel of a frame (keeping a tree, resolving its styles, comparing two
+descriptions, stepping transitions, setting text) belongs in Rust crates
+that do not depend on PyO3. Python hands them a whole description or a
+whole array in one call and holds what they keep by handle, because each
+crossing has a cost of its own. A new authoring word starts in Python,
+and the work under it is written in Rust.
 
 **The binding is thin.** `crates/sigil-python` wraps each primitive in one
-class whose methods are that primitive's verbs. It holds no model of its
-own. If a binding method needs a paragraph of logic, the logic belongs in
-a primitive or in Python.
+class whose methods are that primitive's verbs. It is the only crate
+that names PyO3, and it holds no model of its own: it converts values,
+turns a crate's error into a Python exception and releases the
+interpreter around long work. If a binding method needs a paragraph of
+logic, the logic belongs in a crate that does not name PyO3 or, when it
+is a word an author writes, in Python.
 
 **Use what exists; fork when it falls short.** Vello rasterises, Parley
 shapes and breaks lines, Stylo parses and cascades CSS, Taffy lays out,
@@ -225,7 +235,11 @@ anyway says in its comment what was found and why it did not serve.
 installed on the machine does more than a self-contained crate (a
 decoder that seeks in process, the machine's fonts, a platform's media
 stack), it is the dependency, and the README of the crate that needs it
-says what to install. Being self-contained is no reason to do less.
+says what to install. Being self-contained is no reason to do less. A
+library someone must install is kept optional: it sits in a crate of its
+own, behind a feature that only adds or loaded at run time, so the
+package builds and imports on a machine without it, and using what needs
+it there raises an error naming the library and how to install it.
 
 **A type a proven crate already has is used as it is,** in signatures
 too: colours from `color`, curves from `kurbo`, brushes and images from
@@ -257,11 +271,12 @@ builds no UI framework and none on top of it: no maker draws through
 
 **Blitz is for web content.** HTML and CSS documents go through Blitz,
 and `sigil.page` is the Python model over it. Sigil's own components,
-`sigil.elements`, are a different maker whose model is Python's too: Python holds the tree,
-reconciles it, and resolves each element's style, by rules of our own, to
-plain box values; Rust lays those boxes out on Taffy directly
-(`sigil-layout`) and returns rectangles, or another layout a sketch gives
-the tree places them by its own rule; each element then paints at its rectangle through the drawing verbs.
+`sigil.elements`, are a different maker whose vocabulary is Python's: a
+sketch describes a tree of elements in Python, and each element's style
+resolves, by rules of our own, to plain box values; boxes are laid out
+on Taffy directly (`sigil-layout`), which returns rectangles, or another
+layout a sketch gives the tree places them by its own rule; each element
+then paints at its rectangle through the drawing verbs.
 Layout, style and paint are separate steps with plain values between
 them, never one object that owns all three, so a sketch can move an
 element between where layout put it and where it is painted.
@@ -286,8 +301,8 @@ libprocessing offers the same over Bevy but pins a fork of Bevy and an unrelease
 join an app built on released ones. Its Python package can still be a
 maker in a sketch, by drawing offscreen and handing over pixels.
 
-**A file holds one idea.** A module is split by concept before it grows
-past a few hundred lines; a long file is a sign that two ideas share it.
+**How code is divided into crates, modules and files is in `AGENTS.md`**
+beside this file, for Rust and for Python.
 
 **Verification is by transcript and by pixel, on any machine.** Every
 drawing is a `Picture`, which prints as a transcript and compares with
@@ -324,8 +339,8 @@ relies on. The engine itself is outside the workspace.
 
 ## What does not follow the rules yet
 
-These parts of the tree depart from the rules above. Each is work to do,
-in no fixed order. New work follows the rules and does not extend what is
+These parts of the tree depart from the rules above and in `AGENTS.md`.
+Each is work to do, in no fixed order. New work follows the rules and does not extend what is
 listed here.
 
 - `sigil-picture` keeps its own operation list, a replay walk and two
@@ -368,7 +383,37 @@ listed here.
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
   adapter does.
-- Several modules are far longer than a file that holds one idea.
+- `sigil.elements` keeps its tree, resolves styles, compares two
+  descriptions and steps transitions in Python, one element at a time.
+  The rule puts that work in a Rust crate that Python hands a whole
+  description. `sigil.solids` triangulates, `sigil.physics` steps its
+  links, `sigil.glyphs` visits each glyph and `sigil.shapes` builds long
+  outlines in Python loops too.
+- Every crate returns `sigil_core::Error`, one struct that carries a
+  message. The rule has each crate name its failures in an error type of
+  its own.
+- `sigil-text` names its modules `name/mod.rs`. The rule is `name.rs`
+  beside `name/`.
+- `sigil-compositor`, `sigil-world` and `sigil-syphon` take and return
+  `wgpu` types and do not re-export `wgpu`. The functions the page engine
+  calls back in `sigil-page` are `unsafe` and state no `# Safety`.
+- In the Python package, modules below `sigil.elements` (`sigil.shapes`,
+  `sigil.arrange`, `sigil.fills` and others) import it for what a length
+  and an angle are, which belong below them all; `sigil.elements` and
+  each of `sigil.filters`, `sigil.masks`, `sigil.shapes` and `sigil.text`
+  import one another, some inside a function; many imports climb with two
+  dots.
+- The modules of `sigil.motion`, and `sigil.host`, declare no `__all__`.
+  `sigil/__init__.py` holds two functions and sets the page engine's
+  directory when it is imported. Many public functions are not fully
+  annotated, and the package ships no `py.typed` and no stub for
+  `sigil._native`.
+- Neither `cargo fmt` nor `ruff format` is applied to this tree, and the
+  repository's `ruff.toml` is written for the C++ tree's package.
+- `python/sigil/elements/tree.py`, `world.py`, `solids.py`,
+  `crates/sigil-python/src/picture.rs` and
+  `crates/sigil-picture/src/gpu/headless.rs` are the longest files, and
+  each holds more than one subject.
 
 ## Decisions still open
 
@@ -379,14 +424,6 @@ listed here.
 - Whether Sigil's own components, which take style as Python values and
   as rules and sheets written in Python, also take style-sheet text that
   a Rust parser reads.
-- Whether reconciling a tree in Python holds at the pace of a frame.
-  `python/benches/elements.py` measures it: on rows of cards at two
-  sizes, in the cases a sketch meets from describing everything again to
-  moving one element, on some thousands of small boxes, on a long list
-  scrolled and on a page of small print, what each stage of a frame costs
-  (building the description, rendering it, layout and paint, and drawing
-  it on the device) and the work the tree counts it did. If it does not hold, the comparison of two trees moves to Rust
-  and the model stays in Python.
 
 ## The sketches
 
