@@ -461,6 +461,14 @@ a page or a world holds it and returns it.
 | `strokes.py` | borders by side and style, outlines, and strokes with caps, joins and dashes, part of the way round |
 | `layout_rules.py` | boxes placed out of the flow by their containing block, and texts stood on one baseline |
 | `repeats.py` | gradients that repeat and reflect, an image as a pattern, and hard pixels |
+| `border_weave.py` | a rule round a chamfered plaque: whole, at the corners, between them, and doubled |
+| `data_scales.py` | eleven scales, each drawn as the curve it makes of its domain |
+| `data_sources.py` | one table of cities asked three questions, as bars |
+| `python_instrument_board.py` | three readings and an envelope of bars that enter on a stagger |
+| `shadow_play.py` | bodies on a floor under a spot and a lamp, casting shadows |
+| `paint_boxes.py` | which box a paint is stretched over: an element, its subtree, each glyph, the canvas |
+| `text_wrap.py` | one passage set by four ways of wrapping and four of justifying |
+| `document_styles.py` | one article in two voices, each from a sheet of its own |
 
 ## What stands where the C++ tree's libraries stood
 

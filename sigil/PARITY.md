@@ -420,3 +420,11 @@ host, Grimoire.
 | `text_paints.py` | `text_paints` |
 | `flow_fields.py` | `flow_fields` |
 | `nine_slice.py` | `nine_slice` |
+| `border_weave.py` | `border_weave` |
+| `data_scales.py` | `data_scales` |
+| `data_sources.py` | `data_sources` |
+| `python_instrument_board.py` | `python_instrument_board` |
+| `shadow_play.py` | `shadow_play` |
+| `paint_boxes.py` | `paint_boxes` |
+| `text_wrap.py` | `text_wrap` |
+| `document_styles.py` | `document_styles` |
