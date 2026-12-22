@@ -967,7 +967,11 @@ A list replaces the usual painting, so what the element declares for its
 box is painted only where `paint.box` is in the list. What the element
 holds is painted over all of its steps, unless the list says where with
 `paint.children`: a step after that lies over the children, as in
-`paint=[paint.box, paint.content, paint.children, gloss]`. A border step with
+`paint=[paint.box, paint.content, paint.children, gloss]`. A step of the
+sketch's own may call `paint.children(graphics, placed)` itself, to paint
+what the element holds twice, say, or moved; one that does has an
+attribute `paints_children = True`, and the children are not painted
+again after it. A border step with
 no `width` is as wide on each side as layout made the border; given one
 it is that wide on every side and takes no room.
 

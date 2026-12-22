@@ -180,7 +180,7 @@ def _record(graphics: Graphics, placed) -> None:
         with graphics.state():
             step(graphics, placed)
     # What the element holds is painted last unless a step already painted it.
-    if children not in steps:
+    if children not in steps and not any(getattr(step, "paints_children", False) for step in steps):
         children(graphics, placed)
     placed._clean = (element.painters is None and graphics._shown == entered and not element.kind.volatile(placed)
                      and all(child._clean for child in placed.children))
@@ -314,6 +314,9 @@ def children(graphics: Graphics, placed) -> None:
 
     An element's steps are painted under what it holds unless this is
     among them: a step listed after it lies over what the element holds.
+    A step that calls this itself, to paint what the element holds in its
+    own way, has an attribute ``paints_children`` that is true, and what
+    the element holds is not painted again after it.
     """
     if not placed.children:
         return
