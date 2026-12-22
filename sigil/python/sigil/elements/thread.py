@@ -19,16 +19,17 @@ from __future__ import annotations
 
 import math
 
-from .. import _native
 from ..text import _Part
+from . import breaks
 from . import columns as columned
 from .kept import Kept
 
-__all__ = ["AREAS", "THREAD", "Thread", "inner", "of"]
+__all__ = ["AREAS", "SETTINGS", "THREAD", "Thread", "inner", "of"]
 
 #: Where the layout keeps, in a placed text's ``state``, the areas text
-#: runs round in its room, and the thread it shows with its place in it.
-AREAS, THREAD = "areas", "thread"
+#: runs round in its room, and the thread it shows with its place in it;
+#: and where a thread keeps, in its source's, how it was set.
+AREAS, THREAD, SETTINGS = "areas", "thread", "threaded"
 
 # How far apart two rooms stand in the one setting, more than anything a
 # line reaches above or below itself.
@@ -66,9 +67,9 @@ class Thread:
 
     def _setting(self, index: int, rooms: tuple) -> _Part:
         """What the region ``index`` shows of the text set in ``rooms``, from the corner of that region's room."""
-        kept = self.source.state.get(_SETTINGS)
+        kept = self.source.state.get(SETTINGS)
         if kept is None:
-            kept = self.source.state[_SETTINGS] = Kept(_KEPT)
+            kept = self.source.state[SETTINGS] = Kept(_KEPT)
         key = (index, rooms)
         part = kept.get(key)
         if part is None:
@@ -77,7 +78,8 @@ class Thread:
                 heights.append(heights[-1] + height + _APART)
             listed = [frame for (width, height, areas, columns), y in zip(rooms, heights)
                       for frame in columned.frames(width, height, areas, columns, y - heights[index])]
-            whole = self.source.element.kind.paragraph(self.source).layout(None, _native.Flow.frames(listed))
+            paragraph = self.source.element.kind.paragraph(self.source)
+            whole = breaks.set_in(paragraph, listed, breaks.keep(self.source))
             height = rooms[index][1]
             part = _Part(whole, -_APART / 2.0, math.inf if height is None else height + _APART / 2.0)
             kept.put(key, part)
@@ -123,6 +125,3 @@ class Thread:
             return None
         self.rooms = rooms
         return [self.regions[index] for index, start in self._asked.items() if self._start(self.part(index)) != start]
-
-
-_SETTINGS = "threaded"

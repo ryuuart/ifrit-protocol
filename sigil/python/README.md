@@ -1000,6 +1000,11 @@ and its `overflow` the character the next begins at:
 row(text(story, flow_into="story", flow_from="story", width=200, height=120), text(flow_from="story", width=160))
 ```
 
+No line of a paragraph is left alone where it breaks from one column or
+one element to the next: `orphans` lines of it stay before the break and
+`widows` go on after it, two of each unless the text states otherwise, as
+in CSS.
+
 The text is shaped once however many show it, and is set again only when
 it, a room it is set in or what stands in that room changes. Text set
 round something, in columns or through a flow takes for each line all

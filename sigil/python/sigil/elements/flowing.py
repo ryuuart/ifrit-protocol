@@ -7,7 +7,9 @@ below the floats before it. ``column_count``, ``column_width``,
 ``column_fill`` and ``column_rule`` set one text in columns, with the
 ``column_gap`` every box has between them. ``flow_into`` sends a text's
 content into a flow by name, and ``flow_from`` shows what of that flow the
-elements before it had no room for.
+elements before it had no room for. ``orphans`` and ``widows`` are the
+fewest lines of a paragraph left before a break between two columns or two
+elements, and after it.
 
 The boxes laid out know nothing of any of them. Each is read here, where
 the layout reads an element's settings, into the one form the rest of the
@@ -23,7 +25,7 @@ from . import standoff
 __all__ = ["COLUMNS", "NAMES", "WRAPS", "read"]
 
 #: What only a text states.
-COLUMNS = frozenset({"column_count", "column_width", "column_fill", "column_rule"})
+COLUMNS = frozenset({"column_count", "column_width", "column_fill", "column_rule", "orphans", "widows"})
 _TEXT_ONLY = COLUMNS | {"flow_into", "flow_from"}
 
 #: Every setting read here.
@@ -34,6 +36,10 @@ WRAPS = ("auto", "both", "start", "end", "clear")
 
 _KEYWORDS = {"float": ("none", "left", "right"), "clear": ("none", "left", "right", "both"), "wrap_flow": WRAPS,
              "column_fill": ("balance", "auto")}
+
+
+_COUNTS = {"column_count": "a whole number of columns, such as 2, or 'auto'",
+           "orphans": "a whole number of lines, such as 2", "widows": "a whole number of lines, such as 2"}
 
 
 def read(name: str, value, kind, em: float, rem: float):
@@ -63,12 +69,13 @@ def read(name: str, value, kind, em: float, rem: float):
         if style == "none":
             return None
         return (lengths.resolved(width, em, rem), style, color if color == ink.CURRENT else ink.read(name, color))
-    if isinstance(value, str) and value == "auto":
+    if isinstance(value, str) and value == "auto" and name in ("column_count", "column_width"):
         return None
-    if name == "column_count":
-        count = lengths.number(name, value, "a whole number of columns, such as 2, or 'auto'", least=1.0)
+    if name in _COUNTS:
+        takes = _COUNTS[name]
+        count = lengths.number(name, value, takes, least=1.0)
         if count != int(count):
-            raise ValueError(f"'{name}' takes a whole number of columns, not {value!r}")
+            raise ValueError(f"'{name}' takes {takes}, not {value!r}")
         return int(count)
     width = _length(name, value, em, rem, 0.0)
     if width == 0.0:

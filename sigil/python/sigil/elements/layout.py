@@ -208,8 +208,9 @@ ones keep the order they were described in. It moves nothing.
 
 ``float``, ``clear``, ``shape_outside``, ``shape_margin`` and
 ``wrap_flow`` say how text runs round an element, and ``column_count``,
-``column_width``, ``column_fill``, ``column_rule``, ``flow_into`` and
-``flow_from`` how a text is set in columns and goes on in other elements.
+``column_width``, ``column_fill``, ``column_rule``, ``orphans``,
+``widows``, ``flow_into`` and ``flow_from`` how a text is set in columns
+and goes on in other elements.
 On a placed element each is as :mod:`~sigil.elements.flowing` reads it.
 
 Every number in a setting, as written or in its text, is no further from

@@ -158,6 +158,33 @@ def test_a_text_that_flows_into_a_flow_it_also_shows_is_the_first_to_show_it(tre
     assert len(tree.find("one").text.lines) == 5
 
 
+def test_no_line_of_a_paragraph_is_left_alone_at_a_break_unless_it_may_be(tree):
+    # Two words to a line: paragraphs of 3, 4 and 2 lines.
+    words = "\n".join(" ".join(["aaa"] * count) for count in (6, 8, 4))
+    table = [
+        # The height of the first room, what is stated, and how many lines it then holds.
+        (40, {}, 3),
+        (40, dict(orphans=1), 4),
+        (60, {}, 5),
+        (60, dict(widows=1), 6),
+        (60, dict(widows=3), 3),
+        (70, {}, 7),
+        (80, {}, 7),
+        (80, dict(orphans=1, widows=1), 8),
+        # A room of one line holds it all the same.
+        (10, {}, 1),
+    ]
+    for height, declared, lines in table:
+        tree.render([text(words, flow_into="story", flow_from="story", key="one", width=45, height=height, **declared),
+                     text(flow_from="story", key="two", width=45)])
+        assert len(tree.find("one").text.lines) == lines, (height, declared)
+        assert len(tree.find("two").text.lines) == 9 - lines
+        assert tree.bounds("two")[3] == 10 * (9 - lines)
+        tree.render(text(words, key="columns", width=100, column_count=2, column_gap=10, column_fill="auto",
+                         height=height, **declared))
+        assert [left for left, _ in starts(tree, "columns")].count(0) == lines, (height, declared)
+
+
 def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_lines(tree):
     def described(ink):
         return [text("aaa bbb ", span("ccc ddd", ink="#ff0000", underline=True), key="source", flow_into="story",
@@ -220,6 +247,7 @@ def test_what_text_is_set_round_and_in_is_refused_where_it_cannot_be(tree):
         (lambda: box(shape_margin=-1), "'shape_margin' takes a length of zero or more"),
         (lambda: box(column_count=2), "'column_count' says how a text is set"),
         (lambda: text("a", column_count=1.5), "'column_count' takes a whole number of columns"),
+        (lambda: text("a", orphans=0), "'orphans' takes a whole number of lines"),
         (lambda: text("a", column_width=0), "'column_width' takes a length above zero"),
         (lambda: text("a", flow_from=3), "'flow_from' takes the name of a flow"),
         (lambda: text("a", column_rule="1px wavy"), "'column_rule'"),

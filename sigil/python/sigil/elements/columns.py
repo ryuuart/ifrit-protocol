@@ -22,15 +22,11 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
-from .. import _native
-from ..text import Flow
-from . import edging, ink
+from . import breaks, edging, ink
+from .breaks import Frame
 from .standoff import Standoff
 
 __all__ = ["Area", "Columns", "frames", "even", "of", "rules", "set_in"]
-
-# Added to a length of a column that lines whose own lengths add up to it are to reach.
-_SLACK = 0.01
 
 # The most columns text goes on in beside the ones it is given.
 _BESIDE = 256
@@ -72,28 +68,12 @@ def of(placed, width: float) -> Columns | None:
     return Columns(count, max(0.0, (width + gap) / count - gap), gap)
 
 
-def _column(width: float, height: float | None, areas: tuple, x: float) -> Flow:
-    """A column ``width`` wide whose left edge is ``x`` across the room, with the areas that reach it cut out."""
-    flow = Flow(width, None if height is None else height + _SLACK)
-    for area in areas:
-        left, top, right, bottom = area.bounds
-        if right <= x or left >= x + width or bottom <= 0.0 or height is not None and top >= height:
-            continue
-        path = area.standoff.path
-        if path is None:
-            left, right = max(left - x, -1.0), min(right - x, width + 1.0)
-            flow.exclude(_native.Path.rect(left, top, right - left, bottom - top))
-        else:
-            flow.exclude(path.transformed([1.0, 0.0, 0.0, 1.0, area.x - x, area.y]), area.standoff.margin)
-    return flow
-
-
-def frames(width: float, height: float | None, areas: tuple, columns: Columns | None, y: float = 0.0) -> list:
-    """A room as the columns a text is set into, one after another: each a flow and where its corner is."""
+def frames(width: float, height: float | None, areas: tuple, columns: Columns | None, y: float = 0.0) -> list[Frame]:
+    """A room as the frames a text is set into, one after another: its columns, or the whole of it."""
     if columns is None:
-        return [(_column(width, height, areas, 0.0), 0.0, y)]
-    return [(_column(columns.width, height, areas, at), at, y)
-            for at in (index * (columns.width + columns.gap) for index in range(columns.count))]
+        return [Frame(width, height, areas, 0.0, y)]
+    return [Frame(columns.width, height, areas, index * (columns.width + columns.gap), y)
+            for index in range(columns.count)]
 
 
 def even(setting, whole, count: int) -> float:
@@ -120,7 +100,7 @@ def even(setting, whole, count: int) -> float:
         middle = (low + high) / 2.0
         low, high = (low, middle) if len(columns(middle)) <= count else (middle, high)
     height = max(columns(high))
-    # Areas cut out of the columns leave less room than that in some of them.
+    # Areas cut out of the columns, and lines kept together, leave less room than that in some of them.
     if setting(height).overflow == whole.overflow:
         return height
     low, high = height, max(whole.height, height)
@@ -133,23 +113,24 @@ def even(setting, whole, count: int) -> float:
 
 
 def set_in(paragraph, width: float, height: float | None, areas: tuple, columns: Columns | None,
-           fill: str | None = None, ends: bool = False):
+           fill: str | None = None, ends: bool = False, kept: breaks.Keep = breaks.Keep()):
     """A paragraph set in a room ``width`` wide, in its columns and round its areas.
 
     ``height`` is the height of the room, or ``None`` for as tall as the
     text comes to, and only columns are broken by it: other text runs on
     past the foot of its room. ``ends`` says the text has an end of its
-    own when it does not all fit.
+    own when it does not all fit, and ``kept`` how few lines of a
+    paragraph a column may part from the rest.
     """
     if columns is None:
-        return paragraph.layout(None, _column(width, None, areas, 0.0))
+        return paragraph.layout(None, Frame(width, None, areas).flow())
 
     def setting(tall: float, columns: Columns = columns):
-        return paragraph.layout(None, Flow.frames(frames(width, tall, areas, columns)))
+        return breaks.set_in(paragraph, frames(width, tall, areas, columns), kept)
 
     tall = height
     if height is None or fill != "auto":
-        whole = paragraph.layout(None, _column(columns.width, None, areas, 0.0))
+        whole = paragraph.layout(None, Frame(columns.width, None, areas).flow())
         tall = even(setting, whole, columns.count)
         tall = tall if height is None else min(tall, height)
     made = setting(tall)
@@ -166,7 +147,7 @@ def rules(graphics, rule: tuple, columns: Columns, set_text, room: tuple[float, 
     x, y, _, height = room
     each = columns.width + columns.gap
     # A line starts in its column to within what a single is rounded by.
-    last = max((int((line.left + _SLACK) // each) for line in set_text.lines), default=0) if each > 0.0 else 0
+    last = max((int((line.left + breaks.SLACK) // each) for line in set_text.lines), default=0) if each > 0.0 else 0
     paint = current if color == ink.CURRENT else color
     for index in range(last):
         middle = x + (index + 1) * each - columns.gap / 2.0

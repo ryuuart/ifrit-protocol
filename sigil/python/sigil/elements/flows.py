@@ -17,7 +17,7 @@ from .columns import Area
 from .containing import _position
 from .floats import Floats, side
 from .flowing import COLUMNS
-from .thread import AREAS, THREAD, Thread, inner
+from .thread import AREAS, SETTINGS, THREAD, Thread, inner
 
 __all__ = ["Flows"]
 
@@ -83,6 +83,9 @@ class Flows:
             moved = True
         if before is not None and placed.element.kind.name == "text" and _differ(_SET, before, settings):
             self._anew(placed)
+            for thread in self._threads.values():
+                if thread.source is placed:
+                    self.remeasured(placed)
             moved = True
         return (moved or placed in self._flowing and _differ(("shape_outside", "shape_margin"), before, settings)
                 or settings.shape_outside is not None and self._reshaped(placed))
@@ -133,6 +136,7 @@ class Flows:
     def _anew(self, placed) -> None:
         """A text is to be set again, as it is, in another room."""
         placed.state.pop("settings", None)
+        placed.state.pop(SETTINGS, None)
         clean.unclean(placed)
         self._remeasure(placed)
 

@@ -37,7 +37,7 @@ from .. import text as typesetting
 from ..draw import Graphics
 from ..painter import Painter
 from ..geometry import Transform
-from . import clean
+from . import breaks, clean
 from . import columns as columned
 from . import length as lengths
 from . import paint as painting
@@ -242,7 +242,8 @@ class _Text(Kind):
         options = placed.element.options
         return columned.set_in(paragraph, extent, height, areas, columns,
                                None if columns is None else placed.settings.column_fill,
-                               options["max_lines"] is not None or options["ellipsis"] is not None)
+                               options["max_lines"] is not None or options["ellipsis"] is not None,
+                               breaks.keep(placed))
 
     @staticmethod
     def extent(placed, length: float) -> float:
