@@ -8,8 +8,8 @@ four groups, and the set decides which step reads it:
   (:data:`GROUP`), and where that is painted from where layout put it
   (:data:`~sigil.elements.transform.TRANSFORM`). A kind of element may
   read others of its own beside them.
-- :data:`INHERITED` declarations are the type and ink text is set in. An
-  element that does not state one has the value of the element it is in.
+- :data:`INHERITED` declarations are the type and ink text is set in, and
+  how the pixels of images are shown. An element that does not state one has the value of the element it is in.
 - :data:`~sigil.elements.transition.NAMES` say how the others change:
   which take time to, and what the element starts from and ends as. An
   element of any kind may state them.
@@ -67,8 +67,8 @@ PAINT = BOX | GROUP | TRANSFORM
 #: The declarations text is set by, which an element takes from the one it
 #: is in when it states none: the ink text is painted in, how its lines are
 #: aligned, the shadows its glyphs cast, and every text style property but
-#: its colour, which is the ink.
-INHERITED = frozenset({"ink", "align", "text_shadow"} | (set(_TEXT_STYLE) - {"color"}))
+#: its colour, which is the ink; and how the pixels of images are shown.
+INHERITED = frozenset({"ink", "align", "text_shadow", "image_rendering"} | (set(_TEXT_STYLE) - {"color"}))
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.

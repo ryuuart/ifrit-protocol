@@ -128,8 +128,8 @@ class Layout:
         takes = f"{layout} takes {', '.join(names)}" if names else f"{layout} takes no settings"
         raise TypeError(f"{', '.join(repr(name) for name in sorted(unknown))} is not something a {kind.name} "
                         f"declares under {layout}. {takes}; a {kind.name} itself declares "
-                        f"{', '.join(sorted(kind.declares)) or 'nothing'}; and any element may state the type and "
-                        f"ink its text is set in ({', '.join(sorted(INHERITED))})")
+                        f"{', '.join(sorted(kind.declares)) or 'nothing'}; and any element may state what it "
+                        f"hands down ({', '.join(sorted(INHERITED))})")
 
     def mounted(self, placed) -> None:
         """An element was mounted. Its description is stated next."""

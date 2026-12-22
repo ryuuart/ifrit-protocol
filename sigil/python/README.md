@@ -544,7 +544,8 @@ Keyword arguments are declarations, of three groups:
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
   `align`, `text_shadow`, and the style properties of `sigil.text.layout`
   (`family`, `size`, `weight`, `line_height` and the others). An element
-  that states none has the value of the element it is in.
+  that states none has the value of the element it is in. So is
+  `image_rendering`, how the pixels of images are shown.
 
 A length is a number of the surface's units, which are CSS's px, or text
 that names its unit: `"12px"`; `"12pt"`, a point being 96/72 of a unit;
@@ -1387,9 +1388,9 @@ over; `"none"` keeps its own size. The last three centre it, unless
 `object_position` says where in the room it stands, `"left"`, `"50% 0%"`
 or two lengths, and the source is cut to the room and to the box's rounded
 corners. `image_rendering="pixelated"` shows an image's pixels as squares
-where it is drawn larger. It is stated on each image, by the element or by
-a rule that matches it, and an element that shows anything but an image
-refuses it.
+where it is drawn larger. As in CSS it is inherited, so a box states it for
+every image in it. An image element that shows anything else and states it
+itself is refused.
 
 This is not a page: its sheets are Python values whose selectors name
 the element alone, there is no HTML, and the page engine is not needed.

@@ -390,6 +390,19 @@ def test_a_blur_is_the_same_blur_however_it_is_written():
     assert alike(pixels(tree(badge(filter=whole))), pixels(tree(badge(filter="drop-shadow(4px 6px #0000ff)"))), 0)
 
 
+def test_an_image_shows_its_pixels_as_the_element_it_is_in_says():
+    checks = sigil.Image.from_rgba8(2, 1, bytes([255, 0, 0, 255, 0, 0, 255, 255]))
+
+    def drawn(around=None, own=None, sheet=None):
+        made = Tree(20, 10, sheet=sheet)
+        made.render(box(image(checks, width=20, height=10, image_rendering=own),
+                        image(Graphics(4, 4), width=4), image_rendering=around))
+        return sigil.render_cpu(made.paint(), 20, 10)
+
+    assert drawn("pixelated") == drawn(own="pixelated") != drawn() == drawn("pixelated", "auto")
+    assert drawn(sheet=[rule("*", image_rendering="pixelated")]) == drawn("pixelated")
+
+
 def test_an_image_element_that_shows_no_image_refuses_to_show_its_pixels():
     drawn = Graphics(4, 4)
     drawn.rect(0, 0, 4, 4)

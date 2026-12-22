@@ -2655,7 +2655,7 @@ def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_o
             box(classes=given)
 
 
-def test_every_type_and_ink_declaration_is_refused_where_it_is_written_naming_itself():
+def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itself():
     wrong = {
         "family": (123, "'family' takes the name of a font family"),
         "italic": ("yes", "'italic' takes True or False, not 'yes'"),
@@ -2672,6 +2672,7 @@ def test_every_type_and_ink_declaration_is_refused_where_it_is_written_naming_it
         "letter_spacing": ("wide", "'wide' is not a length for 'letter_spacing'"),
         "word_spacing": ("wide", "'wide' is not a length for 'word_spacing'"),
         "text_shadow": ("soft", "'text_shadow' takes a Shadow"),
+        "image_rendering": ("crisp", "'image_rendering' takes"),
     }
     assert wrong.keys() == style.INHERITED
     for name, (value, sentence) in wrong.items():

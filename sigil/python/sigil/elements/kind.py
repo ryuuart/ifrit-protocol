@@ -503,15 +503,16 @@ class _Image(Kind):
     its own size. The last three stand it at ``object_position``, in the
     middle unasked, and any other is refused where it is written.
     ``image_rendering`` is how an image is drawn at another size:
-    ``auto`` or ``pixelated``, and any but the first is refused where
-    what is shown is not an image. The source is cut to the room, rounded
+    ``auto`` or ``pixelated``, taken from the element it is in where it
+    states none, and an element that states any but the first and shows
+    something else is refused. The source is cut to the room, rounded
     as far as the box's corners reach in, or to the shape the element
     declares.
     """
 
     name = "image"
     measured = True
-    declares = PAINT | {"fit", "object_position", "image_rendering"}
+    declares = PAINT | {"fit", "object_position"}
 
     @staticmethod
     def natural(source) -> tuple[float, float]:
@@ -582,14 +583,14 @@ class _Image(Kind):
         runs_over = x < room[0] or y < room[1] or width > room[2] or height > room[3]
         if runs_over or self.cut(placed):
             with graphics.layer(clip=painting.content_outline(placed)):
-                self._draw(graphics, made, natural, x, y, width, height, own.get("image_rendering", "auto"))
+                self._draw(graphics, made, natural, x, y, width, height, placed.inherited.get("image_rendering", "auto"))
         else:
-            self._draw(graphics, made, natural, x, y, width, height, own.get("image_rendering", "auto"))
+            self._draw(graphics, made, natural, x, y, width, height, placed.inherited.get("image_rendering", "auto"))
 
     @staticmethod
     def _only_images(placed, source):
-        """Refuses an ``image_rendering`` stated of what is not an image, which has no pixels to show as they are."""
-        if placed.own.get("image_rendering", "auto") != "auto":
+        """Refuses an ``image_rendering`` the element states of what is not an image and has no pixels of its own to show."""
+        if placed.element.inherited.get("image_rendering", "auto") != "auto":
             raise TypeError(f"an image element takes an 'image_rendering' for an Image, not for {source!r}")
 
     @staticmethod
