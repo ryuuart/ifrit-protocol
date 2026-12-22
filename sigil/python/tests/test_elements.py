@@ -9,8 +9,8 @@ import pytest
 from sigil import Gradient, Graphics, Path, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
-from sigil.filters import glow
 from sigil.elements.fill import Linear
+from sigil.filters import glow
 from sigil.elements.span import STATES as SPAN_STATES, flat
 from sigil.elements import ink, selector, sheet as sheets, style
 from sigil import text as typesetting
@@ -1375,7 +1375,8 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
                  mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"),
-                 corner_shape="bevel round")
+                 corner_shape="bevel round", offset_path='path("M0 0 L50 0")', offset_distance="50%",
+                 offset_rotate="reverse 45deg")
     assert every.keys() == PAINT
     tree.render(box(key="a", **every))
     own = tree.find("a").own

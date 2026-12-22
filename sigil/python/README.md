@@ -915,11 +915,21 @@ it, moving no sibling and leaving its `bounds` where they were:
 - `transform_origin`: the point the turn, the scale and the lean hold
   still, across then down, each a length from the box's corner, a
   percentage of the box, or `left`, `center`, `right`, `top`, `bottom`.
-  Unstated, it is the box's centre.
+  Unstated, it is the box's centre;
+- `offset_path`: a path the element's `transform_origin` stands on, CSS's
+  motion path, as a `sigil.Path` or CSS's `'path("M0 0 L90 40")'`. It is
+  drawn from the top left corner of the box the element is in, so the
+  element leaves the place layout gave it. `offset_distance` is how far
+  along, a length or `"50%"` of the path, held at the ends of an open path
+  and going round a closed one, and `offset_rotate` how it turns there:
+  `"auto"`, with the path, unasked, or `"reverse"`, an angle, or a word and
+  an angle, as `sigil.arrange.on_path` takes them.
 
 Each is a lane of its own, and they combine in one order however they are
-written: the element is leaned, scaled and turned about its origin, then
-slid. `placed.transform` is what they come to, as a
+written: the element is leaned, stood on its path, scaled and turned about
+its origin, then slid. That is CSS's order, so `rotate` and `scale` turn
+and scale where on the path it stands too, and `offset_rotate` turns it
+where it stands. `placed.transform` is what they come to, as a
 `sigil.geometry.Transform`.
 
 A text shows strings and spans, in the order they read:
@@ -1308,8 +1318,11 @@ Where the room an image has is not its source's shape, `fit` says what
 becomes of it, by the names of CSS `object-fit`: `"fill"` stretches it
 over the room, which is what an image does unasked; `"contain"` shows all
 of it as large as fits; `"cover"` fills the room and is cut where it runs
-over; `"none"` keeps its own size. The last three centre it, and the
-source is cut to the room and to the box's rounded corners.
+over; `"none"` keeps its own size. The last three centre it, unless
+`object_position` says where in the room it stands, `"left"`, `"50% 0%"`
+or two lengths, and the source is cut to the room and to the box's rounded
+corners. `image_rendering="pixelated"` shows an image's pixels as squares
+where it is drawn larger.
 
 This is not a page: its sheets are Python values whose selectors name
 the element alone, there is no HTML, and the page engine is not needed.

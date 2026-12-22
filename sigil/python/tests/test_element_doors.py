@@ -6,9 +6,9 @@ import numpy
 import pytest
 
 import sigil
-from sigil import Graphics, filters
+from sigil import Graphics, Path, arrange, filters
 from sigil.compositor import shader
-from sigil.elements import Shadow, Tree, box, linear, row, rule, sweep, text
+from sigil.elements import Shadow, Tree, box, image, linear, row, rule, sweep, text
 from sigil.painter import Painter
 from sigil.session import Frame, Session
 
@@ -241,3 +241,67 @@ def test_everything_that_follows_an_outline_follows_the_shape_its_corners_are_cu
     assert alike(pixels(tree(badge(corner_shape="scoop"))), pixels(tree(badge())), 0)
     with pytest.raises(ValueError, match="'corner_shape' takes round, squircle"):
         box(corner_shape="cut")
+
+
+def test_an_element_stands_on_a_path_drawn_from_the_box_it_is_in():
+    path = Path()
+    path.move_to(10, 10)
+    path.curve_to(30, 0, 40, 60, 60, 50)
+
+    def middle(**declared):
+        made = tree(box(box(key="on", width=20, height=10, offset_path=path, **declared),
+                        position="absolute", left=5, top=8, width=70, height=70, padding=12))
+        placed = made.find("on")
+        # The point the element is painted at, from the corner of the box it is in, and the way its x axis faces.
+        x, y = placed.transform.apply(10, 5)
+        a, b, *_ = placed.transform.coefficients
+        return x + 12, y + 12, numpy.arctan2(b, a), made
+
+    for distance in (0, "50%", 20, "250%"):
+        for turned in ("auto", "reverse", "30deg", "auto 45deg"):
+            x, y, angle, _ = middle(offset_distance=distance, offset_rotate=turned)
+            place = arrange.on_path(path, distance, offset_rotate=turned)
+            assert (x, y) == pytest.approx((place.x, place.y))
+            assert numpy.cos(angle - place.angle) == pytest.approx(1)
+    x, y, angle, made = middle(offset_distance="50%")
+    assert angle == pytest.approx(arrange.on_path(path, "50%").angle)
+    assert made.hit(5 + x, 8 + y).key == "on" and made.bounds("on") == (17, 20, 20, 10)
+    # A path in CSS's words is the same declaration, and none leaves the element where it was.
+    assert box(offset_path='path("M0 0 L50 0")') == box(offset_path=Path.from_svg("M0 0 L50 0"))
+    assert box(offset_path="none").own["offset_path"] is None
+    # Moved along, the element is recorded no more.
+    made = tree()
+    for number in range(4):
+        before = made.counts
+        made.render(box(key="on", width=9, height=9, fill="#ff0000", offset_path=path, offset_distance=number))
+        made.paint()
+    assert (made.counts - before).recorded == 1
+    for wrong in (dict(offset_path="M0 0"), dict(offset_rotate="up"), dict(offset_distance="far")):
+        with pytest.raises((TypeError, ValueError), match="offset_"):
+            box(**wrong)
+
+
+def test_an_image_stands_where_it_is_told_in_its_room_and_shows_its_pixels_as_they_are():
+    two = Graphics(2, 1)
+    two.no_stroke()
+    for x, colour in enumerate(("#ff0000", "#0000ff")):
+        two.fill(colour)
+        two.rect(x, 0, 1, 1)
+    source = sigil.render_cpu(two.finish(), 2, 1)
+    red, blue, clear = (255, 0, 0, 255), (0, 0, 255, 255), (0, 0, 0, 0)
+
+    def across(down, **declared):
+        shown = pixels(tree(image(source, width=80, height=80, image_rendering="pixelated", **declared)))
+        return [tuple(shown[down, x]) for x in (5, 38, 42, 75)]
+
+    split = [red, red, blue, blue]
+    assert across(40) == split and across(40, fit="contain") == split
+    assert across(5, fit="contain") == [clear] * 4 and across(5, fit="contain", object_position="top") == split
+    assert across(75, fit="contain", object_position="50% 100%") == split
+    assert across(45, fit="contain", object_position=(0, 40)) == split
+    assert across(5, fit="cover", object_position="left") == [red] * 4
+    smooth = pixels(tree(image(source, width=80, height=80)))
+    assert tuple(smooth[40, 40]) not in (red, blue)
+    for wrong in (dict(image_rendering="sharp"), dict(object_position="middle"), dict(object_position="1px 2px 3px")):
+        with pytest.raises((TypeError, ValueError)):
+            image(source, **wrong)

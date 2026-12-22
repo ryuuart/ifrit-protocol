@@ -32,8 +32,9 @@ from typing import Literal, NamedTuple
 from ._checked import MOST, numbers
 from ._checked import count as read_count
 from ._native import Path
-from .elements.transform import angle as read_angle
+from .elements.angle import read as read_angle
 from .elements.transform import distance as read_distance
+from .elements.travel import measured, stands, turn
 from .geometry import Transform
 
 __all__ = ["Placement", "Rectangle", "along", "cells", "nearest", "on_path", "on_ring", "ring"]
@@ -43,12 +44,6 @@ OffsetRotate = Literal["auto", "reverse"] | str | float
 
 # The share of a path or a turn below which two places on it are the same.
 _SAME = 1e-6
-
-# How far apart the ends of a closed path may be read, for a unit of its
-# length and for a path of more than a unit. A curve is measured to about
-# a thousandth of a unit and no finer, so its end is not read where its
-# start is.
-_CLOSED, _READ = 1e-5, 1e-3
 
 
 class Placement(NamedTuple):
@@ -88,9 +83,9 @@ class Rectangle(NamedTuple):
 def on_path(path: Path, offset_distance: float | str = 0.0, *,
             offset_rotate: OffsetRotate = "auto") -> Placement:
     """The place ``offset_distance`` along a path: held at the ends of an open one, going round a closed one."""
-    length, closed = _measured(path)
+    length, closed = measured(path)
     distance = _units("offset_distance", offset_distance, length)
-    return _on_path(path, distance % length if closed else distance, *_turn(offset_rotate))
+    return _on_path(path, distance % length if closed else distance, *turn(offset_rotate))
 
 
 def along(path: Path, count: int | None = None, *, spacing: float | str | None = None,
@@ -110,7 +105,7 @@ def along(path: Path, count: int | None = None, *, spacing: float | str | None =
         raise TypeError("along() takes a count or a spacing, one of the two")
     if count == 0:
         return []
-    length, closed = _measured(path)
+    length, closed = measured(path)
     first = _units("start", start, length)
     extent = _units("end", end, length) - first
     round_again = closed and _whole_turns(extent, length)
@@ -130,17 +125,17 @@ def along(path: Path, count: int | None = None, *, spacing: float | str | None =
         lands_on_start = round_again and abs(steps - reached) <= _SAME
         step = math.copysign(step, extent)
         distances = [first + step * index for index in range(reached + (not lands_on_start))]
-    follows, turn = _turn(offset_rotate)
-    return [_on_path(path, distance % length if closed else distance, follows, turn) for distance in distances]
+    follows, turned = turn(offset_rotate)
+    return [_on_path(path, distance % length if closed else distance, follows, turned) for distance in distances]
 
 
 def nearest(path: Path, x: float, y: float, *, offset_rotate: OffsetRotate = "auto") -> Placement:
     """The place on a path nearest the point ``(x, y)``, whichever turn, corner or subpath of it that is on."""
     numbers(x=x, y=y)
-    length, _ = _measured(path)
-    follows, turn = _turn(offset_rotate)
+    length, _ = measured(path)
+    follows, turned = turn(offset_rotate)
     if length == 0.0:
-        return _on_path(path, 0.0, follows, turn)
+        return _on_path(path, 0.0, follows, turned)
 
     def away(distance: float) -> float:
         across, down, _ = path.sample(distance)
@@ -177,14 +172,14 @@ def nearest(path: Path, x: float, y: float, *, offset_rotate: OffsetRotate = "au
                 low += third
         found = min(found, (low + high) / 2, key=away)
     # An end of the path is answered as itself, not as a place just short of it.
-    return _on_path(path, min(found, length), follows, turn)
+    return _on_path(path, min(found, length), follows, turned)
 
 
 def on_ring(x: float, y: float, radius: float | tuple[float, float], angle: float | str, *,
             offset_rotate: OffsetRotate = "auto") -> Placement:
     """The place at ``angle`` on the ring round ``(x, y)``, the angle and the radius as :func:`ring` takes them."""
     numbers(x=x, y=y)
-    return _on_ring(x, y, *_radii(radius), read_angle("angle", angle), *_turn(offset_rotate))
+    return _on_ring(x, y, *_radii(radius), read_angle("angle", angle), *turn(offset_rotate))
 
 
 def ring(x: float, y: float, radius: float | tuple[float, float], count: int, *,
@@ -206,8 +201,8 @@ def ring(x: float, y: float, radius: float | tuple[float, float], count: int, *,
     across, down = _radii(radius)
     first = read_angle("start", start)
     extent = math.tau if stop is None else read_angle("stop", stop) - first
-    follows, turn = _turn(offset_rotate)
-    return [_on_ring(x, y, across, down, angle, follows, turn)
+    follows, turned = turn(offset_rotate)
+    return [_on_ring(x, y, across, down, angle, follows, turned)
             for angle in _dealt(first, extent, count, _whole_turns(extent, math.tau))]
 
 
@@ -233,31 +228,10 @@ def cells(x: float, y: float, width: float, height: float, *, columns: int = 1, 
             for row in range(rows) for column in range(columns)]
 
 
-def _measured(path: Path) -> tuple[float, bool]:
-    """A path's length, and whether it ends where it begins."""
-    length = path.length()
-    begins, ends = path.sample(0.0), path.sample(length)
-    return length, 0.0 < length and math.dist(begins[:2], ends[:2]) <= length * _CLOSED + _READ * min(1.0, length)
-
-
 def _units(name: str, value: float | str, length: float) -> float:
     """A distance along a path of ``length``, in units."""
     amount, share = read_distance(name, value, relative=False)
     return amount * length if share else amount
-
-
-def _turn(offset_rotate: OffsetRotate) -> tuple[bool, float]:
-    """Whether a thing turns with the path, and the angle it is turned by beside that."""
-    if not isinstance(offset_rotate, str):
-        return False, read_angle("offset_rotate", offset_rotate)
-    words = offset_rotate.split()
-    follows = [word for word in words if word in ("auto", "reverse")]
-    angles = [word for word in words if word not in ("auto", "reverse")]
-    if not words or len(follows) > 1 or len(angles) > 1:
-        raise ValueError(f"'{offset_rotate}' is not an offset_rotate: write auto, reverse, an angle, "
-                         "or one of the two words and an angle, such as 'auto 45deg'")
-    turn = read_angle("offset_rotate", angles[0]) if angles else 0.0
-    return bool(follows), turn + (math.pi if follows == ["reverse"] else 0.0)
 
 
 def _radii(radius: float | tuple[float, float]) -> tuple[float, float]:
@@ -280,15 +254,14 @@ def _dealt(start: float, extent: float, count: int, round_again: bool) -> list[f
     return [start + step * index for index in range(count)]
 
 
-def _on_path(path: Path, distance: float, follows: bool, turn: float) -> Placement:
-    x, y, heading = path.sample(distance)
-    return Placement(x, y, heading + turn if follows else turn)
+def _on_path(path: Path, distance: float, follows: bool, turned: float) -> Placement:
+    return Placement(*stands(path, distance, follows, turned))
 
 
-def _on_ring(x: float, y: float, across: float, down: float, angle: float, follows: bool, turn: float) -> Placement:
+def _on_ring(x: float, y: float, across: float, down: float, angle: float, follows: bool, turned: float) -> Placement:
     sine, cosine = math.sin(angle), math.cos(angle)
     if follows:
         # A ring of no size still has a way round it: a circle's.
         wide, tall = (across, down) if across or down else (1.0, 1.0)
-        turn += math.atan2(tall * cosine, -wide * sine)
-    return Placement(x + across * cosine, y + down * sine, turn)
+        turned += math.atan2(tall * cosine, -wide * sine)
+    return Placement(x + across * cosine, y + down * sine, turned)

@@ -107,7 +107,7 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
     placement = graphics.transform
     try:
         graphics.translate(x - origin[0] + placed.offset[0], y - origin[1] + placed.offset[1])
-        moved = transform.matrix(own, width, height)
+        moved = transform.matrix(own, width, height, placed.place.x, placed.place.y)
         if moved is not None:
             graphics.apply(moved)
         blend, blur = own.get("blend", "normal"), own.get("blur", 0.0)

@@ -496,15 +496,17 @@ class _Image(Kind):
     stretches the source over the room, and is what an image does
     unasked; ``contain`` shows all of it, as large as fits; ``cover``
     fills the room with it, cut where it runs over; ``none`` shows it at
-    its own size. The last three centre it, and any other is refused
-    where it is written. The source is cut to the
+    its own size. The last three stand it at ``object_position``, in the
+    middle unasked, and any other is refused where it is written.
+    ``image_rendering`` is how an image is drawn at another size:
+    ``auto`` or ``pixelated``. The source is cut to the
     room, rounded as far as the box's corners reach in, or to the shape
     the element declares.
     """
 
     name = "image"
     measured = True
-    declares = PAINT | {"fit"}
+    declares = PAINT | {"fit", "object_position", "image_rendering"}
 
     @staticmethod
     def natural(source) -> tuple[float, float]:
@@ -526,8 +528,13 @@ class _Image(Kind):
         return (natural_width, natural_height)
 
     @staticmethod
-    def fitted(fit: str, natural: tuple[float, float], room: tuple[float, float, float, float]):
-        """Where a source of a ``natural`` size is drawn in a ``room``, as ``(x, y, width, height)``."""
+    def fitted(fit: str, natural: tuple[float, float], room: tuple[float, float, float, float],
+               position=((0.5, True), (0.5, True))):
+        """Where a source of a ``natural`` size is drawn in a ``room``, as ``(x, y, width, height)``.
+
+        Each part of ``position`` is a length from the room's left or top,
+        or a share: that much of the source stands at that much of the room.
+        """
         if fit not in FITS:
             raise ValueError(f"'{fit}' is not a way an image fits its box: use {', '.join(FITS)}")
         x, y, width, height = room
@@ -538,7 +545,9 @@ class _Image(Kind):
                  min(width / natural_width, height / natural_height) if fit == "contain" else
                  max(width / natural_width, height / natural_height))
         drawn_width, drawn_height = natural_width * scale, natural_height * scale
-        return (x + (width - drawn_width) / 2, y + (height - drawn_height) / 2, drawn_width, drawn_height)
+        (across, shares_across), (down, shares_down) = position
+        return (x + (across * (width - drawn_width) if shares_across else across),
+                y + (down * (height - drawn_height) if shares_down else down), drawn_width, drawn_height)
 
     def paint(self, graphics, placed):
         room = placed.inner
@@ -557,16 +566,17 @@ class _Image(Kind):
         made = Painter.current().content(source) if is_maker else source
         if not isinstance(made, (_native.Image, _native.Picture, composition.Node)):
             raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
-        natural = placed.depends
-        x, y, width, height = self.fitted(placed.own.get("fit", "fill"), natural, room)
+        natural, own = placed.depends, placed.own
+        x, y, width, height = self.fitted(own.get("fit", "fill"), natural, room,
+                                          *([own["object_position"]] if "object_position" in own else ()))
         # The source is cut to the room only where it would show outside
         # it: where it runs over, or where the room is not a plain rectangle.
         runs_over = x < room[0] or y < room[1] or width > room[2] or height > room[3]
         if runs_over or self.cut(placed):
             with graphics.layer(clip=painting.content_outline(placed)):
-                self._draw(graphics, made, natural, x, y, width, height)
+                self._draw(graphics, made, natural, x, y, width, height, own.get("image_rendering", "auto"))
         else:
-            self._draw(graphics, made, natural, x, y, width, height)
+            self._draw(graphics, made, natural, x, y, width, height, own.get("image_rendering", "auto"))
 
     @staticmethod
     def cut(placed) -> bool:
@@ -575,9 +585,12 @@ class _Image(Kind):
         return bool(own.get("border_radius")) or "shape" in own
 
     @staticmethod
-    def _draw(graphics, made, natural, x, y, width, height):
+    def _draw(graphics, made, natural, x, y, width, height, image_rendering):
+        if isinstance(made, _native.Image):
+            graphics.image(made, x, y, width, height, image_rendering=image_rendering)
+            return
         if not isinstance(made, _native.Picture):
-            # An image, or a maker the device makes, stretched over its place.
+            # What a maker the device makes, stretched over its place.
             graphics.image(made, x, y, width, height)
             return
         natural_width, natural_height = natural

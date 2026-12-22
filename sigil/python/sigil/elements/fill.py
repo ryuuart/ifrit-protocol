@@ -468,6 +468,14 @@ def _position(words: list[str]) -> tuple[str, str]:
     return (down, across) if across in ("top", "bottom") or down in ("left", "right") else (across, down)
 
 
+def position(name: str, value) -> tuple:
+    """A point of a room, as CSS writes a position: one part or two, each a side, a length or a percentage."""
+    words = value.split() if isinstance(value, str) else value
+    if isinstance(words, (tuple, list)) and words and all(isinstance(word, str) for word in words):
+        words = _position(list(words))
+    return transforming.origin(name, words)
+
+
 def _listed(parts: list[list[str]]) -> list:
     """The stops CSS text states, a colour with two places being two stops."""
     stops: list = []

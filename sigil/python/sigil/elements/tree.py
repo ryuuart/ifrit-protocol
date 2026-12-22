@@ -239,7 +239,7 @@ class Placed:
         if self._released:
             _refuse_released("transform")
         _, _, width, height = self.bounds
-        moved = transforming.matrix(self.own, width, height)
+        moved = transforming.matrix(self.own, width, height, self.place.x, self.place.y)
         return IDENTITY if moved is None else moved
 
     @property
@@ -1005,7 +1005,7 @@ class Tree:
             return None
         x, y = x - placed.offset[0], y - placed.offset[1]
         left, top = placed._origin
-        moved = transforming.matrix(placed.own, placed.place.width, placed.place.height)
+        moved = transforming.matrix(placed.own, placed.place.width, placed.place.height, placed.place.x, placed.place.y)
         if moved is not None:
             # The point is taken back through the transform, to where it
             # falls on the element as layout placed it.

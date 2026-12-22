@@ -43,9 +43,9 @@ from types import MappingProxyType
 
 from .. import _native
 from ..text import STYLE as _TEXT_STYLE
-from . import border, effect, ink
+from . import border, effect, fill, ink
 from . import length as lengths
-from . import outline, shadow, stroke, transform, transition
+from . import outline, shadow, stroke, transform, transition, travel
 from .kept import Kept
 from .transform import TRANSFORM
 
@@ -220,6 +220,16 @@ def _fit(name: str, value) -> str:
     return value
 
 
+#: How an image is drawn at another size than its own, by the names of CSS ``image-rendering``.
+RENDERINGS = ("auto", "pixelated")
+
+
+def _rendering(name: str, value) -> str:
+    if value not in RENDERINGS:
+        raise ValueError(f"'{name}' takes {' or '.join(RENDERINGS)}, not {value!r}")
+    return value
+
+
 def _blend(name: str, value) -> str:
     if not isinstance(value, str):
         raise TypeError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}")
@@ -263,6 +273,9 @@ READ = {
     "scale_x": transform.factor,
     "scale_y": transform.factor,
     "transform_origin": transform.origin,
+    "offset_path": travel.path,
+    "offset_distance": transform.distance,
+    "offset_rotate": transform.turn,
     "size": _size,
     "letter_spacing": lengths.read,
     "word_spacing": lengths.read,
@@ -277,6 +290,8 @@ READ = {
     "strikethrough": _truth,
     "align": _align,
     "fit": _fit,
+    "object_position": fill.position,
+    "image_rendering": _rendering,
 }
 
 # The declarations whose values may hold an em or a rem once read, and the
@@ -284,7 +299,8 @@ READ = {
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
                        "letter_spacing", "word_spacing", "box_shadow", "text_shadow", "outline_width", "outline_offset",
-                       "mask_size", "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
+                       "mask_size", "offset_distance", "object_position",
+                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
 
 

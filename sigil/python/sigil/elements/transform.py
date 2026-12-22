@@ -21,11 +21,18 @@ hold:
   still: two parts, across then down, each a length from the box's top
   left corner, a percentage of the box, or ``left``, ``center``,
   ``right``, ``top`` or ``bottom``. Unstated, it is the box's centre.
+- ``offset_path`` stands that point on a path, drawn from the top left
+  corner of the box the element is in, wherever layout put the element.
+  ``offset_distance`` is how far along it: a length, or a percentage of
+  the path, held at the ends of an open one and going round a closed one.
+  ``offset_rotate`` is how the element turns there: ``"auto"`` with the
+  path, which it does unasked, ``"reverse"`` the other way, an angle to
+  hold, or a word and an angle.
 
 The lanes combine in one fixed order whatever order they are written in:
-the element is sheared, then scaled, then turned, all about the origin,
-and then slid. That is the order CSS gives its ``translate``, ``rotate``
-and ``scale`` properties.
+the element is sheared, then stood on its path, then scaled, then turned,
+all about the origin, and then slid. That is the order CSS gives its
+``translate``, ``rotate``, ``scale`` and ``offset`` properties.
 """
 
 from __future__ import annotations
@@ -34,16 +41,17 @@ import math
 
 from ..geometry import IDENTITY, Transform
 from . import length as lengths
+from . import travel
+from .angle import UNITS as _ANGLE_UNITS
+from .angle import read as angle
 
-__all__ = ["TRANSFORM", "angle", "distance", "factor", "matrix", "origin"]
+__all__ = ["TRANSFORM", "angle", "distance", "factor", "matrix", "origin", "turn"]
 
 #: The declarations that place what an element paints away from its rectangle.
 TRANSFORM = frozenset({
     "translate_x", "translate_y", "rotate", "scale", "scale_x", "scale_y", "skew_x", "skew_y", "transform_origin",
+    "offset_path", "offset_distance", "offset_rotate",
 })
-
-# One of each angle unit, in radians.
-_ANGLE_UNITS = {"deg": math.pi / 180.0, "grad": math.pi / 200.0, "rad": 1.0, "turn": math.tau}
 
 # The sides of a box as percentages of it.
 _SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100.0}
@@ -53,21 +61,8 @@ _SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100
 # that is still an em or a rem is text until the tree brings it to units.
 _CENTRE = ((0.5, True), (0.5, True))
 
-
-def angle(name: str, value) -> float:
-    """An angle in radians: a number as it is, or CSS's text, such as ``"45deg"`` or ``"0.25turn"``."""
-    if isinstance(value, str):
-        text = value.strip()
-        for unit, radians in _ANGLE_UNITS.items():
-            if text.endswith(unit):
-                try:
-                    amount = float(text[: -len(unit)])
-                except ValueError:
-                    break
-                return lengths.ranged(name, amount, "an angle", value) * radians
-        raise ValueError(f"'{value}' is not an angle for '{name}': write a number of radians, "
-                         f"or text ending in {', '.join(sorted(_ANGLE_UNITS))}")
-    return lengths.number(name, value, "a number of radians or CSS angle text")
+# How an element turns on its path unasked.
+_WITH_THE_PATH = (True, 0.0)
 
 
 def factor(name: str, value) -> float:
@@ -119,8 +114,16 @@ def _along(length: tuple[float, bool] | None, extent: float) -> float:
     return amount * extent if share else amount
 
 
-def matrix(own: dict, width: float, height: float) -> Transform | None:
+def turn(name: str, value) -> tuple[bool, float]:
+    """An ``offset_rotate``: whether the element turns with its path, and the angle it is turned by beside that."""
+    return travel.turn(value)
+
+
+def matrix(own: dict, width: float, height: float, left: float = 0.0, top: float = 0.0) -> Transform | None:
     """The transform an element's lanes give a box ``width`` by ``height``, about the box's own corner.
+
+    ``left`` and ``top`` are where that corner is in the box the element
+    is in, which an ``offset_path`` is drawn from.
 
     ``own`` is the element's declarations as they were read, with every
     length in units: a placed element's ``own``. ``None``
@@ -132,18 +135,25 @@ def matrix(own: dict, width: float, height: float) -> Transform | None:
     across, down = _along(own.get("translate_x"), width), _along(own.get("translate_y"), height)
     if across or down:
         result = Transform.translate(across, down)
-    turn = own.get("rotate", 0.0)
+    turned = own.get("rotate", 0.0)
     scale = own.get("scale", 1.0)
     scale_x, scale_y = scale * own.get("scale_x", 1.0), scale * own.get("scale_y", 1.0)
     lean_x, lean_y = own.get("skew_x", 0.0), own.get("skew_y", 0.0)
-    if turn or scale_x != 1.0 or scale_y != 1.0 or lean_x or lean_y:
+    along = own.get("offset_path")
+    if turned or along is not None or scale_x != 1.0 or scale_y != 1.0 or lean_x or lean_y:
         pivot_x, pivot_y = own.get("transform_origin", _CENTRE)
         pivot = (_along(pivot_x, width), _along(pivot_y, height))
         about = IDENTITY
-        if turn:
-            about = about @ Transform.rotate(turn)
+        if turned:
+            about = about @ Transform.rotate(turned)
         if scale_x != 1.0 or scale_y != 1.0:
             about = about @ Transform.scale(scale_x, scale_y)
+        if along is not None:
+            length, closed = travel.measured(along)
+            distance = _along(own.get("offset_distance"), length)
+            x, y, facing = travel.stands(along, distance % length if closed else distance,
+                                         *own.get("offset_rotate", _WITH_THE_PATH))
+            about = about @ Transform.translate(x - left - pivot[0], y - top - pivot[1]) @ Transform.rotate(facing)
         if lean_x:
             about = about @ Transform.skew(lean_x)
         if lean_y:
