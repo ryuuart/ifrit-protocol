@@ -29,7 +29,7 @@ mod _native {
     #[pymodule_export]
     use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
     #[pymodule_export]
-    use crate::picture::{Gradient, Image, Path, Picture, compare_images, render_cpu};
+    use crate::picture::{Gradient, Image, Path, Pattern, Picture, check_paint, compare_images, render_cpu};
     #[pymodule_export]
     use crate::syphon::{Syphon, SyphonReader};
     #[pymodule_export]

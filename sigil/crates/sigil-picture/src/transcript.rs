@@ -4,7 +4,7 @@
 use std::fmt::{self, Write as _};
 
 use kurbo::{Affine, BezPath, PathEl, Rect, Shape};
-use peniko::{BlendMode, Fill};
+use peniko::{BlendMode, Extend, Fill, ImageQuality};
 
 use crate::{Filter, Op, Paint, Picture};
 
@@ -109,10 +109,17 @@ impl fmt::Display for Transcribed<'_> {
             }
             Op::Image {
                 image,
+                source,
+                quality,
                 transform,
                 opacity,
             } => {
                 write!(f, "image {}x{}", image.width(), image.height())?;
+                if let Some(source) = source {
+                    let [left, top, right, bottom] = [source.x0, source.y0, source.x1, source.y1].map(Number);
+                    write!(f, " from ({left}, {top}, {right}, {bottom})")?;
+                }
+                f.write_str(sampled(*quality))?;
                 if *opacity != 1.0 {
                     write!(f, " opacity {}", Number(f64::from(*opacity)))?;
                 }
@@ -224,14 +231,38 @@ fn is_axis_aligned_rect(path: &BezPath, bounds: Rect) -> bool {
         && elements.iter().filter(|element| matches!(element, PathEl::MoveTo(_))).count() == 1
 }
 
+/// What a paint does past its edge, said only where that is not to carry
+/// its edge on.
+fn extended(extend: Extend) -> &'static str {
+    match extend {
+        Extend::Pad => "",
+        Extend::Repeat => " repeat",
+        Extend::Reflect => " reflect",
+    }
+}
+
+/// How an image is sampled, said only where it is by its nearest pixel.
+fn sampled(quality: ImageQuality) -> &'static str {
+    if quality == ImageQuality::Low { " pixelated" } else { "" }
+}
+
 struct Painted<'a>(&'a Paint);
 
 impl fmt::Display for Painted<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             Paint::Solid(color) => f.write_str(&color.to_hex()),
-            Paint::Gradient(gradient) => write!(f, "gradient of {}", gradient.stops.len()),
-            Paint::Image { image, .. } => write!(f, "image {}x{}", image.width(), image.height()),
+            Paint::Gradient(gradient) => {
+                write!(f, "gradient of {}{}", gradient.stops.len(), extended(gradient.extend))
+            }
+            Paint::Image { image, extend, quality } => write!(
+                f,
+                "image {}x{}{}{}",
+                image.width(),
+                image.height(),
+                extended(*extend),
+                sampled(*quality)
+            ),
             Paint::Surface { name, width, height } => write!(f, "surface {name} {width} by {height}"),
         }
     }

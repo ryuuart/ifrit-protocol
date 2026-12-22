@@ -3,7 +3,9 @@ use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
+use kurbo::{Rect, Vec2};
 use sigil_core::{Error, Result};
+use vello_common::geometry::RectU16;
 use vello_common::paint::ImageSource;
 
 /// Pixels: straight (unpremultiplied) sRGB, eight bits a channel, four
@@ -87,6 +89,36 @@ impl Image {
         let offset = (y as usize * self.inner.width as usize + x as usize) * 4;
         let bytes = &self.inner.rgba[offset..offset + 4];
         [bytes[0], bytes[1], bytes[2], bytes[3]]
+    }
+
+    /// What of this image lies inside `source`, in its pixels, and where
+    /// the corner of the whole of `source` is, as a move from the image's
+    /// own: all of the image and none without a source. `None` where they
+    /// have nothing in common.
+    pub(crate) fn shown(&self, source: Option<Rect>) -> Option<(Rect, Vec2)> {
+        let whole = Rect::new(0.0, 0.0, f64::from(self.width()), f64::from(self.height()));
+        let Some(source) = source else {
+            return Some((whole, Vec2::ZERO));
+        };
+        let source = source.abs();
+        let shown = source.intersect(whole);
+        (source.is_finite() && !shown.is_zero_area()).then(|| (shown, source.origin().to_vec2()))
+    }
+
+    /// The pixels of a part of this image as an image of their own. The
+    /// part lies inside the image.
+    pub(crate) fn part(&self, part: RectU16) -> Image {
+        let [left, right] = [part.x0, part.x1].map(|side| usize::from(side) * 4);
+        let rgba = self
+            .rgba8()
+            .chunks_exact(self.width() as usize * 4)
+            .skip(usize::from(part.y0))
+            .take(usize::from(part.height()))
+            .flat_map(|row| &row[left..right])
+            .copied()
+            .collect();
+        Self::from_rgba8(u32::from(part.width()), u32::from(part.height()), rgba)
+            .expect("the rows cut from an image are as long as the part of it")
     }
 
     pub fn from_png(bytes: &[u8]) -> Result<Self> {

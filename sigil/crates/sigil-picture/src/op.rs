@@ -2,7 +2,7 @@
 //! layers they carry.
 
 use kurbo::{Affine, BezPath, Rect, Stroke};
-use peniko::{BlendMode, Fill, Gradient};
+use peniko::{BlendMode, Fill, Gradient, ImageQuality};
 use sigil_core::Color;
 
 use crate::Image;
@@ -19,8 +19,15 @@ pub enum Paint {
     /// paints, so it moves and scales with the shape.
     Gradient(Gradient),
     /// An image laid with its top-left corner on the shape's origin, one
-    /// image pixel to one unit, repeated or clamped per `extend`.
-    Image { image: Image, extend: peniko::Extend },
+    /// image pixel to one unit, repeated or clamped per `extend` and sampled
+    /// between its pixels per `quality`.
+    Image {
+        image: Image,
+        extend: peniko::Extend,
+        /// `Low` shows the nearest pixel, anything better a mix of the
+        /// pixels beside it.
+        quality: ImageQuality,
+    },
     /// A texture the executor is handed under `name` when the picture is
     /// drawn, laid over the rectangle from the shape's origin to
     /// `(width, height)` whatever its own size in pixels, and carried on
@@ -174,10 +181,17 @@ pub enum Op {
         inverted: bool,
         transform: Affine,
     },
-    /// An image with its top-left corner on the origin, one pixel to one
-    /// unit, under `transform`.
+    /// An image, or the part of it inside `source`, with the top-left corner
+    /// of what is shown on the origin, one pixel to one unit, under
+    /// `transform`.
     Image {
         image: Image,
+        /// A rectangle in the image's pixels. Its edges are the edges of
+        /// what is shown: no pixel outside it is mixed into them, but for
+        /// those its own edges cut. What of it lies outside the image shows
+        /// nothing.
+        source: Option<Rect>,
+        quality: ImageQuality,
         transform: Affine,
         opacity: f32,
     },

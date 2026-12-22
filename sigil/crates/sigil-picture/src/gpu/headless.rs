@@ -191,7 +191,7 @@ impl Headless {
 #[cfg(test)]
 mod tests {
     use kurbo::{Affine, Circle, Rect, Shape, Stroke};
-    use peniko::Compose;
+    use peniko::{Compose, Extend, ImageQuality};
 
     use super::*;
     use crate::{Filter, Layer, Paint, compare, cpu};
@@ -277,6 +277,41 @@ mod tests {
             .unwrap_or_else(|problem| panic!("{name} at {scale}: {problem:?}"));
         let comparison = compare(&reference, &device).unwrap();
         assert!(comparison.within(48, 3), "{name} at {scale}: {comparison:?}");
+    }
+
+    /// A part of an image, whole pixels of it or not, one sampled by its
+    /// nearest pixel, and paints that repeat and reflect.
+    #[test]
+    fn parts_of_images_and_paints_that_go_on_are_drawn_as_the_reference_draws_them() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let pixels = (0..64_u8).flat_map(|index| [index * 4, 255 - (index % 8) * 30, (index / 8) * 30, 255]).collect();
+        let image = Image::from_rgba8(8, 8, pixels).unwrap();
+        let mut picture = Picture::new();
+        for (index, quality) in [ImageQuality::Medium, ImageQuality::Low].into_iter().enumerate() {
+            let left = 60.0 * index as f64;
+            for (row, part) in [Rect::new(2.0, 1.0, 6.0, 4.0), Rect::new(1.25, 5.0, 5.25, 9.5)].into_iter().enumerate() {
+                let placed = Affine::translate((left, 40.0 * row as f64)) * Affine::scale(10.0);
+                picture.image_part(&image, Some(part), quality, placed, 1.0);
+            }
+            for (row, extend) in [Extend::Repeat, Extend::Reflect].into_iter().enumerate() {
+                let paint = Paint::Image { image: image.clone(), extend, quality };
+                let place = Affine::translate((left, 90.0 + 40.0 * row as f64)) * Affine::scale(2.0);
+                picture.fill(&Rect::new(0.0, 0.0, 25.0, 15.0), paint, place);
+                let stops = [(0.0, peniko::Color::BLACK), (1.0, peniko::Color::WHITE)];
+                let gradient = [
+                    peniko::Gradient::new_linear((0.0, 0.0), (20.0, 5.0)),
+                    peniko::Gradient::new_radial((25.0, 15.0), 8.0),
+                ][index]
+                    .clone()
+                    .with_extend(extend)
+                    .with_stops(stops);
+                picture.fill(&Rect::new(0.0, 0.0, 50.0, 30.0), gradient, Affine::translate((130.0 + left, 90.0 + 40.0 * row as f64)));
+            }
+        }
+        assert_drawn_as_the_reference(&mut headless, "parts and paints", &picture, (250.0, 170.0), 1.0);
     }
 
     /// A filtered layer is drawn however much more than its target it

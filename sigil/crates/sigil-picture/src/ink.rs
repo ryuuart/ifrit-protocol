@@ -439,6 +439,7 @@ pub(crate) mod tests {
             let paint = Paint::Image {
                 image: checker(),
                 extend: peniko::Extend::Repeat,
+                quality: peniko::ImageQuality::Medium,
             };
             picture.fill(&Rect::new(20.5, 30.25, 70.75, 60.0), paint, turned);
         });
@@ -507,6 +508,8 @@ pub(crate) mod tests {
         row("images turned and scaled", &|picture| {
             picture.image(&checker(), turned * Affine::translate((40.0, 30.0)) * Affine::scale(5.5), 1.0);
             picture.image(&checker(), skewed * Affine::scale(2.0), 0.6);
+            let part = Some(Rect::new(1.5, -4.0, 3.0, 2.25));
+            picture.image_part(&checker(), part, peniko::ImageQuality::Low, turned * Affine::scale(6.0), 1.0);
         });
         row("layers blurred, shadowed and clipped", &|picture| {
             picture.push(Layer {

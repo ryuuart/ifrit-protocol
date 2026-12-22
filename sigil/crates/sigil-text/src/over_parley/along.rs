@@ -1,6 +1,7 @@
 //! A layout's lines run along a curve.
 
-use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, ParamCurveDeriv, PathSeg, Vec2};
+use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathSeg, Vec2};
+use sigil_picture::heading;
 
 use crate::over_parley::{Layout, Placed};
 
@@ -56,12 +57,7 @@ impl Contour {
             if left <= *run || index + 1 == self.segments.len() {
                 let parameter = segment.inv_arclen(left.min(*run), ACCURACY);
                 let point = segment.eval(parameter).to_vec2();
-                let heading = match segment {
-                    PathSeg::Line(line) => line.p1 - line.p0,
-                    PathSeg::Quad(quad) => quad.deriv().eval(parameter).to_vec2(),
-                    PathSeg::Cubic(cubic) => cubic.deriv().eval(parameter).to_vec2(),
-                };
-                return Some((point, heading.atan2()));
+                return Some((point, heading(*segment, parameter)));
             }
             left -= run;
         }

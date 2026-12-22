@@ -14,7 +14,8 @@
 use std::ops::Range;
 
 use kurbo::{Affine, BezPath, Rect, Stroke};
-use peniko::{BlendMode, Fill};
+use peniko::{BlendMode, Fill, ImageQuality};
+use vello_common::geometry::RectU16;
 use vello_common::filter_effects::Filter as RendererFilter;
 use vello_common::paint::{ImageSource, PaintType};
 
@@ -55,8 +56,9 @@ pub(crate) trait Target {
     /// Which of a run's glyphs this executor draws as images, in their
     /// order in the run. `transform` is the run's onto the target.
     fn glyph_images(&mut self, run: &GlyphRun, transform: Affine) -> Vec<GlyphImage>;
-    /// The image in the form this executor samples.
-    fn image_source(&mut self, image: &crate::Image) -> ImageSource;
+    /// The image in the form this executor samples, or a part of it carried
+    /// on past its edge by its own pixels alone.
+    fn image_source(&mut self, image: &crate::Image, part: Option<RectU16>) -> ImageSource;
     /// The surface handed over under `name` in the form this executor
     /// samples, when it was handed one.
     fn surface_source(&mut self, name: &str) -> Option<SurfaceSource>;
@@ -101,7 +103,7 @@ pub(crate) fn on_whole_pixels(placed: Affine) -> bool {
 pub(crate) trait ImageSources {
     /// Whether the executor needs a [`clip_mark`](clip_mark::clip_mark).
     const MARKS_CLIPS: bool;
-    fn source(&mut self, image: &crate::Image) -> ImageSource;
+    fn source(&mut self, image: &crate::Image, part: Option<RectU16>) -> ImageSource;
     /// A surface that is already on the device, by the name it was handed
     /// over under. An executor with no device has none.
     fn surface(&mut self, name: &str) -> Option<SurfaceSource>;
@@ -256,16 +258,18 @@ pub(crate) fn replay(
                 let mut from = 0;
                 for glyph in target.glyph_images(run, placed) {
                     glyphs(run, from..glyph.index, placed, target);
-                    image(&glyph.image, glyph.transform, 1.0, target);
+                    image(&glyph.image, None, ImageQuality::Medium, glyph.transform, 1.0, target);
                     from = glyph.index + 1;
                 }
                 glyphs(run, from..run.glyphs.len(), placed, target);
             }
             Op::Image {
                 image: shown,
+                source,
+                quality,
                 transform,
                 opacity,
-            } => image(shown, surface * *transform, *opacity, target),
+            } => image(shown, *source, *quality, surface * *transform, *opacity, target),
             Op::Surface {
                 name,
                 width,
@@ -291,7 +295,7 @@ pub(crate) fn replay(
                 target.set_transform(placed);
                 target.set_fill_rule(Fill::NonZero);
                 target.set_paint_transform(laid);
-                target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, *opacity)));
+                target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, ImageQuality::Medium, *opacity)));
                 target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
             }
             Op::Push(layer) => {
@@ -358,20 +362,32 @@ fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, target: &mut impl
     target.glyphs(run, shown);
 }
 
-/// Draws `image` with its top left corner on the origin of `placed`, a unit
-/// of it a pixel.
-fn image(image: &crate::Image, placed: Affine, opacity: f32, target: &mut impl Target) {
-    target.set_transform(placed);
+/// Draws `image`, or the part of it inside `source`, with the top left
+/// corner of what it shows on the origin of `placed`, a unit of it a pixel.
+fn image(
+    image: &crate::Image,
+    source: Option<Rect>,
+    quality: ImageQuality,
+    placed: Affine,
+    opacity: f32,
+    target: &mut impl Target,
+) {
+    let Some((shown, corner)) = image.shown(source) else {
+        return;
+    };
+    // The whole pixels the part touches, and none beside them, are what is
+    // sampled, so an edge of the part on an edge between pixels is sharp.
+    let touched = shown.expand();
+    let part = source.map(|_| {
+        let [left, top, right, bottom] = [touched.x0, touched.y0, touched.x1, touched.y1].map(|side| side as u16);
+        RectU16::new(left, top, right, bottom)
+    });
+    let pixels = target.image_source(image, part);
+    target.set_transform(placed * Affine::translate(-corner));
     target.set_fill_rule(Fill::NonZero);
-    target.set_paint_transform(Affine::IDENTITY);
-    let source = target.image_source(image);
-    target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, opacity)));
-    target.fill_rect(&Rect::new(
-        0.0,
-        0.0,
-        f64::from(image.width()),
-        f64::from(image.height()),
-    ));
+    target.set_paint_transform(Affine::translate(touched.origin().to_vec2()));
+    target.set_paint(PaintType::Image(image_brush(pixels, peniko::Extend::Pad, quality, opacity)));
+    target.fill_rect(&shown);
 }
 
 /// A paint as the rasteriser takes it, with how its own coordinates are
@@ -382,8 +398,8 @@ fn paint_type(paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Aff
     Some(match paint {
         Paint::Solid(color) => (PaintType::Solid((*color).into()), Affine::IDENTITY),
         Paint::Gradient(gradient) => (PaintType::Gradient(gradient.clone()), Affine::IDENTITY),
-        Paint::Image { image, extend } => (
-            PaintType::Image(image_brush(target.image_source(image), *extend, 1.0)),
+        Paint::Image { image, extend, quality } => (
+            PaintType::Image(image_brush(target.image_source(image, None), *extend, *quality, 1.0)),
             Affine::IDENTITY,
         ),
         Paint::Surface { name, width, height } => {
@@ -391,7 +407,7 @@ fn paint_type(paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Aff
             // states, whatever fineness it was made at.
             let shown = target.surface_source(name)?;
             let laid = Affine::scale_non_uniform(width / f64::from(shown.width), height / f64::from(shown.height));
-            (PaintType::Image(image_brush(shown.own, peniko::Extend::Pad, 1.0)), laid)
+            (PaintType::Image(image_brush(shown.own, peniko::Extend::Pad, ImageQuality::Medium, 1.0)), laid)
         }
     })
 }
@@ -399,6 +415,7 @@ fn paint_type(paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Aff
 fn image_brush(
     source: ImageSource,
     extend: peniko::Extend,
+    quality: ImageQuality,
     alpha: f32,
 ) -> peniko::ImageBrush<ImageSource> {
     peniko::ImageBrush {
@@ -406,7 +423,7 @@ fn image_brush(
         sampler: peniko::ImageSampler {
             x_extend: extend,
             y_extend: extend,
-            quality: peniko::ImageQuality::Medium,
+            quality,
             alpha,
         },
     }
@@ -482,8 +499,9 @@ macro_rules! impl_target {
             fn image_source(
                 &mut self,
                 image: &$crate::Image,
+                part: Option<vello_common::geometry::RectU16>,
             ) -> vello_common::paint::ImageSource {
-                $crate::replay::ImageSources::source(self.images, image)
+                $crate::replay::ImageSources::source(self.images, image, part)
             }
             fn surface_source(&mut self, name: &str) -> Option<$crate::replay::SurfaceSource> {
                 $crate::replay::ImageSources::surface(self.images, name)

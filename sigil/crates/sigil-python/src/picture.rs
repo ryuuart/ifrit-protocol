@@ -1,20 +1,16 @@
 use std::f64::consts::FRAC_PI_2;
 
 use kurbo::{
-    BezPath, Cap, Circle, Ellipse, Join, Line, ParamCurve, ParamCurveArclen, ParamCurveDeriv, Point,
-    Rect, Shape, Stroke, Vec2,
+    BezPath, Cap, Circle, Join, Line, PathEl, Point, Rect, Shape, Stroke, Vec2,
 };
-use peniko::{BlendMode, Compose, Extend, Fill, Mix};
+use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, Mix};
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyString, PyTuple};
 use sigil_picture::{Filter, Layer, Op, Paint, check_dashes, cpu, outline_tolerance};
 
 use crate::convert::{affine, color, refused};
-
-/// The accuracy arc lengths along a path are measured to, in path units.
-const ARCLEN_ACCURACY: f64 = 1e-3;
 
 /// An outline: straight and curved segments, open or closed.
 #[pyclass(module = "sigil._native", from_py_object)]
@@ -31,8 +27,9 @@ impl Path {
     }
 
     #[staticmethod]
-    fn rect(x: f64, y: f64, width: f64, height: f64) -> Self {
-        Self::of(&Rect::new(x, y, x + width, y + height))
+    fn rect(x: f64, y: f64, width: f64, height: f64) -> PyResult<Self> {
+        finite([("x", x), ("y", y), ("width", width), ("height", height)])?;
+        Ok(Self::of(&Rect::new(x, y, x + width, y + height)))
     }
 
     /// A rectangle with rounded corners. `radius` is one radius for every
@@ -53,6 +50,7 @@ impl Path {
                 .map_err(|_| corner_refused())?;
             [corner(&corners.0)?, corner(&corners.1)?, corner(&corners.2)?, corner(&corners.3)?]
         };
+        finite([("x", x), ("y", y), ("width", width), ("height", height)])?;
         Ok(Self {
             inner: rounded(Rect::new(x, y, x + width, y + height).abs(), radii),
         })
@@ -60,27 +58,30 @@ impl Path {
 
     #[staticmethod]
     fn circle(x: f64, y: f64, radius: f64) -> PyResult<Self> {
-        finite_radius(radius)?;
+        finite([("x", x), ("y", y), ("radius", radius)])?;
         Ok(Self::of(&Circle::new((x, y), radius)))
     }
 
     #[staticmethod]
     fn ellipse(x: f64, y: f64, radius_x: f64, radius_y: f64) -> PyResult<Self> {
-        finite_radius(radius_x)?;
-        finite_radius(radius_y)?;
-        Ok(Self::of(&Ellipse::new((x, y), (radius_x, radius_y), 0.0)))
+        finite([("x", x), ("y", y), ("radius_x", radius_x), ("radius_y", radius_y)])?;
+        Ok(Self {
+            inner: sigil_picture::ellipse(Point::new(x, y), Vec2::new(radius_x, radius_y)),
+        })
     }
 
     #[staticmethod]
-    fn line(x0: f64, y0: f64, x1: f64, y1: f64) -> Self {
-        Self::of(&Line::new((x0, y0), (x1, y1)))
+    fn line(x0: f64, y0: f64, x1: f64, y1: f64) -> PyResult<Self> {
+        finite([("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)])?;
+        Ok(Self::of(&Line::new((x0, y0), (x1, y1))))
     }
 
     #[staticmethod]
     #[pyo3(signature = (points, closed=true))]
-    fn polygon(points: Vec<(f64, f64)>, closed: bool) -> Self {
+    fn polygon(points: Vec<(f64, f64)>, closed: bool) -> PyResult<Self> {
         let mut inner = BezPath::new();
         for (index, point) in points.into_iter().enumerate() {
+            finite([("points", point.0), ("points", point.1)])?;
             if index == 0 {
                 inner.move_to(point);
             } else {
@@ -90,39 +91,47 @@ impl Path {
         if closed && !inner.is_empty() {
             inner.close_path();
         }
-        Self { inner }
+        Ok(Self { inner })
     }
 
     /// A path from the `d` attribute of an SVG `<path>`.
     #[staticmethod]
     fn from_svg(data: &str) -> PyResult<Self> {
-        BezPath::from_svg(data)
-            .map(|inner| Self { inner })
-            .map_err(|problem| PyValueError::new_err(format!("that is not SVG path data: {problem}")))
+        let refuse = |problem: &str| PyValueError::new_err(format!("that is not SVG path data: {problem}"));
+        let inner = BezPath::from_svg(data).map_err(|problem| refuse(&problem.to_string()))?;
+        if !inner.is_finite() {
+            return Err(refuse("a number in it is not finite"));
+        }
+        Ok(Self { inner })
     }
 
     fn to_svg(&self) -> String {
         self.inner.to_svg()
     }
 
-    fn move_to(&mut self, x: f64, y: f64) {
+    fn move_to(&mut self, x: f64, y: f64) -> PyResult<()> {
+        finite([("x", x), ("y", y)])?;
         self.inner.move_to((x, y));
+        Ok(())
     }
 
     fn line_to(&mut self, x: f64, y: f64) -> PyResult<()> {
         self.started()?;
+        finite([("x", x), ("y", y)])?;
         self.inner.line_to((x, y));
         Ok(())
     }
 
     fn quad_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) -> PyResult<()> {
         self.started()?;
+        finite([("cx", cx), ("cy", cy), ("x", x), ("y", y)])?;
         self.inner.quad_to((cx, cy), (x, y));
         Ok(())
     }
 
     fn curve_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> PyResult<()> {
         self.started()?;
+        finite([("c1x", c1x), ("c1y", c1y), ("c2x", c2x), ("c2y", c2y), ("x", x), ("y", y)])?;
         self.inner.curve_to((c1x, c1y), (c2x, c2y), (x, y));
         Ok(())
     }
@@ -139,10 +148,11 @@ impl Path {
         (bounds.x0, bounds.y0, bounds.x1, bounds.y1)
     }
 
-    fn transformed(&self, transform: [f64; 6]) -> Self {
-        Self {
+    fn transformed(&self, transform: [f64; 6]) -> PyResult<Self> {
+        finite(transform.map(|coefficient| ("transform", coefficient)))?;
+        Ok(Self {
             inner: kurbo::Affine::new(transform) * &self.inner,
-        }
+        })
     }
 
     /// The path with every subpath run the other way round. Under the
@@ -159,9 +169,55 @@ impl Path {
         self.inner.extend(other.inner.elements().iter().copied());
     }
 
+    /// The path's segments as SVG writes them, each the letter of its
+    /// command and the numbers after it: `("M", (x, y))`, `("L", (x, y))`,
+    /// `("Q", (cx, cy, x, y))`, `("C", (c1x, c1y, c2x, c2y, x, y))` and
+    /// `("Z", ())`, in absolute coordinates.
+    fn segments<'py>(&self, py: Python<'py>) -> PyResult<Vec<(&'static str, Bound<'py, PyTuple>)>> {
+        self.inner
+            .elements()
+            .iter()
+            .map(|element| {
+                let (letter, points): (_, &[Point]) = match element {
+                    PathEl::MoveTo(point) => ("M", &[*point]),
+                    PathEl::LineTo(point) => ("L", &[*point]),
+                    PathEl::QuadTo(control, point) => ("Q", &[*control, *point]),
+                    PathEl::CurveTo(first, second, point) => ("C", &[*first, *second, *point]),
+                    PathEl::ClosePath => ("Z", &[]),
+                };
+                let numbers: Vec<f64> = points.iter().flat_map(|point| [point.x, point.y]).collect();
+                Ok((letter, PyTuple::new(py, numbers)?))
+            })
+            .collect()
+    }
+
+    /// The path's subpaths, each as a path of its own.
+    fn subpaths(&self) -> Vec<Self> {
+        sigil_picture::subpaths(&self.inner).into_iter().map(|inner| Self { inner }).collect()
+    }
+
+    /// Whether every subpath is closed. A path with none is not.
+    fn is_closed(&self) -> bool {
+        sigil_picture::is_closed(&self.inner)
+    }
+
+    /// The points of the straight lines that stand for the path, no further
+    /// from its curves than about `tolerance` units, every subpath's after
+    /// the one before. A closed subpath does not say the point it began at
+    /// again, so `polygon(path.points(), path.is_closed())` is one subpath
+    /// drawn in straight lines.
+    #[pyo3(signature = (tolerance=0.1))]
+    fn points(&self, tolerance: f64) -> PyResult<Vec<(f64, f64)>> {
+        finite([("tolerance", tolerance)])?;
+        if tolerance <= 0.0 {
+            return Err(PyValueError::new_err(format!("'tolerance' is more than 0, not {tolerance}")));
+        }
+        Ok(sigil_picture::points(&self.inner, tolerance).into_iter().map(Into::into).collect())
+    }
+
     /// The length of the path, every subpath end to end.
     fn length(&self) -> f64 {
-        self.inner.segments().map(|segment| segment.arclen(ARCLEN_ACCURACY)).sum()
+        sigil_picture::length(&self.inner)
     }
 
     /// The area the path encloses, every subpath taken as closed. It is
@@ -174,20 +230,12 @@ impl Path {
 
     /// The point `distance` along the path and the direction the path is
     /// heading there, as `(x, y, angle)` with the angle in radians. A
-    /// distance before the start or past the end is held at that end.
+    /// distance before the start or past the end is held at that end. Where
+    /// a segment goes nowhere the heading is that of the nearest that does,
+    /// and 0 on a path that goes nowhere at all.
     fn sample(&self, distance: f64) -> PyResult<(f64, f64, f64)> {
-        let mut remaining = distance.max(0.0);
-        let mut last = None;
-        for segment in self.inner.segments() {
-            let length = segment.arclen(ARCLEN_ACCURACY);
-            last = Some(segment);
-            if remaining <= length {
-                let t = segment.inv_arclen(remaining, ARCLEN_ACCURACY);
-                return Ok(at(segment, t));
-            }
-            remaining -= length;
-        }
-        last.map(|segment| at(segment, 1.0))
+        sigil_picture::sample(&self.inner, distance)
+            .map(|(point, heading)| (point.x, point.y, heading))
             .ok_or_else(|| PyValueError::new_err("an empty path has no points to sample"))
     }
 
@@ -217,13 +265,16 @@ impl Path {
     }
 }
 
-/// Refuses the infinite radius of a circle or an ellipse: no curves run
-/// around it.
-fn finite_radius(radius: f64) -> PyResult<()> {
-    if radius.is_infinite() {
-        return Err(PyValueError::new_err(format!("a circle's or an ellipse's radius is finite, not {radius}")));
+/// Refuses the first number that is not finite, by the name of the argument
+/// it was given as.
+fn finite<const COUNT: usize>(given: [(&str, f64); COUNT]) -> PyResult<()> {
+    match given.iter().find(|(_, value)| !value.is_finite()) {
+        Some((name, value)) => Err(PyValueError::new_err(format!(
+            "'{name}' is a finite number, not {}",
+            if value.is_nan() { "nan".to_owned() } else { value.to_string() }
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 fn corner_refused() -> PyErr {
@@ -292,17 +343,12 @@ fn rounded(rect: Rect, radii: [Vec2; 4]) -> BezPath {
     path
 }
 
-fn at(segment: kurbo::PathSeg, t: f64) -> (f64, f64, f64) {
-    let point: Point = segment.eval(t);
-    let heading = match segment {
-        kurbo::PathSeg::Line(line) => line.p1 - line.p0,
-        kurbo::PathSeg::Quad(quad) => quad.deriv().eval(t).to_vec2(),
-        kurbo::PathSeg::Cubic(cubic) => cubic.deriv().eval(t).to_vec2(),
-    };
-    (point.x, point.y, heading.atan2())
-}
-
 /// A colour that changes across a shape.
+///
+/// `spread_method` says what lies before the first stop and past the last,
+/// in the words SVG gives a gradient's `spreadMethod`: `pad` carries the end
+/// colours on, `repeat` begins the colours again and `reflect` runs them
+/// back and forth.
 #[pyclass(module = "sigil._native", frozen, from_py_object)]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Gradient {
@@ -314,20 +360,37 @@ impl Gradient {
     /// Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
     /// `(offset, colour)` with the offset from 0 to 1.
     #[staticmethod]
-    fn linear(x0: f64, y0: f64, x1: f64, y1: f64, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
-        Self::with(peniko::Gradient::new_linear((x0, y0), (x1, y1)), stops)
+    #[pyo3(signature = (x0, y0, x1, y1, stops, *, spread_method="pad"))]
+    fn linear(
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        spread_method: &str,
+    ) -> PyResult<Self> {
+        Self::with(peniko::Gradient::new_linear((x0, y0), (x1, y1)), stops, spread_method)
     }
 
     /// Colours outward from a centre to a radius.
     #[staticmethod]
-    fn radial(x: f64, y: f64, radius: f32, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
-        Self::with(peniko::Gradient::new_radial((x, y), radius), stops)
+    #[pyo3(signature = (x, y, radius, stops, *, spread_method="pad"))]
+    fn radial(x: f64, y: f64, radius: f32, stops: Vec<(f32, Bound<'_, PyAny>)>, spread_method: &str) -> PyResult<Self> {
+        Self::with(peniko::Gradient::new_radial((x, y), radius), stops, spread_method)
     }
 
     /// Colours around a centre, between two angles in radians.
     #[staticmethod]
-    fn sweep(x: f64, y: f64, start: f32, end: f32, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
-        Self::with(peniko::Gradient::new_sweep((x, y), start, end), stops)
+    #[pyo3(signature = (x, y, start, end, stops, *, spread_method="pad"))]
+    fn sweep(
+        x: f64,
+        y: f64,
+        start: f32,
+        end: f32,
+        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        spread_method: &str,
+    ) -> PyResult<Self> {
+        Self::with(peniko::Gradient::new_sweep((x, y), start, end), stops, spread_method)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -336,7 +399,12 @@ impl Gradient {
 }
 
 impl Gradient {
-    fn with(gradient: peniko::Gradient, stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Self> {
+    fn with(
+        gradient: peniko::Gradient,
+        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        spread_method: &str,
+    ) -> PyResult<Self> {
+        let extend = extend(spread_method)?;
         if stops.len() < 2 {
             return Err(PyValueError::new_err("a gradient needs at least two stops"));
         }
@@ -345,8 +413,62 @@ impl Gradient {
             read.push((*offset, peniko::Color::from(color(value)?)));
         }
         Ok(Self {
-            inner: gradient.with_stops(read.as_slice()),
+            inner: gradient.with_extend(extend).with_stops(read.as_slice()),
         })
+    }
+}
+
+/// What a paint does past its edge, by SVG's word for it.
+fn extend(spread_method: &str) -> PyResult<Extend> {
+    match spread_method {
+        "pad" => Ok(Extend::Pad),
+        "repeat" => Ok(Extend::Repeat),
+        "reflect" => Ok(Extend::Reflect),
+        other => Err(PyValueError::new_err(format!(
+            "'{other}' is not a spread_method: use pad, repeat or reflect"
+        ))),
+    }
+}
+
+/// How an image is sampled, by CSS's word for it.
+fn quality(image_rendering: &str) -> PyResult<ImageQuality> {
+    match image_rendering {
+        "auto" => Ok(ImageQuality::Medium),
+        "pixelated" => Ok(ImageQuality::Low),
+        other => Err(PyValueError::new_err(format!(
+            "'{other}' is not an image_rendering: use auto or pixelated"
+        ))),
+    }
+}
+
+/// An image as a paint that says what it does past its own edge and how it
+/// is sampled, made by `Image.pattern`.
+#[pyclass(module = "sigil._native", frozen, from_py_object)]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Pattern {
+    image: sigil_picture::Image,
+    extend: Extend,
+    quality: ImageQuality,
+}
+
+#[pymethods]
+impl Pattern {
+    fn __eq__(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    fn __repr__(&self) -> String {
+        let spread_method = match self.extend {
+            Extend::Pad => "pad",
+            Extend::Repeat => "repeat",
+            Extend::Reflect => "reflect",
+        };
+        let image_rendering = if self.quality == ImageQuality::Low { "pixelated" } else { "auto" };
+        format!(
+            "Image({}x{}).pattern({spread_method:?}, image_rendering={image_rendering:?})",
+            self.image.width(),
+            self.image.height()
+        )
     }
 }
 
@@ -406,6 +528,20 @@ impl Image {
         PyBytes::new(py, &encoded)
     }
 
+    /// The image as a paint that goes on past its own edge: `repeat` lays it
+    /// again and again, `reflect` turns every other one over, and `pad`
+    /// carries its edge on, as an image given as a paint itself does.
+    /// `image_rendering` is `auto` to mix neighbouring pixels where the
+    /// image is drawn at another size, or `pixelated` to show the nearest.
+    #[pyo3(signature = (spread_method="repeat", *, image_rendering="auto"))]
+    fn pattern(&self, spread_method: &str, image_rendering: &str) -> PyResult<Pattern> {
+        Ok(Pattern {
+            image: self.inner.clone(),
+            extend: extend(spread_method)?,
+            quality: quality(image_rendering)?,
+        })
+    }
+
     fn pixel(&self, x: u32, y: u32) -> PyResult<(u8, u8, u8, u8)> {
         if x >= self.inner.width() || y >= self.inner.height() {
             return Err(PyValueError::new_err(format!(
@@ -427,7 +563,8 @@ impl Image {
     }
 }
 
-/// What a shape is painted with: a colour, a gradient, an image, or
+/// What a shape is painted with: a colour, a gradient, an image, a pattern
+/// of one, or
 /// `(name, width, height)`, the texture a device is handed under a name,
 /// laid over that many units from the shape's origin.
 pub(crate) fn paint(value: &Bound<'_, PyAny>) -> PyResult<Paint> {
@@ -441,11 +578,27 @@ pub(crate) fn paint(value: &Bound<'_, PyAny>) -> PyResult<Paint> {
         return Ok(Paint::Image {
             image: image.get().inner.clone(),
             extend: Extend::Pad,
+            quality: ImageQuality::Medium,
         });
     }
-    color(value).map(Paint::Solid).map_err(|_| {
-        PyTypeError::new_err("a paint is a colour, a Gradient, an Image or a surface's name with its size")
+    if let Ok(pattern) = value.cast::<Pattern>() {
+        let Pattern { image, extend, quality } = pattern.get().clone();
+        return Ok(Paint::Image { image, extend, quality });
+    }
+    color(value).map(Paint::Solid).map_err(|problem| {
+        // Text can only be a colour, so what is wrong with it is said.
+        if value.is_instance_of::<PyString>() {
+            return problem;
+        }
+        PyTypeError::new_err("a paint is a colour, a Gradient, an Image, a Pattern or a surface's name with its size")
     })
+}
+
+/// Refuses what a picture cannot be painted with, as recording a fill with
+/// it would.
+#[pyfunction]
+pub(crate) fn check_paint(value: &Bound<'_, PyAny>) -> PyResult<()> {
+    paint(value).map(drop)
 }
 
 /// A blend by its name. How the colours of a layer mix with what is
@@ -626,10 +779,27 @@ impl Picture {
         Ok(())
     }
 
-    /// An image with its top-left corner on the origin, one pixel a unit.
-    #[pyo3(signature = (image, transform=None, opacity=1.0))]
-    fn image(&mut self, image: &Image, transform: Option<[f64; 6]>, opacity: f32) {
-        self.inner.image(&image.inner, affine(transform), opacity);
+    /// An image with its top-left corner on the origin, one pixel a unit,
+    /// or the part of it inside `source`, `(x, y, width, height)` in its
+    /// pixels, with that rectangle's top-left corner there.
+    #[pyo3(signature = (image, transform=None, opacity=1.0, source=None, image_rendering="auto"))]
+    fn image(
+        &mut self,
+        image: &Image,
+        transform: Option<[f64; 6]>,
+        opacity: f32,
+        source: Option<[f64; 4]>,
+        image_rendering: &str,
+    ) -> PyResult<()> {
+        let source = source
+            .map(|[x, y, width, height]| {
+                finite([("source", x), ("source", y), ("source", width), ("source", height)])?;
+                Ok::<_, PyErr>(Rect::new(x, y, x + width, y + height))
+            })
+            .transpose()?;
+        self.inner
+            .image_part(&image.inner, source, quality(image_rendering)?, affine(transform), opacity);
+        Ok(())
     }
 
     /// The texture a device is handed under `name`, laid over the rectangle

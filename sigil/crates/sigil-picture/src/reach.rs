@@ -183,14 +183,13 @@ pub(crate) fn own_reach(op: &Op) -> Option<Rect> {
         }
         Op::Image {
             image,
+            source,
+            quality: _,
             transform,
             opacity: _,
-        } => Some(transform.transform_rect_bbox(Rect::new(
-            0.0,
-            0.0,
-            f64::from(image.width()),
-            f64::from(image.height()),
-        ))),
+        } => image.shown(*source).map(|(shown, corner)| {
+            transform.transform_rect_bbox(shown - corner)
+        }),
         Op::Surface {
             name: _,
             width,

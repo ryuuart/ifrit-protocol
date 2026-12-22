@@ -3,6 +3,7 @@
 
 use kurbo::Affine;
 use sigil_core::{Color, Error, Result};
+use vello_common::geometry::RectU16;
 use vello_cpu::{Level, Pixmap, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources};
 
 use crate::filters::Surround;
@@ -22,8 +23,11 @@ pub(crate) struct Pixmaps;
 impl ImageSources for Pixmaps {
     const MARKS_CLIPS: bool = false;
 
-    fn source(&mut self, image: &Image) -> vello_common::paint::ImageSource {
-        image.pixmap_source()
+    fn source(&mut self, image: &Image, part: Option<RectU16>) -> vello_common::paint::ImageSource {
+        match part {
+            Some(part) => image.part(part).pixmap_source(),
+            None => image.pixmap_source(),
+        }
     }
 
     fn surface(&mut self, _name: &str) -> Option<crate::replay::SurfaceSource> {
@@ -156,9 +160,10 @@ pub(crate) fn pixel_size(width: f64, height: f64, scale: f64) -> Result<(u16, u1
 #[cfg(test)]
 mod tests {
     use kurbo::{Affine, Circle, Rect, Shape};
+    use peniko::{Extend, ImageQuality};
 
     use super::*;
-    use crate::{Filter, Layer, Op};
+    use crate::{Filter, Layer, Op, Paint};
 
     fn reference() -> Options {
         Options {
@@ -184,6 +189,47 @@ mod tests {
                 let expected = if inside { [255, 51, 102, 255] } else { [0, 0, 0, 0] };
                 assert_eq!(image.pixel(x, y), expected, "pixel ({x}, {y})");
             }
+        }
+    }
+
+    /// Four pixels side by side: red, green, blue and white.
+    fn strip() -> Image {
+        let pixels = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255; 4]].concat();
+        Image::from_rgba8(4, 1, pixels).unwrap()
+    }
+
+    #[test]
+    fn a_part_of_an_image_shows_no_pixel_from_beside_it() {
+        let mut picture = Picture::new();
+        // Green and blue, four times as large, then the same with half of
+        // what is asked for past the image's end.
+        let part = Some(Rect::new(1.0, 0.0, 3.0, 1.0));
+        picture.image_part(&strip(), part, ImageQuality::Medium, Affine::scale(4.0), 1.0);
+        let past = Some(Rect::new(3.0, 0.0, 5.0, 1.0));
+        picture.image_part(&strip(), past, ImageQuality::Medium, Affine::translate((8.0, 0.0)) * Affine::scale(4.0), 1.0);
+        let image = render(&picture, 16.0, 4.0, &reference()).unwrap();
+        assert_eq!(image.pixel(0, 1), [0, 255, 0, 255]);
+        assert_eq!(image.pixel(7, 1), [0, 0, 255, 255]);
+        let [red, green, blue, _] = image.pixel(3, 1);
+        assert!(red == 0 && green > 0 && blue > 0, "the two are mixed where they meet");
+        assert_eq!(image.pixel(8, 1), [255; 4]);
+        assert_eq!(image.pixel(12, 1), [0; 4]);
+        assert_eq!(picture.ink_bounds(), Some(Rect::new(0.0, 0.0, 12.0, 4.0)));
+    }
+
+    #[test]
+    fn an_image_shown_by_its_nearest_pixel_is_blocks_of_its_own_colours() {
+        let mut picture = Picture::new();
+        picture.image_part(&strip(), None, ImageQuality::Low, Affine::scale(4.0), 1.0);
+        picture.fill(
+            &Rect::new(0.0, 4.0, 16.0, 5.0),
+            Paint::Image { image: strip(), extend: Extend::Repeat, quality: ImageQuality::Low },
+            Affine::IDENTITY,
+        );
+        let image = render(&picture, 16.0, 5.0, &reference()).unwrap();
+        for x in 0..16 {
+            assert_eq!(image.pixel(x, 2), strip().pixel(x / 4, 0), "column {x}");
+            assert_eq!(image.pixel(x, 4), strip().pixel(x % 4, 0), "column {x} of the paint");
         }
     }
 

@@ -147,7 +147,11 @@ unsafe fn read_paint(recorder: &mut Recorder<'_>, paint: &Paint) -> Result<Optio
                 alpha: image.alpha,
                 pixels,
             };
-            Ok(recorder.image(lent)?.map(|image| picture::Paint::Image { image, extend }))
+            Ok(recorder.image(lent)?.map(|image| picture::Paint::Image {
+                image,
+                extend,
+                quality: picture::ImageQuality::Medium,
+            }))
         }
         other => Err(convert::unknown("a paint kind", other)),
     }

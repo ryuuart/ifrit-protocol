@@ -50,7 +50,7 @@ struct Uploaded {
 impl ImageSources for Textures {
     const MARKS_CLIPS: bool = true;
 
-    fn source(&mut self, image: &Image) -> ImageSource {
+    fn source(&mut self, image: &Image, part: Option<RectU16>) -> ImageSource {
         let id = TextureId(image.id());
         let draw = self.draw;
         let entry = self.uploaded.entry(image.id()).or_insert_with(|| {
@@ -90,7 +90,7 @@ impl ImageSources for Textures {
             }
         });
         entry.last_used = draw;
-        ImageSource::external_texture(id, TextureRegion::Full, entry.translucent)
+        ImageSource::external_texture(id, part.map_or(TextureRegion::Full, TextureRegion::Rect), entry.translucent)
     }
 
     fn surface(&mut self, name: &str) -> Option<SurfaceSource> {

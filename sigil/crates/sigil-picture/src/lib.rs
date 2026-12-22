@@ -27,6 +27,7 @@ mod picture;
 mod reach;
 mod replay;
 mod strikes;
+mod subpaths;
 #[cfg(test)]
 mod test_extremes;
 #[cfg(test)]
@@ -39,9 +40,10 @@ pub use image::{Image, WeakImage};
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
 pub use outlines::{check_dashes, outline_tolerance};
 pub use picture::Picture;
+pub use subpaths::{ellipse, heading, is_closed, length, points, sample, subpaths};
 
 pub use kurbo;
 pub use peniko;
 
 pub use kurbo::{Affine, BezPath, Cap, Join, Point, Rect, Shape, Stroke, Vec2};
-pub use peniko::{BlendMode, Compose, Extend, Fill, Gradient, Mix};
+pub use peniko::{BlendMode, Compose, Extend, Fill, Gradient, ImageQuality, Mix};

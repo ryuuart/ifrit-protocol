@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use kurbo::{Affine, Shape, Stroke};
-use peniko::Fill;
+use kurbo::{Affine, Rect, Shape, Stroke};
+use peniko::{Fill, ImageQuality};
 
 use crate::ink::{Appended, Ink, Kept, Walk};
 use crate::outlines::outline;
@@ -145,6 +145,28 @@ impl Picture {
     pub fn image(&mut self, image: &Image, transform: Affine, opacity: f32) {
         self.edit().push(Op::Image {
             image: image.clone(),
+            source: None,
+            quality: ImageQuality::Medium,
+            transform,
+            opacity,
+        });
+    }
+
+    /// Shows the part of `image` inside `source`, a rectangle in its
+    /// pixels, with that rectangle's top-left corner on the origin, or the
+    /// whole of it; sampled per `quality`.
+    pub fn image_part(
+        &mut self,
+        image: &Image,
+        source: Option<Rect>,
+        quality: ImageQuality,
+        transform: Affine,
+        opacity: f32,
+    ) {
+        self.edit().push(Op::Image {
+            image: image.clone(),
+            source,
+            quality,
             transform,
             opacity,
         });
