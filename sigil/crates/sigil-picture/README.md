@@ -28,7 +28,9 @@ an operation means.
 - **`gpu::Rasteriser`** (feature `gpu`) draws into a texture view on a
   wgpu device the caller owns, encoding into the caller's command
   encoder, so several pictures and whatever else the caller records
-  share one submission in the order they were encoded. `gpu::Headless`
+  share one submission in the order they were encoded. What a small
+  target costs to draw does not depend on how large a picture was drawn
+  before it: small targets have a renderer of their own. `gpu::Headless`
   owns a device for tests and tools.
 
 The device leaves out what cannot reach its target: an operation whose
@@ -61,7 +63,14 @@ the ink and may be larger:
 
 Each operation's rectangle is worked out in the layers it stands in, the
 first time anything asks, and kept with the picture until it changes, so
-asking again costs nothing. Each kind of operation, filter and
+asking again costs nothing. A recording appended to a picture, neither
+turned nor skewed, brings its rectangles with it when they are known,
+and they are worked out for it the second time it is appended: the
+device then passes over one that misses its target by a single test, and
+tests the operations of one that does not by the rectangles they had,
+placed as the recording is, with none worked out again however many
+pictures it is appended to. `ink_bounds()` still answers from every
+operation. Each kind of operation, filter and
 composition is named where the rectangles are worked out, so one added
 without an answer does not compile.
 
@@ -97,9 +106,17 @@ from that picture in its place: under the surface's transform and
 opacity, whole, so a surface that was a picture drawn into a texture can
 be drawn as that picture where no texture can stand for it.
 
-Only the device executor draws one: `gpu::Rasteriser::draw` takes the
-textures by name, premultiplied and sRGB encoded, on its own device, and
-refuses a picture that names one it was not handed. `cpu::render` refuses
+Only the device executor draws one: `gpu::Rasteriser::draw` asks for each
+by name and is answered the texture it is in, premultiplied and sRGB
+encoded, on its own device, and the rectangle of that texture's pixels
+that are the surface, which is all of it or lies beside others. It
+refuses a picture that names one it was not handed. Every surface of one
+texture that is shown on whole pixels is drawn together, for about what a
+filled rectangle costs, where a texture for each is one more change of
+what the device samples. `surfaces_on_whole_pixels(scale)` lists those a
+picture shows only so, with the same pixels as from a texture of their
+own; shown otherwise, one that lies beside others is kept from sampling
+them, at the price of a rounding of its own. `cpu::render` refuses
 any picture that shows a surface or paints with one.
 
 ## Images

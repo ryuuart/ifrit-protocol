@@ -4,10 +4,11 @@
 
 use std::collections::HashMap;
 
+use super::pages::Placed;
 use super::pipeline::Mode;
 use super::pool::Target;
 use super::{Compositor, Made, Room, Size};
-use crate::{FORMAT, Shader};
+use crate::{FORMAT, Region, Shader};
 
 /// A finished composition kept for the next frame of its run to read.
 #[derive(Debug)]
@@ -22,19 +23,29 @@ pub(super) struct Kept {
 /// each lose the other's.
 pub(super) const RETENTION: u64 = 8;
 
-/// A surface's texture kept between frames, with what it was made from.
+/// Where a surface kept between frames is.
+#[derive(Debug)]
+pub(super) enum Home {
+    /// A texture of its own.
+    Own(Target),
+    /// A place on a page.
+    Page(Placed),
+}
+
+/// A surface kept between frames, with what it was made from.
 #[derive(Debug)]
 pub(super) struct Retained {
     version: u64,
-    target: Target,
+    pub(super) home: Home,
     /// The render that last read it.
     pub(super) read: u64,
 }
 
-/// Which kept texture is which: the run of frames, the surface's name
+/// Which kept surface is which: the run of frames, the surface's name
 /// (the frame's own composition has none), and, for a surface made for
-/// whatever reads it, the room it was made in.
-pub(super) type Place = (u64, String, Option<(Size, u64)>);
+/// whatever reads it, the room it was made in and whether it was made for
+/// a page.
+pub(super) type Place = (u64, String, Option<(Size, u64, bool)>);
 
 impl Compositor {
     /// Whether a shader's program reads the frame's time, by the device's
@@ -46,18 +57,43 @@ impl Compositor {
             .map_or(true, |pipeline| pipeline.clocked)
     }
 
-    /// The texture kept at a place, when it was made from `version` at
-    /// `size`. One that was made from anything else goes back to be drawn
-    /// into again.
-    pub(super) fn kept(&mut self, place: &Place, version: Option<u64>, size: Size) -> Option<wgpu::TextureView> {
+    /// The surface kept at a place, when it was made from `version` at
+    /// `size`. Where one was that was made from anything else goes back to
+    /// be drawn into again.
+    pub(super) fn kept(&mut self, place: &Place, version: Option<u64>, size: Size) -> Option<Region> {
         let kept = self.retained.get_mut(place)?;
-        if version == Some(kept.version) && kept.target.size == size {
+        let region = match &kept.home {
+            Home::Own(target) => Region::whole(&target.view),
+            Home::Page(placed) => placed.region.clone(),
+        };
+        if version == Some(kept.version) && (region.width, region.height) == size {
             kept.read = self.renders;
-            return Some(kept.target.view.clone());
+            return Some(region);
         }
         let stale = self.retained.remove(place)?;
-        self.give_back(stale.target);
+        self.leave(stale.home);
         None
+    }
+
+    /// Lets go of where a kept surface was.
+    pub(super) fn leave(&mut self, home: Home) {
+        match home {
+            Home::Own(target) => self.give_back(target),
+            Home::Page(placed) => self.take_off_its_page(&placed),
+        }
+    }
+
+    /// Keeps a surface made from `version` at its place for the frames
+    /// after.
+    pub(super) fn retain(&mut self, place: Place, version: u64, home: Home) {
+        let kept = Retained {
+            version,
+            home,
+            read: self.renders,
+        };
+        if let Some(before) = self.retained.insert(place, kept) {
+            self.leave(before.home);
+        }
     }
 
     /// Settles where a texture just drawn into goes: kept at its place for
@@ -65,16 +101,7 @@ impl Compositor {
     /// otherwise held until this frame is recorded.
     pub(super) fn keep(&mut self, place: Place, version: Option<u64>, target: Target, made: &mut Made) {
         match version {
-            Some(version) => {
-                let kept = Retained {
-                    version,
-                    target,
-                    read: self.renders,
-                };
-                if let Some(before) = self.retained.insert(place, kept) {
-                    self.give_back(before.target);
-                }
-            }
+            Some(version) => self.retain(place, version, Home::Own(target)),
             None => made.held.push(target),
         }
     }

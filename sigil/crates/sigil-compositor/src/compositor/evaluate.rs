@@ -81,14 +81,14 @@ impl Compositor {
     ) -> Result<Value> {
         match node {
             Node::Source(name) => {
-                let view = scope.sources.get(name).ok_or_else(|| {
+                let region = scope.sources.get(name).ok_or_else(|| {
                     Error::new(format!(
                         "the composition reads a source named '{name}' and the frame supplies \
                          none by that name"
                     ))
                 })?;
                 Ok(Value {
-                    view: view.clone(),
+                    view: region.view.clone(),
                     owned: None,
                 })
             }

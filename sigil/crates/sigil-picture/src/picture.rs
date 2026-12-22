@@ -1,10 +1,14 @@
 //! A picture: a drawing recorded as a list of operations, and the verbs
 //! that record them.
 
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+
 use kurbo::{Affine, Shape, Stroke};
 use peniko::Fill;
 
-use crate::ink::{Ink, Kept};
+use crate::ink::{Appended, Ink, Kept, Walk};
+use crate::replay::on_whole_pixels;
 use crate::{GlyphRun, Image, Layer, Op, Paint};
 
 /// A drawing recorded as a list of operations.
@@ -13,11 +17,21 @@ use crate::{GlyphRun, Image, Layer, Op, Paint};
 /// by appending, compares with `==`, and can be drawn any number of times at
 /// any size by any executor. Recording is cheap; nothing is rasterised until
 /// an executor is asked.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct Picture {
     ops: Vec<Op>,
     open_layers: usize,
     ink: Kept,
+    /// The recordings appended with what they can ink known, in order and
+    /// none inside another. Like `ink` no part of the picture's value:
+    /// operations are only ever added after them.
+    appended: Vec<Appended>,
+}
+
+impl PartialEq for Picture {
+    fn eq(&self, other: &Self) -> bool {
+        self.open_layers == other.open_layers && self.ops == other.ops
+    }
 }
 
 impl Picture {
@@ -56,6 +70,25 @@ impl Picture {
     /// Where each operation can leave ink, worked out once.
     pub(crate) fn ink(&self) -> &Ink {
         self.ink.get_or_work_out(&self.ops)
+    }
+
+    /// Where each operation can leave ink, when that was worked out.
+    #[cfg(test)]
+    pub(crate) fn worked_out(&self) -> Option<&Ink> {
+        self.ink.get()
+    }
+
+    /// The operations walked for what can ink inside `within`. The
+    /// recordings appended with what they can ink known are not worked out
+    /// again.
+    pub(crate) fn walk(&self, within: kurbo::Rect) -> Walk<'_> {
+        match self.ink.get() {
+            None if !self.appended.is_empty() => {
+                let ink = Ink::of(&self.ops, &self.appended);
+                Walk::new(Cow::Owned(ink), &self.appended, within)
+            }
+            _ => Walk::new(Cow::Borrowed(self.ink()), &[], within),
+        }
     }
 
     /// The operations, to be changed: what was worked out from them is let
@@ -130,15 +163,44 @@ impl Picture {
     /// The names of the surfaces this picture shows or paints with, each
     /// once, in the order they are first met.
     pub fn surfaces(&self) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
+        let mut met = HashSet::new();
+        self.ops
+            .iter()
+            .filter_map(Op::surface)
+            .filter(|name| met.insert(name.as_str()))
+            .cloned()
+            .collect()
+    }
+
+    /// The names of the surfaces that, with the picture drawn at `scale`,
+    /// are shown only where their own pixels land one for one on the
+    /// target's: unturned, on whole pixels, over as many pixels as their
+    /// size comes to. Such a surface is shown as well from pixels that lie
+    /// beside others' in one texture. A surface used as a paint is none.
+    pub fn surfaces_on_whole_pixels(&self, scale: f64) -> HashSet<String> {
+        let mut names: HashMap<&str, bool> = HashMap::new();
         for op in &self.ops {
-            if let Some(name) = op.surface()
-                && !names.contains(name)
+            let Some(name) = op.surface() else { continue };
+            let whole = if let Op::Surface {
+                width,
+                height,
+                transform,
+                ..
+            } = op
             {
-                names.push(name.clone());
-            }
+                let fitted = |length: f64| length / (length * scale).ceil();
+                let fitted = Affine::scale_non_uniform(fitted(*width), fitted(*height));
+                on_whole_pixels(Affine::scale(scale) * *transform * fitted)
+            } else {
+                false
+            };
+            *names.entry(name).or_insert(true) &= whole;
         }
         names
+            .into_iter()
+            .filter(|(_, whole)| *whole)
+            .map(|(name, _)| name.to_owned())
+            .collect()
     }
 
     /// Whether drawing the picture over something reads what lies beneath
@@ -221,7 +283,7 @@ impl Picture {
     /// Gives each surface named by a key of `names` the name it maps to.
     /// Every name is read before any is written, so two surfaces can trade
     /// names.
-    pub fn rename_surfaces(&mut self, names: &std::collections::HashMap<String, String>) {
+    pub fn rename_surfaces(&mut self, names: &HashMap<String, String>) {
         for op in self.edit() {
             if let Some(name) = op.surface_mut()
                 && let Some(renamed) = names.get(name.as_str())
@@ -275,6 +337,16 @@ impl Picture {
     /// Layers the other picture left open are closed at the end of what is
     /// appended, so a fragment can never swallow what follows it.
     pub fn append(&mut self, other: &Picture, transform: Affine) {
+        let start = self.ops.len();
+        match other.ink.to_append(&other.ops) {
+            Some(ink) if other.open_layers == 0 && !other.is_empty() => {
+                self.appended.extend(Appended::new(start, other.ops.len(), ink, transform));
+            }
+            _ => {
+                let nested = other.appended.iter().filter_map(|recording| recording.within(start, transform));
+                self.appended.extend(nested);
+            }
+        }
         let ops = self.edit();
         ops.reserve(other.ops.len() + other.open_layers);
         for op in &other.ops {

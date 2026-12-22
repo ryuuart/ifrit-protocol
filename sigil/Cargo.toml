@@ -61,6 +61,10 @@ smallvec = "1.16"
 # feature reads each style value from CSS text.
 taffy = { version = "0.16.1", features = ["parse"] }
 
+# Gives out rectangles of a larger one and takes them back, for the small
+# surfaces the compositor keeps side by side in one texture.
+guillotiere = "0.7.0"
+
 # The CSS tokenizer sigil-core reads a length of time with.
 cssparser = "0.38.0"
 

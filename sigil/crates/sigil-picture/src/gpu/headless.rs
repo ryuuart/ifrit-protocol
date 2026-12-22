@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use kurbo::Rect;
 use sigil_core::{Color, Error, Result};
 
 use super::{FORMAT, Rasteriser};
@@ -24,6 +25,17 @@ impl std::fmt::Debug for Headless {
             .debug_struct("Headless")
             .field("adapter", &self.adapter)
             .finish_non_exhaustive()
+    }
+}
+
+/// Each surface as the whole of the texture under its name.
+fn whole<'a>(
+    surfaces: &'a HashMap<String, wgpu::TextureView>,
+) -> impl Fn(&str) -> Option<(&'a wgpu::TextureView, Rect)> + 'a {
+    move |name| {
+        let view = surfaces.get(name)?;
+        let texture = view.texture();
+        Some((view, Rect::new(0.0, 0.0, f64::from(texture.width()), f64::from(texture.height()))))
     }
 }
 
@@ -116,8 +128,14 @@ impl Headless {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil draw") });
         self.rasteriser
-            .draw(picture, &view, scale, background, surfaces, &mut encoder)?;
+            .draw(picture, &view, scale, background, &whole(surfaces), &mut encoder)?;
 
+        self.read(&texture, encoder)
+    }
+
+    /// Submits `encoder` and reads back the pixels it leaves in `texture`.
+    fn read(&self, texture: &wgpu::Texture, mut encoder: wgpu::CommandEncoder) -> Result<Image> {
+        let size = texture.size();
         // A copy into a buffer lays each row on a 256-byte boundary.
         let row_bytes = size.width * 4;
         let padded_row_bytes = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
@@ -505,5 +523,122 @@ mod tests {
             assert_eq!(headless.rasteriser.drawn, 13, "at {scale}, what misses the target is left out");
             assert!(left_out == everything, "at {scale} the pixels differ: {:?}", compare(&everything, &left_out));
         }
+    }
+
+    /// A picture drawn by the rectangles its appended recordings bring has
+    /// the pixels of one drawn with nothing left out, whatever they hold
+    /// and however they are placed, and it leaves some of them out.
+    #[test]
+    fn a_recording_drawn_by_the_rectangles_it_brings_changes_no_pixel() {
+        use crate::ink::tests::{HEIGHT, SURFACE, WIDTH, specimens};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let glow: Vec<u8> = (0..4 * 4).flat_map(|index| [index * 16, 255 - index * 16, 128, 200]).collect();
+        let surfaces = HashMap::from([(SURFACE.to_owned(), texture(&headless, 4, 4, &glow))]);
+        for (name, recording) in specimens() {
+            let mut picture = Picture::new();
+            for step in [-1.0, 0.0, 1.0, 2.0] {
+                picture.append(&recording, Affine::translate((step * 110.0, step * 35.0)));
+                picture.push(Layer {
+                    clip: Some(Rect::new(20.0, 10.0, 120.0, 100.0).to_path(0.1)),
+                    filter: Some(Filter::Blur { sigma: 1.5 }),
+                    ..Layer::default()
+                });
+                picture.append(&recording, Affine::translate((step * 90.0, -step * 60.0)) * Affine::rotate(0.3 * step));
+                picture.pop();
+            }
+            let mut placed = Picture::new();
+            placed.append(&picture, Affine::translate((12.0, -9.0)) * Affine::scale(0.8));
+            for picture in [picture, placed] {
+                let mut draw = |leaves_out: bool| {
+                    headless.rasteriser.leaves_out = leaves_out;
+                    let image = headless
+                        .render_showing(&picture, WIDTH, HEIGHT, 1.0, None, &surfaces)
+                        .unwrap();
+                    (image, headless.rasteriser.drawn)
+                };
+                let ((everything, all), (left_out, some)) = (draw(false), draw(true));
+                assert!(some < all, "{name}: {some} of {all} operations were drawn");
+                assert!(left_out == everything, "{name}: {:?}", compare(&everything, &left_out));
+            }
+        }
+    }
+
+    /// A surface that lies beside others in one texture is drawn as from a
+    /// texture of its own: with the same pixels on whole pixels, and to
+    /// within the rounding of its sampling between them, turned and as a
+    /// paint. Nothing beside it shows.
+    #[test]
+    fn a_surface_beside_others_is_drawn_as_one_in_a_texture_of_its_own() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let alone: Vec<u8> = (0..12 * 9_u32)
+            .flat_map(|index| [(index * 2) as u8, (index * 37 % 200) as u8, 90, 220])
+            .collect();
+        // The page is full of a colour the surface has nowhere.
+        let mut beside = [0, 255, 0, 255].repeat(64 * 32);
+        let (left, top) = (21, 6);
+        for (row, pixels) in alone.chunks_exact(12 * 4).enumerate() {
+            let from = ((top + row) * 64 + left) * 4;
+            beside[from..from + pixels.len()].copy_from_slice(pixels);
+        }
+        let own = texture(&headless, 12, 9, &alone);
+        let page = texture(&headless, 64, 32, &beside);
+        let corner = kurbo::Point::new(left as f64, top as f64);
+        let mut draw = |picture: &Picture, view: &wgpu::TextureView, pixels: Rect| {
+            let target = headless.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("a target to be read"),
+                size: wgpu::Extent3d {
+                    width: 80,
+                    height: 60,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
+            let mut encoder = headless.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            let surface = |_: &str| Some((view, pixels));
+            headless
+                .rasteriser
+                .draw(picture, &target_view, 1.0, None, &surface, &mut encoder)
+                .map(|()| headless.read(&target, encoder).unwrap())
+        };
+        let whole = Rect::new(0.0, 0.0, 12.0, 9.0);
+        let paint = Paint::Surface {
+            name: "part".to_owned(),
+            width: 30.0,
+            height: 20.0,
+        };
+        let shown = |transform: Affine| {
+            let mut picture = Picture::new();
+            picture.surface("part", 12.0, 9.0, transform, 1.0);
+            picture
+        };
+        let mut painted = Picture::new();
+        painted.fill(&Circle::new((40.0, 30.0), 25.0), paint, Affine::IDENTITY);
+        let cases = [
+            ("on whole pixels", shown(Affine::translate((7.0, 5.0))), 0),
+            ("between pixels", shown(Affine::translate((7.5, 5.25))), 4),
+            ("turned and larger", shown(Affine::translate((30.0, 5.0)) * Affine::rotate(0.5) * Affine::scale(3.3)), 4),
+            ("as a paint", painted, 4),
+        ];
+        for (case, picture, most) in cases {
+            let alone = draw(&picture, &own, whole).unwrap();
+            let beside = draw(&picture, &page, Rect::from_origin_size(corner, (12.0, 9.0))).unwrap();
+            let comparison = compare(&alone, &beside).unwrap();
+            assert!(comparison.within(most, most), "{case}: {comparison:?}");
+        }
+        let outside = Rect::from_origin_size(corner, (60.0, 9.0));
+        let refused = draw(&shown(Affine::IDENTITY), &page, outside).err().unwrap();
+        assert!(refused.message().contains("'part'"), "{refused:?}");
     }
 }

@@ -1,5 +1,5 @@
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -307,6 +307,10 @@ impl Draw for Drawing<'_, '_> {
         self.picture.inner.surfaces()
     }
 
+    fn reads_regions(&self, scale: f64) -> HashSet<String> {
+        self.picture.inner.surfaces_on_whole_pixels(scale)
+    }
+
     fn version(&self) -> Option<u64> {
         Some(self.version)
     }
@@ -317,9 +321,15 @@ impl Draw for Drawing<'_, '_> {
 
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
         let (target, scale, surfaces) = (pass.target, pass.scale, pass.surfaces);
+        let surface = |name: &str| {
+            let region = surfaces.get(name)?;
+            let corner = kurbo::Point::new(region.left.into(), region.top.into());
+            let size = kurbo::Size::new(region.width.into(), region.height.into());
+            Some((&region.view, kurbo::Rect::from_origin_size(corner, size)))
+        };
         self.rasteriser
             .borrow_mut()
-            .draw(&self.picture.inner, target, scale, None, surfaces, pass.encoder())
+            .draw(&self.picture.inner, target, scale, None, &surface, pass.encoder())
     }
 }
 
@@ -425,9 +435,9 @@ impl Device {
     /// hold: `images`, the images uploaded as a frame's sources;
     /// `images in pictures`, those the pictures it rasterised show;
     /// `frames`, the textures finished frames are drawn into; and
-    /// `surfaces`, the textures of surfaces kept for the frames after
-    /// while what they were made from stands. What is kept is read here to
-    /// be counted, not used.
+    /// `surfaces`, the surfaces kept for the frames after while what they
+    /// were made from stands, several of them in one texture where they
+    /// are small. What is kept is read here to be counted, not used.
     #[pyo3(name = "_kept")]
     fn kept(&self) -> HashMap<&'static str, usize> {
         HashMap::from([

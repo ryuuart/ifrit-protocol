@@ -45,20 +45,23 @@ whatever the frame shows), its time and the run it belongs to.
 | `Composed { node, width, height, density }` | another composition | the one it states in units | those of whatever reads it, times `density` |
 
 **`Draw`** is how a library that makes textures joins a frame without the
-compositor knowing it. It answers five things:
+compositor knowing it. It answers six things:
 
 | | |
 | --- | --- |
 | `reads` | the names of the surfaces it shows, which are made before it |
 | `size` | the size in pixels it is drawn at, when it has one of its own: it is then drawn once and stretched by whatever reads it. Without one it is drawn at the size of each thing that reads it |
 | `extent` | the size in units it is drawn at, when it has one of its own in units and none in pixels: it is then drawn at the pixels a unit of whatever reads it, as a composition is, once for each scale it is read at |
+| `reads_regions` | the names of those it reads of which it samples only the `Region` it is handed, none unless it says so |
 | `version` | a number that stays the same only while what it draws does, when it can tell |
 | `draw` | the drawing itself, into the target of a **`Pass`** |
 
 A `Pass` tells a drawing the room it is drawn in and gives it what it
 reads: the `target`, its `width` and `height` in pixels, the `scale` in
-pixels a unit, the `time`, and `surfaces`, the texture of every name it
-reads, with `version(name)` for what each was made from. It records on
+pixels a unit, the `time`, and `surfaces`, the `Region` of every name it
+reads: a texture and which of its pixels are the surface, all of them
+for any surface `reads_regions` did not name, with `version(name)` for
+what each was made from. It records on
 `encoder()`, the frame's one command encoder, with `gpu()` for the
 device. A renderer that hands its own commands to the device calls
 `submit()` first, which sends what the frame has recorded so far ahead
@@ -76,7 +79,8 @@ frame into `encoder`, and the caller submits it:
 - it is made before whatever reads it, and once a frame however many
   read it: a `Drawn` surface with no size of its own once for each size
   and scale it is read at, one with a size in units and a `Composed` one
-  once for each scale;
+  once for each scale, and once more where one reader takes it beside
+  others and another only whole;
 - a surface that would be read in making itself is refused, and so is a
   name no surface has.
 
@@ -97,9 +101,18 @@ texture, and the next frame of the same run reads that texture as it is
 while the surface's number, its size, its scale and the numbers of
 everything it reads stand. A drawing whose `version` is `None`, a
 `Texture` given without one, and a composition that reads `Previous`
-cannot tell, and are made every frame along with whatever reads them. A kept texture is let
-go eight renders after the last one that read it, and `retained()` says
-how many are kept.
+cannot tell, and are made every frame along with whatever reads them. A
+kept surface is let go eight renders after the last one that read it, and
+`retained()` says how many are kept.
+
+**Small ones lie side by side.** A drawing that can tell, has a size in
+units and covers no more than an eighth of a page is copied, once drawn,
+to a place on a **page**, a texture 2048 by 1024 pixels, for a reader
+whose `reads_regions` names it. A drawing that shows a thousand such
+surfaces then samples a few textures. Each is still drawn alone into a
+texture of its own size, so its pixels do not depend on where it lies. A
+place is given out again once its surface changes or is let go, and a
+page that has held nothing for eight renders is let go.
 
 A **`Compositor`** also keeps its compiled passes, the bindings of
 values and textures that recent frames ran them with, its pool of

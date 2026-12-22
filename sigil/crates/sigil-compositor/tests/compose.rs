@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use kurbo::Affine;
 use sigil_compositor::{
-    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Pass, Shader, Surface, Uniform,
+    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Pass, Region, Shader, Surface, Uniform,
 };
 use sigil_core::Color;
 
@@ -365,7 +365,7 @@ impl Draw for Copies {
         let gpu = pass.gpu();
         let mut own = gpu.device.create_command_encoder(&Default::default());
         own.copy_texture_to_texture(
-            pass.surfaces[self.0].texture().as_image_copy(),
+            pass.surfaces[self.0].view.texture().as_image_copy(),
             pass.target.texture().as_image_copy(),
             wgpu::Extent3d {
                 width: pass.width,
@@ -703,4 +703,91 @@ fn each_composition_that_reads_the_frame_before_reads_its_own() {
     // The finer one's dot was stretched on its way in and on its way out,
     // so it is there, and soft.
     assert!(after.at(5, 1)[3] > 64, "{:?}", after.at(5, 1));
+}
+
+/// Copies the region of each surface it reads across its target, from the
+/// left, and keeps where each was.
+struct Tiles {
+    reads: Vec<String>,
+    regions: Vec<String>,
+    was: std::rc::Rc<std::cell::RefCell<Vec<Region>>>,
+}
+
+impl Draw for Tiles {
+    fn reads(&self) -> Vec<String> {
+        self.reads.clone()
+    }
+
+    fn reads_regions(&self, _scale: f64) -> std::collections::HashSet<String> {
+        self.regions.iter().cloned().collect()
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        let regions: Vec<Region> = self.reads.iter().map(|name| pass.surfaces[name].clone()).collect();
+        let mut across = 0;
+        for region in &regions {
+            let mut from = region.view.texture().as_image_copy();
+            from.origin = wgpu::Origin3d { x: region.left, y: region.top, z: 0 };
+            let mut to = pass.target.texture().as_image_copy();
+            to.origin.x = across;
+            let size = wgpu::Extent3d {
+                width: region.width,
+                height: region.height,
+                depth_or_array_layers: 1,
+            };
+            pass.encoder().copy_texture_to_texture(from, to, size);
+            across += region.width;
+        }
+        *self.was.borrow_mut() = regions;
+        Ok(())
+    }
+}
+
+#[test]
+fn small_surfaces_that_stand_lie_side_by_side_for_a_drawing_that_reads_only_their_regions() {
+    let Some(mut bench) = Bench::new(8, 2) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let was = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+    let flood = |bench: &mut Bench, name: &str, color, version| {
+        bench.drawn(name, Flood {
+            extent: Some((2.0, 2.0)),
+            version,
+            ..Flood::new(color, &asked)
+        });
+    };
+    flood(&mut bench, "red", wgpu::Color::RED, Some(1));
+    flood(&mut bench, "blue", wgpu::Color::BLUE, Some(1));
+    flood(&mut bench, "whole", wgpu::Color::GREEN, Some(1));
+    flood(&mut bench, "moving", wgpu::Color::WHITE, None);
+    bench.drawn("tiles", Tiles {
+        reads: names(&["red", "blue", "whole", "moving"]),
+        regions: names(&["red", "blue", "moving"]),
+        was: was.clone(),
+    });
+    let node = Node::source("tiles");
+    let green = [0, 255, 0, 255];
+    for _ in 0..2 {
+        let pixels = bench.render(&node);
+        assert_eq!([0, 2, 4, 6].map(|x| pixels.at(x, 1)), [RED, BLUE, green, [255; 4]]);
+        let was = was.borrow();
+        assert_eq!(was[0].view, was[1].view, "two that stand are in one texture");
+        assert_ne!((was[0].left, was[0].top), (was[1].left, was[1].top));
+        // One the drawing takes only whole, and one that is drawn every
+        // frame, each have a texture of their own.
+        for region in &was[2..] {
+            assert_eq!((region.left, region.top), (0, 0));
+            assert_eq!((region.view.texture().width(), region.view.texture().height()), (2, 2));
+        }
+    }
+    // Those that stand were drawn once, the one that cannot tell twice.
+    assert_eq!(asked.borrow().len(), 5);
+    // One that changes is drawn again, and what lies beside it stands.
+    flood(&mut bench, "red", wgpu::Color::BLACK, Some(2));
+    let pixels = bench.render(&node);
+    assert_eq!([0, 2].map(|x| pixels.at(x, 1)), [[0, 0, 0, 255], BLUE]);
+    assert_eq!(asked.borrow().len(), 7);
+    // Read by the composition too, which stretches it, it is whole there.
+    let both = Node::Stack(vec![Layer::new(node), Layer::new(Node::source("blue"))]);
+    assert_eq!(bench.render(&both).at(7, 1), BLUE);
 }

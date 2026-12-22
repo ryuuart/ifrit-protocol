@@ -4,12 +4,14 @@
 
 use std::collections::HashMap;
 
+use kurbo::Rect;
 use sigil_core::{Error, Result};
+use vello_common::geometry::RectU16;
 use vello_common::paint::ImageSource;
 use vello_gpu::{TextureBindings, TextureId, TextureRegion};
 
 use super::FORMAT;
-use crate::replay::ImageSources;
+use crate::replay::{ImageSources, SurfaceSource};
 use crate::{Image, Picture, WeakImage};
 
 /// How many draws an uploaded image is kept for after the last picture that
@@ -18,15 +20,21 @@ use crate::{Image, Picture, WeakImage};
 /// is released at the next draw, since nothing can show it again.
 const IMAGE_RETENTION: u64 = 120;
 
+/// Where the surface of a name is, when there is one: the texture it is in,
+/// and which of the texture's pixels are its own.
+pub(super) type Handed<'a> = dyn Fn(&str) -> Option<(&'a wgpu::TextureView, Rect)> + 'a;
+
 /// The images a device executor has uploaded, each keyed by the image's
 /// identity and bound for the renderer to sample.
 pub(crate) struct Textures {
     device: wgpu::Device,
     queue: wgpu::Queue,
     uploaded: HashMap<u64, Uploaded>,
-    /// The textures the picture being drawn was handed, by surface name,
-    /// each with the identifier it is bound under and its size in pixels.
-    surfaces: HashMap<String, (TextureId, u32, u32)>,
+    /// The surfaces the picture being drawn was handed, by name.
+    surfaces: HashMap<String, SurfaceSource>,
+    /// The textures those are in, each with the identifier it is bound
+    /// under, one however many surfaces are in it.
+    handed: HashMap<wgpu::TextureView, TextureId>,
     pub(super) bindings: TextureBindings,
     pub(super) draw: u64,
 }
@@ -81,9 +89,8 @@ impl ImageSources for Textures {
         ImageSource::external_texture(id, TextureRegion::Full, entry.translucent)
     }
 
-    fn surface(&mut self, name: &str) -> Option<(ImageSource, u32, u32)> {
-        let &(id, width, height) = self.surfaces.get(name)?;
-        Some((ImageSource::external_texture(id, TextureRegion::Full, true), width, height))
+    fn surface(&mut self, name: &str) -> Option<SurfaceSource> {
+        self.surfaces.get(name).cloned()
     }
 }
 
@@ -96,36 +103,66 @@ impl Textures {
             queue: queue.clone(),
             uploaded: HashMap::new(),
             surfaces: HashMap::new(),
+            handed: HashMap::new(),
             bindings: TextureBindings::new(),
             draw: 0,
         }
     }
 
-    /// Binds the texture each surface the picture shows was handed under.
-    /// An image's identifier counts up from one, so a surface's counts down
-    /// from the largest and the two never meet.
-    pub(super) fn bind_surfaces(
-        &mut self,
-        picture: &Picture,
-        handed: &HashMap<String, wgpu::TextureView>,
-    ) -> Result<()> {
-        for (index, name) in picture.surfaces().into_iter().enumerate() {
-            let Some(view) = handed.get(&name) else {
-                self.unbind_surfaces();
-                return Err(Error::new(format!(
-                    "the picture shows a surface named '{name}' and was handed no texture by that name"
-                )));
+    /// Binds the texture each surface the picture shows was handed in. An
+    /// image's identifier counts up from one, so a texture's here counts
+    /// down from the largest and the two never meet.
+    pub(super) fn bind_surfaces(&mut self, picture: &Picture, handed: &Handed<'_>) -> Result<()> {
+        // A draw that did not come to its end left its own bound.
+        self.unbind_surfaces();
+        for name in picture.surfaces() {
+            match self.bind(&name, handed) {
+                Ok(source) => self.surfaces.insert(name, source),
+                Err(problem) => {
+                    self.unbind_surfaces();
+                    return Err(problem);
+                }
             };
-            let id = TextureId(u64::MAX - index as u64);
-            let texture = view.texture();
-            self.bindings.insert(id, view.clone());
-            self.surfaces.insert(name, (id, texture.width(), texture.height()));
         }
         Ok(())
     }
 
+    fn bind(&mut self, name: &str, handed: &Handed<'_>) -> Result<SurfaceSource> {
+        let Some((view, pixels)) = handed(name) else {
+            return Err(Error::new(format!(
+                "the picture shows a surface named '{name}' and was handed no texture by that name"
+            )));
+        };
+        let texture = view.texture();
+        let whole = Rect::new(0.0, 0.0, f64::from(texture.width()), f64::from(texture.height()));
+        let region = (pixels != whole).then(|| {
+            let [left, top, right, bottom] = [pixels.x0, pixels.y0, pixels.x1, pixels.y1].map(|side| side as u16);
+            RectU16::new(left, top, right, bottom)
+        });
+        if whole.intersect(pixels) != pixels || pixels.is_zero_area() {
+            return Err(Error::new(format!(
+                "the surface named '{name}' was handed as pixels its texture does not have"
+            )));
+        }
+        let unused = TextureId(u64::MAX - self.handed.len() as u64);
+        let id = *self.handed.entry(view.clone()).or_insert_with(|| {
+            self.bindings.insert(unused, view.clone());
+            unused
+        });
+        let own = region.map_or(TextureRegion::Full, TextureRegion::Rect);
+        Ok(SurfaceSource {
+            own: ImageSource::external_texture(id, own, true),
+            texture: ImageSource::external_texture(id, TextureRegion::Full, true),
+            left: pixels.x0 as u32,
+            top: pixels.y0 as u32,
+            width: pixels.width() as u32,
+            height: pixels.height() as u32,
+        })
+    }
+
     pub(super) fn unbind_surfaces(&mut self) {
-        for (_, (id, _, _)) in self.surfaces.drain() {
+        self.surfaces.clear();
+        for (_, id) in self.handed.drain() {
             self.bindings.remove(id);
         }
     }

@@ -17,7 +17,7 @@ impl ImageSources for Pixmaps {
         image.pixmap_source()
     }
 
-    fn surface(&mut self, _name: &str) -> Option<(vello_common::paint::ImageSource, u32, u32)> {
+    fn surface(&mut self, _name: &str) -> Option<crate::replay::SurfaceSource> {
         None
     }
 }

@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 sigil-core.workspace = true
 kurbo.workspace = true
+guillotiere.workspace = true
 wgpu.workspace = true
 pollster.workspace = true
 

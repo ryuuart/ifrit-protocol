@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use sigil_core::Result;
@@ -45,9 +45,52 @@ pub trait Draw {
         None
     }
 
+    /// The names of those it reads of which, drawn at `scale` pixels a
+    /// unit, it samples only the [`Region`] it is handed. Such surfaces,
+    /// small and standing from frame to frame, are kept side by side in a
+    /// few textures, which costs a drawing that shows many of them far less
+    /// than a texture for each. Any other is handed as the whole of a
+    /// texture.
+    fn reads_regions(&self, _scale: f64) -> HashSet<String> {
+        HashSet::new()
+    }
+
     /// Draws this over the whole of the pass's target, replacing whatever
     /// the texture held.
     fn draw(&mut self, pass: &mut Pass<'_>) -> Result<()>;
+}
+
+/// Where a surface is: the pixels of a texture that are its own, which are
+/// all of it unless it is kept beside others.
+#[derive(Clone, Debug)]
+pub struct Region {
+    pub view: wgpu::TextureView,
+    /// How many of the texture's pixels lie to the left of the surface.
+    pub left: u32,
+    /// How many of the texture's pixels lie above the surface.
+    pub top: u32,
+    /// The surface's own size in pixels.
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Region {
+    /// The whole of a texture.
+    pub(crate) fn whole(view: &wgpu::TextureView) -> Self {
+        let texture = view.texture();
+        Self {
+            view: view.clone(),
+            left: 0,
+            top: 0,
+            width: texture.width(),
+            height: texture.height(),
+        }
+    }
+
+    pub(crate) fn is_whole(&self) -> bool {
+        let texture = self.view.texture();
+        (self.left, self.top, self.width, self.height) == (0, 0, texture.width(), texture.height())
+    }
 }
 
 /// What a drawing is asked for: where to draw, how large that is, and
@@ -65,10 +108,12 @@ pub struct Pass<'a> {
     pub scale: f64,
     /// The frame's clock in seconds.
     pub time: f32,
-    /// The texture of every name [`Draw::reads`] gave. Each is filled by
+    /// Where the surface of every name [`Draw::reads`] gave is: a whole
+    /// texture, or, for a drawing that [reads
+    /// regions](Draw::reads_regions), a part of one. Each is filled by
     /// commands recorded before this pass, so it holds its pixels when the
     /// pass's own commands run.
-    pub surfaces: &'a HashMap<String, wgpu::TextureView>,
+    pub surfaces: &'a HashMap<String, Region>,
     pub(crate) versions: &'a HashMap<String, u64>,
     pub(crate) gpu: &'a Gpu,
     pub(crate) encoder: &'a mut wgpu::CommandEncoder,

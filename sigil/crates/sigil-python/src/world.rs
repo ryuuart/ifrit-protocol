@@ -104,7 +104,7 @@ impl World {
     pub(crate) fn render_into(
         &mut self,
         target: &wgpu::TextureView,
-        surfaces: &HashMap<String, wgpu::TextureView>,
+        surfaces: &HashMap<String, sigil_compositor::Region>,
         versions: &HashMap<String, u64>,
     ) -> sigil_core::Result<()> {
         let Some(scene) = &self.staged else {
@@ -120,7 +120,7 @@ impl World {
             if now.is_some() && self.filled.get(name) == now.as_ref() && self.inner.has_texture(name) {
                 continue;
             }
-            self.inner.set_texture_from(name, made, *texel);
+            self.inner.set_texture_from(name, &made.view, *texel);
             match now {
                 Some(now) => self.filled.insert(name.clone(), now),
                 None => self.filled.remove(name),
