@@ -120,7 +120,7 @@ pub(crate) fn stroked<'a>(shape: &'a BezPath, stroke: &'a Stroke, placed: Affine
     if !(extent(&shape).is_finite() && placed.is_finite()) {
         return None;
     }
-    let near = NEAR + 2.0 * crate::ink::stroke_reach(&stroke);
+    let near = NEAR + 2.0 * crate::reach::stroke_reach(&stroke);
     let shape = cut(&shape, placed, near);
     (edge_lines(&shape, &stroke, placed, 1.0) <= LINES).then_some(Stroked {
         shape: Cow::Owned(shape),

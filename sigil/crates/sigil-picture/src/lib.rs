@@ -24,6 +24,7 @@ mod ink;
 mod op;
 mod outlines;
 mod picture;
+mod reach;
 mod replay;
 mod strikes;
 #[cfg(test)]

@@ -15,7 +15,7 @@ use skrifa::raw::types::{F2Dot14, Tag};
 use skrifa::{GlyphId, MetadataProvider};
 
 use crate::GlyphRun;
-use crate::ink::{EVERYWHERE, stroke_reach, union};
+use crate::reach::{EVERYWHERE, stroke_reach, union};
 use crate::strikes::Strikes;
 
 /// What the executors read of a font to know where its glyphs can ink.
