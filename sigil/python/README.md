@@ -1601,6 +1601,55 @@ box(width=120, height=80, fill="#8bd0bd",
     shape=shapes.contain(shapes.sector(start=2.4, stop=7, inner=0.8), view_box=(-1, -1, 2, 2)))
 ```
 
+## Curves and wires: `sigil.route`
+
+`sigil.shapes.curve(points)` is the smooth curve through a run of points,
+and `sigil.route.wire(source, target)` a line from one box to another.
+Both answer a `Path`, so the pen strokes them and `sigil.arrange` sets
+marks along them:
+
+```python
+from sigil import Graphics, arrange, route, shapes
+
+graphics = Graphics(480, 300)
+graphics.no_fill()
+graphics.stroke("#efb87e")
+graphics.path(shapes.curve([(20, 250), (120, 200), (240, 270), (460, 220)]))
+
+line = route.wire((20, 20, 90, 40), (300, 110, 90, 40), corner_radius=10)
+graphics.path(line)
+with graphics.state():                                     # an arrowhead, where the wire ends and facing its way
+    graphics.apply(arrange.on_path(line, "100%").transform)
+    graphics.triangle(-9, -5, 0, 0, -9, 5)
+```
+
+A curve's `tension` is 0 until given: at 1 it is straight lines from
+point to point, and below 0 it swings wider. `closed=True` brings it back
+to its first point.
+
+A wire joins two rectangles, each `(x, y, width, height)`, a `Cell` or
+what `tree.find(key)` answers, so
+`route.wire(tree.find("mic"), tree.find("mixer"))` follows the layout. A
+rectangle of no size is a point: a port, or a bend in the open. It joins
+the sides that face each other until `source_side=` or `target_side=`
+says `"top"`, `"right"`, `"bottom"` or `"left"`, and its `kind` is one of
+
+- `"elbow"`, the default: runs across and down, their turns rounded by a
+  `corner_radius`. It goes round both boxes where it must, `clearance`
+  away from them
+- `"curve"`: one curve that leaves and enters square to the sides
+- `"straight"`: from middle to middle, shown between the boxes
+- `"arc"`: the straight one bowed clockwise by `bend` of its length, or
+  the other way when negative
+
+`gap=` keeps both ends clear of the boxes. A wire painted under the boxes
+it joins is a step in the `paint` list of the element that holds them,
+which paints from that element's corner, so it first translates back by
+the corner of `placed.bounds`; `sketches/wires.py` is written so.
+
+`sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
+point, such as the pointer's.
+
 ## Running one: `sigil.session`
 
 ```python
