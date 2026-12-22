@@ -179,8 +179,8 @@ def _curve(start: Point, leaves: Point, end: Point, enters: Point, clearance: fl
     least = min(clearance, math.hypot(across, down) / 2)
 
     def reach(ahead: float) -> float:
-        # Half way to what lies ahead; what lies behind is reached by a wider and wider swing.
-        return max(least, ahead / 2) if ahead > 0.0 else least - ahead / 4
+        # Half way to what lies ahead, and as far out again to come round to what lies behind.
+        return max(least, ahead / 2) if ahead > 0.0 else least - ahead / 2
 
     out = reach(across * leaves[0] + down * leaves[1])
     back = reach(-across * enters[0] - down * enters[1])
