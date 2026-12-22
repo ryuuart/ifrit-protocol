@@ -97,6 +97,21 @@ class Kind:
         """
         return (0.0, 0.0)
 
+    def has_baseline(self, placed) -> bool:
+        """Whether the element's content stands on a line, by which a layout may line it up with other contents.
+
+        One that does not stands on its bottom edge, as an image does. The
+        answer changes only when what :meth:`depends` answers does.
+        """
+        return False
+
+    def baseline(self, placed, width: float | None) -> float:
+        """How far below the top of the content its first line stands, in a room ``width`` wide, or as wide as it wants.
+
+        Asked only of an element that :meth:`has_baseline`.
+        """
+        return 0.0
+
     def paint(self, graphics: Graphics, placed) -> None:
         """Paints what the element shows, with the box's top left corner at the origin.
 
@@ -270,6 +285,13 @@ class _Text(Kind):
         set_text = self.set(placed, None if math.isinf(width) else width)
         # As wide as its widest line with the indent before it.
         return (math.ceil(max(set_text.width, 0.0)), math.ceil(set_text.height))
+
+    def has_baseline(self, placed) -> bool:
+        """Text whose lines run across does; text that stands in columns has none to share with it."""
+        return not self.vertical(placed)
+
+    def baseline(self, placed, width: float | None) -> float:
+        return self.set(placed, width).baseline
 
     def paint(self, graphics, placed):
         set_text, x, y = self.placed(placed)

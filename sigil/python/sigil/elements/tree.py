@@ -34,6 +34,7 @@ from . import span as spans
 from . import style
 from . import textures
 from . import transform as transforming
+from .containing import depth
 from .counts import Counts
 from .element import Element, box
 from .kind import TEXT
@@ -690,7 +691,7 @@ class Tree:
         starts from where the one it is in stands now; what an element
         holds moves with it only when it stands elsewhere on the surface.
         """
-        for placed in sorted({id(placed): placed for placed in changed}.values(), key=_depth):
+        for placed in sorted({id(placed): placed for placed in changed}.values(), key=depth):
             if id(placed) not in self._mounted:
                 continue
             place, before = placed.place, placed._located
@@ -935,14 +936,6 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
             style.resolved(element.own, size, rem),
             spans.resolved(element.content, size, rem),
             size, rem)
-
-
-def _depth(placed: Placed) -> int:
-    """How many elements a placed element is in."""
-    depth = 0
-    while placed.parent is not None:
-        placed, depth = placed.parent, depth + 1
-    return depth
 
 
 def _unchanged(before: tuple | None, context: tuple) -> bool:

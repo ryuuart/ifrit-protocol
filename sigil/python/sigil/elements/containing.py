@@ -1,0 +1,98 @@
+"""Containing blocks: what an element out of the flow is measured against, and where that puts it in the box it is in.
+
+An element whose ``position`` is ``absolute`` stands in its containing
+block, which is CSS's: the nearest element it is in whose ``position`` is
+anything but ``static``, or the surface when there is none; a ``fixed``
+one's is always the surface. The boxes answer where such an element stands
+from its containing block's corner, and a :class:`~sigil.elements.Place`
+is from the corner of the box the element is in, so the boxes between the
+two are taken off here. One of those may move while the element stands
+still in its containing block, so the elements that have any between are
+gone over at every arrange that moved something.
+"""
+
+from __future__ import annotations
+
+__all__ = ["Containing", "depth"]
+
+
+def _position(placed) -> str:
+    """The ``position`` an element states, as CSS reads it: in any case, and ``static`` where it states none."""
+    stated = getattr(placed.settings, "position", None)
+    return "static" if stated is None else stated.strip().lower()
+
+
+def depth(placed) -> int:
+    """How many elements a placed element is in."""
+    count = 0
+    while placed.parent is not None:
+        placed, count = placed.parent, count + 1
+    return count
+
+
+class Containing:
+    """The elements out of the flow of one tree, each with where it stands from its containing block's corner."""
+
+    def __init__(self):
+        # Where the boxes put each element that is, or since it was mounted
+        # was, out of the flow. It is kept once the element is back in the
+        # flow, where it is from the box the element is in.
+        self._stands: dict[object, tuple[float, float]] = {}
+        # Those with a box between them and their containing block, an
+        # element before what it holds, or ``None`` when a position was
+        # stated or an element let go since they were found.
+        self._apart: list | None = []
+
+    def stated(self, placed, before: str | None, position: str | None) -> None:
+        """An element states ``position`` where it stated ``before``: what each element in it is measured against may differ."""
+        if position == before or placed.parent is None:
+            # The surface stands at its own corner, whatever it states.
+            return
+        self._apart = None
+        if _position(placed) in ("absolute", "fixed") and placed not in self._stands:
+            self._stands[placed] = (placed.place.x, placed.place.y)
+
+    def released(self, placed) -> None:
+        if self._stands.pop(placed, None) is not None:
+            self._apart = None
+
+    def answered(self, placed, x: float, y: float) -> None:
+        """The boxes put an element at ``(x, y)`` from its containing block's corner, or from the box it is in."""
+        if placed in self._stands:
+            self._stands[placed] = (x, y)
+
+    def settle(self) -> list:
+        """Gives each element out of the flow its place in the box it is in, and answers those whose place changed."""
+        changed = []
+        if self._apart is None:
+            apart = []
+            for placed, stands in self._stands.items():
+                if self._between(placed):
+                    apart.append(placed)
+                else:
+                    self._put(placed, *stands, changed)
+            self._apart = sorted(apart, key=depth)
+        for placed in self._apart:
+            x, y = self._stands[placed]
+            for inside in self._between(placed):
+                x, y = x - inside.place.x, y - inside.place.y
+            self._put(placed, x, y, changed)
+        return changed
+
+    @staticmethod
+    def _between(placed) -> list:
+        """The elements an element is in that are inside its containing block, the nearest first."""
+        position = _position(placed)
+        if position not in ("absolute", "fixed"):
+            return []
+        between, inside = [], placed.parent
+        while inside.parent is not None and (position == "fixed" or _position(inside) == "static"):
+            between.append(inside)
+            inside = inside.parent
+        return between
+
+    @staticmethod
+    def _put(placed, x: float, y: float, changed: list) -> None:
+        if (placed.place.x, placed.place.y) != (x, y):
+            placed.place = placed.place._replace(x=x, y=y)
+            changed.append(placed)

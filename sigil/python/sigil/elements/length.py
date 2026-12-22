@@ -174,21 +174,25 @@ def resolved(value, em: float, rem: float):
     return value
 
 
-def rewritten(text: str, em: float, rem: float) -> str:
+def rewritten(text: str, em: float, rem: float, *, zero: bool = False) -> str:
     """CSS text with every pt, em and rem in it written as px.
 
     Only the lengths change: ``"minmax(4rem, 1fr)"`` with a rem of 16 is
     ``"minmax(64px, 1fr)"``, and text with no pt, em or rem in it is
     answered as it is. A length whose number has no end, such as
     ``"1e400em"``, is left as it was written, so whoever reads the text
-    finds the number and refuses it.
+    finds the number and refuses it. ``zero`` says the text holds lengths,
+    among which a zero is one with no unit, as CSS has it, and is written
+    as ``0px``.
     """
     # Text with no such unit in it is passed over without a search.
-    if "em" not in text and "pt" not in text:
+    if "em" not in text and "pt" not in text and not (zero and "0" in text):
         return text
 
     def unit(found: re.Match) -> str:
-        if found[2] is None or found[2] == "px":
+        if found[2] is None:
+            return "0px" if zero and float(found[1]) == 0.0 else found[0]
+        if found[2] == "px":
             return found[0]
         amount = float(found[1])
         if not math.isfinite(amount):

@@ -32,7 +32,9 @@ from typing import NamedTuple
 
 from .. import _native
 from .._bound import bind
+from . import baseline as baselines
 from . import length as lengths
+from .containing import Containing
 from .kept import Kept
 from .style import INHERITED, ROOT
 
@@ -310,6 +312,10 @@ class BoxLayout(Layout):
         # The elements whose z_index was stated anew since the last arrange,
         # which the boxes know nothing of.
         self._deepened: set = set()
+        # What the elements out of the flow are measured against, and the
+        # contents lined up by their baselines.
+        self._containing = Containing()
+        self._baselines = baselines.Baselines(self._boxes)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
         # The CSS text tried and taken, by setting.
@@ -342,7 +348,7 @@ class BoxLayout(Layout):
             raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
         if not isinstance(written, (str, tuple, list)) and (name in _LENGTHS or name in _NUMBERS or name == _DEPTH):
             return text
-        value = lengths.rewritten(text, em, rem)
+        value = lengths.rewritten(text, em, rem, zero=name in _LENGTHS)
         key = (name, value)
         if self._accepted[key] is not None:
             return value
@@ -377,14 +383,27 @@ class BoxLayout(Layout):
         settings, was = self._applied.get(placed.handle, (None, {}))
         if settings is placed.settings:
             return False
+        self._containing.stated(placed, None if settings is None else settings.position, placed.settings.position)
+        parted = self._baselines.stated(placed)
+        moved = self._give(placed)
+        for inside in parted:
+            if inside is not placed:
+                self._give(inside)
+        if settings is None or settings.z_index != placed.settings.z_index:
+            self._deepened.add(placed)
+            moved = True
+        return moved or bool(parted)
+
+    def _give(self, placed) -> bool:
+        """Gives an element's box what differs from what it was last given, and says whether anything did."""
+        was = self._applied.get(placed.handle, (None, {}))[1]
         declared = {name: value for name, value in vars(placed.settings).items()
                     if value is not None and name != _DEPTH}
         if placed.parent is None:
             # The surface is the tree's size at its corner: what would size or place it otherwise is not applied.
             declared = {name: value for name, value in declared.items() if name not in _SURFACE}
-        moved = settings is None or settings.z_index != placed.settings.z_index
-        if moved:
-            self._deepened.add(placed)
+        declared = self._baselines.declared(placed, declared)
+        moved = False
         for name in was.keys() - declared.keys():
             self._boxes.reset(placed.handle, name.replace("_", "-"))
             moved = True
@@ -399,12 +418,17 @@ class BoxLayout(Layout):
         self._boxes.set_children(placed.handle, [child.handle for child in placed.children])
 
     def remeasure(self, placed) -> None:
-        self._boxes.mark(placed.handle)
+        if self._baselines.fit(placed):
+            self._give(placed)
+        for box in self._baselines.boxes(placed):
+            self._boxes.mark(box)
 
     def released(self, placed) -> None:
         del self._placed[placed.handle]
         self._applied.pop(placed.handle, None)
         self._deepened.discard(placed)
+        self._containing.released(placed)
+        self._baselines.released(placed)
         self._boxes.remove(placed.handle)
 
     def arrange(self, root, width: float, height: float) -> list:
@@ -423,13 +447,18 @@ class BoxLayout(Layout):
             # and Taffy keeps that: every content is measured anew next time.
             for placed in self._placed.values():
                 if placed.element.kind.measured:
-                    self._boxes.mark(placed.handle)
+                    self.remeasure(placed)
             raise
         changed = []
         for handle, (box, padding, border) in answered:
-            placed = self._placed[handle]
+            placed = self._placed.get(handle)
+            if placed is None:
+                # A part of a content, which the element's own box holds.
+                continue
+            self._containing.answered(placed, box[0], box[1])
             placed.place = Place(*box, padding, border, _depth(placed))
             changed.append(placed)
+        changed += self._containing.settle()
         deepened, self._deepened = self._deepened, set()
         for placed in deepened:
             depth = _depth(placed)
@@ -439,11 +468,19 @@ class BoxLayout(Layout):
         return changed
 
     def _measure(self, handle: int, known_width, known_height, width: float, height: float) -> tuple[float, float]:
+        """The size of the content a box is asked for: an element's, or the part of one on one side of its baseline."""
+        placed = self._placed.get(handle)
+        if placed is not None:
+            return self._measured(placed, known_width, known_height, width, height)
+        placed, below = self._baselines.whose(handle)
+        return baselines.part(self._measured, placed, below, known_width, known_height, width, height)
+
+    @staticmethod
+    def _measured(placed, known_width, known_height, width: float, height: float) -> tuple[float, float]:
         """The size of an element's content as its kind measures it, refused where it is not two finite numbers.
 
         A length below zero is no room at all, and is taken as zero.
         """
-        placed = self._placed[handle]
         kind = placed.element.kind
         measured = kind.measure(placed, known_width, known_height, width, height)
         try:
