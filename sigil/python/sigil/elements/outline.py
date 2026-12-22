@@ -46,7 +46,7 @@ class Cut(tuple):
 
 
 def corner_shape(name: str, value) -> str | float | tuple:
-    """The shape of an element's corners: one for all of them, or CSS's two, three or four, clockwise from the top left."""
+    """The shape of an element's corners: one for all of them, or two to four clockwise from the top left."""
     parts = value.split() if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
     words = _shapes().CURVATURE
     if not 1 <= len(parts) <= 4:
@@ -103,7 +103,7 @@ def hole(path: _native.Path) -> _native.Path:
 
 
 def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _native.Path:
-    """A rectangle as a path, its corners rounded by one radius or by four clockwise from the top left, or :class:`Cut`."""
+    """A rectangle as a path, its corners rounded by one radius or four from the top left, or cut by a :class:`Cut`."""
     if isinstance(radius, Cut):
         return _shapes().xywh(x, y, width, height, corner_radius=radius, corner_shape=radius.shapes)
     if isinstance(radius, tuple):

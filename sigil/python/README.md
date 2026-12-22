@@ -1420,6 +1420,7 @@ name no such element declares is refused when it is rendered.
 
 - **What moves.** Every declaration with something between its two values:
   numbers, lengths, angles, colours, shadows and strokes paired in order,
+  filters where both lists run the same ones, `offset_distance` along a path,
   the type and ink, and layout settings, whose neighbours move with them.
   Colours are mixed with each channel multiplied by its alpha, in sRGB, or
   in Oklab where either is written in `oklch()`, `lab()` or another of the

@@ -50,6 +50,7 @@ from .. import color as colors
 from ..geometry import Transform
 from . import length as lengths
 from . import transform as transforming
+from .angle import UNITS as ANGLES
 
 __all__ = ["Laid", "Linear", "Radial", "Sweep", "css", "laid", "linear", "radial", "sweep"]
 
@@ -201,7 +202,7 @@ def _from_zero(stops: Stops) -> Stops:
 
 
 def _once_round(stops: Stops, spread_method: str) -> tuple[float, Stops]:
-    """Stops that repeat or reflect as one round that begins at 0 and repeats: how long it is, and its stops from 0 to 1."""
+    """Stops that repeat or reflect as one round from 0: how long it is, and its stops from 0 to 1."""
     first = stops[0][0]
     length = stops[-1][0] - first
     if spread_method == "reflect":
@@ -221,7 +222,7 @@ def _premultiplied(colour) -> tuple[float, float, float, float]:
 
 
 def _is_angle(text: str) -> bool:
-    return text.endswith(tuple(transforming._ANGLE_UNITS)) and text[:1] in "+-.0123456789"
+    return text.endswith(tuple(ANGLES)) and text[:1] in "+-.0123456789"
 
 
 def _toward(value) -> float | str | None:
@@ -436,7 +437,7 @@ def _heads(words: list[str], kind: str) -> bool:
 
 
 def _named(words: list[str], kind: str) -> dict:
-    """What the first part of a radial or a conic gradient states, by the names :func:`radial` and :func:`sweep` take."""
+    """What the first part of a radial or a conic gradient states, by the names :func:`radial` and :func:`sweep` use."""
     named: dict = {}
     index = 0
     while index < len(words):

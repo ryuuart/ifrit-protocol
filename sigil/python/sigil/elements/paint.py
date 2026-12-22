@@ -54,7 +54,7 @@ from typing import Callable
 from .. import _native
 from ..draw import Graphics
 from ..geometry import IDENTITY, coefficients
-from . import clean, edging, effect, ink
+from . import clean, edging, effect, filtering, ink
 from . import border as borders
 from . import fill as fills
 from . import length as lengths
@@ -115,7 +115,7 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
         with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None) if grouped else _UNGROUPED:
             kept = placed._kept if placed._clean else None
             if not own.keys().isdisjoint(effect.STATED):
-                effect.paint(graphics, placed, _record)
+                filtering.paint(graphics, placed, _record)
             elif kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
                 tree = placed._tree
                 showing, at = tree._showing, graphics._state.transform.coefficients

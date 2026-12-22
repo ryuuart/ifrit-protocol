@@ -37,12 +37,10 @@ all about the origin, and then slid. That is the order CSS gives its
 
 from __future__ import annotations
 
-import math
 
 from ..geometry import IDENTITY, Transform
 from . import length as lengths
 from . import travel
-from .angle import UNITS as _ANGLE_UNITS
 from .angle import read as angle
 
 __all__ = ["TRANSFORM", "angle", "distance", "factor", "matrix", "origin", "turn"]
