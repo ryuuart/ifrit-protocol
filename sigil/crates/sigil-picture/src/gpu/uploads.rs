@@ -50,6 +50,10 @@ fn handed(op: &Op, surface: Affine, target: Rect) -> f64 {
         Op::BlurredRect { within, transform, .. } => {
             within.as_ref().map_or(0.0, |within| outlined(within, 0.0, transform))
         }
+        Op::Instances(instances) => instances
+            .places()
+            .map(|(placed, _)| instances.marks().iter().map(|op| handed(op, surface * placed, target)).sum::<f64>())
+            .sum(),
         Op::Image { .. } | Op::Surface { .. } | Op::Pop => 0.0,
     }
 }

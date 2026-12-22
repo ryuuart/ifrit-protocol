@@ -197,6 +197,7 @@ pub(crate) fn own_reach(op: &Op) -> Option<Rect> {
             transform,
             opacity: _,
         } => Some(transform.transform_rect_bbox(Rect::new(0.0, 0.0, *width, *height).abs())),
+        Op::Instances(instances) => instances.reach(),
         Op::Push(_) | Op::Pop => None,
     }
 }

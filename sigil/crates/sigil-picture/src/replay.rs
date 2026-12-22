@@ -15,12 +15,15 @@ use std::ops::Range;
 
 use kurbo::{Affine, BezPath, Rect, Stroke};
 use peniko::{BlendMode, Fill, ImageQuality};
+use sigil_core::Color;
 use vello_common::geometry::RectU16;
 use vello_common::filter_effects::Filter as RendererFilter;
 use vello_common::paint::{ImageSource, PaintType};
 
 use crate::clip_mark::{self, Confines};
 use crate::filters::Surround;
+use crate::ink::apart;
+use crate::instances::Repainted;
 use crate::{GlyphRun, Op, Paint, Picture, faces, outlines};
 
 pub(crate) trait Target {
@@ -175,128 +178,18 @@ pub(crate) fn replay(
         index += 1;
         drawn.operations += 1;
         match op {
-            Op::Fill {
-                shape,
-                rule,
-                paint,
-                paint_transform,
-                transform,
-            } => {
-                let placed = surface * *transform;
-                let Some(shape) = outlines::filled(shape, placed) else {
-                    left_out("an outline");
-                    continue;
-                };
-                let Some((paint, laid)) = paint_type(paint, target) else {
-                    continue;
-                };
-                target.set_transform(placed);
-                target.set_fill_rule(*rule);
-                target.set_paint(paint);
-                target.set_paint_transform(*paint_transform * laid);
-                target.fill_path(&shape);
-            }
-            Op::Stroke {
-                shape,
-                stroke,
-                paint,
-                paint_transform,
-                transform,
-            } => {
-                let Some(stroked) = outlines::stroked(shape, stroke, surface * *transform) else {
-                    left_out("a stroke");
-                    continue;
-                };
-                let Some((paint, laid)) = paint_type(paint, target) else {
-                    continue;
-                };
-                target.set_transform(stroked.placed);
-                target.set_stroke(stroked.stroke.into_owned());
-                target.set_paint(paint);
-                target.set_paint_transform(Affine::scale(stroked.enlarged) * *paint_transform * laid);
-                target.stroke_path(&stroked.shape);
-            }
-            Op::BlurredRect {
-                rect,
-                radius,
-                sigma,
-                color,
-                within,
-                inverted,
-                transform,
-            } => {
-                let placed = surface * *transform;
-                target.set_transform(placed);
-                target.set_fill_rule(Fill::NonZero);
-                target.set_paint(PaintType::Solid((*color).into()));
-                target.set_paint_transform(Affine::IDENTITY);
-                // workaround: the Vello renderers' blurred rounded rectangle
-                // fades its edge as erf(d / s) for the deviation s it is
-                // given, which is a Gaussian of deviation s / √2, where a
-                // layer's blur fades as erf(d / (σ√2)). It is handed σ√2 so
-                // that the two edges are one Gaussian of deviation σ.
-                target.fill_blurred_rect(
-                    within.as_ref().map(|within| outlines::confining(within, placed)).as_deref(),
-                    rect,
-                    *radius as f32,
-                    (*sigma * std::f64::consts::SQRT_2) as f32,
-                    *inverted && within.is_some(),
-                );
-            }
-            Op::Glyphs(run) => {
-                // Glyphs drawn as images are drawn among the others where
-                // the run has them.
-                let placed = surface * run.transform;
-                if !faces::drawable(&run.font) {
-                    sigil_core::report_once("picture", "a glyph run is not drawn: its font cannot be read");
-                    continue;
+            Op::Instances(instances) => {
+                // Outside every layer a mark that cannot reach `within`
+                // changes nothing there; inside one a filter could carry it in.
+                let seen = within.filter(|_| open == 0).zip(instances.mark_reach());
+                for (placed, repainted) in instances.places() {
+                    if seen.is_some_and(|(within, mark)| apart(placed.transform_rect_bbox(mark), within)) {
+                        continue;
+                    }
+                    for mark in instances.marks() {
+                        draw(mark, surface * placed, repainted, target);
+                    }
                 }
-                if !outlines::glyphs_drawable(run, placed) {
-                    left_out("a glyph run");
-                    continue;
-                }
-                let mut from = 0;
-                for glyph in target.glyph_images(run, placed) {
-                    glyphs(run, from..glyph.index, placed, target);
-                    image(&glyph.image, None, ImageQuality::Medium, glyph.transform, 1.0, target);
-                    from = glyph.index + 1;
-                }
-                glyphs(run, from..run.glyphs.len(), placed, target);
-            }
-            Op::Image {
-                image: shown,
-                source,
-                quality,
-                transform,
-                opacity,
-            } => image(shown, *source, *quality, surface * *transform, *opacity, target),
-            Op::Surface {
-                name,
-                width,
-                height,
-                transform,
-                opacity,
-            } => {
-                // An executor that was handed no texture by this name draws
-                // nothing here; each refuses such a picture before replaying
-                // it, so that is never a frame anyone sees.
-                let Some(shown) = target.surface_source(name) else {
-                    continue;
-                };
-                let (pixel_width, pixel_height) = (f64::from(shown.width), f64::from(shown.height));
-                let fitted = Affine::scale_non_uniform(width / pixel_width, height / pixel_height);
-                let placed = surface * *transform * fitted;
-                let (source, laid) = if on_whole_pixels(placed) {
-                    let corner = (-f64::from(shown.left), -f64::from(shown.top));
-                    (shown.texture, Affine::translate(corner))
-                } else {
-                    (shown.own, Affine::IDENTITY)
-                };
-                target.set_transform(placed);
-                target.set_fill_rule(Fill::NonZero);
-                target.set_paint_transform(laid);
-                target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, ImageQuality::Medium, *opacity)));
-                target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
             }
             Op::Push(layer) => {
                 let placed = surface * layer.transform;
@@ -336,6 +229,7 @@ pub(crate) fn replay(
                 }
                 open = open.saturating_sub(1);
             }
+            op => draw(op, surface, Repainted::default(), target),
         }
     }
     for _ in 0..open {
@@ -344,12 +238,151 @@ pub(crate) fn replay(
     drawn
 }
 
+/// Draws one operation under `surface`, `repainted` standing in place of its
+/// paint. A layer's push and pop are the walk's to draw, and draw nothing
+/// here.
+fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target) {
+    match op {
+        Op::Fill {
+            shape,
+            rule,
+            paint,
+            paint_transform,
+            transform,
+        } => {
+            let placed = surface * *transform;
+            let Some(shape) = outlines::filled(shape, placed) else {
+                left_out("an outline");
+                return;
+            };
+            let Some((paint, laid)) = paint_type(repainted.fill, paint, target) else {
+                return;
+            };
+            target.set_transform(placed);
+            target.set_fill_rule(*rule);
+            target.set_paint(paint);
+            target.set_paint_transform(*paint_transform * laid);
+            target.fill_path(&shape);
+        }
+        Op::Stroke {
+            shape,
+            stroke,
+            paint,
+            paint_transform,
+            transform,
+        } => {
+            let Some(stroked) = outlines::stroked(shape, stroke, surface * *transform) else {
+                left_out("a stroke");
+                return;
+            };
+            let Some((paint, laid)) = paint_type(repainted.stroke, paint, target) else {
+                return;
+            };
+            target.set_transform(stroked.placed);
+            target.set_stroke(stroked.stroke.into_owned());
+            target.set_paint(paint);
+            target.set_paint_transform(Affine::scale(stroked.enlarged) * *paint_transform * laid);
+            target.stroke_path(&stroked.shape);
+        }
+        Op::BlurredRect {
+            rect,
+            radius,
+            sigma,
+            color,
+            within,
+            inverted,
+            transform,
+        } => {
+            let placed = surface * *transform;
+            target.set_transform(placed);
+            target.set_fill_rule(Fill::NonZero);
+            target.set_paint(PaintType::Solid((*color).into()));
+            target.set_paint_transform(Affine::IDENTITY);
+            // workaround: the Vello renderers' blurred rounded rectangle
+            // fades its edge as erf(d / s) for the deviation s it is
+            // given, which is a Gaussian of deviation s / √2, where a
+            // layer's blur fades as erf(d / (σ√2)). It is handed σ√2 so
+            // that the two edges are one Gaussian of deviation σ.
+            target.fill_blurred_rect(
+                within.as_ref().map(|within| outlines::confining(within, placed)).as_deref(),
+                rect,
+                *radius as f32,
+                (*sigma * std::f64::consts::SQRT_2) as f32,
+                *inverted && within.is_some(),
+            );
+        }
+        Op::Glyphs(run) => {
+            // Glyphs drawn as images are drawn among the others where
+            // the run has them.
+            let placed = surface * run.transform;
+            if !faces::drawable(&run.font) {
+                sigil_core::report_once("picture", "a glyph run is not drawn: its font cannot be read");
+                return;
+            }
+            if !outlines::glyphs_drawable(run, placed) {
+                left_out("a glyph run");
+                return;
+            }
+            let mut from = 0;
+            for glyph in target.glyph_images(run, placed) {
+                glyphs(run, from..glyph.index, placed, repainted, target);
+                image(&glyph.image, None, ImageQuality::Medium, glyph.transform, 1.0, target);
+                from = glyph.index + 1;
+            }
+            glyphs(run, from..run.glyphs.len(), placed, repainted, target);
+        }
+        Op::Image {
+            image: shown,
+            source,
+            quality,
+            transform,
+            opacity,
+        } => image(shown, *source, *quality, surface * *transform, *opacity, target),
+        Op::Surface {
+            name,
+            width,
+            height,
+            transform,
+            opacity,
+        } => {
+            // An executor that was handed no texture by this name draws
+            // nothing here; each refuses such a picture before replaying
+            // it, so that is never a frame anyone sees.
+            let Some(shown) = target.surface_source(name) else {
+                return;
+            };
+            let (pixel_width, pixel_height) = (f64::from(shown.width), f64::from(shown.height));
+            let fitted = Affine::scale_non_uniform(width / pixel_width, height / pixel_height);
+            let placed = surface * *transform * fitted;
+            let (source, laid) = if on_whole_pixels(placed) {
+                let corner = (-f64::from(shown.left), -f64::from(shown.top));
+                (shown.texture, Affine::translate(corner))
+            } else {
+                (shown.own, Affine::IDENTITY)
+            };
+            target.set_transform(placed);
+            target.set_fill_rule(Fill::NonZero);
+            target.set_paint_transform(laid);
+            target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, ImageQuality::Medium, *opacity)));
+            target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
+        }
+        Op::Instances(instances) => {
+            for (placed, own) in instances.places() {
+                for mark in instances.marks() {
+                    draw(mark, surface * placed, repainted.or(own), target);
+                }
+            }
+        }
+        Op::Push(_) | Op::Pop => {}
+    }
+}
+
 /// Draws the glyphs of `run` at the places `shown` gives, under `placed`.
-fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, target: &mut impl Target) {
+fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, repainted: Repainted, target: &mut impl Target) {
     if shown.is_empty() {
         return;
     }
-    let Some((paint, laid)) = paint_type(&run.paint, target) else {
+    let Some((paint, laid)) = paint_type(if run.stroke.is_some() { repainted.stroke } else { repainted.fill }, &run.paint, target) else {
         return;
     };
     target.set_paint_transform(laid);
@@ -390,11 +423,15 @@ fn image(
     target.fill_rect(&shown);
 }
 
-/// A paint as the rasteriser takes it, with how its own coordinates are
+/// A paint, or the colour that stands in its place, as the rasteriser takes
+/// it, with how its own coordinates are
 /// laid in the coordinates of what it paints. `None` for a surface the
 /// executor was handed no texture for: each executor refuses such a
 /// picture before replaying it, so that is never a frame anyone sees.
-fn paint_type(paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Affine)> {
+fn paint_type(repainted: Option<Color>, paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Affine)> {
+    if let Some(color) = repainted {
+        return Some((PaintType::Solid(color.into()), Affine::IDENTITY));
+    }
     Some(match paint {
         Paint::Solid(color) => (PaintType::Solid((*color).into()), Affine::IDENTITY),
         Paint::Gradient(gradient) => (PaintType::Gradient(gradient.clone()), Affine::IDENTITY),

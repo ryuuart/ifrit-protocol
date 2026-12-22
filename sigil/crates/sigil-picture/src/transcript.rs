@@ -22,12 +22,23 @@ impl Picture {
             if matches!(op, Op::Pop) {
                 depth = depth.saturating_sub(1);
             }
-            let _ = writeln!(text, "{:indent$}{}", "", Transcribed(op), indent = depth * 2);
+            line(&mut text, op, depth);
             if matches!(op, Op::Push(_)) {
                 depth += 1;
             }
         }
         text
+    }
+}
+
+/// One operation's line, and under a mark drawn at many places the lines of
+/// the mark.
+fn line(text: &mut String, op: &Op, depth: usize) {
+    let _ = writeln!(text, "{:indent$}{}", "", Transcribed(op), indent = depth * 2);
+    if let Op::Instances(instances) = op {
+        for mark in instances.marks() {
+            line(text, mark, depth + 1);
+        }
     }
 }
 
@@ -137,6 +148,17 @@ impl fmt::Display for Transcribed<'_> {
                     write!(f, " opacity {}", Number(f64::from(*opacity)))?;
                 }
                 write!(f, "{}", Placed(transform))
+            }
+            Op::Instances(instances) => {
+                write!(f, "instances {}", instances.len())?;
+                if let Some(reach) = instances.reach() {
+                    let [left, top, right, bottom] = [reach.x0, reach.y0, reach.x1, reach.y1].map(Number);
+                    write!(f, " in ({left}, {top}, {right}, {bottom})")?;
+                }
+                if instances.repaints() {
+                    f.write_str(" each in its colour")?;
+                }
+                Ok(())
             }
             Op::Push(layer) => {
                 f.write_str("layer")?;

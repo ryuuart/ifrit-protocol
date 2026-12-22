@@ -63,6 +63,10 @@ impl Picture {
                 }
                 Op::Pop => depth = depth.saturating_sub(1),
                 Op::Glyphs(run) => glyphs += run.glyphs.len(),
+                Op::Instances(instances) => {
+                    let of_one = instances.marks().iter().map(|op| if let Op::Glyphs(run) = op { run.glyphs.len() } else { 0 });
+                    glyphs += of_one.sum::<usize>() * instances.len();
+                }
                 Op::Fill { .. } | Op::Stroke { .. } | Op::BlurredRect { .. } | Op::Image { .. } | Op::Surface { .. } => {}
             }
         }
@@ -76,7 +80,7 @@ impl Picture {
         if !covers.is_finite() {
             return None;
         }
-        let operations = self.ops().len() as f64;
+        let operations = self.ops().iter().map(Op::operations).sum::<usize>() as f64;
         Some(Alone {
             covers,
             corner: if filtered { GROUP } else { 1 },

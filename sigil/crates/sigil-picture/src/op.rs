@@ -5,7 +5,7 @@ use kurbo::{Affine, BezPath, Rect, Stroke};
 use peniko::{BlendMode, Fill, Gradient, ImageQuality};
 use sigil_core::Color;
 
-use crate::Image;
+use crate::{Image, Instances};
 
 /// A font file and the face within it, as the executors read glyph outlines
 /// from. Two fonts are equal when they are the same bytes and index.
@@ -208,6 +208,8 @@ pub enum Op {
         transform: Affine,
         opacity: f32,
     },
+    /// One mark drawn at many places.
+    Instances(Instances),
     Push(Layer),
     Pop,
 }
@@ -233,6 +235,15 @@ impl Op {
         }
     }
 
+    /// How many operations drawing this one comes to: one, but for a mark
+    /// drawn at many places.
+    pub(crate) fn operations(&self) -> usize {
+        match self {
+            Op::Instances(instances) => instances.operations(),
+            _ => 1,
+        }
+    }
+
     /// This operation under `outer`, laid over the transform it carries.
     pub(crate) fn transformed(&self, outer: Affine) -> Op {
         let mut op = self.clone();
@@ -245,6 +256,7 @@ impl Op {
                 *transform = outer * *transform;
             }
             Op::Glyphs(run) => run.transform = outer * run.transform,
+            Op::Instances(instances) => instances.transform = outer * instances.transform,
             Op::Push(layer) => layer.transform = outer * layer.transform,
             Op::Pop => {}
         }

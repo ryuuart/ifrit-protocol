@@ -156,7 +156,8 @@ impl Ink {
                 | Op::Glyphs(_)
                 | Op::BlurredRect { .. }
                 | Op::Image { .. }
-                | Op::Surface { .. } => {
+                | Op::Surface { .. }
+                | Op::Instances(_) => {
                     let reach = own_reach(&ops[index]).and_then(|reach| within_layers(open.iter().map(|layer| &layer.around), reach));
                     reaches[index] = reach;
                     if let Some(innermost) = open.last_mut() {
@@ -206,7 +207,8 @@ impl Ink {
     }
 }
 
-fn apart(reach: Rect, within: Rect) -> bool {
+/// Whether what reaches `reach` leaves nothing inside `within`.
+pub(crate) fn apart(reach: Rect, within: Rect) -> bool {
     reach.x1 <= within.x0 || reach.x0 >= within.x1 || reach.y1 <= within.y0 || reach.y0 >= within.y1
 }
 

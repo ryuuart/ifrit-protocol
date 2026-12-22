@@ -148,6 +148,18 @@ own; shown otherwise, one that lies beside others is kept from sampling
 them, at the price of a rounding of its own. `cpu::render` refuses
 any picture that shows a surface or paints with one.
 
+## Instances
+
+`Op::Instances` is one mark drawn at many places: an `Instances` holds the
+operations of the mark once and a transform for each place, and may hold a
+colour for each, for what the mark fills, what it strokes or both. It
+draws what the mark's operations would under each place's transform in
+turn, so its pixels are those of the marks drawn one by one, in one
+operation whatever their number. The lists are shared: a picture appended
+to another copies none of them. A mark holds no layer and shows no
+surface, which `Instances::new` refuses, and a device leaves out the
+places its target does not show.
+
 ## Outlines
 
 What reads an outline rather than draws it is here too, so whoever holds
