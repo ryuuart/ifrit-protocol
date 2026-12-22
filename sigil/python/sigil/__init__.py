@@ -23,7 +23,7 @@ The pieces, each a module that stands on its own:
 ``sigil.arrange``
     Where a run of things goes: along a path, round a ring, in the cells of a rectangle.
 ``sigil.route``
-    A wire from one box to another, as a path.
+    A wire from one box to another or through a run of stops, as a path.
 ``sigil.fills``
     Generated fills: stripes, rings, dots, noise, grain, the distance field of a path.
 ``sigil.glyphs``
@@ -32,6 +32,8 @@ The pieces, each a module that stands on its own:
     A drawing filtered in CSS's and SVG's words, and one shown only where another lets it.
 ``sigil.solids``, ``sigil.surface``
     Meshes from paths and files, and a drawing that states its own relief for a scene's light.
+``sigil.curves``
+    Curves through points in space: places along one, and a tube or a ribbon that follows it.
 ``sigil.physics``
     Points under forces and constraints, stepped by the sketch.
 ``sigil.feed``
@@ -40,8 +42,14 @@ The pieces, each a module that stands on its own:
     Colours and transforms as values.
 ``sigil.io``
     Adapters from files, bytes, arrays and Pillow images.
+``sigil.kit``
+    The house look: a palette, the pieces of a sheet of specimens, a page's frame, three suns.
 ``sigil.sketch``, ``sigil.session``
     What a sketch is, and one being run.
+``sigil.live``, ``sigil.prompt``
+    A sketch kept running while its file is edited, and a prompt inside it.
+``sigil.plates``
+    A sketch's still kept beside it, and checked against.
 ``sigil.sketchbook``
     Sketches kept by name in a folder of the user's.
 ``sigil.clock``, ``sigil.pointer``, ``sigil.keys``, ``sigil.size``, ``sigil.context``
@@ -61,8 +69,8 @@ from . import _native
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
 from . import (
-    arrange, color, compositor, elements, feed, fills, filters, geometry, glyphs, guest, io, kit, masks, motion,
-    page, physics, route, shapes, sketchbook, solids, surface, text, world,
+    arrange, color, compositor, curves, elements, feed, fills, filters, geometry, glyphs, guest, io, kit, masks,
+    motion, page, physics, route, shapes, sketchbook, solids, surface, text, world,
 )
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
@@ -76,9 +84,10 @@ __version__ = "0.1.0"
 
 __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
-    "Sketch", "Transform", "arrange", "color", "compare_images", "compositor",
-    "device", "elements", "feed", "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page",
-    "masks", "physics", "render", "render_cpu", "route", "set_reporter", "shapes", "solids", "surface", "sketch", "sketchbook", "text", "world",
+    "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
+    "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
+    "motion", "page", "physics", "render", "render_cpu", "route", "set_reporter", "shapes", "sketch", "sketchbook",
+    "solids", "surface", "text", "world",
 ]
 
 

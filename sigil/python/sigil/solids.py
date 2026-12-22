@@ -28,27 +28,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path as File
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias
+from typing import Any, Literal, TypeAlias
 from urllib.parse import unquote
 
 from ._native import Path
+from ._numpy import numpy
 from .world import Mesh
-
-if TYPE_CHECKING:
-    import numpy
-else:
-    class _NumPy:
-        """NumPy, imported when a mesh is first made: the package itself is imported without it."""
-
-        def __getattr__(self, name: str) -> Any:
-            try:
-                import numpy as imported
-            except ImportError:
-                raise ImportError("solids need NumPy: install it with `pip install numpy`") from None
-            setattr(self, name, getattr(imported, name))
-            return getattr(imported, name)
-
-    numpy = _NumPy()
 
 __all__ = ["FillRule", "Part", "extrude", "lathe", "read"]
 

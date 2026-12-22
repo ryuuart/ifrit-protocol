@@ -20,7 +20,7 @@ apart and :attr:`Points.pinned` holds them where they are, from which
 :func:`rope` and :func:`cloth` are made.
 
 Lengths are in the surface's units with y running down, times in seconds
-and angles in radians. Chance is :func:`sigil.motion.random`'s, so the
+and angles in radians or CSS's text for one. Chance is :func:`sigil.motion.random`'s, so the
 same calls give the same motion in every run.
 """
 
@@ -29,27 +29,29 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TypeAlias
+from typing import TYPE_CHECKING, TypeAlias
 
-try:
-    import numpy as np
-    from numpy.typing import ArrayLike, NDArray
-except ImportError:
-    raise ImportError("sigil.physics needs NumPy: install it with `pip install numpy`") from None
-
+from ._checked import MOST, endless, number, numbers
+from ._checked import count as read_count
+from ._checked import seed as read_seed
+from ._numpy import numpy as np
 from .clock import Clock
+from .elements.transform import angle as read_angle
 from .motion import noise, random
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike, NDArray
 
 __all__ = [
     "Array", "Constraint", "Emitter", "Force", "Points", "Range", "attract", "cloth", "drag", "flock", "gravity",
     "neighbors", "rope", "wind",
 ]
 
-Array: TypeAlias = NDArray[np.float64]
+Array: TypeAlias = "NDArray[np.float64]"
 #: Answers an acceleration for each point, or one for all, from their positions and velocities.
-Force: TypeAlias = Callable[[Array, Array], ArrayLike]
+Force: TypeAlias = "Callable[[Array, Array], ArrayLike]"
 #: Answers where the points may be from where they are.
-Constraint: TypeAlias = Callable[[Array], ArrayLike]
+Constraint: TypeAlias = "Callable[[Array], ArrayLike]"
 #: A number, or the lowest and highest it may be.
 Range: TypeAlias = float | tuple[float, float]
 
@@ -63,13 +65,34 @@ class Emitter:
     #: How many are born a second.
     rate: float = 60.0
     #: The way they set off, clockwise from three o'clock: every way until given.
-    angle: Range = (0.0, math.tau)
+    angle: Range | str | tuple[float | str, float | str] = (0.0, math.tau)
     speed: Range = 100.0
     #: How long each lives.
     life: Range = 1.0
     #: More numbers each point carries, by name, found in :attr:`Points.values`.
     values: Mapping[str, Range] = field(default_factory=dict)
     seed: int | str = 0
+
+    def __post_init__(self) -> None:
+        try:
+            across, down = self.at
+        except (TypeError, ValueError):
+            raise TypeError(f"'at' takes an x and a y, each a number or a range of them, not {self.at!r}") from None
+        read = {"at": (_range("at", across), _range("at", down)), "rate": number("rate", self.rate, least=0, most=MOST),
+                "angle": _range("angle", self.angle, read_angle), "speed": _range("speed", self.speed),
+                "life": _range("life", self.life, endless), "seed": read_seed(self.seed),
+                "values": {name: _range(name, between) for name, between in self.values.items()}}
+        for name, value in read.items():
+            object.__setattr__(self, name, value)
+
+
+def _range(name: str, value: object, read: Callable[[str, object], float] = number) -> Range:
+    """One number, or the lowest and the highest of a pair of them, each as ``read`` reads it."""
+    if isinstance(value, (tuple, list)):
+        if len(value) != 2:
+            raise ValueError(f"'{name}' is one number or a lowest and a highest, not {value!r}")
+        return read(name, value[0]), read(name, value[1])
+    return read(name, value)
 
 
 class Points:
@@ -131,16 +154,33 @@ class Points:
 
     def add(self, positions: ArrayLike, velocities: ArrayLike = 0.0, *, life: ArrayLike = math.inf,
             age: ArrayLike = 0.0, **values: ArrayLike) -> NDArray[np.intp]:
-        """Adds points, each with a life if it is given one and any numbers of its own, and answers their indices."""
+        """Adds points, each with a life if it is given one and any numbers of its own, and answers their indices.
+
+        What is said of them is one for all or one for each, and a call
+        that says neither is refused and adds none.
+        """
         placed = np.array(positions, dtype=float).reshape(-1, 2)
         before, count = len(self), len(placed)
+
+        def each(name: str, value: ArrayLike, shape: tuple[int, ...]) -> Array:
+            try:
+                return np.broadcast_to(np.asarray(value), shape)
+            except ValueError:
+                raise ValueError(f"'{name}' is one for all or one for each of the {count} points added, "
+                                 f"not {len(np.asarray(value))} of them") from None
+
+        velocities, ages, lives = each("velocities", velocities, (count, 2)), each("age", age, (count,)), each(
+            "life", life, (count,))
+        carried = {}
+        for name, value in values.items():
+            value = np.asarray(value)
+            across = self.values[name].shape[1:] if name in self.values else value.shape[1:]
+            carried[name] = each(name, value, (count, *across))
         self.positions = np.concatenate([self.positions, placed])
-        self.velocities = np.concatenate([self.velocities, np.broadcast_to(velocities, (count, 2))])
+        self.velocities = np.concatenate([self.velocities, velocities])
         self.pinned = np.concatenate([self.pinned, np.zeros(count, dtype=bool)])
-        self.ages = np.concatenate([self.ages, np.broadcast_to(age, count)])
-        self.lives = np.concatenate([self.lives, np.broadcast_to(life, count)])
-        carried = {name: np.asarray(value) for name, value in values.items()}
-        carried = {name: value if value.ndim else np.full(count, value) for name, value in carried.items()}
+        self.ages = np.concatenate([self.ages, ages])
+        self.lives = np.concatenate([self.lives, lives])
         # A number only some of the points were given is 0 for the others.
         self.values = {
             name: np.concatenate([
@@ -153,7 +193,7 @@ class Points:
 
     def emit(self, emitter: Emitter, count: int) -> NDArray[np.intp]:
         """Adds ``count`` points at once, born as ``emitter`` says, and answers their indices."""
-        return self._bear(emitter, np.zeros(count))
+        return self._bear(emitter, np.zeros(read_count("count", count)))
 
     def _bear(self, emitter: Emitter, late: Array) -> NDArray[np.intp]:
         """Adds a point for each of the times gone by since it was born, moved on by that time."""
@@ -191,12 +231,13 @@ class Points:
 
         ``first`` and ``second`` are an index each or a run of them.
         """
+        numbers(stiffness=stiffness)
         links = np.column_stack(np.broadcast_arrays(np.atleast_1d(first), second)).astype(np.intp)
         links = np.arange(len(self))[links]  # an index below 0 counts from the last point
         if length is None:
             shortest = longest = np.hypot(*(self.positions[links[:, 1]] - self.positions[links[:, 0]]).T)
         else:
-            shortest, longest = length if isinstance(length, tuple) else (length, length)
+            shortest, longest = length if isinstance(length, (tuple, list)) else (length, length)
         between = np.empty((len(links), 2))
         between[:, 0], between[:, 1] = shortest, longest
         self._links = np.concatenate([self._links, links])
@@ -239,6 +280,7 @@ class Points:
         links and constraints, and retires and bears points. A point that
         a link or a constraint stopped loses the speed it was stopped at.
         """
+        numbers(seconds=seconds)
         emitters, constraints = tuple(emitters), tuple(constraints)
         for _ in self._clock.steps_to(self._clock.time + seconds):
             self._steps += 1
@@ -256,10 +298,19 @@ class Points:
             return
         free = ~self.pinned[:, None]
         push = np.zeros_like(self.velocities)
+        slowing = 0.0
         for force in forces:
-            push += force(self.positions, self.velocities)
+            if isinstance(force, _Drag):
+                slowing += force.amount
+            else:
+                push += force(self.positions, self.velocities)
         start = self.positions
-        self.velocities = (self.velocities + push * self.step) * free
+        # What is slowed in proportion to its speed dies away over the step,
+        # and is pushed for the part of the step that is left to it, so no
+        # drag is so strong that it turns a point round.
+        slowed = -math.expm1(-slowing * self.step)
+        pushed = slowed / slowing if slowing else self.step
+        self.velocities = (self.velocities * (1.0 - slowed) + push * pushed) * free
         self.positions = start + self.velocities * self.step
         if len(self._links) or constraints:
             self._constrain(start, constraints)
@@ -294,22 +345,39 @@ class Points:
 
 def gravity(y: float = 980.0, *, x: float = 0.0) -> Force:
     """One acceleration for every point, down by ``y`` and to the right by ``x``."""
+    numbers(y=y, x=x)
     pull = np.array([x, y], dtype=float)
     return lambda positions, velocities: pull
 
 
+@dataclass(frozen=True)
+class _Drag:
+    """The force of a drag, which a step takes apart from the others: what it does depends on what they do."""
+
+    amount: float
+
+    def __call__(self, positions: Array, velocities: Array) -> Array:
+        return -self.amount * velocities
+
+
 def drag(amount: float = 1.0) -> Force:
-    """Slows every point by ``amount`` of its speed a second."""
-    return lambda positions, velocities: -amount * velocities
+    """Slows every point by ``amount`` of its speed a second, and never past standing still however strong it is."""
+    return _Drag(number("amount", amount, "a number of 0 or more", least=0))
 
 
 def attract(x: float, y: float, strength: float = 400.0, *, radius: float = math.inf) -> Force:
     """Pulls points to ``(x, y)``, or pushes them away when ``strength`` is negative.
 
     ``strength`` is the acceleration at the middle, which falls to none at
-    ``radius``; without one it is the same however far a point is.
+    ``radius``; without one it is the same however far a point is, and a
+    ``radius`` of 0 reaches nothing.
     """
+    numbers(x=x, y=y, strength=strength)
+    radius = endless("radius", radius)
+
     def pull(positions: Array, velocities: Array) -> Array:
+        if radius <= 0.0:
+            return np.zeros_like(positions)
         offset = (x, y) - positions
         distance = np.hypot(offset[:, 0], offset[:, 1])
         # Within one unit of the middle the pull eases to none, so a point can rest there.
@@ -327,15 +395,18 @@ def wind(strength: float = 200.0, *, frequency: float = 0.005, seed: int | str =
 
     The field is made of :func:`sigil.motion.noise`, making for a new push
     ``frequency`` times a unit, and swirls without gathering points or
-    thinning them. It stands still: to have it drift, read it at places
+    thinning them; at a ``frequency`` of 0 it blows the same way
+    everywhere. It stands still: to have it drift, read it at places
     that move.
     """
+    numbers(strength=strength, frequency=frequency)
+    seed = read_seed(seed)
+
     def push(positions: Array, velocities: Array) -> Array:
         total = np.zeros_like(positions)
         for gust, (across, down) in enumerate(_GUSTS):
             # A push square to the way it varies along has no source and no sink.
-            level = noise(positions @ (across, down) + 1000.5 * gust / frequency, frequency=frequency,
-                          seed=f"{seed} wind {gust}")
+            level = noise(positions @ (across, down) * frequency + 1000.5 * gust, seed=f"{seed} wind {gust}")
             total += level[:, None] * (-down, across)
         return total * strength
 
@@ -374,9 +445,12 @@ def flock(*, separation: float = 1.5, alignment: float = 1.0, cohesion: float = 
     ``separation``, ``alignment`` and ``cohesion`` weigh the three against
     each other and against the way the point is already going, which counts
     1. The first looks as far as ``separation_radius``, the others as far
-    as ``radius``. Each point then steers that way at ``max_speed``, by an
+    as ``radius``, and either sees nothing at 0. Each point then steers that way at ``max_speed``, by an
     acceleration of ``max_force`` at most.
     """
+    numbers(separation=separation, alignment=alignment, cohesion=cohesion, radius=radius,
+            separation_radius=separation_radius, max_speed=max_speed, max_force=max_force)
+
     def steer(positions: Array, velocities: Array) -> Array:
         first, second = neighbors(positions, max(radius, separation_radius))
         offset = positions[second] - positions[first]
@@ -388,9 +462,9 @@ def flock(*, separation: float = 1.5, alignment: float = 1.0, cohesion: float = 
 
         near = (distance < radius) / np.maximum(np.bincount(first, distance < radius, len(positions)), 1.0)[first]
         # From nothing at the edge of the reach to a whole push where the two meet.
-        close = np.maximum(1.0 - distance / separation_radius, 0.0) / np.maximum(distance, 1e-9)
+        close = np.maximum(1.0 - distance / max(separation_radius, 1e-9), 0.0) / np.maximum(distance, 1e-9)
         way = (_unit(velocities) + alignment * _unit(total(velocities[second], near))
-               + cohesion * total(offset, near) / radius - separation * total(offset, close))
+               + cohesion * total(offset, near) / max(radius, 1e-9) - separation * total(offset, close))
         steering = _unit(way) * max_speed - velocities
         return steering * np.minimum(1.0, max_force / np.maximum(_length(steering), 1e-9))
 
@@ -410,16 +484,21 @@ def _unit(rows: Array) -> Array:
 # Things made of links.
 
 
-def rope(start: tuple[float, float], end: tuple[float, float], count: int, *, length: float | None = None,
-         pins: Iterable[int] = (0,), step: float = 1 / 120, iterations: int = 8) -> Points:
-    """A run of ``count`` points from ``start`` to ``end``, each linked to the next, held by its first.
+def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: float | None = None,
+         pins: Iterable[int] | None = None, step: float = 1 / 120, iterations: int = 8) -> Points:
+    """A run of ``count`` points from ``(x0, y0)`` to ``(x1, y1)``, each linked to the next.
 
     A ``length`` longer than the way between them hangs slack. ``pins``
-    are the points that hold, so ``(0, -1)`` holds both ends.
+    are the points that hold, the first until given, so ``(0, -1)`` holds
+    both ends.
     """
-    points = Points(np.linspace(start, end, count), step=step, iterations=iterations)
-    points.connect(np.arange(count - 1), np.arange(1, count), None if length is None else length / max(count - 1, 1))
-    points.pinned[list(pins)] = True
+    numbers(x0=x0, y0=y0, x1=x1, y1=y1)
+    count = read_count("count", count)
+    if length is not None:
+        numbers(length=length)
+    points = Points(np.linspace((x0, y0), (x1, y1), count), step=step, iterations=iterations)
+    points.connect(np.arange(max(count - 1, 0)), np.arange(1, max(count, 1)), None if length is None else length / max(count - 1, 1))
+    points.pinned[list(range(min(count, 1)) if pins is None else pins)] = True
     return points
 
 
@@ -430,6 +509,8 @@ def cloth(x: float, y: float, width: float, height: float, *, columns: int, rows
     The points run along the top row first and then along each row under
     it. ``pins`` are the points that hold, the whole top row until given.
     """
+    numbers(x=x, y=y, width=width, height=height)
+    columns, rows = read_count("columns", columns), read_count("rows", rows)
     across, down = np.meshgrid(np.linspace(x, x + width, columns), np.linspace(y, y + height, rows))
     points = Points(np.column_stack([across.ravel(), down.ravel()]), step=step, iterations=iterations)
     index = np.arange(columns * rows).reshape(rows, columns)

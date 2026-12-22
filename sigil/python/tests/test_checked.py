@@ -2,8 +2,10 @@
 
 import inspect
 import math
+import types
 
-from sigil import Path, arrange, glyphs, motion, route, shapes
+import sigil
+from sigil import Path, arrange, glyphs, motion, physics, route, shapes
 
 NAN = math.nan
 LINE = Path.line(0, 0, 100, 0)
@@ -45,6 +47,12 @@ def test_a_number_that_is_not_one_is_refused_by_the_name_it_was_given():
         ("step", lambda: motion.random(1, 0, 1, step=NAN)), ("time", lambda: glyphs.wave(0, NAN)),
         ("time", lambda: glyphs.enter(0, NAN)), ("time", lambda: glyphs.jitter(0, NAN)),
         ("time", lambda: glyphs.scramble("ab", NAN)), ("characters", lambda: glyphs.scramble("ab", 0, characters="")),
+        ("strength", lambda: physics.attract(0, 0, NAN)), ("radius", lambda: physics.attract(0, 0, radius=NAN)),
+        ("radius", lambda: physics.flock(radius=math.inf)), ("frequency", lambda: physics.wind(frequency=NAN)),
+        ("amount", lambda: physics.drag(NAN)), ("y", lambda: physics.gravity(NAN)),
+        ("x1", lambda: physics.rope(0, 0, NAN, 0, 3)), ("width", lambda: physics.cloth(0, 0, NAN, 1, columns=2, rows=2)),
+        ("at", lambda: physics.Emitter(at=(0, (0, NAN)))), ("life", lambda: physics.Emitter(at=(0, 0), life=NAN)),
+        ("speed", lambda: physics.Emitter(at=(0, 0), speed=(1, NAN))),
     ]) == []
 
 
@@ -53,6 +61,7 @@ def test_more_of_a_thing_than_can_be_meant_is_refused_and_not_begun():
         ("count", lambda: arrange.along(LINE, 10**9)), ("count", lambda: shapes.ticks(10**9)),
         ("sides", lambda: shapes.regular_polygon(10**9)), ("rows", lambda: arrange.cells(0, 0, 9, 9, rows=10**9)),
         ("octaves", lambda: motion.noise(1, octaves=2000)),
+        ("rate", lambda: physics.Emitter(at=(0, 0), rate=1e9)), ("count", lambda: physics.rope(0, 0, 1, 1, 10**9)),
     ]) == []
     assert "no more than" in refusal(lambda: arrange.along(LINE, spacing=1e-9))
     assert "no more than" in refusal(lambda: shapes.spiral(1e7))
@@ -65,7 +74,9 @@ def test_an_angle_is_radians_or_text_with_its_unit_wherever_one_is_taken():
                   lambda angle: shapes.ticks(start=angle), lambda angle: arrange.ring(0, 0, 9, 4, start=angle)],
         "stop": [lambda angle: shapes.sector(stop=angle), lambda angle: shapes.ticks(stop=angle),
                  lambda angle: arrange.ring(0, 0, 9, 4, stop=angle)],
-        "angle": [lambda angle: arrange.on_ring(0, 0, 9, angle)],
+        "angle": [lambda angle: arrange.on_ring(0, 0, 9, angle), lambda angle: physics.Emitter(at=(0, 0), angle=angle),
+                  lambda angle: physics.Emitter(at=(0, 0), angle=(0, angle))],
+        "rotate": [lambda angle: glyphs.Move(rotate=angle)], "skew": [lambda angle: glyphs.Move(skew=(angle, 0))],
     }
     for name, calls in takes.items():
         for index, call in enumerate(calls):
@@ -74,14 +85,21 @@ def test_an_angle_is_radians_or_text_with_its_unit_wherever_one_is_taken():
 
 
 def test_a_seed_is_a_whole_number_or_a_word():
-    for call in [lambda seed: shapes.blob(seed), lambda seed: motion.random(4, seed=seed)]:
+    for call in [lambda seed: shapes.blob(seed), lambda seed: motion.random(4, seed=seed),
+                 lambda seed: physics.Emitter(at=(0, 0), seed=seed)]:
         assert call("leaf") == call("leaf") != call("stone") and call(3) == call(3)
         assert "'seed'" in refusal(lambda: call(0.5))
 
 
 def test_no_parameter_is_named_by_one_letter_but_a_place():
-    modules = [arrange, glyphs, motion, route, shapes]
+    modules = [arrange, glyphs, motion, physics, route, shapes]
     assert [f"{module.__name__}.{name}({parameter})" for module in modules for name in module.__all__
             if inspect.isfunction(getattr(module, name))
             for parameter in inspect.signature(getattr(module, name)).parameters
             if len(parameter) == 1 and parameter not in "xyz"] == []
+
+
+def test_the_package_says_what_each_of_its_modules_is_for():
+    modules = {name for name in sigil.__all__ if isinstance(getattr(sigil, name), types.ModuleType)}
+    assert {name for name in modules if f"``sigil.{name}``" not in sigil.__doc__} == set()
+    assert "curves" in modules
