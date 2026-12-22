@@ -14,7 +14,8 @@ EDIT THESE FIRST
 from math import cos, exp, sin
 
 from sigil import kit, sketch
-from sigil.elements import Tree, box, canvas, row, rule, text
+from sigil.elements import Tree, box, row, rule, text
+from sigil.kit.plot import area, axis, dots, label, line, plot, rules
 
 COLORS = kit.PALETTE
 TEAL, RUST, GOLD, SLATE = "#356c69", "#bd704c", "#bd994f", "#536b9c"
@@ -44,46 +45,16 @@ def wave(x: float) -> float:
     return exp(-2.2 * x) * cos(9 * x)
 
 
-def chart(graphics) -> None:
-    left, right, top, bottom = 10, graphics.width - 10, 10, graphics.height - 10
-
-    def at(x, y):
-        return left + x * (right - left), bottom - (y + 1) / 2 * (bottom - top)
-
-    curve = [at(step / 240, wave(step / 240)) for step in range(241)]
-    graphics.stroke(COLORS.rule)
-    graphics.line(*at(0, 0), *at(1, 0))
-    graphics.stroke(COLORS.ash)
-    graphics.line(left, bottom, right, bottom)
-    for x in (0, 0.5, 1):
-        graphics.line(at(x, -1)[0], bottom, at(x, -1)[0], bottom + 5)
-    for y in (-1, 0, 1):
-        graphics.line(left - 5, at(0, y)[1], left, at(0, y)[1])
-
-    graphics.no_stroke()
-    graphics.text_font(SANS, 11)
-    graphics.text_style(letter_spacing=0.5)
-    graphics.fill(COLORS.ash)
-    graphics.text_align("center", "top")
-    for x in (0, 0.5, 1):
-        graphics.text(f"{x:g}", at(x, -1)[0], bottom + 8)
-    graphics.text_align("right", "center")
-    for y in (-1, 0, 1):
-        graphics.text(f"{y}", left - 8, at(0, y)[1])
-
-    graphics.fill(COLORS.figure + "40")
-    graphics.polygon([at(0, 0), *curve, at(1, 0)])
-    graphics.no_fill()
-    graphics.stroke(COLORS.figure)
-    graphics.stroke_weight(2)
-    graphics.polygon(curve, closed=False)
-    graphics.no_stroke()
-    graphics.fill(RUST)
-    for index in range(9):
-        graphics.circle(*at(index / 8, wave(index / 8)), 6)
-    graphics.fill(COLORS.ink)
-    graphics.text_align("center", "center")
-    graphics.text("e^-2.2x cos 9x", *at(0.62, 0.8))
+CHART = plot(
+    axis("x", ticks=(0, 0.5, 1), tick_format="g"),
+    axis("y", ticks=(-1, 0, 1), line=False),
+    rules(y=0, stroke=COLORS.rule),
+    area(wave, base=0, fill=COLORS.figure + "40"),
+    line(wave, stroke=COLORS.figure, stroke_width=2),
+    dots([(index / 8, wave(index / 8)) for index in range(9)], fill=RUST),
+    label("e^-2.2x cos 9x", 0.62, 0.8, ink=COLORS.ink),
+    x=(0, 1), y=(-1, 1), height=172, ink=COLORS.ash, letter_spacing=0.5,
+)
 
 
 def scrolling(at: float):
@@ -95,7 +66,7 @@ def specimens(time: float):
     level = 0.5 + 0.4 * sin(time * 1.7)
     disc = box(width=80, height=80, margin=(50, 0, 0, 120), border_radius=40, fill=GOLD)
     return [
-        ("CHART", "plot, axes, rules, area, trace, marks, label", canvas(chart, height=170)),
+        ("CHART", "plot, axes, rules, area, trace, marks, label", CHART),
         ("LEGEND", "the key to a picture", kit.legend(KEY)),
         ("METER", "two bars and a dial", box(
             kit.meter(level, "load", f"{level:.0%}"), kit.meter(0.82, "queue", "82%", bar=RUST),
@@ -127,8 +98,8 @@ class PythonKitPieces:
     def draw(self):
         self.tree.render(kit.stage(
             kit.comparison(
-                (kit.figure(kit.well(picture), label=label, caption=caption)
-                 for label, caption, picture in specimens(self.context.clock.time)),
+                (kit.figure(kit.well(picture), label=name, caption=caption)
+                 for name, caption, picture in specimens(self.context.clock.time)),
                 grid_auto_flow="row", grid_template_columns="repeat(3, 1fr)",
             ),
             title="Kit pieces.",
