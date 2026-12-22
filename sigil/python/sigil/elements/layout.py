@@ -33,8 +33,10 @@ from typing import NamedTuple
 from .. import _native
 from .._bound import bind
 from . import baseline as baselines
+from . import flowing
 from . import length as lengths
 from .containing import Containing
+from .flows import Flows
 from .kept import Kept
 from .style import INHERITED, ROOT
 
@@ -175,11 +177,16 @@ class Layout:
 
 # The box settings that are the layout's own to read: the boxes laid out know nothing of them.
 _DEPTH = "z_index"
+_OWN = flowing.NAMES | {_DEPTH}
+
+# How many times the boxes are laid out at most while text finds its room.
+_PASSES = 12
 
 #: The settings :class:`BoxLayout` takes: CSS's box properties, with
-#: underscores for hyphens, and ``z_index``, how near an element stands
-#: among the others in its box.
-LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties()) | {_DEPTH}
+#: underscores for hyphens, ``z_index``, how near an element stands among
+#: the others in its box, and what :mod:`~sigil.elements.flowing` reads of
+#: text that flows.
+LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties()) | _OWN
 
 BoxSettings = dataclasses.make_dataclass(
     "BoxSettings", [(name, "float | str | tuple | None", dataclasses.field(default=None)) for name in sorted(LAYOUT)],
@@ -198,6 +205,12 @@ starts it from among them.
 ``z_index`` is a number: of two elements in one box the one with the
 greater is painted over the other and is the one a point hits, and equal
 ones keep the order they were described in. It moves nothing.
+
+``float``, ``clear``, ``shape_outside``, ``shape_margin`` and
+``wrap_flow`` say how text runs round an element, and ``column_count``,
+``column_width``, ``column_fill``, ``column_rule``, ``flow_into`` and
+``flow_from`` how a text is set in columns and goes on in other elements.
+On a placed element each is as :mod:`~sigil.elements.flowing` reads it.
 
 Every number in a setting, as written or in its text, is no further from
 zero than :data:`sigil.elements.length.FURTHEST`; in sizes, padding,
@@ -316,6 +329,8 @@ class BoxLayout(Layout):
         # contents lined up by their baselines.
         self._containing = Containing(self._boxes)
         self._baselines = baselines.Baselines(self._boxes)
+        # What text runs round, and on into.
+        self._flows = Flows(self._boxes, self._mark)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
         # The CSS text tried and taken, by setting.
@@ -330,7 +345,20 @@ class BoxLayout(Layout):
         self.refuse(element, element.settings.keys() - LAYOUT)
         stated = {name: value for name, value in element.kind.layout.items() if name in LAYOUT}
         stated.update(element.settings)
-        return BoxSettings(**{name: self._checked(element, name, value, em, rem) for name, value in stated.items()})
+        read = {name: self._flowing(element, name, value, em, rem) if name in flowing.NAMES
+                else self._checked(element, name, value, em, rem) for name, value in stated.items()}
+        if read.get("flow_into") is not None and read.get("flow_from") is None:
+            # Its text is shown elsewhere, and it takes no room where it stands.
+            read["display"] = "none"
+        return BoxSettings(**read)
+
+    @staticmethod
+    def _flowing(element, name: str, written, em: float, rem: float):
+        """A setting of text that flows, or a refusal naming the element."""
+        try:
+            return flowing.read(name, written, element.kind, em, rem)
+        except (TypeError, ValueError) as problem:
+            raise type(problem)(f"on a {element.kind.name} under BoxLayout: {problem}") from None
 
     def _checked(self, element, name: str, written, em: float, rem: float) -> str:
         """A setting as written, as CSS text Taffy takes for ``name``, or a refusal naming the element.
@@ -381,8 +409,9 @@ class BoxLayout(Layout):
     def stated(self, placed, before) -> bool:
         """Gives the element's box what its settings changed; ``False`` when they are the ones it already applied."""
         settings, was = self._applied.get(placed.handle, (None, {}))
+        flows = self._flows.stated(placed, settings)
         if settings is placed.settings:
-            return False
+            return flows
         self._containing.stated(placed, None if settings is None else settings.position, placed.settings.position)
         parted = self._baselines.stated(placed)
         moved = self._give(placed)
@@ -392,13 +421,13 @@ class BoxLayout(Layout):
         if settings is None or settings.z_index != placed.settings.z_index:
             self._deepened.add(placed)
             moved = True
-        return moved or bool(parted)
+        return moved or flows or bool(parted)
 
     def _give(self, placed) -> bool:
         """Gives an element's box what differs from what it was last given, and says whether anything did."""
         was = self._applied.get(placed.handle, (None, {}))[1]
         declared = {name: value for name, value in vars(placed.settings).items()
-                    if value is not None and name != _DEPTH}
+                    if value is not None and name not in _OWN}
         if placed.parent is None:
             # The surface is the tree's size at its corner: what would size or place it otherwise is not applied.
             declared = {name: value for name, value in declared.items() if name not in _SURFACE}
@@ -415,10 +444,16 @@ class BoxLayout(Layout):
         return moved
 
     def ordered(self, placed) -> None:
-        self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
+        if not self._flows.ordered(placed):
+            self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
                                  or self._containing.emptied(placed))
 
     def remeasure(self, placed) -> None:
+        self._flows.remeasured(placed)
+        self._mark(placed)
+
+    def _mark(self, placed) -> None:
+        """Has the boxes ask the size of an element's content anew."""
         if self._baselines.fit(placed):
             self._give(placed)
         for box in self._baselines.boxes(placed):
@@ -430,6 +465,7 @@ class BoxLayout(Layout):
         self._deepened.discard(placed)
         self._containing.released(placed)
         self._baselines.released(placed)
+        self._flows.released(placed)
         self._boxes.remove(placed.handle)
 
     def arrange(self, root, width: float, height: float) -> list:
@@ -437,10 +473,37 @@ class BoxLayout(Layout):
 
         The boxes answer those whose box Taffy laid out otherwise than
         before, and only those are read; an element whose ``z_index``
-        alone changed is answered too.
+        alone changed is answered too. Where text runs round an element or
+        on into another, the boxes are laid out again until every text is
+        set in the room it has.
         """
         self._boxes.set(root.handle, "width", length("width", width))
         self._boxes.set(root.handle, "height", length("height", height))
+        self._flows.before(root)
+        changed = self._lay_out(root, width, height)
+        for _ in range(_PASSES):
+            if not self._flows.settle():
+                break
+            changed += self._lay_out(root, width, height)
+        deepened, self._deepened = self._deepened, set()
+        for placed in deepened:
+            depth = _depth(placed)
+            if placed.place.z != depth:
+                placed.place = placed.place._replace(z=depth)
+                changed.append(placed)
+        return changed
+
+    def _lay_out(self, root, width: float, height: float) -> list:
+        """Lays the boxes out as they are and gives the elements their places, answering those that are others."""
+        changed = self._computed(root, width, height)
+        for _ in range(_PASSES):
+            if not self._flows.place(changed):
+                break
+            changed += self._computed(root, width, height)
+        changed += self._containing.settle()
+        return changed
+
+    def _computed(self, root, width: float, height: float) -> list:
         try:
             answered = self._boxes.compute(root.handle, width, height, self._measure)
         except BaseException:
@@ -459,13 +522,6 @@ class BoxLayout(Layout):
             self._containing.answered(placed, box[0], box[1])
             placed.place = Place(*box, padding, border, _depth(placed))
             changed.append(placed)
-        changed += self._containing.settle()
-        deepened, self._deepened = self._deepened, set()
-        for placed in deepened:
-            depth = _depth(placed)
-            if placed.place.z != depth:
-                placed.place = placed.place._replace(z=depth)
-                changed.append(placed)
         return changed
 
     def _measure(self, handle: int, known_width, known_height, width: float, height: float) -> tuple[float, float]:

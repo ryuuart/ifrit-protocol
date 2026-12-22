@@ -38,8 +38,10 @@ from ..draw import Graphics
 from ..painter import Painter
 from ..geometry import Transform
 from . import clean
+from . import columns as columned
 from . import length as lengths
 from . import paint as painting
+from . import thread as threads
 from .span import flat
 from .style import FITS, PAINT
 
@@ -169,6 +171,10 @@ class _Text(Kind):
     for, aligned in the room it is painted in. A span's ink is painted,
     not set: a span whose ink alone changed is painted in it with nothing
     set again.
+
+    Where the layout has areas for the text to run round, or the element
+    states columns, the text is set into what that leaves of its room; and
+    an element that shows a flow shows its part of the text sent into it.
     """
 
     name = "text"
@@ -194,30 +200,55 @@ class _Text(Kind):
         """Whether the element's text stands in columns."""
         return placed.element.options.get("writing_mode", "horizontal-tb") != "horizontal-tb"
 
-    def set(self, placed, extent: float | None) -> typesetting.Layout:
-        """The element's text broken at ``extent``, set once for each extent asked while it is among the last kept.
-
-        The extent is how long a line may be: a width, or for text that
-        stands in columns a height.
-        """
+    @staticmethod
+    def paragraph(placed) -> typesetting._Paragraph:
+        """The element's own text, ready to be set in any room."""
         state = placed.state
-        settings = state.get(_SETTINGS)
-        if settings is None:
-            settings = state[_SETTINGS] = {}
+        if _PARAGRAPH not in state:
             string, _, options, style = placed.depends
             # The spans as they are shown, their inks among them, in the order their colours are given when painted.
             stretches = flat(placed.shows)[1]
             state[_PARAGRAPH] = typesetting._Paragraph(string, spans=stretches, **options, **style)
             state[_INKS] = _inks(stretches)
+        return state[_PARAGRAPH]
+
+    def set(self, placed, extent: float | None, height: float | None = None) -> typesetting.Layout:
+        """The element's text broken at ``extent``, set once for each extent asked while it is among the last kept.
+
+        The extent is how long a line may be: a width, or for vertical
+        text a height. ``height`` is the height of the room of text in
+        columns, or ``None`` for as tall as they come to.
+        """
+        settings = placed.state.setdefault(_SETTINGS, {})
+        asked = extent if height is None else (extent, height)
         # The extents asked most recently are last: one asked again is taken
         # out and put back, and the first goes once there are too many.
-        set_text = settings.pop(extent, None)
+        set_text = settings.pop(asked, None)
         if set_text is None:
-            set_text = state[_PARAGRAPH].layout(extent)
+            set_text = self._set(placed, extent, height)
             if len(settings) >= _KEPT:
                 del settings[next(iter(settings))]
-        settings[extent] = set_text
+        settings[asked] = set_text
         return set_text
+
+    def _set(self, placed, extent: float | None, height: float | None) -> typesetting.Layout:
+        paragraph = self.paragraph(placed)
+        # The most and the least a text can take are those of its words, whatever is in its room.
+        if not extent or self.vertical(placed):
+            return paragraph.layout(extent)
+        areas, columns = placed.state.get(threads.AREAS, ()), columned.of(placed, extent)
+        if not areas and columns is None:
+            return paragraph.layout(extent)
+        options = placed.element.options
+        return columned.set_in(paragraph, extent, height, areas, columns,
+                               None if columns is None else placed.settings.column_fill,
+                               options["max_lines"] is not None or options["ellipsis"] is not None)
+
+    @staticmethod
+    def extent(placed, length: float) -> float:
+        """How long a line may be in a room ``length`` long: that of the room layout laid the text out in, unrounded."""
+        measured = placed.state.get(_MEASURED)
+        return length if measured is None or abs(measured - length) > 1.0 else measured
 
     def placed(self, placed) -> tuple[typesetting.Layout, float, float]:
         """The element's text as it is set in the room layout gave it, and where its top left corner is.
@@ -229,10 +260,18 @@ class _Text(Kind):
         right of the room.
         """
         x, y, width, height = placed.inner
+        shown = threads.of(placed)
+        if shown is not None:
+            thread, index = shown
+            return (_nothing() if thread.source is None else self._inked(thread.source, thread.part(index)), x, y)
+        if getattr(placed.settings, "flow_into", None) is not None:
+            return (_nothing(), x, y)
         vertical = self.vertical(placed)
         extent = height if vertical else width
-        measured = placed.state.get(_MEASURED)
-        if measured is None or measured == extent or abs(measured - extent) > 1.0:
+        measured = self.extent(placed, extent)
+        if columned.of(placed, extent) is not None and not vertical:
+            set_text = self.set(placed, measured, height)
+        elif measured == extent:
             set_text = self.set(placed, extent)
         else:
             set_text = self.set(placed, measured)
@@ -243,15 +282,21 @@ class _Text(Kind):
                 in_room = self.set(placed, extent)
                 if in_room.overflow == set_text.overflow and _breaks(in_room) == _breaks(set_text):
                     set_text = in_room
-        shows = placed.shows
-        if shows.__class__ is not str:
-            inks = _inks(flat(shows)[1])
-            if inks != placed.state[_INKS]:
-                set_text = set_text._with_span_colors(inks)
+        set_text = self._inked(placed, set_text)
         if not vertical:
             return (set_text, x, y)
         from_right = placed.element.options["writing_mode"] == "vertical-rl"
         return (set_text, x + (width - set_text.width if from_right else 0.0), y)
+
+    @staticmethod
+    def _inked(placed, set_text: typesetting.Layout) -> typesetting.Layout:
+        """A setting of an element's text with its spans in the inks they state now."""
+        shows = placed.shows
+        if shows.__class__ is not str:
+            inks = _inks(flat(shows)[1])
+            if inks != placed.state[_INKS]:
+                return set_text._with_span_colors(inks)
+        return set_text
 
     @staticmethod
     def leftward(placed) -> bool:
@@ -275,6 +320,9 @@ class _Text(Kind):
         # the surface's grid is never smaller than what is set in it. Both
         # lengths known are the room the text is laid out in, which it is
         # painted as set in.
+        shown = threads.of(placed)
+        if shown is not None:
+            return self._measure_shown(placed, *shown, known_width, known_height, width)
         if self.vertical(placed):
             if known_height is not None:
                 if known_width is not None:
@@ -287,18 +335,47 @@ class _Text(Kind):
                 self._laid_out(placed, known_width)
             return (known_width, math.ceil(self.set(placed, known_width).height))
         set_text = self.set(placed, None if math.isinf(width) else width)
-        # As wide as its widest line with the indent before it.
-        return (math.ceil(max(set_text.width, 0.0)), math.ceil(set_text.height))
+        columns = None if set_text.width <= 0.0 else columned.of(placed, set_text.width)
+        # As wide as its widest line with the indent before it, or as all the columns of a count of them that wide.
+        across = max(set_text.width, 0.0)
+        if columns is not None and math.isinf(width):
+            across = across * columns.count + columns.gap * (columns.count - 1)
+            set_text = self.set(placed, across)
+        return (math.ceil(across), math.ceil(set_text.height))
+
+    def _measure_shown(self, placed, thread, index: int, known_width, known_height, width: float) -> tuple:
+        """The size of what an element shows of a flow: all of it that the elements before leave."""
+        if known_width is not None and known_height is not None:
+            self._laid_out(placed, known_width)
+            return (known_width, known_height)
+        if thread.source is None:
+            return (known_width or 0.0, known_height or 0.0)
+        room = known_width if known_width is not None else None if math.isinf(width) else width
+        part = thread.measured(placed, index, room)
+        return (math.ceil(part.width) if known_width is None else known_width,
+                math.ceil(part.height) if known_height is None else known_height)
 
     def has_baseline(self, placed) -> bool:
         """Text whose lines run across does; text that stands in columns has none to share with it."""
         return not self.vertical(placed)
 
     def baseline(self, placed, width: float | None) -> float:
+        shown = threads.of(placed)
+        if shown is not None:
+            thread, index = shown
+            return 0.0 if thread.source is None else thread.measured(placed, index, width).baseline
         return self.set(placed, width).baseline
 
     def paint(self, graphics, placed):
         set_text, x, y = self.placed(placed)
+        rule, room = getattr(placed.settings, "column_rule", None), placed.inner
+        columns = None if rule is None or self.vertical(placed) else columned.of(placed, self.extent(placed, room[2]))
+        if columns is not None:
+            columned.rules(graphics, rule, columns, set_text, room, placed.ink)
+        shown = threads.of(placed)
+        if shown is not None and shown[0].source is not None:
+            # What is shown of another text is in the ink that text was written in.
+            placed = shown[0].source
         # Each shadow is the text again in the shadow's colour, moved and
         # blurred, beneath the text and beneath the shadows listed before
         # it. A span's own ink casts the shadow's colour like the rest.
@@ -328,6 +405,11 @@ _KEPT = 16
 # starts text running that way: text with none of them is set from the left.
 _RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\u200f\u202b\u202e\u2067\ufb1d-\ufdff\ufe70-\ufefc"
                             "\U00010800-\U00010fff\U0001e800-\U0001efff]")
+
+
+def _nothing() -> typesetting.Layout:
+    """What an element shows whose text is shown elsewhere, or that shows a flow no text is sent into."""
+    return typesetting._Paragraph("").layout()
 
 
 def _breaks(set_text: typesetting.Layout) -> list:

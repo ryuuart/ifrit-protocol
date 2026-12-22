@@ -337,3 +337,91 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     return _Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
                       max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
                       paragraph_spacing=paragraph_spacing, **style).layout(width, flow)
+
+
+class _Part(Layout):
+    """The lines of a setting that stand between two heights, as a layout of their own.
+
+    It shares the setting, so a line, a glyph and a character are counted
+    from the start of the whole text, but for the line a glyph is in.
+    ``overflow`` is where what these lines leave starts.
+    """
+
+    __slots__ = ("_whole", "_first", "_last", "_top", "_bottom")
+
+    def __init__(self, whole: Layout, top: float, bottom: float):
+        super().__init__(whole._native, whole.text)
+        self._whole, self._top, self._bottom = whole, top, bottom
+        inside = [index for index, line in enumerate(whole.lines) if top <= line.top < bottom]
+        self._first, self._last = (inside[0], inside[-1] + 1) if inside else (0, 0)
+        self._lines = whole.lines[self._first:self._last]
+
+    @property
+    def width(self) -> float:
+        return max((line.left + line.width for line in self._lines), default=0.0)
+
+    @property
+    def height(self) -> float:
+        return max((line.bottom for line in self._lines), default=0.0)
+
+    @property
+    def glyphs(self) -> list[Glyph]:
+        if self._glyphs is None:
+            self._glyphs = [glyph._replace(line=glyph.line - self._first) for glyph in self._whole.glyphs
+                            if self._first <= glyph.line < self._last]
+        return self._glyphs
+
+    @property
+    def words(self) -> list[list[Glyph]]:
+        """The glyphs these lines have of each word they hold any of, in the order the text has its words."""
+        return self._gathered("word")
+
+    @property
+    def clusters(self) -> list[list[Glyph]]:
+        """The glyphs of each cluster in these lines, in the order the text has them."""
+        return self._gathered("cluster")
+
+    def _gathered(self, by: str) -> list[list[Glyph]]:
+        gathered: dict[int, list[Glyph]] = {}
+        for glyph in self.glyphs:
+            gathered.setdefault(getattr(glyph, by), []).append(glyph)
+        return [gathered[number] for number in sorted(gathered)]
+
+    @property
+    def overflow(self) -> int | None:
+        for line in self._whole.lines[self._last:]:
+            if line.top >= self._bottom:
+                return line.start
+        return self._whole.overflow
+
+    def outline(self, glyph: Glyph | None = None) -> Path:
+        if glyph is not None:
+            return super().outline(glyph)
+        path = Path()
+        for each in self.glyphs:
+            try:
+                path.extend(super().outline(each).transformed([1.0, 0.0, 0.0, 1.0, each.x, each.y]))
+            except ValueError:
+                # A space, or a glyph that is a picture, has no outline.
+                continue
+        return path
+
+    def along(self, path: Path, start: float = 0.0) -> list[Placed]:
+        raise ValueError("a part of a text continued through several elements is not run along a path: set the text "
+                         "itself with sigil.text.layout")
+
+    def _with_span_colors(self, colors: Sequence) -> "_Part":
+        return _Part(self._whole._with_span_colors(colors), self._top, self._bottom)
+
+    def _draw(self, picture, transform=None, paint=None, stroke_width=None, over_spans=False) -> None:
+        if self._first == self._last:
+            return
+        if self._last - self._first == len(self._whole.lines):
+            super()._draw(picture, transform, paint, stroke_width, over_spans)
+            return
+        # The other lines stand far above and below these, so the cut goes through none.
+        reach = 1.0e5
+        room = Path.rect(-reach, self._top, 2.0 * reach, min(self._bottom, reach) - self._top)
+        picture.push(room, coefficients(transform))
+        super()._draw(picture, transform, paint, stroke_width, over_spans)
+        picture.pop()

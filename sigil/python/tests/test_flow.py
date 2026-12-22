@@ -1,0 +1,235 @@
+"""What CSS says of text beside a float, round a shape, in columns and through a chain of elements, and the tree keeps."""
+
+import pytest
+
+from sigil import Path
+from sigil import text as typesetting
+from sigil.elements import Tree, box, row, rule, span, text
+
+WORDS = "aaa " * 40
+
+
+@pytest.fixture
+def tree(instrument):
+    # A word and the space after it advance 21, and a line is 10 tall.
+    return Tree(200, 400, family=instrument, size=10, line_height=1.0)
+
+
+def starts(tree, key):
+    return [(round(line.left, 1), line.top) for line in tree.find(key).text.lines]
+
+
+def floated(**declared):
+    return box(**{"key": "float", "float": "left", "width": 40, "height": 25, **declared})
+
+
+def test_text_after_a_float_runs_beside_its_margin_box_and_on_beneath_it(tree):
+    tree.render(box(floated(margin=(0, 5, 5, 0)), text(WORDS, key="text"), key="held"))
+    assert tree.bounds("float") == (0, 0, 40, 25) and tree.bounds("text")[:3] == (0, 0, 200)
+    assert starts(tree, "text") == [(45, 0), (45, 10), (45, 20), (0, 30), (0, 40), (0, 50)]
+    tree.render(box(floated(float="right"), text(WORDS, key="text"), key="held"))
+    assert tree.bounds("float") == (160, 0, 40, 25)
+    lines = tree.find("text").text.lines
+    assert all(line.left == 0 for line in lines) and lines[2].width <= 160 < lines[3].width
+
+
+def test_a_box_holds_its_floats_and_clear_goes_below_them(tree):
+    for display, gap in (("flex", 10), ("block", 0)):
+        tree.render(box(text("a", key="above"), floated(), floated(key="second", height=15),
+                        floated(key="third", float="right", width=30, height=60), text("aaa", key="text"),
+                        text("b", key="left", clear="left"), text("c", key="both", clear="both"),
+                        floated(key="last", height=30), key="held", display=display, gap=gap, padding=3))
+        top = 13 + gap
+        assert [tree.bounds(key)[:2] for key in ("float", "second", "third", "text")] == [
+            (3, top), (43, top), (167, top), (3, top)]
+        assert tree.bounds("left")[1] == top + 25 and tree.bounds("both")[1] == max(top + 60, top + 35 + gap)
+        assert tree.bounds("last")[1] == tree.bounds("both")[1] + 10 + gap
+        assert tree.bounds("held")[3] == tree.bounds("last")[1] + 33
+    # In a row a float is a child like the rest.
+    tree.render(row(text("aaa", key="text"), floated(), key="held", align_items="start"))
+    assert tree.bounds("float") == (18, 0, 40, 25)
+
+
+def test_a_float_beside_one_that_still_stands_is_beside_it(tree):
+    tree.render(box(floated(height=50), text("a", key="text"), floated(key="second", height=10)))
+    assert tree.bounds("second") == (40, 10, 40, 10)
+
+
+def test_text_follows_the_outside_shape_of_a_float_on_the_side_it_is_on(tree):
+    table = [
+        # The shape, then where the first four lines start beside a float 40 by 40 with a margin of 10 on its right.
+        (dict(), [50, 50, 50, 50]),
+        (dict(shape_outside="border-box"), [40, 40, 40, 40]),
+        (dict(shape_outside="border-box", border_radius=20), [37.3, 40, 40, 37.3]),
+        (dict(shape_outside="circle(50%) border-box"), [37.3, 40, 40, 37.3]),
+        (dict(shape_outside="ellipse(20px 20px at 20px 20px)"), [37.3, 40, 40, 37.3]),
+        (dict(shape_outside="inset(10px 25px 10px 0)"), [0, 25, 25, 0]),
+        (dict(shape_outside="polygon(0 0, 40px 0, 0 40px)"), [40, 30, 20, 10]),
+        (dict(shape_outside=Path.polygon([(0, 0), (1, 0), (0, 1)])), [40, 30, 20, 10]),
+        (dict(shape_outside=lambda width, height: Path.rect(10, 0, width / 4, height)), [20, 20, 20, 20]),
+        # A margin round the shape reaches no further than the element's own.
+        (dict(shape_outside="border-box", shape_margin="0.5em"), [45, 45, 45, 45]),
+        (dict(shape_outside="border-box", shape_margin=30), [50, 50, 50, 50]),
+    ]
+    for declared, expected in table:
+        tree.render(box(floated(height=40, margin_right=10, **declared), text(WORDS, key="text")))
+        # A line starts where the shape is widest beside it, read a unit at a time.
+        assert [left for left, _ in starts(tree, "text")[:4]] == pytest.approx(expected, abs=1.05), declared
+
+
+def test_text_runs_round_an_element_out_of_the_flow_on_the_sides_it_says(tree):
+    def described(wrap_flow, left=80, **declared):
+        return box(text(WORDS, key="text"), box(key="stone", position="absolute", left=left, top=10, width=40,
+                                                height=10, wrap_flow=wrap_flow, **declared), position="relative")
+
+    for wrap_flow, expected in (("auto", [0]), ("both", [0, 120]), ("start", [0]), ("end", [120]), ("clear", [])):
+        tree.render(described(wrap_flow))
+        assert [left for left, top in starts(tree, "text") if top == 10] == expected, wrap_flow
+    tree.render(described("start"))
+    assert tree.find("text").text.lines[1].width <= 80
+    # Moved off the text, it leaves the text as it was.
+    tree.render(described("both", left=300))
+    assert [left for left, top in starts(tree, "text") if top == 10] == [0]
+
+
+def test_columns_share_the_width_and_are_as_near_one_height_as_the_lines_divide(tree):
+    table = [
+        # What is stated of 30 words, how many columns that is, and how tall the text comes to.
+        (dict(column_count=3, column_gap=10), 3, 40),
+        (dict(column_width=60, column_gap=10), 3, 40),
+        (dict(column_width="6em", column_count=2, column_gap=10), 2, 40),
+        (dict(column_count=2), 2, 40),
+        (dict(column_count="auto"), 1, 40),
+    ]
+    for declared, count, height in table:
+        tree.render(box(text("aaa " * 30, key="text", **declared)))
+        lefts = sorted({left for left, _ in starts(tree, "text")})
+        gap = 10
+        assert lefts == [index * ((200 + gap) / count) for index in range(count)], declared
+        assert tree.bounds("text")[3] == height, declared
+
+
+def test_columns_in_a_room_of_a_stated_height_are_even_or_filled_in_turn_and_go_on_past_its_edge(tree):
+    def columns(words, **declared):
+        tree.render(box(text("aaa " * words, key="text", column_count=2, column_gap=10, height=40, **declared)))
+        lefts = [left for left, _ in starts(tree, "text")]
+        return {left: lefts.count(left) for left in lefts}
+
+    # Four words to a line.
+    assert columns(16) == {0: 2, 105: 2}
+    assert columns(16, column_fill="auto") == {0: 4}
+    assert columns(40) == {0: 4, 105: 4, 210: 2}
+    # Text with an end of its own ends there.
+    assert columns(40, ellipsis="…") == {0: 4, 105: 4}
+
+
+def test_a_text_flows_through_the_elements_that_take_it_in_order_each_from_where_the_last_ended(tree):
+    def described(height, words=WORDS):
+        return [text(words, key="source", flow_into="story"),
+                text(key="one", flow_from="story", width=60, height=height),
+                text(key="two", flow_from="story", width=80, height=20), text(key="rest", flow_from="story")]
+
+    for height, words in ((30, 9), (50, 15), (0, 0)):
+        tree.render(described(height))
+        shown = [tree.find(key).text for key in ("one", "two", "rest")]
+        assert shown[0].overflow == words * 4 and shown[1].overflow == words * 4 + 24 and shown[2].overflow is None
+        assert [part.lines[0].start for part in shown[1:]] == [words * 4, words * 4 + 24]
+        assert [part.lines[0].top for part in shown[1:]] == [0, 0]
+        # The last, which states no height, is as tall as what is left for it.
+        assert tree.bounds("rest")[3] == shown[2].height == 10 * len(shown[2].lines)
+    # The text itself takes no room where it is written.
+    assert tree.bounds("source")[2:] == (0, 0)
+
+
+def test_a_text_that_flows_into_a_flow_it_also_shows_is_the_first_to_show_it(tree):
+    tree.render([text(WORDS, key="one", flow_into="story", flow_from="story", height=20, ellipsis="…"),
+                 text(key="two", flow_from="story", height=20, column_count=2, column_gap=10)])
+    assert starts(tree, "one") == [(0, 0), (0, 10)]
+    assert starts(tree, "two") == [(0, 0), (0, 10), (105, 0), (105, 10)]
+    assert tree.find("two").text.overflow is not None
+    # Once it is no longer sent anywhere it is its own again.
+    tree.render([text(WORDS, key="one")])
+    assert len(tree.find("one").text.lines) == 5
+
+
+def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_lines(tree):
+    def described(ink):
+        return [text("aaa bbb ", span("ccc ddd", ink="#ff0000", underline=True), key="source", flow_into="story",
+                     ink=ink),
+                text(key="one", flow_from="story", width=45, height=10, ink="#0000ff"),
+                text(key="two", flow_from="story", width=45, ink="#0000ff")]
+
+    tree.render(described("#00ff00"))
+    first = tree.paint().transcript()
+    assert first.count("#00ff00") and first.count("#ff0000") and "#0000ff" not in first
+    tree.render(described("#ffffff"))
+    second = tree.paint().transcript()
+    assert "#00ff00" not in second and "#ffffff" in second
+
+
+def test_nothing_is_set_again_while_no_text_and_no_box_it_runs_round_changes(tree, monkeypatch):
+    settings = []
+    set_at = typesetting._Paragraph.layout
+    monkeypatch.setattr(typesetting._Paragraph, "layout",
+                        lambda paragraph, extent=None, flow=None: (settings.append(1), set_at(paragraph, extent, flow))[1])
+
+    def described(fill, stone, gap=0):
+        return box(floated(fill=fill), text(WORDS, key="text"), text(WORDS, key="columns", column_count=2),
+                   text(WORDS, flow_into="story"), text(flow_from="story", height=20), text(flow_from="story"),
+                   box(key="stone", position="absolute", left=stone, top=0, width=20, height=20, wrap_flow="both"),
+                   position="relative")
+
+    tree.render(described("#fff", 100))
+    tree.paint()
+    settings.clear()
+    tree.render(described("#000", 100))
+    tree.paint()
+    assert not settings
+    # What moves sets only the text it reaches.
+    tree.render(described("#000", 110))
+    tree.paint()
+    assert 0 < len(settings) <= 2
+
+
+def test_what_flows_is_let_go_with_the_elements_that_said_it(tree):
+    fresh = len(tree.layout._boxes)
+    for _ in range(3):
+        tree.render(box(floated(), text(WORDS, key="text", clear="left"), text(WORDS, flow_into="story"),
+                        text(flow_from="story", key="shown")))
+        tree.lay_out()
+        tree.render([])
+        tree.lay_out()
+    flows = tree.layout._flows
+    assert len(tree.layout._boxes) == fresh + 1
+    assert not (flows._threads or flows._areas or flows._floats or flows._standoffs or flows._flowing)
+
+
+def test_what_text_is_set_round_and_in_is_refused_where_it_cannot_be(tree):
+    refused = [
+        (lambda: box(float="middle"), "'float' takes one of none, left, right"),
+        (lambda: box(wrap_flow="around"), "'wrap_flow' takes one of auto, both"),
+        (lambda: box(shape_outside="circle(50%"), "'shape_outside' takes the name of a box"),
+        (lambda: box(shape_outside="polygon(0 0, 1px 1px)"), "a polygon has three corners or more"),
+        (lambda: box(shape_outside=3), "'shape_outside' takes the name of a box"),
+        (lambda: box(shape_margin=-1), "'shape_margin' takes a length of zero or more"),
+        (lambda: box(column_count=2), "'column_count' says how a text is set"),
+        (lambda: text("a", column_count=1.5), "'column_count' takes a whole number of columns"),
+        (lambda: text("a", column_width=0), "'column_width' takes a length above zero"),
+        (lambda: text("a", flow_from=3), "'flow_from' takes the name of a flow"),
+        (lambda: text("a", column_rule="1px wavy"), "'column_rule'"),
+    ]
+    for described, sentence in refused:
+        with pytest.raises((TypeError, ValueError), match=sentence.replace("(", r"\(")):
+            tree.render(described())
+    tree.render([text("a", flow_into="story"), text("b", flow_into="story")])
+    for _ in range(2):
+        with pytest.raises(ValueError, match="two texts flow into 'story'"):
+            tree.lay_out()
+
+
+def test_a_rule_states_what_flows_as_an_element_does(instrument):
+    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0,
+                sheet=[rule(".figure", float="left", width=40, height=20), rule(".body", column_rule="2px solid red")])
+    tree.render(box(box(classes="figure"), text(WORDS, key="text", classes="body", column_count=2, column_gap=10)))
+    assert starts(tree, "text")[0] == (40, 0)
+    assert "#ff0000" in tree.paint().transcript()

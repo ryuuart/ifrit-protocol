@@ -1,0 +1,128 @@
+"""Threads: one text continued through a chain of elements.
+
+A text that states ``flow_into`` sends what it shows into the flow of that
+name, and each text that states ``flow_from`` shows what of it the ones
+before had no room for, in the order the tree has them, as CSS Regions
+has it. A text that states both of one name holds the text and is the
+first to show it; one that only sends it away shows nothing where it
+stands and takes no room.
+
+The text is set in the type, ink and alignment it was written in,
+whichever element shows it. It is shaped once and set in all the rooms
+together, so a word is never broken off or left out between two, and it is
+set again only when a room is another size or the text itself changes. An
+element with no height of its own is as tall as all that is left for it to
+show.
+"""
+
+from __future__ import annotations
+
+import math
+
+from .. import _native
+from ..text import _Part
+from . import columns as columned
+from .kept import Kept
+
+__all__ = ["AREAS", "THREAD", "Thread", "inner", "of"]
+
+#: Where the layout keeps, in a placed text's ``state``, the areas text
+#: runs round in its room, and the thread it shows with its place in it.
+AREAS, THREAD = "areas", "thread"
+
+# How far apart two rooms stand in the one setting, more than anything a
+# line reaches above or below itself.
+_APART = 2048.0
+
+# How many settings of a thread are kept.
+_KEPT = 64
+
+
+def of(placed) -> "tuple[Thread, int] | None":
+    """The thread a text shows and which of its elements it is, or ``None`` for one that shows its own text."""
+    return placed.state.get(THREAD)
+
+
+def inner(placed) -> tuple[float, float]:
+    """How wide and how tall the room inside an element's border and padding is, where layout last put it."""
+    place = placed.place
+    (top, right, bottom, left), (above, after, below, before) = place.padding, place.border
+    return (max(0.0, place.width - left - right - before - after),
+            max(0.0, place.height - top - bottom - above - below))
+
+
+class Thread:
+    """One flow by name: the text sent into it, and the texts that show it in order."""
+
+    __slots__ = ("source", "regions", "rooms", "_asked")
+
+    def __init__(self, source, regions: list):
+        self.source, self.regions = source, regions
+        #: The room of each region as it was last laid out: its width, its
+        #: height, the areas out of it and its columns.
+        self.rooms: tuple = ((0.0, 0.0, (), None),) * len(regions)
+        # Where the text began in each region whose content was last measured.
+        self._asked: dict[int, int | None] = {}
+
+    def _setting(self, index: int, rooms: tuple) -> _Part:
+        """What the region ``index`` shows of the text set in ``rooms``, from the corner of that region's room."""
+        kept = self.source.state.get(_SETTINGS)
+        if kept is None:
+            kept = self.source.state[_SETTINGS] = Kept(_KEPT)
+        key = (index, rooms)
+        part = kept.get(key)
+        if part is None:
+            heights = [0.0]
+            for _, height, _, _ in rooms[:-1]:
+                heights.append(heights[-1] + height + _APART)
+            listed = [frame for (width, height, areas, columns), y in zip(rooms, heights)
+                      for frame in columned.frames(width, height, areas, columns, y - heights[index])]
+            whole = self.source.element.kind.paragraph(self.source).layout(None, _native.Flow.frames(listed))
+            height = rooms[index][1]
+            part = _Part(whole, -_APART / 2.0, math.inf if height is None else height + _APART / 2.0)
+            kept.put(key, part)
+        return part
+
+    def part(self, index: int):
+        """What a region shows, in the rooms layout last gave them all."""
+        return self._setting(index, self.rooms)
+
+    def measured(self, placed, index: int, width: float | None) -> _Part:
+        """What a region would show in a room ``width`` wide and as tall as that takes."""
+        kind = self.source.element.kind
+        if width is None:
+            # As wide as the text wants is as wide as it is set with no room to break at.
+            width = math.ceil(max(0.0, kind.set(self.source, None).width))
+        columns = columned.of(placed, width)
+        before, areas = self.rooms[:index], placed.state.get(AREAS, ())
+        part = self._setting(index, (*before, (width, None, areas, None if columns is None
+                                              else columns._replace(count=1))))
+        if columns is not None and columns.count > 1:
+            tall = columned.even(lambda tall: self._setting(index, (*before, (width, tall, areas, columns))),
+                                 part, columns.count)
+            part = self._setting(index, (*before, (width, tall, areas, columns)))
+        self._asked[index] = self._start(part)
+        return part
+
+    @staticmethod
+    def _start(part: _Part) -> int | None:
+        return part.lines[0].start if part.lines else None
+
+    def settle(self) -> list | None:
+        """Takes the rooms layout gave the regions, and answers those whose content is to be measured anew.
+
+        ``None`` says every room is as it was.
+        """
+        rooms = []
+        for region in self.regions:
+            width, height = inner(region)
+            width = region.element.kind.extent(region, width)
+            rooms.append((width, height, region.state.get(AREAS, ()), columned.of(region, width)))
+        rooms = tuple(rooms)
+        if rooms == self.rooms:
+            return None
+        self.rooms = rooms
+        return [self.regions[index] for index, start in self._asked.items() if self._start(self.part(index)) != start]
+
+
+_SETTINGS = "threaded"

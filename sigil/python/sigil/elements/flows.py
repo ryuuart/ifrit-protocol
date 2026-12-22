@@ -1,0 +1,284 @@
+"""Flows: what the text of one tree runs round and on into, worked out from where the boxes stand.
+
+What a text runs round stands where layout puts it, and how tall the text
+then is moves what comes after, so the box layout lays its boxes out,
+gives each text the areas in its room that this answers, and lays them out
+again while that is not what the text was set in. A tree in which nothing
+floats, is wrapped round or is continued is laid out once and is never
+walked; in one that has any, what is described is walked when that
+changes, and a text is set again only when an area in its room is another
+or elsewhere.
+"""
+
+from __future__ import annotations
+
+from . import clean, standoff
+from .columns import Area
+from .containing import _position
+from .floats import Floats, side
+from .flowing import COLUMNS
+from .thread import AREAS, THREAD, Thread, inner
+
+__all__ = ["Flows"]
+
+# The settings that make an element one that flows, or one text flows round.
+_FLOWING = ("float", "wrap_flow", "flow_into", "flow_from")
+# Those that change what is in the boxes added for floats.
+_ORDERING = ("float", "clear", "position", "display", "flex_direction", "gap", "row_gap")
+# Those that change which text runs round what.
+_GATHERED = (*_FLOWING, "clear", "position", "display", "flex_direction")
+# Those a text's own setting depends on.
+_SET = (*sorted(COLUMNS - {"column_rule"}), "column_gap", "gap")
+
+# The side of an element text runs along, by ``wrap_flow``, as the side what it leaves open is closed on.
+_CLOSED = {"both": "none", "start": "right", "end": "left", "clear": "both"}
+
+
+def _differ(names, before, after) -> bool:
+    return any((None if before is None else getattr(before, name)) != getattr(after, name) for name in names)
+
+
+class Flows:
+    """The floats, the elements wrapped round, and the threads of one tree of boxes.
+
+    ``remeasure`` is told of each text to be measured anew.
+    """
+
+    def __init__(self, boxes, remeasure):
+        self._remeasure = remeasure
+        self._floats = Floats(boxes)
+        # The elements that state one of ``_FLOWING``.
+        self._flowing: set = set()
+        # The elements whose children are to be given to the boxes anew.
+        self._unordered: set = set()
+        # Whether what is described changed since the tree was last walked.
+        self._changed = False
+        self._threads: dict[str, Thread] = {}
+        # Every text that may have an area in its room, and what may be in it.
+        self._floated: list[tuple[object, list]] = []
+        self._wrapped: list[tuple[object, list]] = []
+        # The areas each text was given, and what each standoff was made from.
+        self._areas: dict[object, tuple] = {}
+        self._standoffs: dict[object, tuple] = {}
+
+    # -- what is described ------------------------------------------------
+
+    def stated(self, placed, before) -> bool:
+        """An element's settings were ``before`` and are now ``placed.settings``; says whether anything may move."""
+        settings = placed.settings
+        for thread in self._threads.values():
+            if thread.source is placed:
+                self._repaint(thread)
+        if before is settings:
+            return settings.shape_outside is not None and self._reshaped(placed)
+        if any(getattr(settings, name) is not None for name in _FLOWING):
+            self._flowing.add(placed)
+        else:
+            self._flowing.discard(placed)
+        moved = False
+        if (self._flowing or self._floats or self._threads or self._areas) and _differ(_GATHERED, before, settings):
+            self._changed = moved = True
+        if (self._flowing or self._floats) and _differ(_ORDERING, before, settings):
+            self._unordered.update(each for each in (placed, placed.parent) if each is not None)
+            moved = True
+        if before is not None and placed.element.kind.name == "text" and _differ(_SET, before, settings):
+            self._anew(placed)
+            moved = True
+        return (moved or placed in self._flowing and _differ(("shape_outside", "shape_margin"), before, settings)
+                or settings.shape_outside is not None and self._reshaped(placed))
+
+    @staticmethod
+    def _reshaped(placed) -> bool:
+        """Whether the element is stated with another outline than it has, which its outside shape may follow."""
+        stated = placed._styled.own
+        return any(stated.get(name) != placed.own.get(name) for name in ("border_radius", "shape"))
+
+    def ordered(self, placed) -> bool:
+        """An element's children are others, or in another order; ``True`` where the boxes are to be given them later."""
+        if not self._flowing and not self._floats:
+            return False
+        self._changed = True
+        self._unordered.add(placed)
+        return True
+
+    def released(self, placed) -> None:
+        self._floats.let_go(placed)
+        if placed in self._flowing:
+            self._flowing.discard(placed)
+            self._changed = True
+        self._unordered.discard(placed)
+        self._areas.pop(placed, None)
+        self._standoffs.pop(placed, None)
+        self._changed = self._changed or bool(self._flowing or self._threads)
+
+    def remeasured(self, placed) -> None:
+        """A text's state is empty: it is given again what this keeps there, and what shows its text is measured anew."""
+        areas = self._areas.get(placed)
+        if areas:
+            placed.state[AREAS] = areas
+        for thread in self._threads.values():
+            if placed in thread.regions:
+                placed.state[THREAD] = (thread, thread.regions.index(placed))
+            if thread.source is placed:
+                self._repaint(thread)
+                for region in thread.regions:
+                    if not region._released:
+                        self._remeasure(region)
+
+    @staticmethod
+    def _repaint(thread: Thread) -> None:
+        for region in thread.regions:
+            clean.unclean(region)
+
+    def _anew(self, placed) -> None:
+        """A text is to be set again, as it is, in another room."""
+        placed.state.pop("settings", None)
+        clean.unclean(placed)
+        self._remeasure(placed)
+
+    def before(self, root) -> None:
+        """Brings what is kept of the tree up to what is described, before the boxes are laid out."""
+        while self._unordered:
+            self._floats.order(self._unordered.pop())
+        if self._changed:
+            self._gather(root)
+            self._changed = False
+
+    def _gather(self, root) -> None:
+        """Walks the tree for the floats, what is wrapped round, and the threads."""
+        sources: dict = {}
+        regions: dict[str, list] = {}
+        exclusions = []
+
+        def walk(placed) -> None:
+            settings = placed.settings
+            if placed in self._flowing:
+                name = settings.flow_into
+                if name is not None:
+                    if name in sources:
+                        raise ValueError(f"two texts flow into '{name}': a flow is one text, whose parts are spans")
+                    sources[name] = placed
+                if settings.flow_from is not None:
+                    regions.setdefault(settings.flow_from, []).append(placed)
+                if settings.wrap_flow is not None and not side(placed):
+                    exclusions.append(placed)
+            for child in placed.children:
+                walk(child)
+
+        walk(root)
+        self._floated = [(text, floats) for child, floats in self._floats.beside()
+                         for text in _texts(child, True)]
+        self._wrapped = [(exclusion, [text for text in _texts(_around(exclusion), False) if not _within(text, exclusion)])
+                         for exclusion in exclusions]
+        threads = {}
+        for name, shown in regions.items():
+            thread = self._threads.pop(name, None)
+            if thread is None or thread.source is not sources.get(name) or thread.regions != shown:
+                if thread is not None:
+                    self._disband(thread)
+                thread = Thread(sources.get(name), shown)
+                for index, region in enumerate(shown):
+                    region.state[THREAD] = (thread, index)
+                    self._remeasure(region)
+                    clean.unclean(region)
+            threads[name] = thread
+        for thread in self._threads.values():
+            self._disband(thread)
+        self._threads = threads
+
+    def _disband(self, thread: Thread) -> None:
+        """A thread is no more: what showed it shows its own text."""
+        for region in thread.regions:
+            if not region._released and region.state.get(THREAD, (None,))[0] is thread:
+                del region.state[THREAD]
+                clean.unclean(region)
+                self._remeasure(region)
+
+    # -- where it stands --------------------------------------------------
+
+    def place(self, changed: list) -> bool:
+        """Puts each float where it stands, and says whether the boxes are to be laid out again for it."""
+        return bool(self._floats) and self._floats.settle(changed)
+
+    def settle(self) -> bool:
+        """Gives each text the areas in its room as the boxes now stand; says whether any is to be measured anew."""
+        if not (self._floated or self._wrapped or self._areas or self._threads):
+            return False
+        found: dict[object, list] = {}
+        for text, floats in self._floated:
+            for floating, at in floats:
+                self._reach(found, text, floating, at)
+        for exclusion, texts in self._wrapped:
+            for text in texts:
+                self._reach(found, text, exclusion, _CLOSED[exclusion.settings.wrap_flow])
+        again = False
+        for text in self._areas.keys() | found.keys():
+            areas = tuple(found.get(text, ()))
+            if areas == self._areas.get(text, ()):
+                continue
+            if areas:
+                self._areas[text] = text.state[AREAS] = areas
+            else:
+                del self._areas[text]
+                text.state.pop(AREAS, None)
+            self._anew(text)
+            again = True
+        for thread in self._threads.values():
+            differing = thread.settle()
+            if differing is not None:
+                self._repaint(thread)
+                for region in differing:
+                    self._remeasure(region)
+                    again = True
+        return again
+
+    def _reach(self, found: dict, text, placed, closed: str) -> None:
+        """Adds what an element keeps clear to the areas of a text whose room it reaches."""
+        made_from, make = standoff.of(placed, closed)
+        kept = self._standoffs.get(placed)
+        if kept is None or kept[0] != made_from:
+            kept = self._standoffs[placed] = (made_from, make())
+        (left, top), (across, down) = _corner(text), _corner(placed)
+        place = text.place
+        area = Area(kept[1], across - left - place.border[3] - place.padding[3],
+                    down - top - place.border[0] - place.padding[0])
+        x0, y0, x1, y1 = area.bounds
+        width, height = inner(text)
+        if x0 < width and x1 > 0.0 and y1 > 0.0 and y0 < height:
+            found.setdefault(text, []).append(area)
+
+
+def _corner(placed) -> tuple[float, float]:
+    """Where an element's box stands on the surface."""
+    x = y = 0.0
+    while placed is not None:
+        x, y, placed = x + placed.place.x, y + placed.place.y, placed.parent
+    return (x, y)
+
+
+def _around(placed):
+    """The element whose text runs round one that is wrapped: the nearest it is in that is positioned, or the surface."""
+    around = placed.parent
+    while around.parent is not None and _position(around) == "static":
+        around = around.parent
+    return around
+
+
+def _within(placed, around) -> bool:
+    while placed is not None and placed is not around:
+        placed = placed.parent
+    return placed is around
+
+
+def _texts(placed, beside: bool) -> list:
+    """The texts in an element whose lines run across, itself among them.
+
+    ``beside`` leaves out those a float before the element does not reach:
+    in a box that is laid out apart, which is any but a plain block.
+    """
+    kind = placed.element.kind
+    if kind.name == "text":
+        return [] if kind.vertical(placed) else [placed]
+    if beside and (placed.settings.display not in (None, "block") or _position(placed) in ("absolute", "fixed")):
+        return []
+    return [text for child in placed.children if not (beside and side(child)) for text in _texts(child, beside)]
