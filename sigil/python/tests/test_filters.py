@@ -202,6 +202,12 @@ def test_a_bevel_lights_the_edge_that_faces_the_light_and_leaves_the_middle(need
     left, middle, right, top = raised[32, 28], raised[32, 48], raised[32, 67], raised[12, 48]
     assert left[0] > 150 and right[0] < 100 and abs(top[0] - 128) < abs(left[0] - 128) / 2
     assert tuple(middle) == (128, 128, 128, 255)
+    # A face that shines is brightest inside its edge, where it leans halfway to the light, and more narrowly so.
+    square = block(x=28, y=12, width=40, height=40)
+    bands = [drawn(filters.bevel(square, size=8, surface_scale=12, azimuth="180deg", specular_exponent=exponent),
+                   4.0)[128, 112:144, 0] for exponent in (1, 60)]
+    assert all(2 < numpy.argmax(band) < 30 and band[0] < band.max() - 40 for band in bands)
+    assert (bands[1] > 160).sum() < (bands[0] > 160).sum()
     # Turned round, the light falls on the other side; the drawing keeps its shape.
     turned = drawn(filters.bevel(block(x=28, y=12, width=40, height=40), size=4, azimuth="0deg"))
     assert abs(turned[32, 67] - left).max() <= 2 and abs(turned[32, 28] - right).max() <= 2
@@ -222,11 +228,12 @@ def test_a_displacement_reads_half_the_scale_on_where_its_channel_is_full(needs_
         assert left_and_top(filters.displacement_map(block(), solid(color), scale=16, **options)) == expected
 
 
-def test_a_glow_adds_the_drawings_light_and_reaches_about_its_radius(needs_device):
+def test_a_glow_lies_behind_the_drawing_and_reaches_about_its_radius(needs_device):
     square = block("#ff000080")
     lit = premultiplied(drawn(filters.glow(square, radius=8)))
     plain = premultiplied(drawn(filters.css(square, "none")))
     assert (lit >= plain - 1).all()
+    assert tuple(drawn(filters.glow(block(), radius=8, color="gold", strength=3))[32, 48]) == (128, 128, 128, 255)
     assert lit[32, 36, 0] > 10 and lit[32, 36, 1] == 0 and lit[32, 26, 3] <= 1
     colored = drawn(filters.glow(square, radius=8, color="#0000ff"))
     assert colored[32, 36, 2] == 255 and colored[32, 36, 0] == 0

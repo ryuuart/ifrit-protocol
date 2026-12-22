@@ -128,10 +128,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
+#: ``input0`` is the drawing blurred, and ``input1`` the drawing, which its light stands behind.
 GLOW = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let light = LIGHT * params.strength;
-    return clamp(sample(input1, uv) + min(light, vec4<f32>(1.0)), vec4<f32>(0.0), vec4<f32>(1.0));
+    let drawn = sample(input1, uv);
+    return drawn + min(LIGHT * params.strength, vec4<f32>(1.0)) * (1.0 - drawn.a);
 }
 """
 GLOW_OF_ITS_OWN = GLOW.replace("LIGHT", "sample(input0, uv)")
@@ -150,8 +151,15 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     // A face that lies flat is as light as the light is high, and takes neither colour.
     let flat_face = params.light.z;
     let lit = max(dot(normal, params.light), 0.0);
-    let toward = pow(max(lit - flat_face, 0.0) / max(1.0 - flat_face, 0.001), params.specular_exponent);
+    var toward = max(lit - flat_face, 0.0) / max(1.0 - flat_face, 0.001);
     let away = max(flat_face - lit, 0.0) / max(flat_face, 0.001);
+    if (params.specular_exponent > 0.0) {
+        // What shines is brightest where it leans halfway from the eye to the light.
+        let halfway = normalize(params.light + vec3<f32>(0.0, 0.0, 1.0));
+        let level = pow(halfway.z, params.specular_exponent);
+        let shone = pow(max(dot(normal, halfway), 0.0), params.specular_exponent);
+        toward = max(shone - level, 0.0) / max(1.0 - level, 0.001);
+    }
     let laid = select(params.shadow * away, params.highlight * toward, lit > flat_face);
     return laid * drawn.a + drawn * (1.0 - laid.a);
 }
@@ -374,15 +382,16 @@ def outline(drawing: Drawing, color: Color, *, width: float | str = 1.0) -> Shad
 
 def bevel(drawing: Drawing, *, size: float | str = 4.0, surface_scale: float | str = 4.0,
           azimuth: float | str = "225deg", elevation: float | str = "45deg", highlight: Color = "#ffffffb3",
-          shadow: Color = "#00000080", specular_exponent: float = 1.0) -> Shader:
+          shadow: Color = "#00000080", specular_exponent: float | None = None) -> Shader:
     """The drawing as if raised, its edges rounded over ``size`` units and lit from one side.
 
     ``surface_scale`` is how high it stands. The light comes from
     ``azimuth``, clockwise from the right, so ``"225deg"`` is the top
     left, and from ``elevation`` above the page. An edge that leans to the
     light takes ``highlight``, one that leans away ``shadow``, and what
-    lies flat neither. A ``specular_exponent`` over 1 narrows the
-    highlight to a glint.
+    lies flat neither. Its face is matte, or shines with a
+    ``specular_exponent``, SVG's, whose highlight is a band along the edge
+    that narrows as the number grows from 1.
     """
     node = _node(drawing)
     size = _reach("size", size)
@@ -392,7 +401,7 @@ def bevel(drawing: Drawing, *, size: float | str = 4.0, surface_scale: float | s
                   surface_scale=_length("surface_scale", surface_scale),
                   light=(level * math.cos(turned), level * math.sin(turned), math.sin(raised)),
                   highlight=_ink(highlight), shadow=_ink(shadow),
-                  specular_exponent=_amount("specular_exponent", specular_exponent))
+                  specular_exponent=_amount("specular_exponent", specular_exponent or 0.0))
 
 
 #: The channels of a drawing by SVG's letters, each as the share of every channel a program takes.
@@ -417,10 +426,12 @@ def displacement_map(drawing: Drawing, by: Drawing, *, scale: float | str,
 
 
 def glow(drawing: Drawing, *, radius: float | str = 8.0, strength: float = 1.0, color: Color | None = None) -> Shader:
-    """The drawing with its own light added round it and over it, blurred, reaching about ``radius`` units.
+    """The drawing over its own light, a blurred copy of it that reaches about ``radius`` units past it.
 
     The light is the drawing's own colours, or its shape in ``color``.
-    ``strength`` multiplies it.
+    ``strength`` multiplies it. What is drawn stays as it is; light that
+    falls over a drawing as well is a ``layer`` of it with a ``blur``,
+    blended ``"add"``.
     """
     node = _node(drawing)
     uniforms: dict[str, object] = {"strength": _amount("strength", strength)}
