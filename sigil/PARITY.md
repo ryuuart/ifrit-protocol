@@ -39,22 +39,27 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 125 |
-| nothing is absent, and something is by hand | 24 |
-| something is absent | 67 |
+| every word is said | 122 |
+| nothing is absent, and something is by hand | 26 |
+| something is absent | 68 |
 
-Of the 67, one thing is absent for 51, two for 14, and three for 2.
+Of the 68, one thing is absent for 52, two for 14, and three for 2.
 
 ## What is absent
 
 "Alone" is the sketches for which the row is the only thing absent.
+Brushes lead: 24 sketches reach for them, and they are all that is absent
+for 17. For 26 of the 68 everything absent is in the scene: its surfaces
+and lights, its points, the textures another library holds. For 29 it is
+in the 2D picture: brushes, operations on paths, annotations of a text,
+vertical text round a shape, an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
 | Point operators: points made, moved and drawn by passes on the device | `pop::` | 16 | 11 | `sigil.physics` moves points on the CPU with NumPy and `graphics.instances` draws them in one call |
-| Natural-media brushes | `brush::` | 24 | 15 | none |
+| Natural-media brushes | `brush::` | 24 | 17 | none |
 | Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 10 | `sun`, `lamp`, `spot`; colour, metal and roughness |
-| Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | 2 | none |
+| Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | 3 | none |
 | A texture another library holds on the device, taken as it is | `deviceImage`, `importNative` | 2 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture comes in; nothing in Python makes one from a decoder's or another engine's |
 | Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 3 | none |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a sheet in a world wears |
@@ -62,6 +67,7 @@ Of the 67, one thing is absent for 51, two for 14, and three for 2.
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
 | Compute passes on the device | `diligent::runtime` | 1 | 0 | a fragment program over a frame, and the last frame fed back |
 | Substance materials | `substance::` | 1 | 1 | none |
+| Vertical text set round a shape | `contentFlowAround` on a vertical text | 1 | 1 | text set across flows round a float or a shape; a vertical text stands in a box |
 
 Brushes and points lead: 24 sketches reach for each, and it is all that
 is absent for 15 and for 16 of them. For 30 of the 72 everything absent
@@ -76,13 +82,14 @@ operations on paths, annotations of a text, an element turned in depth.
 | A stroke along the glyphs of a text | `decorationOutline` | 13 | `sigil.glyphs.split` the layout and stroke each piece's outline with the pen |
 | Generated fills past the stock ones: a halftone that swells along a ramp, cellular noise, a stipple, a woven cloth | `halftoneRamp`, `stipple`, `cellular`, `clothTile` | 11 | a `shader` of the sketch's own |
 | Messages sent back, a WebSocket served, MIDI, Art-Net and shared memory | `Connection::send`, `reply`, `ws://:`, `midi:`, `artnet:`, `shm:` | 5 | a Python library of the sketch's choosing |
-| Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 4 | the text set again for each glyph or each change; a `shader` handed the boxes `sigil.glyphs.split` answers |
+| Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 5 | the text set again for each glyph or each change; a `shader` handed the boxes `sigil.glyphs.split` answers |
 | Edges of a box stroked with its corners left open | `edges` | 3 | a paint step that strokes the four lines |
+| A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element |
 
-Of the 149 sketches for which nothing is absent, 125 have every word. With
-a stroke along the glyphs of a text said there are 132; with generated
-fills past the stock ones as well, 139; with effects that reach inside a
-glyph as well, 143.
+Of the 148 sketches for which nothing is absent, 122 have every word. With
+a stroke along the glyphs of a text said there are 129; with generated
+fills past the stock ones as well, 136; with effects that reach inside a
+glyph as well, 141.
 
 ## What is said
 
@@ -100,31 +107,31 @@ glyph as well, 143.
 | Rounded corners, and clipping to them | `borderRadius`, `overflow` | 84 | `border_radius`, `overflow` |
 | Immediate drawing with a pen | `draw::Pen` | 72 | `sigil.draw.Graphics`, and `canvas` for a pen inside a tree |
 | Gradient fills | `linearGradient`, `radialGradient` | 68 | `linear`, `radial`, `sweep`, laid against the box, with stops before 0 or past 1 standing where they are written; a function of the box's size for any other |
-| Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | `sigil.fills`: `stripes`, `rings`, `rays`, `checker`, `dots`, `turbulence` with SVG's words for noise, `grain` and the `distance` field of a path, each the paint `shader` answers, so it fills shapes, outlines, text and elements, stated in units and the same at any scale; a sketch's own program is still a `shader`. They are drawn on a graphics device only. Not said: a gradient that repeats, cellular noise, a halftone that swells along a ramp, a stipple |
+| Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | `sigil.fills`: `stripes`, `rings`, `rays`, `checker`, `dots`, `turbulence` with SVG's words for noise, `grain` and the `distance` field of a path, each the paint `shader` answers, so it fills shapes, outlines, text and elements, stated in units and the same at any scale; a sketch's own program is still a `shader`. They are drawn on a graphics device only. Not said: cellular noise, a halftone that swells along a ramp, a stipple |
 | Strokes on an element's outline: caps, joins, dashes, a part of the way round, inside or outside the edge | `stroke(...)` in `stroke`, `foreground`, `background`; `spans::upTo`, `by::spans`, `corners`, `edges`; `StrokePosition`; `decorationOutline` | 64 | `border` by side in CSS's widths, colours and styles (`solid`, `dashed`, `dotted`, `double`), `outline` with `outline_offset`, and `stroke` or a list of `Stroke` in SVG's words (`stroke_linecap`, `stroke_linejoin`, `stroke_dasharray`, `stroke_dashoffset`), with `stroke_alignment` inside, on or outside the outline, `stroke_start` and `stroke_end` for a part of the way round, and `stroke_corners` for the corners alone. Not said: a stroke along the glyphs of a text, and edges drawn with open corners |
 | An element whose outline is a shape, not its box | `shape(...)` | 59 | `shape` on an element: a path stretched over its box, or a function of the box's size; its fill, border, shadows and what it cuts off follow it |
 | Stock shapes: star, squircle, sector, annulus, blob, arrow, spiral, ticks | `shapes::star`, `squircle`, `sector`, `annulus`, `blob`, `arrow`, `spiral`, `chamfered`, `notched`, `ticks`, `arc` | 48 | `sigil.shapes`: `star`, `regular_polygon`, `blob`, `arrow`, `spiral` and `ticks`; one `sector` that is a slice, a ring or an arc; and CSS's `circle`, `ellipse`, `inset`, `rect`, `xywh`, `polygon` and `path`, whose rectangles and polygons take a `corner_radius` and CSS's `corner_shape`, which says the squircle, the chamfer and the notch. Each answers a `Path` for the pen, an element's `shape` or a layer's `clip`; `contain` holds one to its proportions in an element |
 | Shadows and blur | `Filter::shadow`, `Filter::blur` | 36 | `box_shadow`, `text_shadow`, `blur`; the pen's `layer(shadow=, blur=)` |
 | Tables and JSON | `data::Json`, `data::Table`, `data::Database` | 36 | Python's own libraries |
 | A lit scene of bodies | `world::Frame`, `mesh`, `group`, `camera`, `directionalLight`, `pointLight`, `spotLight`, `ToneCurve` | 35 | `sigil.world` |
-| Things placed round rings and ellipses and along paths | `arrange::onRing`, `onEllipse`, `along`, `cellRect`, `Turn` | 32 | `sigil.arrange`: `along` a path by a count or a spacing, over the whole of it or a part; `ring`, an ellipse by two radii and an arc by a start and a sweep; `cells` of a rectangle, and `union` for a block of them; `on_path` and `on_ring` for one place. How each turns is CSS's `offset-rotate`, and each place's `transform` puts a drawing there. Not said: `offset_path` on an element of a tree |
+| Things placed round rings and ellipses and along paths | `arrange::onRing`, `onEllipse`, `along`, `cellRect`, `Turn` | 32 | `sigil.arrange`: `along` a path by a count or a spacing, over the whole of it or a part; `ring`, an ellipse by two radii and an arc by a start and a sweep; `cells` of a rectangle, and `union` for a block of them; `on_path` and `on_ring` for one place. How each turns is CSS's `offset-rotate`, and each place's `transform` puts a drawing there. An element of a tree goes along a path by `offset_path`, `offset_distance` and `offset_rotate` |
 | A page that states its own surface for a scene's light | `surface::program`, `surface::unlit`, `normalFromHeight`, `compose::relief` | 29 | `sigil.surface`: `relief(drawing)` is a material whose drawing stands out of its sheet or sinks into it; `mask`, `height` and `normal` make the maps of metal, roughness, height and facing from a drawing painted once; a material takes a `normal_texture`, and `unlit` shows a drawing as it is. Not said: an occlusion map, and unlit for a part of a sheet |
-| Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | `sigil.filters`, each a function from a drawing to a composition: CSS's ten filter functions and `css(drawing, "blur(4px) saturate(1.4)")` for CSS's own text; `blur` with its own deviation across and down, along an angle; `morphology`, `color_matrix` and `displacement_map` in SVG's words; `outline`; `bevel`; one of the sketch's own is a `shader` over the drawing. What is filtered is a graphics or a tree of its own, shown with `image`. Not said: a filter declared on an element, a bevel that reflects a picture, a blur that a map varies |
+| Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | `sigil.filters`, each a function from a drawing to a composition: CSS's ten filter functions and `css(drawing, "blur(4px) saturate(1.4)")` for CSS's own text; `blur` with its own deviation across and down, along an angle; `morphology`, `color_matrix` and `displacement_map` in SVG's words; `outline`; `bevel`; one of the sketch's own is a `shader` over the drawing. What is filtered is a graphics or a tree of its own, shown with `image`. An element declares them with `filter`. Not said: a bevel that reflects a picture, a blur that a map varies |
 | Easings, waves, chance and envelopes as signals | `chance::`, `envelope::` | 26 | `sigil.motion`: CSS's easings by name, as text or as calls, with the families from `sine` to `bounce`; `sine`, `square`, `sawtooth` and `triangle` with a frequency or a period and a phase; `envelope` with attack, decay, sustain and release; `random`, `random_item` and `noise`, the same for the same seed and index. A curve through points in space is geometry and is not among them |
-| Entrances, exits and transitions | `enter`, `exit`, `transition`, the kit's entrances | 24 | CSS's `transition` on any declaration with values between; `starting_style` is what an element enters from and `ending_style` what it leaves to, kept in the tree until it has gone; a keyed element that comes back turns round from where it is. Not said: an element carried to its new place when layout moves it, and an entrance for each glyph of a text |
+| Entrances, exits and transitions | `enter`, `exit`, `transition`, the kit's entrances | 24 | CSS's `transition` on any declaration with values between; `starting_style` is what an element enters from and `ending_style` what it leaves to, kept in the tree until it has gone; a keyed element that comes back turns round from where it is. An `ending_style` states a transition or a delay of its own, so the rows of a list leave one after another. Not said: an element carried to its new place when layout moves it, an element with no `ending_style` waiting for what it holds to leave, and an entrance for each glyph of a text |
 | Which sibling stands in front | `zIndex` | 19 | `z_index` |
 | Stretches of a text in their own type and ink | `span`, `weave::rich` | 17 | `span` |
 | Stock effects on the glyphs of a text | `textFx` | 17 | `sigil.glyphs`: `split` a layout into its glyphs, words or lines, each piece drawn moved, turned, scaled, skewed and faded about its own centre by a `Move`; `enter`, `wave` and `jitter` answer a move for a piece's turn and the time, and `scramble` a text that settles. In a tree, inside a `canvas` |
-| One shape at many places from arrays | `instancing::`, `mesh::Cloud`, `points::` | 16 | `graphics.instances(mark, at, rotate=, scale=, fill=, stroke=, opacity=)` and `graphics.lines(ends)` on the pen, `sigil.world.instances(body, at, rotate=, scale=, color=)` in a world, each one operation. Not said: a stroke weight for each line, a material or texture for each body |
+| One shape at many places from arrays | `instancing::`, `mesh::Cloud`, `points::` | 16 | `graphics.instances(mark, at, rotate=, scale=, fill=, stroke=, opacity=)` and `graphics.lines(ends)` on the pen, `sigil.world.instances(body, at, rotate=, scale=, color=)` in a world, each one operation; `tint=` multiplies whatever paints a mark. Not said: a stroke weight for each line, a material or texture for each body |
 | An image fitted to its box | `Fit` | 15 | `fit` on an `image` |
-| Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | `sigil.fills.tile(drawing)` in CSS's words for a background: `repeat` each way, `space`, `round` and a mirrored one, `size` and `position`; `sigil.fills.region(image, x, y, width, height)` cuts one picture out of a sheet. Not said: the pen's `image` taking a source rectangle, and sampling to the nearest pixel |
+| Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | `sigil.fills.tile(drawing)` in CSS's words for a background: `repeat` each way, `space`, `round` and one reflected, `size` and `position`; `sigil.fills.region(image, x, y, width, height)` cuts one picture out of a sheet. |
 | Text along a path | `textOnPath` | 13 | the pen's `text_along`; in a tree, inside a `canvas` |
 | Glow | `Filter::glow` | 13 | `sigil.filters.glow(drawing, radius=, strength=, color=)`, the drawing over its own light |
 | Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; a blurred layer added back in `sigil.compositor` |
 | Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `float` with `shape_outside` and `shape_margin`, `wrap_flow` round an element out of the flow, `column_count` and `column_width` on a text, and `flow_into` and `flow_from` for one text continued through a chain of elements, `orphans` and `widows` kept. Not said: vertical text round a shape, and a break forced before a given paragraph |
 | Text standing in columns | `WritingMode` | 11 | `writing_mode` |
-| Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element, but not `text`'s `indent` or `paragraph_spacing`; CSS's own in `sigil.page` |
-| Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge` | 11 | `sigil.masks.mask(drawing, by)`, with CSS's `mode` of `alpha` or `luminance` and `invert`; an edge is a gradient given as the mask, a wipe when its stops move. By alpha it is vectors and needs no graphics device of itself; by luminance it is drawn on one. Not said: a mask declared on an element |
+| Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element; CSS's own in `sigil.page` |
+| Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge` | 11 | `sigil.masks.mask(drawing, by)`, with CSS's `mode` of `alpha` or `luminance` and `invert`; an edge is a gradient given as the mask, a wipe when its stops move. By alpha it is vectors and needs no graphics device of itself; by luminance it is drawn on one. An element declares one with `mask_image` |
 | Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, `sigil.shapes.curve` through the points and `sigil.arrange.along` it; in space, `sigil.curves.curve`, `curves.along` and `curves.on_curve` for frames that do not flip, `curves.tube` and `curves.ribbon` swept along it, and the path a camera sees. Not said: an outline of the sketch's own swept along a curve |
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit`, `Tree.find` |
 | Messages from outside | `data::connect`, `Connection`, `Message` | 8 | `sigil.feed.Feed`, opened on a `udp:`, `tcp:`, `ws:`, `wss:` or `file:` address: the newest message, every one since the last read, and whether it is open; JSON, text, bytes, Open Sound Control or a function of the bytes. It listens and calls out; sending back, serving a WebSocket, MIDI and shared memory are a Python library of the sketch's choosing |
@@ -274,9 +281,7 @@ every word that was counted.
 | `paragraph_sheet` |  |  |
 | `python_entrances` |  |  |
 | `python_text_fx` |  |  |
-| `threaded_story` |  |  |
 | `horizontal_flow` |  |  |
-| `mawarikomi` |  |  |
 | `annotated_margin` |  |  |
 | `bousen` |  |  |
 | `tategaki` |  |  |
@@ -284,13 +289,14 @@ every word that was counted.
 | `set_stagger` |  |  |
 | `cascade` |  |  |
 | `python_type_atelier` |  |  |
-| `shipping_forecast` |  |  |
 | `aero_desktop` |  |  |
 | `flourish` |  |  |
 | `place_repeat_tiles` |  |  |
 | `genesis_fire` |  |  |
 | `hitman_verlet` |  |  |
 | `twoadvanced_v4` |  |  |
+| `threaded_story` |  | paragraph breaks |
+| `shipping_forecast` |  | glyph passes |
 | `control_surfaces` |  | sending and serving |
 | `phone_sky` |  | sending and serving |
 | `feed_sky` |  | sending and serving |
@@ -315,6 +321,7 @@ every word that was counted.
 | `black_watch` |  | fills past the stock ones, strokes on glyphs |
 | `psx_doom_fire` |  | fills past the stock ones, strokes on glyphs |
 | `spell_circle` |  | fills past the stock ones, sending and serving, strokes on glyphs |
+| `mawarikomi` | vertical text round shapes |  |
 | `metroid_scan_visor` | depth |  |
 | `brush_dynamics` | brushes |  |
 | `python_botanical_study` | brushes |  |
