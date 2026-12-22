@@ -298,7 +298,9 @@ A layout keeps what setting found, for an author to use:
 - **Paragraphs.** A line break in the text ends a paragraph. `indent=`
   starts the first line of every paragraph in from the edge, and with
   `hanging=True` every other line instead. `paragraph_spacing=` is the
-  room between one paragraph and the next.
+  room between one paragraph and the next. Both, and `letter_spacing`,
+  `word_spacing` and `size`, are units or text such as `"12pt"` or
+  `"1.5em"`, an em being the size of the text.
 - **Clamping.** `max_lines=` is the most lines that are set;
   `layout.overflow` is then the character the unset text starts at.
   `ellipsis="…"` ends text that is not all set, for want of lines or
@@ -456,7 +458,8 @@ Keyword arguments are declarations, of three groups:
   `padding`, `margin`, `border_width`, `gap`, `flex_grow`, `align_items`,
   `justify_content`, `grid_template_columns`, `position`, `inset`,
   `overflow` and the rest. A number is a length in the surface's units,
-  text is CSS as written (`"50%"`, `"1fr 2fr"`), a tuple is its parts in
+  text is CSS as written (`"50%"`, `"1fr 2fr"`, `"0 0 1px"`, a zero
+  needing no unit), a tuple is its parts in
   order, each a number or text. The surface is the tree's width by
   height at its corner, whatever its own declarations or a rule state of
   its size or where it stands; what it states inside it, such as
@@ -468,10 +471,22 @@ Keyword arguments are declarations, of three groups:
   it is never smaller than what is set in it, and the text keeps the
   lines it was laid out with in the room it had before its edges were
   rounded, aligned in the room it is painted in.
-  An element whose `position` is `"absolute"` stands at its `inset` from
-  the outer edge of the box it is in, whatever that box's own
-  `position`, where CSS measures from the padding edge of the nearest box
-  that is positioned.
+  An element whose `position` is `"absolute"` leaves the flow, and its
+  insets, percentages and size are measured against its containing block:
+  the room inside the border of the nearest element it is in whose
+  `position` is not `static`, or the surface when there is none. So a box
+  that something stands freely in says `position="relative"`. `"fixed"` is
+  measured against the surface whatever it is in. In a direction with no
+  inset it stands where the box it is in would put it: at the start of a
+  row or a column as its only child, or after what is before it in a
+  `"block"`. It is painted with the box it is in, so that box's transform
+  moves it and its `overflow` cuts it, and a transform makes no
+  containing block, which are CSS's rules only where the box is
+  positioned.
+  `align_items="baseline"`, and `align_self` on one element, stand texts
+  on one line, by the first line of each or of what a box holds first; an
+  element with no text in it stands on its bottom edge. Each box is on a
+  whole unit still, so two lines agree to within one.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
   with (a colour, a `Gradient`, an `Image`, a composition, or a surface a
@@ -787,7 +802,7 @@ How a text is broken is its own: `wrap`, `max_lines`, `ellipsis`,
 arguments of `text(...)` with the meaning `sigil.text.layout` gives
 them, stated by that text alone, and refused by `text(...)` where they are
 written: a `wrap` or `writing_mode` it does not name, a `max_lines` that
-is not a whole number from zero, an `indent` that is not a finite number,
+is not a whole number from zero, an `indent` that is not a length,
 a `paragraph_spacing` below zero, an `ellipsis` that is not text and a
 `hanging` that is not `True` or `False`. A text in a vertical writing mode stands
 in columns that break at the height layout gives it and is as wide as its
@@ -1119,7 +1134,9 @@ painted every time, and a measured kind that answers true is asked
 `depends` at every render and paint too. The canvas does, since its
 function is called each time it is painted, and so does an image of
 anything but an `Image`, whose maker may make another picture, of another
-size. The box, text, canvas and image are kinds written this way, and a
+size. A measured kind whose content stands on a line answers
+`has_baseline(placed)` true and `baseline(placed, width)` with how far down
+that is, which is what lines it up by baseline. The box, text, canvas and image are kinds written this way, and a
 sketch writes another the same way and builds its elements with
 `sigil.elements.Element(kind, children, **declared)`:
 
@@ -1915,7 +1932,10 @@ What a move goes between is two numbers, two colours as CSS text, or two
 arrays, lists or named tuples of numbers, such as two places.
 
 `sigil.color` mixes and converts colours: `mix(start, end, amount)`
-(in Oklab unless told otherwise), `with_alpha`, `rgba`, `css`.
+(in Oklab unless told otherwise), `with_alpha`, `rgba`, `css`. A colour is
+CSS text, or three or four numbers from 0 to 1; a number past either end
+is refused by the name of what was given it, since a colour written from
+0 to 255 would be white: write `"rgb(230 212 173)"`.
 
 ### Easings, signals and chance
 

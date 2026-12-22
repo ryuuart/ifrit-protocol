@@ -31,7 +31,10 @@ for a caller that describes its boxes one property at a time:
   content's size has changed.
 - **`Boxes::layout`** is where the last layout put a box: Taffy's
   `Layout`, the border box relative to the parent's with the padding,
-  border and margin the style resolved to.
+  border and margin the style resolved to. A box whose `position` is
+  `absolute` or `fixed` is relative to its containing block's border box
+  instead: the nearest box it is in whose `position` is not `static`, or
+  the root, and for `fixed` always the root.
 - **`Boxes::changed`** answers the boxes in a tree whose layout is not
   the one it last answered for them (where each stands in its parent, its
   size, its padding or its border), and those it never answered, a box
@@ -65,8 +68,8 @@ it stays apart from `sigil-text`.
   only then resolves or from shrinking. CSS gives the child the height
   it has at its final width: a text `50%` wide in a row as wide as the
   text is one line high here, where it wraps.
-- A box whose `position` is `absolute` stands at its `inset` from the
-  outer edge of its parent, whatever the parent's `position`. CSS
-  measures from the padding edge of the nearest positioned box.
+- A content is asked its size and not its baseline, so a leaf aligned by
+  its baseline stands on its bottom edge. A flex column has the baseline
+  of its first child, which is how a caller says where one is.
 - `display` is `flex`, `grid`, `block` or `none`. There is no inline
   layout: text is a leaf measured by the caller.
