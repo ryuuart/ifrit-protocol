@@ -163,7 +163,7 @@ state is a stack:
   composition, and anything else is refused where it is given
 - transform: `translate`, `rotate`, `scale`, `apply`, `reset_transform`,
   `push`, `pop`, and `with graphics.state():`
-- shapes: `rect`, `square`, `circle`, `ellipse`, `line`,
+- shapes: `rect`, `square`, `circle`, `ellipse`, `line`, `lines`,
   `point`, `triangle`, `quad`, `polygon`, `arc`, `bezier`, `path`, and
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
   `end_shape`
@@ -221,12 +221,17 @@ graphics.instances(Path.rect(-3, -0.5, 6, 1), places, rotate=places[:, 0] / 60, 
 `at=` is a row `(x, y)` a place. `rotate=` and `scale=` are one number for
 all or one for each, and `scale=` may be `(across, down)` for each; a
 stroke is scaled with its mark. A path is drawn about its own origin in
-the pen's paint, an image with its middle on the place, and another
+the pen's paint, an image with its middle on the place and faded by
+`opacity=`, and another
 graphics or a picture as it was recorded, about its origin. `fill=` and
 `stroke=` give each place a colour of its own: an array of three or four
 numbers from 0 to 1 a row, or a list of colours. `palette[index]` over an
 array of colours is one from a palette. A mark holds no layer and shows no
 composition; a layer goes round the whole call.
+
+`graphics.lines(ends, stroke=)` is the same for lines, each as wide as the
+pen's stroke: a row `(x0, y0, x1, y1)` a line, or two points, so the links
+of a cloth are `graphics.lines(cloth.positions[cloth.links])`.
 
 A gradient and an image go on past their edge as they are told to:
 
@@ -2186,8 +2191,8 @@ they may be, such as above a floor.
 
 To draw many points give `graphics.instances` their arrays:
 `graphics.instances(mark, points.positions, scale=points.values["size"])`.
-Lines between points are one path. `sketches/flock.py` draws birds and
-threads so.
+`graphics.lines` draws the lines between them. `sketches/flock.py` draws
+birds, drops and threads so.
 
 ## Shapes: `sigil.shapes`
 

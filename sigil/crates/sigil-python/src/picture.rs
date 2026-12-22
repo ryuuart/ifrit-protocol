@@ -807,7 +807,11 @@ impl Picture {
     /// from the mark's units to those `transform` places. `fills` and
     /// `strokes` are buffers of 32-bit numbers, four a place: the colour
     /// what the mark fills, or strokes, has there in place of its own.
-    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None))]
+    /// `opacities`, one 32-bit number a place, multiply those of its images.
+    /// With `even_strokes` a place moves the outline of a stroke and leaves
+    /// its width and its paint as they are where the mark is placed.
+    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, even_strokes=false))]
+    #[allow(clippy::too_many_arguments)]
     fn instances(
         &mut self,
         py: Python<'_>,
@@ -816,9 +820,11 @@ impl Picture {
         transform: Option<[f64; 6]>,
         fills: Option<PyBuffer<f32>>,
         strokes: Option<PyBuffer<f32>>,
+        opacities: Option<PyBuffer<f32>>,
+        even_strokes: bool,
     ) -> PyResult<()> {
         let places: Vec<Affine> = rows("places", py, &places)?.into_iter().map(Affine::new).collect();
-        let instances = sigil_picture::Instances::new(
+        let mut instances = sigil_picture::Instances::new(
             &mark.inner,
             places,
             fills.map(|fills| colors("fills", py, &fills)).transpose()?,
@@ -826,6 +832,12 @@ impl Picture {
             affine(transform),
         )
         .map_err(refused)?;
+        if let Some(opacities) = opacities {
+            instances = instances.with_opacities(opacities.to_vec(py)?).map_err(refused)?;
+        }
+        if even_strokes {
+            instances = instances.with_even_strokes();
+        }
         if !instances.is_empty() {
             self.inner.record(Op::Instances(instances));
         }

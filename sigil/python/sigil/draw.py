@@ -336,6 +336,29 @@ class Graphics:
                                 coefficients(state.transform), state.cap, state.join, state.miter_limit,
                                 None if state.dash is None else list(state.dash), state.dash_offset)
 
+    def lines(self, ends, *, stroke=None) -> None:
+        """Many lines, each stroked as :meth:`line` strokes one, from an array of their ends.
+
+        ``ends`` is a row ``(x0, y0, x1, y1)`` for each line, or two
+        points for each, as ``points[links]`` picks them. ``stroke`` is a
+        colour for each in place of the pen's: an array of three or four
+        numbers from 0 to 1 a row, or a list of colours. The lines are one
+        operation of the picture, and one laid over another shows
+        through it where they are see-through.
+        """
+        places = many.segments(ends)
+        strokes = None if stroke is None else many.colors("stroke", stroke, len(places))
+        if not len(places):
+            return
+        alone = Graphics(self.width, self.height)
+        alone._state = state = self._state.copy()
+        state.transform = IDENTITY
+        if strokes is not None:
+            state.stroke = tuple(strokes[0].tolist())
+        alone.line(0, 0, 1, 0)
+        if len(alone.picture):
+            self.picture.instances(alone.picture, places, coefficients(self._state.transform), None, strokes, None, True)
+
     def point(self, x: float, y: float) -> None:
         """A dot as wide as the stroke, in the stroke's paint."""
         state = self._state
@@ -499,7 +522,7 @@ class Graphics:
         self.picture.append(picture, coefficients(self._state.transform @ Transform.translate(x, y)))
 
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
-                  stroke=None) -> None:
+                  stroke=None, opacity=None) -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
         ``at`` is an array of ``(x, y)``, a row for each place, and the
@@ -510,7 +533,8 @@ class Graphics:
         each too. A stroke is scaled with its mark.
 
         A path is filled and stroked with the current paint about its own
-        origin, and an image stands with its middle on the place.
+        origin, and an image stands with its middle on the place, faded
+        by ``opacity``, one number from 0 to 1 for all or one for each.
         ``fill`` and ``stroke`` are a colour for each place in place of
         the pen's: an array of three or four numbers from 0 to 1 a row,
         or a list of colours. Another graphics or a picture is drawn as
@@ -524,6 +548,9 @@ class Graphics:
             return
         fills = None if fill is None else many.colors("fill", fill, count)
         strokes = None if stroke is None else many.colors("stroke", stroke, count)
+        opacities = None if opacity is None else many.opacities(opacity, count)
+        if opacities is not None and not isinstance(mark, Image):
+            raise ValueError("instances() fades an image by its opacity; a shape is faded by the alpha of its fill and stroke")
         if isinstance(mark, Graphics):
             picture = mark.finish()
         elif isinstance(mark, Picture):
@@ -545,7 +572,7 @@ class Graphics:
             else:
                 raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {mark!r}")
             picture = alone.picture
-        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes)
+        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities)
 
     def _show(self, shown: composition.Node, width: float, height: float) -> str:
         """The name the picture has a composition under at a size, entering it if it is new here."""

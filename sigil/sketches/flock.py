@@ -2,8 +2,8 @@
 
 Each is points a sketch holds and moves on in ``update``, on a step of
 their own, so a still at a moment is the same picture at any frame rate.
-The birds are one shape drawn at all their places by one call, the threads
-are one path, and the drops are one for each colour.
+The birds are one shape drawn at all their places by one call, and the
+drops and the threads are lines drawn from an array of their ends.
 
 EDIT THESE FIRST
   FLOCK — how the birds weigh keeping apart, heading alike and staying together.
@@ -28,11 +28,6 @@ WIND = physics.wind(150, frequency=0.004)
 
 # A bird heads to the right until it is turned.
 BIRD = Path.polygon([(7, 0), (-5, 3.5), (-5, -3.5)])
-
-
-def lines(ends: np.ndarray) -> Path:
-    """One path of separate lines from an array of ``(x0, y0, x1, y1)``."""
-    return Path.from_svg("M%.2f %.2fL%.2f %.2f" * len(ends) % tuple(ends.ravel().tolist()))
 
 
 @sketch(size=(1200, 700), capture_at=6.0)
@@ -62,7 +57,6 @@ class Flock:
         graphics.instances(BIRD, self.birds.positions, rotate=np.arctan2(down, across))
 
     def fountain(self, graphics):
-        graphics.no_fill()
         graphics.stroke_cap("round")
         # A drop is a line as long as it moves in a fiftieth of a second.
         ends = np.concatenate([self.drops.positions, self.drops.positions - self.drops.velocities / 50], axis=1)
@@ -70,12 +64,11 @@ class Flock:
             of_age = (self.drops.progress * 3).astype(int) == index
             graphics.stroke(color)
             graphics.stroke_weight(2.5 - 0.6 * index)
-            graphics.path(lines(ends[of_age]))
+            graphics.lines(ends[of_age])
 
     def hanging(self, graphics):
-        graphics.no_fill()
         graphics.stroke(PALETTE.sky)
-        graphics.path(lines(self.cloth.positions[self.cloth.links]))
+        graphics.lines(self.cloth.positions[self.cloth.links])
         graphics.no_stroke()
         graphics.fill(PALETTE.ink)
         graphics.instances(Path.circle(0, 0, 3.5), self.cloth.positions[self.cloth.pinned])

@@ -14,7 +14,7 @@ from .color import _ROUNDING, in_range, rgba
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
-__all__ = ["colors", "places", "rotations", "scales", "transforms"]
+__all__ = ["colors", "opacities", "places", "rotations", "scales", "segments", "transforms"]
 
 Array: TypeAlias = "NDArray[Any]"
 
@@ -66,6 +66,31 @@ def transforms(at: object, rotate: object, scale: object) -> Array:
     made[:, 0], made[:, 1] = cosines * sizes[:, 0], sines * sizes[:, 0]
     made[:, 2], made[:, 3] = -sines * sizes[:, 1], cosines * sizes[:, 1]
     made[:, 4:] = at
+    return made
+
+
+def opacities(value: object, count: int) -> Array:
+    """How much of each shows, from 0 to 1."""
+    expected = f"one number from 0 to 1, or one for each of the {count} places"
+    read = _finite("opacity", value, expected)
+    if read.shape not in ((), (count,)):
+        raise ValueError(f"'opacity' is {expected}, not an array of shape {read.shape}")
+    return np.broadcast_to(np.clip(read, 0, 1), count).astype(np.float32)
+
+
+def segments(ends: object) -> Array:
+    """The coefficients that lay a line from (0, 0) to (1, 0) between the two ends of each row."""
+    expected = "an array of (x0, y0, x1, y1), or of two points (x, y), a row for each line"
+    read = _finite("ends", ends, expected)
+    if read.size == 0:
+        return np.empty((0, 6))
+    if read.ndim < 2 or read.shape[1:] not in ((4,), (2, 2)):
+        raise ValueError(f"'ends' is {expected}, not one of shape {read.shape}")
+    read = read.reshape(-1, 4)
+    made = np.zeros((len(read), 6))
+    made[:, :2] = read[:, 2:] - read[:, :2]
+    made[:, 3] = 1
+    made[:, 4:] = read[:, :2]
     return made
 
 

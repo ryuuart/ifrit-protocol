@@ -76,10 +76,41 @@ def test_a_place_takes_the_pens_paint_or_a_colour_of_its_own():
     assert [pixels(graphics).pixel(x, 5) for x in (3, 7, 13, 17)] == [red, blue, red, blue]
 
 
+def test_many_lines_are_the_lines_drawn_one_by_one():
+    ends = scattered(300, 4, 100)
+    colors = np.random.default_rng(1).uniform(0, 1, (300, 4))
+    many, single = Graphics(100, 100), Graphics(100, 100)
+    for graphics in (many, single):
+        graphics.scale(1, 0.8)
+        graphics.stroke_weight(2)
+        graphics.stroke_cap("round")
+        graphics.dash((6, 5))
+    many.lines(ends, stroke=colors)
+    for row, color in zip(ends.tolist(), colors.tolist()):
+        single.stroke(tuple(color))
+        single.line(*row)
+    assert len(many.finish()) == 1
+    assert pixels(many) == pixels(single)
+
+    # Two points a line are the same line.
+    rows, pairs = Graphics(100, 100), Graphics(100, 100)
+    rows.lines(ends)
+    pairs.lines(ends.reshape(-1, 2, 2))
+    assert rows.finish() == pairs.finish()
+
+
+def test_an_image_is_faded_place_by_place():
+    white = Image.from_rgba8(4, 4, bytes([255] * 64))
+    graphics = Graphics(30, 10)
+    graphics.instances(white, [(5, 5), (15, 5), (25, 5)], scale=2, opacity=[1, 0.5, 0])
+    assert [pixels(graphics).pixel(x, 5)[3] for x in (5, 15, 25)] == [255, 128, 0]
+
+
 def test_no_places_draw_nothing():
     graphics = Graphics(10, 10)
     graphics.instances(Path.circle(0, 0, 2), np.empty((0, 2)), fill=np.empty((0, 3)))
     graphics.instances(Path.circle(0, 0, 2), [])
+    graphics.lines([])
     assert len(graphics.finish()) == 0
 
 
@@ -99,6 +130,8 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
         ((dot, places, {"stroke": "red"}), TypeError, "'stroke' is a colour for each of the 5 places"),
         ((dot, places, {"fill": np.full((5, 3), 200)}), ValueError, r"'fill' takes a colour's numbers from 0 to 1"),
         ((Image.from_rgba8(1, 1, bytes(4)), places, {"fill": np.zeros((5, 3))}), ValueError, "not for an image"),
+        ((dot, places, {"opacity": 0.5}), ValueError, "faded by the alpha"),
+        ((Image.from_rgba8(1, 1, bytes(4)), places, {"opacity": np.ones(4)}), ValueError, "'opacity' is one number"),
         (("dot", places), TypeError, "draws a Path, an Image"),
         ((layered, places), ValueError, "holds no layer"),
         ((window, places), ValueError, "shows no surface"),
@@ -106,6 +139,8 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
         *arguments, options = given if isinstance(given[-1], dict) else (*given, {})
         with pytest.raises(error, match=words):
             Graphics(10, 10).instances(*arguments, **options)
+    with pytest.raises(ValueError, match=r"'ends' is an array of \(x0, y0, x1, y1\)"):
+        Graphics(10, 10).lines(places)
     for options, words in (
         ({"at": places}, r"'at' is an array of \(x, y, z\)"),
         ({"at": np.zeros((5, 3)), "rotate": np.zeros(5)}, "'rotate' is three turns"),
