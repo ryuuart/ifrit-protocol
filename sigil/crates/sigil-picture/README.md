@@ -155,7 +155,10 @@ operations of the mark once and a transform for each place, and may hold a
 colour for each, for what the mark fills, what it strokes or both. It
 draws what the mark's operations would under each place's transform in
 turn, so its pixels are those of the marks drawn one by one, in one
-operation whatever their number. The lists are shared: a picture appended
+operation whatever their number. `with_opacities` fades the images a mark
+shows, place by place, and `with_even_strokes` has a place move a stroke's
+outline and leave its width as it is, which is how lines of any length
+are one mark. The lists are shared: a picture appended
 to another copies none of them. A mark holds no layer and shows no
 surface, which `Instances::new` refuses, and a device leaves out the
 places its target does not show.

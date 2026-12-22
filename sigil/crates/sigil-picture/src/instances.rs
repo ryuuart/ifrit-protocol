@@ -1,10 +1,12 @@
 //! One mark at many places, as one operation.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use kurbo::{Affine, Rect};
 use sigil_core::{Color, Error, Result};
 
+use crate::reach::{own_reach, union};
 use crate::{Op, Picture};
 
 /// A mark drawn again at every one of many places, in their order.
@@ -19,7 +21,18 @@ pub struct Instances {
     places: Arc<[Affine]>,
     fills: Option<Arc<[Color]>>,
     strokes: Option<Arc<[Color]>>,
+    opacities: Option<Arc<[f32]>>,
+    even_strokes: bool,
     pub transform: Affine,
+}
+
+/// One of the places a mark is drawn at.
+pub(crate) struct Place {
+    /// From the mark's units to those the whole operation is placed in.
+    within: Affine,
+    /// From the mark's units through the whole operation's transform.
+    pub(crate) placed: Affine,
+    pub(crate) repainted: Repainted,
 }
 
 /// What stands in place of a mark's own paint at one place.
@@ -27,6 +40,8 @@ pub struct Instances {
 pub(crate) struct Repainted {
     pub(crate) fill: Option<Color>,
     pub(crate) stroke: Option<Color>,
+    /// Multiplies the opacity of an image.
+    pub(crate) opacity: Option<f32>,
 }
 
 impl Repainted {
@@ -35,6 +50,10 @@ impl Repainted {
         Self {
             fill: self.fill.or(inner.fill),
             stroke: self.stroke.or(inner.stroke),
+            opacity: match (self.opacity, inner.opacity) {
+                (Some(outer), Some(inner)) => Some(outer * inner),
+                (outer, inner) => outer.or(inner),
+            },
         }
     }
 }
@@ -78,8 +97,31 @@ impl Instances {
             places: Arc::from(places),
             fills: fills.map(Arc::from),
             strokes: strokes.map(Arc::from),
+            opacities: None,
+            even_strokes: false,
             transform,
         })
+    }
+
+    /// The same with an opacity for each place, which multiplies that of
+    /// the images the mark shows there.
+    pub fn with_opacities(mut self, opacities: Vec<f32>) -> Result<Self> {
+        if opacities.len() != self.places.len() {
+            return Err(Error::new(format!(
+                "'opacity' holds {} numbers for {} places: there is one for each",
+                opacities.len(),
+                self.places.len()
+            )));
+        }
+        self.opacities = Some(Arc::from(opacities));
+        Ok(self)
+    }
+
+    /// The same with every stroke as wide, and painted as, one drawn where
+    /// the mark is placed: a place moves the outline and not the stroke.
+    pub fn with_even_strokes(mut self) -> Self {
+        self.even_strokes = true;
+        self
     }
 
     /// The operations drawn at each place, none of them a layer's.
@@ -107,37 +149,71 @@ impl Instances {
         self.fills.is_some() || self.strokes.is_some()
     }
 
-    /// Each place's transform, under the whole operation's, and what
-    /// stands there in place of the mark's paint.
-    pub(crate) fn places(&self) -> impl Iterator<Item = (Affine, Repainted)> {
+    /// Each of the places, in order.
+    pub(crate) fn places(&self) -> impl Iterator<Item = Place> {
         let color = |colors: &Option<Arc<[Color]>>, index: usize| colors.as_ref().map(|colors| colors[index]);
-        self.places.iter().enumerate().map(move |(index, place)| {
-            let repainted = Repainted {
+        self.places.iter().enumerate().map(move |(index, place)| Place {
+            within: *place,
+            placed: self.transform * *place,
+            repainted: Repainted {
                 fill: color(&self.fills, index),
                 stroke: color(&self.strokes, index),
-            };
-            (self.transform * *place, repainted)
+                opacity: self.opacities.as_ref().map(|opacities| opacities[index]),
+            },
         })
+    }
+
+    /// One of the marks as it is drawn at `place`, and the transform it is
+    /// drawn under.
+    pub(crate) fn mark_at<'a>(&self, mark: &'a Op, place: &Place) -> (Cow<'a, Op>, Affine) {
+        match mark {
+            Op::Stroke {
+                shape,
+                stroke,
+                paint,
+                paint_transform,
+                transform,
+            } if self.even_strokes => {
+                let moved = Op::Stroke {
+                    shape: place.within * *transform * shape,
+                    stroke: stroke.clone(),
+                    paint: paint.clone(),
+                    paint_transform: *paint_transform,
+                    transform: Affine::IDENTITY,
+                };
+                (Cow::Owned(moved), self.transform)
+            }
+            _ => (Cow::Borrowed(mark), place.placed),
+        }
     }
 
     /// Where the mark can leave ink, in its own units.
     pub(crate) fn mark_reach(&self) -> Option<Rect> {
-        self.marks
-            .iter()
-            .fold(None, |whole, op| crate::reach::union(whole, crate::reach::own_reach(op)))
+        self.marks.iter().fold(None, |whole, op| union(whole, own_reach(op)))
+    }
+
+    /// Where the mark can leave ink at `place`, in the units the whole
+    /// operation is placed in. `mark` is what [`Self::mark_reach`] answers.
+    pub(crate) fn reach_at(&self, mark: Option<Rect>, place: &Place) -> Option<Rect> {
+        if !self.even_strokes {
+            return mark.map(|mark| place.placed.transform_rect_bbox(mark));
+        }
+        self.marks.iter().fold(None, |whole, mark| {
+            let (mark, placed) = self.mark_at(mark, place);
+            union(whole, own_reach(&mark).map(|reach| placed.transform_rect_bbox(reach)))
+        })
     }
 
     /// Where the mark can leave ink at any of its places.
     pub(crate) fn reach(&self) -> Option<Rect> {
-        let mark = self.mark_reach()?;
-        self.places()
-            .fold(None, |whole, (placed, _)| crate::reach::union(whole, Some(placed.transform_rect_bbox(mark))))
+        let mark = self.mark_reach();
+        self.places().fold(None, |whole, place| union(whole, self.reach_at(mark, &place)))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use kurbo::{Circle, Rect, Stroke};
+    use kurbo::{Circle, Stroke};
 
     use super::*;
     use crate::{Layer, Paint, cpu};
@@ -179,6 +255,26 @@ mod tests {
         assert_eq!(many.ops().len(), 1);
         assert_eq!(many.ink_bounds(), single.ink_bounds());
         let drawn = |picture: &Picture| cpu::render(picture, 140.0, 60.0, &cpu::Options::default()).unwrap();
+        assert_eq!(drawn(&many), drawn(&single));
+    }
+
+    #[test]
+    fn an_even_stroke_is_as_wide_wherever_its_outline_is_stretched_to() {
+        let stroke = Stroke::new(3.0);
+        let line = kurbo::Line::new((0.0, 0.0), (1.0, 0.0));
+        let outer = Affine::translate((2.0, 1.0)) * Affine::scale(1.5);
+        let mut mark = Picture::new();
+        mark.stroke(&line, &stroke, ink("white"), Affine::IDENTITY);
+        let places = vec![Affine::new([20.0, 5.0, 0.0, 1.0, 4.0, 6.0]), Affine::new([-8.0, 20.0, 0.0, 1.0, 40.0, 8.0])];
+        let instances = Instances::new(&mark, places, None, None, outer).unwrap().with_even_strokes();
+        let mut many = Picture::new();
+        many.record(Op::Instances(instances));
+
+        let mut single = Picture::new();
+        single.stroke(&kurbo::Line::new((4.0, 6.0), (24.0, 11.0)), &stroke, ink("white"), outer);
+        single.stroke(&kurbo::Line::new((40.0, 8.0), (32.0, 28.0)), &stroke, ink("white"), outer);
+        assert_eq!(many.ink_bounds(), single.ink_bounds());
+        let drawn = |picture: &Picture| cpu::render(picture, 80.0, 50.0, &cpu::Options::default()).unwrap();
         assert_eq!(drawn(&many), drawn(&single));
     }
 

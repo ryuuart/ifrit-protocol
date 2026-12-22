@@ -52,7 +52,10 @@ fn handed(op: &Op, surface: Affine, target: Rect) -> f64 {
         }
         Op::Instances(instances) => instances
             .places()
-            .map(|(placed, _)| instances.marks().iter().map(|op| handed(op, surface * placed, target)).sum::<f64>())
+            .map(|place| {
+                let marks = instances.marks().iter().map(|mark| instances.mark_at(mark, &place));
+                marks.map(|(mark, placed)| handed(&mark, surface * placed, target)).sum::<f64>()
+            })
             .sum(),
         Op::Image { .. } | Op::Surface { .. } | Op::Pop => 0.0,
     }

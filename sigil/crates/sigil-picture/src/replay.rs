@@ -23,7 +23,7 @@ use vello_common::paint::{ImageSource, PaintType};
 use crate::clip_mark::{self, Confines};
 use crate::filters::Surround;
 use crate::ink::apart;
-use crate::instances::Repainted;
+use crate::instances::{Instances, Place, Repainted};
 use crate::{GlyphRun, Op, Paint, Picture, faces, outlines};
 
 pub(crate) trait Target {
@@ -181,14 +181,13 @@ pub(crate) fn replay(
             Op::Instances(instances) => {
                 // Outside every layer a mark that cannot reach `within`
                 // changes nothing there; inside one a filter could carry it in.
-                let seen = within.filter(|_| open == 0).zip(instances.mark_reach());
-                for (placed, repainted) in instances.places() {
-                    if seen.is_some_and(|(within, mark)| apart(placed.transform_rect_bbox(mark), within)) {
-                        continue;
-                    }
-                    for mark in instances.marks() {
-                        draw(mark, surface * placed, repainted, target);
-                    }
+                let seen = within.filter(|_| open == 0);
+                let mark = seen.and_then(|_| instances.mark_reach());
+                let missed = |place: &Place| {
+                    seen.is_some_and(|seen| instances.reach_at(mark, place).is_none_or(|reach| apart(reach, seen)))
+                };
+                for place in instances.places().filter(|place| !missed(place)) {
+                    marks_at(instances, &place, surface, Repainted::default(), target);
                 }
             }
             Op::Push(layer) => {
@@ -236,6 +235,15 @@ pub(crate) fn replay(
         target.pop_layer();
     }
     drawn
+}
+
+/// Draws a mark of many places at one of them, `repainted` standing in
+/// place of what the place itself paints it with.
+fn marks_at(instances: &Instances, place: &Place, surface: Affine, repainted: Repainted, target: &mut impl Target) {
+    for mark in instances.marks() {
+        let (mark, placed) = instances.mark_at(mark, place);
+        draw(&mark, surface * placed, repainted.or(place.repainted), target);
+    }
 }
 
 /// Draws one operation under `surface`, `repainted` standing in place of its
@@ -337,7 +345,10 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
             quality,
             transform,
             opacity,
-        } => image(shown, *source, *quality, surface * *transform, *opacity, target),
+        } => {
+            let opacity = *opacity * repainted.opacity.unwrap_or(1.0);
+            image(shown, *source, *quality, surface * *transform, opacity, target);
+        },
         Op::Surface {
             name,
             width,
@@ -367,10 +378,8 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
             target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
         }
         Op::Instances(instances) => {
-            for (placed, own) in instances.places() {
-                for mark in instances.marks() {
-                    draw(mark, surface * placed, repainted.or(own), target);
-                }
+            for place in instances.places() {
+                marks_at(instances, &place, surface, repainted, target);
             }
         }
         Op::Push(_) | Op::Pop => {}
