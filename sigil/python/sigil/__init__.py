@@ -24,6 +24,8 @@ The pieces, each a module that stands on its own:
     Where a run of things goes: along a path, round a ring, in the cells of a rectangle.
 ``sigil.route``
     A wire from one box to another or through a run of stops, as a path.
+``sigil.scales``
+    A value of the data carried to a place: linear, log, power, time, band and point, with round ticks.
 ``sigil.fills``
     Generated fills: stripes, rings, dots, noise, grain, the distance field of a path.
 ``sigil.glyphs``
@@ -70,10 +72,10 @@ _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
 from . import (
     arrange, color, compositor, curves, elements, feed, fills, filters, geometry, glyphs, guest, io, kit, masks,
-    motion, page, physics, route, shapes, sketchbook, solids, surface, text, world,
+    motion, page, physics, route, scales, shapes, sketchbook, solids, surface, text, world,
 )
 from ._native import (
-    Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
+    Gradient, Image, Path, Pattern, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
 from .draw import Graphics
 from .geometry import Transform
@@ -83,10 +85,10 @@ from .sketch import Settings, Sketch, as_sketch, declared, sketch
 __version__ = "0.1.0"
 
 __all__ = [
-    "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
+    "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
-    "motion", "page", "physics", "render", "render_cpu", "route", "set_reporter", "shapes", "sketch", "sketchbook",
+    "motion", "page", "physics", "render", "render_cpu", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
     "solids", "surface", "text", "world",
 ]
 

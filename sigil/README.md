@@ -457,6 +457,10 @@ a page or a world holds it and returns it.
 | `text_paints.py` | paints that follow the type: ramps and fields on words and on paragraphs |
 | `flow_fields.py` | one field of angles read four ways |
 | `nine_slice.py` | a frame cut in nine that keeps its corners at any size |
+| `plots.py` | a line over its area, bars on names and a scatter on a log axis, each one plot of layers |
+| `strokes.py` | borders by side and style, outlines, and strokes with caps, joins and dashes, part of the way round |
+| `layout_rules.py` | boxes placed out of the flow by their containing block, and texts stood on one baseline |
+| `repeats.py` | gradients that repeat and reflect, an image as a pattern, and hard pixels |
 
 ## What stands where the C++ tree's libraries stood
 
