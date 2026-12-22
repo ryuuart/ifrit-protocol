@@ -112,7 +112,7 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
                 showing = tree._showing
                 textured = False if showing is None else showing.show(graphics, placed, kept)
                 if textured is None and placed.children and placed.element.painters is None:
-                    _apart(graphics, placed)
+                    showing.look_within(graphics, placed, _apart)
                 elif not textured:
                     graphics.picture.append(kept, graphics.transform.coefficients)
                 tree._counts.kept += 1
@@ -142,6 +142,8 @@ def _keep(graphics: Graphics, placed) -> None:
     if placed._clean:
         recording = apart.finish()
         placed._kept, placed._kept_under = recording, under
+        if tree._showing is not None:
+            tree._showing.kept += 1
     else:
         recording = graphics._adopt(apart)
     graphics.picture.append(recording, graphics.transform.coefficients)

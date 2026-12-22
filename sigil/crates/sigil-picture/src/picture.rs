@@ -244,6 +244,19 @@ impl Picture {
             .any(|op| matches!(op, Op::Push(layer) if layer.filter.is_some()))
     }
 
+    /// How many glyphs the picture's runs hold. A glyph is drawn from its
+    /// outline, and in a picture that holds text they are most of what
+    /// drawing it costs.
+    pub fn glyph_count(&self) -> usize {
+        self.ops
+            .iter()
+            .map(|op| match op {
+                Op::Glyphs(run) => run.glyphs.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+
     /// This picture with each surface for whose name `pictures` answers a
     /// picture drawn from that picture instead: under the surface's
     /// transform and the layers it stands in, faded by its opacity, and
@@ -466,6 +479,29 @@ mod tests {
         let drawn = shown.with_surfaces(|name| (name == "part").then_some(&part));
         assert_eq!(drawn.transcript(), expected.transcript());
         assert_eq!(drawn, expected);
+    }
+
+    #[test]
+    fn a_picture_counts_the_glyphs_of_every_run_it_holds_and_of_what_was_appended_to_it() {
+        use crate::{Font, Glyph};
+
+        let run = |count: u32| GlyphRun {
+            font: Font::new(peniko::Blob::from(Vec::new()), 0),
+            size: 12.0,
+            coords: Vec::new(),
+            glyphs: (0..count).map(|id| Glyph { id, x: 0.0, y: 0.0 }).collect(),
+            paint: ink().into(),
+            transform: Affine::IDENTITY,
+            glyph_transform: None,
+            stroke: None,
+        };
+        let mut inner = Picture::new();
+        inner.glyphs(run(3));
+        inner.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), ink(), Affine::IDENTITY);
+        let mut picture = Picture::new();
+        picture.append(&inner, Affine::IDENTITY);
+        picture.glyphs(run(4));
+        assert_eq!([Picture::new(), inner, picture].map(|each| each.glyph_count()), [0, 3, 7]);
     }
 
     #[test]

@@ -104,6 +104,9 @@ corner, so a filtered picture drawn so differs least where the texture's
 corner stands a whole number of four pixels from the frame's. A layer the
 frame's edge cuts through has more of itself in the texture than in the
 frame, and its shadow differs along that edge.
+`Picture::glyph_count()` says how many glyphs its runs hold, which is most
+of what a picture that holds text costs to draw, so whoever weighs a
+texture against drawing the picture can.
 
 ## Surfaces
 

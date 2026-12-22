@@ -52,8 +52,8 @@ class Placed:
 
     __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
-                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_located", "_released",
-                 "__weakref__")
+                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
+                 "_located", "_released", "__weakref__")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -122,6 +122,8 @@ class Placed:
         self._kept_under: tuple | None = None
         # What a texture of the recording kept is, once a live paint asked.
         self._part = None
+        # How the textures of its recordings fared.
+        self._past = None
         # The place it had when the tree last worked out where it stands.
         self._located: Place | None = None
         # Whether the tree let it go, so that layout no longer places it.
@@ -320,10 +322,11 @@ class Tree:
         self._stale = True
         self._counts = Counts()
         # The picture last answered, the size of the surface it was painted
-        # at, how it was painted (the names and pixels a unit of the frames
-        # it was painted live for, or ``None``) and the parts it shows from
-        # textures by name, while the surface itself is clean; else ``None``.
+        # at and the parts it shows from textures by name, while the surface
+        # itself is clean; else ``None``.
         self._painted: tuple | None = None
+        # What one live paint leaves the next.
+        self._run = textures.Run()
         # The paint under way that shows parts from textures, if any.
         self._showing: textures.Showing | None = None
         # How deep painting is in recordings it makes to keep: one made
@@ -400,7 +403,8 @@ class Tree:
         self._unlocated, self._watched, self._painted = [], set(), None
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
-            placed._clean, placed._kept, placed._part, placed._released = False, None, None, True
+            placed._clean, placed._released = False, True
+            placed._kept = placed._part = placed._past = None
             try:
                 self.layout.released(placed)
             except BaseException as problem:
@@ -626,7 +630,8 @@ class Tree:
             self._release(child)
         self._mounted.pop(id(placed), None)
         self._watched.discard(placed)
-        placed._clean, placed._kept, placed._part, placed._released = False, None, None, True
+        placed._clean, placed._released = False, True
+        placed._kept = placed._part = placed._past = None
         self.layout.released(placed)
 
     def _walk(self, placed: Placed) -> Iterator[Placed]:
@@ -730,31 +735,35 @@ class Tree:
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         root = self._root
-        how = (painter.names, painter.scale) if live else None
         if root is not None:
             self._watch()
             self.lay_out()
             painted = self._painted
-            # A picture that shows no part from a texture serves however it is painted.
+            # A picture that shows no part from a texture serves however it
+            # is painted, and one that does while the device keeps them.
             if (painted is not None and root._clean and painted[1:3] == (self.width, self.height)
-                    and (not painted[4] or clean.same(painted[3], how))):
+                    and (not painted[3] or live and self._run.follows(painter))):
                 self._counts.kept += 1
-                self._counts.textured += len(painted[4])
-                return painted[0], painted[4]
+                self._counts.textured += len(painted[3])
+                if live:
+                    self._run.shown(painter)
+                return painted[0], painted[3]
             # The surface is recorded into the frame itself, never kept apart.
             clean.unclean(root)
         graphics = Graphics(self.width, self.height)
-        showing = self._showing = textures.Showing(painter, self.width, self.height) if live else None
+        showing = self._showing = self._run.paint(painter, self.width, self.height) if live else None
         try:
             if root is not None:
                 painting.subtree(graphics, root)
         finally:
             self._showing = None
         picture = graphics._paint(painter)
-        parts = {} if showing is None else showing.parts
-        # A picture that left a part for a later paint to make a texture of is not answered again.
-        kept = root is not None and root._clean and not (showing is not None and showing.deferred)
-        self._painted = (picture, self.width, self.height, how, parts) if kept else None
+        parts = {}
+        if showing is not None:
+            showing.finish(picture)
+            parts = showing.parts
+        kept = root is not None and root._clean
+        self._painted = (picture, self.width, self.height, parts) if kept else None
         return picture, parts
 
     def paint(self) -> _native.Picture:

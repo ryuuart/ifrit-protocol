@@ -759,6 +759,11 @@ impl Picture {
         self.inner.filtered()
     }
 
+    /// How many glyphs the picture's runs hold.
+    fn glyph_count(&self) -> usize {
+        self.inner.glyph_count()
+    }
+
     /// This picture with each surface named in `pictures` drawn from the
     /// picture it maps to instead, under the surface's transform and
     /// opacity, whole. A surface used as a paint is left as it is.

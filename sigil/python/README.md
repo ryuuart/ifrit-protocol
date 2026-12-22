@@ -772,32 +772,40 @@ and in the frames after, a tree the frame reads as a surface of its own
 shows a recording kept of an element from a texture the device keeps of
 it instead of painting it again, so a frame in which one thing changed
 draws only what changed. A texture holds the part's colours rounded to
-whole levels, so a part is shown so only where its pixels land on the
-frame's pixels one for one and nothing magnifies that rounding, and is
-painted as vectors where any of these holds: it is turned, scaled or
-skewed, or placed between pixels, by its own transform or by anything
-above it; it lies wholly off the tree's surface, or its texture would be
-larger than the surface either way; it or anything around it has a
-`blend` other than `"normal"`; something within it blends with what lies
-beneath the part (an element in it with a `blend` other than `"normal"`
-that no element between them groups apart, by an `opacity`, a `blur` or
-an `overflow` cut), or has a `blur` (a `text_shadow` that blurs among
-them), which is worked out on the pixels it is drawn on; it lies over
-part of one shown from a texture before it; it shows a composition; or
-it is small, fewer than four operations (a fill, a border, a run of
-text) or less than a square 48 pixels on a side, which draws from its
-operations for no more than a texture would cost. Where a part is not
-shown whole for what it holds, for its size or for a texture shown under
-it, the element itself is painted afresh and the parts it holds are
-shown by the same rules, each from the paint after it was first so
-painted. Its own `opacity` and `blur`, and the cuts of what holds it,
-stand around the texture as they stand around the recording.
-No more than eight parts become textures for the first time in a frame,
-covering together no more pixels than the tree's surface, and the rest
-become textures in the frames after. A texture draws within two levels
-of 255 of painting the part afresh, in each channel multiplied by its
-alpha, and the device lets one go a few frames after the last frame that
-showed it. A tree painted for another maker to show (an `image` of it, a
+whole levels, and a frame that shows parts from textures is within four
+levels of 255 of the frame painted as vectors, in each channel multiplied
+by its alpha. To hold that, a part is painted as vectors where any of
+these holds: it is turned, scaled or skewed, or placed between pixels, by
+its own transform or by anything above it; it lies wholly off the tree's
+surface, or its texture would hold more pixels than the surface or be
+longer than 8192 of them; it or anything around it has a `blend` other
+than `"normal"`; something within it blends with what lies beneath the
+part (an element in it with a `blend` other than `"normal"` that no
+element between them groups apart, by an `opacity`, a `blur` or an
+`overflow` cut); something within it has a `blur` (a `text_shadow` that
+blurs and the shadow of an element with a `shape` among them) and it lies
+partly off the surface; three parts shown from textures before it lie
+over one place of it; it shows a composition; or it is so small that
+drawing it costs less than showing a texture, about what ten glyphs of
+text cost. Where a part is not shown whole for what it holds, for its
+size, or for a blur cut by the surface's edge, the element itself is
+painted afresh and the parts it holds are shown by the same rules, each
+from the paint after it was first so painted. Its own `opacity` and
+`blur`, and the cuts of what holds it, stand around the texture as they
+stand around the recording.
+
+Making a texture costs what showing it saves over many frames, so a part
+becomes one only after it was painted from its recording where it could
+have been shown, and an element that changes again before its texture has
+saved what it cost rests twice as long before the next. Parts become
+textures in a frame after one in which the tree looked otherwise than
+before, in no two frames running, no more of them at once than cost
+together what drawing the tree's parts does, though always two, and
+covering together no more pixels than its surface; the rest follow in the
+frames after. The device lets a texture go a few frames after the last
+frame that showed it.
+
+A tree painted for another maker to show (an `image` of it, a
 world that wears it, a composition at a density of its own) is painted
 as vectors, and so is one the frame reads too: then it is vectors for
 every reader. A frame painted live is a frame like any other: drawn on
