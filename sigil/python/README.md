@@ -1966,6 +1966,58 @@ a filter nested in one is worked out twice. A filter of the sketch's own
 is a `shader` over the drawing. A frame with a filter needs a graphics
 device. Every one is shown in `sketches/filters.py`.
 
+## Masks and tiles: `sigil.masks`, `sigil.fills`
+
+`sigil.masks.mask(drawing, by)` is the drawing shown only where `by` lets
+it, and is itself a drawing, the size of the first: `image` shows it, a
+`stack` or an element takes it, and it can be masked again.
+`sigil.fills.tile(drawing)` is a paint that repeats a drawing, an image or
+a composition, and `sigil.fills.region(image, x, y, width, height)` is a
+rectangle of an image as an image:
+
+```python
+from sigil import Graphics, fills, masks
+from sigil.elements import linear
+
+graphics, word, leaf = Graphics(400, 300), Graphics(300, 100), Graphics(24, 24)
+word.text("MASK", 10, 80, size=90)
+leaf.circle(12, 12, 16)
+
+leaves = Graphics(300, 100)
+leaves.image(fills.tile(leaf, repeat="round"), 0, 0, 300, 100)
+graphics.image(masks.mask(leaves, word), 20, 20)
+graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 20, 150)
+```
+
+- `mode="alpha"`, unsaid, shows the drawing as far as the mask is opaque,
+  and `mode="luminance"` as far as it is light, as CSS's `mask-mode` has
+  them; `invert=True` shows the rest instead. A gradient is laid over the
+  whole drawing: with two stops at one place it is a straight edge, and
+  with stops that move a wipe. A feathered edge is a mask that was
+  blurred, `stack(word).blurred(4)`
+- both start at one corner in their own units. Images, worlds and
+  compositions are stretched over the size, which `size=` states when it
+  is not the drawing's
+- `repeat=` is `"repeat"`, `"repeat-x"`, `"repeat-y"`, `"no-repeat"`,
+  `"space"` or `"round"`, as CSS has them, or `"mirror"`, every other tile
+  turned over; two of them are across, then down. `size=` is a width, two
+  sides, `"contain"` or `"cover"`, and `position=` where the first tile
+  lies, `"center"` or a pair of units or percentages; one that moves with
+  the clock scrolls
+- what depends on the room there is (`"space"`, `"round"`, percentages)
+  reads the rectangle `image` shows the tile in, and as a fill the whole
+  graphics or tree. An element's own box is stated:
+  `fill=lambda width, height: fills.tile(leaf, repeat="round", room=(width, height))`
+- a region is one picture of a sheet of them, in whole pixels. It is
+  copied once and kept, so it may be asked for in every frame, and nothing
+  of its neighbours shows at its edges. For a window that slides over an
+  image, fill a shape with the image and move the pen
+
+A mask by alpha is vectors, so a frame that is one, or a `stack` with one
+in it, needs a graphics device only where its drawings do. By luminance it
+needs one, as a tile does, and as `image` does for any drawing shown in
+another. `sketches/masks_and_tiles.py` shows each.
+
 ## Running one: `sigil.session`
 
 ```python
