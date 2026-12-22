@@ -54,7 +54,7 @@ def article():
 
 
 def voice(family: str, natural: float, title: float, ink: str, muted: str, accent: str):
-    """The sheet of one voice: its face, the line that face asks for in ems, the size of its title and its three inks."""
+    """The sheet of one voice: its face, the line it asks for in ems, the size of its title and its three inks."""
     return [
         rule(".article", family=family, size=17, ink=ink),
         rule("text", **leaded(natural)),
