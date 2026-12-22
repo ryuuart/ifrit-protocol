@@ -20,6 +20,7 @@ and paints what did not change since it last painted from what it kept.
 from __future__ import annotations
 
 import dataclasses
+from contextlib import suppress
 from typing import Iterator
 
 from .. import _native
@@ -345,6 +346,9 @@ class Tree:
         # The elements of a measured kind that says they are volatile, whose
         # content may be another size with nothing about them changed.
         self._watched: set[Placed] = set()
+        # Whether an element was stated whose ``ending_style`` takes it out of
+        # the flow, which stands then where it was last laid out.
+        self._pins = False
         # Whether something the layout reads changed since it last arranged.
         self._stale = True
         self._counts = Counts()
@@ -398,6 +402,10 @@ class Tree:
         own render, layout or painting is refused and changes nothing.
         """
         self._refuse_while_busy("Tree.render")
+        if self._pins and self._stale:
+            # What this description leaves out may be left standing where it is now.
+            with suppress(Exception):
+                self.lay_out()
         self._busy = "rendering"
         try:
             surface = box(description, **self._declared)
@@ -718,6 +726,7 @@ class Tree:
         if plan is not None:
             transitions.check(plan, element.kind.declares | INHERITED | self.layout.settings().keys(),
                               element.kind.name)
+        self._pins = self._pins or styled.own.get("ending_style", {}).get("position") in ("absolute", "fixed")
         changing = placed._changing
         if changing is None:
             changing = placed._changing = Changing()

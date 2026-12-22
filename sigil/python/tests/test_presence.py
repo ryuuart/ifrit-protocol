@@ -314,3 +314,52 @@ def test_once_everything_has_changed_a_tree_is_the_one_its_description_makes_afr
         assert standing(tree.root) == standing(afresh.root), seed
         assert len(tree) == len(afresh) and not tree._moving
         assert tree.paint().transcript() == afresh.paint().transcript(), seed
+
+
+def test_a_value_on_its_way_is_painted_at_every_moment_of_the_way():
+    """Its first frame and its last among them, and those where an easing carries it past either end."""
+    changes = {
+        "border_radius": [(0, (12, 2)), (None, ("8px", "8px", 0, 0))],
+        "aspect_ratio": [(0.5, 4), (1, 2.5)], "width": [(2, 40)], "padding": [(0, 10)], "size": [(4, 20)],
+        "line_height": [(0.2, 2)], "flex_grow": [(0, 1)], "gap": [(0, 5)], "blur": [(0, 3)],
+    }
+    for name, pairs in changes.items():
+        for start, end in [turned for pair in pairs for turned in (pair, pair[::-1])]:
+            for easing in ("linear", "elastic-in", "cubic-bezier(0.3, -3, 0.6, 4)"):
+                for cut in (None, "bevel"):
+                    tree = Tree(100, 100)
+                    element = lambda value: box(text("a"), key="a", **{
+                        "width": 40, "fill": "red", "corner_shape": cut, "transition": f"1s {easing}", name: value})
+                    shown(tree, element(start), 0.0)
+                    tree.render(element(end))
+                    for moment in range(21):
+                        Painter(moment / 20).paint(tree)
+
+
+def test_a_count_on_its_way_passes_through_whole_numbers():
+    for name, start, end in (("column_count", 2, 4), ("orphans", 1, 3), ("widows", 1, 3)):
+        tree = Tree(200, 100)
+        element = lambda value: text("one two three four five six", key="a", transition="1s linear",
+                                     **{"width": 90, "column_count": 2, name: value})
+        shown(tree, element(start), 0.0)
+        tree.render(element(end))
+        found = []
+        for at in (0.0, 0.2, 0.3, 0.7, 0.8, 1.0):
+            Painter(at).paint(tree)
+            found.append(getattr(tree.find("a").settings, name))
+        assert found == [start, start, start + 1, start + 1, end, end] and {type(each) for each in found} == {int}, name
+
+
+def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood_whether_or_not_that_was_asked():
+    found = []
+    for asked in (False, True):
+        tree = Tree(100, 100)
+        above = box(width=20, height=30)
+        shown(tree, [above, box(key="a", width=20, height=10, transition="1s",
+                                ending_style=dict(position="absolute", opacity=0))], 0.0)
+        placed = tree.find("a")
+        if asked:
+            tree.lay_out()
+        shown(shown(tree, [above], 0.0), [above], 0.5)
+        found.append(placed.bounds)
+    assert found == [(0, 30, 20, 10)] * 2

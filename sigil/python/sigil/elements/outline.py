@@ -133,9 +133,9 @@ def corners(placed, width: float, height: float):
 def _fitted(radii: tuple, width: float, height: float) -> tuple:
     """Four radii scaled down together until the two on every side fit it."""
     top_left, top_right, bottom_right, bottom_left = radii
-    fits = min(1.0, *(side / total for side, total in (
+    fits = min((1.0, *(side / total for side, total in (
         (width, top_left + top_right), (width, bottom_left + bottom_right),
-        (height, top_left + bottom_left), (height, top_right + bottom_right)) if total > 0.0))
+        (height, top_left + bottom_left), (height, top_right + bottom_right)) if total > 0.0)))
     return tuple(max(0.0, radius * fits) for radius in radii)
 
 

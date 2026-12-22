@@ -16,7 +16,8 @@ order, the shorter filled up with functions that change nothing.
 
 A value an element does not state is mixed as the one it then has: an
 ``opacity`` as 1, a ``fill`` as transparent. An easing may carry a value
-past either end, and one with a range is held in it.
+past either end, and one with a range is held in it. A count, such as
+``column_count``, passes through whole numbers.
 """
 
 from __future__ import annotations
@@ -64,10 +65,14 @@ _LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "size": 0.0, "line_
           "weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
 _MOST = {"opacity": 1.0, "weight": 1000.0}
 # The settings whose numbers are zero or more.
-_UNSIGNED = re.compile(r"(?:(?:min_|max_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|aspect_ratio|"
+_UNSIGNED = re.compile(r"(?:(?:min_|max_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|"
                        r"grid_(?:template|auto)_.*)$")
 # The settings that hold numbers with nothing between them: which line of a grid.
 _LINES = re.compile(r"grid_(?:row|column)(?:_start|_end)?$")
+# The settings that hold a count of one or more.
+_COUNTS = frozenset({"column_count", "orphans", "widows"})
+# How many times less than both its ends an ``aspect_ratio`` on its way may come to.
+_NARROWEST = 100.0
 # The settings that take one part for every side, or two, three or four.
 _SIDED = frozenset({"margin", "padding", "inset", "border_width"})
 
@@ -106,6 +111,9 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
         start, end = _matched(start, end)
     if name == "stroke":
         return _strokes(start, end, inks)
+    if name in _COUNTS:
+        counted = _numbers(start, end, 1.0)
+        return None if counted is None else lambda amount: math.floor(counted(amount) + 0.5)
     if isinstance(start, str) and isinstance(end, str):
         return None if name in ("family", "features") or _LINES.match(name) else _text(name, start, end)
     return _numbers(start, end, _LEAST.get(name, -math.inf), _MOST.get(name, math.inf))
@@ -286,6 +294,9 @@ def _text(name: str, start: str, end: str) -> Mixing | None:
             return None
         parts.append((before, after, unit))
     least = 0.0 if _UNSIGNED.match(name) else -math.inf
+    if name == "aspect_ratio":
+        # A ratio is above zero: a shape so far narrower than either end is as narrow as it gets.
+        least = min(number for before, after, _ in parts for number in (before, after)) / _NARROWEST
     between = _NUMBER.sub("\0", end).split("\0")
 
     def mixed(amount: float) -> str:
