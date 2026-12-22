@@ -352,16 +352,18 @@ listed here.
 - Sigil's own components, `sigil.elements` over `sigil-layout`, have boxes,
   text, images and canvases, painted with fills, borders, rounded
   corners or a shape of their own, gradients laid against the box,
-  shadows, blends, blurs and transforms, by a list of steps a sketch
-  restates or adds to, and text whose spans state their own type and ink.
-  Their style rules are matched by kind, class and `:root` alone: no
-  selector names where an element stands among others, and a rule has
-  no custom properties. They have no transitions and no exits; text in
-  them does not flow round other elements and holds no element among its
-  spans; an image a box is filled with is not fitted to the box; and an
-  element has no brush strokes, no masks and no filter over what lies
-  beneath it. A shape is painted and cut to, not laid out or hit: those
-  read the box.
+  borders by side, outlines and strokes, shadows, blends, filters, masks
+  and transforms, by a list of steps a sketch restates or adds to, and
+  text whose spans state their own type and ink, which flows round
+  floats, in columns and on through a chain of elements. Their
+  declarations change over time by a transition, and an element enters
+  from and leaves to styles of its own. Their style rules are matched by
+  kind, class and `:root` alone: no selector names where an element
+  stands among others, and a rule has no custom properties. Text holds
+  no element among its spans; an image a box is filled with is not
+  fitted to the box; an element moved by layout is not carried to its
+  new place; and an element has no brush strokes. A shape is painted and
+  cut to, not laid out or hit: those read the box.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
@@ -469,6 +471,10 @@ a page or a world holds it and returns it.
 | `paint_boxes.py` | which box a paint is stretched over: an element, its subtree, each glyph, the canvas |
 | `text_wrap.py` | one passage set by four ways of wrapping and four of justifying |
 | `document_styles.py` | one article in two voices, each from a sheet of its own |
+| `presence.py` | elements that enter, leave and change by transitions |
+| `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
+| `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
+| `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
 
 ## What stands where the C++ tree's libraries stood
 
