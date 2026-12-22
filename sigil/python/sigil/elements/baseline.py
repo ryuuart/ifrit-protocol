@@ -52,6 +52,10 @@ class Baselines:
         # Whose content each such box is a part of, and whether it is the part below.
         self._whose: dict[int, tuple[object, bool]] = {}
 
+    def lining(self) -> bool:
+        """Whether any element lines up what is in it, or itself, by a baseline."""
+        return bool(self._lining)
+
     def declared(self, placed, declared: dict) -> dict:
         """What an element states of its box, as the box of its content is given it."""
         if placed not in self._parts:

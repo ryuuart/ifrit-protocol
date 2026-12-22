@@ -264,7 +264,10 @@ class _Text(Kind):
         shown = threads.of(placed)
         if shown is not None:
             thread, index = shown
-            return (_nothing() if thread.source is None else self._inked(thread.source, thread.part(index)), x, y)
+            if thread.source is None:
+                return (_nothing(), x, y)
+            part = thread.part(index)
+            return (part if isinstance(thread, threads.Left) else self._inked(thread.source, part), x, y)
         if getattr(placed.settings, "flow_into", None) is not None:
             return (_nothing(), x, y)
         vertical = self.vertical(placed)

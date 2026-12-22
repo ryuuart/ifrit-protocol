@@ -17,7 +17,7 @@ from .columns import Area
 from .containing import _position
 from .floats import Floats, side
 from .flowing import COLUMNS
-from .thread import AREAS, SETTINGS, THREAD, Thread, inner
+from .thread import AREAS, SETTINGS, THREAD, Left, Thread, inner
 
 __all__ = ["Flows"]
 
@@ -41,12 +41,13 @@ def _differ(names, before, after) -> bool:
 class Flows:
     """The floats, the elements wrapped round, and the threads of one tree of boxes.
 
-    ``remeasure`` is told of each text to be measured anew.
+    ``remeasure`` is told of each text to be measured anew, and ``lined``
+    answers whether any elements are lined up by their baselines.
     """
 
-    def __init__(self, boxes, remeasure):
+    def __init__(self, boxes, remeasure, lined):
         self._remeasure = remeasure
-        self._floats = Floats(boxes)
+        self._floats = Floats(boxes, lined)
         # The elements that state one of ``_FLOWING``.
         self._flowing: set = set()
         # The elements whose children are to be given to the boxes anew.
@@ -54,6 +55,9 @@ class Flows:
         # Whether what is described changed since the tree was last walked.
         self._changed = False
         self._threads: dict[str, Thread] = {}
+        # The elements on their way out, and what each of those in them that showed a flow goes on showing.
+        self._leaving: set = set()
+        self._left: dict[object, Left] = {}
         # Every text that may have an area in its room, and what may be in it.
         self._floated: list[tuple[object, list]] = []
         self._wrapped: list[tuple[object, list]] = []
@@ -69,13 +73,18 @@ class Flows:
         for thread in self._threads.values():
             if thread.source is placed:
                 self._repaint(thread)
+        left = placed._leaving is not (placed in self._leaving)
+        if left:
+            (self._leaving.add if placed._leaving else self._leaving.discard)(placed)
+            left = bool(self._flowing)
+            self._changed = self._changed or left
         if before is settings:
-            return settings.shape_outside is not None and self._reshaped(placed)
+            return left or settings.shape_outside is not None and self._reshaped(placed)
         if any(getattr(settings, name) is not None for name in _FLOWING):
             self._flowing.add(placed)
         else:
             self._flowing.discard(placed)
-        moved = False
+        moved = left
         if (self._flowing or self._floats or self._threads or self._areas) and _differ(_GATHERED, before, settings):
             self._changed = moved = True
         if (self._flowing or self._floats) and _differ(_ORDERING, before, settings):
@@ -110,6 +119,8 @@ class Flows:
             self._flowing.discard(placed)
             self._changed = True
         self._unordered.discard(placed)
+        self._leaving.discard(placed)
+        self._left.pop(placed, None)
         self._areas.pop(placed, None)
         self._standoffs.pop(placed, None)
         self._changed = self._changed or bool(self._flowing or self._threads)
@@ -119,6 +130,8 @@ class Flows:
         areas = self._areas.get(placed)
         if areas:
             placed.state[AREAS] = areas
+        if placed in self._left:
+            placed.state[THREAD] = (self._left[placed], 0)
         for thread in self._threads.values():
             if placed in thread.regions:
                 placed.state[THREAD] = (thread, thread.regions.index(placed))
@@ -153,23 +166,35 @@ class Flows:
         sources: dict = {}
         regions: dict[str, list] = {}
         exclusions = []
+        leaving = []
 
-        def walk(placed) -> None:
-            settings = placed.settings
+        def walk(placed, left: bool) -> None:
+            settings, left = placed.settings, left or placed._leaving
             if placed in self._flowing:
                 name = settings.flow_into
-                if name is not None:
+                if name is not None and not left:
                     if name in sources:
                         raise ValueError(f"two texts flow into '{name}': a flow is one text, whose parts are spans")
                     sources[name] = placed
                 if settings.flow_from is not None:
-                    regions.setdefault(settings.flow_from, []).append(placed)
-                if settings.wrap_flow is not None and not side(placed):
+                    (leaving if left else regions.setdefault(settings.flow_from, [])).append(placed)
+                if settings.wrap_flow is not None and _position(placed) in ("absolute", "fixed"):
                     exclusions.append(placed)
             for child in placed.children:
-                walk(child)
+                walk(child, left)
 
-        walk(root)
+        walk(root, False)
+        for placed in self._left.keys() - set(leaving):
+            left = self._left.pop(placed)
+            if placed.state.get(THREAD, (None,))[0] is left:
+                del placed.state[THREAD]
+                clean.unclean(placed)
+                self._remeasure(placed)
+        for placed in leaving:
+            shown = placed.state.get(THREAD)
+            if shown is not None and placed not in self._left:
+                self._left[placed] = Left(*shown)
+                placed.state[THREAD] = (self._left[placed], 0)
         self._floated = [(text, floats) for child, floats in self._floats.beside()
                          for text in _texts(child, True)]
         self._wrapped = [(exclusion, [text for text in _texts(_around(exclusion), False) if not _within(text, exclusion)])

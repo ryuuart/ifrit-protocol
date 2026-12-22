@@ -64,7 +64,8 @@ class Description:
     SETTINGS = {
         BoxLayout: {"width": [30, 64, 90, 120.5, "50%", 200], "height": [16, 48, 64, 80.25, "4em"],
                     "padding": [0, 3, (1, 5), "0.2em"], "margin_left": [-30, -6, 3], "gap": [2, 4.5], "flex_grow": [1],
-                    "flex_shrink": [0], "align_items": ["start", "center"], "border_width": [1, 2, (1, 2, 3, 0)]},
+                    "flex_shrink": [0], "align_items": ["start", "center", "baseline"], "position": ["absolute"], "float": ["left", "right"],
+                    "clear": ["both"], "wrap_flow": ["both", "start"], "border_width": [1, 2, (1, 2, 3, 0)]},
         Stacked: {"tall": [12, 40, 60, 90.5]},
     }
     PAINT = {"overflow": ["hidden"], "display": ["none"], "z_index": [1, -1, 2], "fill": FILLS,
@@ -78,7 +79,7 @@ class Description:
              "classes": ["lit", "dim", "lit dim"], "sheet": SHEETS}
     #: The declarations most nodes state none of, since a few would leave little to see or to keep.
     RARE = {"display", "blend", "rotate", "scale", "translate_y", "width", "height", "sheet", "opacity", "blur",
-            "overflow", "text_shadow"}
+            "overflow", "text_shadow", "position", "float", "clear", "wrap_flow"}
 
     def __init__(self, seed, layout):
         self.random, self.layout, self.named = random.Random(seed), layout, 0

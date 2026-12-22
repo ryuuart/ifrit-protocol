@@ -977,7 +977,8 @@ out of the flow is run round where it states `wrap_flow`, the word of the
 CSS Exclusions draft: `"both"` sides of it, only its `"start"` or its
 `"end"`, or `"clear"` for neither. It reaches every text in its containing
 block that it stands over, so moving it by `left` and `top` parts the lines
-as it goes; an offset or a transform moves only where it is painted.
+as it goes; an offset or a transform moves only where it is painted. On an
+element in the flow it says nothing.
 
 `column_count` and `column_width` set a text in columns, `column_gap`
 apart, with a `column_rule` such as `"1px solid #ccc"` between them. They
@@ -994,7 +995,9 @@ alone it takes no room where it is written. The text keeps the type, ink
 and alignment it was written in, and is told by its own `ellipsis` how it
 ends when the last has no room. An element with no height of its own is as
 tall as all that is left. `placed.text` is the lines that element shows,
-and its `overflow` the character the next begins at:
+and its `overflow` the character the next begins at. An element on its way
+out keeps the lines it had and is no part of the flow, so one story takes
+the place of another in the render that says so:
 
 ```python
 row(text(story, flow_into="story", flow_from="story", width=200, height=120), text(flow_from="story", width=160))
@@ -1427,6 +1430,7 @@ name no such element declares is refused when it is rendered.
   numbers, lengths, angles, colours, shadows and strokes paired in order,
   filters where both lists run the same ones, `offset_distance` along a path,
   the type and ink, and layout settings, whose neighbours move with them.
+  A count, such as `column_count`, passes through whole numbers.
   Colours are mixed with each channel multiplied by its alpha, in sRGB, or
   in Oklab where either is written in `oklch()`, `lab()` or another of the
   wider functions. A value that is not stated is mixed as what it then is,

@@ -12,7 +12,9 @@ The boxes know nothing of floats, so a run of them is given to the boxes
 as one with no height, across the box they are in, which holds them. A box
 of a height worked out here stands before each child that clears, and one
 after the last child. The gap each of these would have after it is taken
-back by its margin.
+back by its margin. The baseline of a box is that of the first thing in
+it, so where one of these would come first another stands before it, whose
+baseline is put where the first line of what is described is.
 """
 
 from __future__ import annotations
@@ -50,6 +52,18 @@ def _gap(settings) -> float:
     return float(stated[:-2]) if stated.endswith("px") else 0.0
 
 
+def _baseline(placed) -> float:
+    """How far down an element its first line stands, or its bottom edge where it has none."""
+    kind, place = placed.element.kind, placed.place
+    if kind.has_baseline(placed):
+        across = max(0.0, place.width - place.padding[1] - place.padding[3] - place.border[1] - place.border[3])
+        return place.border[0] + place.padding[0] + kind.baseline(placed, across)
+    for child in placed.children:
+        if _in_flow(child) and side(child) is None and child.settings.display != "none":
+            return child.place.y + _baseline(child)
+    return place.height
+
+
 class _Run:
     """Floats with nothing between them, and the box that holds them."""
 
@@ -63,22 +77,24 @@ class _Run:
 class _Held:
     """What the floats of one element come to: their runs, the children that clear them, and the boxes added for both."""
 
-    __slots__ = ("runs", "clears", "end", "given")
+    __slots__ = ("runs", "clears", "end", "lead", "given")
 
     def __init__(self, end: int):
         self.runs: list[_Run] = []
         # Each child that clears: the box before it, the sides it clears and how many runs come before it.
         self.clears: list[tuple[int, object, str, int]] = []
         self.end = end
+        # The box that comes first, where another of these would, and the one in it that is as tall as its baseline is low.
+        self.lead: tuple[int, int] | None = None
         # What each added box was last given that is worked out from where the floats stand.
         self.given: dict[tuple[int, str], str] = {}
 
 
 class Floats:
-    """The floats of one tree of boxes."""
+    """The floats of one tree of boxes. ``lined`` answers whether any of them are lined up by their baselines."""
 
-    def __init__(self, boxes):
-        self._boxes = boxes
+    def __init__(self, boxes, lined=lambda: False):
+        self._boxes, self._lined = boxes, lined
         self._held: dict[object, _Held] = {}
 
     def __bool__(self) -> bool:
@@ -97,12 +113,15 @@ class Floats:
         if held is not None:
             for run in held.runs:
                 self._boxes.set_children(run.box, [])
-            for box in [held.end, *(run.box for run in held.runs), *(run.between for run in held.runs),
+            for box in [held.end, *(held.lead or ()), *(run.box for run in held.runs), *(run.between for run in held.runs),
                         *(clear[0] for clear in held.clears)]:
                 self._boxes.remove(box)
 
     def order(self, placed) -> None:
         """Gives an element's box what is in it: its children's boxes, and those added where some of them float."""
+        if placed.element.kind.measured:
+            # It holds nothing: what is in its box is its content's.
+            return
         self._boxes.set_children(placed.handle, [])
         self.let_go(placed)
         if not _stacks(placed) or not any(side(child) for child in placed.children):
@@ -144,6 +163,11 @@ class Floats:
             self._boxes.set(run.box, "flex-wrap", "wrap")
             self._boxes.set(run.box, "align-content", "flex-start")
             self._boxes.set_children(run.box, left or right)
+        if placed.children and inside[0] != next((child.handle for child in placed.children if side(child) is None), None):
+            held.lead = lead, line = self._add(gap), self._boxes.create()
+            self._boxes.set(line, "flex-shrink", "0")
+            self._boxes.set_children(lead, [line])
+            inside.insert(0, lead)
         self._boxes.set_children(placed.handle, [*inside, held.end])
 
     def _give(self, held: _Held, box: int, name: str, amount: float) -> bool:
@@ -191,6 +215,9 @@ class Floats:
                 top = self._boxes.placed(box)[0][1]
                 moved |= self._give(held, box, "height", foot(clears, runs) - top - margins(child)[0])
             moved |= self._give(held, held.end, "height", foot("both", -1) - self._boxes.placed(held.end)[0][1])
+            if held.lead is not None and self._lined():
+                lead, line = held.lead
+                moved |= self._give(held, line, "height", _baseline(placed) - self._boxes.placed(lead)[0][1])
         return moved
 
     def beside(self):

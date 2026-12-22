@@ -319,3 +319,79 @@ def test_a_tree_described_many_times_flows_as_one_described_once(instrument):
             if one.text is not None:
                 assert one.text.lines == other.text.lines, one
         assert tree.paint().transcript() == fresh.paint().transcript()
+
+
+def test_a_story_is_replaced_at_once_while_the_one_before_it_leaves(tree):
+    page = lambda words, key: text(words, key=key, flow_into="story", flow_from="story", width=80, height=10,
+                                   transition="1s linear", ending_style=dict(opacity=0, position="absolute"))
+    rest = text(key="rest", flow_from="story", width=80)
+    tree.render([page("aaa aaa aaa aaa aaa aaa", "first"), rest])
+    tree.update(0.0)
+    tree.lay_out()
+    first = tree.find("first")
+    lines = lambda placed: [line.start for line in placed.text.lines]
+    assert lines(first) == [0] and lines(tree.find("rest")) == [12]
+    had, bounds = lines(first), first.bounds
+    tree.render([page("b bbb", "second"), rest])
+    for at in (0.0, 0.5):
+        tree.update(at)
+        tree.paint()
+        assert lines(tree.find("second")) == [0] and lines(tree.find("rest")) == []
+        assert lines(first) == had and first.bounds == bounds
+    # Described again before it has left, it is the first to show its own story again.
+    tree.render([page("aaa", "first"), rest])
+    assert tree.find("first") is first and lines(first) == [0]
+    with pytest.raises(ValueError, match="two texts flow into 'story'"):
+        tree.render([page("a", "first"), page("b", "second")])
+        tree.lay_out()
+
+
+def test_an_element_floats_where_it_would_whatever_its_position_was(tree):
+    above = box(width=20, height=10)
+    floating = floated(width=20, height=10, transition="1s", ending_style=dict(position="absolute", opacity=0))
+    tree.render([above, floating])
+    assert tree.bounds("float") == (0, 10, 20, 10)
+    tree.render([above, floated(float=None, position="absolute", left=50)])
+    assert tree.bounds("float")[0] == 50
+    for between in (None, [above]):
+        if between:
+            tree.update(0.0)
+            tree.render(between)
+            tree.lay_out()
+        tree.render([above, floating])
+        tree.update(5.0)
+        tree.update(9.0)
+        assert tree.bounds("float") == (0, 10, 20, 10)
+
+
+def test_an_element_in_the_flow_is_not_run_round(tree):
+    described = lambda **declared: row(box(width=5, **declared), text("aaa", key="text"), key="held")
+    found = []
+    for declared in ({}, {"wrap_flow": "start"}):
+        tree.render(described(**declared))
+        for height in (400, 401, 400):
+            tree.resize(200, height)
+            found.append((tree.bounds("held"), tree.bounds("text")))
+    assert len(set(found)) == 1
+
+
+def test_texts_share_a_line_whether_or_not_one_stands_after_a_float_or_a_clear(tree):
+    small = lambda **declared: text("aaa", key="small", **declared)
+    table = {
+        "alone": ([small()], 0),
+        "after a float": ([floated(), small()], 0),
+        "after a float at the right": ([floated(float="right"), small()], 0),
+        "below a float": ([floated(), small(clear="both")], 25),
+        "with nothing to clear": ([small(clear="both")], 0),
+        "within a box after a float": ([floated(), box(small(), padding=3)], 3),
+    }
+    for elsewhere in (False, True):
+        for name, (held, down) in table.items():
+            for gap in (0, 4):
+                other = box(floated(key="elsewhere")) if elsewhere else None
+                tree.render([row(box(held, width=150, display="flex", gap=gap, key="held"),
+                                 text("b", key="big", size=20), align_items="baseline"), other])
+                lines = [tree.bounds(key)[1] + tree.find(key).text.baseline for key in ("small", "big")]
+                assert lines[0] == pytest.approx(lines[1], abs=1.0), (name, gap, elsewhere)
+                found = tree.bounds("small")[1] - tree.bounds("held")[1]
+                assert found in (down, down + gap), (name, gap, elsewhere)

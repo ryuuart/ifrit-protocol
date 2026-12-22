@@ -13,6 +13,8 @@ gone over at every arrange that moved something.
 
 from __future__ import annotations
 
+from .floats import side
+
 __all__ = ["Containing", "depth"]
 
 
@@ -41,7 +43,8 @@ class Containing:
         self._used = False
         # Where the boxes put each element that is, or since it was mounted
         # was, out of the flow. It is kept once the element is back in the
-        # flow, where it is from the box the element is in.
+        # flow, where it is from the box the element is in. A float's box is
+        # in one added for it, so where it stands is not kept here.
         self._stands: dict[object, tuple[float, float]] = {}
         # Those with a box between them and their containing block, an
         # element before what it holds, or ``None`` when a position was
@@ -90,7 +93,7 @@ class Containing:
             for placed, stands in self._stands.items():
                 if self._between(placed):
                     apart.append(placed)
-                else:
+                elif not side(placed):
                     self._put(placed, *stands, changed)
             self._apart = sorted(apart, key=depth)
         for placed in self._apart:

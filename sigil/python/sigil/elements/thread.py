@@ -13,6 +13,9 @@ together, so a word is never broken off or left out between two, and it is
 set again only when a room is another size or the text itself changes. An
 element with no height of its own is as tall as all that is left for it to
 show.
+
+A flow is what is described: an element no longer described, on its way
+out, is part of none and goes on showing the lines it had.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from . import breaks
 from . import columns as columned
 from .kept import Kept
 
-__all__ = ["AREAS", "SETTINGS", "THREAD", "Thread", "inner", "of"]
+__all__ = ["AREAS", "Left", "SETTINGS", "THREAD", "Thread", "inner", "of"]
 
 #: Where the layout keeps, in a placed text's ``state``, the areas text
 #: runs round in its room, and the thread it shows with its place in it;
@@ -39,7 +42,7 @@ _APART = 2048.0
 _KEPT = 64
 
 
-def of(placed) -> "tuple[Thread, int] | None":
+def of(placed) -> "tuple[Thread | Left, int] | None":
     """The thread a text shows and which of its elements it is, or ``None`` for one that shows its own text."""
     return placed.state.get(THREAD)
 
@@ -50,6 +53,22 @@ def inner(placed) -> tuple[float, float]:
     (top, right, bottom, left), (above, after, below, before) = place.padding, place.border
     return (max(0.0, place.width - left - right - before - after),
             max(0.0, place.height - top - bottom - above - below))
+
+
+class Left:
+    """What an element on its way out goes on showing of a flow: the lines it had, set as they were."""
+
+    __slots__ = ("source", "_part")
+
+    def __init__(self, thread: "Thread", index: int):
+        self.source = thread.source
+        self._part = None if thread.source is None else thread.part(index)
+
+    def part(self, index: int):
+        return self._part
+
+    def measured(self, placed, index: int, width: float | None):
+        return self._part
 
 
 class Thread:

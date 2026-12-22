@@ -331,7 +331,7 @@ class BoxLayout(Layout):
         self._containing = Containing(self._boxes)
         self._baselines = baselines.Baselines(self._boxes)
         # What text runs round, and on into.
-        self._flows = Flows(self._boxes, self._mark)
+        self._flows = Flows(self._boxes, self._mark, self._baselines.lining)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
         # The CSS text tried and taken, by setting.
