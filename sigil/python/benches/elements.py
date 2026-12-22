@@ -11,10 +11,11 @@ enough to be worth much on its own. Each case is what a sketch does in
 one frame: describes the same tree again, renders the very same
 elements, changes one text, one fill, one card's turn and fade or its
 width, or every text; or, with no new description, states one fill anew
-with ``placed.set`` or moves one element by its offset. The card whose
-width changes does not shrink, so its row has it at the width it states.
+with ``placed.set``, always the first card's or each card's in turn, a
+different one every frame, or moves one element by its offset. The card
+whose width changes does not shrink, so its row has it at the width it states.
 After a few frames of warm-up, every stage of a frame is timed apart:
-building the description (``describe``), ``tree.render`` (for the two
+building the description (``describe``), ``tree.render`` (for the
 cases with no description, the ``set`` or the offset in its place),
 ``tree.lay_out`` and ``tree.paint``. The table gives the median of each
 stage over the frames, the median of the whole frame and the frame below
@@ -83,7 +84,7 @@ def boxes(rows, columns):
 
 SCENES = [("cards", cards, 16, 4), ("cards", cards, 40, 16), ("boxes", boxes, 44, 76)]
 WARM_UP = 3
-SETTLED = 3                 # a live tree has the textures it will show once this many frames show no more
+SETTLED = 12                # a live tree has the textures it will show once this many frames show no more
 LONGEST = 200               # and is taken to after this many
 SESSIONS = 3                # how many sessions the dearest frame of the warm-up is the median of
 FRAMES = (20, 400)          # the fewest and the most frames measured
@@ -92,6 +93,13 @@ SECONDS = 1.0               # frames are measured until this much time has passe
 
 def ink(frame):
     return f"#{40 + frame % 200:02x}3040"
+
+
+def in_turn(first, number):
+    """The card ``number`` cards after the first, row by row."""
+    rows = first.parent.parent.children
+    line, column = divmod(number, len(first.parent.children))
+    return rows[line].children[column]
 
 
 def cases(scene, rows, columns):
@@ -115,6 +123,7 @@ def cases(scene, rows, columns):
         "every text": lambda number, first: cards(rows, columns, lambda line, column: f"{line}.{column} {number}"),
         "set a fill": lambda number, first: first.set(fill=ink(number)),
         "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
+        "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(fill=ink(number)),
     }
 
 
