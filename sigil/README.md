@@ -436,12 +436,12 @@ a page or a world holds it and returns it.
 | `arrangements.py` | marks set round a ring, along a curve and in cells by `sigil.arrange` |
 | `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, each a well and an output |
 | `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
-| `wires.py` | boxes joined by each kind of wire, and curves through points |
+| `wires.py` | boxes joined by each kind of wire, wires through runs of stops, and curves through points |
 | `glyph_effects.py` | a line of text per effect of `sigil.glyphs`, each caught in mid-flight |
 | `filters.py` | one badge under every filter of `sigil.filters` |
 | `masks_and_tiles.py` | a picture masked by a word and by a gradient, a tile repeated each way, a region cut from a sheet |
 | `solids.py` | a path extruded, a profile lathed and a mesh read from a file, lit |
-| `relief.py` | one flat drawing worn flat, raised, sunk and in metal by sheets under one light |
+| `relief.py` | one flat drawing worn flat, raised, sunk and in metal by sheets under the same three suns |
 | `feed_meter.py` | numbers arriving on a UDP feed, the newest and a trail of the last hundred |
 | `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
 

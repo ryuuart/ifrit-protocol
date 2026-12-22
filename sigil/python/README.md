@@ -304,7 +304,7 @@ a paint of its own, `(x, y)` being the layout's top left corner, and
 
 A `Move` says how far from rest a piece is, in CSS's words: `translate`,
 `rotate`, `scale` and `opacity`, about the piece's own centre, and a
-`skew`. Two at once are added, and a part of one is it times a number.
+`skew`; an angle is a number of radians or text, `"12deg"`. Two at once are added, and a part of one is it times a number.
 Three functions of an index and a time answer one:
 
 - `enter(index, time, start)` arrives from `start`, each piece `each`
@@ -1121,7 +1121,8 @@ beneath it.
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame, and
-`sigil.kit.three_point` for a light rig.
+`sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
+say where the key stands.
 
 ### The house's pieces: `sigil.kit`
 
@@ -1153,8 +1154,9 @@ tree.render(kit.stage(
 
 - `sigil.kit.stage(*content, title, subtitle, footer)` is the whole
   surface: a title over content that takes the room left.
-- `sigil.kit.section(heading, *content, note)` is content under a heading,
-  with a hairline after it and a note beneath.
+- `sigil.kit.section(heading, *content, note)` is content under a
+  heading, a hairline running on from the heading and a note under it,
+  before the content.
 - `sigil.kit.comparison(*figures)` sets figures side by side in columns of
   one width.
 - `sigil.kit.figure(*content, label, code, caption)` is content under its
@@ -1167,6 +1169,15 @@ tree.render(kit.stage(
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
   `f"{seconds:.2f} s"`.
+
+`sigil.kit.source(call)` is the words a `lambda` is written in, so a
+specimen is labelled by the call that made it and the two never part:
+
+```python
+CALLS = [lambda: blur(badge, 3), lambda: invert(badge)]
+
+kit.comparison(kit.figure(image(call(), width=200, height=120), code=kit.source(call)) for call in CALLS)
+```
 
 A piece states no colour, size or distance. It carries a class: its own
 name (`.stage`, `.section`, `.comparison`, `.figure`, `.well`), and for a
@@ -1185,7 +1196,11 @@ kit.comparison(figures, grid_auto_flow="row", grid_template_columns="1fr 1fr")  
 ```
 
 `sigil.kit.sheet(palette, spacious=False)` is the sheet in another
-`sigil.kit.Palette`, or with a smaller title and closer margins. A line
+`sigil.kit.Palette`, or with a smaller title and closer margins, and
+`sigil.kit.stylesheet(palette, spacious=False)` the same as CSS. A page
+that `sigil.kit.page` frames carries the same classes, `.stage`,
+`.title`, `.subtitle`, `.content` and `.footer`, and its CSS styles a
+`.label`, `.caption`, `.well` and `.output` a page writes itself. A line
 that wraps in one figure of a comparison moves what is under it in that
 figure alone, so settings to be compared are written to one length of
 lines.
@@ -1289,10 +1304,11 @@ world.render(scene(star, vase, sun(), facing(3)))
 ```
 
 - `sigil.solids.extrude(path, depth)` pushes what a path encloses into a
-  solid, half of it before z = 0 and half behind. An outline inside
-  another is a hole; with `fill_rule="nonzero"`, as the pen fills until
-  told otherwise, only one that runs the other way round is, which is the
-  rule for letters whose strokes overlap. `bevel_size` turns the edges of
+  solid, half of it before z = 0 and half behind. What is inside is what
+  the pen fills: letters whose strokes overlap are whole, and an outline
+  inside another is a hole where it runs the other way round, as
+  `path.reversed()` does, or whichever way it runs with
+  `fill_rule="evenodd"`. `bevel_size` turns the edges of
   both faces inside the outline and the depth, taking `bevel_thickness`
   of the depth, round in `bevel_segments` steps or with one a chamfer
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the
@@ -1307,11 +1323,12 @@ world.render(scene(star, vase, sun(), facing(3)))
 A path's y runs down and a scene's up, so a solid stands the way its path
 looks, about the same origin: draw it round (0, 0) and it turns about its
 middle. Letters are a path too:
-`solids.extrude(layout.outline(), 12, bevel_size=0.5, fill_rule="nonzero")`,
+`solids.extrude(layout.outline(), 12, bevel_size=0.5)`,
 scaled by the object that wears it.
 
-Walls that turn by no more than `crease_angle`, thirty degrees until
-said, are lit as one curve, and past it there is an edge. A texture
+Walls that turn by no more than `crease_angle`, `"30deg"` until said, are
+lit as one curve, and past it there is an edge. A mesh that would hold
+nothing, or a point at no number, is refused. A texture
 covers each face edge to edge and wraps the sides once round. `parts=`
 leaves some of an extrusion out, so its front wears one material and the
 rest another:
@@ -1598,7 +1615,7 @@ class Meter:
 | `udp://0.0.0.0:9000` | what is sent to a port of this machine, each datagram a message; port 0 is one the system picks, and `feed.url` says which |
 | `tcp://host:port` | what a server sends once it is called, each line a message |
 | `ws://host/path`, `wss://host/path` | what a WebSocket server sends |
-| `file:path` | the lines a file holds, there before the first frame, then each line added to it |
+| `file:path` | the lines a file holds, there before the first frame, then each line added to it; a file written anew is read again from its start |
 
 A feed listens on a thread of its own, so a frame never waits for a
 message, and it keeps trying: a server that is not up yet or went away, a
@@ -1631,6 +1648,8 @@ from sigil.feed import Feed, OscMessage, osc
 `sigil.feed.json_lines` is another, for datagrams that hold several lines
 of JSON. A stream is cut at each newline unless `delimiter=` says what
 ends a message; `delimiter=None` hands `decode` the bytes as they come.
+The last line of a file is a message with nothing to end it, once the file
+has stood still for half a second.
 Up to `capacity` messages wait to be read, and past it the oldest are let
 go.
 
@@ -1670,12 +1689,12 @@ for cell in arrange.cells(20, 20, 360, 260, columns=4, rows=3, gap=10):
   are dealt over
 - `sigil.arrange.ring(x, y, radius, count)` deals them at equal angles,
   clockwise. A radius of `(across, down)` is an ellipse, and `start=` and
-  `sweep=` make an arc
+  `stop=` make an arc, with a place at both its ends
 - `sigil.arrange.on_path(path, offset_distance)` and
   `sigil.arrange.on_ring(x, y, radius, angle)` answer one place, for a
   thing that travels or a hand on a dial
 - `sigil.arrange.cells(x, y, width, height, columns=, rows=, gap=)`
-  divides a rectangle, row by row. A `Cell` unpacks as `rect` takes it,
+  divides a rectangle, row by row. A `Rectangle` unpacks as `rect` takes it,
   `cell.center` is the place at its middle, and `cell.union(other)` is the
   block the two span
 
@@ -1696,11 +1715,13 @@ and its places kept, since they are values.
 
 ## Motion: `sigil.motion`
 
-Functions of time, with no clock of their own: `tween(t, start, end,
-duration, delay, easing)`, `spring(t, start, end, stiffness, damping)`,
+Functions of time, with no clock of their own: `tween(time, start, end,
+duration, delay, easing)`, `spring(time, start, end, stiffness, damping)`,
 `keyframes(frames)`, `stagger(index, each)`, `loop`, `ping_pong`, `lerp`,
 `remap`, `clamp`, `ease(name)`, `cubic_bezier`. Durations take numbers
 or CSS times (`"600ms"`). `sigil.motion.EASINGS` names the stock curves.
+What a move goes between is two numbers, two colours as CSS text, or two
+arrays, lists or named tuples of numbers, such as two places.
 
 `sigil.color` mixes and converts colours: `mix(start, end, amount)`
 (in Oklab unless told otherwise), `with_alpha`, `rgba`, `css`.
@@ -1731,17 +1752,17 @@ at their ends. For another overshoot than `back-out`'s, write a
 `sine`, `square`, `sawtooth` and `triangle` are Web Audio's oscillators,
 swinging between -1 and 1 or the two numbers given. The rate is a
 `frequency` in cycles a second or a `period`, and `phase` is in cycles:
-a swell that begins and ends at rest is `sine(t, 0, 1, phase=-0.25)`.
+a swell that begins and ends at rest is `sine(time, 0, 1, phase=-0.25)`.
 `envelope` begins at time 0 and is let go at its duration; hand it the
 time since something happened. `smoothstep(low, high, value)` is the
 shaders' function of that name.
 
-`random(index, low, high)`, `random_item(index, items)` and `noise(t)`
+`random(index, low, high)`, `random_item(index, items)` and `noise(time)`
 keep nothing: the same seed and index give the same value in every
 frame and in any order. A `seed` is a number or a word, and two draws at
 one index that should differ take a seed each. `random` goes in steps
-with `by=`; to hold a value for a while, count the time in whole
-numbers, `random(int(t * 3))`. For a sequence drawn once in `setup`,
+with `step=`; to hold a value for a while, count the time in whole
+numbers, `random(int(time * 3))`. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise` and
 `random` take a NumPy array of times or indices and give one back.
 
@@ -1809,8 +1830,8 @@ has lived, `points.values["size"]` what it carries.
 within a range of lengths, and `points.disconnect(which)` cuts links. A
 point that is `pinned` stays where the sketch puts it:
 `points.pinned[0] = True`, then `points.positions[0] = pointer.x,
-pointer.y`. `rope` and `cloth` are points linked so. `iterations=` makes
-links stiffer. A constraint is a function of positions that answers where
+pointer.y`. `rope(x0, y0, x1, y1, count)` and `cloth` are points linked
+so. `iterations=` makes links stiffer. A constraint is a function of positions that answers where
 they may be, such as above a floor.
 
 To draw many points write them as one path, which `sketches/flock.py`
@@ -1827,10 +1848,10 @@ graphics.path(shapes.star(5, x=200, y=120, radius=80))                 # the pen
 box(width=96, height=96, fill="#c8743a", shape=shapes.star(5))         # an element stretches it over its box
 ```
 
-CSS's basic shapes come first: `circle`, `ellipse`, `polygon`, `path` of
-SVG path data, and three ways to say a rectangle: `xywh`, `rect` by its
-four edges, and `inset`, a box of a width and a height stood in from its
-sides. A rectangle and a polygon take a `corner_radius` and CSS's
+CSS's basic shapes come first: `circle`, `ellipse`, `polygon`, and three
+ways to say a rectangle: `xywh`, `rect` by its four edges, and `inset`, a
+box of a width and a height stood in from its sides. CSS's `path()` of SVG
+path data is `Path.from_svg`. A rectangle and a polygon take a `corner_radius` and CSS's
 `corner_shape`: `"round"`, `"squircle"`, `"bevel"`, `"notch"`, `"scoop"`,
 `"square"`, or the number CSS's `superellipse()` takes. A rectangle takes
 two to four of either, clockwise from the top left, so
@@ -1840,7 +1861,8 @@ sides are scaled down together, so a large one makes a pill, or with
 
 Then the ones CSS has no word for. They go round `(x, y)` at a `radius`,
 the origin and 1 until given; what lies inside them is a share of the
-radius; and angles are radians, clockwise from three o'clock:
+radius; and angles run clockwise from three o'clock, a number of radians
+or CSS's text, `"45deg"`:
 
 - `regular_polygon(sides)`, and `star(points, inner=)`, whose `waist`
   bows its sides in
@@ -1895,7 +1917,7 @@ A curve's `tension` is 0 until given: at 1 it is straight lines from
 point to point, and below 0 it swings wider. `closed=True` brings it back
 to its first point.
 
-A wire joins two rectangles, each `(x, y, width, height)`, a `Cell` or
+A wire joins two rectangles, each `(x, y, width, height)`, a `Rectangle` or
 what `tree.find(key)` answers, so
 `route.wire(tree.find("mic"), tree.find("mixer"))` follows the layout. A
 rectangle of no size is a point: a port, or a bend in the open. It joins
@@ -1909,6 +1931,12 @@ says `"top"`, `"right"`, `"bottom"` or `"left"`, and its `kind` is one of
 - `"straight"`: from middle to middle, shown between the boxes
 - `"arc"`: the straight one bowed clockwise by `bend` of its length, or
   the other way when negative
+
+`sigil.route.through(stops)` is one line through a run of stops, each a
+point or a rectangle at its middle. `kind="octilinear"` runs it as a
+transit map's lines do, across, down and at 45 degrees; `corner_radius=`
+rounds its turns; and two stops equally far from a point `around=` are
+joined by the circle about it, so a run that keeps to a ring follows it.
 
 `gap=` keeps both ends clear of the boxes. A wire painted under the boxes
 it joins is a step in the `paint` list of the element that holds them,
@@ -1948,23 +1976,25 @@ graphics.image(fills.distance(star, ("navy", -3), ("gold", -3), ("gold", 0), ("t
   `soft=` is how wide the blend between runs is
 - `sigil.fills.checker(first, second, size=, angle=)` is squares by turns
 - `sigil.fills.dots(*colors, spacing=, radius=, jitter=)` is a dot to each
-  square of a lattice. `jitter=1` scatters them, and `radius=(1, 4)` gives
-  each a size by chance, which is a speckle
+  square of a lattice, over a `background` that is see-through until
+  said. `jitter=1` scatters them, and `radius=(1, 4)` gives each a size by
+  chance, which is a speckle
 - `sigil.fills.turbulence(*stops, type=, base_frequency=, num_octaves=, seed=)`
-  is the noise of SVG's `feTurbulence` in SVG's words, laid along the
-  colours it is given. A stop is a colour or `(colour, place)`, so two at
+  is noise in the words of SVG's `feTurbulence`, laid along the colours
+  it is given; the pattern of a seed is this library's own. A stop is a colour or `(colour, place)`, from 0 to 1 or `"60%"`, so two at
   one place cut the noise into patches. With no colours it is the
   filter's own four channels. `evolution=` changes it where it stands, and
   comes back to where it began at every whole number
-- `sigil.fills.grain(ground, amount=, size=)` lightens and darkens a
-  ground by chance: a colour, another fill, a composition or a drawing
+- `sigil.fills.grain(drawing, amount=, size=)` lightens and darkens a
+  drawing by chance: a colour, another fill, an image or any other drawing
 - `sigil.fills.distance(path, *stops, repeat=)` lays colours by how far
   from a path's outline they stand, each `(colour, place)` in units, less
   than 0 inside: a soft edge, a border, a glow, or all of them at once,
   and with `repeat=True` contours. It costs more the more curves the path
   has
 
-Lengths are in units and a fill looks the same at any scale. Each is laid
+Lengths are in units, or text such as `"8px"`, and a fill looks the same
+at any scale. Each is laid
 from `x=` and `y=`, which move the fill and leave the shape; as any
 composition a pen paints with, it covers the size of the graphics from the
 pen's origin, so a fill for a shape left of or above that origin is shown
@@ -1984,7 +2014,7 @@ material whose drawing stands out of the sheet that wears it.
 
 ```python
 from sigil import Graphics, kit
-from sigil.surface import mask, relief
+from sigil.surface import amount, relief
 from sigil.world import World, facing, scene, sheet
 
 title = Graphics(480, 240)
@@ -1993,18 +2023,21 @@ title.text("Relief", 90, 150, size=100, weight=800)
 
 world = World(480, 240)
 world.render(scene(
-    sheet(4.8, 2.4, material=relief(title, ground="#6f6a5e"), metallic_texture=mask(title),
-          roughness_texture=mask(title, outside=0.9, inside=0.4)),
+    sheet(4.8, 2.4, material=relief(title, background="#6f6a5e"), metallic_texture=amount(title),
+          roughness_texture=amount(title, outside=0.9, inside=0.4)),
     kit.three_point(),
     facing(2.4),
 ))
 ```
 
-- `sigil.surface.relief(drawing, depth=, shoulder=, mode=, ground=)` raises
-  what is drawn `depth` units over its `ground`, or sinks it when `depth`
-  is less than 0, with each edge a slope `shoulder` units wide. It is a
-  `Material`, and an argument beside `material=` changes the rest of it
-- `sigil.surface.mask(drawing, outside=, inside=)` is a map of one amount:
+- `sigil.surface.relief(drawing, depth=, shoulder=, mode=, background=)`
+  raises what is drawn `depth` units over its `background`, or sinks it
+  when `depth` is less than 0. Each edge is rounded by a blur whose
+  standard deviation is half the `shoulder`, so most of the slope lies
+  within a shoulder of where the edge was. It is a `Material`, whose
+  `relief`, `relief_depth` and `relief_shoulder` these are, and an
+  argument beside `material=` changes any of it
+- `sigil.surface.amount(drawing, outside=, inside=)` is a map of one amount:
   what a material takes as `metallic_texture` or `roughness_texture`
 - `sigil.surface.height(drawing, shoulder=)` is a drawing of heights, and
   `sigil.surface.normal(heights, depth=)` the normal map of any drawing of
@@ -2028,8 +2061,8 @@ deep shows them as contours under a glancing light.
 ## Filters: `sigil.filters`
 
 A filter is a function that takes a drawing and answers it filtered. A
-drawing is anything a composition shows, a graphics, a tree, a page, a
-world or another composition, and the answer is a composition, so filters
+drawing is a graphics, a tree, a page, a world, an image or another
+composition, and the answer is a composition, so filters
 nest and go wherever a drawing goes:
 
 ```python
@@ -2048,7 +2081,7 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
 - CSS's own, by its names and with its behaviour: `sigil.filters.blur`,
   `brightness`, `contrast`, `grayscale`, `hue_rotate`, `invert`,
   `opacity`, `saturate`, `sepia` and
-  `drop_shadow(drawing, x=, y=, blur=, color=)`.
+  `drop_shadow(drawing, x=, y=, deviation=, color=)`.
   `sigil.filters.css(drawing, text)` reads a list of them as a stylesheet
   writes it, the first run first
 - `sigil.filters.blur(drawing, (across, down), angle=)` blurs by one
@@ -2059,7 +2092,8 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
   too, and those nested in one another are one pass
 - `sigil.filters.morphology(drawing, "dilate", radius=)` fattens what is
   drawn and `"erode"` thins it. `sigil.filters.outline(drawing, color, width=)`
-  draws a line round it, with round corners
+  draws a line round it, with round corners, whole however thin what it
+  goes round is
 - `sigil.filters.bevel(drawing, size=, surface_scale=, azimuth=, elevation=)`
   raises the drawing and lights its edges, in the words of SVG's lights:
   `highlight` is laid where an edge leans to the light and `shadow` where
@@ -2127,6 +2161,9 @@ graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 2
   copied once and kept, so it may be asked for in every frame, and nothing
   of its neighbours shows at its edges. For a window that slides over an
   image, fill a shape with the image and move the pen
+- `sigil.fills.frame(sheet, index, columns=, rows=)` is the region of one
+  picture of a sheet of equal ones, counted row by row and round again, so
+  `frame(sheet, time * 12, columns=4, rows=2)` plays it
 
 A mask by alpha is vectors, so a frame that is one, or a `stack` with one
 in it, needs a graphics device only where its drawings do. By luminance it
