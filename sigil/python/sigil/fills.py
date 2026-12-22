@@ -32,7 +32,6 @@ program and one composition from frame to frame.
 from __future__ import annotations
 
 import math
-import re
 from collections import OrderedDict
 from collections.abc import Sequence
 from functools import lru_cache
@@ -814,40 +813,11 @@ class Outline:
 @lru_cache(maxsize=64)
 def _outline(written: str) -> Shown:
     """The outline of a path from its SVG text, as a program's input: the same one for the same text."""
-    contours: list[tuple[list[tuple[float, float]], bool]] = []
-    for step, numbers in re.findall(r"([MLQCZ])([^MLQCZ]*)", written):
-        places = [float(number) for number in re.findall(r"[-+.\deE]+", numbers)]
-        given = list(zip(places[::2], places[1::2]))
-        if step == "M":
-            contours.append((given, False))
-        elif step == "Z":
-            contour, _ = contours[-1]
-            contours[-1] = (contour + contour[:1], True)
-        else:
-            contour, closed = contours[-1]
-            if closed:
-                # What follows a closed outline with no move goes on from where that one began.
-                contour, closed = contour[:1], False
-                contours.append((contour, closed))
-            contour.extend(_flattened(contour[-1], given))
-    return Shown(Outline([contour for contour in contours if len(contour[0]) > 1]))
-
-
-def _flattened(start: tuple[float, float], given: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """The points past ``start`` of the line, or of the lines that stand for the curve, through ``given``."""
-    if len(given) == 1:
-        return given
-    hull = [start, *given]
-    degree = len(given)
-    # A curve cut into equal parts leaves each part's chord by no more than its second difference allows.
-    bend = max(math.hypot(a[0] - 2.0 * b[0] + c[0], a[1] - 2.0 * b[1] + c[1])
-               for a, b, c in zip(hull, hull[1:], hull[2:]))
-    parts = max(math.ceil(math.sqrt(degree * (degree - 1) * bend / (8.0 * FLATNESS))), 1)
-    weights = [math.comb(degree, index) for index in range(degree + 1)]
-    points = []
-    for part in range(1, parts):
-        t = part / parts
-        shares = [weight * t ** index * (1.0 - t) ** (degree - index) for index, weight in enumerate(weights)]
-        points.append((sum(share * x for share, (x, _) in zip(shares, hull)),
-                       sum(share * y for share, (_, y) in zip(shares, hull))))
-    return [*points, given[-1]]
+    outlines = []
+    for subpath in Path.from_svg(written).subpaths():
+        points, closed = subpath.points(FLATNESS), subpath.is_closed()
+        if closed:
+            points += points[:1]
+        if len(points) > 1:
+            outlines.append((points, closed))
+    return Shown(Outline(outlines))

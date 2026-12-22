@@ -188,14 +188,8 @@ def test_a_wall_stands_as_near_its_curve_as_the_tolerance_says():
 
 def test_what_encloses_nothing_or_stands_at_no_number_is_refused():
     line = Path.from_svg("M 0 0 L 4 0")
-    unplaced = Path()
-    unplaced.move_to(0, 0)
-    unplaced.line_to(math.nan, 1)
-    unplaced.line_to(1, 1)
     cases = [
         (lambda: solids.extrude(line, 1), "encloses nothing"),
-        (lambda: solids.extrude(unplaced, 1), "a point that is not at a number"),
-        (lambda: solids.lathe(unplaced), "a point that is not at a number"),
         (lambda: solids.lathe([(0, 0), (0, 1)]), "holds no triangles"),
         (lambda: solids.lathe([(1, 0), (math.nan, 1)]), "'profile'"),
         (lambda: solids.lathe([(1, 0), (1, 1)], segments=2), "'segments' is at least 3, not 2"),

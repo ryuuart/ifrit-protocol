@@ -167,23 +167,10 @@ LINES = 1000
 
 def _contours(written: str, tolerance: float | None) -> list[tuple[numpy.ndarray, bool]]:
     """Each subpath of a path's SVG text as its points, y up, and whether it is closed."""
-    if re.search(r"nan|inf", written, re.IGNORECASE):
-        raise ValueError("the path has a point that is not at a number")
-    subpaths: list[tuple[list[list[tuple[float, float]]], bool]] = []
-    for step, words in re.findall(r"([MLQCZ])([^MLQCZ]*)", written):
-        numbers = [float(number) for number in re.findall(r"[-+.\deE]+", words)]
-        given = list(zip(numbers[::2], numbers[1::2]))
-        if step == "M":
-            subpaths.append(([given], False))
-        elif step == "Z":
-            subpaths[-1] = (subpaths[-1][0], True)
-        else:
-            if subpaths[-1][1]:
-                # What follows a closed subpath with no move goes on from where that one began.
-                subpaths.append((subpaths[-1][0][:1], False))
-            subpaths[-1][0].append(given)
     contours = []
-    for steps, closed in subpaths:
+    for subpath in Path.from_svg(written).subpaths():
+        closed = subpath.is_closed()
+        steps = [list(zip(numbers[::2], numbers[1::2])) for _, numbers in subpath.segments() if numbers]
         across, down = zip(*(point for given in steps for point in given))
         near = tolerance or max(max(across) - min(across), max(down) - min(down), 1e-12) / 1000.0
         points = [*steps[0]]

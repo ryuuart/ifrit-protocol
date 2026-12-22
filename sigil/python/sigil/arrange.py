@@ -27,7 +27,6 @@ same places.
 from __future__ import annotations
 
 import math
-import re
 from typing import Literal, NamedTuple
 
 from ._checked import MOST, numbers
@@ -144,14 +143,14 @@ def nearest(path: Path, x: float, y: float, *, offset_rotate: OffsetRotate = "au
         return _on_path(path, 0.0, follows, turn)
 
     def away(distance: float) -> float:
-        across, down, _ = _sampled(path, distance)
+        across, down, _ = path.sample(distance)
         return math.hypot(across - x, down - y)
 
     # A path goes no nearer between two places than its distance at them
     # less the way between, so the parts that cannot hold the nearest are
     # let go and the rest halved, until a part is short beside the path.
     left, top, right, bottom = path.bounds()
-    pieces = 128 * max(1, path.to_svg().count("M"))
+    pieces = 128 * max(1, len(path.subpaths()))
     step, short = length / pieces, math.hypot(right - left, bottom - top) / 512
     ends = [away(step * index) for index in range(pieces + 1)]
     parts = [(step * index, near, far) for index, (near, far) in enumerate(zip(ends, ends[1:]))]
@@ -237,26 +236,8 @@ def cells(x: float, y: float, width: float, height: float, *, columns: int = 1, 
 def _measured(path: Path) -> tuple[float, bool]:
     """A path's length, and whether it ends where it begins."""
     length = path.length()
-    begins, ends = _sampled(path, 0.0), _sampled(path, length)
+    begins, ends = path.sample(0.0), path.sample(length)
     return length, 0.0 < length and math.dist(begins[:2], ends[:2]) <= length * _CLOSED + _READ * min(1.0, length)
-
-
-def _sampled(path: Path, distance: float) -> tuple[float, float, float]:
-    """The point ``distance`` along a path and its heading there, a path of no length having its one point."""
-    try:
-        sampled = path.sample(distance)
-    except ValueError:
-        # workaround: a path that is moved to a point and goes nowhere from it is refused as an empty one.
-        point = re.match(r"\s*M\s*([^\s,]+)[\s,]+([^\s,A-Za-z]+)", path.to_svg())
-        if point is None:
-            raise
-        return float(point[1]), float(point[2]), 0.0
-    if not math.isnan(sampled[0]):
-        return sampled
-    # workaround: a path that starts with a line of no length answers no
-    # number at its start, and the right one just past it.
-    sampled = path.sample(distance + 1e-9)
-    return (*path.bounds()[:2], 0.0) if math.isnan(sampled[0]) else sampled
 
 
 def _units(name: str, value: float | str, length: float) -> float:
@@ -300,7 +281,7 @@ def _dealt(start: float, extent: float, count: int, round_again: bool) -> list[f
 
 
 def _on_path(path: Path, distance: float, follows: bool, turn: float) -> Placement:
-    x, y, heading = _sampled(path, distance)
+    x, y, heading = path.sample(distance)
     return Placement(x, y, heading + turn if follows else turn)
 
 

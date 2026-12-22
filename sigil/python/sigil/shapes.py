@@ -69,10 +69,7 @@ def circle(*, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
 def ellipse(*, radius_x: float = 1.0, radius_y: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
     """An ellipse about ``(x, y)``, with a radius across and one down."""
     numbers(radius_x=radius_x, radius_y=radius_y, x=x, y=y)
-    made = Path.ellipse(x, y, radius_x, radius_y)
-    # workaround: the ellipse of the native path comes back to where it began and is left open there.
-    made.close()
-    return made
+    return Path.ellipse(x, y, radius_x, radius_y)
 
 
 def xywh(x: float, y: float, width: float, height: float, *, corner_radius: CornerRadius = 0.0,

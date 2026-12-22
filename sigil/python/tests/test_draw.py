@@ -217,7 +217,7 @@ def test_a_rounded_rectangle_has_the_corners_it_is_given_scaled_down_together_wh
 
 def test_an_outline_no_rasteriser_can_draw_is_refused_where_it_is_written():
     for shape in (Path.circle, lambda x, y, radius: Path.ellipse(x, y, 5, radius)):
-        with pytest.raises(ValueError, match="radius is finite, not inf"):
+        with pytest.raises(ValueError, match="'radius(_y)?' is a finite number, not inf"):
             shape(0, 0, math.inf)
     pen = Graphics(60, 40)
     pen.stroke("#ffffff")
