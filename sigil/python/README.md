@@ -1325,6 +1325,68 @@ The same path and settings answer the same mesh, so either call may stand
 in `draw`; a file is read again each time, so it is read in `setup`. It
 needs NumPy (`sketches/solids.py`).
 
+## Curves in space: `sigil.curves`
+
+`sigil.curves.curve(points)` is the smooth curve through points in space,
+with the `tension` and `closed` that `sigil.shapes.curve` has in the
+plane. Things are set along it, a body is swept along it, and it is drawn
+in the picture a camera takes of it:
+
+```python
+from sigil import Graphics, curves
+from sigil.world import World, box, facing, scene, shape, sun
+
+wire = curves.curve([(-2, 0, 0), (-0.5, 1, 1), (1, -0.6, 0), (2, 0.5, -1)])
+eye = facing(4)
+
+world = World(640, 360)
+world.render(scene(
+    shape(curves.tube(wire, 0.05), color="#8bd0bd"),
+    [box(0.04, 0.3, 0.3, at=place.at, rotate=place.rotate) for place in curves.along(wire, 12)],
+    sun(), eye,
+))
+
+graphics = Graphics(640, 360)                              # the same curve, as a line over the world
+graphics.no_fill()
+graphics.stroke("#efb87e")
+graphics.path(curves.project(wire, eye, 640, 360))
+```
+
+- `sigil.curves.along(curve, count)` deals places evenly, or one every
+  `spacing=`, over the part from `start=` to `end=`, and
+  `sigil.curves.on_curve(curve, offset_distance)` answers one. A distance
+  is said as `sigil.arrange` says one, `"25%"` of the way included
+- `sigil.curves.tube(curve, radius)` is a round tube with
+  `radial_segments` sides, its ends closed until it is `open_ended`
+- `sigil.curves.ribbon(curve, width)` is a flat band that stands along the
+  curve's up, a drawing it wears running along the curve from left to
+  right. `roll="-90deg"` lays it flat, and it is seen from behind when its
+  material is `double_sided`
+- `sigil.curves.project(curve, camera, width, height)` is the curve as a
+  `Path` in a picture of that size, parted where it passes the camera
+
+Both bodies are a `sigil.world.Mesh` for `shape`, and take a `start=` and
+an `end=` too, so a tube grows along its curve or a banner travels round it.
+
+A place is a `Frame`: `at`, and three ways square to each other, `forward`
+along the curve, `up`, and `side` to the right of both. Its `rotate` turns
+a body's x axis forward, its y up and its z to the side, so a sheet set
+there reads along the curve. To turn a body in its frame as well, put it in
+a group: `group(box(1, 1, 1, rotate=(roll, 0, 0)), at=place.at,
+rotate=place.rotate)`. A camera rides a curve by
+`camera(place.at, further.at, up=place.up)`.
+
+Frames start as near to `up=(0, 1, 0)` as they can and turn about the curve
+only as it bends, so nothing flips where it bends the other way, and round
+a closed curve the last meets the first. Over a long climb they may end up
+leaning. `curve(points, upright=True)` keeps them as near to `up` as the
+curve lets them all the way, which is what type on a ribbon wants. A bend
+tighter than a tube's radius folds the tube into itself.
+
+A curve and what is made of it are values, and the same arguments answer the
+same mesh, so any of it may stand in `draw`. It needs NumPy
+(`sketches/curves_in_space.py`).
+
 ## Composition: `sigil.compositor`
 
 A composition is a value that says how what the makers made becomes the
