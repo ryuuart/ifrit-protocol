@@ -82,6 +82,8 @@ def test_an_image_is_stretched_over_the_size_and_a_mask_has_the_size_of_its_draw
     assert (small.width, small.height) == (2, 1)
     pixels = drawn(mask(dot, COVER, size=(SIZE, SIZE)), "cpu")
     assert tuple(pixels[5, 38]) == (0, 0, 255, 255) and pixels[5, 5, 3] == 0
+    # Nothing shows past the size, whichever way the mask is read.
+    assert drawn(mask(RED, field(), invert=True, size=(20, 20)), "cpu")[..., 3].sum() == 20 * 20 * 255
     turning = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }")
     assert (mask(turning, RED).width, mask(RED, turning).height) == (SIZE, SIZE)
 

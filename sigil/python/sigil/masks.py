@@ -55,8 +55,8 @@ class Masked:
         if self.mode == "luminance":
             self._lay(shader(LUMINANCE, self.drawing, self.by, invert=float(self.invert)), picture, painter)
             return picture
-        # The cut meets only what the layer round it holds, which is the drawing alone.
-        picture.push()
+        # The cut meets only what the layer round it holds, which is the drawing alone, and nothing shows past the size.
+        picture.push(Path.rect(0, 0, self.width, self.height))
         self._lay(self.drawing, picture, painter)
         picture.push(blend="destination-out" if self.invert else "destination-in")
         self._lay(self.by, picture, painter)
@@ -85,7 +85,7 @@ def mask(drawing: Node | Image | object, by: Node | Image | Laid | Gradient | Ca
     laid from one top left corner, each in its own units but for images,
     worlds and compositions, which are stretched over the ``size``: that of
     the drawing where it is not said, or of the mask when the drawing has
-    none. Only ``mode="luminance"`` needs a graphics device of itself.
+    none. Nothing shows outside it. Only ``mode="luminance"`` needs a graphics device of itself.
     """
     if mode not in ("alpha", "luminance"):
         raise ValueError(f"'{mode}' is not what a mask is read by: use alpha or luminance")
