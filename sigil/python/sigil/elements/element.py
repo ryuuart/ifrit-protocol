@@ -261,8 +261,8 @@ def grid(*children, **declared) -> Element:
 
 
 def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
-         indent: float = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
-         paragraph_spacing: float = 0.0, **declared) -> Element:
+         indent: float | str = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
+         paragraph_spacing: float | str = 0.0, **declared) -> Element:
     """Text, set in the type and ink of the element it is in unless it states its own.
 
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
