@@ -37,6 +37,7 @@ from .. import text as typesetting
 from ..draw import Graphics
 from ..painter import Painter
 from ..geometry import Transform
+from . import clean
 from . import length as lengths
 from . import paint as painting
 from .span import flat
@@ -239,6 +240,17 @@ class _Text(Kind):
         align = placed.inherited["align"]
         return align == "left" or (align == "start" and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
 
+    @staticmethod
+    def _laid_out(placed, extent: float) -> None:
+        """Keeps the length of the room layout laid the text out in, whose lines it is painted with.
+
+        The element's place is that room rounded to whole units, so the
+        place may stay as it was while the lines painted in it change.
+        """
+        if placed.state.get(_MEASURED) != extent:
+            placed.state[_MEASURED] = extent
+            clean.unclean(placed)
+
     def measure(self, placed, known_width, known_height, width, height):
         # A box is a whole number of units each way, so that one rounded to
         # the surface's grid is never smaller than what is set in it. Both
@@ -247,13 +259,13 @@ class _Text(Kind):
         if self.vertical(placed):
             if known_height is not None:
                 if known_width is not None:
-                    placed.state[_MEASURED] = known_height
+                    self._laid_out(placed, known_height)
                 return (math.ceil(self.set(placed, known_height).width), known_height)
             set_text = self.set(placed, None if math.isinf(height) else height)
             return (math.ceil(set_text.width), math.ceil(set_text.height))
         if known_width is not None:
             if known_height is not None:
-                placed.state[_MEASURED] = known_width
+                self._laid_out(placed, known_width)
             return (known_width, math.ceil(self.set(placed, known_width).height))
         set_text = self.set(placed, None if math.isinf(width) else width)
         # As wide as its widest line with the indent before it.

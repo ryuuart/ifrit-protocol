@@ -728,6 +728,22 @@ def test_an_image_of_a_maker_takes_the_size_the_maker_has_at_each_render_and_pai
         assert [pixels(tree), pixels(tree)] == [pixels(afresh)] * 2, size
 
 
+def test_a_text_whose_room_changes_by_less_than_the_unit_its_box_is_rounded_to_is_painted_in_the_lines_it_then_has(
+        instrument):
+    # Two words 27 units across, in a box half the surface wide, which is rounded to 27 units either way.
+    def made(width):
+        tree = Tree(width, 40, family=instrument, size=10, ink="#ffffff")
+        tree.render(box(text("aa bb", height=24, key="words"), width="50%"))
+        return tree
+
+    tree = made(54.2)
+    pixels(tree)
+    for width, lines in ((53.8, 2), (54.2, 1)):
+        tree.resize(width, 40)
+        assert (tree.bounds("words"), len(tree.find("words").text.lines)) == ((0, 0, 27, 24), lines)
+        assert pixels(tree) == pixels(made(width)), width
+
+
 def test_a_layout_that_answers_what_it_placed_otherwise_has_an_element_it_left_at_the_first_place_located():
     class Anchored(Layout):
         """Each element where it says, answering only those whose place is not the one they had."""
