@@ -1433,6 +1433,59 @@ numbers, `random(int(t * 3))`. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise` and
 `random` take a NumPy array of times or indices and give one back.
 
+## Shapes: `sigil.shapes`
+
+Each function answers a `sigil.Path`, which the pen draws with
+`graphics.path`, an element takes as its `shape` and a layer takes as its
+`clip`. It is imported from the package: `from sigil import shapes`.
+
+```python
+graphics.path(shapes.star(5, x=200, y=120, radius=80))                 # the pen says where and how large
+box(width=96, height=96, fill="#c8743a", shape=shapes.star(5))         # an element stretches it over its box
+```
+
+CSS's basic shapes come first: `circle`, `ellipse`, `polygon`, `path` of
+SVG path data, and three ways to say a rectangle: `xywh`, `rect` by its
+four edges, and `inset`, a box of a width and a height stood in from its
+sides. A rectangle and a polygon take a `corner_radius` and CSS's
+`corner_shape`: `"round"`, `"squircle"`, `"bevel"`, `"notch"`, `"scoop"`,
+`"square"`, or the number CSS's `superellipse()` takes. A rectangle takes
+two to four of either, clockwise from the top left, so
+`corner_radius=(14, 0)` cuts one diagonal pair. Radii too large for the
+sides are scaled down together, so a large one makes a pill, or with
+`"squircle"` a superellipse.
+
+Then the ones CSS has no word for. They go round `(x, y)` at a `radius`,
+the origin and 1 until given; what lies inside them is a share of the
+radius; and angles are radians, clockwise from three o'clock:
+
+- `regular_polygon(sides)`, and `star(points, inner=)`, whose `waist`
+  bows its sides in
+- `sector(start=, stop=, inner=)`: a disc, a slice of one, a ring with an
+  `inner`, and with an `inner` of 1 the arc alone, open, to stroke or to
+  run text along
+- `blob(seed)`, the same for the same seed
+- `spiral(turns)`, evenly spaced, or opening by its `growth`
+- `ticks(count)`, lines to stroke, once round or from `start` to `stop`;
+  long ones among them are a second call with fewer, stroked over it
+- `arrow(x0, y0, x1, y1, width=)` runs from one point to another instead,
+  a shape to fill
+
+A shape whose corners are a fixed size is a function of its box, which
+`inset` is. Name it once outside `draw`: a function written anew each
+frame is a new shape each frame, and what holds it is painted again.
+`contain` holds a path to its proportions in the box, and with a
+`view_box`, as SVG writes one, holds the circle a sector or a ring of
+ticks is part of.
+
+```python
+PLATE = functools.partial(shapes.inset, corner_radius=14, corner_shape="bevel")
+
+box(text("Armed"), padding=16, fill="#203040", shape=PLATE)
+box(width=120, height=80, fill="#8bd0bd",
+    shape=shapes.contain(shapes.sector(start=2.4, stop=7, inner=0.8), view_box=(-1, -1, 2, 2)))
+```
+
 ## Running one: `sigil.session`
 
 ```python
