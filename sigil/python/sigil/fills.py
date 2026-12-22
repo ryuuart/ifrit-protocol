@@ -518,7 +518,7 @@ def distance(path: Path, *stops: Stop, repeat: bool = False, x: float = 0.0, y: 
 
 
 #: How far a curve may stand from the lines drawn for it, in units.
-FLATNESS = 0.05
+FLATNESS = 0.1
 
 
 class Outline:
