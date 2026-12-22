@@ -22,7 +22,7 @@ out as flex containers, grids and blocks, and every element is given a
 rectangle. *Paint*: each element paints at its rectangle through a
 :class:`~sigil.Graphics`: its shadows, fill and border, its content, then
 what it holds, moved by its transform and composited as one group when it
-is faded, blended or blurred. The shadows, fill and border follow the
+is faded, blended, blurred, filtered or masked. The shadows, fill and border follow the
 element's outline, which is its box unless it declares a ``shape``, and
 each is a step of :mod:`sigil.elements.paint` that an element's ``paint``
 list states, replaces or adds to. Because the steps are apart, a sketch can ask
