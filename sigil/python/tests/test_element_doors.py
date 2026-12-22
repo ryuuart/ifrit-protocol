@@ -1,0 +1,210 @@
+"""What an element declares of filters, masks, corner shapes, motion paths and fills, each a module's own work."""
+
+import functools
+
+import numpy
+import pytest
+
+import sigil
+from sigil import Graphics, filters
+from sigil.compositor import shader
+from sigil.elements import Shadow, Tree, box, linear, row, rule, sweep, text
+from sigil.painter import Painter
+from sigil.session import Frame, Session
+
+SIZE = 80
+
+
+def tree(*described, size=SIZE, **declared):
+    made = Tree(size, size, **declared)
+    made.render(list(described))
+    return made
+
+
+def framed(made, scale=1.0):
+    painter = Painter(scale=scale)
+    composed = painter.composition(made)
+    return Frame(made.width, made.height, 0.0, 0, painter.surfaces, composed, scale)
+
+
+def pixels(made, target="cpu", scale=1.0):
+    """The levels of a tree's picture, row by row."""
+    image = framed(made, scale).render(target, scale)
+    return numpy.frombuffer(bytes(image.rgba8()), dtype=numpy.uint8).reshape(image.height, image.width, 4).astype(int)
+
+
+def badge(**declared):
+    return box(**{"position": "absolute", "left": 20, "top": 20, "width": 40, "height": 40, "fill": "#ff0000",
+                  **declared})
+
+
+def alike(one, other, within=2):
+    return int(abs(one - other).max()) <= within
+
+
+def test_blur_drop_shadow_and_opacity_filter_an_element_as_layers_and_need_no_device():
+    filtered = tree(badge(filter="drop-shadow(4px 6px 0 #0000ff) opacity(50%)"))
+    assert not framed(filtered).needs_device
+    shown = pixels(filtered)
+    # The shadow falls outside the element and is faded with it, since the first filter runs first.
+    assert abs(shown[62, 62] - (0, 0, 255, 128)).max() <= 2 and abs(shown[40, 40] - (255, 0, 0, 128)).max() <= 2
+    assert alike(pixels(tree(badge(filter="blur(3px)"))), pixels(tree(badge(blur=3))), 0)
+    assert alike(pixels(tree(badge(filter="none"))), pixels(tree(badge())), 0)
+
+
+def test_a_filter_is_what_the_filters_module_makes_of_the_element_and_all_it_holds(needs_device):
+    held = box(width=10, height=10, fill="#00ff00")
+    plain = tree(badge())
+    for declared, made in (
+            ("hue-rotate(90deg) saturate(0.5)", lambda drawing: filters.css(drawing, "hue-rotate(90deg) saturate(0.5)")),
+            (["invert(1)", functools.partial(filters.glow, radius=6, color="gold")],
+             lambda drawing: filters.glow(filters.invert(drawing), radius=6, color="gold")),
+            (filters.glow, filters.glow)):
+        whole = tree(box(position="absolute", inset=0))
+        described = box(held, position="absolute", left=20, top=20, width=40, height=40, fill="#ff0000")
+        plain.render(described)
+        expected = Graphics(SIZE, SIZE)
+        expected.image(made(plain), 0, 0, SIZE, SIZE)
+        whole.render(box(held, position="absolute", left=20, top=20, width=40, height=40, fill="#ff0000",
+                         filter=declared))
+        assert alike(pixels(whole, "device"), pixels(expected, "device")), declared
+
+
+def test_a_backdrop_filter_filters_what_was_painted_beneath_within_the_outline(needs_device):
+    shown = pixels(tree(badge(), box(position="absolute", left=30, top=0, width=50, height=80, border_radius=20,
+                                     backdrop_filter="invert(1)", key="glass"), fill="#ffffff"), "device")
+    assert tuple(shown[40, 25]) == (255, 0, 0, 255) and tuple(shown[40, 45]) == (0, 255, 255, 255)
+    # Past its rounded corner, and over what is painted after it, nothing is filtered.
+    assert tuple(shown[1, 31]) == (255, 255, 255, 255) and tuple(shown[5, 55]) == (0, 0, 0, 255)
+    # A turned element filters what is beneath where it is painted.
+    turned = pixels(tree(badge(), box(position="absolute", left=30, top=0, width=20, height=80, rotate="90deg",
+                                      backdrop_filter="invert(1)"), fill="#ffffff"), "device")
+    assert tuple(turned[40, 25]) == (0, 255, 255, 255) and tuple(turned[25, 40]) == (255, 0, 0, 255)
+
+
+def test_a_mask_shows_an_element_where_it_is_opaque_or_light(needs_device):
+    dots = Graphics(20, 20)
+    dots.no_stroke()
+    dots.fill("#ffffff")
+    dots.rect(0, 0, 10, 20)
+    tile = sigil.render_cpu(dots.finish(), 20, 20)
+    half = linear("to right", "black", ("black", 0.5), ("transparent", 0.5), "transparent")
+    light = linear("to right", "white", ("white", 0.5), ("black", 0.5), "black")
+    #: Which of the four quarters across the element show.
+    found = {
+        "a gradient": (dict(mask_image=half), "1100"),
+        "CSS's text": (dict(mask_image="linear-gradient(to right, #000 50%, #0000 50%)"), "1100"),
+        "by how light it is": (dict(mask_image=light, mask_mode="luminance"), "1100"),
+        "an image as large as it is, repeated": (dict(mask_image=tile), "1010"),
+        "an image over the box": (dict(mask_image=tile, mask_size="cover"), "1100"),
+        "a drawing": (dict(mask_image=dots), "1000"),
+        "a drawing at a size": (dict(mask_image=dots, mask_size=("100%", 40)), "1100"),
+        "none": (dict(mask_image="none"), "1111"),
+    }
+    for name, (declared, quarters) in found.items():
+        shown = pixels(tree(badge(**declared), fill="#0000ff"), "device")
+        colours = [tuple(shown[25, 25 + 10 * index]) for index in range(4)]
+        assert colours == [(255, 0, 0, 255) if each == "1" else (0, 0, 255, 255) for each in quarters], name
+    # It is cut to the box, as CSS clips a mask to it, so a shadow outside goes.
+    shaded = badge(box_shadow=Shadow(0, 0, 10), mask_image=linear("black", "black"))
+    assert alike(pixels(tree(shaded)), pixels(tree(badge())), 1)
+    assert not framed(tree(badge(mask_image=half))).needs_device
+
+
+def test_effects_are_stated_by_a_rule_and_refused_by_name():
+    sheet = [rule(".soft", filter="blur(3px)", mask_image=linear("black", "transparent"))]
+    ruled = tree(badge(classes="soft"), sheet=sheet)
+    assert alike(pixels(ruled), pixels(tree(badge(filter="blur(3px)", mask_image=linear("black", "transparent")))), 0)
+    for declared, message in ((dict(filter="blurry(3px)"), "blurry"), (dict(filter=3), "'filter' takes CSS's filter"),
+                              (dict(mask_image=3), "'mask_image' takes"), (dict(mask_mode="alpha2"), "'mask_mode'"),
+                              (dict(mask_size="wide 3px 4px"), "'mask_size'")):
+        with pytest.raises((TypeError, ValueError), match=message):
+            box(**declared)
+
+
+def test_a_filter_that_changes_records_nothing_of_the_element_again(needs_device):
+    held = [text("held"), box(width=9, height=9, fill="#00ff00")]
+    made = tree()
+    for amount in (0.1, 0.2):
+        made.render(box(*held, key="a", width=40, height=40, filter=f"invert({amount})"))
+        framed(made)
+    before = made.counts
+    made.render(box(*held, key="a", width=40, height=40, filter="invert(0.3)"))
+    framed(made)
+    # The surface alone is recorded: the element's own recording is filtered another way.
+    assert (made.counts - before).recorded == 1
+    # The same again, written afresh, states nothing.
+    before = made.counts
+    glowing = [box(width=9, filter=functools.partial(filters.glow, radius=4)) for _ in range(2)]
+    assert glowing[0] == glowing[1]
+    made.render(box(*held, key="a", width=40, height=40, filter="invert(0.3)"))
+    assert (made.counts - before).stated == 0
+
+
+def described(number):
+    """Effects beside, inside and over parts that rest while one box changes."""
+    ink = f"rgb({40 * number % 255} 90 160)"
+    card = [box(text(f"{name} steady " * 3, size=6), key=name, width=36, height=30, padding=4, fill="#c08040", ink="#ffffff", border_radius=6,
+                box_shadow=Shadow(0, 1, 4)) for name in "ab"]
+    return [box(width=10, height=10, fill=ink), row(*card, gap=4),
+            row(box(*card[:1], key="blurred", filter="blur(1.5px)"), box(*card[:1], key="grey", filter="grayscale(1)"),
+                box(*card[:1], key="masked", mask_image=linear("black", "transparent")), gap=4),
+            box(position="absolute", left=10, top=20, width=60, height=30, key="glass",
+                backdrop_filter="blur(3px) brightness(1.2)", border_radius=8, fill="#ffffff22")]
+
+
+def test_a_tree_with_effects_shown_live_is_the_still_of_it(needs_device):
+    @sigil.sketch(size=(140, 120))
+    class Live:
+        def setup(self):
+            self.tree = Tree(140, 120, fill="#304050", gap=4, padding=4)
+
+        def draw(self):
+            self.tree.render(described(Live.at))
+            return self.tree
+
+    for scale in (1.0, 2.0):
+        live = Session(Live)
+        for number in range(8):
+            Live.at = number
+            shown = live.frame(number / 60).draw("live", scale).image()
+            fresh = Tree(140, 120, fill="#304050", gap=4, padding=4)
+            fresh.render(described(number))
+            still = pixels(fresh, "device", scale)
+            shown = numpy.frombuffer(bytes(shown.rgba8()), dtype=numpy.uint8).reshape(still.shape).astype(int)
+            assert alike(shown, still, 4), (number, scale)
+        # The parts beside the ones with effects are still shown from textures.
+        assert live.instance.tree.counts.textured > 0
+
+
+def test_a_gradient_repeats_and_reflects_past_its_first_and_last_stops():
+    red, blue = (255, 0, 0, 255), (0, 0, 255, 255)
+
+    def across(fill, *places):
+        shown = pixels(tree(box(width=SIZE, height=SIZE, fill=fill)))
+        return [tuple(shown[y, x]) for x, y in places]
+
+    stripes = linear("to right", ("#f00", "4px"), ("#f00", "8px"), ("#00f", "8px"), ("#00f", "12px"),
+                     spread_method="repeat")
+    assert across(stripes, (1, 5), (5, 5), (9, 5), (14, 5), (18, 5)) == [blue, red, blue, red, blue]
+    assert stripes == box(fill="repeating-linear-gradient(to right, #f00 4px 8px, #00f 8px 12px)").own["fill"]
+    rings = across("repeating-radial-gradient(circle at left top, #f00 4px 8px, #00f 8px 12px)",
+                   (1, 1), (6, 0), (10, 0), (14, 0), (18, 0))
+    assert rings == [blue, red, blue, red, blue]
+    turns = "repeating-conic-gradient(from 0deg, #f00 0deg 45deg, #00f 45deg 90deg)"
+    assert across(turns, (50, 5), (75, 30), (75, 50), (50, 75), (5, 30)) == [red, blue, red, blue, red]
+    assert box(fill="conic-gradient(red, blue)").own["fill"] == sweep("red", "blue")
+    back = across(linear("to right", ("#f00", 0), ("#00f", 0.25), spread_method="reflect"), (0, 0), (20, 0), (39, 0))
+    assert [max(abs(a - b) for a, b in zip(one, other)) < 12 for one, other in zip(back, (red, blue, red))] == [True] * 3
+    for wrong, message in (("linear-gradient(red)", "at least two stops"), ("radial-gradient(9 at x, red, blue)", "9")):
+        with pytest.raises(ValueError, match=message):
+            box(fill=wrong)
+
+
+def test_an_images_pattern_fills_an_element():
+    dot = Graphics(4, 4)
+    dot.no_stroke()
+    dot.fill("#00ff00")
+    dot.rect(0, 0, 2, 4)
+    shown = pixels(tree(badge(fill=sigil.render_cpu(dot.finish(), 4, 4).pattern())))
+    assert [tuple(shown[30, x]) for x in (21, 23, 57)] == [(0, 255, 0, 255), (0, 0, 0, 0), (0, 255, 0, 255)]

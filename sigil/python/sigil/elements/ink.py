@@ -3,7 +3,8 @@
 A colour is CSS colour text, or three or four numbers in a tuple or a
 list, which are answered as a tuple. A surface a device is handed is its
 name with its width and height, answered as a tuple too. A gradient, an
-image and a composition are painted as written. A fill laid against the
+image, an image's pattern and a composition are painted as written, and
+the text of a CSS gradient is the fill it states. A fill laid against the
 box, made by :mod:`sigil.elements.fill` or a function of the box's size,
 is taken by ``fill`` and ``stroke`` alone, since a border, an outline and
 a text's glyphs are not laid against a box. ``"currentcolor"`` is the ink
@@ -36,8 +37,9 @@ _LAID = frozenset({"fill", "stroke"})
 _CURRENT = frozenset({"stroke", "outline_color", "border_color", "border_top_color", "border_right_color",
                       "border_bottom_color", "border_left_color"})
 
-_PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, a "
-               "composition, or a surface's name with its width and height, such as ('feed', 640, 360)")
+_PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, an "
+               "image's pattern, a composition, or a surface's name with its width and height, such as "
+               "('feed', 640, 360)")
 
 # One value of several in CSS text: a name, or a function with what its brackets hold.
 _PART = re.compile(r"[^\s()]+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?")
@@ -58,6 +60,10 @@ def read(name: str, value):
         if _COLOURS[value] is None:
             if name in _CURRENT and value.strip().lower() == CURRENT:
                 return CURRENT
+            if name in _LAID and "gradient(" in value:
+                gradient = fills.css(value)
+                if gradient is not None:
+                    return gradient
             try:
                 colors.rgba(value)
             except (TypeError, ValueError):
@@ -74,7 +80,7 @@ def read(name: str, value):
         if numbers is None:
             raise ValueError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}")
         return colors.in_range(f"'{name}'", numbers)
-    if (isinstance(value, (_native.Gradient, _native.Image, compositor.Node)) or compositor.is_maker(value)
+    if (isinstance(value, (_native.Gradient, _native.Image, _native.Pattern, compositor.Node)) or compositor.is_maker(value)
             or (name in _LAID and (isinstance(value, fills.Laid) or callable(value)))):
         return value
     if isinstance(value, fills.Laid) or callable(value):

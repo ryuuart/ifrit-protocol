@@ -518,7 +518,7 @@ Keyword arguments are declarations, of three groups:
   whole unit still, so two lines agree to within one.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
-  with (a colour, a `Gradient`, an `Image`, a composition, or a surface a
+  with (a colour, a `Gradient`, an `Image` or its `pattern()`, a composition, or a surface a
   device is handed, as its name with its width and height) or a fill
   laid against the box, below; `border_color`, any of those but a fill
   laid against the box, and `border_style`, with `border_width`;
@@ -528,8 +528,9 @@ Keyword arguments are declarations, of three groups:
   The group it makes with what is in it: `opacity` fades them as one,
   from 0 to 1, a number beyond either read as that end, as CSS reads it;
   `blend` names how they meet what is beneath, by the names
-  `Graphics.layer` takes, and `blur` blurs them by a Gaussian of that
-  sigma. Where they are painted: the transform declarations below.
+  `Graphics.layer` takes, `blur` blurs them by a Gaussian of that
+  sigma, and `filter`, `backdrop_filter` and `mask_image`, below, are
+  CSS's. Where they are painted: the transform declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
   `align`, `text_shadow`, and the style properties of `sigil.text.layout`
   (`family`, `size`, `weight`, `line_height` and the others). An element
@@ -801,7 +802,18 @@ as long as it takes for the first and last colours to reach the corners.
 but with no em or rem, since a fill has no type, as
 an `"ellipse"` of the box's proportions or a `"circle"`, out to the
 `closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`.
-`sweep` turns round `at` from `start`. Beneath them is one seam: `fill`
+`sweep` turns round `at` from `start`. A place may be a length too, such
+as `"12px"`, and on a `sweep` an angle. `spread_method` is what lies
+before the first stop and past the last: `"pad"`, their colours carried
+on, `"repeat"`, the stops again, or `"reflect"`, back and forth. CSS's own
+text states the same fills, repeating ones among them:
+
+```python
+box(fill="repeating-linear-gradient(45deg, #ff5a4e 0 8px, #101820 8px 16px)")
+box(fill=linear("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
+```
+
+Beneath them is one seam: `fill`
 takes any function of the box's width and height that returns what a
 graphics fills with, `fill=lambda width, height: Gradient.linear(0, 0,
 width, 0, stops)`. It is a function of those two alone: the tree asks it
@@ -845,6 +857,32 @@ image(portrait, width=96, height=96, shape=Path.circle(0, 0, 1))       # a circl
 box(text("7"), width=96, height=96, fill="#c8743a", border_width=3, border_color="#f1ead9",
     box_shadow=Shadow(0, 4, 12), shape=lambda width, height: star(width, height))
 ```
+
+`filter` is CSS's: the element and all it holds, filtered as one picture.
+It takes CSS's filter functions as text, a function of a drawing, such as
+any of `sigil.filters` with its settings in a `functools.partial`, or a
+list of them, the first running first. `backdrop_filter` takes the same
+and filters what the tree painted beneath the element, inside its outline;
+an element with one shows what is beneath a turned or a rounded box as it
+stands. Neither moves anything, and what a filter spreads past the box is
+shown.
+
+```python
+box(text("Signal"), filter="blur(4px) saturate(1.4)")
+box(text("Signal"), filter=functools.partial(filters.glow, radius=12, color="gold"))
+box(position="absolute", inset="0 0 auto", height=48, fill="#ffffff44", backdrop_filter="blur(12px)")
+box(text("Signal"), mask_image=linear("to right", "black", "transparent"))
+```
+
+`mask_image` shows the element only where a gradient, an image or a
+drawing is opaque, or with `mask_mode="luminance"` where it is light. As
+in CSS it is laid over the box and nothing outside the box shows, it cuts
+what the filter made, and an image is as large as it is and repeats until
+`mask_size` says `"cover"`, `"contain"` or a width and a height. A drawing
+is laid once, from the box's corner. `blur()`, `drop-shadow()` and
+`opacity()` and a mask by alpha are recorded as any painting is; any other
+filter, a backdrop and a mask by luminance are made on the graphics
+device, and what holds the element is recorded anew in each frame.
 
 A shape changes what is painted and nothing else: layout places the box
 and a point hits the box. A shadow of a shape takes no `spread` and a
@@ -1266,8 +1304,7 @@ Text is a leaf: it wraps in its own box and does not flow round its
 siblings, and a span in it holds text and spans, never an element. An
 image a box is filled with is laid at its own size from the box's top
 left corner, and only an image element is fitted to its room. No
-element is stroked with a brush, in a width that varies, or masked, and none filters what lies
-beneath it.
+element is stroked with a brush or in a width that varies.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),

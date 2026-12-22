@@ -40,7 +40,7 @@ from typing import Literal
 from ._drawn import Drawing
 from ._drawn import node as _node
 from .color import Color, rgba
-from .compositor import Node, Shader, shader
+from .compositor import Blur, Node, Shader, shader
 from .elements import length as _lengths
 from .elements.transform import angle as _radians
 
@@ -474,6 +474,26 @@ def _ink(color: Color) -> tuple[float, float, float, float]:
     """A colour as a program takes it, multiplied by its alpha."""
     red, green, blue, alpha = rgba(color)
     return (red * alpha, green * alpha, blue * alpha, alpha)
+
+
+#: How far each program reads past a pixel, in units, from its uniforms. One not here reads no further than it is told.
+_READS: dict[str, Callable[[dict], float]] = {
+    GAUSSIAN: lambda given: 3.0 * given["deviation"],
+    DILATE: lambda given: given["radius"],
+    OUTLINE: lambda given: given["width"] + 1.0,
+    DROP_SHADOW: lambda given: max(map(abs, given["offset"])),
+    DISPLACEMENT_MAP: lambda given: abs(given["scale"]) / 2.0,
+}
+
+
+def spread(node: Node) -> float:
+    """How far past what is drawn a composition of these filters may draw, in units: the room it is to be given."""
+    within = max(map(spread, node._inputs_of()), default=0.0)
+    if isinstance(node, Blur):
+        return within + 3.0 * node.sigma
+    if isinstance(node, Shader) and node.wgsl in _READS:
+        return within + _READS[node.wgsl](dict(node.uniforms))
+    return within
 
 
 # CSS's text.

@@ -30,14 +30,14 @@ between them, or hands one of them another shape: :func:`shadow`,
 :func:`fill`, :func:`border` and :func:`stroke`.
 
 The whole is painted where the element's transform puts it and, when it
-is faded, blended or blurred, apart as one group.
+is faded, blended, blurred, filtered or masked, apart as one group.
 
 A tree keeps what it painted. An element whose painting reads nothing
 that changed since it was last painted is clean, and a clean element
 beside one that changed is recorded apart once, with what it holds, from
 its own top left corner and inside its transform and group; after that
 the recording is painted in its place, under whatever placement, offset,
-transform, opacity, blend or blur it has then. An element that states
+transform, opacity, blend, blur, filter or mask it has then. An element that states
 steps of its own, whose kind says it is volatile, or that showed a
 composition, is recorded every time, and so is everything it is in.
 
@@ -54,7 +54,7 @@ from typing import Callable
 from .. import _native
 from ..draw import Graphics
 from ..geometry import IDENTITY, coefficients
-from . import clean, edging, ink
+from . import clean, edging, effect, ink
 from . import border as borders
 from . import fill as fills
 from . import length as lengths
@@ -114,7 +114,9 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
         grouped = opacity < 1.0 or blend != "normal" or blur > 0.0
         with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None) if grouped else _UNGROUPED:
             kept = placed._kept if placed._clean else None
-            if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
+            if not own.keys().isdisjoint(effect.STATED):
+                effect.paint(graphics, placed, _record)
+            elif kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
                 tree = placed._tree
                 showing, at = tree._showing, graphics._state.transform.coefficients
                 textured = (showing.show(graphics, placed, kept, at)

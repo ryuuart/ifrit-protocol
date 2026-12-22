@@ -38,7 +38,7 @@ import dataclasses
 
 from .. import _native
 from ..text import STYLE as _TEXT_STYLE
-from . import border, ink
+from . import border, effect, ink
 from . import length as lengths
 from . import outline, shadow, stroke, transform
 from .kept import Kept
@@ -53,8 +53,8 @@ __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "read",
 BOX = frozenset({"fill", "border_radius", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
 
 #: The declarations that say how an element and everything in it meet what
-#: is beneath them, as one group: faded, blended, blurred.
-GROUP = frozenset({"opacity", "blend", "blur"})
+#: is beneath them, as one group: faded, blended, blurred, filtered, masked.
+GROUP = frozenset({"opacity", "blend", "blur"}) | effect.EFFECTS
 
 #: The declarations that paint an element: what every kind this package offers reads.
 PAINT = BOX | GROUP | TRANSFORM
@@ -247,6 +247,7 @@ READ = {
     "opacity": _opacity,
     "blend": _blend,
     "blur": _sigma,
+    **effect.READ,
     "translate_x": transform.distance,
     "translate_y": transform.distance,
     "rotate": transform.angle,
@@ -277,7 +278,7 @@ READ = {
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
                        "letter_spacing", "word_spacing", "box_shadow", "text_shadow", "outline_width", "outline_offset",
-                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
+                       "mask_size", "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
 
 

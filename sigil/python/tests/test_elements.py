@@ -9,6 +9,7 @@ import pytest
 from sigil import Gradient, Graphics, Path, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
+from sigil.filters import glow
 from sigil.elements.fill import Linear
 from sigil.elements.span import STATES as SPAN_STATES, flat
 from sigil.elements import ink, selector, sheet as sheets, style
@@ -51,7 +52,7 @@ def test_a_declaration_is_read_as_the_css_the_layout_takes():
 def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_under():
     tree = Tree(100, 50)
     with pytest.raises(TypeError, match="'colour' is not something a box declares under BoxLayout. "
-                                        "BoxLayout takes align_content, .*; a box itself declares blend, .*border_color, "):
+                                        "BoxLayout takes align_content, .*; a box itself declares backdrop_filter, blend, .*border_color, "):
         tree.render(box(colour="red"))
     with pytest.raises(ValueError, match="on a row under BoxLayout: 'sideways' is not a value of 'flex-direction'"):
         tree.render(row(flex_direction="sideways"))
@@ -1328,8 +1329,8 @@ def test_a_fill_is_laid_against_the_box_it_fills():
         linear("to middle", "#ff0000", "#0000ff")
     with pytest.raises(TypeError, match="a stop is a colour, or \\(colour, place\\), not 3"):
         linear("#ff0000", 3)
-    with pytest.raises(ValueError, match="'30px' is not where a stop stands"):
-        linear(("#ff0000", "30px"), "#0000ff")
+    with pytest.raises(ValueError, match="'30em' is not where a stop stands"):
+        linear(("#ff0000", "30em"), "#0000ff")
     with pytest.raises(ValueError, match="'huge' is not how far a radial fill reaches"):
         radial("#ff0000", "#0000ff", size="huge")
     with pytest.raises(ValueError, match="'square' is not a shape of a radial fill"):
@@ -1372,7 +1373,8 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  stroke_alignment="outside",
                  shape=ROUND, opacity=0.5, blend="multiply", blur="0.2em", translate_x="50%", translate_y="1em",
                  rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
-                 transform_origin=("left", "1em"))
+                 transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
+                 mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"))
     assert every.keys() == PAINT
     tree.render(box(key="a", **every))
     own = tree.find("a").own
