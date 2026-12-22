@@ -1,0 +1,251 @@
+import math
+
+import numpy
+import pytest
+
+import sigil
+from sigil import Graphics, fills, filters
+from sigil.compositor import _signature, solid
+from sigil.painter import Painter, sources
+
+WIDTH, HEIGHT = 96, 64
+
+
+def badge():
+    """A gold disc with a bar cut across it, in the middle of the size here."""
+    graphics = Graphics(WIDTH, HEIGHT)
+    graphics.no_stroke()
+    graphics.fill("#d9a441")
+    graphics.circle(48, 32, 30)
+    graphics.fill("#20303c")
+    graphics.rect(38, 29, 20, 6)
+    return graphics
+
+
+def block(color="#808080", x=40, y=24, width=16, height=16):
+    """One rectangle, in the middle of the size here unless it is said where."""
+    graphics = Graphics(WIDTH, HEIGHT)
+    graphics.no_stroke()
+    graphics.fill(color)
+    graphics.rect(x, y, width, height)
+    return graphics
+
+
+#: Every filter, with more than one of its options said.
+EVERY = {
+    "blur": lambda drawing: filters.blur(drawing, 3),
+    "blur across": lambda drawing: filters.blur(drawing, (6, 1)),
+    "blur along": lambda drawing: filters.blur(drawing, (6, 0), angle="30deg"),
+    "colour": lambda drawing: filters.contrast(filters.hue_rotate(filters.sepia(drawing), "90deg"), 1.5),
+    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=4, y=6, blur=2, color="#30406080"),
+    "dilate": lambda drawing: filters.morphology(drawing, "dilate", radius=(3, 1.5)),
+    "erode": lambda drawing: filters.morphology(drawing, "erode", radius=2),
+    "outline": lambda drawing: filters.outline(drawing, "tomato", width=2.5),
+    "wide outline": lambda drawing: filters.outline(drawing, "tomato", width=12),
+    "bevel": lambda drawing: filters.bevel(drawing, size=6, azimuth="200deg"),
+    "displacement_map": lambda drawing: filters.displacement_map(
+        drawing, fills.turbulence(type="fractalNoise", base_frequency=0.05), scale=16),
+    "glow": lambda drawing: filters.glow(drawing, radius=10, strength=1.5),
+    "glow in a colour": lambda drawing: filters.glow(drawing, radius=10, color="teal"),
+}
+
+
+def drawn(composition, scale=1.0):
+    """The pixels of a composition made at the size here: red, green, blue and alpha, not premultiplied."""
+    painter = Painter()
+    composed = painter.composition(composition)
+    image = sigil.device().render(composed._native(), sources(painter.surfaces, scale), WIDTH, HEIGHT,
+                                  scale).image()
+    pixels = numpy.frombuffer(image.rgba8(), dtype=numpy.uint8)
+    return pixels.reshape(image.height, image.width, 4).astype(float)
+
+
+def premultiplied(pixels):
+    return numpy.concatenate([pixels[..., :3] * pixels[..., 3:] / 255.0, pixels[..., 3:]], axis=-1)
+
+
+def test_a_filter_looks_the_same_at_any_scale(needs_device):
+    apart, unchanged = {}, []
+    plain = premultiplied(drawn(filters.css(badge(), "none")))
+    for name, made in EVERY.items():
+        fine = premultiplied(drawn(made(badge()), 2.0))
+        halved = (fine[::2, ::2] + fine[1::2, ::2] + fine[::2, 1::2] + fine[1::2, 1::2]) / 4.0
+        coarse = premultiplied(drawn(made(badge())))
+        apart[name] = abs(halved - coarse).mean()
+        if abs(coarse - plain).mean() < 1.0:
+            unchanged.append(name)
+    assert unchanged == []
+    assert {name: difference for name, difference in apart.items() if difference > 1.0} == {}
+
+
+def test_a_filter_whose_numbers_move_is_one_program_and_the_same_composition():
+    under = solid("#d9a441")
+    for name, made in EVERY.items():
+        assert made(under) == made(under), name
+    pairs = [
+        (lambda amount: filters.brightness(filters.saturate(under, amount), amount)),
+        (lambda amount: filters.bevel(under, size=amount, azimuth=amount)),
+        (lambda amount: filters.glow(under, radius=amount, strength=amount, color="gold")),
+        (lambda amount: filters.outline(under, "gold", width=amount)),
+        (lambda amount: filters.drop_shadow(under, x=amount, blur=amount)),
+        (lambda amount: filters.blur(under, (amount, 2), angle=amount)),
+    ]
+    for made in pairs:
+        assert made(0.5) != made(1.5)
+        assert _signature(made(0.5)) == _signature(made(1.5))
+
+
+def test_colours_are_what_css_makes_of_them_and_a_chain_is_one_pass(needs_device):
+    red, green, blue = (channel / 255.0 for channel in (200, 100, 50))
+    grey = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    vivid = [0.213 * red + 0.715 * green + 0.072 * blue]
+    expected = {
+        "brightness(1.2)": (red * 1.2, green * 1.2, blue * 1.2, 1),
+        "brightness(50%)": (red / 2, green / 2, blue / 2, 1),
+        "contrast(2)": (2 * red - 0.5, 2 * green - 0.5, 0, 1),
+        "grayscale()": (grey, grey, grey, 1),
+        "grayscale(7)": (grey, grey, grey, 1),
+        "invert(1)": (1 - red, 1 - green, 1 - blue, 1),
+        "invert(50%)": (0.5, 0.5, 0.5, 1),
+        "opacity(25%)": (red, green, blue, 0.25),
+        "saturate(0)": (*vivid * 3, 1),
+        "sepia()": (0.393 * red + 0.769 * green + 0.189 * blue, 0.349 * red + 0.686 * green + 0.168 * blue,
+                    0.272 * red + 0.534 * green + 0.131 * blue, 1),
+        "hue-rotate(0.5turn)": (2 * vivid[0] - red, 2 * vivid[0] - green, 2 * vivid[0] - blue, 1),
+        # Each function is given what the one before it answered, held to what a colour can be.
+        "brightness(3) brightness(0.5)": (0.5, 0.5, blue * 1.5, 1),
+        "invert() opacity(0.5) invert()": (red, green, blue, 0.5),
+    }
+    wrong = {}
+    for text, color in expected.items():
+        made = filters.css(solid((red, green, blue)), text)
+        assert made.inputs == (solid((red, green, blue)),), text
+        pixel = drawn(made)[32, 48]
+        # What is half see-through holds its colour in half the steps.
+        if abs(pixel - numpy.array([min(max(part, 0.0), 1.0) for part in color]) * 255).max() > 1.5 / color[3]:
+            wrong[text] = tuple(pixel)
+    assert wrong == {}
+
+
+def test_css_text_is_read_as_the_functions_it_names():
+    under = solid("gold")
+    said = {
+        "none": under,
+        " BLUR( 3pt )  sepia(50%)": filters.sepia(filters.blur(under, 4), 0.5),
+        "blur() hue-rotate(0)": filters.hue_rotate(filters.blur(under, 0)),
+        "hue-rotate(-90deg)": filters.hue_rotate(under, -math.pi / 2),
+        "drop-shadow(1px -2px)": filters.drop_shadow(under, x=1, y=-2),
+        "drop-shadow(0 4px 3px rgb(0 0 0 / 50%))": filters.drop_shadow(under, y=4, blur=3, color=(0, 0, 0, 0.5)),
+        "drop-shadow(red 0 4px)": filters.drop_shadow(under, y=4, color="red"),
+    }
+    assert {text for text, made in said.items() if filters.css(under, text) != made} == set()
+    for text in ("", "blur", "blur(4px", "blur(4em)", "blur(-1px)", "fade(1)", "saturate(-1)", "sepia(a)", "none none",
+                 "drop-shadow(4px)", "drop-shadow(1px red 2px)", "drop-shadow(1px 2px -3px)", "blur(1px), sepia()"):
+        with pytest.raises(ValueError):
+            filters.css(under, text)
+
+
+def test_a_blur_spreads_as_far_as_its_deviation_along_its_own_axes(needs_device):
+    def spread(composition):
+        """The deviations of what is drawn across, down and along the diagonal that falls to the right."""
+        weights = drawn(composition)[..., 3]
+        down, across = numpy.mgrid[:HEIGHT, :WIDTH]
+        across, down = across - 47.5, down - 31.5
+        total = weights.sum()
+        return [math.sqrt((weights * away ** 2).sum() / total)
+                for away in (across, down, (across + down) / math.sqrt(2))]
+
+    dot = block("white", 46, 30, 4, 4)
+    own = spread(dot)[0]
+    grown = lambda deviation: math.sqrt(own ** 2 + deviation ** 2)
+    between = math.sqrt((grown(8) ** 2 + grown(2) ** 2) / 2)
+    for composition, expected in (
+        (filters.blur(dot, 5), (grown(5), grown(5), grown(5))),
+        (filters.blur(dot, (8, 2)), (grown(8), grown(2), between)),
+        (filters.blur(dot, (8, 2), angle="90deg"), (grown(2), grown(8), between)),
+        (filters.blur(dot, (8, 0), angle="45deg"), (grown(8 / math.sqrt(2)), grown(8 / math.sqrt(2)), grown(8))),
+    ):
+        assert spread(composition) == pytest.approx(expected, rel=0.08)
+
+
+def test_a_shape_grows_and_thins_by_the_radius_and_is_outlined_by_the_width(needs_device):
+    def covered(composition):
+        """How far across the middle row and down the middle column what is drawn reaches."""
+        alpha = drawn(composition)[..., 3] / 255.0
+        return alpha[32].sum(), alpha[:, 48].sum()
+
+    square = block()
+    assert covered(filters.morphology(square, "dilate", radius=3)) == pytest.approx((22, 22), abs=0.1)
+    assert covered(filters.morphology(square, "erode", radius=(3, 1))) == pytest.approx((10, 14), abs=0.1)
+    assert covered(filters.morphology(square, "dilate", radius=(0, 2.5))) == pytest.approx((16, 21), abs=0.1)
+    lined = drawn(filters.outline(square, "red", width=4))
+    assert covered(filters.outline(square, "red", width=4)) == pytest.approx((24, 24), abs=0.1)
+    assert covered(filters.outline(square, "red", width=0.5)) == pytest.approx((17, 17), abs=0.1)
+    assert tuple(lined[32, 48]) == (128, 128, 128, 255) and tuple(lined[32, 38]) == (255, 0, 0, 255)
+    # The outline is round a corner, where a dilated square has a corner still.
+    assert lined[20, 36, 3] == 0
+    assert drawn(filters.morphology(square, "dilate", radius=4))[20, 36, 3] == 255
+
+
+def test_a_shadow_falls_beneath_where_it_is_cast_and_not_in_from_past_the_edge(needs_device):
+    shadowed = drawn(filters.drop_shadow(block(), x=10, y=6, color="#0000ff80"))
+    assert tuple(shadowed[32, 48]) == (128, 128, 128, 255)
+    assert tuple(shadowed[44, 60]) == (0, 0, 255, 128)
+    assert shadowed[26, 60, 3] == 0
+    # A drawing that fills its size casts nothing into it: what is past the edge is not drawn.
+    whole = drawn(filters.drop_shadow(filters.opacity(solid("white"), 0.5), x=20, color="black"))
+    assert whole[32, 5, 3] == pytest.approx(128, abs=1) and whole[32, 50, 3] == pytest.approx(192, abs=1)
+
+
+def test_a_bevel_lights_the_edge_that_faces_the_light_and_leaves_the_middle(needs_device):
+    raised = drawn(filters.bevel(block(x=28, y=12, width=40, height=40), size=4, azimuth="180deg"))
+    left, middle, right, top = raised[32, 28], raised[32, 48], raised[32, 67], raised[12, 48]
+    assert left[0] > 150 and right[0] < 100 and abs(top[0] - 128) < abs(left[0] - 128) / 2
+    assert tuple(middle) == (128, 128, 128, 255)
+    # Turned round, the light falls on the other side; the drawing keeps its shape.
+    turned = drawn(filters.bevel(block(x=28, y=12, width=40, height=40), size=4, azimuth="0deg"))
+    assert abs(turned[32, 67] - left).max() <= 2 and abs(turned[32, 28] - right).max() <= 2
+    assert abs(raised[..., 3] - drawn(filters.css(block(x=28, y=12, width=40, height=40), "none"))[..., 3]).max() == 0
+
+
+def test_a_displacement_reads_half_the_scale_on_where_its_channel_is_full(needs_device):
+    def left_and_top(composition):
+        alpha = drawn(composition)[..., 3]
+        return int(numpy.argmax(alpha.max(axis=0) > 127)), int(numpy.argmax(alpha.max(axis=1) > 127))
+
+    for color, options, expected in (
+        ("#ff0000", {}, (32, 32)),
+        ("#00ff00", {}, (48, 16)),
+        ("#00ff00", {"x_channel_selector": "G", "y_channel_selector": "R"}, (32, 32)),
+        ("#000000", {"x_channel_selector": "A", "y_channel_selector": "A"}, (32, 16)),
+    ):
+        assert left_and_top(filters.displacement_map(block(), solid(color), scale=16, **options)) == expected
+
+
+def test_a_glow_adds_the_drawings_light_and_reaches_about_its_radius(needs_device):
+    square = block("#ff000080")
+    lit = premultiplied(drawn(filters.glow(square, radius=8)))
+    plain = premultiplied(drawn(filters.css(square, "none")))
+    assert (lit >= plain - 1).all()
+    assert lit[32, 36, 0] > 10 and lit[32, 36, 1] == 0 and lit[32, 26, 3] <= 1
+    colored = drawn(filters.glow(square, radius=8, color="#0000ff"))
+    assert colored[32, 36, 2] == 255 and colored[32, 36, 0] == 0
+    twice = premultiplied(drawn(filters.glow(square, radius=8, strength=2)))
+    assert twice[32, 36, 3] == pytest.approx(2 * lit[32, 36, 3], abs=2)
+    assert abs(premultiplied(drawn(filters.glow(square, strength=0))) - plain).max() <= 1
+
+
+def test_what_a_filter_cannot_be_given_is_refused_by_name():
+    under = solid("gold")
+    for made, said in (
+        (lambda: filters.color_matrix(under, [1, 0, 0]), "twenty numbers"),
+        (lambda: filters.morphology(under, "grow", radius=1), "dilate or erode"),
+        (lambda: filters.displacement_map(under, under, scale=1, x_channel_selector="X"), "x_channel_selector"),
+        (lambda: filters.blur(under, -1), "deviation"),
+        (lambda: filters.outline(under, "red", width="1em"), "width"),
+        (lambda: filters.glow(under, strength=-1), "strength"),
+    ):
+        with pytest.raises(ValueError, match=said):
+            made()
+    with pytest.raises(TypeError):
+        filters.blur("gold", 4)
