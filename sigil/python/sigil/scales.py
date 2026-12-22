@@ -31,7 +31,7 @@ import datetime
 import math
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, ClassVar, TypeAlias
+from typing import Any, TypeAlias
 
 from . import _ticks, _times
 from ._checked import number
@@ -104,8 +104,6 @@ class Continuous(Scale):
     range: tuple = (0.0, 1.0)
     clamp: bool = False
 
-    #: What the ends of the domain are read by.
-    _read: ClassVar[Callable[[str, object], Any]] = staticmethod(number)
 
     def __post_init__(self) -> None:
         for name in ("domain", "range"):
@@ -121,6 +119,17 @@ class Continuous(Scale):
         self._keep(domain=(first, last), range=(start, stop), _plain=plain)
         low = self._measure(first)
         self._keep(_low=low, _across=self._measure(last) - low)
+
+    @staticmethod
+    def _read(name: str, end: Any) -> Any:
+        """An end of the domain: any finite number, however large, since data is no length."""
+        try:
+            value = math.nan if isinstance(end, (str, bytes, bool)) else float(end)
+        except (TypeError, ValueError, OverflowError):
+            value = math.nan
+        if not math.isfinite(value):
+            raise TypeError(f"'{name}' takes two finite numbers, and {end!r} is not one")
+        return value
 
     def _keep(self, **worked_out: Any) -> None:
         for name, value in worked_out.items():
@@ -165,7 +174,7 @@ class Continuous(Scale):
         return replace(self, domain=_ticks.nice(*self.domain, count))
 
     def _format(self, ticks: int | Sequence) -> Callable[[Any], str]:
-        return _ticks.written(_ticks.decimals(self.ticks(ticks) if isinstance(ticks, int) else ticks))
+        return _ticks.written(self.ticks(ticks) if isinstance(ticks, int) else ticks)
 
 
 class Linear(Continuous):
@@ -256,12 +265,13 @@ class Log(Continuous):
 
     def _format(self, ticks: int | Sequence) -> Callable[[Any], str]:
         """Each tick with the digits it needs; where there are more than were asked for, only the lower multiples."""
+        found = self.ticks(ticks) if isinstance(ticks, int) else ticks
+
         def write(value: float) -> str:
-            return _ticks.written(_ticks.decimals((value,)))(value)
+            return _ticks.written(found, _ticks.decimals((value,)))(value)
 
         if not isinstance(ticks, int):
             return write
-        found = self.ticks(ticks)
         most = max(1.0, self.base * ticks / max(1, len(found)))
 
         def write_some(value: float) -> str:
@@ -299,7 +309,9 @@ class Time(Continuous):
     seconds since something began.
     """
 
-    _read = staticmethod(lambda name, end: _times.moment(end) if isinstance(end, datetime.date) else number(name, end))
+    @staticmethod
+    def _read(name: str, end: Any) -> Any:
+        return _times.moment(end) if isinstance(end, datetime.date) else Continuous._read(name, end)
 
     def _measure(self, value: Any) -> Any:
         first = self.domain[0]

@@ -160,7 +160,7 @@ def written(times: Sequence[Time]) -> Callable[[Time], str]:
             return time.strftime("%H:%M")
         if time.day > 1:
             return time.strftime("%b %d" if time.weekday() == 0 else "%a %d")
-        return time.strftime("%B" if time.month > 1 else "%Y")
+        return time.strftime("%b" if time.month > 1 else "%Y")
 
     return write
 

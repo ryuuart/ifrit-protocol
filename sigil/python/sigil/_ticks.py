@@ -77,20 +77,25 @@ def decimals(values: Iterable[float]) -> int:
     return most
 
 
-def written(places: int) -> Callable[[float], str]:
-    """A function that writes a number with ``places`` digits after its point, as text set on an axis.
+def written(among: Iterable[float], places: int | None = None) -> Callable[[float], str]:
+    """A function that writes a number of an axis as the numbers ``among`` are written, all alike.
 
-    A number below nought has a minus sign and not a hyphen. The
-    thousands are set apart from ten thousand on, so a year is written as
-    one. A number too large or too small to be read digit by digit has an
-    exponent.
+    Each has as many digits after its point as the one that needs most,
+    or ``places``. A number below nought has a minus sign and not a
+    hyphen. The thousands are set apart where any number is ten thousand
+    or more, so a year is written as one. A number too large or too small
+    to be read digit by digit has an exponent.
     """
+    among = tuple(among)
+    places = decimals(among) if places is None else places
+    apart = "," if any(1e4 <= abs(value) < math.inf for value in among) else ""
+
     def write(value: float) -> str:
         size = abs(value)
         if size and not 1e-6 <= size < 1e15:
             text = f"{size:g}"
         else:
-            text = f"{size:,.{places}f}" if size >= 1e4 else f"{size:.{places}f}"
+            text = f"{size:{apart}.{places}f}"
         return f"\N{MINUS SIGN}{text}" if value < 0 and float(text.replace(",", "")) else text
 
     return write

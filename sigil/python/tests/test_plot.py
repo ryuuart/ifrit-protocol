@@ -1,0 +1,209 @@
+"""A plot: where its layers draw, what its scales are found to be, the room its axes take, and when it is painted anew."""
+
+import datetime
+
+import pytest
+
+from sigil import Graphics, render_cpu, scales, shapes
+from sigil.elements import Tree, box, rule
+from sigil.kit.plot import area, axis, bars, dots, label, line, paint, plot, rules
+
+
+def fields(*layers, width=400, height=200, **stated):
+    """The field a plot gives its layers, painted in a tree."""
+    seen = []
+    tree = Tree(width, height, size=10)
+    tree.render(plot(*layers, lambda graphics, field: seen.append(field), flex_grow=1, **stated))
+    tree.paint()
+    return seen[-1]
+
+
+def test_a_scale_left_out_is_found_from_everything_the_layers_hold():
+    moment = datetime.datetime
+    cases = [
+        ([line([3, 5, 4])], scales.linear((0, 2)), scales.linear((3, 5))),
+        ([area([3, 5, 4])], scales.linear((0, 2)), scales.linear((0, 5))),
+        ([bars({"a": 3, "b": -4})], scales.band("ab"), scales.linear((-4, 3))),
+        ([bars({2001: 3, 2002: 4})], scales.band((2001, 2002)), scales.linear((0, 4))),
+        ([bars([(3, "a"), (4, "b")])], scales.linear((0, 4)), scales.band("ab")),
+        ([line([(moment(2026, 1, 1), 1), (moment(2026, 1, 3), None), (moment(2026, 1, 5), 2)])],
+         scales.time((moment(2026, 1, 1), moment(2026, 1, 5))), scales.linear((1, 2))),
+        ([line([1, 2]), rules(y=[7, 9]), axis("x", ticks=[0, 4])], scales.linear((0, 4)), scales.linear((1, 9))),
+        ([line(lambda x: x * x)], scales.linear((0, 1)), scales.linear((0, 1))),
+        ([], scales.linear((0, 1)), scales.linear((0, 1))),
+    ]
+    for layers, x, y in cases:
+        field = fields(*layers)
+        assert field.x.restated(range=(0, 1)) == x
+        assert field.y.restated(range=(0, 1)) == y
+
+
+def test_a_domain_alone_is_the_scale_that_reads_it():
+    day = datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)
+    cases = [((0, 100), scales.Linear), (day, scales.Time), (["a", "b"], scales.Band), ([1, 2, 3], scales.Band),
+             (scales.log((1, 10)), scales.Log)]
+    assert [type(fields(x=x).x) for x, _ in cases] == [kind for _, kind in cases]
+    with pytest.raises(TypeError, match="'x' takes a scale or a domain"):
+        plot(x="abc")
+
+
+def test_a_plot_with_no_axes_is_all_field_and_axes_take_the_room_their_words_need():
+    bare = fields(line([0, 1]))
+    assert (bare.left, bare.top, bare.right, bare.bottom) == (0, 0, 400, 200)
+    assert bare.at(0, 1) == (0, 0) and bare.at(1, 0) == (400, 200)
+
+    short, long = (fields(axis("y"), y=(0, most)) for most in (1, 1_000_000))
+    assert 0 < short.left < long.left and short.right == 400
+    stated = fields(axis("y", room=60), y=(0, 1))
+    assert stated.left == 60
+    right = fields(axis("y", anchor="right"), y=(0, 1))
+    assert right.left == 0 and right.right < 400
+    named = fields(axis("x", label="seconds"))
+    assert named.bottom < fields(axis("x")).bottom
+
+
+def test_an_axis_has_as_many_ticks_as_its_words_stand_clear_of_one_another_or_those_it_is_told():
+    def shown(width, **stated):
+        seen = []
+
+        class Pen(Graphics):
+            def text(self, content, *place, **options):
+                seen.append(content.text)
+
+        paint(Pen(width, 100), axis("x", **stated), x=scales.band(["Staghorn", "Boston fern", "Holly", "Royal"]))
+        return seen
+
+    assert shown(400) == ["Staghorn", "Boston fern", "Holly", "Royal"]
+    assert shown(200) == ["Staghorn", "Holly"]
+    assert len(shown(200, ticks=4)) == 4
+    assert shown(200, ticks=["Royal"]) == ["Royal"]
+
+
+def test_records_are_read_by_a_key_an_attribute_a_place_or_a_function_and_an_array_by_its_rows():
+    numpy = pytest.importorskip("numpy")
+    points = [(1, 10), (2, 30)]
+    records = [{"at": x, "value": y} for x, y in points]
+    moments = [datetime.timedelta(days=x, seconds=y) for x, y in points]
+    expected = line(points)
+    assert line(records, x="at", y="value") == expected
+    assert line(moments, x="days", y="seconds") == expected
+    assert line([(y, x) for x, y in points], x=1, y=0) == expected
+    assert line(records, x=lambda each: each["at"], y=lambda each: each["value"]) == expected
+    assert line(numpy.array(points)) == expected
+    assert line(dict(points)) == expected
+    assert line(numpy.array([4.0, 5.0])) == line([4, 5]) == line([(0, 4), (1, 5)])
+
+
+def test_a_line_has_a_gap_where_a_value_is_missing_or_has_no_place():
+    def runs(*values, **stated):
+        seen = []
+
+        class Pen(Graphics):
+            def path(self, path):
+                seen.append(path.to_svg())
+
+        paint(Pen(100, 100), line(values), **stated)
+        return seen[0].count("M")
+
+    assert runs(1, 2, 3) == 1
+    assert runs(1, 2, None, 3, 4) == runs(1, 2, float("nan"), 3, 4) == 2
+    assert runs(1, 10, 0, 10, 100, y=scales.log((1, 100))) == 2
+
+
+def rectangles(layer, **stated):
+    """Where the bars of a layer are drawn in a plot 100 by 100."""
+    seen = []
+
+    class Pen(Graphics):
+        def rect(self, x, y, width, height, radius=0.0):
+            seen.append(pytest.approx((x, y, width, height)))
+
+    paint(Pen(100, 100), layer, **stated)
+    return seen
+
+
+def test_bars_reach_from_their_base_to_their_value_up_across_or_stacked():
+    names = scales.band("ab", padding=0)
+    assert rectangles(bars({"a": 1, "b": -1}), x=names, y=(-1, 1)) == [(0, 0, 50, 50), (50, 50, 50, 50)]
+    assert rectangles(bars([(2, "a"), (4, "b")]), x=(0, 4), y=names) == [(0, 50, 50, 50), (0, 0, 100, 50)]
+    stacked = bars([("a", 1, 3)], base=lambda record: record[2], y=lambda record: record[1] + record[2])
+    assert rectangles(stacked, x=scales.band("a", padding=0), y=(0, 4)) == [(0, 0, 100, 25)]
+    # A domain that leaves 0 out cuts a bar's foot off at its end, and one with no 0 to start from starts there.
+    assert rectangles(bars({"a": 30}), x=scales.band("a", padding=0), y=(20, 40)) == [(0, 50, 100, 50)]
+    assert rectangles(bars({"a": 10}), x=scales.band("a", padding=0), y=scales.log((1, 100))) == [(0, 50, 100, 50)]
+    assert rectangles(bars([(2, 1)], width=10), x=(0, 4), y=(0, 1)) == [(45, 0, 10, 100)]
+
+
+def test_a_smooth_line_between_two_places_stays_between_their_heights():
+    seen = []
+
+    class Pen(Graphics):
+        def path(self, path):
+            seen.append(path.bounds())
+
+    paint(Pen(100, 100), line([0, 0, 1, 1, 0.2], curve="monotone-x"), x=(0, 4), y=(0, 1))
+    left, top, right, bottom = seen[0]
+    assert (left, right) == (0, 100) and top == pytest.approx(0, abs=1e-3) and bottom == pytest.approx(100, abs=1e-3)
+    with pytest.raises(ValueError, match="'cubic' is not a curve"):
+        line([1, 2], curve="cubic")
+
+
+def test_a_plot_made_again_from_the_same_data_is_equal_and_is_not_painted_again():
+    def made():
+        return plot(axis("x"), axis("y", grid=True), area([1, 2]), line(abs, stroke="#ff0000"), bars({0: 3}),
+                    dots([1, 2], radius=lambda value: value), rules(y=1), label("here", 1, 1, size=20), x=(0, 1))
+
+    assert made() == made()
+    assert made() != plot(line([1, 2]))
+    tree = Tree(300, 200)
+    tree.render(made())
+    first = tree.paint()
+    tree.render(made())
+    assert tree.paint() is first
+
+
+def test_a_plot_with_a_function_for_a_layer_is_painted_every_time():
+    calls = []
+    layer = lambda graphics, field: calls.append(field)
+    tree = Tree(300, 200)
+    for _ in range(3):
+        tree.render(box(plot(layer)))
+        tree.paint()
+    assert len(calls) == 3
+
+
+def test_a_plot_is_as_large_as_a_picture_with_no_size_unless_it_is_told_and_a_rule_styles_it():
+    tree = Tree(500, 400, sheet=[rule(".plot", height=90), rule(".wide", width=450)], align_items="flex-start")
+    tree.render([plot(), plot(classes="wide"), plot(width=20, height=30)])
+    tree.lay_out()
+    assert [placed.bounds[2:] for placed in tree.root.children] == [(300, 90), (450, 90), (20, 30)]
+
+
+def test_what_is_no_layer_is_refused_and_lists_of_them_are_opened():
+    with pytest.raises(TypeError, match="a plot's layer is one of"):
+        plot("words")
+    assert plot([line([1, 2]), None], (rules(y=each) for each in (1, 2))) == plot(line([1, 2]), rules(y=1), rules(y=2))
+    with pytest.raises(ValueError, match="an axis of x stands at the bottom or the top"):
+        axis("x", anchor="left")
+
+
+def test_clip_cuts_the_data_to_the_field_and_not_the_axes():
+    def pixel(x, y, **stated):
+        tree = Tree(100, 100, size=8)
+        tree.render(plot(line([(0, 5), (1, 5)], stroke="#ff0000", stroke_width=6), axis("y", room=20), y=(0, 4),
+                         padding=(40, 0, 0, 0), width=100, height=100, **stated))
+        image = render_cpu(tree.paint(), 100, 100)
+        return image.rgba8()[(y * image.width + x) * 4]
+
+    assert pixel(60, 26) == 255
+    assert pixel(60, 26, clip=True) == 0
+
+
+def test_dots_take_a_symbol_and_every_layer_draws_on_a_graphics_with_no_tree():
+    graphics = Graphics(200, 100)
+    paint(graphics, axis("x"), axis("y"), dots([1, 2, 3], symbol=shapes.star(5), radius=6),
+          area(abs, base=lambda x: -x, curve="step"), line([1, None, 2], curve="step-after"),
+          label("words", 1, 2, weight=700), within=(10, 10, 180, 80))
+    left, top, right, bottom = graphics.finish().ink_bounds()
+    # What a picture answers of its ink is a little more than the ink.
+    assert 0 <= left < 40 and 170 < right < 210 and 0 <= top < 40 and 70 < bottom < 110

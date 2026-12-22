@@ -41,6 +41,13 @@ def test_a_domain_of_one_value_stands_in_the_middle_and_what_has_no_logarithm_no
         scales.log((0, 10))
 
 
+def test_a_domain_is_data_of_any_size_and_what_is_no_number_is_refused():
+    assert scales.linear((0, 8e9), (0, 2))(4e9) == 1
+    for ends in (("a", "b"), (0, math.inf), (0, None)):
+        with pytest.raises(TypeError, match="'domain' takes two finite numbers"):
+            scales.linear(ends)
+
+
 def test_a_range_may_be_two_colours_or_two_places():
     heat = scales.linear((0, 100), ("#000000", "#ffffff"))
     assert heat(25) == color.mix("#000000", "#ffffff", 0.25)
@@ -94,7 +101,7 @@ def test_a_tick_is_written_with_the_digits_the_ticks_need_or_as_its_format_says(
         (linear((0, 80)), 2, lambda value: f"<{value:.0f}>", ["<0>", "<50>"]),
         (scales.time((0, 120)), 4, None, ["0:00", "0:30", "1:00", "1:30", "2:00"]),
         (scales.time((datetime.date(2025, 11, 1), datetime.date(2026, 2, 1))), 3, None,
-         ["November", "December", "2026", "February"]),
+         ["Nov", "Dec", "2026", "Feb"]),
         (scales.time((datetime.datetime(2026, 1, 1, 9), datetime.datetime(2026, 1, 1, 10))), 2, "%H.%M",
          ["09.00", "09.30", "10.00"]),
         (scales.band("abc"), 9, None, ["a", "b", "c"]),
