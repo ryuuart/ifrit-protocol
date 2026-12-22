@@ -4,7 +4,9 @@ A colour anywhere in this package is CSS colour text (``"#efb87e"``,
 ``"rebeccapurple"``, ``"oklch(70% 0.1 200)"``) or three or four numbers
 from 0 to 1: red, green, blue and an alpha that is not premultiplied. The
 functions here turn either into numbers, mix them, and write them back as
-text a style property takes.
+text a style property takes. A number past either end is refused, since a
+colour written from 0 to 255 would be white: ``"rgb(230 212 173)"`` is how
+CSS writes one.
 """
 
 from __future__ import annotations
@@ -18,11 +20,27 @@ __all__ = ["Color", "rgba", "with_alpha", "mix", "css"]
 Color = str | Sequence[float]
 
 
+# How far past an end a number is still taken as that end: what arithmetic
+# on numbers from 0 to 1 may leave them by, and no level of colour shows.
+_ROUNDING = 1e-4
+
+
+def in_range(name: str, numbers: Sequence[float]) -> tuple[float, ...]:
+    """A colour's numbers, each from 0 to 1, or a refusal of one that is not, naming what was given it."""
+    for number in numbers:
+        if not -_ROUNDING <= number <= 1.0 + _ROUNDING:
+            written = tuple(numbers)
+            hint = (f": a colour from 0 to 255 is CSS text, such as 'rgb({' '.join(f'{part:g}' for part in written[:3])})'"
+                    if len(written) in (3, 4) and all(0 <= part <= 255 for part in written) else "")
+            raise ValueError(f"{name} takes a colour's numbers from 0 to 1, not {written if hint else number}{hint}")
+    return tuple(min(max(float(number), 0.0), 1.0) for number in numbers)
+
+
 def rgba(color: Color) -> tuple[float, float, float, float]:
     """Red, green, blue and straight alpha, each from 0 to 1."""
     if isinstance(color, str):
         return parse_color(color)
-    values = tuple(float(value) for value in color)
+    values = in_range("a colour", tuple(float(value) for value in color))
     if len(values) == 3:
         return (*values, 1.0)
     if len(values) == 4:
@@ -33,7 +51,7 @@ def rgba(color: Color) -> tuple[float, float, float, float]:
 def with_alpha(color: Color, alpha: float) -> tuple[float, float, float, float]:
     """The colour at another opacity."""
     red, green, blue, _ = rgba(color)
-    return (red, green, blue, float(alpha))
+    return (red, green, blue, *in_range("'alpha'", (float(alpha),)))
 
 
 def _linear(channel: float) -> float:
@@ -74,12 +92,14 @@ def mix(start: Color, end: Color, amount: float, space: str = "oklab") -> tuple[
     In ``"oklab"`` the way between two colours keeps an even lightness, so
     a blue and a yellow meet in a grey that is as light as both; in
     ``"srgb"`` the encoded channels are mixed as they are, which is what
-    most image editors do and is darker in the middle.
+    most image editors do and is darker in the middle. An ``amount`` past
+    either end, as a spring overshoots, carries the colour on as far as
+    its channels go.
     """
     first, second = rgba(start), rgba(end)
-    alpha = first[3] + (second[3] - first[3]) * amount
+    alpha = min(max(first[3] + (second[3] - first[3]) * amount, 0.0), 1.0)
     if space == "srgb":
-        return (*(a + (b - a) * amount for a, b in zip(first[:3], second[:3])), alpha)
+        return (*(min(max(a + (b - a) * amount, 0.0), 1.0) for a, b in zip(first[:3], second[:3])), alpha)
     if space != "oklab":
         raise ValueError(f"'{space}' is not a space colours mix in: use oklab or srgb")
     lab = (a + (b - a) * amount for a, b in zip(_to_oklab(*first[:3]), _to_oklab(*second[:3])))

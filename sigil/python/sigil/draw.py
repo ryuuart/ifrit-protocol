@@ -22,6 +22,7 @@ from typing import Iterator, Sequence
 from . import compositor as composition
 from . import text as typesetting
 from ._native import Gradient, Image, Path, Pattern, Picture, check_paint
+from .color import in_range
 from .geometry import IDENTITY, Transform, coefficients
 
 __all__ = ["Graphics"]
@@ -54,6 +55,8 @@ def _usable(verb: str, paint):
         if len(_colors) >= _COLORS:
             _colors.clear()
         _colors.add(paint)
+    elif not isinstance(paint[0], str):
+        in_range(f"{verb}()", paint)
     return paint
 
 
@@ -145,6 +148,7 @@ class Graphics:
         """
         if self._layers or self._shape is not None:
             raise RuntimeError("clear() inside a layer or a shape: close it first")
+        color = _usable("clear", color)
         self.picture = Picture()
         self._shows = []
         self._state.transform = IDENTITY

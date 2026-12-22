@@ -67,8 +67,8 @@ class Shadow:
             raise ValueError(f"a shadow's blur is zero or more, not {self.blur!r}")
         try:
             colors.rgba(self.color)
-        except (TypeError, ValueError):
-            raise ValueError(f"a shadow's color is a colour, not {self.color!r}") from None
+        except (TypeError, ValueError) as problem:
+            raise ValueError(f"a shadow's color is a colour, not {self.color!r}: {problem}") from None
 
     @property
     def sigma(self) -> float:

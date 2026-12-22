@@ -83,8 +83,8 @@ def _place(value) -> float:
 def _color(value):
     try:
         colors.rgba(value)
-    except (TypeError, ValueError):
-        raise TypeError(f"a stop is a colour, or (colour, place), not {value!r}") from None
+    except (TypeError, ValueError) as problem:
+        raise TypeError(f"a stop is a colour, or (colour, place), not {value!r}: {problem}") from None
     return tuple(value) if not isinstance(value, str) else value
 
 

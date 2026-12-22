@@ -60,7 +60,7 @@ class Span:
                 try:
                     colors.rgba(value)
                 except (TypeError, ValueError) as problem:
-                    raise type(problem)(f"a span's 'ink' takes a colour, not {value!r}") from None
+                    raise type(problem)(f"a span's 'ink' takes a colour, not {value!r}: {problem}") from None
         self.style = {name: READ[name](name, value) if name in READ else value
                       for name, value in style.items() if value is not None} if style else {}
         # Whether this span, or one inside it, states an em or a rem: a

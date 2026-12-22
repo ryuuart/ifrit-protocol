@@ -31,6 +31,7 @@ from . import _native
 from . import compositor as composition
 from ._bound import bind
 from ._device import device
+from .color import in_range
 from .painter import Painter, Staged, sources
 
 __all__ = [
@@ -57,7 +58,7 @@ def _color(value) -> tuple[float, float, float, float]:
     """Straight sRGB red, green, blue and alpha from CSS text or numbers."""
     if isinstance(value, str):
         return _native.parse_color(value)
-    parts = tuple(float(part) for part in value)
+    parts = in_range("a colour", tuple(float(part) for part in value))
     if len(parts) == 3:
         return (*parts, 1.0)
     if len(parts) == 4:
