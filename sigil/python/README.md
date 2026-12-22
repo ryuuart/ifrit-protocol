@@ -1757,6 +1757,62 @@ straight to a material; one of a generated fill alone is given a size,
 drawing. A map holds 256 levels, so a slope that is long and gentle and
 deep shows them as contours under a glancing light.
 
+## Filters: `sigil.filters`
+
+A filter is a function that takes a drawing and answers it filtered. A
+drawing is anything a composition shows, a graphics, a tree, a page, a
+world or another composition, and the answer is a composition, so filters
+nest and go wherever a drawing goes:
+
+```python
+from sigil import Graphics, filters
+
+badge = Graphics(200, 120)
+badge.fill("gold")
+badge.circle(100, 60, 70)
+
+graphics = Graphics(600, 120)
+graphics.image(filters.blur(badge, 4), 0, 0, 200, 120)
+graphics.image(filters.css(badge, "saturate(1.4) drop-shadow(0 4px 3px #0008)"), 200, 0, 200, 120)
+graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16), 400, 0, 200, 120)
+```
+
+- CSS's own, by its names and with its behaviour: `sigil.filters.blur`,
+  `brightness`, `contrast`, `grayscale`, `hue_rotate`, `invert`,
+  `opacity`, `saturate`, `sepia` and
+  `drop_shadow(drawing, x=, y=, blur=, color=)`.
+  `sigil.filters.css(drawing, text)` reads a list of them as a stylesheet
+  writes it, the first run first
+- `sigil.filters.blur(drawing, (across, down), angle=)` blurs by one
+  deviation across and another down, turned by the angle: `(12, 0)` smears
+  along a line
+- `sigil.filters.color_matrix(drawing, values)` is SVG's `feColorMatrix`,
+  twenty numbers. The filters of CSS that change only colour are matrices
+  too, and those nested in one another are one pass
+- `sigil.filters.morphology(drawing, "dilate", radius=)` fattens what is
+  drawn and `"erode"` thins it. `sigil.filters.outline(drawing, color, width=)`
+  draws a line round it, with round corners
+- `sigil.filters.bevel(drawing, size=, surface_scale=, azimuth=, elevation=)`
+  raises the drawing and lights its edges, in the words of SVG's lights:
+  `highlight` is laid where an edge leans to the light and `shadow` where
+  it leans away. `specular_exponent=` makes the edge shine
+- `sigil.filters.displacement_map(drawing, by, scale=)` moves each point by
+  the colours of another drawing; `turbulence()` of `sigil.fills` ripples it
+- `sigil.filters.glow(drawing, radius=, strength=, color=)` lays the
+  drawing over its own light, in its own colours or in one. Light that
+  falls over the drawing too is `layer(drawing, blur=, blend="add")`
+
+Lengths are in units and a filter looks the same at any scale. **A filter
+draws within the size it is shown at**, so leave room round a drawing for
+what spreads out of it, or filter
+`stack(layer(drawing, transform=Transform.translate(20, 20)))`, which
+stands 20 units in, and show that 40 units larger.
+The numbers are uniforms, so a filter that moves with the clock is
+compiled once. A shadow, a bevel and a glow read their drawing twice, and
+a filter nested in one is worked out twice. A filter of the sketch's own
+is a `shader` over the drawing. A frame with a filter needs a graphics
+device. Every one is shown in `sketches/filters.py`.
+
 ## Running one: `sigil.session`
 
 ```python
