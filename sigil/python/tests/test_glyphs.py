@@ -1,0 +1,129 @@
+import math
+
+import pytest
+
+from sigil import Graphics, glyphs, text
+from sigil.glyphs import Move
+
+
+def near(move: Move, other: Move) -> bool:
+    def numbers(which: Move) -> list[float]:
+        scale = which.scale if isinstance(which.scale, tuple) else (which.scale, which.scale)
+        return [*which.translate, which.rotate, *scale, *which.skew, which.opacity]
+
+    return numbers(move) == pytest.approx(numbers(other), abs=1e-6)
+
+
+def test_a_layout_splits_into_pieces_that_leave_white_space_out_and_stand_where_it_has_them(instrument):
+    layout = text.layout("ab cd\nef", size=10, family=instrument)
+    for by, held in (("glyphs", ["a", "b", "c", "d", "e", "f"]), ("words", ["ab", "cd", "ef"]),
+                     ("lines", ["abcd", "ef"])):
+        pieces = glyphs.split(layout, by)
+        assert ["".join(layout.text[glyph.character] for glyph in piece.glyphs) for piece in pieces] == held
+        assert [(piece.index, piece.count) for piece in pieces] == [(index, len(held)) for index in range(len(held))]
+    second = glyphs.split(layout, "words")[1]
+    assert second.box == pytest.approx((15.0, layout.lines[0].top, 12.0, layout.lines[0].bottom))
+    assert [where.transform.coefficients for where in second.placed()] == [
+        pytest.approx(layout.rest(glyph).transform.coefficients) for glyph in second.glyphs]
+
+
+def test_a_layout_is_split_once_and_only_by_what_it_has(instrument):
+    layout = text.layout("ab", size=10, family=instrument)
+    assert glyphs.split(layout, "words") is glyphs.split(layout, "words")
+    with pytest.raises(ValueError, match="'letters' is not what a text splits by: use glyphs, words or lines"):
+        glyphs.split(layout, "letters")
+
+
+def test_a_word_broken_over_two_lines_is_a_piece_in_each(instrument):
+    layout = text.layout("aaaa\u00adbbbb", size=10, width=35, family=instrument)
+    assert len(layout.lines) == 2
+    assert [piece.glyphs[0].line for piece in glyphs.split(layout, "words")] == [0, 1]
+
+
+def test_a_letter_and_its_mark_are_one_piece(instrument):
+    layout = text.layout("x\u0301y", size=10, family=instrument)
+    assert [piece.glyphs[0].cluster for piece in glyphs.split(layout)] == [0, 1]
+
+
+def test_a_column_of_vertical_text_boxes_its_pieces_down_the_column(instrument):
+    layout = text.layout("ab", size=10, height=40, family=instrument, writing_mode="vertical-rl")
+    first, second = glyphs.split(layout)
+    assert first.box.height == pytest.approx(6.0) and second.box.y == pytest.approx(first.box.y + 6.0)
+    assert (first.box.x, first.box.width) == pytest.approx((layout.lines[0].left, layout.lines[0].width))
+
+
+def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrument):
+    piece = glyphs.split(text.layout("ab cd", size=10, family=instrument), "words")[1]
+    middle, glyph = piece.box.center, piece.glyphs[0]
+    turned = piece.placed(Move((3, 4), rotate=math.pi / 2, scale=(2, 1)))[0].transform
+    # Scaled along x first, then turned a quarter clockwise, then carried.
+    across, down = glyph.x - middle.x, glyph.y - middle.y
+    assert turned.apply(0, 0) == pytest.approx((middle.x - down + 3, middle.y + across * 2 + 4))
+    leaned = piece.placed(Move(skew=(math.pi / 4, 0)))[0].transform
+    assert leaned.apply(0, 0) == pytest.approx((glyph.x + down, glyph.y))
+
+
+def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
+    first = Move((1, 2), rotate=0.5, scale=2, skew=(0.1, 0), opacity=0.5)
+    assert near(first + Move((10, 0), scale=(3, 1), opacity=0.5),
+                Move((11, 2), rotate=0.5, scale=(6, 2), skew=(0.1, 0), opacity=0.25))
+    assert near(first * 0.5, Move((0.5, 1), rotate=0.25, scale=1.5, skew=(0.05, 0), opacity=0.75))
+    assert near(first * 0, Move()) and near(first * 1, first)
+
+
+def test_a_piece_is_drawn_as_the_pen_draws_its_glyphs_and_faded_as_one(instrument):
+    layout = text.layout("ab", size=10, family=instrument)
+    word, = glyphs.split(layout, "words")
+
+    def drawn(draw) -> str:
+        pen = Graphics(40, 20)
+        pen.fill("#ff0000")
+        draw(pen)
+        return pen.finish().transcript()
+
+    def apart(pen):
+        with pen.layer(opacity=0.5):
+            pen.glyphs(layout, word.placed(), 5, 3)
+
+    assert drawn(lambda pen: word.draw(pen, 5, 3)) == drawn(lambda pen: pen.glyphs(layout, word.placed(), 5, 3))
+    assert drawn(lambda pen: word.draw(pen, 5, 3, Move(opacity=0.5))) == drawn(apart)
+    assert drawn(lambda pen: word.draw(pen, 5, 3, Move(opacity=0))) == drawn(lambda pen: None)
+
+
+def test_a_piece_enters_from_its_start_in_its_turn_and_comes_to_rest():
+    start = Move((0, 40), scale=0.5)
+    options = dict(each=0.1, duration=1, easing="linear", fade=0.5)
+    assert glyphs.enter(2, 0.19, start, **options).opacity == 0
+    assert near(glyphs.enter(2, 0.45, start, **options), Move((0, 30), scale=0.625, opacity=0.5))
+    assert near(glyphs.enter(2, 0.95, start, **options), Move((0, 10), scale=0.875))
+    assert glyphs.enter(2, 1.21, start, **options) == Move()
+    assert [glyphs.enter(index, 0.1, each=0.1, duration=0).opacity for index in range(3)] == [1, 1, 0]
+    assert near(glyphs.enter(1, 0, start, fade=0), start)
+
+
+def test_a_wave_runs_along_the_pieces():
+    reach = Move((0, 8), rotate=0.2)
+    assert near(glyphs.wave(0, 0.25, reach), reach) and near(glyphs.wave(0, 0.75, reach), reach * -1)
+    assert near(glyphs.wave(3, 0.55, reach, each=0.1), reach)
+    assert near(glyphs.wave(0, 1, reach, period="4s"), reach)
+
+
+def test_a_jitter_stays_in_reach_is_each_pieces_own_and_answers_the_same_again():
+    reach = Move((3, 0), rotate=0.1, scale=1.2, opacity=0.4)
+    moves = [glyphs.jitter(index, step / 7, reach) for index in range(20) for step in range(20)]
+    assert moves == [glyphs.jitter(index, step / 7, reach) for index in range(20) for step in range(20)]
+    assert len({move.translate for move in moves}) > 390
+    for move in moves:
+        assert abs(move.translate[0]) <= 3 and move.translate[1] == 0 and abs(move.rotate) <= 0.1
+        assert 0.8 <= move.scale <= 1.2 and 0.4 <= move.opacity <= 1
+    assert glyphs.jitter(1, 0, reach, seed="other") != glyphs.jitter(1, 0, reach)
+
+
+def test_scrambled_text_keeps_its_length_and_its_spaces_and_settles_from_the_first_letter():
+    options = dict(each=0.1, duration=1, characters="#%")
+    churning = [glyphs.scramble("ab cd", turn / 20, **options) for turn in range(20)]
+    assert all(len(shown) == 5 and shown[2] == " " and set(shown) <= set("#% ") for shown in churning)
+    assert len(set(churning)) > 5
+    settling = glyphs.scramble("ab cd", 1.15, **options)
+    assert settling[:3] == "ab " and set(settling[3:]) <= set("#%")
+    assert glyphs.scramble("ab cd", 1.31, **options) == "ab cd"
