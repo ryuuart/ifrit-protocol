@@ -77,3 +77,14 @@ def test_a_number_that_is_not_finite_is_refused_by_the_name_of_its_argument():
                           (lambda: Path.from_svg("M 0 0 L 1e999 0"), "not SVG path data: a number in it is not finite")):
         with pytest.raises(ValueError, match=problem):
             make()
+
+
+def test_a_closed_shape_says_the_point_it_began_at_once():
+    for x, y in ((0, 0), (3.3, 7.7), (-812.4, 95.1)):
+        for path in (Path.circle(x, y, 41.7), Path.ellipse(x, y, 30, 11.3), Path.rounded_rect(x, y, 90, 40, 13)):
+            points = path.points(0.1)
+            assert all(math.dist(one, other) > 1e-6 for one, other in zip(points, points[1:] + points[:1]))
+
+
+def test_a_curve_is_no_finer_than_rounding_tells_its_lines_from_it():
+    assert len(Path.circle(0, 0, 100).points(1e-300)) < 100_000

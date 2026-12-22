@@ -61,7 +61,7 @@ pub(crate) trait Target {
     fn glyph_images(&mut self, run: &GlyphRun, transform: Affine) -> Vec<GlyphImage>;
     /// The image in the form this executor samples, or a part of it carried
     /// on past its edge by its own pixels alone.
-    fn image_source(&mut self, image: &crate::Image, part: Option<RectU16>) -> ImageSource;
+    fn image_source(&mut self, image: &crate::Image, part: Option<RectU16>) -> Option<ImageSource>;
     /// The surface handed over under `name` in the form this executor
     /// samples, when it was handed one.
     fn surface_source(&mut self, name: &str) -> Option<SurfaceSource>;
@@ -106,7 +106,9 @@ pub(crate) fn on_whole_pixels(placed: Affine) -> bool {
 pub(crate) trait ImageSources {
     /// Whether the executor needs a [`clip_mark`](clip_mark::clip_mark).
     const MARKS_CLIPS: bool;
-    fn source(&mut self, image: &crate::Image, part: Option<RectU16>) -> ImageSource;
+    /// The image, or the part of it, or `None` where the executor cannot
+    /// hold it, which it says for itself.
+    fn source(&mut self, image: &crate::Image, part: Option<RectU16>) -> Option<ImageSource>;
     /// A surface that is already on the device, by the name it was handed
     /// over under. An executor with no device has none.
     fn surface(&mut self, name: &str) -> Option<SurfaceSource>;
@@ -424,7 +426,9 @@ fn image(
         let [left, top, right, bottom] = [touched.x0, touched.y0, touched.x1, touched.y1].map(|side| side as u16);
         RectU16::new(left, top, right, bottom)
     });
-    let pixels = target.image_source(image, part);
+    let Some(pixels) = target.image_source(image, part) else {
+        return;
+    };
     target.set_transform(placed * Affine::translate(-corner));
     target.set_fill_rule(Fill::NonZero);
     target.set_paint_transform(Affine::translate(touched.origin().to_vec2()));
@@ -434,9 +438,10 @@ fn image(
 
 /// A paint, or the colour that stands in its place, as the rasteriser takes
 /// it, with how its own coordinates are
-/// laid in the coordinates of what it paints. `None` for a surface the
-/// executor was handed no texture for: each executor refuses such a
-/// picture before replaying it, so that is never a frame anyone sees.
+/// laid in the coordinates of what it paints. `None` for an image the
+/// executor cannot hold, and for a surface it was handed no texture for:
+/// each executor refuses such a picture before replaying it, so that is
+/// never a frame anyone sees.
 fn paint_type(repainted: Option<Color>, paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Affine)> {
     if let Some(color) = repainted {
         return Some((PaintType::Solid(color.into()), Affine::IDENTITY));
@@ -445,7 +450,7 @@ fn paint_type(repainted: Option<Color>, paint: &Paint, target: &mut impl Target)
         Paint::Solid(color) => (PaintType::Solid((*color).into()), Affine::IDENTITY),
         Paint::Gradient(gradient) => (PaintType::Gradient(gradient.clone()), Affine::IDENTITY),
         Paint::Image { image, extend, quality } => (
-            PaintType::Image(image_brush(target.image_source(image, None), *extend, *quality, 1.0)),
+            PaintType::Image(image_brush(target.image_source(image, None)?, *extend, *quality, 1.0)),
             Affine::IDENTITY,
         ),
         Paint::Surface { name, width, height } => {
@@ -546,7 +551,7 @@ macro_rules! impl_target {
                 &mut self,
                 image: &$crate::Image,
                 part: Option<vello_common::geometry::RectU16>,
-            ) -> vello_common::paint::ImageSource {
+            ) -> Option<vello_common::paint::ImageSource> {
                 $crate::replay::ImageSources::source(self.images, image, part)
             }
             fn surface_source(&mut self, name: &str) -> Option<$crate::replay::SurfaceSource> {

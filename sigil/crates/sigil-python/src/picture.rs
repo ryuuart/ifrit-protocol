@@ -52,14 +52,16 @@ impl Path {
         };
         finite([("x", x), ("y", y), ("width", width), ("height", height)])?;
         Ok(Self {
-            inner: rounded(Rect::new(x, y, x + width, y + height).abs(), radii),
+            inner: sigil_picture::joined(rounded(Rect::new(x, y, x + width, y + height).abs(), radii)),
         })
     }
 
     #[staticmethod]
     fn circle(x: f64, y: f64, radius: f64) -> PyResult<Self> {
         finite([("x", x), ("y", y), ("radius", radius)])?;
-        Ok(Self::of(&Circle::new((x, y), radius)))
+        Ok(Self {
+            inner: sigil_picture::joined(Self::of(&Circle::new((x, y), radius)).inner),
+        })
     }
 
     #[staticmethod]
@@ -202,7 +204,8 @@ impl Path {
     }
 
     /// The points of the straight lines that stand for the path, no further
-    /// from its curves than about `tolerance` units, every subpath's after
+    /// from its curves than about `tolerance` units, or than rounding tells
+    /// them from the curve where that is further, every subpath's after
     /// the one before. A closed subpath does not say the point it began at
     /// again, so `polygon(path.points(), path.is_closed())` is one subpath
     /// drawn in straight lines.
@@ -369,6 +372,7 @@ impl Gradient {
         stops: Vec<(f32, Bound<'_, PyAny>)>,
         spread_method: &str,
     ) -> PyResult<Self> {
+        finite([("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)])?;
         Self::with(peniko::Gradient::new_linear((x0, y0), (x1, y1)), stops, spread_method)
     }
 
@@ -376,6 +380,7 @@ impl Gradient {
     #[staticmethod]
     #[pyo3(signature = (x, y, radius, stops, *, spread_method="pad"))]
     fn radial(x: f64, y: f64, radius: f32, stops: Vec<(f32, Bound<'_, PyAny>)>, spread_method: &str) -> PyResult<Self> {
+        finite([("x", x), ("y", y), ("radius", f64::from(radius))])?;
         Self::with(peniko::Gradient::new_radial((x, y), radius), stops, spread_method)
     }
 
@@ -390,6 +395,7 @@ impl Gradient {
         stops: Vec<(f32, Bound<'_, PyAny>)>,
         spread_method: &str,
     ) -> PyResult<Self> {
+        finite([("x", x), ("y", y), ("start", f64::from(start)), ("end", f64::from(end))])?;
         Self::with(peniko::Gradient::new_sweep((x, y), start, end), stops, spread_method)
     }
 
@@ -410,6 +416,7 @@ impl Gradient {
         }
         let mut read = Vec::with_capacity(stops.len());
         for (offset, value) in &stops {
+            finite([("stops", f64::from(*offset))])?;
             read.push((*offset, peniko::Color::from(color(value)?)));
         }
         Ok(Self {

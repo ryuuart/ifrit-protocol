@@ -23,11 +23,11 @@ pub(crate) struct Pixmaps;
 impl ImageSources for Pixmaps {
     const MARKS_CLIPS: bool = false;
 
-    fn source(&mut self, image: &Image, part: Option<RectU16>) -> vello_common::paint::ImageSource {
-        match part {
+    fn source(&mut self, image: &Image, part: Option<RectU16>) -> Option<vello_common::paint::ImageSource> {
+        Some(match part {
             Some(part) => image.part(part).pixmap_source(),
             None => image.pixmap_source(),
-        }
+        })
     }
 
     fn surface(&mut self, _name: &str) -> Option<crate::replay::SurfaceSource> {

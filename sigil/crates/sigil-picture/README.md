@@ -172,8 +172,9 @@ straight lines that stand for its curves within a tolerance, `length` its
 length, and `sample` the place a distance along it and the heading there.
 A segment that goes nowhere has no heading of its own, and the heading is
 that of the nearest that does; `heading` answers the same for one segment
-where a control point lies on its end. `ellipse` is an ellipse closed as a
-circle is.
+where a control point lies on its end. `points` says no point of a closed
+subpath twice, though rounding part its end from its beginning; `joined`
+moves such an end onto the beginning, and `ellipse` is an ellipse closed so.
 
 ## Images
 
@@ -183,10 +184,13 @@ edges, and what of the rectangle lies outside the image shows nothing.
 `Paint::Image` lays one as a paint that carries its edge on, repeats or
 reflects. Either samples it per its `quality`: `ImageQuality::Low` is the
 nearest pixel, and anything better a mix of those beside. The device
-uploads an image once however many parts of it are shown.
+uploads an image once however many parts of it are shown. One with a side
+longer than the device's largest texture it uploads as the part that is
+shown, and where that is no smaller the image is left out and the reporter
+told.
 
 An **`Image`** is straight sRGB RGBA8 with a stable `id()`, made from
-pixels or PNG bytes. `downgrade()` gives a `WeakImage`, which holds the
+pixels or PNG bytes, a pixel at least on each side. `downgrade()` gives a `WeakImage`, which holds the
 image without its pixels and tells whether any copy is left: the device
 rasteriser keeps what it uploaded from an image only while one is, and
 for a while after the last draw that showed it. `compare` measures how far two images are apart,

@@ -708,6 +708,35 @@ mod tests {
         assert_eq!(headless.rasteriser.images(), 1, "only the image still held");
     }
 
+    /// A strip longer than the device's largest texture is drawn where the
+    /// part of it that is shown fits one, and left out where it does not.
+    #[test]
+    fn an_image_larger_than_a_texture_is_drawn_part_by_part() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let width = headless.rasteriser.device().limits().max_texture_dimension_2d + 1;
+        if width > u32::from(u16::MAX) {
+            return;
+        }
+        let pixels = (0..width).flat_map(|x| [(x % 251) as u8, 90, 200, 255]).collect();
+        let strip = Image::from_rgba8(width, 1, pixels).unwrap();
+        let placed = Affine::scale_non_uniform(4.0, 16.0);
+        let mut picture = Picture::new();
+        picture.image_part(&strip, Some(Rect::new(300.0, 0.0, 304.0, 1.0)), ImageQuality::Low, placed, 1.0);
+        let options = cpu::Options { precision: cpu::Precision::Reference, ..cpu::Options::default() };
+        let expected = cpu::render(&picture, 16.0, 16.0, &options).unwrap();
+        for _ in 0..2 {
+            assert_eq!(headless.render(&picture, 16.0, 16.0, 1.0, None).unwrap(), expected);
+            assert_eq!(headless.rasteriser.images(), 1);
+        }
+        let mut whole = Picture::new();
+        whole.image(&strip, placed, 1.0);
+        let drawn = headless.render(&whole, 16.0, 16.0, 1.0, None).unwrap();
+        assert!(drawn.rgba8().iter().all(|byte| *byte == 0));
+    }
+
     #[test]
     fn the_device_draws_the_same_bytes_every_time() {
         let Ok(mut headless) = Headless::new() else {

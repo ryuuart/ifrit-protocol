@@ -61,6 +61,14 @@ def _usable(verb: str, paint):
     return paint
 
 
+def _repeated(verb: str, pen: str, paint):
+    """``paint``, or a refusal by ``verb`` of the pen's where a mark drawn at many places cannot be painted with it."""
+    if isinstance(paint, composition.Node) or paint.__class__ is not str and composition.is_maker(paint):
+        raise TypeError(f"{verb}() is {pen} with a colour, a gradient, an image or a pattern of one, not with a "
+                        f"composition or a maker: {paint!r}")
+    return paint
+
+
 class _State:
     """The paint, type and placement a graphics draws with.
 
@@ -349,7 +357,8 @@ class Graphics:
         colour for each in place of the pen's: an array of three or four
         numbers from 0 to 1 a row, or a list of colours. The lines are one
         operation of the picture, and one laid over another shows
-        through it where they are see-through.
+        through it where they are see-through. A pen that strokes with a
+        composition strokes none of them.
         """
         places = many.segments(ends)
         strokes = None if stroke is None else many.colors("stroke", stroke, len(places))
@@ -360,6 +369,7 @@ class Graphics:
         state.transform = IDENTITY
         if strokes is not None:
             state.stroke = tuple(strokes[0].tolist())
+        _repeated("lines", "stroked", state.stroke)
         alone.line(0, 0, 1, 0)
         if len(alone.picture):
             self.picture.instances(alone.picture, places, coefficients(self._state.transform), None, strokes, None, True)
@@ -524,7 +534,7 @@ class Graphics:
         """
         if isinstance(picture, Graphics):
             picture = self._adopt(picture)
-        self.picture.append(picture, coefficients(self._state.transform @ Transform.translate(x, y)))
+        self.picture.append(self._apart(picture), coefficients(self._state.transform @ Transform.translate(x, y)))
 
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
                   stroke=None, opacity=None) -> None:
@@ -545,7 +555,9 @@ class Graphics:
         or a list of colours. Another graphics or a picture is drawn as
         it was recorded, about its origin, and ``fill`` and ``stroke``
         then colour everything it fills and strokes. A mark holds no
-        layer and shows no composition: a layer goes round the whole call.
+        layer and shows no composition, nor is painted with one: a layer
+        goes round the whole call. A graphics given to itself is drawn as
+        far as it has come.
         """
         places = many.transforms(at, rotate, scale)
         count = len(places)
@@ -557,9 +569,9 @@ class Graphics:
         if opacities is not None and not isinstance(mark, Image):
             raise ValueError("instances() fades an image by its opacity; a shape is faded by the alpha of its fill and stroke")
         if isinstance(mark, Graphics):
-            picture = mark.finish()
+            picture = self._apart(mark.finish())
         elif isinstance(mark, Picture):
-            picture = mark
+            picture = self._apart(mark)
         else:
             alone = Graphics(self.width, self.height)
             alone._state = state = self._state.copy()
@@ -569,6 +581,8 @@ class Graphics:
                     state.fill = tuple(fills[0].tolist())
                 if strokes is not None:
                     state.stroke = tuple(strokes[0].tolist())
+                _repeated("instances", "filled", state.fill)
+                _repeated("instances", "stroked", state.stroke)
                 alone.path(mark)
             elif isinstance(mark, Image):
                 if fills is not None or strokes is not None:
@@ -601,10 +615,16 @@ class Graphics:
         named = self._show(composition._node(shown), float(width), float(height), density)
         self.picture.surface(named, width, height, coefficients(self._state.transform @ Transform.translate(x, y)), 1.0)
 
+    def _apart(self, picture: Picture) -> Picture:
+        """``picture``, or a copy of it where it is the one this graphics is recording into."""
+        return picture.copy() if picture is self.picture else picture
+
     def _adopt(self, other: "Graphics") -> Picture:
         """Another graphics' picture as this one can hold it, with what it shows entered here too."""
         picture = other.finish()
         self._shown += len(other._shows)
+        if other is self:
+            return picture
         # A name a frame gave may be one this picture has for something
         # else, so each goes back to a name nothing shares.
         painted = {show[0]: f"{_UNPAINTED}{next(_unpainted)}" for show in other._shows

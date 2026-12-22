@@ -88,3 +88,37 @@ def test_a_paint_that_cannot_be_used_is_refused_where_it_is_given():
         for usable in ("#ff0000", (1, 0, 0), (1, 0, 0, 0.5), Gradient.linear(0, 0, 1, 0, [(0, "red"), (1, "blue")]),
                        strip(), strip().pattern(), Graphics(4, 4), None):
             give(usable)
+
+
+def test_a_gradient_whose_place_is_not_finite_is_refused_by_the_name_of_its_argument():
+    stops = [(0, "black"), (1, "white")]
+    for made, name in [
+        (lambda bad: Gradient.linear(bad, 0, 1, 0, stops), "x0"),
+        (lambda bad: Gradient.linear(0, 0, 1, bad, stops), "y1"),
+        (lambda bad: Gradient.radial(bad, 0, 1, stops), "x"),
+        (lambda bad: Gradient.radial(0, 0, bad, stops), "radius"),
+        (lambda bad: Gradient.sweep(0, bad, 0, 1, stops), "y"),
+        (lambda bad: Gradient.sweep(0, 0, bad, 1, stops), "start"),
+        (lambda bad: Gradient.sweep(0, 0, 0, bad, stops), "end"),
+        (lambda bad: Gradient.linear(0, 0, 1, 0, [(0, "black"), (bad, "white")]), "stops"),
+    ]:
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with pytest.raises(ValueError, match=f"'{name}' is a finite number"):
+                made(bad)
+
+
+def test_what_lies_past_an_edge_is_said_in_the_same_words_by_a_gradient_a_pattern_and_a_tile():
+    from sigil import fills
+
+    stops = [(0, "black"), (1, "white")]
+    for word in ("repeat", "reflect"):
+        Gradient.linear(0, 0, 1, 0, stops, spread_method=word)
+        linear("90deg", "black", "white", spread_method=word)
+        strip().pattern(word)
+        fills.tile(strip(), repeat=word)
+
+
+def test_an_image_has_a_pixel_at_least():
+    for width, height in ((0, 0), (0, 4), (4, 0)):
+        with pytest.raises(ValueError, match=f"an image {width} by {height} has no pixels"):
+            Image.from_rgba8(width, height, b"")

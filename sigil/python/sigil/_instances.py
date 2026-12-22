@@ -111,21 +111,29 @@ def rotations(value: object, count: int) -> Array:
     return np.broadcast_to(read, (count, 4))
 
 
+def _even(given: list) -> bool:
+    """Whether every one of a list holds as many numbers as the first, or none of them says how many it holds."""
+    try:
+        return len({len(each) for each in given}) <= 1
+    except TypeError:
+        return True
+
+
 def colors(name: str, value: object, count: int) -> Array:
     """The colour of each place: red, green, blue and straight alpha from 0 to 1, a row a place.
 
     ``value`` is an array of three or four numbers a place, or a list of
-    colours of any kind.
+    colours of any kind, no two of which need be written alike.
     """
     expected = f"a colour for each of the {count} places: an array of three or four numbers from 0 to 1, or a list of colours"
     if isinstance(value, str):
         raise TypeError(f"'{name}' is {expected}, not {value!r}")
-    if not isinstance(value, np.ndarray):
+    if not isinstance(value, np.ndarray) or value.dtype.kind not in "fiub":
         try:
             given = list(value)
         except TypeError:
             raise TypeError(f"'{name}' is {expected}, not {value!r}") from None
-        if any(isinstance(color, str) for color in given):
+        if any(isinstance(color, str) for color in given) or not _even(given):
             # Text said again is not read again.
             texts = {color: rgba(color) for color in set(color for color in given if isinstance(color, str))}
             given = [texts[color] if isinstance(color, str) else rgba(color) for color in given]

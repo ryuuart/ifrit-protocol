@@ -144,6 +144,16 @@ impl Instances {
         marks * self.places.len()
     }
 
+    /// Whether any place has an opacity of its own.
+    pub(crate) fn fades(&self) -> bool {
+        self.opacities.is_some()
+    }
+
+    /// Whether a stroke is as wide wherever the mark is placed.
+    pub(crate) fn has_even_strokes(&self) -> bool {
+        self.even_strokes
+    }
+
     /// Whether any place has a colour of its own.
     pub(crate) fn repaints(&self) -> bool {
         self.fills.is_some() || self.strokes.is_some()

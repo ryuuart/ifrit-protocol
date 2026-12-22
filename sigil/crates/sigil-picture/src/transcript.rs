@@ -6,7 +6,8 @@ use std::fmt::{self, Write as _};
 use kurbo::{Affine, BezPath, PathEl, Rect, Shape};
 use peniko::{BlendMode, Extend, Fill, ImageQuality};
 
-use crate::{Filter, Op, Paint, Picture};
+use crate::instances::Repainted;
+use crate::{Filter, Instances, Op, Paint, Picture};
 
 impl Picture {
     /// The picture as text: one line per operation, numbers rounded to two
@@ -158,7 +159,13 @@ impl fmt::Display for Transcribed<'_> {
                 if instances.repaints() {
                     f.write_str(" each in its colour")?;
                 }
-                Ok(())
+                if instances.fades() {
+                    f.write_str(" each at its opacity")?;
+                }
+                if instances.has_even_strokes() {
+                    f.write_str(" in even strokes")?;
+                }
+                write!(f, " {:08x}", checksum(instances))
             }
             Op::Push(layer) => {
                 f.write_str("layer")?;
@@ -193,6 +200,31 @@ impl fmt::Display for Transcribed<'_> {
             Op::Pop => f.write_str("end"),
         }
     }
+}
+
+/// A number that is another when a place, a colour or an opacity is, each
+/// told to as many decimals as a transcript writes.
+fn checksum(instances: &Instances) -> u32 {
+    let mut text = String::new();
+    let mut sum = 0x811c_9dc5_u32;
+    for place in instances.places() {
+        text.clear();
+        for coefficient in place.placed.as_coeffs() {
+            let _ = write!(text, "{} ", Number(coefficient));
+        }
+        let Repainted { fill, stroke, opacity } = place.repainted;
+        for color in [fill, stroke] {
+            text.push_str(&color.map_or_else(String::new, |color| color.to_hex()));
+            text.push(' ');
+        }
+        if let Some(opacity) = opacity {
+            let _ = write!(text, "{}", Number(f64::from(opacity)));
+        }
+        for byte in text.bytes() {
+            sum = (sum ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+        }
+    }
+    sum
 }
 
 /// A number to two decimals with trailing zeros dropped, and never `-0`.

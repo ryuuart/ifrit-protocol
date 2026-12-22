@@ -42,7 +42,7 @@ pub use instances::Instances;
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
 pub use outlines::{check_dashes, outline_tolerance};
 pub use picture::Picture;
-pub use subpaths::{ellipse, heading, is_closed, length, points, sample, subpaths};
+pub use subpaths::{ellipse, heading, is_closed, joined, length, points, sample, subpaths};
 
 pub use kurbo;
 pub use peniko;

@@ -50,7 +50,28 @@ struct Uploaded {
 impl ImageSources for Textures {
     const MARKS_CLIPS: bool = true;
 
-    fn source(&mut self, image: &Image, part: Option<RectU16>) -> ImageSource {
+    /// An image larger than a texture of the device may be is uploaded as
+    /// the part of it that is shown, and one shown at a part larger than
+    /// that is left out.
+    fn source(&mut self, image: &Image, part: Option<RectU16>) -> Option<ImageSource> {
+        let largest = self.device.limits().max_texture_dimension_2d;
+        if image.width().max(image.height()) > largest {
+            return match part {
+                Some(part) if u32::from(part.width().max(part.height())) <= largest => {
+                    self.source(&image.part(part), None)
+                }
+                _ => {
+                    let message = format!(
+                        "an image {} by {} is not drawn: this device's largest texture is {largest} on a side; \
+                         show a part of it, or draw it on the CPU",
+                        image.width(),
+                        image.height()
+                    );
+                    sigil_core::report_once("picture", &message);
+                    None
+                }
+            };
+        }
         let id = TextureId(image.id());
         let draw = self.draw;
         let entry = self.uploaded.entry(image.id()).or_insert_with(|| {
@@ -90,7 +111,8 @@ impl ImageSources for Textures {
             }
         });
         entry.last_used = draw;
-        ImageSource::external_texture(id, part.map_or(TextureRegion::Full, TextureRegion::Rect), entry.translucent)
+        let region = part.map_or(TextureRegion::Full, TextureRegion::Rect);
+        Some(ImageSource::external_texture(id, region, entry.translucent))
     }
 
     fn surface(&mut self, name: &str) -> Option<SurfaceSource> {

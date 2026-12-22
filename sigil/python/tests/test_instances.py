@@ -181,3 +181,66 @@ def test_places_that_are_the_same_say_so():
 
     assert told(np.eye(3)) == told(np.eye(3)) != told(np.eye(3) * 2)
     assert "at 3 places each in its colour" in told(np.eye(3))
+
+
+def test_colours_of_places_need_not_be_written_alike():
+    at = [(4, 4), (12, 4), (20, 4), (28, 4)]
+
+    def drawn(colors):
+        graphics = Graphics(32, 8)
+        graphics.no_stroke()
+        graphics.instances(Path.rect(-3, -3, 6, 6), at, fill=colors)
+        return pixels(graphics)
+
+    plain = drawn([(1, 0, 0, 1), (0, 1, 0, 0.5), (0, 0, 1, 1), (1, 0, 0, 1)])
+    assert drawn([(1, 0, 0), (0, 1, 0, 0.5), "blue", "#f00"]) == plain
+    assert drawn([(1, 0, 0), (0, 1, 0, 0.5), (0, 0, 1), (1, 0, 0)]) == plain
+    assert drawn(np.array(["red", "red", "red", "red"])) == drawn(["red"] * 4)
+    with pytest.raises((TypeError, ValueError)):
+        drawn([(1, 0, 0), (0, 1), (0, 0, 1), (1, 0, 0)])
+
+
+def test_marks_painted_with_a_composition_are_refused_by_what_draws_them():
+    from sigil.compositor import solid
+
+    graphics = Graphics(20, 20)
+    graphics.stroke(solid("red"))
+    with pytest.raises(TypeError, match=r"lines\(\) is stroked with a colour, a gradient, an image or a pattern"):
+        graphics.lines([(0, 0, 5, 5)])
+    with pytest.raises(TypeError, match=r"instances\(\) is stroked with"):
+        graphics.instances(Path.rect(0, 0, 4, 4), [(1, 1)])
+    graphics.lines([(0, 0, 5, 5)], stroke=["red"])
+    graphics.no_stroke()
+    graphics.fill(solid("red"))
+    with pytest.raises(TypeError, match=r"instances\(\) is filled with"):
+        graphics.instances(Path.rect(0, 0, 4, 4), [(1, 1)])
+
+
+def test_a_graphics_is_drawn_into_itself_as_far_as_it_has_come():
+    def begun():
+        graphics = Graphics(30, 10)
+        graphics.no_stroke()
+        graphics.fill("red")
+        graphics.rect(0, 0, 4, 4)
+        return graphics
+
+    for draw in (lambda into, mark: into.instances(mark, [(8, 2), (16, 4)]), lambda into, mark: into.draw(mark, 8, 2)):
+        for own in (lambda graphics: graphics, lambda graphics: graphics.picture):
+            itself, other = begun(), begun()
+            draw(itself, own(itself))
+            draw(other, begun())
+            assert pixels(itself) == pixels(other)
+
+
+def test_places_and_colours_and_opacities_that_differ_are_told_apart():
+    def told(at=((4, 4), (9, 4)), **stated):
+        graphics = Graphics(20, 20)
+        graphics.instances(stated.pop("mark", Path.rect(-1, -1, 2, 2)), at, **stated)
+        return graphics.finish().transcript()
+
+    sprite = Image.from_rgba8(1, 1, bytes([255, 0, 0, 255]))
+    said = [told(), told(((4, 4), (9, 5))), told(rotate=0.5), told(fill=["red", "blue"]), told(fill=["red", "navy"]),
+            told(mark=sprite), told(mark=sprite, opacity=[1, 0.5]), told(mark=sprite, opacity=[1, 0.25])]
+    assert len(set(said)) == len(said)
+    assert told() == told()
+    assert "each at its opacity" in said[-1]

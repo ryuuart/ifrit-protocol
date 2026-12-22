@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use kurbo::{Rect, Vec2};
 use sigil_core::{Error, Result};
@@ -26,13 +27,20 @@ struct Inner {
     height: u32,
     rgba: Vec<u8>,
     source: OnceLock<ImageSource>,
+    /// The parts cut out of it, by their left, top, right and bottom.
+    parts: Mutex<HashMap<[u16; 4], Image>>,
 }
 
 impl Image {
     /// Wraps straight RGBA8 pixels. The buffer must hold exactly
-    /// `width * height * 4` bytes, and neither side may exceed 65535, the
+    /// `width * height * 4` bytes, and each side is 1 to 65535 pixels, the
     /// largest an executor samples.
     pub fn from_rgba8(width: u32, height: u32, rgba: Vec<u8>) -> Result<Self> {
+        if width == 0 || height == 0 {
+            return Err(Error::new(format!(
+                "an image {width} by {height} has no pixels: each side is 1 or more"
+            )));
+        }
         let expected = width as usize * height as usize * 4;
         if rgba.len() != expected {
             return Err(Error::new(format!(
@@ -52,6 +60,7 @@ impl Image {
                 height,
                 rgba,
                 source: OnceLock::new(),
+                parts: Mutex::default(),
             }),
         })
     }
@@ -105,20 +114,35 @@ impl Image {
         (source.is_finite() && !shown.is_zero_area()).then(|| (shown, source.origin().to_vec2()))
     }
 
-    /// The pixels of a part of this image as an image of their own. The
-    /// part lies inside the image.
+    /// The pixels of a part of this image as an image of their own, or this
+    /// one where the part is all of it. The part lies inside the image.
+    ///
+    /// A part is cut once and kept with the image, until those kept hold
+    /// more pixels than the image does: the frames of a sheet are all kept,
+    /// and a window that moves across a picture keeps no trail of itself.
     pub(crate) fn part(&self, part: RectU16) -> Image {
+        let (width, height) = (usize::from(part.width()), usize::from(part.height()));
+        if (width, height) == (self.width() as usize, self.height() as usize) {
+            return self.clone();
+        }
+        let sides = [part.x0, part.y0, part.x1, part.y1];
+        let mut parts = self.inner.parts.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = parts.get(&sides) {
+            return kept.clone();
+        }
         let [left, right] = [part.x0, part.x1].map(|side| usize::from(side) * 4);
-        let rgba = self
-            .rgba8()
-            .chunks_exact(self.width() as usize * 4)
-            .skip(usize::from(part.y0))
-            .take(usize::from(part.height()))
-            .flat_map(|row| &row[left..right])
-            .copied()
-            .collect();
-        Self::from_rgba8(u32::from(part.width()), u32::from(part.height()), rgba)
-            .expect("the rows cut from an image are as long as the part of it")
+        let mut rgba = Vec::with_capacity(width * height * 4);
+        for row in self.rgba8().chunks_exact(self.width() as usize * 4).skip(usize::from(part.y0)).take(height) {
+            rgba.extend_from_slice(&row[left..right]);
+        }
+        let kept: usize = parts.values().map(|kept| kept.rgba8().len()).sum();
+        if kept + rgba.len() > self.rgba8().len() {
+            parts.clear();
+        }
+        let cut = Self::from_rgba8(u32::from(part.width()), u32::from(part.height()), rgba)
+            .expect("the rows cut from an image are as long as the part of it");
+        parts.insert(sides, cut.clone());
+        cut
     }
 
     pub fn from_png(bytes: &[u8]) -> Result<Self> {
@@ -237,5 +261,29 @@ mod tests {
         let refusal = Image::from_rgba8(4, 4, vec![0; 60]).unwrap_err();
         assert!(refusal.message().contains("64 bytes"));
         assert!(Image::from_png(b"not a png").is_err());
+    }
+
+    #[test]
+    fn an_image_of_no_size_is_refused() {
+        for (width, height) in [(0, 0), (0, 4), (4, 0)] {
+            let refusal = Image::from_rgba8(width, height, Vec::new()).unwrap_err();
+            assert!(refusal.message().contains(&format!("{width} by {height} has no pixels")));
+        }
+    }
+
+    #[test]
+    fn a_part_is_cut_once_and_all_of_an_image_is_the_image() {
+        let sheet = Image::from_rgba8(8, 4, (0..128).collect()).unwrap();
+        let frame = |left: u16| RectU16::new(left, 1, left + 2, 3);
+        let first = sheet.part(frame(2));
+        assert_eq!(first.rgba8(), [&sheet.rgba8()[40..48], &sheet.rgba8()[72..80]].concat());
+        assert_eq!(sheet.part(frame(2)).id(), first.id());
+        assert_eq!(sheet.part(RectU16::new(0, 0, 8, 4)).id(), sheet.id());
+        // A window that moves on for ever keeps no more pixels than the image has.
+        for left in (0..6).cycle().take(40) {
+            sheet.part(frame(left));
+            let kept: usize = sheet.inner.parts.lock().unwrap().values().map(|part| part.rgba8().len()).sum();
+            assert!(kept <= sheet.rgba8().len());
+        }
     }
 }

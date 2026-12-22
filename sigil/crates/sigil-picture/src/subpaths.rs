@@ -13,6 +13,11 @@ const ARCLEN_ACCURACY: f64 = 1e-3;
 /// says nothing of where the segment heads.
 const NO_HEADING: f64 = 1e-9;
 
+/// How much shorter than the farthest an outline reaches from its first
+/// point two of its points stand apart when only rounding parts them, and
+/// the finest its curves are taken for lines to.
+const ROUNDING: f64 = 1e-9;
+
 /// An ellipse about `center`, closed.
 ///
 /// workaround: kurbo writes an ellipse as an arc once round, which comes
@@ -22,7 +27,39 @@ pub fn ellipse(center: Point, radii: Vec2) -> BezPath {
     let ellipse = Ellipse::new(center, radii, 0.0);
     let mut path = ellipse.to_path(outline_tolerance(ellipse.bounding_box()));
     path.close_path();
-    path
+    joined(path)
+}
+
+/// `path` with each closed subpath whose last segment comes back to where
+/// it began to within rounding ending there exactly, so that closing it
+/// adds no line of its own.
+pub fn joined(path: BezPath) -> BezPath {
+    let mut elements = path.into_elements();
+    let mut began = 0;
+    for index in 0..elements.len() {
+        match elements[index] {
+            PathEl::MoveTo(_) => began = index,
+            PathEl::ClosePath if index > began => {
+                let (PathEl::MoveTo(start), Some(end)) = (elements[began], elements[index - 1].end_point()) else {
+                    continue;
+                };
+                let reach = extent(elements[began..index].iter().filter_map(PathEl::end_point), start);
+                if (end - start).hypot() <= reach * ROUNDING {
+                    match &mut elements[index - 1] {
+                        PathEl::LineTo(end) | PathEl::QuadTo(_, end) | PathEl::CurveTo(_, _, end) => *end = start,
+                        PathEl::MoveTo(_) | PathEl::ClosePath => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    BezPath::from_vec(elements)
+}
+
+/// How far from `start` the farthest of `points` is.
+fn extent(points: impl Iterator<Item = Point>, start: Point) -> f64 {
+    points.fold(0.0, |farthest: f64, point| farthest.max((point - start).hypot()))
 }
 
 /// The subpaths of `path`, each an outline of its own that begins with a
@@ -54,21 +91,48 @@ pub fn is_closed(path: &BezPath) -> bool {
 }
 
 /// The points of the straight lines that stand for `path`, no further from
-/// its curves than about `tolerance`. A closed subpath does not say the
-/// point it began at again.
+/// its curves than about `tolerance`, which is taken as no finer than the
+/// lines are told apart from the curve by rounding. A closed subpath does
+/// not say the point it began at again.
 pub fn points(path: &BezPath, tolerance: f64) -> Vec<Point> {
-    let mut points = Vec::new();
+    let bounds = path.bounding_box();
+    let tolerance = tolerance.max(bounds.width().max(bounds.height()) * ROUNDING).max(f64::MIN_POSITIVE);
+    let mut points: Vec<Point> = Vec::new();
     for subpath in subpaths(path) {
         let first = points.len();
-        kurbo::flatten(&subpath, tolerance, |element| match element {
-            PathEl::MoveTo(point) | PathEl::LineTo(point) => points.push(point),
-            PathEl::ClosePath if points.len() > first + 1 && points.last() == points.get(first) => {
+        for element in subpath.elements() {
+            let Some(end) = element.end_point() else {
+                if points.len() > first + 1 {
+                    let start = points[first];
+                    leave_out(&mut points, first + 1, start);
+                }
+                continue;
+            };
+            if let (PathEl::QuadTo(..) | PathEl::CurveTo(..), Some(start)) = (element, points.last().copied()) {
+                let from = points.len();
+                kurbo::flatten([PathEl::MoveTo(start), *element], tolerance, |line| {
+                    if let PathEl::LineTo(point) = line {
+                        points.push(point);
+                    }
+                });
+                // workaround: kurbo may say the end of a curve twice, the
+                // first time as a place on the curve that rounding parts from it.
                 points.pop();
+                leave_out(&mut points, from, end);
             }
-            _ => {}
-        });
+            points.push(end);
+        }
     }
     points
+}
+
+/// Drops the last of `points`, back to the one at `from`, that only
+/// rounding parts from `end`.
+fn leave_out(points: &mut Vec<Point>, from: usize, end: Point) {
+    let reach = extent(points[from.saturating_sub(1)..].iter().copied(), end);
+    while points.len() > from && (points[points.len() - 1] - end).hypot() <= reach * ROUNDING {
+        points.pop();
+    }
 }
 
 /// The length of `path`, every subpath end to end.
@@ -137,6 +201,8 @@ pub fn heading(segment: PathSeg, parameter: f64) -> f64 {
 mod tests {
     use std::f64::consts::{FRAC_PI_2, PI};
 
+    use kurbo::Affine;
+
     use super::*;
 
     fn path(data: &str) -> BezPath {
@@ -177,6 +243,32 @@ mod tests {
                 assert!(100.0 - middle.to_vec2().hypot() < tolerance * 1.2 + 0.02);
             }
         }
+    }
+
+    #[test]
+    fn a_closed_curve_says_the_point_it_began_at_once() {
+        for index in 0..200 {
+            let step = f64::from(index);
+            let center = Point::new(3.3 + step * 7.7, -7.1 - step * 0.37);
+            let round = ellipse(center, Vec2::new(12.0 + step * 0.3, 5.0 + step * 0.11));
+            let turned = Affine::rotate(step) * joined(kurbo::Circle::new(center, 1.0 + step).to_path(0.01));
+            for path in [round, turned] {
+                let points = points(&path, 0.1);
+                for (place, point) in points.iter().enumerate() {
+                    let next = points[(place + 1) % points.len()];
+                    assert!((*point - next).hypot() > 1e-6, "{index}: {place} of {}: {point:?} {next:?}", points.len());
+                }
+                let ends: Vec<Point> = path.elements().iter().filter_map(PathEl::end_point).collect();
+                assert_eq!(ends.first(), ends.last(), "{index}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_lines_of_a_curve_are_no_finer_than_rounding_tells_them_from_it() {
+        let round = ellipse(Point::ORIGIN, Vec2::new(100.0, 100.0));
+        assert!(points(&round, 1e-300).len() < 100_000);
+        assert_eq!(points(&path("M3 3 Z"), 1e-300).len(), 1);
     }
 
     #[test]
