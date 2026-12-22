@@ -167,6 +167,9 @@ state is a stack:
   `point`, `triangle`, `quad`, `polygon`, `arc`, `bezier`, `path`, and
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
   `end_shape`
+- one mark many times: `instances(mark, at, rotate=, scale=, fill=,
+  stroke=)` draws a path, an image, a picture or another graphics at
+  every row of an array, below
 - layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=):`
   draws a group apart and composites it as one. `blend=` names how the
   group meets what is beneath it: a CSS `mix-blend-mode` name mixes
@@ -198,6 +201,32 @@ state is a stack:
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
+
+**Thousands of marks are one call.** `instances` takes a mark and arrays,
+and draws the mark as if the pen moved to each place, turned, scaled and
+drew it, in one operation with no loop in Python:
+
+```python
+import numpy as np
+
+from sigil import Graphics, Path
+
+graphics = Graphics(400, 300)
+graphics.no_stroke()
+chance = np.random.default_rng(1)
+places = chance.uniform((0, 0), (400, 300), (5000, 2))
+graphics.instances(Path.rect(-3, -0.5, 6, 1), places, rotate=places[:, 0] / 60, fill=chance.uniform(0, 1, (5000, 3)))
+```
+
+`at=` is a row `(x, y)` a place. `rotate=` and `scale=` are one number for
+all or one for each, and `scale=` may be `(across, down)` for each; a
+stroke is scaled with its mark. A path is drawn about its own origin in
+the pen's paint, an image with its middle on the place, and another
+graphics or a picture as it was recorded, about its origin. `fill=` and
+`stroke=` give each place a colour of its own: an array of three or four
+numbers from 0 to 1 a row, or a list of colours. `palette[index]` over an
+array of colours is one from a palette. A mark holds no layer and shows no
+composition; a layer goes round the whole call.
 
 A gradient and an image go on past their edge as they are told to:
 
@@ -1467,6 +1496,12 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
 - placement, on every shape: `at`, `rotate` (three turns about x, y, z or
   a quaternion from `sigil.world.turn`), `scale`, `key`;
   `sigil.world.group` moves several objects as one body
+- one body many times: `sigil.world.instances(body, at, rotate=, scale=,
+  color=)`, where the arrays are a row a place, as `graphics.instances`
+  takes them, `at` and `scale` with a z and `rotate` three turns or a
+  quaternion. It is one object, moved whole by `placed` and `group`, and
+  the renderer draws its bodies together. A `color` for each stands in
+  place of the material's
 - material, on every shape or as `sigil.world.material`: `color`,
   `texture`, `emissive`, `emissive_strength`, `emissive_texture`,
   `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
@@ -2104,8 +2139,10 @@ pointer.y`. `rope(x0, y0, x1, y1, count)` and `cloth` are points linked
 so. `iterations=` makes links stiffer. A constraint is a function of positions that answers where
 they may be, such as above a floor.
 
-To draw many points write them as one path, which `sketches/flock.py`
-does for birds, drops and threads.
+To draw many points give `graphics.instances` their arrays:
+`graphics.instances(mark, points.positions, scale=points.values["size"])`.
+Lines between points are one path. `sketches/flock.py` draws birds and
+threads so.
 
 ## Shapes: `sigil.shapes`
 

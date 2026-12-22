@@ -2,8 +2,8 @@
 
 Each is points a sketch holds and moves on in ``update``, on a step of
 their own, so a still at a moment is the same picture at any frame rate.
-The birds and the threads are each drawn as one path, and the drops as
-one for each colour.
+The birds are one shape drawn at all their places by one call, the threads
+are one path, and the drops are one for each colour.
 
 EDIT THESE FIRST
   FLOCK — how the birds weigh keeping apart, heading alike and staying together.
@@ -24,6 +24,10 @@ WIDTH, HEIGHT = 360, 420  # each panel's size, in units
 FLOCK = physics.flock(separation=1.5, alignment=1, cohesion=0.8, radius=50)
 MOUTH = physics.Emitter(at=((174, 186), 400), rate=500, angle=(-1.75, -1.39), speed=(480, 740), life=(1, 2))
 WIND = physics.wind(150, frequency=0.004)
+
+
+# A bird heads to the right until it is turned.
+BIRD = Path.polygon([(7, 0), (-5, 3.5), (-5, -3.5)])
 
 
 def lines(ends: np.ndarray) -> Path:
@@ -54,11 +58,8 @@ class Flock:
     def flock(self, graphics):
         graphics.no_stroke()
         graphics.fill(PALETTE.cool)
-        way = self.birds.velocities / np.linalg.norm(self.birds.velocities, axis=1, keepdims=True)
-        side = way[:, ::-1] * (-1, 1)
-        corners = np.concatenate([self.birds.positions + ahead * way + across * side
-                                  for ahead, across in ((7, 0), (-5, 3.5), (-5, -3.5))], axis=1)
-        graphics.path(Path.from_svg("M%.2f %.2fL%.2f %.2fL%.2f %.2fZ" * len(way) % tuple(corners.ravel().tolist())))
+        across, down = self.birds.velocities.T
+        graphics.instances(BIRD, self.birds.positions, rotate=np.arctan2(down, across))
 
     def fountain(self, graphics):
         graphics.no_fill()
@@ -77,8 +78,7 @@ class Flock:
         graphics.path(lines(self.cloth.positions[self.cloth.links]))
         graphics.no_stroke()
         graphics.fill(PALETTE.ink)
-        for x, y in self.cloth.positions[self.cloth.pinned]:
-            graphics.circle(x, y, 7)
+        graphics.instances(Path.circle(0, 0, 3.5), self.cloth.positions[self.cloth.pinned])
 
     def draw(self):
         self.tree.render(kit.stage(
