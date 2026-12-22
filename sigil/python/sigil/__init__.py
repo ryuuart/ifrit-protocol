@@ -22,6 +22,12 @@ The pieces, each a module that stands on its own:
     Stock shapes as paths: CSS's basic shapes, stars, sectors, blobs, arrows, spirals.
 ``sigil.arrange``
     Where a run of things goes: along a path, round a ring, in the cells of a rectangle.
+``sigil.route``
+    A wire from one box to another, as a path.
+``sigil.fills``
+    Generated fills: stripes, rings, dots, noise, grain, the distance field of a path.
+``sigil.glyphs``
+    A set text split into glyphs, words or lines, each moved on its own.
 ``sigil.color``, ``sigil.geometry``
     Colours and transforms as values.
 ``sigil.io``
@@ -47,7 +53,8 @@ from . import _native
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
 from . import (
-    arrange, color, compositor, elements, geometry, guest, io, kit, motion, page, shapes, sketchbook, text, world,
+    arrange, color, compositor, elements, fills, geometry, glyphs, guest, io, kit, motion, page, route, shapes,
+    sketchbook, text, world,
 )
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
@@ -62,8 +69,8 @@ __version__ = "0.1.0"
 __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor",
-    "device", "elements", "geometry", "guest", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page",
-    "render", "render_cpu", "set_reporter", "shapes", "sketch", "sketchbook", "text", "world",
+    "device", "elements", "fills", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page",
+    "render", "render_cpu", "route", "set_reporter", "shapes", "sketch", "sketchbook", "text", "world",
 ]
 
 

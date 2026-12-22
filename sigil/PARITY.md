@@ -39,8 +39,8 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 19 |
-| nothing is absent, and something is by hand | 125 |
+| every word is said | 66 |
+| nothing is absent, and something is by hand | 78 |
 | something is absent | 72 |
 
 Of the 72, one thing is absent for 53, two for 17, and three for 2.
@@ -73,42 +73,41 @@ operations on paths, annotations of a text, an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | How a sketch gets there |
 | --- | --- | ---: | --- |
-| The house's pieces: stage, comparison, well, section, readout | `kit::stage`, `comparison`, `well`, `section`, `cell`, `readout`, `formatted` | 155 | `sigil.kit` holds the palette, the type and a page with its style sheet; each piece is written out where it is wanted |
-| Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | a `shader` is a paint: the pen's `fill` and `stroke` take one for shapes, outlines and text, and `image` shows one in a rectangle; the program is the sketch's own WGSL, there being no stock field, noise or pattern |
 | Strokes on an element's outline: caps, joins, dashes, a part of the way round, inside or outside the edge | `stroke(...)` in `stroke`, `foreground`, `background`; `spans::upTo`, `corners`, `edges`; `StrokePosition`; `decorationOutline` | 64 | `border` is one colour all the way round; any other stroke is a step in the element's `paint` that strokes `placed.outline` with the pen's `stroke`, `stroke_cap`, `stroke_join` and `dash` |
 | A page that states its own surface for a scene's light | `surface::program`, `surface::unlit`, `normalFromHeight`, `compose::relief` | 29 | a material's maps are drawings: the page is painted once more for each map |
 | Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | what is to be filtered is drawn in a graphics or a tree of its own, and a `shader` over it is shown with `image` where the drawing stood; for what lies beneath, the same drawing is shown plain and then filtered under a clip |
 | Entrances, exits and transitions | `enter`, `exit`, `transition`, the kit's entrances | 24 | `sigil.motion` on values the sketch holds; an element that has left the tree is the sketch's to keep until it is gone |
-| Stock effects on the glyphs of a text | `textFx` | 21 | glyph by glyph: a `Layout` gives its glyphs and the pen's `glyph` and `glyphs` draw them where the sketch puts them |
 | Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | a `shader` that reads a drawing of the tile at `fract` of where it is, shown with `image`; a region of an image is the image moved under a `layer(clip=)` |
 | Glow | `Filter::glow` | 13 | the drawing again in a blurred `layer` blended `add` |
 | Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `sigil.text` sets text into a `Flow` with shapes cut out of it and says where the text that did not fit starts; a `text` element takes neither |
 | Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge`, `by::spans` | 11 | by alpha, a `layer` blended `destination-in` inside the layer that holds what it masks; by luminance or an edge, a `shader` over two drawings that multiplies one by what it reads of the other, shown with `image` |
-| Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, a `Path` of curves through the points and `sigil.arrange.along`; in space, NumPy |
+| Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, `sigil.shapes.curve` through the points and `sigil.arrange.along` it; in space, NumPy |
 | Messages from outside | `data::connect`, `Connection`, `Message` | 8 | a Python library of the sketch's choosing |
-| Wires routed between elements | `routers::`, `connect::` | 7 | `Tree.find` gives each box; the route is the sketch's |
 | Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.world.Mesh` takes points and triangles |
 | Particles, flocking and constrained bodies | `physics::` | 4 | NumPy |
+| Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 4 | the text set again for each glyph or each change; a `shader` handed the boxes `sigil.glyphs.split` answers |
+| Wires through a run of stops: at any angle, at 45 degrees, round a centre | `routers::polyline`, `octilinear`, `orbit` | 3 | `sigil.shapes.polygon` through the stops with a `corner_radius`; trigonometry |
 | A texture that plays through a sheet of frames | `flipbook` | 2 | the sketch draws the frame it is at |
 
-Four of these rows go one way: generated fills, filters past blur and
-shadow, masks and repeating fills are each a composition shown in a
-drawing, made at the size it is shown at, and 48 sketches reach for at
-least one of them and for nothing that is absent. The way is open and
-bare: the program is WGSL the sketch writes, there being no stock field,
-noise, pattern, bevel or mask to name; and it is drawn on a graphics
-device only. A drawing a world wears takes one as any drawing does.
+Three of these rows go one way: filters past blur and shadow, masks and
+repeating fills are each a composition shown in a drawing, made at the
+size it is shown at, and 26 sketches reach for at least one of them and
+for nothing that is absent. The way is open and bare: the program is WGSL
+the sketch writes, there being no stock bevel, mask or tile to name; and
+it is drawn on a graphics device only. A drawing a world wears takes one
+as any drawing does.
 
-Of the 144 sketches for which nothing is absent, 19 have every word. With
-the house's pieces said there are 56; with the strokes on an element's
-outline as well, 63; with presence and curves through points as well, 65.
-With those four said as well, each step is 27, 75, 91 and 93.
+Of the 144 sketches for which nothing is absent, 66 have every word. With
+the strokes on an element's outline said there are 81; with presence and
+glow as well, 91; with text flow and a page's own surface as well, 103.
+With those three said as well, each step is 76, 96, 114 and 127.
 
 ## What is said
 
 | What the catalogue's sketches draw | Their words | Sketches | Here |
 | --- | --- | ---: | --- |
 | Boxes in rows, columns and grids, with gaps, padding and placed boxes | `column`, `row`, `gap`, `padding`, `absolute`, `inset`, `alignItems`, `justifyContent`, `flexGrow` | 187 | the layout settings of `sigil.elements`, which are CSS's box properties; CSS itself in `sigil.page` |
+| The house's pieces: stage, comparison, well, section, readout | `kit::stage`, `comparison`, `well`, `section`, `cell`, `readout`, `formatted` | 155 | `sigil.kit`: `stage`, `section`, `comparison`, `figure`, `well` and `output` each answer an element, styled by class from the one sheet `kit.SHEET`; a cell is a `figure` round a `well`, a readout is an `output`, and a formatted figure is Python's own format; figures side by side do not share rows, so a line that wraps in one moves that one alone |
 | Style sheets, classes and custom properties | `StyleSheet`, `applyStyleSheet`, `styleClass`, `var`, `role` | 137 | `classes` on every element of `sigil.elements`, `rule(selector, ...)` stating the declarations an element takes, and a `Sheet` given to a tree or to any element, matched by kind, class and `:root` with CSS's precedence; CSS as text in `sigil.page`. Not said: custom properties, and selectors with combinators or structural pseudo-classes |
 | Type: family, size, weight, spacing, alignment, wrapping, a limit of lines | `font`, `fontFamily`, `fontSize`, `fontWeight`, `letterSpacing`, `lineHeight`, `textAlign`, `textWrap`, `hyphens`, `textIndent`, `maxTextLines` | 135 | the text style every element hands down, and what `text` takes: `wrap`, `max_lines`, `ellipsis`, `indent`, `hanging` |
 | The pieces of a document: headings, paragraphs, captions, rules | `document::h1`, `paragraph`, `caption`, `eyebrow`, `lead`, `label`, `footer` | 100 | the tags of `sigil.page` |
@@ -119,6 +118,7 @@ With those four said as well, each step is 27, 75, 91 and 93.
 | Rounded corners, and clipping to them | `borderRadius`, `overflow` | 84 | `border_radius`, `overflow` |
 | Immediate drawing with a pen | `draw::Pen` | 72 | `sigil.draw.Graphics`, and `canvas` for a pen inside a tree |
 | Gradient fills | `linearGradient`, `radialGradient` | 68 | `linear`, `radial`, `sweep`, laid against the box, with stops before 0 or past 1 standing where they are written; a function of the box's size for any other |
+| Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | `sigil.fills`: `stripes`, `rings`, `rays`, `checker`, `dots`, `turbulence` with SVG's words for noise, `grain` and the `distance` field of a path, each the paint `shader` answers, so it fills shapes, outlines, text and elements, stated in units and the same at any scale; a sketch's own program is still a `shader`. They are drawn on a graphics device only. Not said: a gradient that repeats, cellular noise, a halftone that swells along a ramp, a stipple |
 | An element whose outline is a shape, not its box | `shape(...)` | 59 | `shape` on an element: a path stretched over its box, or a function of the box's size; its fill, border, shadows and what it cuts off follow it |
 | Stock shapes: star, squircle, sector, annulus, blob, arrow, spiral, ticks | `shapes::star`, `squircle`, `sector`, `annulus`, `blob`, `arrow`, `spiral`, `chamfered`, `notched`, `ticks`, `arc` | 48 | `sigil.shapes`: `star`, `regular_polygon`, `blob`, `arrow`, `spiral` and `ticks`; one `sector` that is a slice, a ring or an arc; and CSS's `circle`, `ellipse`, `inset`, `rect`, `xywh`, `polygon` and `path`, whose rectangles and polygons take a `corner_radius` and CSS's `corner_shape`, which says the squircle, the chamfer and the notch. Each answers a `Path` for the pen, an element's `shape` or a layer's `clip`; `contain` holds one to its proportions in an element |
 | Shadows and blur | `Filter::shadow`, `Filter::blur` | 36 | `box_shadow`, `text_shadow`, `blur`; the pen's `layer(shadow=, blur=)` |
@@ -128,6 +128,7 @@ With those four said as well, each step is 27, 75, 91 and 93.
 | Easings, waves, chance and envelopes as signals | `chance::`, `envelope::` | 26 | `sigil.motion`: CSS's easings by name, as text or as calls, with the families from `sine` to `bounce`; `sine`, `square`, `sawtooth` and `triangle` with a frequency or a period and a phase; `envelope` with attack, decay, sustain and release; `random`, `random_item` and `noise`, the same for the same seed and index. A curve through points in space is geometry and is not among them |
 | Which sibling stands in front | `zIndex` | 19 | `z_index` |
 | Stretches of a text in their own type and ink | `span`, `weave::rich` | 17 | `span` |
+| Stock effects on the glyphs of a text | `textFx` | 17 | `sigil.glyphs`: `split` a layout into its glyphs, words or lines, each piece drawn moved, turned, scaled, skewed and faded about its own centre by a `Move`; `enter`, `wave` and `jitter` answer a move for a piece's turn and the time, and `scramble` a text that settles. In a tree, inside a `canvas` |
 | An image fitted to its box | `Fit`, `imageRendering` | 15 | `fit` on an `image` |
 | Text along a path | `textOnPath` | 13 | the pen's `text_along`; in a tree, inside a `canvas` |
 | Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; a blurred layer added back in `sigil.compositor` |
@@ -136,6 +137,7 @@ With those four said as well, each step is 27, 75, 91 and 93.
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit`, `Tree.find` |
 | Text in outline | `textStroke` | 5 | the pen's `stroke` with `no_fill`, before `text` |
 | Passes over a frame | `geometryPass`, `postPass` | 4 | `sigil.compositor`: `stack`, `layer`, `shader`, `previous` |
+| Wires routed between elements | `connect::`, `routers::orthogonal`, `arc`, `straight`, `Bend` | 4 | `sigil.route.wire` from one box to another: an elbow with a `corner_radius`, a curve, a straight line or an arc, leaving and entering by the sides that face each other unless told; a box is four numbers or what `Tree.find` answers |
 | Another program's picture, read as the texture it is | `sketch::Guest`, Syphon | 3 | `sigil.guest.Guest`, a maker shown by whatever shows one; a sketch's own frames go out with `watch --syphon` |
 
 ## What is not weighed
@@ -184,131 +186,131 @@ every word that was counted.
 | `xcom_battlescape` |  |  |
 | `python_bindings` |  |  |
 | `python_numpy_bridge` |  |  |
+| `cjk_rules` |  |  |
+| `data_scales` |  |  |
+| `data_sources` |  |  |
+| `decay_step` |  |  |
+| `document_styles` |  |  |
+| `frame_inputs` |  |  |
+| `gif_frames` |  |  |
+| `grid_layouts` |  |  |
+| `guest_picture` |  |  |
+| `hello` |  |  |
+| `live_settling` |  |  |
+| `motion_engine` |  |  |
+| `optical_kerning` |  |  |
+| `paint_boxes` |  |  |
+| `pixfont_dotsprite` |  |  |
+| `python_bloom_specimen` |  |  |
+| `python_instrument_board` |  |  |
+| `python_kit_pieces` |  |  |
+| `rich_slot_reserve` |  |  |
+| `text_paints` |  |  |
+| `text_wrap` |  |  |
+| `encode_write` |  |  |
+| `fibonacci` |  |  |
+| `nine_slice` |  |  |
+| `observable_reaction_diffusion` |  |  |
+| `p5_fractal_garden` |  |  |
+| `p5_mixed_forms` |  |  |
+| `p5_refractive_metaballs` |  |  |
+| `python_kit_specimen` |  |  |
+| `python_layer_stack` |  |  |
+| `resource_hub` |  |  |
+| `surface_components` |  |  |
+| `frame_grid` |  |  |
+| `material_atlas` |  |  |
+| `border_weave` |  |  |
+| `l_systems` |  |  |
+| `twoadvanced_equipment` |  |  |
+| `web_panel` |  |  |
+| `blend_options` |  |  |
+| `contour_poses` |  |  |
+| `packing` |  |  |
+| `pattern_sequence` |  |  |
+| `sdf_star` |  |  |
+| `winamp_base` |  |  |
+| `noise_shelf` |  |  |
+| `noise_sheet` |  |  |
+| `thaumonomicon` |  |  |
 | `borges_library` |  | text flow |
-| `cjk_rules` |  | house pieces |
 | `constructivist_radio` |  | text flow |
-| `data_scales` |  | house pieces |
-| `data_sources` |  | house pieces |
-| `decay_step` |  | house pieces |
-| `document_styles` |  | house pieces |
 | `evangelion` |  | filters |
 | `fludd_monochord` |  | filters |
-| `frame_inputs` |  | house pieces |
-| `gif_frames` |  | house pieces |
-| `grid_layouts` |  | house pieces |
-| `guest_picture` |  | house pieces |
-| `hello` |  | house pieces |
-| `live_settling` |  | house pieces |
-| `motion_engine` |  | house pieces |
-| `optical_kerning` |  | house pieces |
-| `paint_boxes` |  | house pieces |
-| `pixfont_dotsprite` |  | house pieces |
-| `python_bloom_specimen` |  | house pieces |
 | `python_hello_compose` |  | presence |
-| `python_instrument_board` |  | house pieces |
-| `python_kit_pieces` |  | house pieces |
-| `rich_slot_reserve` |  | house pieces |
-| `text_paints` |  | house pieces |
-| `text_wrap` |  | house pieces |
 | `voyager_instruction_plate` |  | filters |
-| `encode_write` |  | house pieces |
-| `fibonacci` |  | house pieces |
-| `nine_slice` |  | house pieces |
-| `observable_reaction_diffusion` |  | generated fills |
-| `p5_fractal_garden` |  | generated fills |
-| `p5_mixed_forms` |  | house pieces |
-| `p5_refractive_metaballs` |  | generated fills |
-| `python_kit_specimen` |  | house pieces |
-| `python_layer_stack` |  | generated fills |
-| `resource_hub` |  | house pieces |
 | `shadow_play` |  | lit page |
-| `surface_components` |  | house pieces |
-| `frame_grid` |  | house pieces |
-| `material_atlas` |  | house pieces |
-| `border_weave` |  | house pieces |
-| `l_systems` |  | house pieces |
 | `nostromo_monitor` |  | filters |
-| `twoadvanced_equipment` |  | house pieces |
-| `web_panel` |  | house pieces |
 | `bg3_dice_roll` |  | strokes |
-| `blend_options` |  | house pieces |
-| `contour_poses` |  | house pieces |
-| `packing` |  | house pieces |
-| `channel_bind` |  | house pieces, feeds |
-| `control_surfaces` |  | house pieces, feeds |
-| `cue_deck` |  | house pieces, feeds |
-| `feed_events` |  | house pieces, feeds |
-| `float_planes` |  | house pieces, lit page |
-| `guest_body` |  | house pieces, lit page |
-| `paragraph_sheet` |  | text flow, house pieces |
-| `pattern_sequence` |  | house pieces, generated fills |
-| `phone_sky` |  | house pieces, feeds |
-| `python_entrances` |  | text effects, presence |
-| `python_text_fx` |  | text effects, presence |
-| `sdf_star` |  | house pieces, generated fills |
-| `threaded_story` |  | text flow, house pieces |
-| `winamp_base` |  | house pieces, generated fills |
-| `paint_shelf` |  | house pieces, repeating fills |
-| `coverage_boundary` |  | strokes, house pieces |
-| `feed_sky` |  | house pieces, feeds |
-| `lantern_room` |  | house pieces, lit page |
-| `noise_shelf` |  | house pieces, generated fills |
-| `penrose_paving` |  | strokes, house pieces |
-| `routers_straight` |  | house pieces, routing |
-| `tile_map` |  | house pieces, repeating fills |
-| `bound_lane` |  | strokes, house pieces |
-| `curve_shelf` |  | strokes, house pieces |
-| `flocking` |  | house pieces, physics |
-| `horizontal_flow` |  | text flow, house pieces |
-| `mawarikomi` |  | text flow, house pieces |
-| `noise_sheet` |  | house pieces, generated fills |
-| `shape_tour` |  | strokes, house pieces |
+| `channel_bind` |  | feeds |
+| `control_surfaces` |  | feeds |
+| `cue_deck` |  | feeds |
+| `feed_events` |  | feeds |
+| `float_planes` |  | lit page |
+| `guest_body` |  | lit page |
+| `paragraph_sheet` |  | text flow |
+| `phone_sky` |  | feeds |
+| `python_entrances` |  | presence |
+| `python_text_fx` |  | presence |
+| `threaded_story` |  | text flow |
+| `paint_shelf` |  | repeating fills |
+| `coverage_boundary` |  | strokes |
+| `feed_sky` |  | feeds |
+| `lantern_room` |  | lit page |
+| `penrose_paving` |  | strokes |
+| `routers_straight` |  | routes through stops |
+| `tile_map` |  | repeating fills |
+| `bound_lane` |  | strokes |
+| `curve_shelf` |  | strokes |
+| `flocking` |  | physics |
+| `horizontal_flow` |  | text flow |
+| `mawarikomi` |  | text flow |
+| `shape_tour` |  | strokes |
+| `operator_dial` |  | strokes |
+| `annotated_margin` |  | presence |
+| `blur_falloff` |  | filters |
+| `bousen` |  | presence |
+| `ember_decode` |  | glyph passes |
+| `field_shelf` |  | repeating fills |
+| `matte_luma` |  | masks |
+| `tategaki` |  | presence |
+| `zellige` |  | strokes |
+| `stock_materials` |  | strokes |
+| `chevreul_circle` |  | strokes |
+| `service_map` |  | strokes |
+| `cde_motif` |  | masks |
+| `black_watch` |  | strokes |
+| `flow_fields` |  | physics |
+| `composer_queries` |  | strokes |
+| `elastic_type` |  | strokes |
+| `karaoke_wipe` |  | strokes |
 | `vagrant_story_target` |  | text flow, lit page |
-| `operator_dial` |  | strokes, house pieces |
 | `rota_convocationis` |  | strokes, glow |
-| `annotated_margin` |  | text effects, presence, house pieces |
-| `blur_falloff` |  | house pieces, generated fills, filters |
-| `bousen` |  | text effects, presence, house pieces |
-| `chrome_type` |  | strokes, house pieces, filters |
-| `ember_decode` |  | text effects, house pieces, generated fills |
-| `field_shelf` |  | house pieces, generated fills, repeating fills |
-| `kinetic_card` |  | text effects, presence, house pieces |
-| `matte_luma` |  | house pieces, generated fills, masks |
-| `tategaki` |  | text effects, presence, house pieces |
-| `zellige` |  | strokes, house pieces, generated fills |
-| `cascade` |  | strokes, presence, house pieces |
-| `python_type_atelier` |  | strokes, text flow, house pieces |
-| `stock_materials` |  | strokes, house pieces, generated fills |
+| `chrome_type` |  | strokes, filters |
+| `kinetic_card` |  | glyph passes, presence |
+| `cascade` |  | strokes, presence |
+| `python_type_atelier` |  | strokes, text flow |
+| `text_on_path` |  | strokes, repeating fills |
+| `crt_bloom` |  | glow, filters |
+| `dunhuang_star_chart` |  | strokes, routes through stops |
+| `vertigo_titles` |  | strokes, filters |
+| `axis_ripple` |  | strokes, glyph passes |
+| `matrix_rain` |  | glow, glyph passes |
+| `tonhalle_posters` |  | strokes, masks |
+| `shipping_forecast` |  | strokes, presence |
+| `nightingale_coxcomb` |  | strokes, presence |
 | `eva_magi_deliberation` |  | strokes, filters, masks |
-| `chevreul_circle` |  | strokes, house pieces, generated fills |
-| `service_map` |  | strokes, house pieces, routing |
-| `text_on_path` |  | strokes, house pieces, repeating fills |
-| `cde_motif` |  | house pieces, generated fills, masks |
-| `black_watch` |  | strokes, house pieces, generated fills |
-| `flow_fields` |  | house pieces, physics, generated fills |
-| `composer_queries` |  | strokes, house pieces, routing |
-| `thaumonomicon` |  | house pieces, routing, generated fills |
-| `crt_bloom` |  | glow, house pieces, generated fills, filters |
-| `elastic_type` |  | strokes, text effects, house pieces, generated fills |
-| `set_stagger` |  | presence, house pieces, lit page, solids |
-| `spell_circle` |  | strokes, feeds, generated fills, masks |
-| `dunhuang_star_chart` |  | strokes, house pieces, routing, generated fills |
-| `karaoke_wipe` |  | strokes, text effects, house pieces, generated fills |
-| `vertigo_titles` |  | strokes, house pieces, generated fills, filters |
-| `axis_ripple` |  | strokes, text effects, house pieces, generated fills |
-| `matrix_rain` |  | glow, text effects, house pieces, generated fills |
-| `tonhalle_posters` |  | strokes, house pieces, generated fills, masks |
-| `spacejam_1996` |  | strokes, glow, house pieces, filters |
-| `ds2_bench` |  | strokes, glow, generated fills, filters |
-| `shipping_forecast` |  | strokes, text effects, presence, house pieces |
-| `aero_desktop` |  | strokes, glow, house pieces, generated fills, filters |
-| `fallout2_charsheet` |  | strokes, glow, generated fills, filters, repeating fills |
-| `nightingale_coxcomb` |  | strokes, text effects, presence, house pieces, generated fills |
-| `y2k_chrome` |  | strokes, glow, house pieces, generated fills, filters |
-| `wardnet_live` |  | glow, text effects, presence, feeds, generated fills, filters |
-| `psx_doom_fire` |  | strokes, text effects, presence, house pieces, generated fills, filters |
-| `persona_menu` |  | strokes, glow, presence, house pieces, generated fills, filters |
-| `flourish` |  | strokes, text flow, presence, house pieces, routing, generated fills, filters, repeating fills |
+| `set_stagger` |  | presence, lit page, solids |
+| `spell_circle` |  | strokes, feeds, masks |
+| `spacejam_1996` |  | strokes, glow, filters |
+| `ds2_bench` |  | strokes, glow, filters |
+| `aero_desktop` |  | strokes, glow, filters |
+| `y2k_chrome` |  | strokes, glow, filters |
+| `psx_doom_fire` |  | strokes, presence, filters |
+| `fallout2_charsheet` |  | strokes, glow, filters, repeating fills |
+| `wardnet_live` |  | glow, presence, feeds, filters |
+| `persona_menu` |  | strokes, glow, presence, filters |
+| `flourish` |  | strokes, text flow, presence, filters, repeating fills |
 | `metroid_scan_visor` | depth |  |
 | `brush_dynamics` | brushes |  |
 | `python_botanical_study` | brushes |  |
@@ -316,71 +318,71 @@ every word that was counted.
 | `surface_lobes` | surfaces and lights |  |
 | `brush_botanical_study` | brushes |  |
 | `brush_live_tutorial` | brushes |  |
-| `ocio_view` | OCIO | house pieces |
-| `ruby_kenten` | annotations | house pieces |
+| `ocio_view` | OCIO |  |
+| `ruby_kenten` | annotations |  |
+| `warichu_placeholder` | annotations |  |
+| `brush_engine_atlas` | brushes |  |
+| `pop_operators` | points |  |
+| `python_compose_stamps` | brushes |  |
+| `path_booleans` | path operations |  |
+| `video_compose` | video |  |
+| `p5_liquid_layers` | brushes |  |
+| `place_repeat_tiles` | points |  |
+| `slang_portable` | surfaces and lights |  |
 | `shahnameh_folio` | brushes | text flow |
-| `warichu_placeholder` | annotations | house pieces |
-| `brush_engine_atlas` | brushes | generated fills |
-| `pop_operators` | points | house pieces |
-| `python_compose_stamps` | brushes | house pieces |
 | `python_plaque` | surfaces and lights | strokes |
 | `form_system` | path operations | strokes |
-| `path_booleans` | path operations | house pieces |
-| `video_compose` | video | house pieces |
-| `p5_liquid_layers` | brushes | generated fills |
-| `place_repeat_tiles` | points | house pieces |
-| `deformed_cloud` | points | house pieces, lit page |
-| `first_light` | points | house pieces, splines |
-| `import_native` | device textures | house pieces, lit page |
-| `mesh_attributes` | points | house pieces, lit page |
+| `deformed_cloud` | points | lit page |
+| `first_light` | points | splines |
+| `import_native` | device textures | lit page |
+| `mesh_attributes` | points | lit page |
+| `card_flip` | depth | strokes |
+| `glow_trail` | points | splines |
+| `bullets_dropcap` | annotations | text flow |
+| `pop_sinks` | points | lit page |
+| `substance_swatches` | Substance | strokes |
+| `material_children` | surfaces and lights | strokes |
+| `astral_tome` | brushes | masks |
+| `ksp_mapview` | brushes | strokes |
+| `thunder_fulu` | brushes | strokes |
+| `stroke_atlas` | brushes | strokes |
+| `daemon_console` | OCIO | presence |
 | `python_flipbook_fire` | surfaces and lights | flipbook, repeating fills |
-| `slang_portable` | surfaces and lights | house pieces, generated fills |
-| `card_flip` | depth | strokes, house pieces |
-| `glow_trail` | points | house pieces, splines |
-| `bullets_dropcap` | annotations | text flow, house pieces |
-| `pop_sinks` | points | house pieces, lit page |
-| `substance_swatches` | Substance | strokes, house pieces |
-| `dart_flight` | points | house pieces, lit page, splines |
-| `mesh_codecs` | points | house pieces, lit page, solids |
-| `yarn_marquee` | points | house pieces, lit page, splines |
-| `environment_maps` | surfaces and lights | strokes, house pieces, lit page |
-| `minard_1869` | brushes | strokes, generated fills, masks |
-| `material_children` | surfaces and lights | strokes, house pieces, generated fills |
-| `severance_macrodata` | surfaces and lights | strokes, generated fills, filters |
-| `astral_tome` | brushes | house pieces, generated fills, masks |
-| `ksp_mapview` | brushes | strokes, house pieces, generated fills |
-| `thunder_fulu` | brushes | strokes, house pieces, generated fills |
-| `stroke_atlas` | brushes | strokes, house pieces, generated fills |
-| `eva_magi_defense` | brushes | strokes, house pieces, repeating fills, masks |
-| `daemon_console` | OCIO | text effects, presence, house pieces, generated fills |
-| `mesh_generators` | points | house pieces, lit page, splines, solids |
-| `scene_surfaces` | points | house pieces, lit page, splines, repeating fills |
-| `lain_navi` | surfaces and lights | strokes, glow, generated fills, filters |
-| `surface_lab` | surfaces and lights | house pieces, lit page, solids, generated fills, repeating fills |
-| `genesis_fire` | points | strokes, text effects, presence, physics, generated fills |
-| `passive_tree` | brushes | strokes, presence, house pieces, routing, generated fills |
-| `hitman_verlet` | points | strokes, text effects, presence, house pieces, physics, generated fills |
-| `slitscan_2001` | points | strokes, text effects, text flow, presence, house pieces, generated fills, filters, masks |
-| `twoadvanced_v4` | points | strokes, glow, presence, house pieces, lit page, generated fills, filters, repeating fills, masks |
+| `dart_flight` | points | lit page, splines |
+| `mesh_codecs` | points | lit page, solids |
+| `yarn_marquee` | points | lit page, splines |
+| `environment_maps` | surfaces and lights | strokes, lit page |
+| `minard_1869` | brushes | strokes, masks |
+| `severance_macrodata` | surfaces and lights | strokes, filters |
+| `eva_magi_defense` | brushes | strokes, repeating fills, masks |
+| `mesh_generators` | points | lit page, splines, solids |
+| `scene_surfaces` | points | lit page, splines, repeating fills |
+| `lain_navi` | surfaces and lights | strokes, glow, filters |
+| `surface_lab` | surfaces and lights | lit page, solids, repeating fills |
+| `genesis_fire` | points | strokes, presence, physics |
+| `passive_tree` | brushes | strokes, presence, routes through stops |
+| `hitman_verlet` | points | strokes, presence, physics |
+| `slitscan_2001` | points | strokes, text flow, presence, filters, masks |
+| `twoadvanced_v4` | points | strokes, glow, presence, lit page, filters, repeating fills, masks |
+| `sticker_collection` | device textures, video |  |
 | `metal_instrument` | depth, surfaces and lights | lit page |
-| `sticker_collection` | device textures, video | house pieces |
 | `python_mixed_materials` | surfaces and lights, brushes | lit page |
-| `crossing_rule` | brushes, path operations | strokes, house pieces |
-| `compute_variant` | points, compute | house pieces, lit page, splines |
+| `crossing_rule` | brushes, path operations | strokes |
+| `compute_variant` | points, compute | lit page, splines |
+| `carved_marks` | surfaces and lights, brushes | lit page, solids |
+| `painted_fields` | surfaces and lights, brushes | lit page, solids |
+| `chaucer_astrolabe` | surfaces and lights, brushes | strokes, filters |
+| `loot_grid` | points, brushes | strokes, filters |
+| `world_hud` | points, brushes | strokes, lit page |
 | `flipbook_fire` | surfaces and lights, points | lit page, flipbook, repeating fills |
-| `carved_marks` | surfaces and lights, brushes | house pieces, lit page, solids |
-| `glass_forms` | surfaces and lights, points | house pieces, lit page, solids, repeating fills |
-| `metal_linework` | surfaces and lights, points | strokes, house pieces, lit page, splines |
-| `painted_fields` | surfaces and lights, brushes | house pieces, lit page, solids, generated fills |
-| `chaucer_astrolabe` | surfaces and lights, brushes | strokes, house pieces, generated fills, filters |
-| `loot_grid` | points, brushes | strokes, house pieces, generated fills, filters |
-| `world_hud` | points, brushes | strokes, house pieces, lit page, generated fills |
-| `ceramic_glaze` | surfaces and lights, path operations | strokes, house pieces, lit page, generated fills, repeating fills |
-| `kumiko_asanoha` | path operations, annotations | strokes, presence, house pieces, generated fills, filters |
-| `sigillum_aemeth` | brushes, path operations | strokes, glow, house pieces, generated fills, filters |
-| `chladni_tab1` | points, path operations | strokes, text effects, presence, house pieces, generated fills, filters, masks |
-| `shapeworks_lab` | surfaces and lights, points, path operations | house pieces, lit page, splines, generated fills, repeating fills |
-| `cosmati` | surfaces and lights, brushes, path operations | strokes, text effects, presence, house pieces, generated fills |
+| `glass_forms` | surfaces and lights, points | lit page, solids, repeating fills |
+| `metal_linework` | surfaces and lights, points | strokes, lit page, splines |
+| `ceramic_glaze` | surfaces and lights, path operations | strokes, lit page, repeating fills |
+| `kumiko_asanoha` | path operations, annotations | strokes, presence, filters |
+| `sigillum_aemeth` | brushes, path operations | strokes, glow, filters |
+| `chladni_tab1` | points, path operations | strokes, presence, filters, masks |
+| `cosmati` | surfaces and lights, brushes, path operations | strokes, presence |
+| `shapeworks_lab` | surfaces and lights, points, path operations | lit page, splines, repeating fills |
 
 ## Written here
 

@@ -431,6 +431,13 @@ a page or a world holds it and returns it.
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
 | `plaque.py` | three pages worn by a world as colour, height and metal: raised copper lettering on a lit slab |
 | `pipeline.py` | a graphics worn by a world, the world shown as a figure in a page, the page stacked over the canvas |
+| `stock_shapes.py` | every stock shape of `sigil.shapes` over the call that made it |
+| `signals.py` | every easing and signal of `sigil.motion`, plotted |
+| `arrangements.py` | marks set round a ring, along a curve and in cells by `sigil.arrange` |
+| `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, each a well and an output |
+| `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
+| `wires.py` | boxes joined by each kind of wire, and curves through points |
+| `glyph_effects.py` | a line of text per effect of `sigil.glyphs`, each caught in mid-flight |
 
 ## What stands where the C++ tree's libraries stood
 
