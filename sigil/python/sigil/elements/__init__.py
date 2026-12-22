@@ -49,6 +49,13 @@ and everything in it. ::
     Tree(480, 180, sheet=[rule(":root", family="Inter", size="16pt"), rule(".title", size=32)])
     text("Signal", classes="title")
 
+A declaration may take time to change, as CSS has it: a ``transition``
+moves what it names on the clock of the frames a tree is painted in, a
+``starting_style`` is what an element enters from, and an
+``ending_style`` what it changes to before it is let go. ::
+
+    rule(".card", transition="300ms ease-out", starting_style=dict(opacity=0), ending_style=dict(opacity=0))
+
 This is not a page: rules are Python values, their selectors name the
 element alone, never where it stands among others, and there is no
 HTML here. A document styled by CSS is a :class:`sigil.page.Page`.
