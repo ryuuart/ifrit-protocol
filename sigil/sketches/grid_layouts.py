@@ -51,7 +51,8 @@ SHEET = [
     rule(".content", gap=26),
     rule(".comparison", gap=18, width=4 * WIDTH + 3 * 18),
     rule(".well", border_radius=0, position="relative"),
-    rule(".readings", width=501, margin_top=-5, gap=1, fill=PALETTE.rule),  # the rules between the readings are the list's own fill
+    # The list is filled with the rules' colour, which shows in the gaps between its readings.
+    rule(".readings", width=501, margin_top=-5, gap=1, fill=PALETTE.rule),
     rule(".reading", padding=(5, 0), fill=PALETTE.ground),
     rule(".output", family=kit.SANS, letter_spacing=0.5),
     rule(".card", **TYPE, ink=PALETTE.figure, fill="#2b2e36", padding=PAD),
@@ -65,8 +66,8 @@ def card(index, **declared):
 
 def tracks(columns, rows, gap):
     """The cards filling a grid, each as large as its cell."""
-    return grid(map(card, range(CARDS)), grid_template_columns=columns, grid_template_rows=f"repeat({rows}, minmax(0px, 1fr))", gap=gap,
-                classes="placed")
+    return grid(map(card, range(CARDS)), classes="placed", gap=gap, grid_template_columns=columns,
+                grid_template_rows=f"repeat({rows}, minmax(0px, 1fr))")
 
 
 def sheared():
