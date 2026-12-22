@@ -104,6 +104,8 @@ def test_what_is_inside_goes_by_the_fill_rule():
         for rule, area in (("evenodd", evenodd), ("nonzero", nonzero)):
             mesh = solids.extrude(path, 1, fill_rule=rule)
             assert (volume(mesh), gaps(mesh)) == (pytest.approx(area, rel=1e-4), 0), (name, rule)
+        # Until said it is what a graphics fills of the path.
+        assert volume(solids.extrude(path, 1)) == pytest.approx(nonzero, rel=1e-4), name
 
 
 def test_a_bevel_takes_the_edges_off_and_leaves_the_outline_and_the_depth():
@@ -124,10 +126,15 @@ def test_a_bevel_takes_the_edges_off_and_leaves_the_outline_and_the_depth():
 def test_a_bevel_wider_than_the_outline_has_room_for_is_refused():
     frame = together(shapes.xywh(0, 0, 10, 10), shapes.xywh(1, 1, 8, 8))
     dumbbell = together(shapes.xywh(0, 0, 4, 4), shapes.xywh(3, 1.8, 4, 0.4), shapes.xywh(6, 0, 4, 4))
+    refused = []
     for name, path, rule, size in (("a disc", shapes.circle(), "evenodd", 1.2), ("a frame", frame, "evenodd", 0.6),
                                    ("swapped", frame, "evenodd", 3), ("a neck", dumbbell, "nonzero", 0.3)):
-        with pytest.raises(ValueError, match="more than this outline has room for"):
-            print(name, solids.extrude(path, 1, bevel_size=size, fill_rule=rule))
+        try:
+            solids.extrude(path, 1, bevel_size=size, fill_rule=rule)
+        except ValueError as problem:
+            assert "more than this outline has room for" in str(problem), name
+            refused.append(name)
+    assert refused == ["a disc", "a frame", "swapped", "a neck"]
 
 
 def test_walls_that_turn_less_than_the_crease_are_lit_as_one_curve():
@@ -163,6 +170,43 @@ def test_the_same_arguments_answer_the_same_mesh():
     assert solids.lathe([(0, 0), (1, 1)]) is solids.lathe([(0, 0), (1, 1)])
 
 
+def test_a_wall_stands_as_near_its_curve_as_the_tolerance_says():
+    """And one so near that it would take more lines than are ever seen is refused, not waited for."""
+    def apart(**options):
+        corners, _, _ = triangles(solids.extrude(shapes.circle(radius=10), 1, parts="sides", **options))
+        middles = (corners[..., :2] + numpy.roll(corners[..., :2], 1, axis=1)) / 2
+        return (10 - numpy.hypot(*middles.reshape(-1, 2).T)).max()
+
+    # The path itself stands off the circle it draws by as much again.
+    assert apart(tolerance=0.001) <= 0.004 < apart(tolerance=0.02) <= 0.021
+    ball = Path.from_svg("M 0 10 A 10 10 0 0 0 0 -10")
+    rings = [len(solids.lathe(ball, segments=3, tolerance=tolerance).measures[0]) for tolerance in (0.02, 0.001)]
+    assert rings[1] > 3 * rings[0]
+    with pytest.raises(ValueError, match="'tolerance' of 1e-09 would cut one curve"):
+        solids.extrude(shapes.circle(), 1, tolerance=1e-9)
+
+
+def test_what_encloses_nothing_or_stands_at_no_number_is_refused():
+    line = Path.from_svg("M 0 0 L 4 0")
+    unplaced = Path()
+    unplaced.move_to(0, 0)
+    unplaced.line_to(math.nan, 1)
+    unplaced.line_to(1, 1)
+    cases = [
+        (lambda: solids.extrude(line, 1), "encloses nothing"),
+        (lambda: solids.extrude(unplaced, 1), "a point that is not at a number"),
+        (lambda: solids.lathe(unplaced), "a point that is not at a number"),
+        (lambda: solids.lathe([(0, 0), (0, 1)]), "holds no triangles"),
+        (lambda: solids.lathe([(1, 0), (math.nan, 1)]), "'profile'"),
+        (lambda: solids.lathe([(1, 0), (1, 1)], segments=2), "'segments' is at least 3, not 2"),
+        (lambda: solids.extrude(shapes.star(), math.inf), "'depth'"),
+        (lambda: solids.extrude(shapes.star(), 1, crease_angle="wide"), "'wide' is not an angle for 'crease_angle'"),
+    ]
+    for made, said in cases:
+        with pytest.raises(ValueError, match=said):
+            made()
+
+
 # -- turning
 
 
@@ -181,7 +225,7 @@ def test_a_profile_turned_is_the_solid_it_draws_from_whichever_end():
 
 
 def test_a_part_of_a_turn_runs_from_start_to_stop():
-    quarter = solids.lathe([(2, 0), (2, 1)], start=0, stop=math.pi / 2)
+    quarter = solids.lathe([(2, 0), (2, 1)], start=0, stop="90deg")
     assert bounds(quarter) == pytest.approx([0, 0, 0, 2, 1, 2], abs=1e-6)
     corners, _, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(quarter))
     assert uvs[:, 0] == pytest.approx(numpy.arctan2(corners[:, 0], corners[:, 2]) / (math.pi / 2), abs=1e-6)
@@ -340,6 +384,9 @@ def test_what_a_file_holds_that_is_not_read_is_named(tmp_path):
          "points and no faces"),
         ("strips.ply", ply("").replace(b"element face", b"element tristrips"), "strips"),
         ("cut.stl", b"\0" * 90, "no number of facets"),
+        ("line.obj", "v 0 0 0\nv 1 0 0\nf 1 1 1", "holds no triangles"),
+        ("unplaced.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt nan 0\nf 1/1 2/1 3/1",
+         "a texture coordinate that is not a number"),
         ("far.obj", "v 0 0 0\nv 1 0 0\nf 1 2 3", "not given"),
         ("curve.obj", "v 0 0 0\nsurf 0 1 0 1 1", "curved surfaces"),
     ]

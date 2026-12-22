@@ -34,10 +34,12 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import NamedTuple
 
+from ._checked import count
 from ._native import Path
+from ._numpy import numpy
 from .arrange import _SAME, _dealt, _units, _whole_turns
 from .elements.transform import angle as read_angle
-from .solids import _count, _from_zero, _unit, numpy
+from .solids import _from_zero, _unit
 from .world import Camera, Mesh, Quaternion, Vector, _vector
 
 __all__ = ["Curve", "Frame", "along", "curve", "on_curve", "project", "ribbon", "tube"]
@@ -171,8 +173,8 @@ def tube(curve: Curve, radius: float, *, radial_segments: int = 16, segments: in
     texture runs along it from left to right, wrapped once round with its
     middle to the side and its seam behind.
     """
-    return _tube(curve, _from_zero("radius", radius), _count("radial_segments", radial_segments, 3),
-                 _count("segments", segments, 1), *_part(curve, start, end), bool(open_ended))
+    return _tube(curve, _from_zero("radius", radius), count("radial_segments", radial_segments, least=3),
+                 count("segments", segments, least=1), *_part(curve, start, end), bool(open_ended))
 
 
 def ribbon(curve: Curve, width: float, *, roll: float | str = 0.0, segments: int = 12,
@@ -184,7 +186,7 @@ def ribbon(curve: Curve, width: float, *, roll: float | str = 0.0, segments: int
     turns it about the curve: ``"-90deg"`` lays it flat, front up. Only
     its front is drawn unless what it is made of is ``double_sided``.
     """
-    return _ribbon(curve, _from_zero("width", width), read_angle("roll", roll), _count("segments", segments, 1),
+    return _ribbon(curve, _from_zero("width", width), read_angle("roll", roll), count("segments", segments, least=1),
                    *_part(curve, start, end))
 
 

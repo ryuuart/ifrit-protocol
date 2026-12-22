@@ -31,8 +31,10 @@ from pathlib import Path as File
 from typing import Any, Literal, TypeAlias
 from urllib.parse import unquote
 
+from ._checked import count, number
 from ._native import Path
 from ._numpy import numpy
+from .elements.transform import angle
 from .world import Mesh
 
 __all__ = ["FillRule", "Part", "extrude", "lathe", "read"]
@@ -44,12 +46,12 @@ Part: TypeAlias = Literal["front", "sides", "back"]
 
 PARTS: tuple[Part, ...] = ("front", "sides", "back")
 #: The angle between two faces up to which the edge they share is rounded over by their light.
-CREASE = math.radians(30.0)
+CREASE = "30deg"
 
 
 def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thickness: float | None = None,
-            bevel_segments: int = 4, fill_rule: FillRule = "evenodd", parts: Part | Sequence[Part] = PARTS,
-            crease_angle: float = CREASE, tolerance: float | None = None) -> Mesh:
+            bevel_segments: int = 4, fill_rule: FillRule = "nonzero", parts: Part | Sequence[Part] = PARTS,
+            crease_angle: float | str = CREASE, tolerance: float | None = None) -> Mesh:
     """What a path encloses pushed into a solid ``depth`` thick, its holes kept, half before z = 0 and half behind.
 
     A bevel turns the edges of both faces: the faces stand in from the
@@ -58,8 +60,9 @@ def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thicknes
     round in ``bevel_segments`` steps, and one step is a chamfer. The
     outline and the depth stay what they were.
 
-    By ``fill_rule`` an outline inside another is a hole, or with
-    ``"nonzero"`` only one that runs the other way round. ``parts`` leaves
+    What is inside is what a graphics fills: an outline inside another is
+    a hole where it runs the other way round, as ``path.reversed()`` does,
+    or with ``fill_rule="evenodd"`` whichever way it runs. ``parts`` leaves
     some of the solid out, so that the front wears one material and the
     sides another; the bevel is part of the sides. A texture covers a face
     edge to edge, and wraps the sides once round each outline.
@@ -77,12 +80,13 @@ def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thicknes
     wanted = (parts,) if isinstance(parts, str) else tuple(parts)
     if not wanted or any(part not in PARTS for part in wanted):
         raise ValueError(f"the parts of an extrusion are {', '.join(PARTS)}, not {parts!r}")
-    return _extruded(path.to_svg(), depth, bevel_size, min(thickness, depth / 2.0), _count("bevel_segments",
-                     bevel_segments, 1), fill_rule, frozenset(wanted), float(crease_angle), _tolerance(tolerance))
+    return _extruded(path.to_svg(), depth, bevel_size, min(thickness, depth / 2.0), count("bevel_segments",
+                     bevel_segments, least=1), fill_rule, frozenset(wanted), angle("crease_angle", crease_angle),
+                     _tolerance(tolerance))
 
 
-def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, start: float = -math.pi,
-          stop: float = math.pi, crease_angle: float = CREASE, tolerance: float | None = None) -> Mesh:
+def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, start: float | str = "-180deg",
+          stop: float | str = "180deg", crease_angle: float | str = CREASE, tolerance: float | None = None) -> Mesh:
     """A profile turned round the y axis: pairs of a radius and a height, or a path drawn to the right of the axis.
 
     The outside is the side away from the axis, whichever end the profile
@@ -96,17 +100,18 @@ def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, star
     six flat sides. ``tolerance`` is how far the profile may stand from a
     path's curves, a thousandth of its size until said.
     """
-    segments = _count("segments", segments, 3 if abs(stop - start) > math.pi else 1)
+    start, stop = angle("start", start), angle("stop", stop)
+    segments = count("segments", segments, least=3 if abs(stop - start) > math.pi else 1)
     if not 0.0 < stop - start <= math.tau + 1e-9:
         raise ValueError(f"a lathe turns forward and once round at most, not from {start:g} to {stop:g}")
     if isinstance(profile, Path):
         given: str | tuple[tuple[float, float], ...] = profile.to_svg()
     else:
-        given = tuple((float(radius), float(height)) for radius, height in profile)
-    return _lathed(given, segments, float(start), float(stop), float(crease_angle), _tolerance(tolerance))
+        given = tuple((number("profile", radius), number("profile", height)) for radius, height in profile)
+    return _lathed(given, segments, start, stop, angle("crease_angle", crease_angle), _tolerance(tolerance))
 
 
-def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angle: float = CREASE) -> Mesh:
+def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angle: float | str = CREASE) -> Mesh:
     """Every mesh in a glTF (``.glb``, ``.gltf``), OBJ, STL or PLY file, as one mesh.
 
     A glTF's meshes stand where its scene places them. A file's materials
@@ -131,28 +136,23 @@ def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angl
         raise ValueError(f"'{file.name}' {problem}") from None
     except (ValueError, LookupError, TypeError, AttributeError, struct.error) as problem:
         raise ValueError(f"'{file.name}' is not a whole {file.suffix.lower()} file: {problem}") from problem
-    if not surfaces:
-        raise ValueError(f"'{file.name}' holds no triangles")
-    return _joined(surfaces, None if size is None else _from_zero("size", size), float(crease_angle))
+    size = None if size is None else _from_zero("size", size)
+    crease = angle("crease_angle", crease_angle)
+    try:
+        return _joined(surfaces, size, crease)
+    except _Refused as problem:
+        raise ValueError(f"'{file.name}' {problem}") from None
 
 
 # -- what is asked for -------------------------------------------------------
 
 
 def _from_zero(name: str, value: float) -> float:
-    if not (math.isfinite(value) and value >= 0.0):
-        raise ValueError(f"'{name}' is 0 or more, not {value!r}")
-    return float(value)
-
-
-def _count(name: str, value: int, least: int) -> int:
-    if int(value) != value or value < least:
-        raise ValueError(f"'{name}' is a whole number from {least} up, not {value!r}")
-    return int(value)
+    return number(name, value, "a number, 0 or more", least=0.0)
 
 
 def _tolerance(value: float | None) -> float | None:
-    if value is not None and not value > 0.0:
+    if value is not None and not number("tolerance", value) > 0.0:
         raise ValueError(f"'tolerance' is more than 0, not {value!r}")
     return value
 
@@ -161,10 +161,14 @@ def _tolerance(value: float | None) -> float | None:
 
 #: The most a curve turns from one of its lines to the next, so that no crease is seen between them.
 TURN = math.radians(15.0)
+#: The most lines that stand for one curve.
+LINES = 1000
 
 
 def _contours(written: str, tolerance: float | None) -> list[tuple[numpy.ndarray, bool]]:
     """Each subpath of a path's SVG text as its points, y up, and whether it is closed."""
+    if re.search(r"nan|inf", written, re.IGNORECASE):
+        raise ValueError("the path has a point that is not at a number")
     subpaths: list[tuple[list[list[tuple[float, float]]], bool]] = []
     for step, words in re.findall(r"([MLQCZ])([^MLQCZ]*)", written):
         numbers = [float(number) for number in re.findall(r"[-+.\deE]+", words)]
@@ -199,11 +203,14 @@ def _lines(hull: list[tuple[float, float]], tolerance: float) -> list[tuple[floa
                for a, b, c in zip(hull, hull[1:], hull[2:]))
     legs = [complex(b[0] - a[0], b[1] - a[1]) for a, b in zip(hull, hull[1:]) if a != b]
     turned = sum(abs(math.atan2((b * a.conjugate()).imag, (b * a.conjugate()).real)) for a, b in zip(legs, legs[1:]))
-    count = max(math.ceil(math.sqrt(degree * (degree - 1) * bend / (8.0 * tolerance))), math.ceil(turned / TURN), 1)
+    parts = max(math.ceil(math.sqrt(degree * (degree - 1) * bend / (8.0 * tolerance))), math.ceil(turned / TURN), 1)
+    if parts > LINES:
+        raise ValueError(f"a 'tolerance' of {tolerance:g} would cut one curve of this path into {parts} lines, "
+                         f"and {LINES} is the most")
     weights = [math.comb(degree, index) for index in range(degree + 1)]
     points = []
-    for part in range(1, count):
-        t = part / count
+    for part in range(1, parts):
+        t = part / parts
         shares = [weight * t ** index * (1.0 - t) ** (degree - index) for index, weight in enumerate(weights)]
         points.append((sum(share * x for share, (x, _) in zip(shares, hull)),
                        sum(share * y for share, (_, y) in zip(shares, hull))))
@@ -761,14 +768,27 @@ def _made(triangles: list[Corners]) -> Mesh:
     rows = rows[_apart(rows[..., :3])].reshape(-1, 8)
     first, which = _same(rows)
     rows = rows[first]
-    return Mesh.triangles(rows[:, :3].tolist(), which.tolist(), rows[:, 3:6].tolist(), rows[:, 6:].tolist())
+    try:
+        return _mesh(rows[:, :3], which, rows[:, 3:6], rows[:, 6:])
+    except _Refused as problem:
+        raise ValueError(f"what this makes {problem}") from None
+
+
+def _mesh(positions: numpy.ndarray, indices: numpy.ndarray, normals: numpy.ndarray, uvs: numpy.ndarray) -> Mesh:
+    """A mesh of what was made or read, which has something to see and nothing that is at no number."""
+    if not len(indices) or not _apart(positions[indices].reshape(-1, 3, 3)).any():
+        raise _Refused("holds no triangles")
+    for name, lane in (("point", positions), ("normal", normals), ("texture coordinate", uvs)):
+        if not numpy.isfinite(lane.astype("f4")).all():
+            raise _Refused(f"has a {name} that is not a number")
+    return Mesh.triangles(positions.tolist(), indices.tolist(), normals.tolist(), uvs.tolist())
 
 
 # -- meshes from files -------------------------------------------------------
 
 
 class _Refused(Exception):
-    """What a file holds that this does not read."""
+    """What a mesh or the file it is read from holds that this does not take."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -844,6 +864,8 @@ def _creased(corners: numpy.ndarray, crease: float) -> numpy.ndarray:
 
 def _joined(surfaces: list[_Surface], size: float | None, crease: float) -> Mesh:
     """Surfaces as one mesh."""
+    if not surfaces:
+        raise _Refused("holds no triangles")
     surfaces = [surface.lit(crease) for surface in surfaces]
     first = numpy.cumsum([0, *(len(surface.positions) for surface in surfaces)])
     positions = numpy.concatenate([surface.positions for surface in surfaces]).astype(float)
@@ -853,11 +875,11 @@ def _joined(surfaces: list[_Surface], size: float | None, crease: float) -> Mesh
         low, high = used.min(axis=0), used.max(axis=0)
         positions = (positions - (low + high) / 2.0) * (size / max(float((high - low).max()), 1e-300))
     uvs = [numpy.zeros((len(surface.positions), 2)) if surface.uvs is None else surface.uvs for surface in surfaces]
-    return Mesh.triangles(
-        positions.tolist(),
-        numpy.concatenate([surface.triangles.ravel() + start for surface, start in zip(surfaces, first)]).tolist(),
-        numpy.concatenate([surface.normals for surface in surfaces]).tolist(),
-        numpy.concatenate(uvs).tolist())
+    return _mesh(
+        positions,
+        numpy.concatenate([surface.triangles.ravel() + start for surface, start in zip(surfaces, first)]),
+        numpy.concatenate([surface.normals for surface in surfaces]),
+        numpy.concatenate(uvs))
 
 
 def _polygons(points: numpy.ndarray, counts: numpy.ndarray) -> numpy.ndarray:

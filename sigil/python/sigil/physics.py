@@ -497,7 +497,8 @@ def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: floa
     if length is not None:
         numbers(length=length)
     points = Points(np.linspace((x0, y0), (x1, y1), count), step=step, iterations=iterations)
-    points.connect(np.arange(max(count - 1, 0)), np.arange(1, max(count, 1)), None if length is None else length / max(count - 1, 1))
+    points.connect(np.arange(max(count - 1, 0)), np.arange(1, max(count, 1)),
+                   None if length is None else length / max(count - 1, 1))
     points.pinned[list(range(min(count, 1)) if pins is None else pins)] = True
     return points
 

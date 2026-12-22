@@ -14,15 +14,17 @@ import math
 import tempfile
 from pathlib import Path
 
-from sigil import kit, shapes, sketch, solids
+from sigil import kit, shapes, sketch
 from sigil.elements import Tree, image
-from sigil.world import Mesh, World, facing, scene, shape
+from sigil.shapes import star
+from sigil.solids import extrude, lathe, read
+from sigil.world import World, facing, scene, shape
 
 PALETTE = kit.PALETTE
 
-# A plate is what lies between its two outlines.
+# A plate is what lies between its two outlines: the inner one runs the other way round.
 PLATE = shapes.xywh(-0.85, -0.85, 1.7, 1.7, corner_radius=0.35)
-PLATE.extend(shapes.circle(radius=0.42))
+PLATE.extend(shapes.circle(radius=0.42).reversed())
 
 # A vase is drawn to the right of its axis, from the foot up to the lip.
 VASE = shapes.curve([(0.36, 0.95), (0.5, 0.6), (0.66, 0.2), (0.48, -0.3), (0.22, -0.65), (0.36, -0.95)])
@@ -36,11 +38,17 @@ CRYSTAL = "\n".join([
 ])
 
 
-def crystal() -> Mesh:
-    with tempfile.TemporaryDirectory() as folder:
-        file = Path(folder, "crystal.obj")
-        file.write_text(CRYSTAL)
-        return solids.read(file, size=2)
+def solids(folder: str):
+    """Each solid with its name, a line about it, its colour and the call that makes it."""
+    crystal = Path(folder, "crystal.obj")
+    crystal.write_text(CRYSTAL)
+    return [
+        ("Star", "A path pushed into a solid, its edges bevelled.", PALETTE.warm,
+         lambda: extrude(star(), 0.4, bevel_size=0.05)),
+        ("Plate", "An outline that runs the other way round is a hole.", PALETTE.cool, lambda: extrude(PLATE, 0.4)),
+        ("Vase", "A curve turned round the axis it stands beside.", PALETTE.rose, lambda: lathe(VASE)),
+        ("Crystal", "Points and faces from a file, made two units long.", PALETTE.sky, lambda: read(crystal, size=2)),
+    ]
 
 
 @sketch(size=(1200, 520), capture_at=2.0)
@@ -48,20 +56,12 @@ class Solids:
     def setup(self):
         self.tree = Tree(*self.context.size, sheet=kit.SHEET)
         # Each solid is made once; a frame only turns it.
-        self.shown = [
-            (World(264, 300), shape(mesh, color=color, roughness=0.45, double_sided=label == "Vase"),
-             label, code, caption)
-            for label, code, caption, color, mesh in (
-                ("Star", "extrude(star(), 0.4, bevel_size=0.05)", "A path pushed into a solid, its edges bevelled.",
-                 PALETTE.warm, solids.extrude(shapes.star(), 0.4, bevel_size=0.05)),
-                ("Plate", "extrude(PLATE, 0.4)", "An outline inside another is a hole.",
-                 PALETTE.cool, solids.extrude(PLATE, 0.4)),
-                ("Vase", "lathe(VASE)", "A curve turned round the axis it stands beside.",
-                 PALETTE.rose, solids.lathe(VASE)),
-                ("Crystal", 'read("crystal.obj", size=2)', "Points and faces from a file, made two units long.",
-                 PALETTE.sky, crystal()),
-            )
-        ]
+        with tempfile.TemporaryDirectory() as folder:
+            self.shown = [
+                (World(264, 300), shape(make(), color=color, roughness=0.45, double_sided=label == "Vase"),
+                 label, kit.source(make), caption)
+                for label, caption, color, make in solids(folder)
+            ]
 
     def draw(self):
         turned = math.radians(-35 + 12 * self.context.clock.time)
