@@ -1,0 +1,27 @@
+"""Motion as functions of time.
+
+Everything here answers "what is the value at time ``t``" and nothing here
+keeps a clock, so a sketch can be rendered at any time, in any order, and
+give the same frame: that is what lets a still be captured, a plate be
+compared and a timeline be scrubbed. Time is seconds as a float; where a
+length of time is text it is CSS time text such as ``"300ms"``.
+
+Moves are ``tween``, ``spring`` and ``keyframes``, shaped by an easing;
+``sine``, ``square``, ``sawtooth`` and ``triangle`` repeat; ``envelope``
+rises when something begins and falls when it is let go; ``random``,
+``random_item`` and ``noise`` are chance that answers the same each time
+it is asked.
+"""
+
+from .chance import noise, random, random_item
+from .easing import EASINGS, Easing, cubic_bezier, ease, linear, steps
+from .envelopes import envelope
+from .timeline import keyframes, spring, stagger, tween
+from .values import clamp, lerp, remap, seconds, smoothstep
+from .waves import loop, ping_pong, sawtooth, sine, square, triangle
+
+__all__ = [
+    "EASINGS", "Easing", "clamp", "cubic_bezier", "ease", "envelope", "keyframes", "lerp", "linear", "loop",
+    "noise", "ping_pong", "random", "random_item", "remap", "sawtooth", "seconds", "sine", "smoothstep",
+    "spring", "square", "stagger", "steps", "triangle", "tween",
+]

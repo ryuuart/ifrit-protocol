@@ -1,0 +1,148 @@
+import math
+
+import pytest
+
+from sigil import motion
+
+
+def test_steps_jump_where_css_says():
+    inputs = (-0.5, 0.0, 0.49, 0.5, 0.99, 1.0, 1.5)
+    table = {
+        "steps(2)": (-0.5, 0, 0, 0.5, 0.5, 1, 1.5),
+        "steps(2, end)": (-0.5, 0, 0, 0.5, 0.5, 1, 1.5),
+        "steps(2, jump-start)": (0, 0.5, 0.5, 1, 1, 1, 2),
+        "steps(2, jump-none)": (-1, 0, 0, 1, 1, 1, 3),
+        "steps(2, jump-both)": (0, 1 / 3, 1 / 3, 2 / 3, 2 / 3, 1, 4 / 3),
+        "step-start": (0, 1, 1, 1, 1, 1, 2),
+        "step-end": (-1, 0, 0, 0, 0, 1, 1),
+    }
+    for text, outputs in table.items():
+        assert [motion.ease(text)(at) for at in inputs] == pytest.approx(outputs), text
+    assert motion.steps(3, "jump-none")(0.5) == motion.ease("steps(3, jump-none)")(0.5) == 0.5
+
+
+def test_linear_places_its_stops_as_css_does():
+    table = {
+        "linear(0, 0.25 75%, 1)": {-1: -1 / 3, 0: 0, 0.375: 0.125, 0.75: 0.25, 0.875: 0.625, 1: 1, 2: 4},
+        "linear(0, 0.5, 1, 0)": {1 / 3: 0.5, 2 / 3: 1, 1: 0},  # stops with no place stand evenly
+        "linear(0, 1 25% 75%, 0)": {0.25: 1, 0.5: 1, 0.75: 1, 0.875: 0.5},  # held between two places
+        "linear(0, 75% 1, 1)": {0.75: 1, 0.375: 0.5},  # the percentage may come first
+        "linear(0, 0.2 50%, 0.8 50%, 1)": {0.25: 0.1, 0.5: 0.8, 0.75: 0.9},  # a jump takes the later stop
+        "linear(0, 1 60%, 0.5 40%, 1)": {0.6: 0.5, 0.8: 0.75},  # none stands before the one ahead of it
+        "linear(0.3)": {0: 0.3, 1: 0.3},
+    }
+    for text, values in table.items():
+        for at, output in values.items():
+            assert motion.ease(text)(at) == pytest.approx(output), (text, at)
+    assert motion.linear(0, (1, 0.25, 0.75), 0)(0.875) == pytest.approx(0.5)
+
+
+def test_a_cubic_bezier_is_the_curve_and_goes_on_along_its_tangents():
+    for points in ((0.25, 0.1, 0.25, 1), (1, 0, 0, 1), (0, 1, 1, 0), (0.34, 1.56, 0.64, 1), (0, 0, 0, 0), (1, 1, 1, 1)):
+        x1, y1, x2, y2 = points
+        easing = motion.cubic_bezier(*points)
+        assert (easing(0), easing(1)) == (0, 1)
+        for along in (0.1, 0.35, 0.5, 0.8):
+            x, y = (3 * (1 - along) ** 2 * along * p + 3 * (1 - along) * along**2 * q + along**3
+                    for p, q in ((x1, x2), (y1, y2)))
+            # An upright curve turns the last digits of x into more of y.
+            assert easing(x) == pytest.approx(y, abs=2e-3 if points[:3] == (1, 0, 0) else 1e-6), points
+    assert motion.ease("ease-in")(2) == pytest.approx(1 + 1 / 0.58)
+    assert motion.ease("ease-out")(2) == 1
+    assert motion.ease("cubic-bezier(0.5, 1, 1, 1)")(-0.5) == pytest.approx(-1)
+
+
+def test_css_text_is_read_in_any_case_and_refused_when_css_refuses_it():
+    assert motion.ease(" Ease-Out ") is motion.ease("ease-out")
+    assert motion.ease("CUBIC-BEZIER( .42,0 , 1,1 )")(0.5) == motion.ease("ease-in")(0.5)
+    for text in ("steps()", "steps(0)", "steps(1.5)", "steps(1, jump-none)", "steps(3, middle)", "steps(3, end, end)",
+                 "cubic-bezier(0, 0, 1)", "cubic-bezier(-0.1, 0, 1, 1)", "cubic-bezier(0, nan, 1, 1)", "linear()",
+                 "linear(0, 50%)", "linear(0, 10% 1 20%)", "linear(0, 1 10% 20% 30%)", "spring(1)", "steps", ""):
+        with pytest.raises(ValueError, match="is not an easing"):
+            motion.ease(text)
+
+
+def test_every_named_easing_begins_at_zero_and_lands_on_one():
+    for name, easing in motion.EASINGS.items():
+        if name == "step-start":
+            continue
+        assert (easing(0.0), easing(1.0)) == pytest.approx((0, 1), abs=1e-12), name
+        if not name.startswith(("linear", "ease", "step")):
+            assert (easing(-3.0), easing(3.0)) == pytest.approx((0, 1), abs=1e-12), name
+        if name.endswith("-in") and name != "ease-in":
+            arriving, both = motion.ease(name[:-3] + "-out"), motion.ease(name + "-out")
+            assert easing(0.3) == pytest.approx(1 - arriving(0.7)), name
+            assert both(0.15) == pytest.approx(easing(0.3) / 2) and both(0.85) == pytest.approx(1 - easing(0.3) / 2)
+    assert motion.ease("bounce-out")(1 / 2.75) == pytest.approx(1)
+    assert motion.ease("back-out")(0.6) > 1 and max(motion.ease("elastic-out")(at / 50) for at in range(50)) > 1.3
+
+
+def test_waves_are_the_oscillators_and_agree_on_their_cycle():
+    eighths = [index / 8 for index in range(8)]
+    table = {
+        motion.sine: (0, math.sqrt(0.5), 1, math.sqrt(0.5), 0, -math.sqrt(0.5), -1, -math.sqrt(0.5)),
+        motion.triangle: (0, 0.5, 1, 0.5, 0, -0.5, -1, -0.5),
+        motion.sawtooth: (0, 0.25, 0.5, 0.75, -1, -0.75, -0.5, -0.25),
+        motion.square: (1, 1, 1, 1, -1, -1, -1, -1),
+    }
+    for wave, values in table.items():
+        assert [wave(t) for t in eighths] == pytest.approx(values), wave.__name__
+        assert [wave(t - 5) for t in eighths] == pytest.approx(values), wave.__name__
+        assert wave(0.8, 10, 40, period="500ms", phase=0.25) == pytest.approx(
+            wave(0.85, 10, 40, frequency=2) if wave is motion.square else 25 + 15 * wave(0.85))
+        assert wave(7.3, frequency=0) == wave(3.1, period=0) == wave(0)
+        with pytest.raises(ValueError, match="not both"):
+            wave(0, frequency=1, period=1)
+    assert [motion.square(t, 0, 1, duty=0.25) for t in (0, 0.2, 0.25, 0.9)] == [1, 1, 0, 0]
+
+
+def test_an_envelope_rises_settles_holds_and_is_let_go_from_where_it_is():
+    note = dict(attack=0.1, decay="200ms", sustain=0.5, release=0.4)
+    values = {-1: 0, 0: 0, 0.05: 0.5, 0.1: 1, 0.2: 0.75, 0.3: 0.5, 0.9: 0.5, 1: 0.5, 1.2: 0.25, 1.4: 0, 9: 0}
+    assert [motion.envelope(t, 1, **note) for t in values] == pytest.approx(list(values.values()))
+    assert motion.envelope(9, **note) == 0.5  # never let go
+    assert motion.envelope(0.25, 0.05, **note) == pytest.approx(0.25)  # let go while it rose
+    assert [motion.envelope(t, 1) for t in (-0.1, 0, 0.9, 1)] == [0, 1, 1, 0]
+    assert motion.envelope(0.5, attack=1, easing="quad-in") == 0.25
+
+
+def test_chance_answers_the_same_for_the_same_seed_and_index():
+    # Written out, so a change that would move every sketch's draws is seen.
+    assert [round(motion.random(index, 0, 100)) for index in range(6)] == [88, 91, 83, 56, 9, 78]
+    assert motion.random(-3, seed="x") == motion.random(-3, seed="x") != motion.random(-3, seed="y")
+    draws = [motion.random(index, seed=4) for index in range(4000)]
+    assert 0 <= min(draws) < 0.01 and 0.99 < max(draws) < 1
+    assert sum(draws) / 4000 == pytest.approx(0.5, abs=0.02)
+    following = sum((a - 0.5) * (b - 0.5) for a, b in zip(draws, draws[1:])) / 4000 * 12
+    seeds = sum((a - 0.5) * (motion.random(index, seed=5) - 0.5) for index, a in enumerate(draws)) / 4000 * 12
+    assert abs(following) < 0.05 and abs(seeds) < 0.05
+    assert {motion.random(index, 1, 6, by=1) for index in range(200)} == {1, 2, 3, 4, 5, 6}
+    assert max(motion.random(index, 0, 0.3, by=0.1) for index in range(200)) == pytest.approx(0.3)
+    assert {motion.random_item(index, "abc") for index in range(50)} == set("abc")
+
+
+def test_noise_wanders_without_a_jump_and_stays_in_its_range():
+    for octaves in (1, 4):
+        values = [motion.noise(t / 200, 10, 20, frequency=2, seed="shake", octaves=octaves) for t in range(-4000, 4000)]
+        assert 10 <= min(values) < 12.5 and 17.5 < max(values) <= 20
+        assert max(abs(a - b) for a, b in zip(values, values[1:])) < 0.35
+    assert motion.noise(1.3, seed=1) != motion.noise(1.3, seed=2)
+
+
+def test_an_array_of_times_answers_as_each_time_does():
+    numpy = pytest.importorskip("numpy")
+    times = numpy.linspace(-3, 3, 41)
+    signals = [
+        *(lambda t, wave=wave: wave(t, 2, 5, period=0.7, phase=0.1)
+          for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
+        lambda t: motion.noise(t, 2, 5, frequency=3, seed="a", octaves=3),
+    ]
+    with numpy.errstate(all="raise"):
+        for signal in signals:
+            assert signal(times).tolist() == pytest.approx([signal(float(t)) for t in times])
+        whole = numpy.arange(-20, 20)
+        assert motion.random(whole, 1, 6, by=1).tolist() == [motion.random(int(at), 1, 6, by=1) for at in whole]
+
+
+def test_smoothstep_is_the_shader_function():
+    assert [motion.smoothstep(2, 4, value) for value in (1, 2, 2.5, 3, 4, 9)] == [0, 0, 0.15625, 0.5, 1, 1]
