@@ -11,6 +11,8 @@ numbers, and in Oklab where either is written in one of the wider
 functions. Shadows are paired in order, the shorter list filled up with
 shadows that cannot be seen. CSS text is mixed where the two differ only
 in their numbers, a zero taking the unit of what it is mixed with.
+Filters are mixed where the two lists run the same functions in the same
+order, the shorter filled up with functions that change nothing.
 
 A value an element does not state is mixed as the one it then has: an
 ``opacity`` as 1, a ``fill`` as transparent. An easing may carry a value
@@ -25,7 +27,9 @@ import re
 from typing import Callable
 
 from .. import color as colors
+from .. import filters
 from . import length as lengths
+from .effect import Step
 from .ink import CURRENT
 from .shadow import Shadow
 from .stroke import Stroke
@@ -44,6 +48,8 @@ _UNSTATED = {
     "opacity": 1.0, "blur": 0.0, "border_radius": 0.0, "box_shadow": (), "text_shadow": (),
     "translate_x": (0.0, False), "translate_y": (0.0, False), "rotate": 0.0, "scale": 1.0, "scale_x": 1.0,
     "scale_y": 1.0, "skew_x": 0.0, "skew_y": 0.0, "transform_origin": _CENTRE,
+    "offset_distance": (0.0, False), "offset_rotate": (True, 0.0), "filter": (), "backdrop_filter": (),
+    "object_position": _CENTRE,
     "fill": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
     "letter_spacing": 0.0, "word_spacing": 0.0, "weight": 400.0, "stretch": 1.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
@@ -87,9 +93,14 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
         return _colours(start, end, inks)
     if name in ("box_shadow", "text_shadow"):
         return _shadows(start, end)
-    if name in ("translate_x", "translate_y"):
+    if name in ("translate_x", "translate_y", "offset_distance"):
         return _distance(start, end)
-    if name == "transform_origin":
+    if name == "offset_rotate":
+        turned = _numbers(start[1], end[1]) if start[0] is end[0] else None
+        return None if turned is None else lambda amount: (start[0], turned(amount))
+    if name in ("filter", "backdrop_filter"):
+        return _filters(start, end)
+    if name in ("transform_origin", "object_position"):
         return _together([_distance(*pair) for pair in zip(start, end)])
     if name == "border_radius":
         start, end = _matched(start, end)
@@ -195,6 +206,42 @@ def _shadow(one: Shadow, other: Shadow) -> Mixing:
         return Shadow(x, y, blur(amount), spread, colour(amount), one.inset)
 
     return mixed
+
+
+# What a filter is given that says nothing, by the name it is given it under.
+_GIVEN = {"amount": 1.0, "angle": 0.0, "deviation": 0.0, "x": 0.0, "y": 0.0, "color": "#000000"}
+# What CSS's filters are given to change nothing.
+_IDLE = {
+    **dict.fromkeys((filters.brightness, filters.contrast, filters.opacity, filters.saturate), {"amount": 1.0}),
+    **dict.fromkeys((filters.grayscale, filters.invert, filters.sepia), {"amount": 0.0}),
+    filters.blur: {"deviation": 0.0}, filters.hue_rotate: {"angle": 0.0}, filters.drop_shadow: {"color": _NOTHING},
+}
+
+
+def _filters(start: tuple, end: tuple) -> Mixing | None:
+    """Between two lists of filters that run the same functions as far as both go."""
+    pairs = []
+    for index in range(max(len(start), len(end))):
+        one, other = (listed[index] if index < len(listed) else None for listed in (start, end))
+        one = Step(other.function, (), _IDLE.get(other.function, {})) if one is None else one
+        other = Step(one.function, (), _IDLE.get(one.function, {})) if other is None else other
+        pairs.append(_filter(one, other))
+    return _together(pairs)
+
+
+def _filter(one: Step, other: Step) -> Mixing | None:
+    if one.function != other.function or one.given != other.given:
+        return None
+    parts = {}
+    for name in {**one.named, **other.named}:
+        given = [each.named.get(name, _GIVEN.get(name)) for each in (one, other)]
+        if None in given:
+            return None
+        parts[name] = (_colours(*given, (None, None)) if name == "color"
+                       else _numbers(*given, 0.0 if name in ("amount", "deviation") else -math.inf))
+    if None in parts.values():
+        return None
+    return lambda amount: Step(one.function, one.given, {name: part(amount) for name, part in parts.items()})
 
 
 def _strokes(start: tuple, end: tuple, inks: tuple) -> Mixing | None:

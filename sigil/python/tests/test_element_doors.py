@@ -9,6 +9,7 @@ import sigil
 from sigil import Graphics, Path, arrange, filters
 from sigil.compositor import shader
 from sigil.elements import Shadow, Tree, box, image, linear, row, rule, sweep, text
+from sigil.elements.between import mixing
 from sigil.painter import Painter
 from sigil.session import Frame, Session
 
@@ -305,3 +306,23 @@ def test_an_image_stands_where_it_is_told_in_its_room_and_shows_its_pixels_as_th
     for wrong in (dict(image_rendering="sharp"), dict(object_position="middle"), dict(object_position="1px 2px 3px")):
         with pytest.raises((TypeError, ValueError)):
             image(source, **wrong)
+
+
+def test_what_lies_between_two_filters_and_two_places_on_a_path_is_worked_out():
+    def between(name, start, end, amount=0.5):
+        start, end = (None if value is None else box(**{name: value}).own[name] for value in (start, end))
+        mixed = mixing(name, start, end)
+        return None if mixed is None else mixed(amount)
+
+    def read(name, value):
+        return box(**{name: value}).own[name]
+
+    for start, end, middle in (
+            ("blur(2px) invert(0)", "blur(6px) invert(1)", "blur(4px) invert(0.5)"),
+            # A filter one list has and the other does not comes from one that changes nothing.
+            (None, "blur(8px)", "blur(4px)"), ("blur(4px)", "blur(4px) saturate(3)", "blur(4px) saturate(2)"),
+            ("sepia()", "none", "sepia(0.5)")):
+        assert between("filter", start, end) == read("filter", middle)
+    assert between("filter", "blur(2px)", "invert(1)") is None
+    assert between("offset_distance", None, "50%") == (0.25, True)
+    assert between("offset_rotate", "auto", "auto 1rad") == (True, 0.5) and between("offset_rotate", "auto", "0rad") is None
