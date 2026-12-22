@@ -1,17 +1,22 @@
 use std::fmt;
 
-use parley::fontique::{Collection, CollectionOptions, SourceCache};
+use parley::fontique::SourceCache;
 use parley::{FontContext, LayoutContext};
 
+use crate::over_parley::installed::installed;
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::shaped::Store;
+
+/// Whether this crate's Parley tries the file registered last in a family
+/// before the others.
+pub(crate) const LATEST_FIRST: bool = true;
 
 /// The fonts installed on this machine, the scratch space setting reuses,
 /// and the texts already shaped in them.
 ///
-/// Text names a family and the machine's own search finds it. Nothing is
-/// registered from bytes: a face that text must be set in is installed on
-/// the machine that sets it.
+/// Text names a family and the machine's own search finds it, the same face
+/// in every process. No font file is taken from a caller: a face that text
+/// must be set in is installed on the machine that sets it.
 ///
 /// A text set in these faces is shaped once and kept, so setting it again,
 /// at another width, in another flow or with another alignment, shapes
@@ -31,10 +36,7 @@ impl Fonts {
     pub fn new() -> Self {
         Self {
             context: FontContext {
-                collection: Collection::new(CollectionOptions {
-                    shared: true,
-                    system_fonts: true,
-                }),
+                collection: installed(),
                 source_cache: SourceCache::default(),
             },
             scratch: LayoutContext::new(),

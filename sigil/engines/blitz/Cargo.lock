@@ -1655,6 +1655,7 @@ dependencies = [
  "peniko",
  "selectors",
  "sigil-page-interface",
+ "skrifa",
  "stylo",
  "stylo_traits",
  "url",

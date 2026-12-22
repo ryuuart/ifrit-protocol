@@ -37,6 +37,8 @@ anyrender = "0.15.1"
 # Named for the font collection a page is set in, which `blitz-dom` does not
 # re-export; the release is the one `blitz-dom` names, so one is built.
 parley = { version = "0.13", default-features = false, features = ["std"] }
+# Reads the style name in an installed font file, at the release Parley uses.
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 kurbo = "0.13.1"
 peniko = "0.6.1"
 

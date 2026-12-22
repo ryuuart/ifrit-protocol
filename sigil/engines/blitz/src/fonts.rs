@@ -3,7 +3,13 @@
 use std::sync::Arc;
 
 use blitz_dom::FontContext;
-use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
+use parley::fontique::{Blob, SourceCache};
+
+use crate::installed::installed;
+
+/// Whether this engine's Parley tries the file registered last in a family
+/// before the others.
+pub(crate) const LATEST_FIRST: bool = false;
 
 /// The fonts installed on this machine, shared by every page made from
 /// them.
@@ -19,10 +25,7 @@ impl Fonts {
     /// A search of the fonts installed on this machine.
     pub(crate) fn new() -> Self {
         let mut context = FontContext {
-            collection: Collection::new(CollectionOptions {
-                shared: true,
-                system_fonts: true,
-            }),
+            collection: installed(),
             source_cache: SourceCache::new_shared(),
         };
         // The face list markers are drawn in, which a document adds only to

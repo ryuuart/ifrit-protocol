@@ -70,8 +70,9 @@ same rule, counting the paints of every page on the thread.
 ## Fonts
 
 A page's text is set in the fonts installed on this machine, which the
-engine finds by its own search. A style sheet names a family; nothing
-hands a page a font file. Pages made on one thread share one engine-side
+engine finds by its own search. A style sheet names a family, which
+finds the face `sigil-text` finds by that name; nothing hands a page a
+font file. Pages made on one thread share one engine-side
 set of fonts, made with the first and released after the last, so the
 same text on two pages paints as pictures that compare equal.
 

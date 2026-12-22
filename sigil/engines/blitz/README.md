@@ -22,7 +22,9 @@ cargo build --release
 from `sigil/engines/blitz`. The library lands at
 `target/release/libsigil_page_blitz.so` on Linux
 (`libsigil_page_blitz.dylib` on macOS, `sigil_page_blitz.dll` on Windows).
-`cargo test --release` drives the exported table as a taker would.
+`cargo test --release` drives the exported table as a taker would. The
+library is built again after a change here, to `sigil-page-interface` or
+to `sigil-text`'s `src/over_parley/installed.rs`.
 
 ## The export
 
@@ -55,7 +57,12 @@ and layer, and the taker records what it is told in its own vocabulary.
   installed on the machine; no font file is handed to the engine. A page
   is set with a clone of that collection, and pages share one source
   cache, so an installed font's file is loaded once while any page holds
-  it. The face list markers are drawn in is added to the collection.
+  it. The face list markers are drawn in is added to the collection. A
+  family name finds the same face in every process, the one `sigil-text`
+  finds: that crate's own source, `src/over_parley/installed.rs`, is
+  compiled here against this build's Parley. On macOS the files of a family
+  in which several faces share a width, a style and a weight stay mapped
+  while the collection lives.
 - **Glyph runs** name their font by its file's blob id. `file` is always
   the whole file, borrowed for the call.
 - **Images** cross as Blitz holds them: RGBA or BGRA bytes, straight or
@@ -89,6 +96,9 @@ rest of the page is drawn.
 
 And without a report:
 
+- On macOS a character no named family has can be drawn in another face
+  from one process to the next, as `sigil-text`'s README says of its own
+  text.
 - An image paint continues past its edges as its horizontal extend says,
   along both axes; a differing vertical extend is not carried. Its
   sampling quality is not carried, and neither its sampler's alpha nor a

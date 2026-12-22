@@ -11,7 +11,12 @@ and where each line may go.
 - **`Fonts`** is the fonts installed on this machine, searched when it
   is made. `families` lists them and `has` asks about one. A style names
   a family, and a generic name such as `sans-serif` resolves the way the
-  machine resolves it.
+  machine resolves it. A family name finds the same face in every process.
+  On macOS, where the search lists font files in no settled order, a family
+  whose files hold several faces of one width, style and weight is tried in
+  this one: the file with the face called Regular, then one with a face
+  called Italic, Bold or Bold Italic, then the rest by path, so
+  `Hoefler Text` is its text face and not its ornaments.
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`. Feature and
   variation settings are read as CSS writes them, and
@@ -223,7 +228,9 @@ The crate sets text; it does not decide what a heading is or where a
 paragraph sits. Text inside a CSS page is set by the page's engine with
 the same machine's fonts, found by that engine's own search, not through
 this crate, and by a Parley of the engine's own: a line of a page that
-ends at a soft hyphen gets none of the hyphens described here.
+ends at a soft hyphen gets none of the hyphens described here. Which face
+a family name finds is one rule in both, as the engine compiles this
+crate's `src/over_parley/installed.rs`.
 
 ## Known limits
 
@@ -255,6 +262,11 @@ ends at a soft hyphen gets none of the hyphens described here.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
 - A font is found only when it is installed on the machine; nothing
-  registers a font file.
+  registers a font file from elsewhere.
+- On macOS a character no named family has can be drawn in another face
+  from one process to the next, where the family the machine falls back to
+  for its script has several faces of one width, style and weight in files
+  of their own. The braille patterns are such characters: text that must be
+  the same twice names the family it wants for them.
 - The tests name the family `Sigil Instrument Sans`, which the
   workspace's `assets/fonts/install.py` installs.

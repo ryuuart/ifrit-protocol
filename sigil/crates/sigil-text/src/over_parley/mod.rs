@@ -16,6 +16,7 @@ mod flow;
 mod fonts;
 mod frames;
 mod hyphen;
+mod installed;
 mod layout;
 mod outline;
 mod paragraph;
