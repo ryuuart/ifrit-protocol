@@ -955,6 +955,57 @@ columns come to, so it is told where to break by a `height`, its own or
 that of the box it is in. Columns that stack from the right start at the
 right of a room wider than they need.
 
+Text runs round other elements, stands in columns and goes on from one
+element to the next by settings of the box layout, in CSS's words.
+`float="left"` or `"right"` puts an element at that side of the box it is
+in, level with the child after it, and the lines of the text that comes
+after run beside it and on beneath it; the box is tall enough to hold it,
+and `clear` puts a child below the floats before it:
+
+```python
+box(image(portrait, float="left", width=120, margin=(0, 12, 6, 0), shape_outside="circle()"), text(story))
+```
+
+A float is one in any box whose children stack downward, `box(...)`
+among them, and in a row or a grid is a child like the rest. The text
+keeps clear of its margin box, or of what `shape_outside` states: the name
+of a box, `"border-box"` following its rounded corners or its `shape`; one
+of CSS's `circle()`, `ellipse()`, `inset()` and `polygon()`; or a path or a
+function of the width and height, as `shape` takes. `shape_margin` is room
+round that, and neither reaches past the margins of a float. An element
+out of the flow is run round where it states `wrap_flow`, the word of the
+CSS Exclusions draft: `"both"` sides of it, only its `"start"` or its
+`"end"`, or `"clear"` for neither. It reaches every text in its containing
+block that it stands over, so moving it by `left` and `top` parts the lines
+as it goes; an offset or a transform moves only where it is painted.
+
+`column_count` and `column_width` set a text in columns, `column_gap`
+apart, with a `column_rule` such as `"1px solid #ccc"` between them. They
+are as near one height as the lines divide, in a room of a stated height
+too unless `column_fill` is `"auto"`, which fills each before the next.
+Text such a room does not hold goes on in columns past its edge, unless it
+has an `ellipsis` or a `max_lines` to end by.
+
+A text that states `flow_into="story"` sends what it shows into the flow
+of that name, and each `text(flow_from="story")` shows what of it the ones
+before had no room for, in the order the tree has them. Stating both, a
+text holds the story and is the first to show it; stating `flow_into`
+alone it takes no room where it is written. The text keeps the type, ink
+and alignment it was written in, and is told by its own `ellipsis` how it
+ends when the last has no room. An element with no height of its own is as
+tall as all that is left. `placed.text` is the lines that element shows,
+and its `overflow` the character the next begins at:
+
+```python
+row(text(story, flow_into="story", flow_from="story", width=200, height=120), text(flow_from="story", width=160))
+```
+
+The text is shaped once however many show it, and is set again only when
+it, a room it is set in or what stands in that room changes. Text set
+round something, in columns or through a flow takes for each line all
+that fits, whatever its `wrap`, and vertical text runs round nothing and
+stands in no columns but its own (`sketches/flowing_text.py`).
+
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch makes one in `setup`, hands it the whole description
 with `tree.render(description)` in `draw`, and returns or stacks it. Describing
@@ -1326,8 +1377,7 @@ where it is drawn larger.
 
 This is not a page: its sheets are Python values whose selectors name
 the element alone, there is no HTML, and the page engine is not needed.
-Text is a leaf: it wraps in its own box and does not flow round its
-siblings, and a span in it holds text and spans, never an element. An
+Text is a leaf: a span in it holds text and spans, never an element. An
 image a box is filled with is laid at its own size from the box's top
 left corner, and only an image element is fitted to its room. No
 element is stroked with a brush or in a width that varies.

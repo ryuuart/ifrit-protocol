@@ -29,7 +29,7 @@ from .standoff import Standoff
 
 __all__ = ["Area", "Columns", "frames", "even", "of", "rules", "set_in"]
 
-# Added to the height of a column, so that lines whose heights add up to it fit.
+# Added to a length of a column that lines whose own lengths add up to it are to reach.
 _SLACK = 0.01
 
 # The most columns text goes on in beside the ones it is given.
@@ -165,7 +165,8 @@ def rules(graphics, rule: tuple, columns: Columns, set_text, room: tuple[float, 
     width, style, color = rule
     x, y, _, height = room
     each = columns.width + columns.gap
-    last = max((round(line.left // each) for line in set_text.lines), default=0) if each > 0.0 else 0
+    # A line starts in its column to within what a single is rounded by.
+    last = max((int((line.left + _SLACK) // each) for line in set_text.lines), default=0) if each > 0.0 else 0
     paint = current if color == ink.CURRENT else color
     for index in range(last):
         middle = x + (index + 1) * each - columns.gap / 2.0

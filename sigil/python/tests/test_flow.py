@@ -227,6 +227,16 @@ def test_what_text_is_set_round_and_in_is_refused_where_it_cannot_be(tree):
             tree.lay_out()
 
 
+def test_a_column_rule_stands_in_the_middle_of_each_gap_between_columns_that_hold_text(tree):
+    for words, count, rules in ((30, 3, 2), (1, 3, 0), (70, 7, 6)):
+        described = dict(key="text", column_count=count, column_gap=13)
+        tree.render(box(text("aaa " * words, **described)))
+        plain = len(tree.paint().transcript().splitlines())
+        tree.render(box(text("aaa " * words, column_rule="1px dashed #ff0000", **described)))
+        assert tree.paint().transcript().count("#ff0000") == rules, (words, count)
+        assert len(tree.paint().transcript().splitlines()) == plain + rules
+
+
 def test_a_rule_states_what_flows_as_an_element_does(instrument):
     tree = Tree(200, 100, family=instrument, size=10, line_height=1.0,
                 sheet=[rule(".figure", float="left", width=40, height=20), rule(".body", column_rule="2px solid red")])
