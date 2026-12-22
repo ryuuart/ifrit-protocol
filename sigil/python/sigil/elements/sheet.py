@@ -34,7 +34,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Iterable, Iterator
 
-from . import style
+from . import border, style
 from .kept import Kept
 from .selector import Compound, parsed
 
@@ -53,6 +53,10 @@ class Rule:
     def __init__(self, selector: str, /, **declared):
         compounds = parsed(selector)
         read = {}
+        try:
+            declared = border.expanded(declared)
+        except (TypeError, ValueError) as problem:
+            raise type(problem)(f"in the rule '{selector}': {problem}") from None
         for name, value in declared.items():
             if value is None:
                 continue
@@ -195,7 +199,7 @@ class Matched:
             return
         merged: dict = {}
         for each in rules:
-            merged.update(each.declared)
+            merged = border.overlaid(merged, each.declared)
         self.settings, self.own, self.inherited, self.relative = style.declarations(kind, merged, reading=False)
 
     def styled(self, element):
@@ -206,15 +210,16 @@ class Matched:
         """
         if not self.rules:
             return element
-        settings = {**self.settings, **element.settings}
-        own = {**self.own, **element.own}
+        settings = border.overlaid(self.settings, element.settings)
+        own = border.overlaid(self.own, element.own)
         inherited = {**self.inherited, **element.inherited}
         for name, value in element.declared.items():
             if value is None:
-                settings.pop(name, None)
-                own.pop(name, None)
+                for each in border.taken_back(name):
+                    settings.pop(each, None)
+                    own.pop(each, None)
                 inherited.pop(name, None)
-        return element._stated(settings, own, inherited, self.relative)
+        return element._stated(border.settled(settings, own), own, inherited, self.relative)
 
     def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
         """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""

@@ -64,10 +64,11 @@ from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
 from .shadow import Shadow
 from .sheet import Rule, Sheet, rule
 from .span import Span, span
+from .stroke import Stroke
 from .style import INHERITED, PAINT
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
-    "Placed", "Rule", "Shadow", "Sheet", "Span", "box", "canvas", "column", "each", "grid", "image", "linear", "paint",
-    "radial", "row", "rule", "span", "sweep", "text",
+    "Placed", "Rule", "Shadow", "Sheet", "Span", "Stroke", "box", "canvas", "column", "each", "grid", "image",
+    "linear", "paint", "radial", "row", "rule", "span", "sweep", "text",
 ]

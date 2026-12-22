@@ -18,7 +18,7 @@ three groups, and the set decides which step reads it:
 A paint or type declaration that has more than one spelling, or a range,
 is read where it is written, by :data:`READ`, into the one form painting
 takes: an angle into radians, a corner radius into a number or four, a
-shadow into a list. One that cannot be read is refused there, naming
+shadow or a stroke into a list. One that cannot be read is refused there, naming
 itself: a shape that is neither a path nor a function, a colour that is
 not one, a blend no layer has, a number that is not finite, a size below
 zero, a family or a font's settings that are not text, a truth that is
@@ -37,21 +37,20 @@ from __future__ import annotations
 import dataclasses
 
 from .. import _native
-from .. import color as colors
-from .. import compositor
 from ..text import STYLE as _TEXT_STYLE
-from . import fill as fills
+from . import border, ink
 from . import length as lengths
-from . import outline, shadow, transform
+from . import outline, shadow, stroke, transform
 from .kept import Kept
 from .transform import TRANSFORM
 
 __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
-#: with, its border's colour, how its corners are rounded, the shadows it
-#: casts, and the shape all of those follow in place of the box.
-BOX = frozenset({"fill", "border_color", "border_radius", "box_shadow", "shape"})
+#: with, its border's colours and styles, how its corners are rounded, the
+#: shadows it casts, the strokes along its edge and the outline round it,
+#: and the shape all of those follow in place of the box.
+BOX = frozenset({"fill", "border_radius", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred.
@@ -227,64 +226,18 @@ def _blend(name: str, value) -> str:
     return value
 
 
-# Colours read as text, kept so that text written again is not read again.
-_COLOURS = Kept(16384)
-
-# What each declaration that paints takes, as a refusal says it.
-_PAINTS = {
-    "fill": "a colour, a paint or a fill laid against the box",
-    "border_color": "a colour or a paint",
-    "ink": "a colour or a paint",
-}
-_PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, a "
-               "composition, or a surface's name with its width and height, such as ('feed', 640, 360)")
-
-
-def _paint(name: str, value):
-    """A colour or a paint as painting takes it, read where it is written.
-
-    A colour is CSS colour text, or three or four numbers in a tuple or a
-    list, which are answered as a tuple. A surface a device is handed is
-    its name with its width and height, answered as a tuple too. A
-    gradient, an image and a composition are painted as written. A fill
-    laid against the box, made by :mod:`sigil.elements.fill` or a function
-    of the box's size, is taken by ``fill`` alone, since a border and a
-    text's glyphs are not laid against a box. Anything else is refused
-    here, naming the declaration.
-    """
-    if isinstance(value, str):
-        if _COLOURS[value] is None:
-            try:
-                colors.rgba(value)
-            except (TypeError, ValueError):
-                raise ValueError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: {_PAINTS_ARE}") from None
-            _COLOURS.put(value, True)
-        return value
-    if isinstance(value, (tuple, list)):
-        try:
-            if len(value) == 3 and isinstance(value[0], str):
-                return (value[0], lengths.number(name, value[1], least=0.0), lengths.number(name, value[2], least=0.0))
-            if len(value) in (3, 4):
-                return tuple(lengths.number(name, part) for part in value)
-        except (TypeError, ValueError):
-            pass
-        raise ValueError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: {_PAINTS_ARE}")
-    if (isinstance(value, (_native.Gradient, _native.Image, compositor.Node)) or compositor.is_maker(value)
-            or (name == "fill" and (isinstance(value, fills.Laid) or callable(value)))):
-        return value
-    if isinstance(value, fills.Laid) or callable(value):
-        raise TypeError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: a fill laid against the box is a fill's "
-                        f"alone, since a border and a text's glyphs are not laid against a box")
-    raise TypeError(f"'{name}' takes {_PAINTS[name]}, not {value!r}: {_PAINTS_ARE}")
-
-
 #: How each declaration with more than one spelling is read, by name. A
 #: reader is given the name and the value as written, and answers the
 #: value painting takes.
 READ = {
-    "fill": _paint,
-    "border_color": _paint,
-    "ink": _paint,
+    "fill": ink.read,
+    "ink": ink.read,
+    **{name: border.style if name.endswith("_style") else border.color for name in border.NAMES},
+    "outline_color": ink.read,
+    "outline_style": border.style,
+    "outline_width": border.width,
+    "outline_offset": border.offset,
+    **stroke.READ,
     "border_radius": _radii,
     "shape": outline.shape,
     "box_shadow": shadow.box_shadows,
@@ -318,10 +271,12 @@ READ = {
 }
 
 # The declarations whose values may hold an em or a rem once read, and the
-# ones among them that hold shadows.
+# ones among them that hold values with lengths of their own, each with
+# what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
-                       "letter_spacing", "word_spacing", "box_shadow", "text_shadow"})
-_SHADOWS = frozenset({"box_shadow", "text_shadow"})
+                       "letter_spacing", "word_spacing", "box_shadow", "text_shadow", "outline_width", "outline_offset",
+                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset"})
+_HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
 
 
 def read(name: str, value):
@@ -376,16 +331,16 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
 
 def _unresolved(name: str, value) -> bool:
     """Whether a declaration :data:`READ` has read holds an em or a rem, which it keeps as text."""
-    if name in _SHADOWS:
-        return any(isinstance(getattr(cast, part), str) for cast in value for part in shadow.LENGTHS)
+    if name in _HOLDING:
+        return any(lengths.unresolved(getattr(each, part)) for each in value for part in _HOLDING[name])
     return lengths.unresolved(value)
 
 
 def _in_units(name: str, value, em: float, rem: float):
-    if name in _SHADOWS:
-        return tuple(dataclasses.replace(cast, **{part: lengths.resolved(getattr(cast, part), em, rem)
-                                                  for part in shadow.LENGTHS})
-                     for cast in value)
+    if name in _HOLDING:
+        return tuple(dataclasses.replace(each, **{part: lengths.resolved(getattr(each, part), em, rem)
+                                                  for part in _HOLDING[name]})
+                     for each in value)
     return lengths.resolved(value, em, rem)
 
 

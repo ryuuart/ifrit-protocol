@@ -13,7 +13,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Callable, Iterable, Iterator
 
-from . import style
+from . import border, style
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
@@ -93,7 +93,8 @@ class Element:
         # Options given read only are held as they are; others are copied.
         self.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
                         else dict(options))
-        #: Every declaration as it was written.
+        declared = border.expanded(declared)
+        #: Every declaration as it was written, one that states three named by the three.
         self.declared = declared
         self._typed = layout
         # What the element states for the layout that places it, as written,
@@ -102,7 +103,8 @@ class Element:
         # to units where it places the element. Its layout settings are the
         # layout's to read, with the sizes the tree hands it.
         if declared or layout is not None:
-            self.settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
+            settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
+            self.settings = border.settled(settings, self.own)
             self._unresolved = relative or (isinstance(content, Span) and content._unresolved)
         else:
             self.settings = {}
@@ -131,7 +133,7 @@ class Element:
         sheet = declared.pop("sheet", self.sheet)
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
                            content=self.content if content is None else content, layout=self._typed,
-                           classes=classes, sheet=sheet, **{**self.declared, **declared})
+                           classes=classes, sheet=sheet, **border.overlaid(self.declared, border.expanded(declared)))
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
         return restated

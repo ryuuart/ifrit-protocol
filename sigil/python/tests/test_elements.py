@@ -8,10 +8,10 @@ import pytest
 
 from sigil import Gradient, Graphics, Path, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
-                            Sheet, Span, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
+                            Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
 from sigil.elements.fill import Linear
 from sigil.elements.span import STATES as SPAN_STATES, flat
-from sigil.elements import selector, sheet as sheets, style
+from sigil.elements import ink, selector, sheet as sheets, style
 from sigil import text as typesetting
 from sigil.elements.kind import IMAGE, TEXT
 from sigil.elements.layout import length
@@ -1361,7 +1361,14 @@ def test_stops_outside_zero_and_one_stand_where_they_are_written_as_css_lays_the
 
 def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration():
     tree = Tree(100, 100, size=10)
-    every = dict(fill=linear("#f00", "#00f"), border_color="#0f0", border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
+    sides = {f"border_{side}_{what}": value for side in ("top", "right", "bottom", "left")
+             for what, value in (("color", "#0f0"), ("style", "double"))}
+    every = dict(fill=linear("#f00", "#00f"), border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
+                 border_color=("#0f0", (1, 0, 0), "currentcolor"), border_style="solid dashed", **sides,
+                 outline_color="currentcolor", outline_style="dotted", outline_width="0.1em", outline_offset="-1em",
+                 stroke=[Stroke("#f00", width="1em", dasharray=("1em", 2)), "currentcolor"], stroke_width="0.2em",
+                 stroke_linecap="round", stroke_linejoin="bevel", stroke_miterlimit=2, stroke_dasharray="1em 2 3",
+                 stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_alignment="outside",
                  shape=ROUND, opacity=0.5, blend="multiply", blur="0.2em", translate_x="50%", translate_y="1em",
                  rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"))
@@ -2698,8 +2705,8 @@ def test_a_selector_and_a_text_of_class_names_are_read_once_for_each_text_within
 
 def test_what_is_read_where_it_is_written_is_read_once_while_each_frame_asks_for_it_again_however_many(monkeypatch):
     read, tried = [], []
-    reading = style.colors.rgba
-    monkeypatch.setattr(style.colors, "rgba", lambda colour: read.append(colour) or reading(colour))
+    reading = ink.colors.rgba
+    monkeypatch.setattr(ink.colors, "rgba", lambda colour: read.append(colour) or reading(colour))
     tree = Tree(400, 400)
     scratch, boxes = tree.layout._scratch, tree.layout._boxes
 
