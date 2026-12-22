@@ -109,12 +109,13 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
             kept = placed._kept if placed._clean else None
             if kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
                 tree = placed._tree
-                showing = tree._showing
-                textured = False if showing is None else showing.show(graphics, placed, kept)
+                showing, at = tree._showing, graphics._state.transform.coefficients
+                textured = (showing.show(graphics, placed, kept, at)
+                            if showing is not None and showing.asks(placed._part) else False)
                 if textured is None and placed.children and placed.element.painters is None:
                     showing.look_within(graphics, placed, _apart)
                 elif not textured:
-                    graphics.picture.append(kept, graphics.transform.coefficients)
+                    graphics.picture.append(kept, at)
                 tree._counts.kept += 1
             elif placed._clean and not placed._tree._keeping:
                 _keep(graphics, placed)
@@ -169,7 +170,7 @@ def _record(graphics: Graphics, placed) -> None:
     not volatile: it states no steps of its own, its kind does not say it
     is, and nothing it recorded showed a composition.
     """
-    placed._kept = None
+    placed._kept = placed._part = None
     entered = graphics._shown
     placed._tree._counts.recorded += 1
     element = placed.element

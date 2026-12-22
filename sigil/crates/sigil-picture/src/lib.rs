@@ -11,6 +11,7 @@
 //! anywhere and is the reference; `gpu` (behind the `gpu` feature) runs on a
 //! wgpu device, its own or one a host already owns.
 
+mod alone;
 mod compare;
 pub mod cpu;
 mod clip_mark;
@@ -31,6 +32,7 @@ mod test_extremes;
 mod test_fonts;
 mod transcript;
 
+pub use alone::Alone;
 pub use compare::{Bucket, Comparison, compare};
 pub use image::{Image, WeakImage};
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};

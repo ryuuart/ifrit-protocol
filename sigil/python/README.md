@@ -815,32 +815,39 @@ sketch that draws onto what `tree.paint()` answers draws onto
 `picture.copy()`.
 
 On the graphics device the parts kept stay kept as textures. A frame a
-session draws live there, as a window shows it, tells the session so,
-and in the frames after, a tree the frame reads as a surface of its own
-shows a recording kept of an element from a texture the device keeps of
-it instead of painting it again, so a frame in which one thing changed
-draws only what changed. A texture holds the part's colours rounded to
-whole levels, and a frame that shows parts from textures is within four
-levels of 255 of the frame painted as vectors, in each channel multiplied
-by its alpha. To hold that, a part is painted as vectors where any of
-these holds: it is turned, scaled or skewed, or placed between pixels, by
-its own transform or by anything above it; it lies wholly off the tree's
-surface, or its texture would hold more pixels than the surface or be
-longer than 8192 of them; it or anything around it has a `blend` other
-than `"normal"`; something within it blends with what lies beneath the
-part (an element in it with a `blend` other than `"normal"` that no
-element between them groups apart, by an `opacity`, a `blur` or an
-`overflow` cut); something within it has a `blur` (a `text_shadow` that
-blurs and the shadow of an element with a `shape` among them) and it lies
-partly off the surface; three parts shown from textures before it lie
-over one place of it; it shows a composition; or it is so small that
-drawing it costs less than showing a texture, about what ten glyphs of
-text cost. Where a part is not shown whole for what it holds, for its
+session draws live there, as a window shows it, tells the session so, and
+in the frames after, a tree the frame reads as a surface of its own shows
+a recording kept of an element from a texture the device keeps of it
+instead of painting it again, so a frame in which one thing changed draws
+only what changed. A texture holds the part's colours rounded to whole
+levels, and a frame that shows parts from textures is within four levels
+of 255 of the frame painted as vectors, in each channel multiplied by its
+alpha. That is of the tree's own surface: a composition that blends,
+repeats or sharpens it (a trail through `previous()`, a shader with a hard
+step) can carry the difference further. To hold that, a part is painted as
+vectors where any of these holds: it is turned, scaled or skewed, or
+placed between pixels, by its own transform or by anything above it; it
+lies wholly off the tree's surface, or its texture would hold more pixels
+than the surface or be longer than 8192 of them; it or anything around it
+has a `blend` other than `"normal"`, or a `blur` of more than eight
+pixels; something within it blends with what lies beneath the part (an
+element in it with a `blend` other than `"normal"` that no element between
+them groups apart, by an `opacity`, a `blur` or an `overflow` cut);
+something within it has a `blur` (a `text_shadow` that blurs and the
+shadow of an element with a `shape` among them) and it lies partly off the
+surface or something within it mixes colours by its `blend`; with its
+texture more than three would lie over one place of it, one that holds
+such a blur counting as two; it shows a composition; or it is so small
+that drawing it costs less than showing a texture, about what ten glyphs
+of text cost. Where a part is not shown whole for what it holds, for its
 size, or for a blur cut by the surface's edge, the element itself is
 painted afresh and the parts it holds are shown by the same rules, each
-from the paint after it was first so painted. Its own `opacity` and
-`blur`, and the cuts of what holds it, stand around the texture as they
-stand around the recording.
+from the paint after it was first so painted. That is done once the
+element has stood on whole pixels for two frames, and only where what of
+it lies on the surface costs more to draw than painting each of the things
+it holds, so a long list scrolled by is painted from its one recording.
+Its own `opacity` and `blur`, and the cuts of what holds it, stand around
+the texture as they stand around the recording.
 
 Making a texture costs what showing it saves over many frames, so a part
 becomes one only after it was painted from its recording where it could
@@ -848,10 +855,10 @@ have been shown, and an element that changes again before its texture has
 saved what it cost rests twice as long before the next. Parts become
 textures in a frame after one in which the tree looked otherwise than
 before, in no two frames running, no more of them at once than cost
-together what drawing the tree's parts does, though always two, and
-covering together no more pixels than its surface; the rest follow in the
-frames after. The device lets a texture go a few frames after the last
-frame that showed it.
+together, with drawing each into its texture, what drawing the tree's
+parts does, though always two, and covering together no more pixels than
+its surface; the rest follow in the frames after. The device lets a
+texture go a few frames after the last frame that showed it.
 
 A tree painted for another maker to show (an `image` of it, a
 world that wears it, a composition at a density of its own) is painted
@@ -883,8 +890,8 @@ run from `sigil/`, reports them for each kind of frame beside what each
 stage of the frame costs, the slowest of most frames, the first frame
 after a tree that stood still, which splits what it kept along the path
 to what changed, and, where there is a device, what drawing the frame
-there costs: live, from the recordings alone, and at its dearest while
-parts become textures.
+there costs, live, from the recordings alone, and at its dearest while
+parts become textures, and what the whole of a frame does either way.
 
 Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:

@@ -745,23 +745,17 @@ impl Picture {
             .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
     }
 
-    /// Whether drawing the picture over something reads what lies beneath
-    /// it otherwise than by laying the picture over it: a layer outside
-    /// every other blends or composites otherwise than normally.
-    fn reads_beneath(&self) -> bool {
-        self.inner.reads_beneath()
-    }
-
-    /// Whether a layer of the picture is filtered: blurred, or casting a
-    /// shadow, which is worked out on the pixels of the target it is drawn
-    /// on.
-    fn filtered(&self) -> bool {
-        self.inner.filtered()
-    }
-
-    /// How many glyphs the picture's runs hold.
-    fn glyph_count(&self) -> usize {
-        self.inner.glyph_count()
+    /// What the picture drawn alone into a texture is, at `scale` pixels a
+    /// unit: the pixels it covers from its origin, `(left, top, right,
+    /// bottom)`, what the texture's corner is a multiple of on the frame,
+    /// and what drawing the picture costs in glyphs, as one row of six.
+    /// `None` when a texture of it cannot stand for it.
+    fn alone(&self, scale: f64) -> Option<(i64, i64, i64, i64, u32, f64)> {
+        self.inner.alone(scale).map(|alone| {
+            let covers = alone.covers;
+            let [left, top, right, bottom] = [covers.x0, covers.y0, covers.x1, covers.y1].map(|side| side as i64);
+            (left, top, right, bottom, alone.corner, alone.cost)
+        })
     }
 
     /// This picture with each surface named in `pictures` drawn from the

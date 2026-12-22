@@ -92,24 +92,27 @@ operation. Each kind of operation, filter and
 composition is named where the rectangles are worked out, so one added
 without an answer does not compile.
 
-`Picture::reads_beneath()` says whether drawing the picture over
-something reads what lies beneath it otherwise than by laying the
-picture over it: whether a layer outside every other blends or
-composites otherwise than normally; a layer inside another blends only
-with what that one holds. `Picture::filtered()` says whether a layer of
-it is blurred or casts a shadow, which is worked out on the pixels of the
-target the layer is drawn on. A picture that does neither can be drawn
-alone into a texture covering its ink bounds, and the texture laid where
-the picture would have been drawn, its pixels on the frame's pixels, with
-the same pixels but for the rounding of the texture's own. A filter works
-on the pixels of its layer in groups of four counted from its target's
-corner, so a filtered picture drawn so differs least where the texture's
-corner stands a whole number of four pixels from the frame's. A layer the
+`Picture::alone(scale)` answers what the picture drawn alone into a
+texture is, the texture laid where the picture would have been drawn, its
+pixels on the frame's pixels: the whole pixels it `covers`, what its
+`corner` is a multiple of on the frame, and what drawing the picture
+`cost`s the device, so whoever weighs a texture against drawing the
+picture can. The two have the same pixels but for the rounding of the
+texture's own. A blur or a shadow works on the pixels of its layer in
+groups of four counted from its target's corner, so a picture that holds
+one starts on a multiple of four pixels, and any other on any; a layer the
 frame's edge cuts through has more of itself in the texture than in the
-frame, and its shadow differs along that edge.
-`Picture::glyph_count()` says how many glyphs its runs hold, which is most
-of what a picture that holds text costs to draw, so whoever weighs a
-texture against drawing the picture can.
+frame, and its blur differs along that edge. The cost is counted in glyphs
+of text, which most of what a picture that holds text costs goes to: an
+operation costs as part of one, and more the more pixels it covers.
+
+It answers `None` for a picture a texture cannot stand for: one that reads
+what lies beneath it otherwise than by being laid over it, which a layer
+outside every other that blends or composites otherwise than normally does
+(a layer inside another blends only with what that one holds); one that
+holds a blur or a shadow and a layer that mixes its colours with those
+beneath, which magnifies what the blur differs by; one that shows a
+surface; and one whose ink has no bounds.
 
 ## Surfaces
 

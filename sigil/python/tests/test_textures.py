@@ -71,16 +71,16 @@ def scenes(family):
         return [row(box(width=10, height=10, fill=ink(number)), *held, padding=20)]
 
     def filtered(blur, moved):
-        """A part that holds something blurred, a text and a round that cast soft shadows, moving when ``moved``."""
+        """A part that holds something blurred, a text and a round that cast soft shadows, moved by ``moved(number)``."""
         def described(number):
             held = [box(width=20, height=10, fill="#e0a030cc", blur=blur),
                     text("glow", text_shadow=Shadow(1, 1, blur, color="#ff8800")),
                     box(width=14, height=10, shape=Path.circle(0, 0, 1), fill="#40c080",
                         box_shadow=Shadow(1, 2, 2 * blur, color="#000000c0"))]
             return [box(width=10, height=10, fill=ink(number)),
-                    box(*held, text("ok"), key="blurred", width=70, height=56, padding=4, fill="#2d4a66cc",
+                    box(*held, text("steady " * 6, size=5), key="blurred", width=70, height=56, padding=4, fill="#2d4a66cc",
                         margin_left=60, margin_top=30, box_shadow=Shadow(0, 2, 2 * blur, color="#00000080"),
-                        translate_x=8 * number if moved else 0)]
+                        translate_x=moved(number))]
         return described
 
     def wide(number):
@@ -114,12 +114,23 @@ def scenes(family):
         "translucent parts over one place, each in a soft shadow": (stacked, False),
     }
     for blur in (1.5, 3, 6, 12):
-        found[f"a blur of {blur} inside a part"] = (filtered(blur, False), False)
-        found[f"a blur of {blur} inside a part that moves"] = (filtered(blur, True), False)
+        found[f"a blur of {blur} inside a part"] = (filtered(blur, lambda number: 0), False)
+        found[f"a blur of {blur} inside a part that moves"] = (filtered(blur, lambda number: 8 * number), False)
+        # Moved once, by no multiple of the pixels a blur works on together, it is another texture.
+        found[f"a blur of {blur} inside a part moved aside"] = (filtered(blur, lambda number: 2 * (number // 5)),
+                                                                False)
     for blend in BLENDS:
         isolated = box(width=12, height=12, fill="#e0a030", blend=blend)
         found[f"{blend} inside a part"] = (
             lambda number, isolated=isolated: cards(first={"fill": ink(number)}, beside=[isolated]), False)
+        # A mix of something blurred, which the part's edge cuts.
+        blurred = box(box(width=50, height=20, fill="#8f8a8fc8", blur=6), width=50, height=20, fill="#8c958c",
+                      blend=blend)
+        found[f"{blend} of a blur inside a part"] = (
+            lambda number, blurred=blurred: [box(width=10, height=10, fill=ink(number)), row(card("b"), gap=4),
+                                             box(box(blurred, width=50, height=50, fill="#64bcfe", scale=2),
+                                                 key="cut", position="absolute", left=100, top=10, width=100,
+                                                 height=100, overflow="hidden")], False)
         # Translucent ink, antialiased text and rounded corners over a dark gradient, blended as a group.
         found[f"{blend} around a part"] = (
             lambda number, blend=blend: [*cards(first={"fill": ink(number)}),
@@ -182,6 +193,60 @@ def test_every_frame_shown_live_is_within_four_levels_of_one_drawn_by_a_tree_tha
             assert (textured == 0) if vectors else (textured > 0), (name, scale)
 
 
+def soft(family, words, size, deviation, left, top, colour, **declared):
+    """An element blurred by ``deviation`` units that holds two texts, each of which is a part."""
+    return [box(text(words, size=size, ink=colour), text("beneath", size=20, ink="#ff8800"), key="soft",
+                position="absolute", left=left, top=top, blur=deviation, family=family, **declared)]
+
+
+def cut(*parts):
+    """See-through parts over one place, each holding two blurs that its own edge cuts.
+
+    Each is where it stands, its fill, the colour and deviation of its
+    blurs, where the first of them stands in it, its opacity and the
+    colour of the second.
+    """
+    return [box(box(width=100, height=80, left=x, top=y, position="absolute", fill=one, blur=deviation),
+                box(width=60, height=40, left=x + 30, top=y + 20, position="absolute", fill=other, blur=deviation),
+                key=index, position="absolute", left=left, top=top, width=120, height=100, fill=fill,
+                overflow="hidden", opacity=opacity)
+            for index, (left, top, fill, one, deviation, x, y, opacity, other) in enumerate(parts)]
+
+
+def test_blurs_around_parts_and_over_one_another_leave_a_frame_within_four_levels(needs_device, instrument):
+    """Arrangements in which the rounding of textures adds up: under a wide blur, and where parts holding blurs lie."""
+    arrangements = [
+        (1.0, soft(instrument, "one two three four", 20, 17.46, 64, 27, "#40c0ff", fill="#2d4a66")),
+        (2.0, soft(instrument, "one two three four", 35, 4.25, 88, 84, "#40c0ff")),
+        (3.0, soft(instrument, "signal steady", 20 / 3, 8.54 / 3, 84, 65, "#ffffff")),
+        (1.0, cut((78, 41, "#5c2e781e", "#0cf6caff", 13, 50, -10, 1, "#0968f91e"),
+                  (97, 32, "#1fedf41e", "#8bdcb380", 13, 50, -10, 1, "#13113fff"))),
+        (1.5, cut((98, 40, "#1aecf33c", "#80d9195a", 3, -20, 8, 0.9, "#64cd191e"),
+                  (83, 40, "#5f5bec1e", "#47ad41ff", 13, 50, 34, 1, "#bb5f171e"),
+                  (95, 43, "#7ad3341e", "#da64f5ff", 3, -20, 34, 1, "#f9ace31e"),
+                  (90, 28, "#f2de2380", "#15d15aff", 6, -20, 8, 0.9, "#86144e3c"))),
+        (3.0, cut((74, 47, "#a34e9e5a", "#a66d4dff", 3, 60, -10, 0.9, "#c24f953c"),
+                  (94, 42, "#2f65ed3c", "#5edcaaff", 6, -20, -10, 0.9, "#3e6b255a"),
+                  (91, 31, "#09fe2f3c", "#f88f9bb4", 13, -20, -10, 1, "#f08a74b4"))),
+    ]
+    for scale, arranged in arrangements:
+        @sketch(size=(400, 300))
+        class Arranged:
+            def setup(self):
+                self.tree, self.number = Tree(400, 300), 0
+
+            def draw(self):
+                self.number += 1
+                self.tree.render([*arranged, box(position="absolute", left=2, top=2, width=8, height=8,
+                                                 fill=ink(self.number))])
+                return self.tree
+
+        live, never = Session(Arranged), Session(Arranged)
+        for number in range(1, 10):
+            shown, drawn = live.frame(number / 60), never.frame(number / 60)
+            assert most(shown.draw("live", scale).image(), drawn.draw("device", scale).image()) <= 4, (scale, number)
+
+
 def painted(described, family, frames=8, scale=1.0, live=True, read="by the frame"):
     """How many parts the last of ``frames`` paints of a tree showed from textures, the tree ``read`` as named."""
     from sigil.compositor import Shown
@@ -222,6 +287,7 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
     # Three parts are kept beside the card that changes: the two cards
     # beside it and the second row. The cases change the card beside it,
     # what holds them, or the rest.
+    held = box(text("thirty letters " * 6, size=5), key="g", classes="card")
     cases = [
         ("on whole pixels", beside(), {}, 3),
         ("placed between pixels", beside(translate_x=0.5), {}, 2),
@@ -257,9 +323,15 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
         # What may not be shown whole for what it holds or its size shows
         # the parts it holds, kept apart from the paint after it is not.
         ("holding a part, of more pixels than the surface",
-         beside(width=300, height=150, flex_shrink=0, holding=[card("g")]), {"frames": 12}, 2),
+         beside(width=300, height=150, flex_shrink=0, holding=[held]), {"frames": 12}, 2),
+        ("holding a part that saves less than finding it costs, of more pixels than the surface",
+         beside(width=300, height=150, flex_shrink=0, holding=[card("g")]), {"frames": 12}, 1),
         ("holding a part and a blend",
-         beside(width=140, height=100, holding=[card("g"), multiply]), {"frames": 12}, 3),
+         beside(width=140, height=100, holding=[held, multiply]), {"frames": 12}, 3),
+        ("holding a blur beside a part and a mix of colours in a group",
+         beside(width=140, height=100,
+                holding=[held, box(box(width=8, height=8, fill="#e0a030", blur=1), multiply, opacity=0.9)]),
+         {"frames": 12}, 3),
         ("moved a unit at one and a half pixels a unit", beside(translate_x=-1), {"scale": 1.5}, 2),
         ("moved two units at one and a half pixels a unit", beside(translate_x=-2), {"scale": 1.5}, 3),
         ("in a frame not painted live", beside(), {"live": False}, 0),
@@ -296,8 +368,9 @@ def test_the_parts_that_become_textures_in_one_paint_are_few_beside_what_the_pai
     # so becomes textures: two in every other paint, where the parts hold little.
     assert made(1000, lambda number: [row(*boxes(number, 9, 60, 60), gap=8, flex_wrap="wrap")]) == \
         [0, 0, 0, 2, 2, 4, 4, 6, 6, 8, 8, 9, 9]
-    # Forty parts of some eighty glyphs cost what four textures do to draw.
-    assert made(1000, lambda number: [row(*boxes(number, 40, 90, 60, "thirty letters " * 5), gap=8,
+    # Forty parts of some hundred and forty glyphs cost what four textures
+    # and drawing four of the parts into them do.
+    assert made(1000, lambda number: [row(*boxes(number, 40, 90, 60, "thirty letters " * 8), gap=8,
                                           flex_wrap="wrap")], paints=6) == [0, 0, 0, 4, 4, 8]
     # Each of three that lie on the surface covers as many pixels as it holds but for a few, so one is made in a paint.
     assert made(400, lambda number: [box(*(box(child, position="absolute", left=0, top=0)
@@ -338,6 +411,64 @@ def test_the_parts_of_a_tree_not_shown_for_a_frame_become_textures_again_a_few_i
         found.append((shown.counts - before).textured)
     # The device lets go of a texture no frame reads, so what was shown before the frame without the tree is made again.
     assert found == [0, 0, 0, 2, 2, 3, 3, 0, 0, 0, 2, 2, 3, 3, 3]
+
+
+def test_a_long_list_scrolled_by_is_painted_from_its_recording(instrument, monkeypatch):
+    """What lies off the surface is only placed, and a list whose rows save little is not painted row by row."""
+    from sigil.elements.part import Part
+
+    laid = []
+    lay = Part.lay
+    monkeypatch.setattr(Part, "lay", lambda part: (laid.append(part), lay(part)))
+
+    def scrolled(step, rows, *beside, words="steady and level", paints=40):
+        """What the paints of a list scrolled ``step`` units in each ran the steps of, painted from recordings, and
+        laid on the surface, from the third on."""
+        held = [box(text(f"{index}"), text(words), key=index, height=24, flex_shrink=0, padding=2, fill="#2d4a66")
+                for index in range(rows)]
+        shown, names = tree(instrument), Names()
+        laid.clear()
+        for number in range(paints):
+            shown.render(box(*held, *beside, key="list", position="absolute", left=4, top=0, width=200,
+                             flex_direction="column", translate_y=-step * number))
+            if number == 2:
+                before = shown.counts
+            Painter(names=names, live=True).composition(shown)
+            names.turn()
+        spent = shown.counts - before
+        return spent.recorded, spent.kept, len(laid)
+
+    # The surface's own steps are run in each paint and the list is one recording: what of it lies on the surface is
+    # little beside its two hundred rows, so it is never looked into.
+    whole = (38, 38, 0)
+    assert scrolled(1, 200) == whole
+    # One of few rows is, and those of them that lie on the surface are laid there.
+    recorded, _, places = scrolled(1, 12)
+    assert recorded > 70 and places > 0
+    # Between whole pixels nothing in it could be shown, so it is not
+    # looked into there, nor where it only passes over them.
+    assert scrolled(0.37, 12) == scrolled(0.2, 12) == whole
+    # One that holds a mix of colours tells nothing of what it is worth, so
+    # it is looked into, and not again for a while when its rows are worth nothing.
+    mixed = box(width=8, height=8, fill="#e0a030", blend="multiply", key="mixed")
+    recorded, _, places = scrolled(1, 12, mixed, words="ok")
+    assert recorded < 90 and places == 0
+
+
+def test_a_part_that_costs_less_than_a_texture_is_asked_of_once(instrument, monkeypatch):
+    from sigil.elements.textures import Showing
+
+    asked = []
+    show = Showing.show
+    monkeypatch.setattr(Showing, "show", lambda showing, graphics, placed, *rest: (
+        asked.append(placed), show(showing, graphics, placed, *rest))[1])
+    shown, names = tree(instrument), Names()
+    small = [box(key=index, width=8, height=8, fill="#8fb0d0") for index in range(50)]
+    for number in range(12):
+        shown.render([box(key="changing", width=8, height=8, fill=ink(number)), *small])
+        Painter(names=names, live=True).composition(shown)
+        names.turn()
+    assert len(asked) == 50
 
 
 def test_the_textures_of_parts_no_longer_shown_are_let_go(needs_device, instrument):

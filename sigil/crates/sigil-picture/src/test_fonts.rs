@@ -32,6 +32,7 @@ fn with(tables: &[(&[u8; 4], Vec<u8>)]) -> Font {
 }
 
 /// The instrument font with no table of this name.
+#[cfg(feature = "gpu")]
 pub(crate) fn without(tag: &[u8; 4]) -> Font {
     made(&[], |own| own != tag)
 }

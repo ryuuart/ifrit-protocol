@@ -104,8 +104,10 @@ class Graphics:
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
-        # How many of the layers open blend otherwise than normally.
+        # How many of the layers open blend otherwise than normally, and
+        # the deviation of the widest blur among them, in this surface's units.
         self._blended = 0
+        self._blurred = 0.0
         self._shape: Path | None = None
         self._shape_begun = False
 
@@ -128,6 +130,7 @@ class Graphics:
     def _wipe(self) -> None:
         """Wipes the surface and puts every setting back as a new graphics has it."""
         self._layers = self._blended = 0
+        self._blurred = 0.0
         self._shape = None
         self._saved = []
         self._state = _State()
@@ -250,14 +253,18 @@ class Graphics:
         drawing alone.
         """
         self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow)
-        blended = blend != "normal"
+        blended, blurred = blend != "normal", self._blurred
         self._layers += 1
         self._blended += blended
+        if blur:
+            across, skew, lean, down, _, _ = self._state.transform.coefficients
+            self._blurred = max(blurred, blur * max(math.hypot(across, skew), math.hypot(lean, down)))
         try:
             yield self
         finally:
             self._layers -= 1
             self._blended -= blended
+            self._blurred = blurred
             self.picture.pop()
 
     # -- shapes --------------------------------------------------------
