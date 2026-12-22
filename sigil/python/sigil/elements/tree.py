@@ -4,10 +4,13 @@ A :class:`Tree` is a reconciler. It keeps one :class:`Placed` for
 every element of the last description, and describing again changes only
 what differs: a child with a key is the same child wherever it moves, one
 without is the next of its kind, and what is no longer described is let
-go. An element is a value, so one equal to the element mounted, under
-what the element it is in passed down before, is not stated again, and
-the very element mounted, given again, is passed over with everything in
-it. It decides nothing else. Where each element stands it asks of its
+go, at once or when it has changed to what it states for its leaving. An
+element is a value, so one equal to the element mounted, under what the
+element it is in passed down before, is not stated again, and the very
+element mounted, given again, is passed over with everything in it. What
+an element states takes time to change, the tree changes as it is told the
+time, which is the time of each frame it is painted in. It decides nothing
+else. Where each element stands it asks of its
 :class:`~sigil.elements.Layout`, and only when something the layout reads
 changed; what an element is, it asks of the element's
 :class:`~sigil.elements.Kind`; painting walks the placed elements in order,
@@ -34,6 +37,9 @@ from . import span as spans
 from . import style
 from . import textures
 from . import transform as transforming
+from . import transition as transitions
+from .border import SIDES
+from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
 from .element import Element, box
@@ -54,7 +60,7 @@ class Placed:
     __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
-                 "_located", "_released", "__weakref__")
+                 "_located", "_released", "_changing", "_leaving", "_pinned", "__weakref__")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
         #: The description this was last given.
@@ -129,10 +135,22 @@ class Placed:
         self._located: Place | None = None
         # Whether the tree let it go, so that layout no longer places it.
         self._released = False
+        # What of it is changing over time, once it states that anything does.
+        self._changing: Changing | None = None
+        # Whether no description holds it any longer and it is on its way
+        # to its ``ending_style``; and where it stood, as settings, when
+        # that takes it out of the flow.
+        self._leaving = False
+        self._pinned: dict = {}
 
     @property
     def key(self):
         return self.element.key
+
+    @property
+    def leaving(self) -> bool:
+        """Whether no description holds the element any longer, and it is still changing to its ``ending_style``."""
+        return self._leaving
 
     @property
     def offset(self) -> tuple[float, float]:
@@ -311,11 +329,19 @@ class Tree:
         # The first element with each key, in the tree's order, or ``None``
         # when something was mounted, let go or reordered since it was made.
         self._by_key: dict | None = None
+        # The time last told, in seconds, or ``None`` before the first.
+        self._time: float | None = None
+        # The elements with something held or changing, or leaving; and
+        # whether one of them waits for the time to begin.
+        self._moving: dict[Placed, None] = {}
+        self._waiting = False
+        # Whether an element's change is being passed down to what is in it.
+        self._following = False
         # The elements whose offset was set since the last render.
         self._offsets: set[Placed] = set()
         # The elements mounted since the layout last arranged, which are
         # worked out on the surface whatever it answers.
-        self._unlocated: list[Placed] = []
+        self._unlocated: dict[Placed, None] = {}
         # The elements of a measured kind that says they are volatile, whose
         # content may be another size with nothing about them changed.
         self._watched: set[Placed] = set()
@@ -401,7 +427,7 @@ class Tree:
         """
         mounted = self._mounted
         self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
-        self._unlocated, self._watched, self._painted = [], set(), None
+        self._unlocated, self._watched, self._painted, self._moving = {}, set(), None, {}
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._clean, placed._released = False, True
@@ -410,6 +436,7 @@ class Tree:
                 self.layout.released(placed)
             except BaseException as problem:
                 error.add_note(f"letting go of {placed!r}, the layout raised {problem!r}")
+            placed.parent = None
 
     def _refuse_while_busy(self, called: str) -> None:
         """Refuses a call that changes what is mounted while the tree renders, lays out or paints."""
@@ -426,21 +453,34 @@ class Tree:
         description here and what it holds by :meth:`_describe_children`,
         two calls a level, so that a tree is described as deep as the
         interpreter's recursion allows.
+
+        An element no longer described that states an ``ending_style``
+        stays among its siblings until it has changed to it. One with a
+        key that is described again before then is the same element, and
+        turns back from where it is; one without is not looked for.
         """
+        before_these = old
+        if self._moving and any(placed._leaving for placed in old):
+            old = ([placed for placed in old if not placed._leaving]
+                   + [placed for placed in old if placed._leaving and placed.key is not None])
         was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
         for placed in left:
-            self._release(placed)
+            if not (placed._leaving or self._leave(placed)):
+                self._release(placed)
         result = []
         for element, placed in zip(new, was):
             if placed is None:
                 placed = Placed(self, element, parent)
                 self._mounted[id(placed)] = placed
-                self._unlocated.append(placed)
+                self._unlocated[placed] = None
                 self.layout.mounted(placed)
                 self._state(placed, None, element, context)
             else:
                 before = placed.element
-                if not _unchanged(placed._context, context):
+                if placed._leaving:
+                    placed._leaving, placed._pinned, placed.element, self._by_key = False, {}, element, None
+                    self._state(placed, before, element, context)
+                elif not _unchanged(placed._context, context):
                     placed.element = element
                     self._state(placed, before, element, context)
                 elif element is before and not placed._altered:
@@ -463,7 +503,40 @@ class Tree:
                     self._state(placed, before, element, context)
             self._describe_children(placed, element)
             result.append(placed)
+        if self._moving and any(placed._leaving for placed in before_these):
+            return self._with_leaving(before_these, result, context)
         return result
+
+    def _with_leaving(self, before: list[Placed], described: list[Placed], context: tuple) -> list[Placed]:
+        """The described elements with those leaving among them, each after the sibling it stood after ``before``."""
+        places = {placed: index for index, placed in enumerate(described)}
+        after: dict[int, list[Placed]] = {}
+        place = -1
+        for placed in before:
+            if placed._leaving:
+                after.setdefault(place, []).append(placed)
+                if not _unchanged(placed._context, context):
+                    self._state(placed, placed.element, placed.element, context)
+                    self._state_inside(placed)
+            else:
+                place = places.get(placed, place)
+        result = after.get(-1, [])
+        for index, placed in enumerate(described):
+            result.append(placed)
+            result.extend(after.get(index, ()))
+        return result
+
+    def _leave(self, placed: Placed) -> bool:
+        """Has an element no longer described change to its ``ending_style``; ``False`` when nothing of it would."""
+        ending = placed._styled.own.get("ending_style")
+        if ending is None:
+            return False
+        placed._leaving = True
+        if ending.get("position") in ("absolute", "fixed"):
+            placed._pinned = _pinned(placed, ending)
+        self._state(placed, placed.element, placed.element, placed._context)
+        self._by_key = None
+        return placed._changing is not None and placed._changing.under_way
 
     def _restate(self, placed: Placed, element: Element) -> None:
         """States one mounted element anew, leaving what it holds mounted as it is.
@@ -542,7 +615,7 @@ class Tree:
         outer = None if placed.parent is None else placed.parent._scope
         if element.sheet is None:
             if outer is None:
-                return None, sheets.UNMATCHED, element
+                return None, sheets.UNMATCHED, self._ending(placed, element)
             scope = outer
         else:
             scope = sheets.within(outer, element.sheet, placed, placed._scope)
@@ -551,7 +624,14 @@ class Tree:
                 and (styled.sheet is None) is (element.sheet is None)
                 and (styled.classes is element.classes or styled.classes == element.classes)):
             matched = scope.matched(element.kind, element.classes, element.sheet is not None)
-        return scope, matched, matched.styled(element)
+        return scope, matched, self._ending(placed, matched.styled(element))
+
+    @staticmethod
+    def _ending(placed: Placed, styled: Element) -> Element:
+        """An element as it states itself, with its ``ending_style`` over that while it is leaving."""
+        if not placed._leaving:
+            return styled
+        return styled._overlaid({**placed._pinned, **styled.own.get("ending_style", {})})
 
     def _resolution(self, placed: Placed, element: Element, inherited: dict) -> tuple:
         """An element's type, own paint and content as the tree places them, every length in units, and its sizes.
@@ -588,22 +668,35 @@ class Tree:
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
         sizes = tuple(sizes)
-        previous = placed._styled
-        if settings is not None:
-            placed.settings = settings
-        elif (previous is None or previous.kind is not element.kind
-              or not clean.same(previous.settings, styled.settings)
-              or (sizes != placed._sizes and _relative(styled))):
-            placed.settings = _read(self.layout, element, styled, matched, sizes)
+        previous, changing = placed._styled, placed._changing
+        if settings is None:
+            if (previous is None or previous.kind is not element.kind
+                    or not clean.same(previous.settings, styled.settings)
+                    or (sizes != placed._sizes and _relative(styled))):
+                settings = _read(self.layout, element, styled, matched, sizes)
+            else:
+                settings = placed.settings if changing is None else changing.target.settings
+        if changing is not None or not transitions.NAMES.isdisjoint(own):
+            typed, own, settings = self._changed(placed, before, element, styled, matched, inherited, sizes,
+                                                 Values(typed, own, settings))
+        placed.settings = settings
         placed._sizes = sizes
         placed._scope, placed._matched, placed._styled, placed.rules = scope, matched, styled, matched.rules
+        placed._context = context
+        self._take(placed, before, typed, own, content, held)
+
+    def _take(self, placed: Placed, before: Element | None, typed: dict, own: dict, content, held: tuple) -> None:
+        """Has a placed element show these, its settings being set, and tells the layout and what is kept of it.
+
+        ``held`` is what it held before: its own paint, its type, what it
+        shows and its settings.
+        """
         if self.layout.stated(placed, before) is not False:
             self._stale = True
-        if typed is not placed.inherited and typed is not inherited and _equal(typed, placed.inherited):
+        if typed is not placed.inherited and typed is not placed._context[0] and _equal(typed, placed.inherited):
             typed = placed.inherited
         placed.inherited, placed.own, placed.shows = typed, own, content
-        placed._context = context
-        kind = element.kind
+        kind = placed.element.kind
         if kind.measured:
             self._measured(placed, before is None)
             if kind.volatile(placed):
@@ -612,6 +705,84 @@ class Tree:
                 self._watched.discard(placed)
         if before is not None:
             clean.restated(placed, before, *held)
+
+    # -- what changes over time ----------------------------------------------------
+
+    def _changed(self, placed: Placed, before: Element | None, element: Element, styled: Element,
+                 matched: sheets.Matched, inherited: dict, sizes: tuple, target: Values) -> Values:
+        """What an element that states ``target``, and how it changes, shows until the tree is next told the time."""
+        plan = transitions.plan(target.own)
+        if plan is not None:
+            transitions.check(plan, element.kind.declares | INHERITED | self.layout.settings().keys(),
+                              element.kind.name)
+        changing = placed._changing
+        if changing is None:
+            changing = placed._changing = Changing()
+        shown = None
+        if before is not None:
+            shown = Values(placed.inherited, placed.own, placed.settings)
+        else:
+            for name in ("ending_style", "starting_style"):
+                # Read as it is mounted, so one that cannot be is refused where it was written.
+                if name in styled.own:
+                    over = styled._overlaid(styled.own[name])
+                    typed, own, _, *_ = self._resolution(placed, over, inherited)
+                    settings = (target.settings if over.settings == styled.settings
+                                else _read(self.layout, element, over, matched, sizes))
+                    shown = Values(typed, own, settings) if name == "starting_style" else None
+        shown = changing.state(plan, target, shown, self._following, placed._pinned)
+        if changing.under_way:
+            self._moving[placed] = None
+            self._waiting = self._waiting or not self._following
+        elif not placed._leaving:
+            self._moving.pop(placed, None)
+        return shown
+
+    def update(self, seconds: float) -> None:
+        """Shows the transitions under way as they are at ``seconds``, and begins those stated since the last time.
+
+        A sketch's frame does this with its own time as it paints the
+        tree, so a sketch calls it only to ask where something stands
+        before then, or to paint a tree itself. What a description changes
+        begins to change at the next time told, and shows what it changes
+        from until then. The time need not move forward evenly.
+        """
+        self._refuse_while_busy("Tree.update")
+        self._advance(float(seconds))
+
+    def _advance(self, now: float | None) -> None:
+        """Has everything under way show what it does ``now``, each element after those it is in."""
+        if self._moving and (self._waiting or now != self._time):
+            self._waiting = False
+            for placed in sorted(self._moving, key=depth):
+                if placed in self._moving:
+                    self._advanced(placed, now)
+        self._time = now
+
+    def _advanced(self, placed: Placed, now: float | None) -> None:
+        changing = placed._changing
+        held = (placed.own, placed.inherited, placed.shows, placed.settings)
+        typed, own, placed.settings = changing.at(now)
+        self._take(placed, placed.element, typed, own, placed.shows, held)
+        if placed.inherited is not held[1]:
+            self._following = True
+            try:
+                self._state_inside(placed)
+            finally:
+                self._following = False
+        if not changing.under_way:
+            del self._moving[placed]
+            if placed._leaving:
+                self._take_out(placed)
+
+    def _take_out(self, placed: Placed) -> None:
+        """Lets go of an element that has left."""
+        parent = placed.parent
+        parent.children = [child for child in parent.children if child is not placed]
+        self._release(placed)
+        clean.unclean(parent)
+        self.layout.ordered(parent)
+        self._by_key, self._stale = None, True
 
     def _watch(self) -> None:
         """Asks again what the content of each element whose kind says it is volatile depends on."""
@@ -631,14 +802,20 @@ class Tree:
             self._release(child)
         self._mounted.pop(id(placed), None)
         self._watched.discard(placed)
-        placed._clean, placed._released = False, True
+        self._moving.pop(placed, None)
+        self._unlocated.pop(placed, None)
+        self._offsets.discard(placed)
+        placed._clean, placed._released, placed._leaving = False, True, False
         placed._kept = placed._part = placed._past = None
         self.layout.released(placed)
+        placed.parent = None
 
     def _walk(self, placed: Placed) -> Iterator[Placed]:
+        """An element and everything described in it, those leaving passed over."""
         yield placed
         for child in placed.children:
-            yield from self._walk(child)
+            if not child._leaving:
+                yield from self._walk(child)
 
     # -- what is mounted to places -------------------------------------------
 
@@ -666,7 +843,7 @@ class Tree:
             raise
         finally:
             self._busy = busy
-        unlocated, self._unlocated = self._unlocated, []
+        unlocated, self._unlocated = self._unlocated, {}
         if changed is None:
             self._locate(self._root, 0.0, 0.0)
         else:
@@ -737,6 +914,7 @@ class Tree:
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         root = self._root
         if root is not None:
+            self._advance(self._time if painter is None else painter.time)
             self._watch()
             self.lay_out()
             painted = self._painted
@@ -823,7 +1001,7 @@ class Tree:
         return self._hit(self._root, x, y)
 
     def _hit(self, placed: Placed, x: float, y: float) -> Placed | None:
-        if not painting.shown(placed):
+        if placed._leaving or not painting.shown(placed):
             return None
         x, y = x - placed.offset[0], y - placed.offset[1]
         left, top = placed._origin
@@ -869,6 +1047,22 @@ _INSIDE = {
     "laying out": "the tree's layout (its layout's arrange or a kind's measure)",
     "painting": "the tree's painting (a paint step, a canvas's function or a kind's paint)",
 }
+
+
+def _pinned(placed: Placed, ending) -> dict:
+    """The settings that keep an element an ``ending_style`` takes out of the flow where it stands, as large as it is."""
+    within = placed.parent
+    if ending["position"] == "fixed":
+        while within.parent is not None:
+            within = within.parent
+    while within.parent is not None and getattr(within.settings, "position", None) in (None, "static"):
+        within = within.parent
+    left, top = (one - other for one, other in zip(placed._origin, within._origin))
+    top_edge, _, _, left_edge = within.place.border
+    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed.place.width,
+              "height": placed.place.height, "box_sizing": "border-box",
+              **{f"margin_{side}": 0.0 for side in SIDES}}
+    return {name: value for name, value in stands.items() if name not in ending}
 
 
 def _refuse_released(asked: str) -> None:

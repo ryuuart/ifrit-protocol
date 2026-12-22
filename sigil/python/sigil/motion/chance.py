@@ -13,7 +13,7 @@ import zlib
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Sequence, TypeVar, overload
 
-from .._checked import seed as read_seed
+from .. import _checked
 from .values import finite
 from .waves import Time
 
@@ -39,7 +39,7 @@ def _scrambled(bits: Any) -> Any:
 @lru_cache(maxsize=1024)
 def _key(use: str, seed: int | str) -> int:
     """Where a seed's draws start, apart from what another use draws from the same seed."""
-    seed = read_seed(seed)
+    seed = _checked.seed(seed)
     number = zlib.crc32(seed.encode()) if isinstance(seed, str) else seed
     return _scrambled((number * _STRIDE + zlib.crc32(use.encode())) & _WORD)
 

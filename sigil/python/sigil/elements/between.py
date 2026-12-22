@@ -1,0 +1,261 @@
+"""What lies between two values of one declaration.
+
+:func:`mixing` answers a function of an amount, 0 at one value and 1 at
+the other, or ``None`` where there is nothing between them: two names of a
+``blend``, a colour and a gradient, a length and ``"auto"``. Numbers,
+lengths and angles are mixed as numbers, and lists of them part by part. A
+colour is mixed as CSS mixes one, each channel multiplied by its alpha, so
+a colour that comes from ``"transparent"`` never passes through grey: in
+sRGB for a colour written as ``#``, ``rgb()``, ``hsl()``, a name or
+numbers, and in Oklab where either is written in one of the wider
+functions. Shadows are paired in order, the shorter list filled up with
+shadows that cannot be seen. CSS text is mixed where the two differ only
+in their numbers, a zero taking the unit of what it is mixed with.
+
+A value an element does not state is mixed as the one it then has: an
+``opacity`` as 1, a ``fill`` as transparent. An easing may carry a value
+past either end, and one with a range is held in it.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+import re
+from typing import Callable
+
+from .. import color as colors
+from . import length as lengths
+from .ink import CURRENT
+from .shadow import Shadow
+from .stroke import Stroke
+
+__all__ = ["mixing"]
+
+_CENTRE = ((0.5, True), (0.5, True))
+_NOTHING = (0.0, 0.0, 0.0, 0.0)
+
+# The declarations whose value is a colour, or one for each side.
+_COLOURS = frozenset({"fill", "ink", "outline_color", "border_color", "border_top_color", "border_right_color",
+                      "border_bottom_color", "border_left_color"})
+
+# What an element that states none of these has.
+_UNSTATED = {
+    "opacity": 1.0, "blur": 0.0, "border_radius": 0.0, "box_shadow": (), "text_shadow": (),
+    "translate_x": (0.0, False), "translate_y": (0.0, False), "rotate": 0.0, "scale": 1.0, "scale_x": 1.0,
+    "scale_y": 1.0, "skew_x": 0.0, "skew_y": 0.0, "transform_origin": _CENTRE,
+    "fill": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
+    "letter_spacing": 0.0, "word_spacing": 0.0, "weight": 400.0, "stretch": 1.0,
+    "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
+    "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
+    "flex_grow": "0", "flex_shrink": "1", "z_index": "0",
+}
+# The settings that state one side of another.
+_SIDE = re.compile(r"(margin|padding)_(?:top|right|bottom|left)$")
+
+# The least and the most a declaration's number may be.
+_LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "size": 0.0, "line_height": 0.0, "stretch": 0.0,
+          "weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
+_MOST = {"opacity": 1.0, "weight": 1000.0}
+# The settings whose numbers are zero or more.
+_UNSIGNED = re.compile(r"(?:(?:min_|max_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|aspect_ratio|"
+                       r"grid_(?:template|auto)_.*)$")
+# The settings that hold numbers with nothing between them: which line of a grid.
+_LINES = re.compile(r"grid_(?:row|column)(?:_start|_end)?$")
+# The settings that take one part for every side, or two, three or four.
+_SIDED = frozenset({"margin", "padding", "inset", "border_width"})
+
+# A colour's functions that are not mixed in sRGB.
+_WIDE = re.compile(r"\s*(?:ok)?(?:lab|lch)\(|\s*color\(|\s*color-mix\(", re.I)
+# A number standing on its own in CSS text, and its unit.
+_NUMBER = re.compile(r"(?<![\w.\-])([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z%]*)(?![\w.])")
+
+Mixing = Callable[[float], object]
+
+
+def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
+    """What lies between two values of the declaration ``name``, as a function of an amount, or ``None`` for nothing.
+
+    A value is as painting or the layout reads it, every length in units,
+    and ``None`` where it is not stated. ``inks`` are the element's own
+    ink beside each value, which ``"currentcolor"`` stands for.
+    """
+    start, end = (_unstated(name) if value is None else value for value in (start, end))
+    if start is None or end is None:
+        return None
+    if name in _COLOURS:
+        return _colours(start, end, inks)
+    if name in ("box_shadow", "text_shadow"):
+        return _shadows(start, end)
+    if name in ("translate_x", "translate_y"):
+        return _distance(start, end)
+    if name == "transform_origin":
+        return _together([_distance(*pair) for pair in zip(start, end)])
+    if name == "border_radius":
+        start, end = _matched(start, end)
+    if name == "stroke":
+        return _strokes(start, end, inks)
+    if isinstance(start, str) and isinstance(end, str):
+        return None if name in ("family", "features") or _LINES.match(name) else _text(name, start, end)
+    return _numbers(start, end, _LEAST.get(name, -math.inf), _MOST.get(name, math.inf))
+
+
+def _unstated(name: str):
+    return "0px" if _SIDE.match(name) else _UNSTATED.get(name)
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _numbers(start, end, least: float = -math.inf, most: float = math.inf) -> Mixing | None:
+    """Between two numbers, or two lists of as many."""
+    if _is_number(start) and _is_number(end):
+        return lambda amount: min(most, max(least, start + (end - start) * amount))
+    if isinstance(start, tuple) and isinstance(end, tuple) and len(start) == len(end) and start:
+        return _together([_numbers(one, other, least, most) for one, other in zip(start, end)])
+    return None
+
+
+def _together(parts: list[Mixing | None]) -> Mixing | None:
+    """A tuple of what lies between each pair, where something lies between every one of them."""
+    if None in parts:
+        return None
+    return lambda amount: tuple(part(amount) for part in parts)
+
+
+def _matched(start, end) -> tuple:
+    """Two values that are each one for every corner or one for each, as many of the one as of the other."""
+    if isinstance(start, tuple) is not isinstance(end, tuple):
+        return tuple(value if isinstance(value, tuple) else (value,) * 4 for value in (start, end))
+    return start, end
+
+
+def _distance(start: tuple, end: tuple) -> Mixing | None:
+    """Between two lengths, or two shares of an extent; no length at all is also no share of one."""
+    (one, shared), (other, sharing) = start, end
+    if shared is not sharing and one and other:
+        return None
+    share = sharing if other else shared
+    return lambda amount: (one + (other - one) * amount, share)
+
+
+# -- colours -----------------------------------------------------------------
+
+
+def _is_colour(value) -> bool:
+    return isinstance(value, str) or (isinstance(value, tuple) and len(value) in (3, 4)
+                                      and all(_is_number(part) for part in value))
+
+
+def _colours(start, end, inks: tuple) -> Mixing | None:
+    """Between two colours, or the colours of the four sides."""
+    start, end = (ink if value == CURRENT else value for value, ink in zip((start, end), inks))
+    if not (_is_colour(start) and _is_colour(end)):
+        if any(isinstance(value, tuple) and len(value) == 4 and not _is_number(value[0]) for value in (start, end)):
+            sides = [value if isinstance(value, tuple) and not _is_number(value[0]) else (value,) * 4
+                     for value in (start, end)]
+            if all(len(side) == 4 for side in sides):
+                return _together([_colours(one, other, inks) for one, other in zip(*sides)])
+        return None
+    space = "oklab" if any(isinstance(value, str) and _WIDE.match(value) for value in (start, end)) else "srgb"
+    one, other = colors.rgba(start), colors.rgba(end)
+
+    def mixed(amount: float) -> tuple:
+        alpha = min(1.0, max(0.0, one[3] + (other[3] - one[3]) * amount))
+        # Mixed with each channel multiplied by its alpha, and divided by the alpha it comes to.
+        weight = amount * other[3] / alpha if alpha > 0.0 else amount
+        return (*colors.mix(one, other, weight, space)[:3], alpha)
+
+    return mixed
+
+
+# -- lists of shadows and strokes ----------------------------------------------
+
+
+def _shadows(start: tuple, end: tuple) -> Mixing | None:
+    pairs = []
+    for index in range(max(len(start), len(end))):
+        one, other = (listed[index] if index < len(listed) else None for listed in (start, end))
+        one = Shadow(color=_NOTHING, inset=other.inset) if one is None else one
+        other = Shadow(color=_NOTHING, inset=one.inset) if other is None else other
+        if one.inset is not other.inset:
+            return None
+        pairs.append(_shadow(one, other))
+    return _together(pairs)
+
+
+def _shadow(one: Shadow, other: Shadow) -> Mixing:
+    colour = _colours(one.color, other.color, (None, None))
+    reach = _numbers((one.x, one.y, one.spread), (other.x, other.y, other.spread))
+    blur = _numbers(one.blur, other.blur, 0.0)
+
+    def mixed(amount: float) -> Shadow:
+        x, y, spread = reach(amount)
+        return Shadow(x, y, blur(amount), spread, colour(amount), one.inset)
+
+    return mixed
+
+
+def _strokes(start: tuple, end: tuple, inks: tuple) -> Mixing | None:
+    if len(start) != len(end):
+        return None
+    return _together([_stroke(one, other, inks) for one, other in zip(start, end)])
+
+
+def _stroke(one: Stroke, other: Stroke, inks: tuple) -> Mixing | None:
+    parts = {}
+    for field in dataclasses.fields(Stroke):
+        before, after = getattr(one, field.name), getattr(other, field.name)
+        if before == after:
+            continue
+        between = (_colours(before, after, inks) if field.name == "paint"
+                   else _numbers(before, after, _LEAST.get(f"stroke_{field.name}", -math.inf)))
+        if between is None:
+            return None
+        parts[field.name] = between
+    return lambda amount: dataclasses.replace(other, **{name: part(amount) for name, part in parts.items()})
+
+
+# -- CSS text ---------------------------------------------------------------------
+
+
+def _text(name: str, start: str, end: str) -> Mixing | None:
+    """Between two pieces of CSS text that differ only in their numbers."""
+    if name in _SIDED:
+        start, end = _four_sides(start), _four_sides(end)
+    one, other = _NUMBER.findall(start), _NUMBER.findall(end)
+    if not one or len(one) != len(other) or _NUMBER.sub("\0", start) != _NUMBER.sub("\0", end):
+        return None
+    parts = []
+    for (before, unit), (after, united) in zip(one, other):
+        before, after = float(before), float(after)
+        if unit != united:
+            if before and after:
+                return None
+            unit = united if after else unit
+        elif before != after and not unit and "repeat(" in start:
+            # A track is repeated a whole number of times.
+            return None
+        parts.append((before, after, unit))
+    least = 0.0 if _UNSIGNED.match(name) else -math.inf
+    between = _NUMBER.sub("\0", end).split("\0")
+
+    def mixed(amount: float) -> str:
+        written = [between[0]]
+        for (before, after, unit), following in zip(parts, between[1:]):
+            written += lengths.written(max(least, before + (after - before) * amount)), unit, following
+        return "".join(written)
+
+    return mixed
+
+
+def _four_sides(text: str) -> str:
+    parts = text.split()
+    if not 1 <= len(parts) <= 4:
+        return text
+    top = parts[0]
+    right = parts[1] if len(parts) > 1 else top
+    bottom = parts[2] if len(parts) > 2 else top
+    left = parts[3] if len(parts) > 3 else right
+    return f"{top} {right} {bottom} {left}"

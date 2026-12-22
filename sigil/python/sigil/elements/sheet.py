@@ -34,7 +34,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Iterable, Iterator
 
-from . import border, style
+from . import border, style, transition
 from .kept import Kept
 from .selector import Compound, parsed
 
@@ -54,7 +54,7 @@ class Rule:
         compounds = parsed(selector)
         read = {}
         try:
-            declared = border.expanded(declared)
+            declared = transition.expanded(border.expanded(declared))
         except (TypeError, ValueError) as problem:
             raise type(problem)(f"in the rule '{selector}': {problem}") from None
         for name, value in declared.items():
@@ -199,7 +199,7 @@ class Matched:
             return
         merged: dict = {}
         for each in rules:
-            merged = border.overlaid(merged, each.declared)
+            merged = style.overlaid(merged, each.declared)
         self.settings, self.own, self.inherited, self.relative = style.declarations(kind, merged, reading=False)
 
     def styled(self, element):
@@ -211,7 +211,7 @@ class Matched:
         if not self.rules:
             return element
         settings = border.overlaid(self.settings, element.settings)
-        own = border.overlaid(self.own, element.own)
+        own = style.overlaid(self.own, element.own)
         inherited = {**self.inherited, **element.inherited}
         for name, value in element.declared.items():
             if value is None:

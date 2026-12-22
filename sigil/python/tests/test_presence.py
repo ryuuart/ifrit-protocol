@@ -1,0 +1,244 @@
+"""Elements that enter, leave and change over time."""
+
+import gc
+import math
+import weakref
+
+import pytest
+
+from sigil import sketch
+from sigil.elements import Shadow, Tree, box, rule, text
+from sigil.painter import Painter
+from sigil.session import Session
+
+
+def shown(tree, description, seconds):
+    """Describes a tree and tells it the time, as a frame does."""
+    tree.render(description)
+    tree.update(seconds)
+    return tree
+
+
+def own(tree, name, key="a"):
+    return tree.find(key).own.get(name)
+
+
+def test_a_changed_declaration_passes_through_the_values_between_and_ends_as_stated():
+    tree = Tree(100, 100)
+    a = lambda opacity: box(key="a", opacity=opacity, transition="opacity 1s linear")
+    shown(tree, a(0.0), 5.0)
+    assert own(tree, "opacity") == 0.0  # nothing it changes from, so it is there at once
+    tree.render(a(1.0))
+    assert own(tree, "opacity") == 0.0  # until the time is told, what it changes from
+    assert [round(own(shown(tree, a(1.0), 6.0 + at), "opacity"), 6) for at in (0.0, 0.25, 0.5, 1.0, 9.0)] == [
+        0.0, 0.25, 0.5, 1.0, 1.0]
+
+
+def test_each_kind_of_value_is_mixed_and_what_has_nothing_between_changes_at_once():
+    shadow = Shadow(0, 8, blur=4, color="#000000")
+    cases = {
+        "translate_x": (0, "50%", (0.25, True)),
+        "translate_y": ("1em", 0, (8.0, False)),
+        "rotate": (None, "90deg", math.pi / 4),
+        "scale": (None, 3, 2.0),
+        "transform_origin": (("0%", "0%"), ("100%", "50%"), ((0.5, True), (0.25, True))),
+        "border_radius": (0, (8, 4, 0, 0), (4.0, 2.0, 0.0, 0.0)),
+        "fill": ("#000000", "#ffffff", (0.5, 0.5, 0.5, 1.0)),
+        "border_color": (None, "white", (0.5, 0.5, 0.5, 1.0)),
+        "box_shadow": (None, shadow, (Shadow(0, 4, blur=2, color=(0, 0, 0, 0.5)),)),
+        "stroke_dasharray": ((0, 4), (4, 8), (2.0, 6.0)),
+        "blend": ("normal", "multiply", "multiply"),
+        "opacity": (None, 0, 0.5),
+        # Of the type in force and of the layout's settings.
+        "weight": (400, 800, 600.0),
+        "letter_spacing": (None, 2, 1.0),
+        "size": (10, "30px", 20.0),
+        "width": (10, "30px", "20px"),
+        "height": ("auto", 30, "30px"),
+        "padding": (8, "16px 8px", "12px 8px 12px 8px"),
+        "margin_top": (None, 10, "5px"),
+        "left": ("0", "50%", "25%"),
+        "flex_grow": (None, 1, "0.5"),
+        "grid_template_columns": ("1fr 1fr", "1fr 3fr", "1fr 2fr"),
+        "z_index": (0, 4, "2"),
+    }
+    for name, (start, end, half) in cases.items():
+        tree = Tree(100, 100)
+        for value, at in ((start, 0.0), (end, 0.0), (end, 0.5)):
+            shown(tree, box(key="a", transition="1s linear", **{name: value}), at)
+        placed = tree.find("a")
+        found = placed.own.get(name, placed.inherited.get(name, getattr(placed.settings, name, None)))
+        assert found == (pytest.approx(half) if isinstance(half, float) else half), name
+
+
+def test_a_colour_that_comes_from_transparent_is_the_colour_all_the_way():
+    tree = Tree(100, 100)
+    for fill, at in ((None, 0.0), ("#ff0000", 0.0), ("#ff0000", 0.5)):
+        shown(tree, box(key="a", fill=fill, transition="fill 1s linear"), at)
+    assert own(tree, "fill") == pytest.approx((1.0, 0.0, 0.0, 0.5))
+
+
+def test_the_four_properties_are_lists_and_the_shorthand_states_them_all():
+    whole = box(transition="opacity 300ms ease-out 1s, translate-x 2s cubic-bezier(0.2, 0, 0, 1)")
+    apart = box(transition_property=("opacity", "translate_x"), transition_duration=(0.3, "2s"),
+                transition_timing_function=("ease-out", "cubic-bezier(0.2, 0, 0, 1)"), transition_delay="1s, 0s")
+    assert whole == apart
+    # A shorter list is repeated, and a name states what it is the whole of.
+    tree = Tree(100, 100)
+    for value, at in ((0, 0.0), (8, 0.0), (8, 0.5)):
+        shown(tree, box(key="a", translate_x=value, rotate=value, scale=1 + value, blur=value,
+                        transition_property="translate, rotate, transform", transition_duration="1s, 2s",
+                        transition_timing_function="linear"), at)
+    assert (own(tree, "translate_x"), own(tree, "rotate"), own(tree, "blur")) == ((4.0, False), 4.0, 8.0)
+    for wrong in ("opacity 1s 2s 3s", "opacity ease linear", "opacity width 1s", "opacity -1s", ""):
+        with pytest.raises(ValueError, match="'transition' takes"):
+            box(transition=wrong)
+    with pytest.raises(ValueError, match="declares no 'opactiy'"):
+        Tree(10, 10).render(box(transition="opactiy 1s"))
+
+
+def test_a_change_of_mind_starts_from_where_the_value_is_and_one_turned_back_takes_as_long_as_it_had():
+    a = lambda opacity: box(key="a", opacity=opacity, transition="opacity 1s linear")
+    tree = Tree(100, 100)
+    for value, at in ((0.0, 0.0), (1.0, 0.0)):
+        shown(tree, a(value), at)
+    assert own(shown(tree, a(0.0), 0.4), "opacity") == pytest.approx(0.4)
+    assert own(shown(tree, a(0.0), 0.6), "opacity") == pytest.approx(0.2)
+    assert own(shown(tree, a(0.0), 0.8), "opacity") == 0.0
+    # To a third value it takes the whole time, from where it is.
+    for value, at in ((1.0, 1.0), (0.1, 1.5)):
+        shown(tree, a(value), at)
+    assert own(tree, "opacity") == pytest.approx(0.5)
+    assert own(shown(tree, a(0.1), 2.0), "opacity") == pytest.approx(0.3)
+
+
+def test_a_moving_width_moves_what_stands_beside_it_and_moving_type_reaches_what_is_inside():
+    tree = Tree(200, 100)
+    for wide, at in ((20, 0.0), (60, 0.0), (60, 0.5)):
+        shown(tree, box(box(key="a", width=wide, transition="width 1s linear"), box(key="b", width=10),
+                        flex_direction="row", height=10), at)
+    assert tree.bounds("b")[0] == 40.0
+    tree = Tree(200, 100)
+    for size, at in ((10, 1.0), (30, 1.0), (30, 1.5)):
+        # What is inside states a transition of its own, and follows the type it is in.
+        shown(tree, box(text("a", key="a", transition="all 5s"), size=size, transition="size 1s linear"), at)
+    assert tree.find("a").inherited["size"] == 20.0
+
+
+def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_it():
+    sheet = [rule(".card", transition="1s linear", starting_style=dict(opacity=0, translate_y=20)),
+             rule(".low", starting_style=dict(translate_y=40))]
+    for card in (box(key="a", classes="card low", opacity=0.8),
+                 box(key="a", opacity=0.8, transition="1s linear", starting_style=dict(opacity=0, translate_y=40))):
+        tree = Tree(100, 100, sheet=sheet)
+        shown(tree, None, 0.0)
+        shown(tree, card, 1.0)
+        assert (own(tree, "opacity"), own(tree, "translate_y")) == (0.0, (40.0, False))
+        tree.update(1.5)
+        assert (own(tree, "opacity"), own(tree, "translate_y")) == (pytest.approx(0.4), (20.0, False))
+        tree.update(2.0)
+        assert (own(tree, "opacity"), own(tree, "translate_y")) == (0.8, None)
+        # It is there now, and does not enter again.
+        assert own(shown(tree, card, 3.0), "opacity") == 0.8
+
+
+ROW = dict(width=10, height=10, transition="opacity 1s linear", ending_style=dict(opacity=0))
+
+
+def test_an_element_leaves_in_its_place_and_is_let_go_once_it_has():
+    tree = Tree(100, 100)
+    shown(tree, [box(key=name, **ROW) for name in "abc"], 0.0)
+    b = tree.find("b")
+    shown(tree, [box(key=name, **ROW) for name in "ac"], 1.0)
+    tree.update(1.5)
+    assert b.leaving and b.own["opacity"] == 0.5 and tree.root.children[1] is b
+    assert tree.bounds("c")[1] == 20.0
+    # No question of the description finds it.
+    assert tree.find("b") is None and tree.hit(5, 15) is None
+    tree.update(2.0)
+    assert not b.leaving and b.parent is None and tree.bounds("c")[1] == 10.0 and len(tree) == 3
+
+
+def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood():
+    gone = {**ROW, "ending_style": dict(opacity=0, position="absolute")}
+    for around in ({}, {"position": "relative"}):
+        tree = Tree(100, 100, padding=5)
+        for names, at in (("abc", 0.0), ("ac", 1.0)):
+            shown(tree, box((box(key=name, margin_left=3, **gone) for name in names), margin=7, border_width=2,
+                            **around), at)
+            if at == 0.0:
+                b = tree.find("b")
+                stood = b.bounds
+        tree.update(1.5)
+        assert b.leaving and b.bounds == stood and tree.bounds("c")[1] == stood[1]
+
+
+def test_an_element_with_a_key_described_again_as_it_leaves_turns_back_and_one_without_is_another():
+    tree = Tree(100, 100)
+    for keyed in (True, False):
+        row = box(key="a" if keyed else None, **ROW)
+        shown(tree, row, 0.0)
+        first = tree.root.children[0]
+        shown(tree, None, 1.0)
+        shown(tree, row, 1.25)
+        assert (first in tree.root.children[:1] and not first.leaving) is keyed
+        assert first.own["opacity"] == 0.75
+        tree.update(1.5)
+        assert first.own.get("opacity") == (None if keyed else 0.5)
+        shown(tree, None, 9.0), tree.update(20.0)
+
+
+def test_an_element_with_nothing_stated_for_its_leaving_is_let_go_in_the_same_render():
+    tree = Tree(100, 100)
+    tree.render(box(box(key="inside", **ROW), key="a"))
+    a, inside = tree.find("a"), tree.find("inside")
+    tree.render(None)
+    assert a.parent is None and inside.parent is None and len(tree) == 1
+    gone = weakref.ref(a)
+    gc.disable()
+    try:
+        del a, inside
+        assert gone() is None
+    finally:
+        gc.enable()
+
+
+def test_a_tree_painted_with_no_clock_shows_what_is_stated():
+    tree = Tree(100, 100)
+    for opacity in (0.0, 1.0):
+        tree.picture(box(key="a", opacity=opacity, transition="opacity 1s", starting_style=dict(opacity=0.5),
+                         ending_style=dict(opacity=0)))
+        assert own(tree, "opacity") == opacity
+    tree.render(None)
+    tree.paint()
+    assert len(tree) == 1
+
+
+def test_nothing_is_stated_or_painted_again_once_nothing_changes():
+    tree = Tree(100, 100)
+    description = box(box(key="a", fill="#ff0000", width=10, height=10, transition="opacity 1s",
+                          starting_style=dict(opacity=0)))
+    tree.render(description)
+    moving = [Painter(at).paint(tree) for at in (0.0, 0.5, 1.0)]
+    assert moving[0] is not moving[1] is not moving[2]
+    before = tree.counts
+    assert Painter(1.5).paint(tree) is Painter(2.0).paint(tree)
+    after = tree.counts
+    assert (after.stated, after.arranged) == (before.stated, before.arranged)
+
+
+def test_a_sketch_shows_its_transitions_on_its_own_clock():
+    @sketch(size=(40, 40))
+    class Fading:
+        def setup(self):
+            self.tree = Tree(40, 40)
+
+        def draw(self):
+            present = self.context.clock.time >= 0.5
+            self.tree.render(present and box(key="a", width=40, height=40, fill="#ffffff",
+                                             transition="opacity 1s linear", starting_style=dict(opacity=0)))
+            return self.tree
+
+    session = Session(Fading)
+    levels = [session.run_to(at).render("cpu").pixel(20, 20)[3] for at in (0.4, 1.0, 2.0)]
+    assert levels[0] == 0 and abs(levels[1] - 128) <= 3 and levels[2] == 255

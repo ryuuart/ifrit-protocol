@@ -13,7 +13,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Callable, Iterable, Iterator
 
-from . import border, style
+from . import border, style, transition
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
@@ -93,7 +93,7 @@ class Element:
         # Options given read only are held as they are; others are copied.
         self.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
                         else dict(options))
-        declared = border.expanded(declared)
+        declared = transition.expanded(border.expanded(declared))
         #: Every declaration as it was written, one that states three named by the three.
         self.declared = declared
         self._typed = layout
@@ -133,7 +133,8 @@ class Element:
         sheet = declared.pop("sheet", self.sheet)
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
                            content=self.content if content is None else content, layout=self._typed,
-                           classes=classes, sheet=sheet, **border.overlaid(self.declared, border.expanded(declared)))
+                           classes=classes, sheet=sheet,
+                           **border.overlaid(self.declared, transition.expanded(border.expanded(declared))))
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
         return restated
@@ -147,6 +148,13 @@ class Element:
         stated._unresolved = self._unresolved or relative
         stated.__class__ = _Made
         return stated
+
+    def _overlaid(self, given: dict) -> "Element":
+        """This element with declarations already read, such as its ``ending_style``, laid over what it states."""
+        settings, own, inherited, relative = style.declarations(self.kind, given, reading=False)
+        own = border.overlaid(self.own, own)
+        return self._stated(border.settled(border.overlaid(self.settings, settings), own), own,
+                            {**self.inherited, **inherited}, relative)
 
     def _alike(self, other: "Element") -> bool:
         """Whether ``other`` states what this element does, whatever children each holds.

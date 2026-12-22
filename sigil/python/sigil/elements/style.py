@@ -1,7 +1,7 @@
 """What an element may declare, and how a declaration is read.
 
 A declaration is a keyword argument of an element. Each belongs to one of
-three groups, and the set decides which step reads it:
+four groups, and the set decides which step reads it:
 
 - :data:`PAINT` declarations say how an element is painted: its own box
   (:data:`BOX`), the group it and what it holds are composited as
@@ -10,6 +10,9 @@ three groups, and the set decides which step reads it:
   read others of its own beside them.
 - :data:`INHERITED` declarations are the type and ink text is set in. An
   element that does not state one has the value of the element it is in.
+- :data:`~sigil.elements.transition.NAMES` say how the others change:
+  which take time to, and what the element starts from and ends as. An
+  element of any kind may state them.
 - Every other declaration is a setting of whatever layout places the
   element. An element keeps those as they were written and knows nothing
   of what they mean: the layout of the tree it is mounted on reads them,
@@ -35,16 +38,18 @@ the sizes it is times are known only where the element is placed. There
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
+from types import MappingProxyType
 
 from .. import _native
 from ..text import STYLE as _TEXT_STYLE
 from . import border, effect, ink
 from . import length as lengths
-from . import outline, shadow, stroke, transform
+from . import outline, shadow, stroke, transform, transition
 from .kept import Kept
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "read", "resolved"]
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "overlaid", "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with, its border's colours and styles, how its corners are rounded, the
@@ -282,6 +287,31 @@ _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "t
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
 
 
+def _laid_over(name: str, value) -> MappingProxyType:
+    """Declarations an element states for a moment of its own, each read as it is where the element states it now."""
+    if not isinstance(value, Mapping):
+        raise TypeError(f"'{name}' takes a dictionary of declarations, such as dict(opacity=0), not {value!r}")
+    given = {}
+    for each, stated in border.expanded(dict(value)).items():
+        if each in _GIVEN or each in _TEXT_OPTIONS or each in transition.NAMES or each == "transition":
+            raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
+        if stated is not None:
+            given[each] = read(each, stated)
+    return MappingProxyType(given)
+
+
+READ.update(transition.READ, starting_style=_laid_over, ending_style=_laid_over)
+
+
+def overlaid(under: dict, over: dict) -> dict:
+    """The declarations ``over`` stated on top of ``under``, and so the ones each states for an element's start or end."""
+    merged = border.overlaid(under, over)
+    for name in ("starting_style", "ending_style"):
+        if name in under and name in over:
+            merged[name] = MappingProxyType(border.overlaid(under[name], over[name]))
+    return merged
+
+
 def read(name: str, value):
     """One declaration's value as painting takes it.
 
@@ -319,7 +349,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
         if value is None:
             settings.pop(name, None)
             continue
-        declared = own if name in kind.declares else inherited if name in INHERITED else None
+        declared = (own if name in kind.declares or name in transition.NAMES else inherited if name in INHERITED
+                    else None)
         if declared is None:
             settings[name] = value
             continue
