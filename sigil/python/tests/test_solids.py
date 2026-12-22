@@ -1,0 +1,362 @@
+import base64
+import json
+import math
+import struct
+from collections import Counter
+
+import pytest
+
+from sigil import Path, shapes, solids, text
+from sigil.world import Mesh
+
+numpy = pytest.importorskip("numpy")
+
+
+def triangles(mesh: Mesh):
+    """A mesh's corners, normals and texture coordinates, a row a triangle."""
+    points, normals, uvs, indices = (numpy.array(lane) for lane in mesh.measures)
+    rows = indices.reshape(-1, 3)
+    return points[rows].astype(float), normals[rows], uvs[rows]
+
+
+def volume(mesh: Mesh) -> float:
+    corners, _, _ = triangles(mesh)
+    return float((corners[:, 0] * numpy.cross(corners[:, 1], corners[:, 2])).sum()) / 6
+
+
+def gaps(mesh: Mesh) -> int:
+    """How many edges of a mesh are not met by the triangle on their other side."""
+    corners, _, _ = triangles(mesh)
+    size = float(numpy.abs(corners).max())
+    _, place = numpy.unique((corners.reshape(-1, 3) / size).round(6), axis=0, return_inverse=True)
+    place = place.reshape(-1, 3)
+    edges = Counter(edge for a, b in ((0, 1), (1, 2), (2, 0))
+                    for edge in zip(place[:, a].tolist(), place[:, b].tolist()))
+    return sum(edges[(b, a)] != count for (a, b), count in edges.items())
+
+
+def lit_from_outside(mesh: Mesh) -> bool:
+    """Whether every normal is on the side its triangle is seen from."""
+    corners, normals, _ = triangles(mesh)
+    face = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    return bool(((normals * face[:, None]).sum(axis=2) > 0).all())
+
+
+def bounds(mesh: Mesh):
+    points = numpy.array(mesh.measures[0])
+    return [*points.min(axis=0), *points.max(axis=0)]
+
+
+def together(*paths: Path) -> Path:
+    whole = Path()
+    for path in paths:
+        whole.extend(path)
+    return whole
+
+
+CLOSED = {
+    "disc": shapes.circle(), "star": shapes.star(), "round star": shapes.star(5, corner_radius=0.08),
+    "ring": shapes.sector(inner=0.6), "part of a ring": shapes.sector(stop=1, inner=0.6), "blob": shapes.blob(3),
+    "scooped": shapes.inset(3, 2, corner_radius=0.3, corner_shape="scoop"),
+    "letters": text.layout("Rag 8%", size=2).outline(),
+}
+
+
+# -- extruding
+
+
+def test_an_extruded_path_is_a_closed_solid_of_its_area_times_its_depth():
+    found = {name: solids.extrude(path, 0.5) for name, path in CLOSED.items()}
+    assert {name: gaps(mesh) for name, mesh in found.items()} == dict.fromkeys(CLOSED, 0)
+    assert all(lit_from_outside(mesh) for mesh in found.values())
+    for name, path in CLOSED.items():
+        assert volume(found[name]) == pytest.approx(abs(path.area()) * 0.5, rel=4e-3), name
+
+
+def test_a_solid_stands_the_way_its_path_looks_and_its_texture_with_it():
+    # A flag at the top right of what is drawn: up and to the right in a scene.
+    mesh = solids.extrude(shapes.xywh(10, -30, 20, 10), 4)
+    assert bounds(mesh) == pytest.approx([10, 20, -2, 30, 30, 2])
+    corners, normals, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(mesh))
+    front, back, right = normals[:, 2] > 0.9, normals[:, 2] < -0.9, normals[:, 0] > 0.9
+    assert uvs[front] == pytest.approx(numpy.stack([(corners[front, 0] - 10) / 20, (30 - corners[front, 1]) / 10], 1))
+    assert uvs[back, 0] == pytest.approx((30 - corners[back, 0]) / 20)
+    # Down a side from the front, and to the right as the side is seen.
+    assert uvs[right, 1] == pytest.approx((2 - corners[right, 2]) / 4)
+    wall = numpy.argsort(corners[right, 1])
+    assert uvs[right, 0][wall][0] < uvs[right, 0][wall][-1]
+
+
+def test_what_is_inside_goes_by_the_fill_rule():
+    square, hole = shapes.xywh(0, 0, 4, 4), shapes.xywh(1, 1, 2, 2)
+    pentagram = Path.polygon([(math.sin(turn * 0.8 * math.pi), -math.cos(turn * 0.8 * math.pi)) for turn in range(5)])
+    cases = [
+        ("a hole drawn the same way", together(square, hole), 12, 16),
+        ("a hole drawn the other way", together(square, hole.reversed()), 12, 12),
+        ("two that overlap", together(square, shapes.xywh(2, 2, 4, 4)), 24, 28),
+        ("two that touch along a side", together(square, shapes.xywh(4, 1, 2, 2)), 20, 20),
+        ("two that touch at a corner", together(square, shapes.xywh(4, 4, 2, 2)), 20, 20),
+        ("a hole that touches the outline", together(square, Path.polygon([(0, 2), (2, 1), (2, 3)])), 14, 16),
+        ("an outline that crosses itself", pentagram, 0.77568, 1.12257),
+        ("one left open", Path.polygon([(0, 0), (4, 0), (4, 4)], closed=False), 8, 8),
+    ]
+    for name, path, evenodd, nonzero in cases:
+        for rule, area in (("evenodd", evenodd), ("nonzero", nonzero)):
+            mesh = solids.extrude(path, 1, fill_rule=rule)
+            assert (volume(mesh), gaps(mesh)) == (pytest.approx(area, rel=1e-4), 0), (name, rule)
+
+
+def test_a_bevel_takes_the_edges_off_and_leaves_the_outline_and_the_depth():
+    for name, path in CLOSED.items():
+        plain, bevelled = solids.extrude(path, 0.5), solids.extrude(path, 0.5, bevel_size=0.03)
+        assert gaps(bevelled) == 0 and lit_from_outside(bevelled), name
+        assert bounds(bevelled) == pytest.approx(bounds(plain), abs=1e-6), name
+        assert volume(bevelled) < volume(plain), name
+    # A chamfer all round a square is the slab between two cut pyramids.
+    chamfered = solids.extrude(shapes.xywh(0, 0, 4, 4), 2, bevel_size=0.5, bevel_thickness=0.25, bevel_segments=1)
+    cut = 0.25 / 3 * (16 + 9 + 12)
+    assert volume(chamfered) == pytest.approx(16 * 1.5 + 2 * cut)
+    # A bevel wider than a corner is round leaves the face a sharp corner; a thickness stops at the middle.
+    wide = solids.extrude(shapes.inset(4, 4, corner_radius=0.3), 1, bevel_size=0.8, bevel_thickness=9)
+    assert gaps(wide) == 0 and bounds(wide) == pytest.approx([0, -4, -0.5, 4, 0, 0.5], abs=1e-6)
+
+
+def test_a_bevel_wider_than_the_outline_has_room_for_is_refused():
+    frame = together(shapes.xywh(0, 0, 10, 10), shapes.xywh(1, 1, 8, 8))
+    dumbbell = together(shapes.xywh(0, 0, 4, 4), shapes.xywh(3, 1.8, 4, 0.4), shapes.xywh(6, 0, 4, 4))
+    for name, path, rule, size in (("a disc", shapes.circle(), "evenodd", 1.2), ("a frame", frame, "evenodd", 0.6),
+                                   ("swapped", frame, "evenodd", 3), ("a neck", dumbbell, "nonzero", 0.3)):
+        with pytest.raises(ValueError, match="more than this outline has room for"):
+            print(name, solids.extrude(path, 1, bevel_size=size, fill_rule=rule))
+
+
+def test_walls_that_turn_less_than_the_crease_are_lit_as_one_curve():
+    def turns(mesh):
+        """How far the light on a wall turns at most between a corner and its own face."""
+        corners, normals, _ = triangles(mesh)
+        face = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        face /= numpy.linalg.norm(face, axis=1)[:, None]
+        return numpy.degrees(numpy.arccos(numpy.clip((normals * face[:, None]).sum(axis=2), -1, 1)).max())
+
+    assert turns(solids.extrude(shapes.star(), 1)) == pytest.approx(0, abs=0.1)
+    assert turns(solids.extrude(shapes.regular_polygon(8), 1)) == pytest.approx(0, abs=0.1)
+    assert turns(solids.extrude(shapes.regular_polygon(8), 1, crease_angle=1)) == pytest.approx(22.5, abs=0.1)
+    # On a disc every wall is lit from its middle outward.
+    corners, normals, _ = triangles(solids.extrude(shapes.circle(), 1, parts="sides"))
+    assert numpy.abs(normals[..., :2] - corners[..., :2]).max() < 0.01
+
+
+def test_the_parts_of_an_extrusion_are_the_whole_of_it():
+    path = CLOSED["ring"]
+    whole = solids.extrude(path, 0.5, bevel_size=0.05)
+    parts = [solids.extrude(path, 0.5, bevel_size=0.05, parts=part) for part in ("front", "sides", "back")]
+    assert sum(len(mesh.measures[3]) for mesh in parts) == len(whole.measures[3])
+    assert sum(volume(mesh) for mesh in parts) == pytest.approx(volume(whole), rel=1e-5)
+    assert volume(solids.extrude(path, 0.5, bevel_size=0.05, parts=("sides", "back"))) \
+        == pytest.approx(volume(parts[1]) + volume(parts[2]), rel=1e-5)
+    # With no depth the front alone is the shape, flat.
+    assert bounds(solids.extrude(path, 0, parts="front"))[2::3] == [0, 0]
+
+
+def test_the_same_arguments_answer_the_same_mesh():
+    assert solids.extrude(shapes.star(), 0.4) is solids.extrude(shapes.star(), 0.4)
+    assert solids.lathe([(0, 0), (1, 1)]) is solids.lathe([(0, 0), (1, 1)])
+
+
+# -- turning
+
+
+def test_a_profile_turned_is_the_solid_it_draws_from_whichever_end():
+    cone = [(1, 0), (0, 3)]
+    ball = Path.from_svg("M 0 1 A 1 1 0 0 0 0 -1")
+    ring = shapes.xywh(2, -1, 1, 1)
+    cases = [("a cylinder", [(0, 0), (1, 0), (1, 2), (0, 2)], 2 * math.pi), ("a cone", [(0, 0), *cone], math.pi),
+             ("a ball", ball, 4 / 3 * math.pi), ("a washer", ring, 5 * math.pi),
+             ("a washer by its points", [(2, 0), (3, 0), (3, 1), (2, 1), (2, 0)], 5 * math.pi)]
+    for name, profile, holds in cases:
+        for way in (profile, profile.reversed() if isinstance(profile, Path) else profile[::-1]):
+            mesh = solids.lathe(way, segments=200)
+            assert (volume(mesh), gaps(mesh)) == (pytest.approx(holds, rel=5e-3), 0), name
+            assert lit_from_outside(mesh), name
+
+
+def test_a_part_of_a_turn_runs_from_start_to_stop():
+    quarter = solids.lathe([(2, 0), (2, 1)], start=0, stop=math.pi / 2)
+    assert bounds(quarter) == pytest.approx([0, 0, 0, 2, 1, 2], abs=1e-6)
+    corners, _, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(quarter))
+    assert uvs[:, 0] == pytest.approx(numpy.arctan2(corners[:, 0], corners[:, 2]) / (math.pi / 2), abs=1e-6)
+    assert uvs[:, 1] == pytest.approx(1 - corners[:, 1])
+    # All the way round, the middle of a texture is toward the viewer and its right is to the right.
+    corners, _, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(solids.lathe([(2, 0), (2, 1)])))
+    assert corners[numpy.isclose(uvs[:, 0], 0.5)][:, 2] == pytest.approx(2)
+    assert corners[numpy.isclose(uvs[:, 0], 0.75)][:, 0] == pytest.approx(2)
+
+
+def test_a_turn_of_few_segments_has_flat_sides():
+    def ways(mesh):
+        return len(numpy.unique(numpy.array(mesh.measures[1]).round(4) + 0.0, axis=0))
+
+    profile = [(0, 0), (1, 0), (0, 2)]
+    assert ways(solids.lathe(profile, segments=6)) == 6 + 1
+    corners, normals, _ = triangles(solids.lathe(profile, segments=6))
+    along = corners[:, 1] - corners[:, 0]
+    assert numpy.abs((normals[:, 0] * along).sum(axis=1)).max() < 1e-6
+    # Under a wider crease two sides that meet are lit as one there, and share their corners.
+    assert len(solids.lathe(profile, segments=6, crease_angle=2).measures[0]) \
+        < len(solids.lathe(profile, segments=6).measures[0])
+
+
+# -- reading
+
+
+#: A tent: a square floor with a corner to each side of the roof's ridge, so no two sides are alike.
+POINTS = [(0, 0, 0), (2, 0, 0), (2, 0, 2), (0, 0, 2), (0.5, 1, 1)]
+FACES = [(0, 1, 2, 3), (4, 1, 0), (4, 2, 1), (4, 3, 2), (4, 0, 3)]
+TRIANGLES = [(0, 1, 2), (0, 2, 3), *FACES[1:]]
+HOLDS = 4 / 3
+
+
+def ply(order: str) -> bytes:
+    form = {"": "ascii", "<": "binary_little_endian", ">": "binary_big_endian"}[order]
+    head = "\n".join(["ply", f"format {form} 1.0", "comment a tent", "element vertex 5",
+                      *(f"property float {axis}" for axis in "xyz"), "property uchar red", "element face 5",
+                      "property list uchar int vertex_indices", "end_header", ""])
+    if not order:
+        return (head + "\n".join([*(f"{x} {y} {z} 9" for x, y, z in POINTS),
+                                  *(" ".join(map(str, (len(face), *face))) for face in FACES)])).encode()
+    return head.encode() + b"".join([struct.pack(order + "3fB", *point, 9) for point in POINTS]
+                                    + [struct.pack(f"{order}B{len(face)}i", len(face), *face) for face in FACES])
+
+
+def gltf(**changes) -> dict:
+    """The tent as a glTF document, its data within it."""
+    points = b"".join(struct.pack("<3f", *point) for point in POINTS)
+    index = b"".join(struct.pack("<3H", *triangle) for triangle in TRIANGLES)
+    document = {
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 5, "type": "VEC3"},
+                      {"bufferView": 1, "componentType": 5123, "count": 18, "type": "SCALAR"}],
+        "bufferViews": [{"buffer": 0, "byteLength": 60}, {"buffer": 0, "byteOffset": 60, "byteLength": 36}],
+        "buffers": [{"byteLength": 96, "uri": "data:application/octet-stream;base64,"
+                                              + base64.b64encode(points + index).decode()}],
+    }
+    return document | changes
+
+
+def packed(document: dict) -> bytes:
+    """A document and its data in one binary file."""
+    data = base64.b64decode(document["buffers"][0].pop("uri").split(",")[1])
+    written = json.dumps(document).encode()
+    written += b" " * (-len(written) % 4)
+    chunks = struct.pack("<II", len(written), 0x4E4F534A) + written + struct.pack("<II", len(data), 0x004E4942) + data
+    return b"glTF" + struct.pack("<II", 2, 12 + len(chunks)) + chunks
+
+
+def written(tmp_path, name: str, data):
+    file = tmp_path / name
+    file.write_bytes(data if isinstance(data, bytes) else json.dumps(data).encode() if isinstance(data, dict)
+                     else data.encode())
+    return file
+
+
+def test_every_kind_of_file_answers_the_mesh_it_holds(tmp_path):
+    corners = [[POINTS[index] for index in triangle] for triangle in TRIANGLES]
+    files = {
+        "tent.obj": "\n".join([*("v %g %g %g" % point for point in POINTS),
+                               *("f " + " ".join(str(index + 1) for index in face) for face in FACES)]),
+        "back.obj": "\n".join([*("v %g %g %g 1 0 0" % point for point in POINTS), "s 1", "usemtl canvas",
+                               *("f " + " ".join(f"{index - 5}//" for index in face) for face in FACES)]),
+        "text.stl": "solid tent\n" + "".join("facet normal 0 0 0\nouter loop\n" + "".join(
+            "vertex %g %g %g\n" % point for point in facet) + "endloop\nendfacet\n" for facet in corners) + "endsolid",
+        # A binary one may begin with the word a text one does.
+        "bytes.stl": b"solid".ljust(80) + struct.pack("<I", 6) + b"".join(
+            struct.pack("<12fH", 0, 0, 0, *(part for point in facet for part in point), 0) for facet in corners),
+        "text.ply": ply(""), "little.ply": ply("<"), "big.ply": ply(">"),
+        "tent.gltf": gltf(), "tent.glb": packed(gltf()),
+    }
+    for name, data in files.items():
+        mesh = solids.read(written(tmp_path, name, data))
+        assert (volume(mesh), gaps(mesh)) == (pytest.approx(HOLDS), 0), name
+        assert bounds(mesh) == [0, 0, 0, 2, 1, 2] and lit_from_outside(mesh), name
+        # Each side is flat, and shares its corners with no other.
+        assert len(mesh.measures[0]) == 4 + 4 * 3, name
+
+
+def test_an_obj_keeps_its_normals_and_its_texture_the_right_way_up(tmp_path):
+    file = written(tmp_path, "sheet.obj", """
+        v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 0.75\nvt 0 0.75\nvn 0 0.6 0.8
+        f 1/1/1 2/2/1 \\\n 3/3/1 4/4/1""")
+    points, normals, uvs, _ = solids.read(file).measures
+    assert numpy.array(normals) == pytest.approx(numpy.array([(0, 0.6, 0.8)] * 4))
+    assert dict(zip(points, uvs)) == {(0, 0, 0): (0, 1), (1, 0, 0): (1, 1), (1, 1, 0): (1, 0.25), (0, 1, 0): (0, 0.25)}
+
+
+def test_a_face_with_a_dent_is_filled_as_it_is_drawn(tmp_path):
+    arrow = [(0, 0), (2, 1), (0, 2), (0.5, 1)]
+    file = written(tmp_path, "arrow.obj", "\n".join([*(f"v {x} {y} {x + y}" for x, y in arrow), "f 4 1 2 3"]))
+    corners, _, _ = triangles(solids.read(file))
+    face = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    assert (face[:, 2] > 0).all() and face[:, 2].sum() / 2 == pytest.approx(1.5)
+
+
+def test_a_gltf_stands_where_its_nodes_put_it(tmp_path):
+    half = math.sqrt(0.5)
+    nodes = [{"children": [1, 2], "translation": [10, 0, 0]},
+             {"mesh": 0, "rotation": [0, half, 0, half], "scale": [1, 2, 1]},
+             # Moved by a matrix that mirrors it, given a column at a time.
+             {"mesh": 0, "matrix": [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 5, 0, 1]},
+             {"mesh": 0}]
+    file = written(tmp_path, "nodes.gltf", gltf(nodes=nodes))
+    mesh = solids.read(file)
+    assert volume(mesh) == pytest.approx(HOLDS * 3) and gaps(mesh) == 0 and lit_from_outside(mesh)
+    assert bounds(mesh) == pytest.approx([8, 0, -2, 12, 6, 2])
+    # Made to a size, it is as long as that and stands about its origin.
+    assert bounds(solids.read(file, size=3)) == pytest.approx([-1, -1.5, -1, 1, 1.5, 1])
+
+
+def test_what_a_file_holds_that_is_not_read_is_named(tmp_path):
+    def changed(change) -> dict:
+        document = gltf()
+        change(document)
+        return document
+
+    squeezed = {"KHR_draco_mesh_compression": {"bufferView": 0, "attributes": {"POSITION": 0}}}
+    cases = [
+        ("a.fbx", b"", "it reads .glb, .gltf, .obj, .stl, .ply"),
+        ("draco.gltf", changed(lambda d: (d["accessors"][0].pop("bufferView"),
+                                          d["meshes"][0]["primitives"][0].update(extensions=squeezed))),
+         "KHR_draco_mesh_compression"),
+        ("needs.gltf", gltf(extensionsRequired=["EXT_mesh_gpu_instancing"]), "needs EXT_mesh_gpu_instancing"),
+        ("meshopt.gltf", changed(lambda d: d["bufferViews"][0].update(extensions={"EXT_meshopt_compression": {}})),
+         "EXT_meshopt_compression"),
+        ("sparse.gltf", changed(lambda d: d["accessors"][0].update(sparse={"count": 1})), "sparse"),
+        ("far.gltf", gltf(buffers=[{"byteLength": 96, "uri": "https://example.com/a.bin"}]),
+         "https://example.com/a.bin"),
+        ("old.gltf", gltf(asset={"version": "1.0"}), "glTF 1.0"),
+        ("lines.gltf", changed(lambda d: d["meshes"][0]["primitives"][0].update(mode=1)), "holds no triangles"),
+        ("short.glb", packed(gltf())[:-20], "ends before accessor 1"),
+        ("cloud.ply", ply("").split(b"element face")[0] + b"end_header\n" + ply("").split(b"end_header\n")[1],
+         "points and no faces"),
+        ("strips.ply", ply("").replace(b"element face", b"element tristrips"), "strips"),
+        ("cut.stl", b"\0" * 90, "no number of facets"),
+        ("far.obj", "v 0 0 0\nv 1 0 0\nf 1 2 3", "not given"),
+        ("curve.obj", "v 0 0 0\nsurf 0 1 0 1 1", "curved surfaces"),
+    ]
+    for name, data, said in cases:
+        with pytest.raises(ValueError) as problem:
+            solids.read(written(tmp_path, name, data))
+        assert name in str(problem.value) and said in str(problem.value), name
+
+
+def test_a_mesh_with_no_normals_is_smooth_up_to_the_crease(tmp_path):
+    # A ball's own points are its normals.
+    ball = solids.lathe(Path.from_svg("M 0 1 A 1 1 0 0 0 0 -1"), segments=48)
+    points, _, _, indices = ball.measures
+    file = written(tmp_path, "ball.obj", "\n".join(
+        [*("v %.7g %.7g %.7g" % point for point in points),
+         *("f %d %d %d" % tuple(index + 1 for index in indices[at:at + 3]) for at in range(0, len(indices), 3))]))
+    found, normals, _, _ = (numpy.array(lane) for lane in solids.read(file).measures)
+    assert numpy.abs(normals - found).max() < 0.02
+    flat = solids.read(file, crease_angle=0)
+    assert len(flat.measures[0]) > 3 * len(found)

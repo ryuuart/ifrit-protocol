@@ -1,0 +1,1250 @@
+"""Solids from outlines, and meshes from files, each as a :class:`sigil.world.Mesh`.
+
+:func:`extrude` pushes a path into a solid, :func:`lathe` turns a profile
+round an axis, and :func:`read` reads glTF, OBJ, STL and PLY. What each
+answers is what :func:`sigil.world.shape` places in a scene::
+
+    shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), color="gold", rotate=(0, 0.5, 0))
+
+A path is drawn with y running down and a scene has y running up: a solid
+stands the way its path looks, about the same origin, so a path drawn
+round (0, 0) makes a solid that turns about its middle.
+
+:func:`extrude` and :func:`lathe` answer the same mesh for the same
+arguments, so either may be called where a frame is built. A file is read
+again each time it is asked for, so it is read once and kept.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import math
+import os
+import re
+import struct
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from pathlib import Path as File
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias
+from urllib.parse import unquote
+
+from ._native import Path
+from .world import Mesh
+
+if TYPE_CHECKING:
+    import numpy
+else:
+    class _NumPy:
+        """NumPy, imported when a mesh is first made: the package itself is imported without it."""
+
+        def __getattr__(self, name: str) -> Any:
+            try:
+                import numpy as imported
+            except ImportError:
+                raise ImportError("solids need NumPy: install it with `pip install numpy`") from None
+            setattr(self, name, getattr(imported, name))
+            return getattr(imported, name)
+
+    numpy = _NumPy()
+
+__all__ = ["FillRule", "Part", "extrude", "lathe", "read"]
+
+#: Which parts of a path that crosses or holds itself are inside, in SVG's words.
+FillRule: TypeAlias = Literal["evenodd", "nonzero"]
+#: A part of an extrusion.
+Part: TypeAlias = Literal["front", "sides", "back"]
+
+PARTS: tuple[Part, ...] = ("front", "sides", "back")
+#: The angle between two faces up to which the edge they share is rounded over by their light.
+CREASE = math.radians(30.0)
+
+
+def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thickness: float | None = None,
+            bevel_segments: int = 4, fill_rule: FillRule = "evenodd", parts: Part | Sequence[Part] = PARTS,
+            crease_angle: float = CREASE, tolerance: float | None = None) -> Mesh:
+    """What a path encloses pushed into a solid ``depth`` thick, its holes kept, half before z = 0 and half behind.
+
+    A bevel turns the edges of both faces: the faces stand in from the
+    outline by ``bevel_size`` and the turn takes ``bevel_thickness`` of the
+    depth, as much as its size until said and never past the middle. It is
+    round in ``bevel_segments`` steps, and one step is a chamfer. The
+    outline and the depth stay what they were.
+
+    By ``fill_rule`` an outline inside another is a hole, or with
+    ``"nonzero"`` only one that runs the other way round. ``parts`` leaves
+    some of the solid out, so that the front wears one material and the
+    sides another; the bevel is part of the sides. A texture covers a face
+    edge to edge, and wraps the sides once round each outline.
+
+    Walls that turn by no more than ``crease_angle`` are lit as one curve.
+    ``tolerance`` is how far a wall may stand from the curve it is for, in
+    the path's units: a thousandth of the size of each outline until said.
+    """
+    if not isinstance(path, Path):
+        raise TypeError(f"what is extruded is a Path, not {path!r}")
+    depth, bevel_size = _from_zero("depth", depth), _from_zero("bevel_size", bevel_size)
+    thickness = bevel_size if bevel_thickness is None else _from_zero("bevel_thickness", bevel_thickness)
+    if fill_rule not in ("evenodd", "nonzero"):
+        raise ValueError(f"'{fill_rule}' is not a fill rule: use evenodd or nonzero")
+    wanted = (parts,) if isinstance(parts, str) else tuple(parts)
+    if not wanted or any(part not in PARTS for part in wanted):
+        raise ValueError(f"the parts of an extrusion are {', '.join(PARTS)}, not {parts!r}")
+    return _extruded(path.to_svg(), depth, bevel_size, min(thickness, depth / 2.0), _count("bevel_segments",
+                     bevel_segments, 1), fill_rule, frozenset(wanted), float(crease_angle), _tolerance(tolerance))
+
+
+def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, start: float = -math.pi,
+          stop: float = math.pi, crease_angle: float = CREASE, tolerance: float | None = None) -> Mesh:
+    """A profile turned round the y axis: pairs of a radius and a height, or a path drawn to the right of the axis.
+
+    The outside is the side away from the axis, whichever end the profile
+    begins at. It is turned from ``start`` to ``stop``, angles from the
+    side toward the viewer and round to the right, all the way until
+    said; a part of a turn is left open at its two ends. A texture wraps
+    from the one to the other, its top at the top of the profile.
+
+    Where the profile turns by more than ``crease_angle`` it has an edge,
+    and so has the turn where its ``segments`` do: six make a solid with
+    six flat sides. ``tolerance`` is how far the profile may stand from a
+    path's curves, a thousandth of its size until said.
+    """
+    segments = _count("segments", segments, 3 if abs(stop - start) > math.pi else 1)
+    if not 0.0 < stop - start <= math.tau + 1e-9:
+        raise ValueError(f"a lathe turns forward and once round at most, not from {start:g} to {stop:g}")
+    if isinstance(profile, Path):
+        given: str | tuple[tuple[float, float], ...] = profile.to_svg()
+    else:
+        given = tuple((float(radius), float(height)) for radius, height in profile)
+    return _lathed(given, segments, float(start), float(stop), float(crease_angle), _tolerance(tolerance))
+
+
+def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angle: float = CREASE) -> Mesh:
+    """Every mesh in a glTF (``.glb``, ``.gltf``), OBJ, STL or PLY file, as one mesh.
+
+    A glTF's meshes stand where its scene places them. A file's materials
+    and movement are left behind. With a ``size`` the mesh is centred on
+    its origin and scaled to be that long in its longest direction;
+    without one it keeps the file's own units and place.
+
+    A mesh whose file gives no normals is lit as one curve where its
+    faces meet at no more than ``crease_angle``. What cannot be read,
+    such as compressed data, is refused by name.
+    """
+    file = File(file)
+    reader = READERS.get(file.suffix.lower())
+    if reader is None:
+        raise ValueError(f"'{file.name}' is not a mesh this reads: it reads {', '.join(READERS)}")
+    data = file.read_bytes()
+    try:
+        surfaces = [surface for surface in reader(data, file.parent) if len(surface.triangles)]
+        for surface in surfaces:
+            surface.check()
+    except _Refused as problem:
+        raise ValueError(f"'{file.name}' {problem}") from None
+    except (ValueError, LookupError, TypeError, AttributeError, struct.error) as problem:
+        raise ValueError(f"'{file.name}' is not a whole {file.suffix.lower()} file: {problem}") from problem
+    if not surfaces:
+        raise ValueError(f"'{file.name}' holds no triangles")
+    return _joined(surfaces, None if size is None else _from_zero("size", size), float(crease_angle))
+
+
+# -- what is asked for -------------------------------------------------------
+
+
+def _from_zero(name: str, value: float) -> float:
+    if not (math.isfinite(value) and value >= 0.0):
+        raise ValueError(f"'{name}' is 0 or more, not {value!r}")
+    return float(value)
+
+
+def _count(name: str, value: int, least: int) -> int:
+    if int(value) != value or value < least:
+        raise ValueError(f"'{name}' is a whole number from {least} up, not {value!r}")
+    return int(value)
+
+
+def _tolerance(value: float | None) -> float | None:
+    if value is not None and not value > 0.0:
+        raise ValueError(f"'tolerance' is more than 0, not {value!r}")
+    return value
+
+
+# -- a path as straight lines ------------------------------------------------
+
+#: The most a curve turns from one of its lines to the next, so that no crease is seen between them.
+TURN = math.radians(15.0)
+
+
+def _contours(written: str, tolerance: float | None) -> list[tuple[numpy.ndarray, bool]]:
+    """Each subpath of a path's SVG text as its points, y up, and whether it is closed."""
+    subpaths: list[tuple[list[list[tuple[float, float]]], bool]] = []
+    for step, words in re.findall(r"([MLQCZ])([^MLQCZ]*)", written):
+        numbers = [float(number) for number in re.findall(r"[-+.\deE]+", words)]
+        given = list(zip(numbers[::2], numbers[1::2]))
+        if step == "M":
+            subpaths.append(([given], False))
+        elif step == "Z":
+            subpaths[-1] = (subpaths[-1][0], True)
+        else:
+            if subpaths[-1][1]:
+                # What follows a closed subpath with no move goes on from where that one began.
+                subpaths.append((subpaths[-1][0][:1], False))
+            subpaths[-1][0].append(given)
+    contours = []
+    for steps, closed in subpaths:
+        across, down = zip(*(point for given in steps for point in given))
+        near = tolerance or max(max(across) - min(across), max(down) - min(down), 1e-12) / 1000.0
+        points = [*steps[0]]
+        for given in steps[1:]:
+            points += _lines([points[-1], *given], near)
+        contours.append((numpy.array(points) * (1.0, -1.0), closed))
+    return contours
+
+
+def _lines(hull: list[tuple[float, float]], tolerance: float) -> list[tuple[float, float]]:
+    """The points past the first of the lines that stand for the curve with these handles."""
+    degree = len(hull) - 1
+    if degree == 1:
+        return hull[1:]
+    # A curve cut into equal parts leaves each part's chord by no more than its second difference allows.
+    bend = max(math.hypot(a[0] - 2.0 * b[0] + c[0], a[1] - 2.0 * b[1] + c[1])
+               for a, b, c in zip(hull, hull[1:], hull[2:]))
+    legs = [complex(b[0] - a[0], b[1] - a[1]) for a, b in zip(hull, hull[1:]) if a != b]
+    turned = sum(abs(math.atan2((b * a.conjugate()).imag, (b * a.conjugate()).real)) for a, b in zip(legs, legs[1:]))
+    count = max(math.ceil(math.sqrt(degree * (degree - 1) * bend / (8.0 * tolerance))), math.ceil(turned / TURN), 1)
+    weights = [math.comb(degree, index) for index in range(degree + 1)]
+    points = []
+    for part in range(1, count):
+        t = part / count
+        shares = [weight * t ** index * (1.0 - t) ** (degree - index) for index, weight in enumerate(weights)]
+        points.append((sum(share * x for share, (x, _) in zip(shares, hull)),
+                       sum(share * y for share, (_, y) in zip(shares, hull))))
+    return [*points, hull[-1]]
+
+
+# -- what a path encloses ----------------------------------------------------
+
+#: How many edges are held against all the others at once.
+ROWS = 512
+#: The steps a path's size is divided in: points closer than one are one point.
+LATTICE = 1e9
+
+
+def _cross(a: numpy.ndarray, b: numpy.ndarray) -> numpy.ndarray:
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
+def _bodies(contours: Iterable[numpy.ndarray], fill_rule: str) -> list[list[numpy.ndarray]]:
+    """The rings round what outlines enclose, those of outlines that are near each other together.
+
+    Outlines whose bounds stand apart have nothing to do with each other,
+    so a line of text is as many small bodies as it has letters.
+    """
+    groups: list[tuple[numpy.ndarray, numpy.ndarray, list[numpy.ndarray]]] = []
+    for contour in sorted((contour for contour in contours if len(contour) > 2), key=lambda each: each[:, 0].min()):
+        low, high, members = contour.min(axis=0), contour.max(axis=0), [contour]
+        while True:
+            near = [group for group in groups if (group[0] <= high).all() and (low <= group[1]).all()]
+            if not near:
+                break
+            groups = [group for group in groups if not any(group is each for each in near)]
+            low = numpy.min([low, *(group[0] for group in near)], axis=0)
+            high = numpy.max([high, *(group[1] for group in near)], axis=0)
+            members = [member for group in near for member in group[2]] + members
+        groups.append((low, high, members))
+    return [rings for *_, members in groups if (rings := _rings(members, fill_rule))]
+
+
+def _rings(contours: list[numpy.ndarray], fill_rule: str) -> list[numpy.ndarray]:
+    """The edges of what outlines enclose, as rings that never cross and have the inside on their left.
+
+    So a ring round a part runs anticlockwise and a ring round a hole
+    clockwise, whichever way the outlines were drawn. Outlines are cut
+    where they cross or touch, and a piece is an edge where one side of it
+    is inside and the other is not.
+    """
+    every = numpy.concatenate(contours)
+    corner = every.min(axis=0)
+    step = max(float((every.max(axis=0) - corner).max()), 1e-300) / LATTICE
+    contours = [numpy.rint((contour - corner) / step) for contour in contours]
+    starts = numpy.concatenate(contours)
+    ends = numpy.concatenate([numpy.roll(contour, -1, axis=0) for contour in contours])
+    moves = (starts != ends).any(axis=1)
+    starts, ends = starts[moves], ends[moves]
+    if not len(starts):
+        return []
+    first, last = _pieces(starts, ends)
+    # A piece run over twice is one piece, by how many more times it is run one way than the other.
+    ways = numpy.where((first[:, 0] < last[:, 0]) | ((first[:, 0] == last[:, 0]) & (first[:, 1] < last[:, 1])), 1, -1)
+    low, high = (numpy.where((ways == way)[:, None], first, last) for way in (1, -1))
+    kept, which = _same(numpy.concatenate([low, high], axis=1))
+    first, last, runs = low[kept], high[kept], numpy.bincount(which, ways)
+    along = last - first
+    aside = numpy.stack([-along[:, 1], along[:, 0]], axis=1) / numpy.hypot(along[:, 0], along[:, 1])[:, None]
+    left = _winding((first + last) / 2.0 + aside * 4.0, starts, ends)
+    right = left - runs
+    if fill_rule == "evenodd":
+        left, right = left % 2, right % 2
+    inside, outside = left != 0, right != 0
+    edges = inside != outside
+    first, last, inside = first[edges], last[edges], inside[edges][:, None]
+    first, last = numpy.where(inside, first, last), numpy.where(inside, last, first)
+    return [ring * step + corner for ring in _chained(first, last)]
+
+
+def _pieces(starts: numpy.ndarray, ends: numpy.ndarray) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """Edges cut where another crosses them or has its corner on them."""
+    edges, places = _meetings(starts, ends)
+    if not len(edges):
+        return starts, ends
+    edge = numpy.concatenate([numpy.arange(len(starts)), edges])
+    point = numpy.concatenate([starts, numpy.rint(places)])
+    distance = numpy.hypot(*(point - starts[edge]).T)
+    order = numpy.lexsort((distance, edge))
+    edge, point = edge[order], point[order]
+    follows = numpy.append(edge[1:] == edge[:-1], False)
+    until = numpy.where(follows[:, None], numpy.roll(point, -1, axis=0), ends[edge])
+    moves = (point != until).any(axis=1)
+    return point[moves], until[moves]
+
+
+def _meetings(starts: numpy.ndarray, ends: numpy.ndarray) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """Where edges meet inside one of them, on a lattice whose step is 1: which edge it is inside, and the place."""
+    low, high = numpy.minimum(starts, ends) - 1.0, numpy.maximum(starts, ends) + 1.0
+    along = ends - starts
+    length = numpy.hypot(along[:, 0], along[:, 1])
+    along = along / length[:, None]
+    edges, places = [numpy.empty(0, int)], [numpy.empty((0, 2))]
+    for first in range(0, len(starts), ROWS):
+        rows = slice(first, first + ROWS)
+        near = (low[rows, None, 0] <= high[:, 0]) & (low[:, 0] <= high[rows, None, 0])
+        near &= (low[rows, None, 1] <= high[:, 1]) & (low[:, 1] <= high[rows, None, 1])
+        one, other = numpy.nonzero(near)
+        one += first
+        apart = one != other
+        one, other = one[apart], other[apart]
+        between = starts[other] - starts[one]
+        reach = (between * along[one]).sum(axis=1)
+        on = (numpy.abs(_cross(along[one], between)) <= 1.0) & (reach > 1.0) & (reach < length[one] - 1.0)
+        edges.append(one[on])
+        places.append(starts[other[on]])
+        once = one < other
+        one, other, between = one[once], other[once], between[once]
+        slant = _cross(along[one], along[other])
+        level = numpy.abs(slant) < 1e-12
+        slant = numpy.where(level, 1.0, slant)
+        here, there = _cross(between, along[other]) / slant, _cross(between, along[one]) / slant
+        crossed = ~level & (here > 1.0) & (here < length[one] - 1.0) & (there > 1.0) & (there < length[other] - 1.0)
+        place = starts[one[crossed]] + along[one[crossed]] * here[crossed][:, None]
+        edges += [one[crossed], other[crossed]]
+        places += [place, place]
+    return numpy.concatenate(edges), numpy.concatenate(places)
+
+
+def _winding(points: numpy.ndarray, starts: numpy.ndarray, ends: numpy.ndarray) -> numpy.ndarray:
+    """How many times the edges go round each point, anticlockwise less clockwise."""
+    winding = numpy.zeros(len(points), int)
+    for first in range(0, len(points), ROWS):
+        height = points[first:first + ROWS, 1][:, None]
+        begins, stops = starts[:, 1] <= height, ends[:, 1] <= height
+        point, edge = numpy.nonzero(begins != stops)
+        side = _cross(ends[edge] - starts[edge], points[first + point] - starts[edge])
+        climbs = begins[point, edge]
+        winding += numpy.bincount(first + point, numpy.where(climbs, side > 0.0, -1.0 * (side < 0.0)),
+                                  len(points)).astype(int)
+    return winding
+
+
+def _chained(starts: numpy.ndarray, ends: numpy.ndarray) -> list[numpy.ndarray]:
+    """Edges joined end to end into rings; where several meet, a ring turns as far left as it can."""
+    begins, stops = [tuple(point) for point in starts.tolist()], [tuple(point) for point in ends.tolist()]
+    leaving: dict[tuple[float, float], list[int]] = {}
+    for edge, point in enumerate(begins):
+        leaving.setdefault(point, []).append(edge)
+    rings = []
+    for first, waiting in leaving.items():
+        while waiting:
+            start = edge = waiting.pop()
+            ring = []
+            while True:
+                ring.append(begins[edge])
+                came = (stops[edge][0] - begins[edge][0], stops[edge][1] - begins[edge][1])
+                ways = leaving.get(stops[edge], [])
+                if stops[edge] == first:
+                    ways = [start, *ways]
+                edge = ways[0] if len(ways) == 1 else max(
+                    ways, key=lambda each: _turning(came, begins[each], stops[each]))
+                if edge == start:
+                    break
+                leaving[begins[edge]].remove(edge)
+            rings.append(numpy.array(ring))
+    return rings
+
+
+def _turning(came: tuple[float, float], start: tuple[float, float], end: tuple[float, float]) -> float:
+    """How far left of the way a ring came the edge from ``start`` to ``end`` turns."""
+    across, down = end[0] - start[0], end[1] - start[1]
+    return math.atan2(came[0] * down - came[1] * across, came[0] * across + came[1] * down)
+
+
+# -- triangles that fill rings -----------------------------------------------
+
+
+def _area(ring: numpy.ndarray) -> float:
+    from_first = ring - ring[0]
+    return float(_cross(from_first, numpy.roll(from_first, -1, axis=0)).sum()) / 2.0
+
+
+def _parents(rings: list[numpy.ndarray]) -> list[int]:
+    """For each ring, itself, or for one round a hole the ring round the part the hole is in, and -1 for none."""
+    areas = [_area(ring) for ring in rings]
+    outer = sorted((index for index, area in enumerate(areas) if area > 0.0), key=lambda index: areas[index])
+    parents = []
+    for index, ring in enumerate(rings):
+        if areas[index] > 0.0:
+            parents.append(index)
+            continue
+        # A point just inside the part the hole is in: beside the middle of the hole's longest edge.
+        along = numpy.roll(ring, -1, axis=0) - ring
+        lengths = numpy.hypot(along[:, 0], along[:, 1])
+        longest = int(lengths.argmax())
+        aside = numpy.array([-along[longest, 1], along[longest, 0]]) * 1e-6
+        beside = (ring[longest] + along[longest] / 2.0 + aside)[None]
+        parents.append(next((each for each in outer
+                             if _winding(beside, rings[each], numpy.roll(rings[each], -1, axis=0))[0]), -1))
+    return parents
+
+
+def _filled(rings: list[numpy.ndarray]) -> numpy.ndarray:
+    """Triangles, anticlockwise, that fill rings, as places in the rings' points end to end."""
+    points = numpy.concatenate(rings)
+    first = numpy.cumsum([0, *(len(ring) for ring in rings)])
+    members = [list(range(first[index], first[index + 1])) for index in range(len(rings))]
+    parents = _parents(rings)
+    triangles: list[tuple[int, int, int]] = []
+    for index, parent in enumerate(parents):
+        if parent != index:
+            continue
+        ring = members[index]
+        holes = [members[hole] for hole, holder in enumerate(parents) if holder == index and hole != index]
+        for hole in sorted(holes, key=lambda hole: -points[hole, 0].max()):
+            ring = _bridged(points, ring, hole)
+        triangles += _ears(points, ring)
+    return numpy.array(triangles, int).reshape(-1, 3)
+
+
+def _bridged(points: numpy.ndarray, ring: list[int], hole: list[int]) -> list[int]:
+    """A ring that goes into a hole by a line, round it and back by the same line."""
+    leaves = int(points[hole, 0].argmax())
+    x, y = points[hole[leaves]]
+    here = points[ring]
+    there, before = numpy.roll(here, -1, axis=0), numpy.roll(here, 1, axis=0)
+    # The wall the hole looks at to its right, and where it sees it.
+    climbs = (here[:, 1] <= y) & (there[:, 1] >= y) & (here[:, 1] < there[:, 1])
+    rise = numpy.where(climbs, there[:, 1] - here[:, 1], 1.0)
+    seen = numpy.where(climbs, here[:, 0] + (y - here[:, 1]) / rise * (there[:, 0] - here[:, 0]), numpy.inf)
+    seen[seen < x] = numpy.inf
+    wall = int(seen.argmin())
+    if not math.isfinite(seen[wall]):
+        return ring
+    end = wall if here[wall, 0] > there[wall, 0] else (wall + 1) % len(ring)
+    # A corner that stands between the two is seen before the end of the wall, the flattest line first.
+    a, b, c = numpy.array([x, y]), numpy.array([seen[wall], y]), here[end]
+    facing = 1.0 if c[1] >= y else -1.0
+    within = (facing * _cross(b - a, here - a) >= 0.0) & (facing * _cross(c - b, here - b) >= 0.0)
+    within &= facing * _cross(a - c, here - c) >= 0.0
+    within[end] = True
+    behind, ahead = _cross(here - before, a - before), _cross(there - here, a - here)
+    convex = _cross(here - before, there - here) > 0.0
+    within &= numpy.where(convex, (behind >= 0.0) & (ahead >= 0.0), (behind > 0.0) | (ahead > 0.0))
+    corners = numpy.flatnonzero(within)
+    if len(corners):
+        across, down = (here[corners] - a).T
+        end = int(corners[numpy.lexsort((across, numpy.arctan2(numpy.abs(down), across)))[0]])
+    return ring[:end + 1] + hole[leaves:] + hole[:leaves + 1] + ring[end:]
+
+
+def _ears(points: numpy.ndarray, ring: list[int]) -> list[tuple[int, int, int]]:
+    """Triangles that fill one ring, each cut off a corner that nothing else of the ring stands in."""
+    x, y = points[ring].T
+    across, down = x.tolist(), y.tolist()
+    count = len(ring)
+    before, after = [index - 1 for index in range(count)], [index + 1 for index in range(count)]
+    before[0], after[-1] = count - 1, 0
+
+    def bulge(corner: int) -> float:
+        a, c = before[corner], after[corner]
+        return ((across[corner] - across[a]) * (down[c] - down[a])
+                - (down[corner] - down[a]) * (across[c] - across[a]))
+
+    # Only a corner that does not bulge can stand in the way of another.
+    dents = numpy.array([bulge(corner) <= 0.0 for corner in range(count)])
+
+    def clear(a: int, b: int, c: int) -> bool:
+        within = dents.copy()
+        for start, end in ((a, b), (b, c), (c, a)):
+            within &= ((across[end] - across[start]) * (y - down[start])
+                       - (down[end] - down[start]) * (x - across[start])) >= 0.0
+            within &= (x != across[start]) | (y != down[start])
+        return not within.any()
+
+    triangles = []
+    corner, passed, left = 0, 0, count
+    while left > 2:
+        a, c = before[corner], after[corner]
+        # A ring that rounding has folded leaves no clear corner: then any that bulges is cut.
+        if bulge(corner) > 0.0 and (left == 3 or passed > left or clear(a, corner, c)):
+            triangles.append((ring[a], ring[corner], ring[c]))
+            after[a], before[c] = c, a
+            dents[corner], dents[a], dents[c] = False, bulge(a) <= 0.0, bulge(c) <= 0.0
+            corner, passed, left = after[c], 0, left - 1
+        else:
+            corner, passed = c, passed + 1
+            if passed > 2 * left:
+                break
+    return triangles
+
+
+# -- rings drawn in ----------------------------------------------------------
+
+
+def _drawn_in(ring: numpy.ndarray, sizes: Sequence[float]) -> list[numpy.ndarray] | None:
+    """A ring moved toward its inside by each of ``sizes``, rising, a point for each of its own.
+
+    Every edge moves square to itself. One that has shrunk to nothing is
+    gone, and its two corners go on as one: so a corner rounder than the
+    move ends sharp. ``None`` when nothing of the ring is left.
+    """
+    place = ring.copy()
+    along = numpy.roll(ring, -1, axis=0) - ring
+    along = along / numpy.hypot(along[:, 0], along[:, 1])[:, None]
+    owner = numpy.arange(len(ring))
+    moved, rows = 0.0, []
+    for size in sizes:
+        while True:
+            earlier = numpy.roll(along, 1, axis=0)
+            inward = numpy.stack([-along[:, 1] - earlier[:, 1], along[:, 0] + earlier[:, 0]], axis=1)
+            speed = inward / numpy.maximum(1.0 + (along * earlier).sum(axis=1), 1e-9)[:, None]
+            length = ((numpy.roll(place, -1, axis=0) - place) * along).sum(axis=1)
+            shrinks = -((numpy.roll(speed, -1, axis=0) - speed) * along).sum(axis=1)
+            lasts = numpy.where(shrinks > 1e-12, numpy.maximum(length, 0.0) / numpy.maximum(shrinks, 1e-12),
+                                numpy.inf)
+            soonest = float(lasts.min())
+            if soonest > size - moved:
+                break
+            place = place + speed * soonest
+            moved += soonest
+            stays = lasts > soonest + 1e-12 * max(size, 1e-300)
+            if stays.sum() < 3:
+                return None
+            # The corner after an edge that is gone is the corner before it.
+            keeps = numpy.roll(stays, 1)
+            named = numpy.cumsum(keeps) - 1
+            owner = named[owner] % keeps.sum()
+            # And the edge it goes on with is the first after it that is not.
+            edges = numpy.flatnonzero(stays)
+            place, along = place[keeps], along[edges[numpy.searchsorted(edges, numpy.flatnonzero(keeps)) % len(edges)]]
+        place = place + speed * (size - moved)
+        moved = size
+        rows.append(place[owner])
+    return rows
+
+
+def _room(rings: list[numpy.ndarray], drawn: list[numpy.ndarray]) -> bool:
+    """Whether rings drawn in still go round the same parts and holes, and nowhere cross."""
+    if any(_area(ring) * _area(inner) <= 0.0 for ring, inner in zip(rings, drawn)):
+        return False
+    if _parents(rings) != _parents(drawn):
+        return False
+    step = max(float(numpy.ptp(numpy.concatenate(rings), axis=0).max()), 1e-300) / LATTICE
+    starts = numpy.concatenate(drawn) / step
+    ends = numpy.concatenate([numpy.roll(ring, -1, axis=0) for ring in drawn]) / step
+    moves = numpy.hypot(*(ends - starts).T) > 2.0
+    return not len(_meetings(starts[moves], ends[moves])[0])
+
+
+# -- light on a line's two sides ---------------------------------------------
+
+
+def _facing(line: numpy.ndarray, closed: bool, crease: float) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """The way each edge of a line faces, to the right of the way it runs, at its start and at its end.
+
+    Two edges that turn by no more than ``crease`` face one way where they
+    meet, the longer counting for more.
+    """
+    along = (numpy.roll(line, -1, axis=0) - line)[:None if closed else -1]
+    outward = numpy.stack([along[:, 1], -along[:, 0]], axis=1)
+    unit = _unit(outward)
+    earlier, later = numpy.roll(outward, 1, axis=0), numpy.roll(outward, -1, axis=0)
+    smooth = (unit * numpy.roll(unit, 1, axis=0)).sum(axis=1) >= math.cos(min(crease, math.pi)) - 1e-9
+    if not closed:
+        smooth[0] = False
+    begins = numpy.where(smooth[:, None], _unit(outward + earlier), unit)
+    ends = numpy.where(numpy.roll(smooth, -1)[:, None], _unit(outward + later), unit)
+    return begins, ends
+
+
+def _unit(vectors: numpy.ndarray) -> numpy.ndarray:
+    length = numpy.sqrt((vectors * vectors).sum(axis=-1, keepdims=True))
+    return vectors / numpy.where(length > 0.0, length, 1.0)
+
+
+# -- extruding ---------------------------------------------------------------
+
+
+@lru_cache(maxsize=64)
+def _extruded(written: str, depth: float, size: float, thickness: float, segments: int, fill_rule: str,
+              parts: frozenset[str], crease: float, tolerance: float | None) -> Mesh:
+    bodies = _bodies([contour for contour, _ in _contours(written, tolerance)], fill_rule)
+    if not bodies:
+        raise ValueError("a path that is extruded encloses something, and this one encloses nothing")
+    steps = [math.pi / 2.0 * step / segments for step in range(segments + 1)] if size > 0.0 else [math.pi / 2.0]
+    insets = [size * (1.0 - math.sin(step)) for step in steps]
+    every = numpy.concatenate([ring for rings in bodies for ring in rings])
+    left, bottom = every.min(axis=0)
+    width, height = every.max(axis=0) - (left, bottom)
+    drawn, flats = [], []
+    for rings in bodies:
+        rows = [_drawn_in(ring, insets[::-1]) if size > 0.0 else [ring] for ring in rings]
+        # Corners that have become one are one corner of the face.
+        faces = [row[-1][(row[-1] != numpy.roll(row[-1], 1, axis=0)).any(axis=1)] for row in rows if row]
+        if len(faces) < len(rings) or (size > 0.0 and not _room(rings, faces)):
+            raise ValueError(f"a bevel_size of {size:g} is more than this outline has room for: "
+                             "its faces would close up or cross")
+        drawn += zip(rings, rows)
+        if "front" in parts or "back" in parts:
+            flats.append(numpy.concatenate(faces)[_filled(faces)])
+    made: list[Corners] = []
+    if flats:
+        flat = numpy.concatenate(flats)
+        u, v = (flat[..., 0] - left) / width, 1.0 - (flat[..., 1] - bottom) / height
+        for part, way in (("front", 1), ("back", -1)):
+            if part in parts:
+                # From behind, left and right change places, and so does the way round a triangle.
+                points = numpy.concatenate([flat, numpy.full((*flat.shape[:2], 1), way * depth / 2.0)], axis=2)
+                texture = numpy.stack([u if way > 0 else 1.0 - u, v], axis=2)
+                made.append((points[:, ::way], numpy.broadcast_to((0.0, 0.0, float(way)), points.shape),
+                             texture[:, ::way]))
+    if "sides" in parts and depth > 0.0:
+        lanes = _lanes(steps, size, thickness, depth)
+        for ring, rows in drawn:
+            begins, ends = _facing(ring, True, crease)
+            lengths = numpy.hypot(*(numpy.roll(ring, -1, axis=0) - ring).T)
+            around = numpy.concatenate([[0.0], numpy.cumsum(lengths)]) / lengths.sum()
+            for front, back in lanes:
+                (a, d), (b, c) = (
+                    [(_beside(points, z), _beside(facing * out, forward), _beside(u[:, None], v))
+                     for points, facing, u in ((rows[-1 - row], begins, around[:-1]),
+                                               (numpy.roll(rows[-1 - row], -1, axis=0), ends, around[1:]))]
+                    for row, z, out, forward, v in (front, back))
+                made += _halves(a, b, c, d)
+    if not made:
+        raise ValueError("an extrusion with no depth has no sides")
+    return _made(made)
+
+
+def _beside(rows: numpy.ndarray, value: float) -> numpy.ndarray:
+    """Rows with one more number at the end of each."""
+    return numpy.concatenate([rows, numpy.full((len(rows), 1), value)], axis=1)
+
+
+#: One edge of a band of wall: its step of the bevel, its z, how far it faces out and forward, and its place down a
+#: texture.
+Rim: TypeAlias = tuple[int, float, float, float, float]
+
+
+def _lanes(steps: list[float], size: float, thickness: float, depth: float) -> list[tuple[Rim, Rim]]:
+    """The bands of wall from the front face to the back one, each by its front edge and its back one."""
+    half = depth / 2.0
+    # The bevel's section, front to outline: how far in it stands, its z and the way it faces.
+    section = [(index, size * (1.0 - math.sin(step)), half - thickness * (1.0 - math.cos(step)),
+                math.sin(step) * thickness, math.cos(step) * size) for index, step in enumerate(steps)]
+    bands = []
+    for (first, inset, z, *facing), (second, outer, below, *faces) in zip(section, section[1:]):
+        if len(steps) == 2:
+            facing = faces = [thickness, size]
+        bands.append(((first, z, *facing), (second, below, *faces), math.hypot(outer - inset, below - z)))
+    last = len(steps) - 1
+    wall = section[-1][2]
+    if wall > 0.0:
+        bands.append(((last, wall, 1.0, 0.0), (last, -wall, 1.0, 0.0), 2.0 * wall))
+    bands += [((below[0], -below[1], below[2], -below[3]), (above[0], -above[1], above[2], -above[3]), length)
+              for above, below, length in reversed(bands) if length and above[0] != below[0]]
+    total = sum(length for *_, length in bands)
+    lanes, passed = [], 0.0
+    for front, back, length in bands:
+        rims = []
+        for (row, z, out, forward), at in ((front, passed), (back, passed + length)):
+            whole = math.hypot(out, forward)
+            rims.append((row, z, out / whole, forward / whole, at / total))
+        passed += length
+        lanes.append((rims[0], rims[1]))
+    return lanes
+
+
+# -- turning -----------------------------------------------------------------
+
+
+@lru_cache(maxsize=64)
+def _lathed(profile: str | tuple[tuple[float, float], ...], segments: int, start: float, stop: float, crease: float,
+            tolerance: float | None) -> Mesh:
+    if isinstance(profile, str):
+        contours = _contours(profile, tolerance)
+        line, closed = contours[0] if contours else (numpy.empty((0, 2)), False)
+    else:
+        line, closed = numpy.array(profile, float).reshape(-1, 2), False
+    if len(line) > 3 and (line[0] == line[-1]).all():
+        line, closed = line[:-1], True
+    line = line[numpy.append(True, (line[1:] != line[:-1]).any(axis=1))] if len(line) else line
+    if len(line) < 2 or not numpy.isfinite(line).all():
+        raise ValueError("a lathe turns a profile of at least two points")
+    # A radius that is nothing but rounding is a point of the axis.
+    line = numpy.where(numpy.abs(line) < 1e-9 * numpy.abs(line).max(), 0.0, line)
+    if line[:, 0].min() < 0.0:
+        raise ValueError("a lathe's profile stands to one side of its axis: no radius is less than 0")
+    # Closed along the axis, a profile that has its outside on its right goes round anticlockwise.
+    ends = numpy.empty((0, 2)) if closed else numpy.array([(0.0, line[-1, 1]), (0.0, line[0, 1])])
+    if _area(numpy.concatenate([line, ends])) < 0.0:
+        line = line[::-1]
+    begins, stops = _facing(line, closed, crease)
+    later = numpy.roll(line, -1, axis=0)[:len(begins)]
+    earlier = line[:len(begins)]
+    lengths = numpy.concatenate([[0.0], numpy.cumsum(numpy.hypot(*(later - earlier).T))])
+    down = 1.0 - lengths / lengths[-1]
+    angles = numpy.linspace(start, stop, segments + 1)
+    turn = (stop - start) / segments
+    whole = abs(stop - start - math.tau) < 1e-9
+    sines, cosines = numpy.sin(angles), numpy.cos(angles)
+    if whole:
+        sines[-1], cosines[-1] = sines[0], cosines[0]
+    # Past a crease each side is flat: it faces the way its middle does, and the profile seen there is nearer the axis.
+    flat = turn > crease + 1e-9
+    middle = (angles[:-1] + angles[1:]) / 2.0
+
+    def edge(side: int, points: numpy.ndarray, facing: numpy.ndarray, v: numpy.ndarray) -> Corners:
+        """The points of one side of every quad and one end of every edge of the profile, a row an edge."""
+        column = slice(side, segments + side)
+        sine, cosine = sines[column], cosines[column]
+        lit, across = (numpy.sin(middle), numpy.cos(middle)) if flat else (sine, cosine)
+        climbs = facing[:, 1:] * (math.cos(turn / 2.0) if flat else 1.0)
+        radius, height = points[:, :1], numpy.broadcast_to(points[:, 1:], (len(points), segments))
+        return (numpy.stack([radius * sine, height, radius * cosine], axis=2),
+                _unit(numpy.stack([facing[:, :1] * lit, numpy.broadcast_to(climbs, height.shape),
+                                   facing[:, :1] * across], axis=2)),
+                numpy.stack(numpy.broadcast_arrays(numpy.linspace(0.0, 1.0, segments + 1)[column], v[:, None]), axis=2))
+
+    a, b = edge(0, earlier, begins, down[:-1]), edge(1, earlier, begins, down[:-1])
+    d, c = edge(0, later, stops, down[1:]), edge(1, later, stops, down[1:])
+    return _made(_halves(a, b, c, d))
+
+
+# -- a mesh of triangles -----------------------------------------------------
+
+#: Points, the way each faces and where on a texture it is: a row a corner.
+Corners: TypeAlias = "tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]"
+
+
+def _same(rows: numpy.ndarray) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """The first of each row that differs from those before it, and which of them every row is."""
+    rows = numpy.ascontiguousarray(rows + 0.0)
+    width, data = rows.itemsize * rows.shape[1], rows.tobytes()
+    seen: dict[bytes, int] = {}
+    which = numpy.fromiter((seen.setdefault(data[at:at + width], len(seen)) for at in range(0, len(data), width)),
+                           int, len(rows))
+    first = numpy.empty(len(seen), int)
+    first[which[::-1]] = numpy.arange(len(rows))[::-1]
+    return first, which
+
+
+def _apart(corners: numpy.ndarray) -> numpy.ndarray:
+    """Which triangles have three corners in three places."""
+    return ((corners != numpy.roll(corners, 1, axis=1)).any(axis=2)).all(axis=1)
+
+
+def _halves(a: Corners, b: Corners, c: Corners, d: Corners) -> list[Corners]:
+    """The two triangles of each four-sided piece, given its corners anticlockwise."""
+    return [tuple(numpy.stack(lanes, axis=-2).reshape(-1, 3, lanes[0].shape[-1])  # type: ignore[misc]
+                  for lanes in zip(*three)) for three in ((a, b, c), (a, c, d))]
+
+
+def _made(triangles: list[Corners]) -> Mesh:
+    """A mesh of triangles given corner by corner, a point for each corner that differs from the others."""
+    rows = numpy.concatenate([numpy.concatenate(lanes, axis=2) for lanes in triangles]).astype("f4")
+    rows = rows[_apart(rows[..., :3])].reshape(-1, 8)
+    first, which = _same(rows)
+    rows = rows[first]
+    return Mesh.triangles(rows[:, :3].tolist(), which.tolist(), rows[:, 3:6].tolist(), rows[:, 6:].tolist())
+
+
+# -- meshes from files -------------------------------------------------------
+
+
+class _Refused(Exception):
+    """What a file holds that this does not read."""
+
+
+@dataclass(frozen=True, eq=False)
+class _Surface:
+    """Triangles as a file gives them: three places a row in its points."""
+
+    positions: numpy.ndarray
+    triangles: numpy.ndarray
+    normals: numpy.ndarray | None = None
+    uvs: numpy.ndarray | None = None
+
+    def check(self) -> None:
+        if self.triangles.min() < 0 or self.triangles.max() >= len(self.positions):
+            raise ValueError(f"a triangle has a corner that is none of its {len(self.positions)} points")
+        if not numpy.isfinite(self.positions).all():
+            raise ValueError("a point is not at a number")
+        for lane in (self.normals, self.uvs):
+            if lane is not None and len(lane) != len(self.positions):
+                raise ValueError(f"{len(self.positions)} points are given {len(lane)} normals or texture coordinates")
+
+    def lit(self, crease: float) -> "_Surface":
+        """The same triangles with a normal a point: the file's, or by how the faces round each point meet."""
+        if self.normals is not None:
+            normals = _unit(self.normals.astype(float))
+            if numpy.isfinite(normals).all() and (numpy.abs(normals).max(axis=1) > 0.0).all():
+                return replace(self, normals=normals)
+        corners = self.positions[self.triangles]
+        whole = _apart(corners)
+        corners, triangles = corners[whole], self.triangles[whole]
+        normals = _creased(corners, crease)
+        uvs = numpy.zeros((len(triangles), 3, 2)) if self.uvs is None else self.uvs[triangles]
+        first, which = _same(numpy.concatenate([corners, normals, uvs], axis=2).reshape(-1, 8).astype("f4"))
+        return _Surface(corners.reshape(-1, 3)[first], which.reshape(-1, 3), normals.reshape(-1, 3)[first],
+                        uvs.reshape(-1, 2)[first])
+
+
+def _creased(corners: numpy.ndarray, crease: float) -> numpy.ndarray:
+    """A normal for each corner of each triangle: the way the faces there face that meet its own within ``crease``.
+
+    A face counts by its area and by how wide it is at the corner, so how
+    a flat side was cut into triangles does not show.
+    """
+    if not len(corners):
+        return corners
+    ahead, behind = numpy.roll(corners, -1, axis=1) - corners, numpy.roll(corners, 1, axis=1) - corners
+    face = numpy.cross(ahead[:, 0], behind[:, 0])
+    facing = numpy.repeat(_unit(face), 3, axis=0)
+    wide = numpy.arccos(numpy.clip((_unit(ahead) * _unit(behind)).sum(axis=2), -1.0, 1.0))
+    counts = (numpy.repeat(face, 3, axis=0) * wide.reshape(-1, 1))
+    _, place = _same(corners.reshape(-1, 3))
+    meeting = numpy.argsort(place, kind="stable")
+    many = numpy.bincount(place)
+    begins = (numpy.cumsum(many) - many)[place]
+    many = many[place]
+    least = math.cos(min(crease, math.pi)) - 1e-6
+    normals = numpy.empty((len(place), 3))
+    # As many corners at a time as keep the pairs they make to what is quickly held.
+    limits = numpy.searchsorted(numpy.cumsum(many), numpy.arange(0, many.sum(), 1 << 20))
+    for first, last in zip(limits, [*limits[1:], len(place)]):
+        if first == last:
+            continue
+        run = many[first:last]
+        own = numpy.repeat(numpy.arange(last - first), run)
+        nth = numpy.arange(len(own)) - numpy.repeat(numpy.cumsum(run) - run, run)
+        other = meeting[begins[first:last][own] + nth]
+        agrees = (facing[first + own] * facing[other]).sum(axis=1) >= least
+        for axis in range(3):
+            normals[first:last, axis] = numpy.bincount(own[agrees], counts[other[agrees], axis], last - first)
+    normals = _unit(normals)
+    normals[(normals == 0.0).all(axis=1)] = (0.0, 0.0, 1.0)
+    return normals.reshape(corners.shape)
+
+
+def _joined(surfaces: list[_Surface], size: float | None, crease: float) -> Mesh:
+    """Surfaces as one mesh."""
+    surfaces = [surface.lit(crease) for surface in surfaces]
+    first = numpy.cumsum([0, *(len(surface.positions) for surface in surfaces)])
+    positions = numpy.concatenate([surface.positions for surface in surfaces]).astype(float)
+    if size is not None:
+        used = positions[numpy.concatenate([surface.triangles.ravel() + start
+                                            for surface, start in zip(surfaces, first)])]
+        low, high = used.min(axis=0), used.max(axis=0)
+        positions = (positions - (low + high) / 2.0) * (size / max(float((high - low).max()), 1e-300))
+    uvs = [numpy.zeros((len(surface.positions), 2)) if surface.uvs is None else surface.uvs for surface in surfaces]
+    return Mesh.triangles(
+        positions.tolist(),
+        numpy.concatenate([surface.triangles.ravel() + start for surface, start in zip(surfaces, first)]).tolist(),
+        numpy.concatenate([surface.normals for surface in surfaces]).tolist(),
+        numpy.concatenate(uvs).tolist())
+
+
+def _polygons(points: numpy.ndarray, counts: numpy.ndarray) -> numpy.ndarray:
+    """Triangles of polygons given corner by corner, one after another, as places among the corners."""
+    begins = numpy.cumsum(counts) - counts
+    found = [numpy.empty((0, 3), int)]
+    for count in numpy.unique(counts):
+        if count < 3:
+            continue
+        corners = begins[counts == count][:, None] + numpy.arange(count)
+        if count > 3:
+            polygon = points[corners] - points[corners[:, :1]]
+            normal = numpy.cross(polygon, numpy.roll(polygon, -1, axis=1)).sum(axis=1)
+            along = numpy.roll(polygon, -1, axis=1) - polygon
+            turns = (numpy.cross(numpy.roll(along, 1, axis=1), along) * normal[:, None]).sum(axis=2)
+            dented = (turns < 0.0).any(axis=1)
+            for each in numpy.flatnonzero(dented):
+                # Seen along its own normal, a polygon is flat and runs anticlockwise.
+                across = numpy.cross(numpy.eye(3)[numpy.abs(normal[each]).argmin()], normal[each])
+                flat = polygon[each] @ numpy.stack([_unit(across), _unit(numpy.cross(normal[each], across))], axis=1)
+                found.append(corners[each][numpy.array(_ears(flat, list(range(count))), int).reshape(-1, 3)])
+            corners = corners[~dented]
+        found += [corners[:, [0, step, step + 1]] for step in range(1, count - 1)]
+    return numpy.concatenate(found)
+
+
+# OBJ.
+
+
+def _obj(data: bytes, folder: File) -> list[_Surface]:
+    lanes: dict[str, list[list[float]]] = {"v": [], "vt": [], "vn": []}
+    counts: list[int] = []
+    corners: list[tuple[int, int, int]] = []
+    for line in data.decode("utf-8", "replace").replace("\\\r\n", " ").replace("\\\n", " ").splitlines():
+        words = line.split("#", 1)[0].split()
+        if not words:
+            continue
+        if words[0] in lanes:
+            lanes[words[0]].append([float(word) for word in words[1:4]])
+        elif words[0] == "f":
+            counts.append(len(words) - 1)
+            for word in words[1:]:
+                named = [int(part) if part else 0 for part in word.split("/")] + [0, 0]
+                corners.append(tuple(  # type: ignore[arg-type]
+                    # A corner counts from 1, or back from the last given so far; 0 stands for none.
+                    each - 1 if each > 0 else each + len(lane) if each < 0 else -1
+                    for each, lane in zip(named, lanes.values())))
+        elif words[0] in ("curv", "curv2", "surf"):
+            raise _Refused("holds curved surfaces, and only polygons are read from an .obj")
+    if not corners:
+        return []
+    index = numpy.array(corners)
+    positions = numpy.array([(*point, 0.0, 0.0)[:3] for point in lanes["v"]], float).reshape(-1, 3)
+    if index[:, 0].min() < 0 or any(index[:, at].max() >= len(lane) for at, lane in enumerate(lanes.values())):
+        raise ValueError("a face has a corner that was not given")
+    points = positions[index[:, 0]]
+    triangles = _polygons(points, numpy.array(counts))
+    normals = uvs = None
+    if (index[:, 2] >= 0).all():
+        normals = numpy.array(lanes["vn"], float)[index[:, 2]]
+    if (index[:, 1] >= 0).any():
+        across = numpy.array([(*pair, 0.0)[:2] for pair in lanes["vt"]], float)
+        uvs = numpy.where(index[:, 1:2] >= 0, across[index[:, 1]] * (1.0, -1.0) + (0.0, 1.0), 0.0)
+    given = [points] + [lane for lane in (normals, uvs) if lane is not None]
+    first, which = _same(numpy.concatenate(given, axis=1))
+    return [_Surface(points[first], which[triangles], None if normals is None else normals[first],
+                     None if uvs is None else uvs[first])]
+
+
+# STL.
+
+
+def _stl(data: bytes, folder: File) -> list[_Surface]:
+    count = struct.unpack_from("<I", data, 80)[0] if len(data) >= 84 else -1
+    if len(data) == 84 + 50 * count:
+        facets = numpy.frombuffer(data, [("numbers", "<f4", (4, 3)), ("spare", "<u2")], count, 84)
+        points = facets["numbers"][:, 1:].reshape(-1, 3)
+    elif data.lstrip()[:5].lower() == b"solid":
+        words = re.findall(rb"vertex\s+(\S+)\s+(\S+)\s+(\S+)", data, re.I)
+        points = numpy.array([[float(word) for word in each] for each in words], float).reshape(-1, 3)
+        if len(points) % 3:
+            raise ValueError("its last facet is cut short")
+    else:
+        raise ValueError("it is as long as no number of facets")
+    if not len(points):
+        return []
+    first, which = _same(points)
+    return [_Surface(points[first].astype(float), which.reshape(-1, 3))]
+
+
+# PLY.
+
+#: The number each of PLY's names for a type stands for.
+SCALARS = {name: kind for names, kind in (
+    ("char int8", "i1"), ("uchar uint8", "u1"), ("short int16", "i2"), ("ushort uint16", "u2"), ("int int32", "i4"),
+    ("uint uint32", "u4"), ("float float32", "f4"), ("double float64", "f8")) for name in names.split()}
+
+
+def _ply(data: bytes, folder: File) -> list[_Surface]:
+    head = re.match(rb"ply\r?\n.*?\nend_header[ \t]*\r?\n", data, re.S)
+    if head is None:
+        raise ValueError("it has no header")
+    form, elements = "", []
+    for line in head[0].decode("ascii", "replace").splitlines():
+        words = line.split()
+        if words[:1] == ["format"]:
+            form = words[1]
+        elif words[:1] == ["element"]:
+            elements.append((words[1], int(words[2]), []))
+        elif words[:1] == ["property"]:
+            # A list is how many there are, then each of them.
+            elements[-1][2].append((words[-1], *(SCALARS[word] for word in words[1:-1] if word != "list")))
+    if form == "ascii":
+        lines = [line.split() for line in data[head.end():].splitlines() if line.strip()]
+    elif form not in ("binary_little_endian", "binary_big_endian"):
+        raise _Refused(f"is a PLY of the format '{form}', which is not one of PLY's")
+    order, at, found = "<" if form == "binary_little_endian" else ">", head.end(), {}
+    for name, count, properties in elements:
+        if form == "ascii":
+            if len(lines) < at - head.end() + count:
+                raise ValueError(f"it ends before the last {name}")
+            rows = lines[at - head.end():at - head.end() + count]
+            found[name] = _ply_rows(rows, properties)
+            at += count
+        else:
+            found[name], at = _ply_bytes(data, at, order, count, properties)
+    if "tristrips" in found:
+        raise _Refused("holds its triangles as strips, which are not read from a .ply")
+    vertex, face = found.get("vertex", {}), found.get("face", {})
+    corners = face.get("vertex_indices", face.get("vertex_index"))
+    if corners is None:
+        raise _Refused("holds points and no faces")
+    counts, index = corners
+    positions = numpy.stack([vertex[axis] for axis in "xyz"], axis=1).astype(float)
+    index = index.astype(int)
+    if len(index) and (index.min() < 0 or index.max() >= len(positions)):
+        raise ValueError("a face has a corner that was not given")
+    normals = uvs = None
+    if "nx" in vertex:
+        normals = numpy.stack([vertex[axis] for axis in ("nx", "ny", "nz")], axis=1)
+    for across, up in (("u", "v"), ("s", "t"), ("texture_u", "texture_v")):
+        if across in vertex:
+            uvs = numpy.stack([vertex[across], 1.0 - vertex[up]], axis=1)
+    return [_Surface(positions, index[_polygons(positions[index], counts)], normals, uvs)]
+
+
+def _ply_rows(rows: list[list[bytes]], properties: list[tuple[str, ...]]) -> dict[str, Any]:
+    """An element's properties from lines of words: an array, or for a list how many each row has and all of them."""
+    if all(len(kinds) == 1 for _, *kinds in properties):
+        table = numpy.array([[float(word) for word in row[:len(properties)]] for row in rows])
+        return {name: table.reshape(-1, len(properties))[:, at] for at, (name, _) in enumerate(properties)}
+    found: dict[str, tuple[list, list]] = {name: ([], []) for name, *_ in properties}
+    for row in rows:
+        at = 0
+        for name, *kinds in properties:
+            many = 1
+            if len(kinds) == 2:
+                many = int(row[at])
+                at += 1
+            if at + many > len(row):
+                raise ValueError("a row is shorter than its list")
+            found[name][0].append(many)
+            found[name][1].extend(float(word) for word in row[at:at + many])
+            at += many
+    return {name: (numpy.array(found[name][0], int), numpy.array(found[name][1])) if len(kinds) == 2
+            else numpy.array(found[name][1]) for name, *kinds in properties}
+
+
+def _ply_bytes(data: bytes, at: int, order: str, count: int,
+               properties: list[tuple[str, ...]]) -> tuple[dict[str, Any], int]:
+    """An element's properties from bytes, as :func:`_ply_rows` answers them, and where the next begins."""
+    if not count:
+        return {name: (numpy.empty(0, int), numpy.empty(0)) if len(kinds) == 2 else numpy.empty(0)
+                for name, *kinds in properties}, at
+    # Rows are nearly always as long as the first, and then all are read at once.
+    fields, here = [], at
+    for name, *kinds in properties:
+        if len(kinds) == 2:
+            kind = numpy.dtype(order + kinds[0])
+            many = int(numpy.frombuffer(data, kind, 1, here)[0])
+            fields += [(f"{name} count", kind), (name, order + kinds[1], (many,))]
+            here += kind.itemsize + many * numpy.dtype(kinds[1]).itemsize
+        else:
+            fields.append((name, order + kinds[0]))
+            here += numpy.dtype(kinds[0]).itemsize
+    row = numpy.dtype(fields)
+    if at + row.itemsize * count <= len(data):
+        table = numpy.frombuffer(data, row, count, at)
+        if all((table[f"{name} count"] == table[f"{name} count"][0]).all() for name, *kinds in properties
+               if len(kinds) == 2):
+            return {name: (table[f"{name} count"].astype(int), table[name].ravel()) if len(kinds) == 2
+                    else table[name] for name, *kinds in properties}, at + row.itemsize * count
+    found: dict[str, tuple[list, list]] = {name: ([], []) for name, *_ in properties}
+    for _ in range(count):
+        for name, *kinds in properties:
+            many = 1
+            if len(kinds) == 2:
+                kind = numpy.dtype(order + kinds[0])
+                many = int(numpy.frombuffer(data, kind, 1, at)[0])
+                at += kind.itemsize
+            values = numpy.frombuffer(data, order + kinds[-1], many, at)
+            at += values.nbytes
+            found[name][0].append(many)
+            found[name][1].append(values)
+    return {name: (numpy.array(found[name][0], int), numpy.concatenate(found[name][1])) if len(kinds) == 2
+            else numpy.concatenate(found[name][1]) for name, *kinds in properties}, at
+
+
+# glTF.
+
+#: What each of glTF's component types is, and how many components each of its shapes has.
+COMPONENTS = {5120: "<i1", 5121: "<u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+#: What a file may require and still have its meshes read: only how they look, or numbers held in fewer bits.
+LOOKS = ("KHR_materials_", "KHR_texture_", "EXT_texture_", "KHR_lights_", "KHR_mesh_quantization")
+COMPRESSED = ("KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression")
+
+
+def _gltf(data: bytes, folder: File) -> list[_Surface]:
+    held = None
+    if data[:4] == b"glTF":
+        chunks, at = {}, 12
+        while at + 8 <= len(data):
+            length, kind = struct.unpack_from("<II", data, at)
+            chunks.setdefault(kind, data[at + 8:at + 8 + length])
+            at += 8 + length
+        data, held = chunks[0x4E4F534A], chunks.get(0x004E4942)
+    document = json.loads(data)
+    if not str(document["asset"]["version"]).startswith("2"):
+        raise _Refused(f"is glTF {document['asset']['version']}, and only glTF 2 is read")
+    for name in document.get("extensionsRequired", ()):
+        if not name.startswith(LOOKS):
+            raise _Refused(f"needs {name}, which is not read" + (
+                ": save it again without compression" if name in COMPRESSED else ""))
+    return _GlTF(document, held, folder).surfaces()
+
+
+class _GlTF:
+    """A glTF document and the bytes it names."""
+
+    def __init__(self, document: dict, held: bytes | None, folder: File):
+        self.document, self.held, self.folder = document, held, folder
+        self.buffers: dict[int, bytes] = {}
+
+    def surfaces(self) -> list[_Surface]:
+        """Every mesh of the scene where its node stands, or of the file when nothing places them."""
+        nodes, scenes = self.document.get("nodes", []), self.document.get("scenes", [])
+        if not nodes:
+            return [surface for mesh in self.document.get("meshes", []) for surface in self._mesh(mesh)]
+        if scenes:
+            roots = scenes[self.document.get("scene", 0)].get("nodes", [])
+        else:
+            below = {child for node in nodes for child in node.get("children", ())}
+            roots = [index for index in range(len(nodes)) if index not in below]
+        found, waiting, met = [], [(index, numpy.eye(4)) for index in reversed(roots)], set()
+        while waiting:
+            index, placed = waiting.pop()
+            if index in met:
+                raise ValueError(f"node {index} stands in two places")
+            met.add(index)
+            node = nodes[index]
+            placed = placed @ _placement(node)
+            if "mesh" in node:
+                surfaces = self._mesh(self.document["meshes"][node["mesh"]])
+                # A mesh with a skin stands where its skin puts it, and not where its node is.
+                found += surfaces if "skin" in node else [_moved(surface, placed) for surface in surfaces]
+            waiting += [(child, placed) for child in reversed(node.get("children", ()))]
+        return found
+
+    def _mesh(self, mesh: dict) -> list[_Surface]:
+        found = []
+        for primitive in mesh["primitives"]:
+            mode, lanes = primitive.get("mode", 4), primitive["attributes"]
+            if mode not in (4, 5, 6) or "POSITION" not in lanes:
+                continue
+            if COMPRESSED[0] in primitive.get("extensions", {}) \
+                    and "bufferView" not in self.document["accessors"][lanes["POSITION"]]:
+                raise _Refused(f"holds a mesh compressed with {COMPRESSED[0]}: save it again without compression")
+            positions = self._lane(lanes["POSITION"])
+            index = (self._lane(primitive["indices"]).ravel().astype(int) if "indices" in primitive
+                     else numpy.arange(len(positions)))
+            if mode == 4:
+                if len(index) % 3:
+                    raise ValueError("a mesh ends within a triangle")
+                triangles = index.reshape(-1, 3)
+            elif mode == 5:
+                # Along a strip every other triangle is wound the other way.
+                triangles = numpy.stack([index[:-2], index[1:-1], index[2:]], axis=1)
+                triangles[1::2] = triangles[1::2, ::-1]
+            else:
+                triangles = numpy.stack([numpy.full(len(index[2:]), index[0]), index[1:-1], index[2:]], axis=1)
+            found.append(_Surface(positions, triangles,
+                                  self._lane(lanes["NORMAL"]) if "NORMAL" in lanes else None,
+                                  self._lane(lanes["TEXCOORD_0"]) if "TEXCOORD_0" in lanes else None))
+        return found
+
+    def _lane(self, index: int) -> numpy.ndarray:
+        """An accessor's numbers, a row an element."""
+        accessor = self.document["accessors"][index]
+        if "sparse" in accessor:
+            raise _Refused("holds sparse data, which is not read")
+        kind = numpy.dtype(COMPONENTS[accessor["componentType"]])
+        width, count = WIDTHS[accessor["type"]], accessor["count"]
+        if "bufferView" not in accessor:
+            return numpy.zeros((count, width))
+        view = self.document["bufferViews"][accessor["bufferView"]]
+        for name in COMPRESSED[1:]:
+            if name in view.get("extensions", {}):
+                raise _Refused(f"holds data compressed with {name}: save it again without compression")
+        row = kind.itemsize * width
+        stride = view.get("byteStride", row)
+        whole = memoryview(self._buffer(view["buffer"]))
+        data = whole[view.get("byteOffset", 0):view.get("byteOffset", 0) + view["byteLength"]]
+        begins = accessor.get("byteOffset", 0)
+        if not count:
+            return numpy.empty((0, width))
+        if begins + stride * (count - 1) + row > len(data):
+            raise ValueError(f"its data ends before accessor {index} does")
+        values = numpy.ndarray((count, width), kind, data, begins, (stride, kind.itemsize))
+        if not accessor.get("normalized"):
+            return values
+        # A whole number that stands for a share of the largest its type holds.
+        return numpy.maximum(values / float(numpy.iinfo(kind).max), -1.0)
+
+    def _buffer(self, index: int) -> bytes:
+        if index not in self.buffers:
+            address = self.document["buffers"][index].get("uri")
+            if address is None:
+                if self.held is None or index:
+                    raise ValueError(f"buffer {index} is not in the file")
+                self.buffers[index] = self.held
+            elif address.startswith("data:"):
+                kind, _, written = address.partition(",")
+                try:
+                    self.buffers[index] = (base64.b64decode(written) if kind.endswith(";base64")
+                                           else unquote(written, "latin-1").encode("latin-1"))
+                except binascii.Error as problem:
+                    raise ValueError(f"buffer {index} is not base64: {problem}") from None
+            elif re.match(r"[a-zA-Z][a-zA-Z0-9+.-]+:", address):
+                raise _Refused(f"keeps its data at '{address}', and only files beside it are read")
+            else:
+                self.buffers[index] = (self.folder / unquote(address)).read_bytes()
+        return self.buffers[index]
+
+
+def _placement(node: dict) -> numpy.ndarray:
+    """The matrix a node stands by: its own, or its scale, then its turn, then its move."""
+    if "matrix" in node:
+        return numpy.array(node["matrix"], float).reshape(4, 4).T
+    x, y, z, w = _unit(numpy.array(node.get("rotation", (0.0, 0.0, 0.0, 1.0)), float))
+    placed = numpy.eye(4)
+    placed[:3, :3] = numpy.array([
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+    ]) * numpy.array(node.get("scale", (1.0, 1.0, 1.0)), float)
+    placed[:3, 3] = node.get("translation", (0.0, 0.0, 0.0))
+    return placed
+
+
+def _moved(surface: _Surface, placed: numpy.ndarray) -> _Surface:
+    """A surface under a node's matrix; one that mirrors it turns its triangles over to face out again."""
+    turned = placed[:3, :3]
+    mirrored = numpy.linalg.det(turned) < 0.0
+    # What stands square to a surface goes by the cofactors, which a scale of nothing does not break.
+    square = numpy.stack([numpy.cross(turned[(row + 1) % 3], turned[(row + 2) % 3]) for row in range(3)])
+    return replace(
+        surface, positions=surface.positions @ turned.T + placed[:3, 3],
+        triangles=surface.triangles[:, ::-1] if mirrored else surface.triangles,
+        normals=None if surface.normals is None else surface.normals @ (square.T * (-1.0 if mirrored else 1.0)))
+
+
+#: What reads each kind of file.
+READERS: dict[str, Callable[[bytes, File], list[_Surface]]] = {
+    ".glb": _gltf, ".gltf": _gltf, ".obj": _obj, ".stl": _stl, ".ply": _ply}
