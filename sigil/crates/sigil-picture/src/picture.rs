@@ -8,6 +8,7 @@ use kurbo::{Affine, Shape, Stroke};
 use peniko::Fill;
 
 use crate::ink::{Appended, Ink, Kept, Walk};
+use crate::outlines::outline;
 use crate::replay::on_whole_pixels;
 use crate::{GlyphRun, Image, Layer, Op, Paint};
 
@@ -58,8 +59,9 @@ impl Picture {
     /// axes; a blur or a shadow grows what it filters by as far as the
     /// executors carry it, and a layer's clip cuts what it holds. A layer
     /// that replaces what lies beneath it where it holds nothing answers
-    /// its whole clip, and without one reaches everywhere, as does a run in
-    /// a font with colour or bitmap glyphs: their sides are infinite.
+    /// its whole clip, and without one reaches everywhere, as does a run
+    /// that shows a glyph painted in layers the font states no box for:
+    /// their sides are infinite.
     ///
     /// It is worked out the first time it is asked and kept until the
     /// picture changes.
@@ -110,7 +112,7 @@ impl Picture {
         transform: Affine,
     ) {
         self.edit().push(Op::Fill {
-            shape: shape.to_path(TOLERANCE),
+            shape: outline(shape),
             rule,
             paint: paint.into(),
             paint_transform: Affine::IDENTITY,
@@ -126,7 +128,7 @@ impl Picture {
         transform: Affine,
     ) {
         self.edit().push(Op::Stroke {
-            shape: shape.to_path(TOLERANCE),
+            shape: outline(shape),
             stroke: stroke.clone(),
             paint: paint.into(),
             paint_transform: Affine::IDENTITY,
@@ -317,7 +319,7 @@ impl Picture {
     /// Opens a layer that only confines what is drawn to `clip`.
     pub fn push_clip(&mut self, clip: &impl Shape, transform: Affine) {
         self.push(Layer {
-            clip: Some(clip.to_path(TOLERANCE)),
+            clip: Some(outline(clip)),
             transform,
             ..Layer::default()
         });
@@ -357,11 +359,6 @@ impl Picture {
         }
     }
 }
-
-/// The flattening tolerance a shape is turned into a path with, in the
-/// shape's own units. Curves stay curves; this bounds only the conversion of
-/// primitives such as circles into cubic segments.
-const TOLERANCE: f64 = 0.01;
 
 #[cfg(test)]
 mod tests {
@@ -530,7 +527,7 @@ mod tests {
             }), false),
             ("a faded, clipped and blurred layer", drawn(&|picture| {
                 picture.push(Layer {
-                    clip: Some(Rect::new(0.0, 0.0, 30.0, 40.0).to_path(TOLERANCE)),
+                    clip: Some(outline(&Rect::new(0.0, 0.0, 30.0, 40.0))),
                     opacity: 0.5,
                     filter: Some(Filter::Blur { sigma: 2.0 }),
                     ..Layer::default()

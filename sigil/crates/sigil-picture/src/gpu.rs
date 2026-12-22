@@ -9,7 +9,9 @@
 //! reads the pixels back, for rendering to a file and for comparing against
 //! the CPU executor.
 
+mod glyph_images;
 mod headless;
+mod parts;
 mod rasteriser;
 mod textures;
 

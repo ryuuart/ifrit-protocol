@@ -20,10 +20,14 @@ use std::sync::{Arc, OnceLock};
 
 use kurbo::{Affine, BezPath, Join, PathEl, Rect, Stroke};
 use peniko::Compose;
+use skrifa::color::ColorGlyphFormat;
+use skrifa::instance::{LocationRef, Size};
+use skrifa::metrics::BoundingBox;
 use skrifa::raw::TableProvider;
 use skrifa::raw::types::{F2Dot14, Tag};
 use skrifa::{GlyphId, MetadataProvider};
 
+use crate::strikes::Strikes;
 use crate::{Filter, GlyphRun, Layer, Op};
 
 /// How far a layer's blur, or its shadow's, carries ink, in deviations.
@@ -440,7 +444,7 @@ fn control_box(path: &BezPath) -> Option<Rect> {
 /// How far a stroke stands past the path it strokes: half its width, as far
 /// as a miter join or a square cap carries that, and what the outline it
 /// becomes may stand past the exact one.
-fn stroke_reach(stroke: &Stroke) -> f64 {
+pub(crate) fn stroke_reach(stroke: &Stroke) -> f64 {
     let Stroke {
         width,
         join,
@@ -526,13 +530,12 @@ fn own_reach(op: &Op) -> Option<Rect> {
 /// What the executors read of a font to know where its glyphs can ink.
 #[derive(Clone, Copy)]
 enum Face {
-    /// Outlines alone, within `head`, the box the font states around every
-    /// glyph of its default instance, in ems with y growing downward.
-    Outlines { head: Rect, units_per_em: f64 },
-    /// A font that cannot be read, or one with colour or bitmap glyphs,
-    /// whose extent is not read from its outlines: its runs reach
-    /// everywhere.
-    Unbounded,
+    /// Outlines within `head`, the box the font states around every glyph
+    /// of its default instance, in ems with y growing downward. `pictures`
+    /// says whether the executors may draw a glyph from something else.
+    Read { head: Rect, units_per_em: f64, pictures: bool },
+    /// A font that cannot be read: its runs reach everywhere.
+    Unread,
 }
 
 thread_local! {
@@ -540,25 +543,22 @@ thread_local! {
     static FACES: RefCell<HashMap<(u64, u32), Face>> = RefCell::new(HashMap::new());
 }
 
-/// The tables that hold colour or bitmap glyphs, which the executors draw
-/// from something other than the glyph's outline.
-const PICTURE_TABLES: [&[u8; 4]; 6] = [b"COLR", b"CBDT", b"sbix", b"EBDT", b"SVG ", b"bdat"];
+/// The tables of glyphs the executors draw from something other than the
+/// glyph's outline: painted layers, and pictures at some sizes.
+const PICTURE_TABLES: [&[u8; 4]; 4] = [b"COLR", b"CBDT", b"sbix", b"EBDT"];
 
 fn face(font: &crate::Font) -> Face {
     let key = (font.data.id(), font.index);
     FACES.with(|faces| {
         *faces.borrow_mut().entry(key).or_insert_with(|| {
             let Ok(face) = skrifa::FontRef::from_index(font.data.data(), font.index) else {
-                return Face::Unbounded;
+                return Face::Unread;
             };
-            if PICTURE_TABLES.iter().any(|tag| face.table_data(Tag::new(tag)).is_some()) {
-                return Face::Unbounded;
-            }
             let Ok(head) = face.head() else {
-                return Face::Unbounded;
+                return Face::Unread;
             };
             let units_per_em = f64::from(head.units_per_em().max(1));
-            Face::Outlines {
+            Face::Read {
                 head: Rect::new(
                     f64::from(head.x_min()) / units_per_em,
                     -f64::from(head.y_max()) / units_per_em,
@@ -566,16 +566,54 @@ fn face(font: &crate::Font) -> Face {
                     -f64::from(head.y_min()) / units_per_em,
                 ),
                 units_per_em,
+                pictures: PICTURE_TABLES.iter().any(|tag| face.table_data(Tag::new(tag)).is_some()),
             }
         })
     })
+}
+
+/// The box around everything but its outline that each of a run's glyphs is
+/// drawn from, in ems around the glyph's origin with y growing downward:
+/// every picture the font keeps of it, since which is drawn is the target's
+/// to say, or the box the font confines its painted layers to. Layers with
+/// no such box reach everywhere, but for those that are each a glyph in one
+/// colour, which `head` holds at the font's default instance.
+fn pictured(run: &GlyphRun, head: Rect, units_per_em: f64) -> Vec<Option<Rect>> {
+    let Ok(face) = skrifa::FontRef::from_index(run.font.data.data(), run.font.index) else {
+        return vec![Some(EVERYWHERE); run.glyphs.len()];
+    };
+    let location: Vec<F2Dot14> = run.coords.iter().map(|coord| F2Dot14::from_bits(*coord)).collect();
+    let (painted, strikes) = (face.color_glyphs(), Strikes::of(&face));
+    let default = run.coords.iter().all(|coord| *coord == 0);
+    let boxed = |glyph: &crate::Glyph| match painted.get(GlyphId::new(glyph.id)) {
+        Some(layers) if matches!(layers.format(), ColorGlyphFormat::ColrV0) => Some(if default { head } else { EVERYWHERE }),
+        Some(layers) => Some(
+            layers
+                .bounding_box(LocationRef::new(&location), Size::unscaled())
+                .map_or(EVERYWHERE, |bounds| in_ems(bounds, units_per_em)),
+        ),
+        None => strikes.as_ref()?.reach(glyph.id),
+    };
+    run.glyphs.iter().map(boxed).collect()
+}
+
+/// A box in a font's units, whose y grows upward, in ems with y growing
+/// downward.
+fn in_ems(bounds: BoundingBox, units_per_em: f64) -> Rect {
+    Rect::new(
+        f64::from(bounds.x_min) / units_per_em,
+        -f64::from(bounds.y_max) / units_per_em,
+        f64::from(bounds.x_max) / units_per_em,
+        -f64::from(bounds.y_min) / units_per_em,
+    )
 }
 
 /// Where a run of glyphs can ink: each glyph's outline box at the run's
 /// size, slanted by its glyph transform about its origin, placed at the
 /// glyph, grown by a stroke, under the run's transform. At its default
 /// instance a font's own box holds every glyph; elsewhere on its axes each
-/// glyph's outline is read at the run's position on them.
+/// glyph's outline is read at the run's position on them. A glyph drawn
+/// from something else reaches as far as that and its outline.
 fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
     let GlyphRun {
         font,
@@ -587,7 +625,12 @@ fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
         glyph_transform,
         stroke,
     } = run;
-    let Face::Outlines { head, units_per_em } = face(font) else {
+    let Face::Read {
+        head,
+        units_per_em,
+        pictures,
+    } = face(font)
+    else {
         return Some(EVERYWHERE);
     };
     let size = f64::from(*size);
@@ -603,6 +646,15 @@ fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
             .inflate(stroked, stroked)
     };
     let mut reach: Option<Rect> = None;
+    if pictures {
+        for (glyph, pictured) in glyphs.iter().zip(pictured(run, head, units_per_em)) {
+            let (x, y) = (f64::from(glyph.x), f64::from(glyph.y));
+            reach = union(reach, pictured.map(|pictured| placed(pictured) + kurbo::Vec2::new(x, y)));
+        }
+        if reach.is_some_and(|reach| !reach.is_finite()) {
+            return Some(EVERYWHERE);
+        }
+    }
     if coords.iter().all(|coord| *coord == 0) {
         let outline = placed(head);
         for glyph in glyphs {
@@ -614,7 +666,7 @@ fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
             return Some(EVERYWHERE);
         };
         let location: Vec<F2Dot14> = coords.iter().map(|coord| F2Dot14::from_bits(*coord)).collect();
-        let metrics = face.glyph_metrics(skrifa::instance::Size::unscaled(), skrifa::instance::LocationRef::new(&location));
+        let metrics = face.glyph_metrics(Size::unscaled(), LocationRef::new(&location));
         for glyph in glyphs {
             let Some(bounds) = metrics.bounds(GlyphId::new(glyph.id)) else {
                 return Some(EVERYWHERE);
@@ -622,12 +674,7 @@ fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
             if bounds.x_min >= bounds.x_max || bounds.y_min >= bounds.y_max {
                 continue;
             }
-            let outline = Rect::new(
-                f64::from(bounds.x_min) / units_per_em,
-                -f64::from(bounds.y_max) / units_per_em,
-                f64::from(bounds.x_max) / units_per_em,
-                -f64::from(bounds.y_min) / units_per_em,
-            );
+            let outline = in_ems(bounds, units_per_em);
             let (x, y) = (f64::from(glyph.x), f64::from(glyph.y));
             reach = union(reach, Some(placed(outline) + kurbo::Vec2::new(x, y)));
         }
@@ -639,10 +686,9 @@ fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
 pub(crate) mod tests {
     use kurbo::{BezPath, Cap, Circle, Line, Rect, Shape, Stroke};
     use sigil_core::Color;
-    use skrifa::MetadataProvider;
-    use skrifa::instance::{LocationRef, Size};
 
     use super::*;
+    use crate::test_fonts::{self, fonts};
     use crate::{Glyph, Image, Paint, Picture, cpu};
 
     const SANS: &[u8] = include_bytes!("../../../assets/fonts/Sans.ttf");
@@ -892,6 +938,15 @@ pub(crate) mod tests {
             picture.append(&middle, Affine::translate((20.0, 20.0)) * Affine::scale(1.6));
             picture.append(&middle, skewed);
         });
+        row("glyphs drawn from pictures and layers the font keeps of them", &|picture| {
+            let slant = Affine::new([1.0, 0.0, -0.4, 1.0, 0.0, 0.0]);
+            for (index, (_, font)) in fonts().iter().enumerate() {
+                let (column, line) = (index % 2, index / 2);
+                let placed = Affine::translate((10.0 + 70.0 * column as f64, 28.0 * line as f64 - 35.0));
+                let turned = placed * Affine::rotate_about(0.2 * column as f64, (12.0, 60.0));
+                picture.glyphs(test_fonts::run(font, 21.0, turned, (line == 1).then_some(slant)));
+            }
+        });
         row("surfaces shown and painted with", &|picture| {
             picture.surface(SURFACE, 40.0, 30.0, turned * Affine::translate((20.0, 20.0)), 0.8);
             let paint = Paint::Surface {
@@ -991,6 +1046,19 @@ pub(crate) mod tests {
             }
         }
         assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+
+    /// A glyph drawn from a picture or from painted layers has an extent as
+    /// an outline has, about as large as its size.
+    #[test]
+    fn a_font_that_keeps_pictures_of_its_glyphs_says_how_far_they_reach() {
+        for (name, font) in fonts() {
+            let mut picture = Picture::new();
+            picture.glyphs(test_fonts::run(&font, 20.0, Affine::IDENTITY, None));
+            let bounds = picture.ink_bounds().unwrap();
+            let near = Rect::new(-20.0, 20.0, 90.0, 90.0);
+            assert_eq!(bounds.union(near), near, "{name}: {bounds:?}");
+        }
     }
 
     /// The operations of `picture` a walk inside `within` leaves drawn.

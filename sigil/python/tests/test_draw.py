@@ -215,6 +215,19 @@ def test_a_rounded_rectangle_has_the_corners_it_is_given_scaled_down_together_wh
             Path.rounded_rect(0, 0, 60, 40, radius)
 
 
+def test_an_outline_no_rasteriser_can_draw_is_refused_where_it_is_written():
+    for shape in (Path.circle, lambda x, y, radius: Path.ellipse(x, y, 5, radius)):
+        with pytest.raises(ValueError, match="radius is finite, not inf"):
+            shape(0, 0, math.inf)
+    pen = Graphics(60, 40)
+    pen.stroke("#ffffff")
+    for pattern, problem in (((4, -1), "holds -1: a dash or a gap is nought long or more"),
+                             ((1e-6, 1e-6), "more than 1000000 dashes and gaps")):
+        pen.dash(pattern)
+        with pytest.raises(ValueError, match=problem):
+            pen.rect(5, 5, 50, 30)
+
+
 def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(horizontal, vertical="baseline"):
         pen = Graphics(200, 100)

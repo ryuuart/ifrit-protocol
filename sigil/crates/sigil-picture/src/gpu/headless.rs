@@ -191,6 +191,7 @@ impl Headless {
 #[cfg(test)]
 mod tests {
     use kurbo::{Affine, Circle, Rect, Shape, Stroke};
+    use peniko::Compose;
 
     use super::*;
     use crate::{Filter, Layer, Paint, compare, cpu};
@@ -260,6 +261,144 @@ mod tests {
             headless.adapter()
         );
         assert!(comparison.content.pixels > 10_000, "the specimen has interiors to compare");
+    }
+
+    /// What the device draws differs from the reference by no more than two
+    /// rasterisers rounding differently do, over white.
+    fn assert_drawn_as_the_reference(headless: &mut Headless, name: &str, picture: &Picture, size: (f64, f64), scale: f64) {
+        let options = cpu::Options {
+            scale,
+            background: Some(Color::WHITE),
+            precision: cpu::Precision::Reference,
+        };
+        let reference = cpu::render(picture, size.0, size.1, &options).unwrap();
+        let device = headless
+            .render(picture, size.0, size.1, scale, options.background)
+            .unwrap_or_else(|problem| panic!("{name} at {scale}: {problem:?}"));
+        let comparison = compare(&reference, &device).unwrap();
+        assert!(comparison.within(48, 3), "{name} at {scale}: {comparison:?}");
+    }
+
+    /// A filtered layer is drawn however much more than its target it
+    /// takes: past the size the renderer gives a texture unasked, past the
+    /// largest the device can make, and where it holds nothing and what it
+    /// is composited with is everything around it.
+    #[test]
+    fn a_filtered_layer_larger_than_its_target_is_drawn() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let ink = Color::parse("#2f6f8f").unwrap();
+        let blur = Some(Filter::Blur { sigma: 2.0 });
+        let shadow = Some(Filter::DropShadow {
+            dx: 6.0,
+            dy: 3.0,
+            sigma: 1.5,
+            color: Color::BLACK,
+        });
+        // Marks along a band, so that a part left out or laid elsewhere is
+        // told from its neighbours.
+        let band = |width: f64, height: f64, filter| {
+            let mut picture = Picture::new();
+            picture.push(Layer { filter, ..Layer::default() });
+            picture.fill(&Rect::new(0.0, 0.0, width, height * 0.6), ink, Affine::IDENTITY);
+            let mut across = 0.0;
+            while across < width {
+                picture.fill(&Rect::new(across, 0.0, across + 9.0 + across / 90.0, height), Color::BLACK, Affine::IDENTITY);
+                across += 97.0;
+            }
+            picture.pop();
+            picture
+        };
+        for filter in [blur, shadow] {
+            for scale in [1.0, 2.0, 3.0] {
+                assert_drawn_as_the_reference(&mut headless, "a band", &band(2100.0, 24.0, filter), (2100.0, 24.0), scale);
+            }
+            let largest = f64::from(headless.device.limits().max_texture_dimension_2d.min(16_384));
+            assert_drawn_as_the_reference(&mut headless, "the widest band", &band(largest, 12.0, filter), (largest, 12.0), 1.0);
+        }
+
+        for compose in [Compose::Clear, Compose::Copy, Compose::SrcIn, Compose::DestIn, Compose::SrcOut, Compose::DestAtop] {
+            let mut picture = Picture::new();
+            picture.fill(&Rect::new(0.0, 0.0, 700.0, 520.0), ink, Affine::IDENTITY);
+            picture.push(Layer {
+                clip: Some(Rect::new(0.0, 0.0, 700.0, 510.0).to_path(0.1)),
+                blend: peniko::BlendMode::new(peniko::Mix::Normal, compose),
+                filter: blur,
+                ..Layer::default()
+            });
+            // Nothing of what it holds is on the target.
+            picture.fill(&Rect::new(-900.0, 0.0, -800.0, 100.0), ink, Affine::IDENTITY);
+            picture.pop();
+            assert_drawn_as_the_reference(&mut headless, &format!("nothing under {compose:?}"), &picture, (700.0, 520.0), 1.0);
+            assert_eq!(headless.rasteriser.drawn, 3, "the fill, the layer and its end, drawn whole");
+        }
+    }
+
+    /// A layer that is clipped and blended is drawn where none of what it
+    /// holds is inside the clip, whatever it stands in.
+    #[test]
+    fn a_blended_layer_its_clip_leaves_nothing_of_is_drawn() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let ink = Color::parse("#cf6f2f").unwrap();
+        let mut wedge = kurbo::BezPath::new();
+        wedge.move_to((0.0, 119.0));
+        wedge.line_to((119.0, 119.0));
+        wedge.line_to((119.0, 0.0));
+        wedge.close_path();
+        let corner = Rect::new(1.0, 1.0, 6.0, 6.0);
+        let modes = [Compose::SrcOver, Compose::Xor, Compose::DestOut, Compose::Clear, Compose::SrcIn, Compose::DestAtop];
+        for clip in [Circle::new((60.0, 60.0), 58.0).to_path(0.1), wedge] {
+            for compose in modes {
+                for filter in [None, Some(Filter::Blur { sigma: 1.5 })] {
+                    for nested in [false, true] {
+                        let mut picture = Picture::new();
+                        picture.fill(&Rect::new(0.0, 0.0, 120.0, 120.0), Color::WHITE, Affine::IDENTITY);
+                        if nested {
+                            picture.push(Layer { opacity: 0.5, ..Layer::default() });
+                            picture.fill(&corner, ink, Affine::IDENTITY);
+                        }
+                        picture.push(Layer {
+                            clip: Some(clip.clone()),
+                            blend: peniko::BlendMode::new(peniko::Mix::Multiply, compose),
+                            filter,
+                            ..Layer::default()
+                        });
+                        picture.fill(&corner, ink, Affine::IDENTITY);
+                        picture.pop();
+                        if nested {
+                            picture.pop();
+                        }
+                        let name = format!("{compose:?}, filtered {}, nested {nested}", filter.is_some());
+                        assert_drawn_as_the_reference(&mut headless, &name, &picture, (120.0, 120.0), 1.0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// As on the CPU, no number a picture can hold keeps the rest of it from
+    /// being drawn.
+    #[test]
+    fn a_picture_of_numbers_past_what_a_rasteriser_holds_is_drawn_on_the_device() {
+        use crate::test_extremes::{extremes, unseen};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let mut broken = Vec::new();
+        for (name, picture, seen) in extremes() {
+            match headless.render(&picture, 100.0, 100.0, 1.0, None) {
+                Ok(image) if unseen(&image, &seen).is_empty() => {}
+                Ok(image) => broken.push(format!("{name}: {:?}", unseen(&image, &seen))),
+                Err(problem) => broken.push(format!("{name}: {problem:?}")),
+            }
+        }
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
     }
 
     /// A texture of the headless device holding these premultiplied pixels.
@@ -348,6 +487,73 @@ mod tests {
         assert!(refusal.message().contains("'halves'"), "{refusal:?}");
         let refusal = cpu::render(&picture, 80.0, 40.0, &cpu::Options::default()).unwrap_err();
         assert!(refusal.message().contains("only a device draws it"), "{refusal:?}");
+    }
+
+    /// The device draws a glyph the font keeps as a picture, as painted
+    /// layers or as neither as the CPU does, at every size and turn, and
+    /// one whose picture neither reads as its outline.
+    #[test]
+    fn the_device_draws_every_kind_of_colour_glyph_as_the_cpu_does() {
+        use crate::test_fonts::{fonts, run};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let slant = Affine::new([1.0, 0.0, -0.3, 1.0, 0.0, 0.0]);
+        let kinds = fonts();
+        let outlined = &kinds.last().unwrap().1;
+        let mut broken = Vec::new();
+        for (name, font) in &kinds {
+            for (size, transform, glyph_transform) in [
+                (18.0, Affine::IDENTITY, None),
+                (44.0, Affine::translate((3.3, 8.6)), None),
+                (30.0, Affine::rotate_about(0.4, (60.0, 60.0)), None),
+                (36.0, Affine::scale(1.2), Some(slant)),
+                (30.0, Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, 110.0]), None),
+            ] {
+                for scale in [1.0, 2.0, 0.75] {
+                    let text = |font| {
+                        let mut picture = Picture::new();
+                        picture.record(crate::Op::Glyphs(run(font, size, transform, glyph_transform)));
+                        picture
+                    };
+                    let options = cpu::Options {
+                        precision: cpu::Precision::Reference,
+                        scale,
+                        background: Some(Color::WHITE),
+                    };
+                    let draw = |picture: &Picture| cpu::render(picture, 160.0, 120.0, &options).unwrap();
+                    let reference = draw(&text(font));
+                    let pictured = ["sbix", "CBDT", "COLR of version 0", "COLR of version 1"].contains(name);
+                    assert_eq!(reference != draw(&text(outlined)), pictured, "{name} is read as it is meant");
+                    let device = headless.render(&text(font), 160.0, 120.0, scale, options.background).unwrap();
+                    let comparison = compare(&reference, &device).unwrap();
+                    if !comparison.within(48, 3) {
+                        broken.push(format!("{name}, {size} under {transform:?} at {scale}: {comparison:?}"));
+                    }
+                }
+            }
+        }
+        assert!(broken.is_empty(), "on {}:\n{}", headless.adapter(), broken.join("\n"));
+    }
+
+    /// The picture of a glyph is decoded and uploaded once however often it
+    /// is drawn, a second one only for a size drawn from another picture.
+    #[test]
+    fn a_glyphs_picture_is_uploaded_once() {
+        use crate::test_fonts::{fonts, run};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let (_, font) = fonts().remove(0);
+        let uploads = [16.0, 18.0, 18.0, 44.0, 60.0, 18.0].map(|size| {
+            let mut picture = Picture::new();
+            picture.record(crate::Op::Glyphs(run(&font, size, Affine::IDENTITY, None)));
+            headless.render(&picture, 160.0, 120.0, 1.0, None).unwrap();
+            headless.rasteriser.images()
+        });
+        assert_eq!(uploads, [1, 1, 1, 2, 2, 2], "drawn small, then large, then small again");
     }
 
     /// An image is uploaded once however many draws show it, and its

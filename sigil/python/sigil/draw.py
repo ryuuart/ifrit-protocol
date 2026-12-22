@@ -176,7 +176,11 @@ class Graphics:
         self._state.miter_limit = miter_limit
 
     def dash(self, pattern: Sequence[float] | None, offset: float = 0.0) -> None:
-        """Lengths of dash and gap in turn along an outline; ``None`` draws it solid."""
+        """Lengths of dash and gap in turn along an outline; ``None`` draws it solid.
+
+        Drawing an outline refuses a pattern that holds a length below nought, or comes to more
+        than a million dashes and gaps along it.
+        """
         self._state.dash = None if pattern is None else tuple(float(length) for length in pattern)
         self._state.dash_offset = offset
 

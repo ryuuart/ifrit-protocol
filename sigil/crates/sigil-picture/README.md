@@ -40,6 +40,19 @@ pixel, so the pixels are those of drawing everything. The CPU executor
 draws every operation: it is the reference what the device leaves out is
 held to.
 
+A filtered layer is drawn on a texture larger than its target by as far
+as its filter reaches. Where that is larger than the device's largest
+texture, the target is drawn in parts, each on a texture of its own, and
+the parts laid beside one another.
+
+A glyph run draws each glyph from the first of these its font holds of
+it, on either executor: layers painted in the font's colours (`COLR`,
+version 0 or 1), a picture kept as a PNG (`sbix`, `CBDT`), from the size
+nearest the one it is drawn at, and its outline. A picture in any other
+form, one that cannot be read and a glyph given as an SVG document are
+passed over for the outline. The device draws a picture as an image,
+decoded and uploaded once however many runs show it.
+
 ## Ink bounds
 
 `Picture::ink_bounds()` answers a rectangle in the picture's units
@@ -53,7 +66,9 @@ the ink and may be larger:
   square cap carries it;
 - a glyph run answers its font's outlines at its size: the box the font
   states around its default instance, or each glyph's outline read at
-  the run's position on the font's axes;
+  the run's position on the font's axes; a glyph the font keeps pictures
+  of reaches as far as the largest of them, and one painted in layers as
+  far as the box the font confines them to;
 - a blurred rectangle grows by as far as its blur is painted, and is cut
   by the outline that confines it;
 - a layer reaches as far as what it holds, grown by its blur or shadow as
@@ -83,7 +98,12 @@ it is blurred or casts a shadow, which is worked out on the pixels of the
 target the layer is drawn on. A picture that does neither can be drawn
 alone into a texture covering its ink bounds, and the texture laid where
 the picture would have been drawn, its pixels on the frame's pixels, with
-the same pixels but for the rounding of the texture's own.
+the same pixels but for the rounding of the texture's own. A filter works
+on the pixels of its layer in groups of four counted from its target's
+corner, so a filtered picture drawn so differs least where the texture's
+corner stands a whole number of four pixels from the frame's. A layer the
+frame's edge cuts through has more of itself in the texture than in the
+frame, and its shadow differs along that edge.
 
 ## Surfaces
 
@@ -140,8 +160,29 @@ image libraries hand pixels in.
 
 - The filters are blur and drop shadow. Other effects belong to the
   compositor, which works on finished textures.
-- A glyph run the rasteriser cannot draw is skipped and reported once.
-- Ink bounds have infinite sides for a run in a font with colour or
-  bitmap glyphs, whose extent is not read from outlines, and for a layer
-  that replaces what lies beneath it with no clip. The device draws
-  those whatever its target.
+- A glyph run the rasteriser cannot draw is skipped and reported once,
+  and so is one larger than ten million pixels to the em.
+- A surface is at most 65,408 pixels a side on the CPU, and as large as
+  the device's largest texture on the device. A larger one is refused.
+- A blur whose deviation is more than 2,048 pixels of the target is drawn
+  as one of 2,048, and reported once. Filtered layers inside one another
+  may reach 14,336 pixels past the target between them, or less where the
+  surface leaves the executor less: what the outer layers leave is what
+  an inner blur is held to. A shadow cast further than that is cast as
+  far as is left, off the target either way. A deviation below nought or
+  not a number is none, and a filter under a transform that is not made
+  of finite numbers is left out.
+- A dash pattern that holds a length below nought, or that comes to more
+  than a million dashes and gaps along its outline, is refused by
+  `check_dashes`; a stroke recorded with one all the same is left out and
+  reported once.
+- A curve that runs more than a thousand million pixels from the target
+  is drawn as it is within seventy thousand pixels of the target and as
+  straight lines beyond, which no pixel of the target shows. A stroke with a
+  coordinate, a width or a transform that is not a finite number is left
+  out, and so is an outline or a stroke that comes to more than about a
+  hundred million straight lines; each is reported once.
+- Ink bounds have infinite sides for a run that shows a glyph painted in
+  layers the font states no box for, or in a font that cannot be read,
+  and for a layer that replaces what lies beneath it with no clip. The
+  device draws those whatever its target.

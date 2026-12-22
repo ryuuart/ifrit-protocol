@@ -1,12 +1,20 @@
 //! Drawing a picture onto a texture of a device someone else owns, into
 //! their command encoder.
 
-use kurbo::Rect;
+use kurbo::{Affine, Rect};
 use sigil_core::{Color, Error, Result};
-use vello_gpu::{RenderOptions, RenderTarget, RenderTargetConfig, Renderer, ResetOptions, Resources, Scene};
+use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
+use vello_common::geometry::SizeU16;
+use vello_gpu::{
+    IntermediateTextureError, LayersConfig, MemorySettings, RenderError, RenderOptions, RenderSettings, RenderTarget,
+    RenderTargetConfig, Renderer, ResetOptions, Resources, Scene,
+};
 
-use super::textures::Textures;
+use super::parts::SMALLEST_PART;
+use super::textures::{Handed, Textures};
 use crate::Picture;
+use crate::cpu::LARGEST_SIDE;
+use crate::filters::Surround;
 use crate::replay::{impl_target, replay};
 
 impl_target!(GpuTarget, Scene, Resources, Textures);
@@ -14,6 +22,17 @@ impl_target!(GpuTarget, Scene, Resources, Textures);
 /// How many pixels the largest target a rasteriser draws with its renderer
 /// for small ones has.
 const SMALL: u32 = 1 << 17;
+
+/// How many pixels a filtered layer's texture has across, and down, beside
+/// the layer.
+const FILTER_EDGE: u32 = 12;
+
+/// Why a picture was not drawn. Nothing was recorded for it.
+pub(super) enum Undrawn {
+    /// It needs a texture larger than the device can make.
+    TooLarge,
+    Refused(Error),
+}
 
 /// A renderer with what it keeps between draws.
 struct Drawer {
@@ -26,7 +45,16 @@ struct Drawer {
 
 impl Drawer {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        let (renderer, resources) = Renderer::new(
+        // A layer may need a larger texture than its target, and is refused
+        // past the largest the renderer may make: that is the device's own.
+        let memory = MemorySettings {
+            layers_config: LayersConfig {
+                max_texture_size: SizeU16::new(u16::MAX),
+                ..LayersConfig::default()
+            },
+            ..MemorySettings::default()
+        };
+        let (renderer, resources) = Renderer::new_with(
             device,
             queue,
             &RenderTargetConfig {
@@ -34,6 +62,7 @@ impl Drawer {
                 width: 256,
                 height: 256,
             },
+            RenderSettings::default().with_memory_settings(memory),
         );
         Self {
             renderer,
@@ -118,15 +147,42 @@ impl Rasteriser {
         surfaces: &(dyn Fn(&str) -> Option<(&'a wgpu::TextureView, Rect)> + 'a),
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<()> {
-        let texture = target.texture();
-        let width = u16::try_from(texture.width());
-        let height = u16::try_from(texture.height());
-        let (Ok(width), Ok(height)) = (width, height) else {
-            return Err(Error::new("a target texture is larger than 65535 on a side"));
-        };
-
         self.textures.draw += 1;
-        self.textures.bind_surfaces(picture, surfaces)?;
+        match self.draw_from(picture, target, scale, (0, 0), background, surfaces, encoder) {
+            Ok(()) => Ok(()),
+            Err(Undrawn::TooLarge) => self.draw_in_parts(picture, target, scale, background, surfaces, encoder),
+            Err(Undrawn::Refused(problem)) => Err(problem),
+        }
+    }
+
+    /// The device this draws on.
+    pub(super) fn device(&self) -> &wgpu::Device {
+        &self.textures.device
+    }
+
+    /// [`draw`](Self::draw), with the pixel `corner` of the picture on the
+    /// target's first.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_from(
+        &mut self,
+        picture: &Picture,
+        target: &wgpu::TextureView,
+        scale: f64,
+        corner: (u32, u32),
+        background: Option<Color>,
+        surfaces: &Handed<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> std::result::Result<(), Undrawn> {
+        let texture = target.texture();
+        let largest = self.device().limits().max_texture_dimension_2d.min(u32::from(LARGEST_SIDE));
+        if texture.width().max(texture.height()) > largest {
+            return Err(Undrawn::Refused(Error::new(format!(
+                "a target texture is larger than {largest} on a side"
+            ))));
+        }
+        let (width, height) = (texture.width() as u16, texture.height() as u16);
+
+        self.textures.bind_surfaces(picture, surfaces).map_err(Undrawn::Refused)?;
         let pixels = texture.width() * texture.height();
         let Drawer {
             renderer,
@@ -137,29 +193,54 @@ impl Rasteriser {
             size: Some((width, height)),
             shrink: false,
         });
+        let whole = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
         if let Some(background) = background {
             scene.set_paint(vello_gpu::peniko::Color::from(background));
-            scene.fill_rect(&Rect::new(0.0, 0.0, f64::from(width), f64::from(height)));
+            scene.fill_rect(&whole);
         }
         // The target in the picture's units, a pixel wider on every side
         // so that what rounds onto its edge is drawn.
         let pixel = 1.0 / scale;
+        let (left, top) = (f64::from(corner.0), f64::from(corner.1));
         let within = Rect::new(
-            -pixel,
-            -pixel,
-            f64::from(width) / scale + pixel,
-            f64::from(height) / scale + pixel,
+            left / scale - pixel,
+            top / scale - pixel,
+            (left + f64::from(width)) / scale + pixel,
+            (top + f64::from(height)) / scale + pixel,
         );
-        self.drawn = replay(
+        // A target whose filtered layers do not fit beside it is drawn in
+        // parts, so how far a filter reaches is held to the smallest part.
+        let part = SMALLEST_PART as u16;
+        let drawn = replay(
             picture,
             &mut GpuTarget {
                 context: scene,
                 resources,
                 images: &mut self.textures,
             },
-            scale,
+            Affine::translate((-left, -top)) * Affine::scale(scale),
             self.leaves_out.then_some(within),
+            Surround::new(part, part, f64::from(largest - FILTER_EDGE)),
         );
+        self.drawn = drawn.operations;
+        if drawn.filtered_replacing {
+            // workaround: a filtered layer that replaces what lies beneath
+            // it and holds nothing is given the size of what it stands in,
+            // which the renderer does not count when it decides how large a
+            // texture its layers need, and then finds its own too small. A
+            // filtered layer as large as the target, which shows nothing,
+            // is counted.
+            scene.set_transform(Affine::IDENTITY);
+            scene.set_paint(vello_gpu::peniko::Color::BLACK);
+            let unmoved = Filter::from_primitive(FilterPrimitive::GaussianBlur {
+                std_deviation_x: 0.0,
+                std_deviation_y: 0.0,
+                edge_mode: EdgeMode::default(),
+            });
+            scene.push_layer(None, None, Some(0.0), None, Some(unmoved));
+            scene.fill_rect(&whole);
+            scene.pop_layer();
+        }
         let drawn = renderer.render(
             scene,
             resources,
@@ -173,6 +254,10 @@ impl Rasteriser {
         );
         self.textures.unbind_surfaces();
         self.textures.release_unused();
-        drawn.map_err(|problem| Error::new(format!("the device could not draw the picture: {problem}")))
+        drawn.map_err(|problem| match problem {
+            RenderError::IntermediateTexture(IntermediateTextureError::TooLarge { .. })
+            | RenderError::ResourceTextureTooLarge { .. } => Undrawn::TooLarge,
+            other => Undrawn::Refused(Error::new(format!("the device could not draw the picture: {other}"))),
+        })
     }
 }

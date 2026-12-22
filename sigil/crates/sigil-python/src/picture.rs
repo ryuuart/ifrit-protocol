@@ -9,15 +9,12 @@ use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
-use sigil_picture::{Filter, Layer, Op, Paint, cpu};
+use sigil_picture::{Filter, Layer, Op, Paint, check_dashes, cpu, outline_tolerance};
 
 use crate::convert::{affine, color, refused};
 
 /// The accuracy arc lengths along a path are measured to, in path units.
 const ARCLEN_ACCURACY: f64 = 1e-3;
-
-/// How far the curves a shape is made of may stray from the shape, in path units.
-const PATH_TOLERANCE: f64 = 0.01;
 
 /// An outline: straight and curved segments, open or closed.
 #[pyclass(module = "sigil._native", from_py_object)]
@@ -62,13 +59,16 @@ impl Path {
     }
 
     #[staticmethod]
-    fn circle(x: f64, y: f64, radius: f64) -> Self {
-        Self::of(&Circle::new((x, y), radius))
+    fn circle(x: f64, y: f64, radius: f64) -> PyResult<Self> {
+        finite_radius(radius)?;
+        Ok(Self::of(&Circle::new((x, y), radius)))
     }
 
     #[staticmethod]
-    fn ellipse(x: f64, y: f64, radius_x: f64, radius_y: f64) -> Self {
-        Self::of(&Ellipse::new((x, y), (radius_x, radius_y), 0.0))
+    fn ellipse(x: f64, y: f64, radius_x: f64, radius_y: f64) -> PyResult<Self> {
+        finite_radius(radius_x)?;
+        finite_radius(radius_y)?;
+        Ok(Self::of(&Ellipse::new((x, y), (radius_x, radius_y), 0.0)))
     }
 
     #[staticmethod]
@@ -203,7 +203,7 @@ impl Path {
 impl Path {
     fn of(shape: &impl Shape) -> Self {
         Self {
-            inner: shape.to_path(PATH_TOLERANCE),
+            inner: shape.to_path(outline_tolerance(shape.bounding_box())),
         }
     }
 
@@ -215,6 +215,15 @@ impl Path {
         }
         Ok(())
     }
+}
+
+/// Refuses the infinite radius of a circle or an ellipse: no curves run
+/// around it.
+fn finite_radius(radius: f64) -> PyResult<()> {
+    if radius.is_infinite() {
+        return Err(PyValueError::new_err(format!("a circle's or an ellipse's radius is finite, not {radius}")));
+    }
+    Ok(())
 }
 
 fn corner_refused() -> PyErr {
@@ -266,8 +275,9 @@ fn rounded(rect: Rect, radii: [Vec2; 4]) -> BezPath {
     .filter(|(_, total)| *total > 0.0)
     .fold(1.0_f64, |fits, (side, total)| fits.min(side / total));
     let [top_left, top_right, bottom_right, bottom_left] = radii.map(|radius| radius * fits);
+    let tolerance = outline_tolerance(rect);
     let quarter = |center: Point, radius: Vec2, quadrant: f64| {
-        kurbo::Arc::new(center, radius, FRAC_PI_2 * quadrant, FRAC_PI_2, 0.0).append_iter(PATH_TOLERANCE)
+        kurbo::Arc::new(center, radius, FRAC_PI_2 * quadrant, FRAC_PI_2, 0.0).append_iter(tolerance)
     };
     let mut path = BezPath::new();
     path.move_to((rect.x0, rect.y0 + top_left.y));
@@ -605,6 +615,7 @@ impl Picture {
         if let Some(dash) = dash {
             stroke = stroke.with_dashes(dash_offset, dash);
         }
+        check_dashes(&path.inner, &stroke).map_err(refused)?;
         self.inner.record(Op::Stroke {
             shape: path.inner.clone(),
             stroke,

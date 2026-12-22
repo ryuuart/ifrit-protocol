@@ -13,18 +13,27 @@
 
 mod compare;
 pub mod cpu;
+mod clip_mark;
+mod filters;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 mod image;
 mod ink;
 mod op;
+mod outlines;
 mod picture;
 mod replay;
+mod strikes;
+#[cfg(test)]
+mod test_extremes;
+#[cfg(test)]
+mod test_fonts;
 mod transcript;
 
 pub use compare::{Bucket, Comparison, compare};
 pub use image::{Image, WeakImage};
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
+pub use outlines::{check_dashes, outline_tolerance};
 pub use picture::Picture;
 
 pub use kurbo;

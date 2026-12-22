@@ -29,7 +29,7 @@ struct Inner {
 impl Image {
     /// Wraps straight RGBA8 pixels. The buffer must hold exactly
     /// `width * height * 4` bytes, and neither side may exceed 65535, the
-    /// largest surface an executor addresses.
+    /// largest an executor samples.
     pub fn from_rgba8(width: u32, height: u32, rgba: Vec<u8>) -> Result<Self> {
         let expected = width as usize * height as usize * 4;
         if rgba.len() != expected {

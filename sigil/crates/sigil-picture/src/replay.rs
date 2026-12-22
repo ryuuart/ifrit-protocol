@@ -11,12 +11,16 @@
 //! release of them than the one a wgpu host needs, and it has no layer
 //! filters, which a picture's blur and shadow rely on.
 
+use std::ops::Range;
+
 use kurbo::{Affine, BezPath, Rect, Stroke};
 use peniko::{BlendMode, Fill};
-use vello_common::filter_effects::{EdgeMode, Filter as RendererFilter, FilterPrimitive};
+use vello_common::filter_effects::Filter as RendererFilter;
 use vello_common::paint::{ImageSource, PaintType};
 
-use crate::{Filter, GlyphRun, Op, Paint, Picture};
+use crate::clip_mark::{self, Confines};
+use crate::filters::Surround;
+use crate::{GlyphRun, Op, Paint, Picture, outlines};
 
 pub(crate) trait Target {
     fn set_transform(&mut self, transform: Affine);
@@ -43,7 +47,14 @@ pub(crate) trait Target {
         filter: Option<RendererFilter>,
     );
     fn pop_layer(&mut self);
-    fn glyphs(&mut self, run: &GlyphRun);
+    /// The target in pixels, for an executor that needs a
+    /// [`clip_mark`](clip_mark::clip_mark).
+    fn marks_clips_within(&self) -> Option<Rect>;
+    /// The run's glyphs at the places `shown` gives, all of one run.
+    fn glyphs(&mut self, run: &GlyphRun, shown: Range<usize>);
+    /// Which of a run's glyphs this executor draws as images, in their
+    /// order in the run. `transform` is the run's onto the target.
+    fn glyph_images(&mut self, run: &GlyphRun, transform: Affine) -> Vec<GlyphImage>;
     /// The image in the form this executor samples.
     fn image_source(&mut self, image: &crate::Image) -> ImageSource;
     /// The surface handed over under `name` in the form this executor
@@ -88,14 +99,42 @@ pub(crate) fn on_whole_pixels(placed: Affine) -> bool {
 /// sample: the CPU executor reads the pixels where they are, a device
 /// executor uploads them once and binds the texture.
 pub(crate) trait ImageSources {
+    /// Whether the executor needs a [`clip_mark`](clip_mark::clip_mark).
+    const MARKS_CLIPS: bool;
     fn source(&mut self, image: &crate::Image) -> ImageSource;
     /// A surface that is already on the device, by the name it was handed
     /// over under. An executor with no device has none.
     fn surface(&mut self, name: &str) -> Option<SurfaceSource>;
+    /// The glyphs of a run that are drawn as images.
+    fn glyph_images(&mut self, run: &GlyphRun, transform: Affine) -> Vec<GlyphImage>;
 }
 
-/// Draws `picture` onto `target` with every coordinate scaled by `scale`,
-/// and answers how many operations it drew.
+/// A glyph an executor draws as an image: its place in its run, the image,
+/// and where the image's pixels land on the target.
+pub(crate) struct GlyphImage {
+    pub(crate) index: usize,
+    pub(crate) image: crate::Image,
+    pub(crate) transform: Affine,
+}
+
+/// Says once that an operation of this kind was left out for its numbers.
+fn left_out(what: &str) {
+    let message = format!("{what} is not drawn: its numbers are not finite, or it is larger or finer than can be drawn");
+    sigil_core::report_once("picture", &message);
+}
+
+/// What a replay drew.
+pub(crate) struct Drawn {
+    /// How many operations.
+    pub(crate) operations: usize,
+    /// Whether a filtered layer among them replaces what lies beneath it
+    /// where it holds nothing.
+    pub(crate) filtered_replacing: bool,
+}
+
+/// Draws `picture` onto `target` under `surface`, the picture's units onto
+/// the target's pixels, and answers what it drew. `surround` is how much
+/// larger than the target its filtered layers may be.
 ///
 /// With `within`, a rectangle in the picture's units, an operation that
 /// can leave no ink inside it is left out, and a layer that can leave none
@@ -105,11 +144,20 @@ pub(crate) trait ImageSources {
 /// A layer's clip is filled by the non-zero rule, whatever rule the
 /// operation drawn before it filled by, and a layer left open is closed
 /// at the end of the picture.
-pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, within: Option<Rect>) -> usize {
-    let surface = Affine::scale(scale);
+pub(crate) fn replay(
+    picture: &Picture,
+    target: &mut impl Target,
+    surface: Affine,
+    within: Option<Rect>,
+    mut surround: Surround,
+) -> Drawn {
     let ops = picture.ops();
     let mut walk = within.map(|within| picture.walk(within));
-    let mut drawn = 0;
+    let mut drawn = Drawn {
+        operations: 0,
+        filtered_replacing: false,
+    };
+    let mut confines = target.marks_clips_within().map(Confines::new);
     let mut open = 0_usize;
     let mut index = 0;
     while index < ops.len() {
@@ -123,7 +171,7 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
             continue;
         }
         index += 1;
-        drawn += 1;
+        drawn.operations += 1;
         match op {
             Op::Fill {
                 shape,
@@ -132,14 +180,19 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                 paint_transform,
                 transform,
             } => {
+                let placed = surface * *transform;
+                let Some(shape) = outlines::filled(shape, placed) else {
+                    left_out("an outline");
+                    continue;
+                };
                 let Some((paint, laid)) = paint_type(paint, target) else {
                     continue;
                 };
-                target.set_transform(surface * *transform);
+                target.set_transform(placed);
                 target.set_fill_rule(*rule);
                 target.set_paint(paint);
                 target.set_paint_transform(*paint_transform * laid);
-                target.fill_path(shape);
+                target.fill_path(&shape);
             }
             Op::Stroke {
                 shape,
@@ -148,14 +201,18 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                 paint_transform,
                 transform,
             } => {
+                let Some(stroked) = outlines::stroked(shape, stroke, surface * *transform) else {
+                    left_out("a stroke");
+                    continue;
+                };
                 let Some((paint, laid)) = paint_type(paint, target) else {
                     continue;
                 };
-                target.set_transform(surface * *transform);
-                target.set_stroke(stroke.clone());
+                target.set_transform(stroked.placed);
+                target.set_stroke(stroked.stroke.into_owned());
                 target.set_paint(paint);
-                target.set_paint_transform(*paint_transform * laid);
-                target.stroke_path(shape);
+                target.set_paint_transform(Affine::scale(stroked.enlarged) * *paint_transform * laid);
+                target.stroke_path(&stroked.shape);
             }
             Op::BlurredRect {
                 rect,
@@ -166,7 +223,8 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                 inverted,
                 transform,
             } => {
-                target.set_transform(surface * *transform);
+                let placed = surface * *transform;
+                target.set_transform(placed);
                 target.set_fill_rule(Fill::NonZero);
                 target.set_paint(PaintType::Solid((*color).into()));
                 target.set_paint_transform(Affine::IDENTITY);
@@ -176,7 +234,7 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                 // layer's blur fades as erf(d / (σ√2)). It is handed σ√2 so
                 // that the two edges are one Gaussian of deviation σ.
                 target.fill_blurred_rect(
-                    within.as_ref(),
+                    within.as_ref().map(|within| outlines::confining(within, placed)).as_deref(),
                     rect,
                     *radius as f32,
                     (*sigma * std::f64::consts::SQRT_2) as f32,
@@ -184,35 +242,26 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                 );
             }
             Op::Glyphs(run) => {
-                let Some((paint, laid)) = paint_type(&run.paint, target) else {
+                // Glyphs drawn as images are drawn among the others where
+                // the run has them.
+                let placed = surface * run.transform;
+                if !outlines::glyphs_drawable(run, placed) {
+                    left_out("a glyph run");
                     continue;
-                };
-                target.set_paint_transform(laid);
-                target.set_transform(surface * run.transform);
-                target.set_fill_rule(Fill::NonZero);
-                target.set_paint(paint);
-                if let Some(stroke) = &run.stroke {
-                    target.set_stroke(stroke.clone());
                 }
-                target.glyphs(run);
+                let mut from = 0;
+                for glyph in target.glyph_images(run, placed) {
+                    glyphs(run, from..glyph.index, placed, target);
+                    image(&glyph.image, glyph.transform, 1.0, target);
+                    from = glyph.index + 1;
+                }
+                glyphs(run, from..run.glyphs.len(), placed, target);
             }
             Op::Image {
-                image,
+                image: shown,
                 transform,
                 opacity,
-            } => {
-                target.set_transform(surface * *transform);
-                target.set_fill_rule(Fill::NonZero);
-                target.set_paint_transform(Affine::IDENTITY);
-                let source = target.image_source(image);
-                target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, *opacity)));
-                target.fill_rect(&Rect::new(
-                    0.0,
-                    0.0,
-                    f64::from(image.width()),
-                    f64::from(image.height()),
-                ));
-            }
+            } => image(shown, surface * *transform, *opacity, target),
             Op::Surface {
                 name,
                 width,
@@ -242,20 +291,39 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
                 target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
             }
             Op::Push(layer) => {
-                target.set_transform(surface * layer.transform);
-                target.set_fill_rule(Fill::NonZero);
+                let placed = surface * layer.transform;
+                let clip = layer.clip.as_ref().map(|clip| outlines::confining(clip, placed));
                 let blend = (layer.blend != BlendMode::default()).then_some(layer.blend);
+                let mut mark = None;
+                if let (Some(_), Some(clip), Some(confines)) = (blend, &clip, &confines) {
+                    let held = &ops[index..];
+                    mark = clip_mark::clip_mark(clip, placed, held, surface, confines);
+                    if mark.is_none() {
+                        index += clip_mark::end(held) + 1;
+                        continue;
+                    }
+                }
+                target.set_transform(placed);
+                target.set_fill_rule(Fill::NonZero);
+                drawn.filtered_replacing |= layer.filter.is_some() && layer.blend.is_destructive();
                 let opacity = (layer.opacity != 1.0).then_some(layer.opacity);
-                target.push_layer(
-                    layer.clip.as_ref(),
-                    blend,
-                    opacity,
-                    layer.filter.map(renderer_filter),
-                );
+                target.push_layer(clip.as_deref(), blend, opacity, surround.enter(layer.filter, placed));
+                if let Some(mark) = mark {
+                    target.set_transform(Affine::IDENTITY);
+                    target.set_paint(PaintType::Solid(peniko::Color::TRANSPARENT));
+                    target.fill_rect(&mark);
+                }
+                if let Some(confines) = &mut confines {
+                    confines.enter(clip, placed, surround.taken());
+                }
                 open += 1;
             }
             Op::Pop => {
                 target.pop_layer();
+                surround.leave();
+                if let Some(confines) = &mut confines {
+                    confines.leave();
+                }
                 open = open.saturating_sub(1);
             }
         }
@@ -264,6 +332,40 @@ pub(crate) fn replay(picture: &Picture, target: &mut impl Target, scale: f64, wi
         target.pop_layer();
     }
     drawn
+}
+
+/// Draws the glyphs of `run` at the places `shown` gives, under `placed`.
+fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, target: &mut impl Target) {
+    if shown.is_empty() {
+        return;
+    }
+    let Some((paint, laid)) = paint_type(&run.paint, target) else {
+        return;
+    };
+    target.set_paint_transform(laid);
+    target.set_transform(placed);
+    target.set_fill_rule(Fill::NonZero);
+    target.set_paint(paint);
+    if let Some(stroke) = &run.stroke {
+        target.set_stroke(stroke.clone());
+    }
+    target.glyphs(run, shown);
+}
+
+/// Draws `image` with its top left corner on the origin of `placed`, a unit
+/// of it a pixel.
+fn image(image: &crate::Image, placed: Affine, opacity: f32, target: &mut impl Target) {
+    target.set_transform(placed);
+    target.set_fill_rule(Fill::NonZero);
+    target.set_paint_transform(Affine::IDENTITY);
+    let source = target.image_source(image);
+    target.set_paint(PaintType::Image(image_brush(source, peniko::Extend::Pad, opacity)));
+    target.fill_rect(&Rect::new(
+        0.0,
+        0.0,
+        f64::from(image.width()),
+        f64::from(image.height()),
+    ));
 }
 
 /// A paint as the rasteriser takes it, with how its own coordinates are
@@ -302,28 +404,6 @@ fn image_brush(
             alpha,
         },
     }
-}
-
-fn renderer_filter(filter: Filter) -> RendererFilter {
-    RendererFilter::from_primitive(match filter {
-        Filter::Blur { sigma } => FilterPrimitive::GaussianBlur {
-            std_deviation_x: sigma,
-            std_deviation_y: sigma,
-            edge_mode: EdgeMode::default(),
-        },
-        Filter::DropShadow {
-            dx,
-            dy,
-            sigma,
-            color,
-        } => FilterPrimitive::DropShadow {
-            dx,
-            dy,
-            std_deviation: sigma,
-            color: color.into(),
-            edge_mode: EdgeMode::default(),
-        },
-    })
 }
 
 /// Implements [`Target`] for a renderer context paired with its resources.
@@ -388,6 +468,11 @@ macro_rules! impl_target {
             fn pop_layer(&mut self) {
                 self.context.pop_layer();
             }
+            fn marks_clips_within(&self) -> Option<kurbo::Rect> {
+                <$images as $crate::replay::ImageSources>::MARKS_CLIPS.then(|| {
+                    kurbo::Rect::new(0.0, 0.0, f64::from(self.context.width()), f64::from(self.context.height()))
+                })
+            }
             fn image_source(
                 &mut self,
                 image: &$crate::Image,
@@ -397,8 +482,15 @@ macro_rules! impl_target {
             fn surface_source(&mut self, name: &str) -> Option<$crate::replay::SurfaceSource> {
                 $crate::replay::ImageSources::surface(self.images, name)
             }
-            fn glyphs(&mut self, run: &$crate::GlyphRun) {
-                let glyphs = run.glyphs.iter().map(|glyph| $crate::replay::RendererGlyph {
+            fn glyph_images(
+                &mut self,
+                run: &$crate::GlyphRun,
+                transform: kurbo::Affine,
+            ) -> Vec<$crate::replay::GlyphImage> {
+                $crate::replay::ImageSources::glyph_images(self.images, run, transform)
+            }
+            fn glyphs(&mut self, run: &$crate::GlyphRun, shown: std::ops::Range<usize>) {
+                let glyphs = run.glyphs[shown].iter().map(|glyph| $crate::replay::RendererGlyph {
                     id: glyph.id,
                     x: glyph.x,
                     y: glyph.y,

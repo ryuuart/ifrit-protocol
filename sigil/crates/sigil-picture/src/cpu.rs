@@ -1,11 +1,18 @@
 //! The CPU executor: a picture to pixels on any machine, with no graphics
 //! stack.
 
+use kurbo::Affine;
 use sigil_core::{Color, Error, Result};
 use vello_cpu::{Level, Pixmap, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources};
 
+use crate::filters::Surround;
 use crate::replay::{ImageSources, impl_target, replay};
 use crate::{Image, Picture};
+
+/// How many pixels an executor addresses a side: the whole buckets of a
+/// hundred and twenty-eight, by which it sorts what covers what, that sixteen
+/// bits hold.
+pub(crate) const LARGEST_SIDE: u16 = 65_408;
 
 impl_target!(CpuTarget, RenderContext, Resources, Pixmaps);
 
@@ -13,12 +20,19 @@ impl_target!(CpuTarget, RenderContext, Resources, Pixmaps);
 pub(crate) struct Pixmaps;
 
 impl ImageSources for Pixmaps {
+    const MARKS_CLIPS: bool = false;
+
     fn source(&mut self, image: &Image) -> vello_common::paint::ImageSource {
         image.pixmap_source()
     }
 
     fn surface(&mut self, _name: &str) -> Option<crate::replay::SurfaceSource> {
         None
+    }
+
+    /// The glyph renderer draws them itself.
+    fn glyph_images(&mut self, _run: &crate::GlyphRun, _transform: Affine) -> Vec<crate::replay::GlyphImage> {
+        Vec::new()
     }
 }
 
@@ -98,8 +112,9 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
             resources: &mut resources,
             images: &mut Pixmaps,
         },
-        options.scale,
+        Affine::scale(options.scale),
         None,
+        Surround::new(pixel_width, pixel_height, f64::from(LARGEST_SIDE)),
     );
 
     let mut pixmap = Pixmap::new(pixel_width, pixel_height);
@@ -128,9 +143,9 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
 pub(crate) fn pixel_size(width: f64, height: f64, scale: f64) -> Result<(u16, u16)> {
     let side = |length: f64, name: &str| -> Result<u16> {
         let pixels = (length * scale).ceil();
-        if !(1.0..=f64::from(u16::MAX)).contains(&pixels) {
+        if !(1.0..=f64::from(LARGEST_SIDE)).contains(&pixels) {
             return Err(Error::new(format!(
-                "a surface {name} of {length} at scale {scale} is {pixels} pixels; it must be between 1 and 65535"
+                "a surface {name} of {length} at scale {scale} is {pixels} pixels; it must be between 1 and {LARGEST_SIDE}"
             )));
         }
         Ok(pixels as u16)
@@ -302,5 +317,52 @@ mod tests {
         let picture = Picture::new();
         assert!(render(&picture, 0.0, 10.0, &Options::default()).is_err());
         assert!(render(&picture, 70000.0, 10.0, &Options::default()).is_err());
+        let past = f64::from(LARGEST_SIDE) + 1.0;
+        assert!(render(&picture, past, 1.0, &Options::default()).is_err());
+        assert!(render(&picture, 1.0, past, &Options::default()).is_err());
+    }
+
+    /// No number a picture can hold keeps the rest of it from being drawn,
+    /// and what of an outline comes near the target is drawn however far
+    /// the rest of it runs.
+    #[test]
+    fn a_picture_of_numbers_past_what_a_rasteriser_holds_is_drawn() {
+        use crate::test_extremes::{extremes, unseen};
+        let mut broken = Vec::new();
+        for (name, picture, seen) in extremes() {
+            let image = render(&picture, 100.0, 100.0, &Options::default()).unwrap();
+            let unseen = unseen(&image, &seen);
+            if !unseen.is_empty() {
+                broken.push(format!("{name}: {unseen:?}"));
+            }
+        }
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+
+    /// The largest surface that is not refused is drawn to its last pixel.
+    #[test]
+    fn the_largest_surface_is_drawn_whole() {
+        let mut picture = Picture::new();
+        let everywhere = Rect::new(-9.0, -9.0, 70000.0, 70000.0);
+        picture.fill(&everywhere, Color::BLACK, Affine::IDENTITY);
+        picture.push_clip(&everywhere, Affine::IDENTITY);
+        picture.push(Layer {
+            filter: Some(Filter::Blur { sigma: 1.0 }),
+            ..Layer::default()
+        });
+        picture.fill(&everywhere, Color::WHITE, Affine::rotate(1e-9));
+        picture.pop();
+        picture.pop();
+        let side = f64::from(LARGEST_SIDE);
+        for precision in [Precision::Fast, Precision::Reference] {
+            for (width, height) in [(side, 5.0), (5.0, side)] {
+                let options = Options {
+                    precision,
+                    ..Options::default()
+                };
+                let image = render(&picture, width, height, &options).unwrap();
+                assert_eq!(image.pixel(width as u32 - 1, height as u32 - 1), [255; 4], "{width} by {height}");
+            }
+        }
     }
 }

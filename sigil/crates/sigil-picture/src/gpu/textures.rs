@@ -4,21 +4,22 @@
 
 use std::collections::HashMap;
 
-use kurbo::Rect;
+use kurbo::{Affine, Rect};
 use sigil_core::{Error, Result};
 use vello_common::geometry::RectU16;
 use vello_common::paint::ImageSource;
 use vello_gpu::{TextureBindings, TextureId, TextureRegion};
 
 use super::FORMAT;
-use crate::replay::{ImageSources, SurfaceSource};
-use crate::{Image, Picture, WeakImage};
+use super::glyph_images::GlyphImages;
+use crate::replay::{GlyphImage, ImageSources, SurfaceSource};
+use crate::{GlyphRun, Image, Picture, WeakImage};
 
 /// How many draws an uploaded image is kept for after the last picture that
 /// used it, so that an image shown every frame is uploaded once and one
 /// that stops being shown is released. An image no copy of which is left
 /// is released at the next draw, since nothing can show it again.
-const IMAGE_RETENTION: u64 = 120;
+pub(super) const IMAGE_RETENTION: u64 = 120;
 
 /// Where the surface of a name is, when there is one: the texture it is in,
 /// and which of the texture's pixels are its own.
@@ -27,9 +28,10 @@ pub(super) type Handed<'a> = dyn Fn(&str) -> Option<(&'a wgpu::TextureView, Rect
 /// The images a device executor has uploaded, each keyed by the image's
 /// identity and bound for the renderer to sample.
 pub(crate) struct Textures {
-    device: wgpu::Device,
+    pub(super) device: wgpu::Device,
     queue: wgpu::Queue,
     uploaded: HashMap<u64, Uploaded>,
+    glyphs: GlyphImages,
     /// The surfaces the picture being drawn was handed, by name.
     surfaces: HashMap<String, SurfaceSource>,
     /// The textures those are in, each with the identifier it is bound
@@ -46,6 +48,8 @@ struct Uploaded {
 }
 
 impl ImageSources for Textures {
+    const MARKS_CLIPS: bool = true;
+
     fn source(&mut self, image: &Image) -> ImageSource {
         let id = TextureId(image.id());
         let draw = self.draw;
@@ -92,6 +96,10 @@ impl ImageSources for Textures {
     fn surface(&mut self, name: &str) -> Option<SurfaceSource> {
         self.surfaces.get(name).cloned()
     }
+
+    fn glyph_images(&mut self, run: &GlyphRun, transform: Affine) -> Vec<GlyphImage> {
+        self.glyphs.of(run, transform, self.draw)
+    }
 }
 
 impl Textures {
@@ -102,6 +110,7 @@ impl Textures {
             device: device.clone(),
             queue: queue.clone(),
             uploaded: HashMap::new(),
+            glyphs: GlyphImages::default(),
             surfaces: HashMap::new(),
             handed: HashMap::new(),
             bindings: TextureBindings::new(),
@@ -174,6 +183,7 @@ impl Textures {
 
     pub(super) fn release_unused(&mut self) {
         let draw = self.draw;
+        self.glyphs.release_unused(draw);
         let bindings = &mut self.bindings;
         self.uploaded.retain(|&id, uploaded| {
             let keep = uploaded.image.is_held() && draw - uploaded.last_used <= IMAGE_RETENTION;
