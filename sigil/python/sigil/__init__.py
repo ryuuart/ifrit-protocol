@@ -17,7 +17,11 @@ The pieces, each a module that stands on its own:
 ``sigil.compositor``
     How what the makers made is stacked, blurred, shaded and fed back.
 ``sigil.motion``
-    Easing, springs and keyframes as functions of time.
+    Easings, springs, keyframes, waves, envelopes and chance as functions of time.
+``sigil.shapes``
+    Stock shapes as paths: CSS's basic shapes, stars, sectors, blobs, arrows, spirals.
+``sigil.arrange``
+    Where a run of things goes: along a path, round a ring, in the cells of a rectangle.
 ``sigil.color``, ``sigil.geometry``
     Colours and transforms as values.
 ``sigil.io``
@@ -42,7 +46,9 @@ from . import _native
 # An engine library placed beside the extension is found there.
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
-from . import color, compositor, elements, geometry, guest, io, kit, motion, page, sketchbook, text, world
+from . import (
+    arrange, color, compositor, elements, geometry, guest, io, kit, motion, page, shapes, sketchbook, text, world,
+)
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
@@ -55,9 +61,9 @@ __version__ = "0.1.0"
 
 __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
-    "Sketch", "Transform", "color", "compare_images", "compositor",
+    "Sketch", "Transform", "arrange", "color", "compare_images", "compositor",
     "device", "elements", "geometry", "guest", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page",
-    "render", "render_cpu", "set_reporter", "sketch", "sketchbook", "text", "world",
+    "render", "render_cpu", "set_reporter", "shapes", "sketch", "sketchbook", "text", "world",
 ]
 
 
