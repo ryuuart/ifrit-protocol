@@ -281,6 +281,54 @@ has and `sigil.text.installed(name)` asks about one. A sketch never loads
 a font file: a machine that must show a sketch's type has its fonts
 installed.
 
+## The glyphs of a text: `sigil.glyphs`
+
+```python
+from sigil import Graphics, glyphs, text
+
+canvas, time = Graphics(640, 120), 0.4
+line = text.layout("Each letter rises", size=48, weight=600)
+for piece in glyphs.split(line):
+    piece.draw(canvas, 20, 30, glyphs.enter(piece.index, time))
+```
+
+`split(layout, by)` parts a layout into its `"glyphs"`, `"words"` or
+`"lines"`, once however often it is asked, so set the text in `setup` and
+split it in `draw`. A letter with its marks is one piece, and so is a
+ligature, unless the text is set with `features='"liga" 0'`; white space
+is in none and takes no index. A `Piece` has its `glyphs`, the `box` they
+take in the layout, its `index` and the `count` of all of them.
+`piece.draw(graphics, x, y, move, paint=)` draws it in the pen's fill or
+a paint of its own, `(x, y)` being the layout's top left corner, and
+`piece.placed(move)` gives the glyphs to the pen's `glyphs` instead.
+
+A `Move` says how far from rest a piece is, in CSS's words: `translate`,
+`rotate`, `scale` and `opacity`, about the piece's own centre, and a
+`skew`. Two at once are added, and a part of one is it times a number.
+Three functions of an index and a time answer one:
+
+- `enter(index, time, start)` arrives from `start`, each piece `each`
+  after the one before: `Move((0, 24))` rises, `Move((-32, 0))` slides,
+  `Move(scale=0.3)` with `easing="back-out"` pops, and a `duration` of 0
+  types. The index is only the turn a piece takes, so
+  `piece.count - 1 - piece.index` goes from the end and
+  `min(piece.index, piece.count - 1 - piece.index)` from both. Hand it
+  the time since the entrance began, or the time left to an exit.
+- `wave(index, time, reach)` swings to `reach` and back past rest.
+- `jitter(index, time, reach)` trembles within `reach`. Held at one time
+  it is a scatter: `enter(index, time, jitter(index, 0, Move((40, 40), rotate=0.4)))`.
+
+Any other is a move times a function of time, or one whose parts are:
+`Move(scale=1.4) * motion.envelope(since)`, and
+`Move(scale=squash(time - motion.stagger(piece.index, "30ms")))` where
+`squash` is `motion.keyframes` over pairs. A colour that arrives in turn
+is the `paint`, a `color.mix` by a `motion.tween`.
+
+`scramble(content, time)` answers text, each letter of it drawn by chance
+until it settles, for the pen, an element or a page to set; in a
+fixed-width family the line keeps its place.
+`sketches/glyph_effects.py` shows each.
+
 ## Pages: `sigil.page`
 
 A page is a tree of elements styled by CSS. An element is a function
@@ -1074,6 +1122,73 @@ beneath it.
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame, and
 `sigil.kit.three_point` for a light rig.
+
+### The house's pieces: `sigil.kit`
+
+A sheet of specimens is made of six pieces, each a function that answers
+an element, and `sigil.kit.SHEET` is the sheet of rules that styles them
+all. The tree is given the sheet, and with it the look's ground, ink and
+type:
+
+```python
+from sigil import kit, shapes
+from sigil.elements import Tree
+
+def star(**corners):
+    def draw(graphics):
+        graphics.fill(kit.PALETTE.figure)
+        graphics.path(shapes.contain(shapes.star(**corners))(graphics.width, graphics.height))
+    return draw
+
+tree = Tree(900, 480, sheet=kit.SHEET)
+tree.render(kit.stage(
+    kit.section("One star, two corners", kit.comparison(
+        kit.figure(kit.well(star(), height=200), label="Sharp", caption="The star as it is made."),
+        kit.figure(kit.well(star(corner_radius=0.12), height=200), label="Rounded", code="corner_radius=0.12"),
+    )),
+    kit.output({"Points": 5, "Outline": f"{shapes.star().length():.2f}"}, width=250),
+    title="Corner shapes",
+))
+```
+
+- `sigil.kit.stage(*content, title, subtitle, footer)` is the whole
+  surface: a title over content that takes the room left.
+- `sigil.kit.section(heading, *content, note)` is content under a heading,
+  with a hairline after it and a note beneath.
+- `sigil.kit.comparison(*figures)` sets figures side by side in columns of
+  one width.
+- `sigil.kit.figure(*content, label, code, caption)` is content under its
+  name and the setting that made it, over its caption. A picture with a
+  name and a remark is a `figure` round a `well`.
+- `sigil.kit.well(*content)` is the ground a specimen is shown on. An
+  element stands at its centre; a function of a graphics is a canvas over
+  all the room inside its padding.
+- `sigil.kit.output(readings)` lists measured values from a dict, each
+  name at the left and its value at the right. A value is shown as it is
+  given, so Python's own format says how many digits:
+  `f"{seconds:.2f} s"`.
+
+A piece states no colour, size or distance. It carries a class: its own
+name (`.stage`, `.section`, `.comparison`, `.figure`, `.well`), and for a
+line of text the name of the keyword that gave it (`.title`, `.subtitle`,
+`.footer`, `.heading`, `.note`, `.label`, `.code`, `.caption`). A measured
+value is `.output`, in a line that is `.reading`, in a list that is
+`.readings`; the others are `.header`, a stage's title with its subtitle,
+`.content`, what a stage holds, and `.hairline`. A rule after the kit's
+restyles a piece wherever it stands, a keyword on a call restyles that
+one, and `classes=` adds a class of the sketch's own beside the piece's:
+
+```python
+sheet = [kit.SHEET, rule(".well", border_radius=0), rule(".hairline", display="none")]
+kit.well(draw, height=200, padding=24)
+kit.comparison(figures, grid_auto_flow="row", grid_template_columns="1fr 1fr")    # two to a row
+```
+
+`sigil.kit.sheet(palette, spacious=False)` is the sheet in another
+`sigil.kit.Palette`, or with a smaller title and closer margins. A line
+that wraps in one figure of a comparison moves what is under it in that
+figure alone, so settings to be compared are written to one length of
+lines.
 
 ## Worlds: `sigil.world`
 
