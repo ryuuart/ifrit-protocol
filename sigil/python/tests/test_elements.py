@@ -2309,6 +2309,16 @@ def test_line_height_is_a_multiple_of_the_size_and_refuses_a_length(instrument):
             call()
 
 
+def test_a_normal_line_height_is_the_face_s_own_whatever_it_is_in(instrument):
+    tree = Tree(100, 100, family=instrument, size=10, align_items="start")
+    tree.render(text("a", key="a"))
+    unasked = tree.bounds("a")[3]
+    tree.render(box(text("a", key="a", line_height="normal"), line_height=4))
+    assert tree.bounds("a")[3] == unasked != 40
+    with pytest.raises(ValueError, match="a span's 'line_height' takes a number"):
+        span("a", line_height="normal")
+
+
 def test_spacing_and_text_shadows_in_ems_are_times_the_size_that_states_them_and_inherited_in_units(instrument):
     tree = Tree(300, 100, family=instrument, line_height=1.0, ink="#ffffff", align_items="start")
     tree.render(box(text("ab", key="near"), box(text("ab", key="far"), size=40),

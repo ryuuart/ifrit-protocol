@@ -143,9 +143,11 @@ def _size(name: str, value) -> float | str:
     return size
 
 
-def _multiple(name: str, value) -> float:
-    """A multiple of the size, zero or more."""
-    return lengths.number(name, value, "a multiple of the size, a number such as 1.2", least=0.0)
+def _line_height(name: str, value) -> float | None:
+    """How tall a line is: a multiple of the size, zero or more, or for ``"normal"`` ``None``, as tall as the face asks."""
+    if isinstance(value, str) and value == "normal":
+        return None
+    return lengths.number(name, value, "a multiple of the size, a number such as 1.2, or 'normal'", least=0.0)
 
 
 def _weight(name: str, value) -> float:
@@ -257,7 +259,7 @@ READ = {
     "size": _size,
     "letter_spacing": lengths.read,
     "word_spacing": lengths.read,
-    "line_height": _multiple,
+    "line_height": _line_height,
     "weight": _weight,
     "stretch": _stretch,
     "family": _text,

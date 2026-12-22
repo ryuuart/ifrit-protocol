@@ -63,6 +63,9 @@ class Span:
                     raise type(problem)(f"a span's 'ink' takes a colour, not {value!r}: {problem}") from None
         self.style = {name: READ[name](name, value) if name in READ else value
                       for name, value in style.items() if value is not None} if style else {}
+        if "line_height" in self.style and self.style["line_height"] is None:
+            raise ValueError("a span's 'line_height' takes a number: 'normal' is what a text or an element round it "
+                             "states, and a span that states none has that of the text it is in")
         # Whether this span, or one inside it, states an em or a rem: a
         # length read as one is kept as the text it was written in.
         unresolved = False

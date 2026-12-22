@@ -522,7 +522,8 @@ span; `border_radius`; an outline's and a stroke's lengths; `blur`; `translate_x
 sketch's own is given its settings as written. A percentage is taken in
 CSS's box properties, in `translate_x`, `translate_y` and
 `transform_origin`, and in a gradient's `at` and stops, and nowhere
-else. `line_height` is a multiple of the size, a number, and refuses a
+else. `line_height` is a multiple of the size, a number, or `"normal"`,
+as tall as the face asks and what text has unasked, and refuses a
 length. A `letter_spacing`, `word_spacing` or `text_shadow` in ems is
 times the size of the element that states it, and what is in that
 element inherits it in units. A span's `size` in ems is times the size
