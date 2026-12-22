@@ -1,0 +1,591 @@
+"""Generated fills: each function answers a paint a graphics device works out pixel by pixel.
+
+A fill is what :func:`sigil.compositor.shader` answers, so it goes
+wherever that does: the pen's ``fill`` and ``stroke``, for shapes,
+outlines and text; ``graphics.image``; the ``fill`` of an element; a layer
+of a ``stack``, where a see-through fill lies over another; and the input
+of a shader of the sketch's own::
+
+    canvas.fill(stripes("gold", "navy", size=8, angle="45deg"))
+    canvas.fill(turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))
+
+Every length is in units and every fill looks the same at any scale. A
+fill is laid from ``(x, y)``, in the units of what it fills, so moving
+that point moves the fill and not the shape. Angles are read as
+:func:`sigil.elements.linear` reads them: radians, or text such as
+``"45deg"``, clockwise from straight up.
+
+A colour is any the package reads, ``"transparent"`` among them, and
+colours are mixed in sRGB with each multiplied by its alpha. An edge
+between two colours is softened by the pixel it falls in and no more, so
+a pattern finer than the pixels turns into its mean colour.
+
+A program's text depends only on how many colours it is given and all
+else is a uniform, so a fill whose numbers move with the clock is one
+program and one composition from frame to frame.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Sequence
+from functools import lru_cache
+from typing import Literal, TypeAlias
+
+from ._native import Image, Path
+from .color import Color, rgba
+from .compositor import Node, Shader, Shown, is_maker, shader
+from .elements.transform import angle as _radians
+
+__all__ = ["checker", "distance", "dots", "grain", "rays", "rings", "stripes", "turbulence"]
+
+#: A colour and how wide its run is, or a colour alone, whose width is the pattern's own.
+Run: TypeAlias = Color | tuple[Color, float]
+#: A colour and where it stands, or a colour alone, which stands evenly between those beside it.
+Stop: TypeAlias = Color | tuple[Color, float]
+
+
+# What the programs are written from.
+
+#: Where a pixel is, in units from the fill's origin, and half the width of a pixel in units.
+PLACE = """
+fn place(uv: vec2<f32>) -> vec2<f32> { return uv * frame.resolution / frame.scale - params.origin; }
+fn half_pixel() -> f32 { return 0.5 / frame.scale; }
+"""
+
+#: Three random numbers of 32 bits for three whole numbers.
+CHANCE = """
+fn chance(x: i32, y: i32, z: i32) -> vec3<u32> {
+    var drawn = vec3<u32>(bitcast<u32>(x), bitcast<u32>(y), bitcast<u32>(z)) * 1664525u + 1013904223u;
+    drawn.x += drawn.y * drawn.z; drawn.y += drawn.z * drawn.x; drawn.z += drawn.x * drawn.y;
+    drawn = drawn ^ (drawn >> vec3<u32>(16u));
+    drawn.x += drawn.y * drawn.z; drawn.y += drawn.z * drawn.x; drawn.z += drawn.x * drawn.y;
+    return drawn;
+}
+"""
+
+
+@lru_cache(maxsize=None)
+def _runs(count: int, program: str) -> str:
+    """``program`` with ``runs(start, end)``, the mean colour between two places of ``count`` runs that repeat.
+
+    ``laid`` is the colours summed from the start of the first run, which
+    is what makes the mean exact however many runs the stretch crosses.
+    """
+    laid = " + ".join(
+        f"params.color{index} * clamp(t - {begins}, 0.0, params.end{index} - {begins})"
+        for index in range(count) for begins in [f"params.end{index - 1}" if index else "0.0"])
+    return f"""
+fn laid(t: f32) -> vec4<f32> {{ return {laid}; }}
+fn runs(start: f32, end: f32) -> vec4<f32> {{
+    let period = params.end{count - 1};
+    let first = start - floor(start / period) * period;
+    let last = first + end - start;
+    let turns = floor(last / period);
+    return (laid(last - turns * period) + turns * laid(period) - laid(first)) / (end - start);
+}}
+""" + program
+
+
+@lru_cache(maxsize=None)
+def _stops(count: int, program: str) -> str:
+    """``program`` with ``stops(start, end)``, the mean colour between two places of a gradient of ``count`` stops.
+
+    The gradient holds its end colours past its ends; that of ``stops_repeating`` begins again there.
+    """
+    last = count - 1
+    spans = "".join(
+        f"\n        + span(t, params.color{index}, params.color{after}, params.place{index}, params.place{after})"
+        for index, after in zip(range(last), range(1, count)))
+    return f"""
+fn span(t: f32, first: vec4<f32>, second: vec4<f32>, start: f32, end: f32) -> vec4<f32> {{
+    let along = clamp(t - start, 0.0, end - start);
+    return first * along + (second - first) * (along * along / (2.0 * max(end - start, 0.000001)));
+}}
+fn laid(t: f32) -> vec4<f32> {{
+    return params.color0 * min(t - params.place0, 0.0) + params.color{last} * max(t - params.place{last}, 0.0){spans};
+}}
+fn stops(start: f32, end: f32) -> vec4<f32> {{ return (laid(end) - laid(start)) / (end - start); }}
+fn stops_repeating(start: f32, end: f32) -> vec4<f32> {{
+    let period = params.place{last} - params.place0;
+    let first = start - floor((start - params.place0) / period) * period;
+    let last = first + end - start;
+    let turns = floor((last - params.place0) / period);
+    return (laid(last - turns * period) + turns * laid(params.place{last}) - laid(first)) / (end - start);
+}}
+""" + program
+
+
+STRIPES = PLACE + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let along = dot(place(uv), params.toward);
+    let reach = max(half_pixel(), params.soft * 0.5);
+    return runs(along - reach, along + reach);
+}
+"""
+
+RINGS = PLACE + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let out = length(place(uv));
+    let reach = max(half_pixel(), params.soft * 0.5);
+    return runs(max(out - reach, 0.0), out + reach);
+}
+"""
+
+RAYS = PLACE + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let point = place(uv);
+    let shares = params.shares / 6.283185307179586;
+    let along = (atan2(point.x, -point.y) - params.start) * shares;
+    let reach = max(half_pixel() / max(length(point), half_pixel()) * shares, params.soft * 0.5);
+    return runs(along - reach, along + reach);
+}
+"""
+
+CHECKER = PLACE + """
+fn even(t: f32) -> f32 { let pair = floor(t * 0.5); return pair + min(t - 2.0 * pair, 1.0); }
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let point = place(uv);
+    let reach = half_pixel() / params.size;
+    let across = vec2<f32>(dot(point, params.turn), dot(point, vec2<f32>(-params.turn.y, params.turn.x))) / params.size;
+    let share = vec2<f32>(even(across.x + reach) - even(across.x - reach),
+                          even(across.y + reach) - even(across.y - reach)) / (2.0 * reach);
+    return mix(params.second, params.first, share.x * share.y + (1.0 - share.x) * (1.0 - share.y));
+}
+"""
+
+
+@lru_cache(maxsize=None)
+def _dots(count: int) -> str:
+    """Round dots, one to each cell of a square lattice, each with the colour chance gives it of ``count``."""
+    chosen = "".join(f"\n    if (pick >= {index}u) {{ color = params.color{index}; }}" for index in range(1, count))
+    return PLACE + CHANCE + f"""
+fn color_of(pick: u32) -> vec4<f32> {{
+    var color = params.color0;{chosen}
+    return color;
+}}
+fn shade(uv: vec2<f32>) -> vec4<f32> {{
+    let point = place(uv);
+    let across = vec2<f32>(dot(point, params.turn), dot(point, vec2<f32>(-params.turn.y, params.turn.x)))
+        / params.spacing;
+    let cell = vec2<i32>(floor(across));
+    // A dot that keeps to its own cell is drawn there alone; any other reaches into the cells beside it.
+    let beside = i32(params.beside);
+    var painted = params.ground;
+    for (var row = -beside; row <= beside; row++) {{
+        for (var column = -beside; column <= beside; column++) {{
+            let home = cell + vec2<i32>(column, row);
+            let drawn = chance(home.x, home.y, i32(params.seed));
+            let strayed = vec2<f32>(drawn.xy >> vec2<u32>(16u)) / 65536.0 - 0.5;
+            let center = vec2<f32>(home) + 0.5 + strayed * params.jitter;
+            let radius = mix(params.radius.x, params.radius.y, f32(drawn.z >> 16u) / 65535.0);
+            let outside = length(center - across) * params.spacing - radius;
+            // A dot smaller than a pixel covers its share of one.
+            let covered = min(4.0 * radius * radius * frame.scale * frame.scale, 1.0)
+                * clamp(0.5 - outside / max(params.soft, 2.0 * half_pixel()), 0.0, 1.0);
+            let ink = color_of(((drawn.z & 65535u) * {count}u) >> 16u) * covered;
+            painted = ink + painted * (1.0 - ink.a);
+        }}
+    }}
+    return painted;
+}}
+"""
+
+
+#: Gradient noise summed over octaves. ``Noise`` is one number, or four that are independent of one another,
+#: each from its own part of the one draw a lattice corner makes. Every gradient turns a whole number of times
+#: as the evolution goes from 0 to 1, so the noise there is the noise at 0.
+TURBULENCE = PLACE + CHANCE + """
+fn corner(cell: vec2<i32>, away: vec2<i32>, inside: vec2<f32>, octave: i32) -> Noise {
+    let drawn = chance(cell.x + away.x, cell.y + away.y, i32(params.seed) * 64 + octave);
+    let whole = f32((drawn.z >> 16u) & 1u) + 1.0;
+    let turns = select(-whole, whole, (drawn.z >> 31u) == 1u) * params.evolution;
+    let angle = (heading(drawn) + turns) * 6.283185307179586;
+    let reach = inside - vec2<f32>(away);
+    return cos(angle) * reach.x + sin(angle) * reach.y;
+}
+fn noise(point: vec2<f32>, octave: i32) -> Noise {
+    let cell = vec2<i32>(floor(point));
+    let inside = fract(point);
+    let eased = inside * inside * (3.0 - 2.0 * inside);
+    let above = mix(corner(cell, vec2<i32>(0, 0), inside, octave),
+                    corner(cell, vec2<i32>(1, 0), inside, octave), eased.x);
+    let below = mix(corner(cell, vec2<i32>(0, 1), inside, octave),
+                    corner(cell, vec2<i32>(1, 1), inside, octave), eased.x);
+    return mix(above, below, eased.y);
+}
+fn turbulence(uv: vec2<f32>) -> Noise {
+    var point = place(uv) * params.base_frequency;
+    var weight = 1.0;
+    var total = Noise();
+    for (var octave = 0; octave < i32(params.num_octaves); octave++) {
+        let layer = noise(point, octave);
+        total += select(layer, abs(layer), params.folded > 0.5) * weight;
+        point *= 2.0;
+        weight *= 0.5;
+    }
+    return select(total * 0.5 + 0.5, total, params.folded > 0.5);
+}
+"""
+
+TURBULENCE_CHANNELS = """
+alias Noise = vec4<f32>;
+fn heading(drawn: vec3<u32>) -> Noise {
+    return vec4<f32>(vec4<u32>(drawn.x & 65535u, drawn.x >> 16u, drawn.y & 65535u, drawn.y >> 16u)) / 65536.0;
+}
+""" + TURBULENCE + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let channels = clamp(turbulence(uv), vec4<f32>(0.0), vec4<f32>(1.0));
+    return vec4<f32>(channels.rgb * channels.a, channels.a);
+}
+"""
+
+TURBULENCE_COLORS = """
+alias Noise = f32;
+fn heading(drawn: vec3<u32>) -> Noise { return f32(drawn.x >> 8u) / 16777216.0; }
+""" + TURBULENCE + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let level = turbulence(uv);
+    let reach = max(fwidth(level) * 0.5, 0.001);
+    return stops(level - reach, level + reach);
+}
+"""
+
+GRAIN = PLACE + CHANCE + """
+fn light(cell: vec2<i32>) -> f32 { return f32(chance(cell.x, cell.y, i32(params.seed)).x >> 8u) / 8388608.0 - 1.0; }
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    // Each grain is centred on a cell, so grains a pixel across keep all their light.
+    let point = place(uv) / params.size - 0.5;
+    let cell = vec2<i32>(floor(point));
+    let inside = fract(point);
+    let eased = inside * inside * (3.0 - 2.0 * inside);
+    let lit = mix(mix(light(cell), light(cell + vec2<i32>(1, 0)), eased.x),
+                  mix(light(cell + vec2<i32>(0, 1)), light(cell + vec2<i32>(1, 1)), eased.x), eased.y);
+    let ground = GROUND;
+    return vec4<f32>(clamp(ground.rgb + lit * params.amount * ground.a, vec3<f32>(0.0), vec3<f32>(ground.a)), ground.a);
+}
+"""
+GRAIN_OVER_COLOR = GRAIN.replace("GROUND", "params.ground")
+GRAIN_OVER_PICTURE = GRAIN.replace("GROUND", "sample(input0, uv)")
+
+#: How far a pixel is from an outline, less than nothing inside it. ``input0`` holds the outline's points as
+#: :class:`Outline` writes them.
+DISTANCE = PLACE + """
+fn read(texel: vec4<f32>) -> f32 { return (texel.r * 256.0 + texel.g) * 255.0 / 65535.0; }
+fn outline_distance(point: vec2<f32>) -> f32 {
+    var nearest = 1e30;
+    var winding = 0;
+    var before = vec2<f32>(0.0);
+    let count = i32(textureDimensions(input0).x);
+    for (var index = 0; index < count; index++) {
+        let across = textureLoad(input0, vec2<i32>(index, 0), 0);
+        let down = textureLoad(input0, vec2<i32>(index, 1), 0);
+        let after = params.corner + vec2<f32>(read(across), read(down)) * params.extent;
+        // Blue says how the outline comes to the point: not at all, by a line, or by a line of a closed outline.
+        if (across.b > 0.25) {
+            let line = after - before;
+            let from_start = point - before;
+            let apart = from_start - line * clamp(dot(from_start, line) / max(dot(line, line), 1e-12), 0.0, 1.0);
+            nearest = min(nearest, dot(apart, apart));
+            let side = line.x * from_start.y - line.y * from_start.x;
+            if (across.b > 0.75 && (before.y <= point.y) != (after.y <= point.y)) {
+                if (after.y > before.y && side > 0.0) { winding += 1; }
+                if (after.y < before.y && side < 0.0) { winding -= 1; }
+            }
+        }
+        before = after;
+    }
+    return select(sqrt(nearest), -sqrt(nearest), winding != 0);
+}
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let away = outline_distance(place(uv));
+    return STOPS(away - half_pixel(), away + half_pixel());
+}
+"""
+DISTANCE_ONCE = DISTANCE.replace("STOPS", "stops")
+DISTANCE_REPEATING = DISTANCE.replace("STOPS", "stops_repeating")
+
+
+# What the functions read their options with.
+
+
+def _ink(color: Color) -> tuple[float, float, float, float]:
+    """A colour as a program takes it, multiplied by its alpha."""
+    red, green, blue, alpha = rgba(color)
+    return (red * alpha, green * alpha, blue * alpha, alpha)
+
+
+def _paired(value: Run | Stop) -> tuple[Color, float | None]:
+    """A colour with the number written beside it, if there is one."""
+    if isinstance(value, (tuple, list)) and len(value) == 2:
+        return (value[0], float(value[1]))
+    return (value, None)
+
+
+def _above_zero(name: str, value: float) -> float:
+    if not value > 0.0:
+        raise ValueError(f"'{name}' is more than 0, not {value}")
+    return float(value)
+
+
+def _run_uniforms(name: str, runs: Sequence[Run], size: float) -> dict[str, object]:
+    """Each run's colour, and where it ends."""
+    if not runs:
+        raise ValueError(f"{name} takes at least one colour")
+    uniforms: dict[str, object] = {}
+    end = 0.0
+    for index, run in enumerate(runs):
+        color, width = _paired(run)
+        width = size if width is None else width
+        if width < 0.0:
+            raise ValueError(f"a run of {name} is 0 or more wide, not {width}")
+        end += width
+        uniforms[f"color{index}"] = _ink(color)
+        uniforms[f"end{index}"] = end
+    if not end > 0.0:
+        raise ValueError(f"the runs of {name} are more than 0 wide together, not {end}")
+    return uniforms
+
+
+def _stop_uniforms(name: str, stops: Sequence[Stop], placed: bool) -> dict[str, object]:
+    """Each stop's colour and place; unless every place must be ``placed``, those unsaid are spread evenly."""
+    if len(stops) < 2:
+        raise ValueError(f"{name} takes at least two colours")
+    colors, places = zip(*(_paired(stop) for stop in stops))
+    if None in places:
+        if placed:
+            raise ValueError(f"{name} takes each colour with its place in units, (colour, place)")
+        places = _spread(places)
+    uniforms: dict[str, object] = {}
+    furthest = -math.inf
+    for index, (color, place) in enumerate(zip(colors, places)):
+        # A stop placed before the one ahead of it stands where that one does, as in CSS.
+        furthest = max(furthest, place)
+        uniforms[f"color{index}"] = _ink(color)
+        uniforms[f"place{index}"] = furthest
+    return uniforms
+
+
+def _spread(places: Sequence[float | None]) -> list[float]:
+    """Places from 0 to 1 with each unsaid one evenly between those said on either side of it."""
+    ends = [0.0 if places[0] is None else places[0], *places[1:-1], 1.0 if places[-1] is None else places[-1]]
+    said = [index for index, place in enumerate(ends) if place is not None]
+    spread = [ends[0]]
+    for before, after in zip(said, said[1:]):
+        step = (ends[after] - ends[before]) / (after - before)
+        spread.extend(ends[before] + step * count for count in range(1, after - before + 1))
+    return spread
+
+
+def _two(value: float | tuple[float, float]) -> tuple[float, float]:
+    """Two numbers from two, or from one written once for both."""
+    first, second = value if isinstance(value, (tuple, list)) else (value, value)
+    return (float(first), float(second))
+
+
+def _seeded(seed: int) -> float:
+    """A seed as a program takes it: a whole number single precision holds."""
+    return float(int(seed) & 0xFFFFFF)
+
+
+# The fills.
+
+
+def stripes(*runs: Run, size: float = 8.0, angle: float | str = "180deg", soft: float = 0.0,
+            x: float = 0.0, y: float = 0.0) -> Shader:
+    """Runs of colour one after another, over and over, along a line at ``angle``: down, when it is not said.
+
+    A run is a colour ``size`` wide, or ``(colour, width)``. ``soft`` is
+    how wide the blend at each edge is; at 0 the edges are hard.
+    """
+    uniforms = _run_uniforms("stripes", runs, size)
+    turned = _radians("angle", angle)
+    return shader(_runs(len(runs), STRIPES), **uniforms, origin=(x, y),
+                  toward=(math.sin(turned), -math.cos(turned)), soft=soft)
+
+
+def rings(*runs: Run, size: float = 8.0, soft: float = 0.0, x: float = 0.0, y: float = 0.0) -> Shader:
+    """Runs of colour one after another, over and over, outward from ``(x, y)``; they are said as :func:`stripes`'."""
+    return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size), origin=(x, y), soft=soft)
+
+
+def rays(*runs: Run, count: int = 12, start: float | str = 0.0, soft: float = 0.0,
+         x: float = 0.0, y: float = 0.0) -> Shader:
+    """Runs of colour one after another round ``(x, y)``, clockwise from ``start``, ``count`` times in the turn.
+
+    A run is a colour, or ``(colour, share)`` for one wider or narrower
+    than another; ``soft`` is the blend at each edge, in the same shares.
+    """
+    if count < 1:
+        raise ValueError(f"rays go round at least once, not {count} times")
+    uniforms = _run_uniforms("rays", runs, 1.0)
+    return shader(_runs(len(runs), RAYS), **uniforms, origin=(x, y), start=_radians("start", start), soft=soft,
+                  shares=int(count) * uniforms[f"end{len(runs) - 1}"])
+
+
+def checker(first: Color, second: Color, *, size: float = 8.0, angle: float | str = 0.0,
+            x: float = 0.0, y: float = 0.0) -> Shader:
+    """Squares ``size`` a side in two colours by turns, the first at ``(x, y)``, turned by ``angle``."""
+    turned = _radians("angle", angle)
+    return shader(CHECKER, first=_ink(first), second=_ink(second), size=_above_zero("size", size), origin=(x, y),
+                  turn=(math.cos(turned), math.sin(turned)))
+
+
+def dots(*colors: Color, spacing: float = 12.0, radius: float | tuple[float, float] = 2.0, jitter: float = 0.0,
+         angle: float | str = 0.0, ground: Color = "transparent", soft: float = 0.0, seed: int = 0,
+         x: float = 0.0, y: float = 0.0) -> Shader:
+    """Round dots, one to each square of a lattice ``spacing`` apart, turned by ``angle``, over a ``ground``.
+
+    ``jitter`` is how far each may stray from the middle of its square: 0
+    is a grid and 1 is a speckle. A ``radius`` of two numbers is the
+    smallest and the largest, up to the spacing; each dot takes a radius
+    between them, and one of ``colors``, by chance. ``soft`` is how wide
+    the blend at a dot's edge is.
+    """
+    if not colors:
+        raise ValueError("dots takes at least one colour")
+    smallest, largest = _two(radius)
+    spacing = _above_zero("spacing", spacing)
+    if not 0.0 <= smallest <= largest <= spacing:
+        raise ValueError(f"the radius of a dot is from 0 to its spacing, {spacing:g}, not {radius}")
+    if not 0.0 <= jitter <= 1.0:
+        raise ValueError(f"'jitter' is from 0 to 1, not {jitter}")
+    turned = _radians("angle", angle)
+    kept = spacing * (1.0 - jitter) >= 2.0 * largest + soft + 2.0
+    return shader(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
+                  ground=_ink(ground), origin=(x, y), turn=(math.cos(turned), math.sin(turned)), spacing=spacing,
+                  radius=(smallest, largest), jitter=jitter, soft=soft, seed=_seeded(seed), beside=0 if kept else 1)
+
+
+def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turbulence",
+               base_frequency: float | tuple[float, float] = 0.02, num_octaves: int = 1, seed: int = 0,
+               evolution: float = 0.0, x: float = 0.0, y: float = 0.0) -> Shader:
+    """The noise of SVG's ``feTurbulence``, as the colours of a gradient or, with none, as its own four channels.
+
+    ``base_frequency`` is how many features there are to a unit, one
+    number or one across and one down; each octave past the first adds
+    detail twice as fine and half as strong. ``"fractalNoise"`` lies about
+    0.5 like cloud, and ``"turbulence"`` rises from 0 along its creases
+    like marble. A stop is a colour, or ``(colour, place)`` with the place
+    the noise it stands at, 0 to 1; two at one place cut the noise there.
+    ``evolution`` changes the noise where it stands, and comes back to
+    where it began at every whole number.
+    """
+    if type not in ("turbulence", "fractalNoise"):
+        raise ValueError(f"'{type}' is not a type of turbulence: use turbulence or fractalNoise")
+    if num_octaves < 1:
+        raise ValueError(f"turbulence takes at least one octave, not {num_octaves}")
+    program, uniforms = TURBULENCE_CHANNELS, {}
+    if stops:
+        program, uniforms = _stops(len(stops), TURBULENCE_COLORS), _stop_uniforms("turbulence", stops, False)
+    return shader(program, **uniforms, origin=(x, y), base_frequency=_two(base_frequency), num_octaves=num_octaves,
+                  folded=1 if type == "turbulence" else 0, seed=_seeded(seed), evolution=evolution % 1.0)
+
+
+def grain(ground: Color | Node | object, *, amount: float = 0.06, size: float = 1.0, seed: int = 0,
+          x: float = 0.0, y: float = 0.0) -> Shader:
+    """A ``ground`` with grain in it: each grain, ``size`` across, lightens or darkens it by ``amount`` at most.
+
+    The ground is a colour, or another fill, a composition or a drawing.
+    Where the ground is see-through the grain is too. A ``seed`` that
+    changes with each frame makes the grain of film.
+    """
+    options = dict(amount=amount, size=_above_zero("size", size), seed=_seeded(seed), origin=(x, y))
+    if isinstance(ground, Node) or is_maker(ground):
+        return shader(GRAIN_OVER_PICTURE, ground, **options)
+    return shader(GRAIN_OVER_COLOR, ground=_ink(ground), **options)
+
+
+def distance(path: Path, *stops: Stop, repeat: bool = False, x: float = 0.0, y: float = 0.0) -> Shader:
+    """Colours by how far from the outline of ``path`` they stand: soft edges, borders, glows and contours.
+
+    A stop is ``(colour, place)`` with the place in units from the
+    outline, less than 0 inside it. The first and last colours hold past
+    their places, or with ``repeat`` begin again there. A path drawn from
+    another point is moved to ``(x, y)``; one left open is a line, and has
+    no inside.
+    """
+    uniforms = _stop_uniforms("distance", stops, True)
+    outline = _outline(path.to_svg())
+    if repeat and uniforms["place0"] == uniforms[f"place{len(stops) - 1}"]:
+        raise ValueError("a distance that repeats has its last place past its first")
+    return shader(_stops(len(stops), DISTANCE_REPEATING if repeat else DISTANCE_ONCE), outline, **uniforms,
+                  origin=(x, y), corner=outline.maker.corner, extent=outline.maker.extent)
+
+
+# A path as a program reads it.
+
+
+#: How far a curve may stand from the lines drawn for it, in units.
+FLATNESS = 0.05
+
+
+class Outline:
+    """A path's points as an image a program reads, one to a column: how far across above, how far down below.
+
+    A point is two numbers of 16 bits, each a share of the ``extent`` from
+    the ``corner``, in red and green; blue says what leads to it: 0 nothing,
+    a half a line, and 1 a line of a closed outline.
+    """
+
+    def __init__(self, contours: list[tuple[list[tuple[float, float]], bool]]):
+        points = [point for contour, _ in contours for point in contour]
+        if not points:
+            raise ValueError("distance is measured from an outline, and the path is empty")
+        left, top = min(x for x, _ in points), min(y for _, y in points)
+        self.corner = (left, top)
+        self.extent = (max(x for x, _ in points) - left, max(y for _, y in points) - top)
+        rows = bytearray(), bytearray()
+        for contour, closed in contours:
+            for index, point in enumerate(contour):
+                led = 0 if index == 0 else 255 if closed else 128
+                for row, place, start, extent in zip(rows, point, self.corner, self.extent):
+                    share = round((place - start) / extent * 65535.0) if extent > 0.0 else 0
+                    row.extend((share >> 8, share & 255, led, 255))
+        self._image = Image.from_rgba8(len(points), 2, bytes(rows[0] + rows[1]))
+
+    def _paint(self, painter) -> Image:
+        return self._image
+
+
+@lru_cache(maxsize=64)
+def _outline(written: str) -> Shown:
+    """The outline of a path from its SVG text, as a program's input: the same one for the same text."""
+    contours: list[tuple[list[tuple[float, float]], bool]] = []
+    for step, numbers in re.findall(r"([MLQCZ])([^MLQCZ]*)", written):
+        places = [float(number) for number in re.findall(r"[-+.\deE]+", numbers)]
+        given = list(zip(places[::2], places[1::2]))
+        if step == "M":
+            contours.append((given, False))
+        elif step == "Z":
+            contour, _ = contours[-1]
+            contours[-1] = (contour + contour[:1], True)
+        else:
+            contour, closed = contours[-1]
+            if closed:
+                # What follows a closed outline with no move goes on from where that one began.
+                contour, closed = contour[:1], False
+                contours.append((contour, closed))
+            contour.extend(_flattened(contour[-1], given))
+    return Shown(Outline([contour for contour in contours if len(contour[0]) > 1]))
+
+
+def _flattened(start: tuple[float, float], given: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The points past ``start`` of the line, or of the lines that stand for the curve, through ``given``."""
+    if len(given) == 1:
+        return given
+    hull = [start, *given]
+    degree = len(given)
+    # A curve cut into equal parts leaves each part's chord by no more than its second difference allows.
+    bend = max(math.hypot(a[0] - 2.0 * b[0] + c[0], a[1] - 2.0 * b[1] + c[1])
+               for a, b, c in zip(hull, hull[1:], hull[2:]))
+    parts = max(math.ceil(math.sqrt(degree * (degree - 1) * bend / (8.0 * FLATNESS))), 1)
+    weights = [math.comb(degree, index) for index in range(degree + 1)]
+    points = []
+    for part in range(1, parts):
+        t = part / parts
+        shares = [weight * t ** index * (1.0 - t) ** (degree - index) for index, weight in enumerate(weights)]
+        points.append((sum(share * x for share, (x, _) in zip(shares, hull)),
+                       sum(share * y for share, (_, y) in zip(shares, hull))))
+    return [*points, given[-1]]
