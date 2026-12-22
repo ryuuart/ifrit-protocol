@@ -227,8 +227,8 @@ stroke is scaled with its mark. A path is drawn about its own origin in
 the pen's paint, an image with its middle on the place and faded by
 `opacity=`, and another
 graphics or a picture as it was recorded, about its origin. `tint=` gives
-each place a colour its images are multiplied by, so white sprites take any
-colour and `"white"` leaves one as it is. `fill=` and
+each place a colour that all the mark paints is multiplied by, so a white
+glow, a gradient or a sprite, takes any colour and keeps its fade. `fill=` and
 `stroke=` give each place a colour of its own: an array of three or four
 numbers from 0 to 1 a row, or a list of colours. `palette[index]` over an
 array of colours is one from a palette. A mark holds no layer and shows no

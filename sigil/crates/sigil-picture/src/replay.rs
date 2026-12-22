@@ -251,9 +251,21 @@ fn marks_at(instances: &Instances, place: &Place, surface: Affine, repainted: Re
 }
 
 /// Draws one operation under `surface`, `repainted` standing in place of its
-/// paint. A layer's push and pop are the walk's to draw, and draw nothing
-/// here.
+/// paint and its tint multiplying whichever paints it. A layer's push and
+/// pop are the walk's to draw, and draw nothing here.
 fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target) {
+    let Some(tint) = repainted.tint else {
+        return untinted(op, surface, repainted, target);
+    };
+    // The executor multiplies images; a colour and a gradient are
+    // multiplied as they are made into its paint.
+    target.set_tint(Some(Tint { color: tint.into(), mode: TintMode::Multiply }));
+    untinted(op, surface, repainted, target);
+    target.set_tint(None);
+}
+
+/// [`draw`], with what the executor multiplies images by already set.
+fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target) {
     match op {
         Op::Fill {
             shape,
@@ -267,7 +279,7 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
                 left_out("an outline");
                 return;
             };
-            let Some((paint, laid)) = paint_type(repainted.fill, paint, target) else {
+            let Some((paint, laid)) = paint_type(repainted.fill, repainted.tint, paint, target) else {
                 return;
             };
             target.set_transform(placed);
@@ -287,7 +299,7 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
                 left_out("a stroke");
                 return;
             };
-            let Some((paint, laid)) = paint_type(repainted.stroke, paint, target) else {
+            let Some((paint, laid)) = paint_type(repainted.stroke, repainted.tint, paint, target) else {
                 return;
             };
             target.set_transform(stroked.placed);
@@ -308,7 +320,7 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
             let placed = surface * *transform;
             target.set_transform(placed);
             target.set_fill_rule(Fill::NonZero);
-            target.set_paint(PaintType::Solid((*color).into()));
+            target.set_paint(PaintType::Solid(tinted(*color, repainted.tint)));
             target.set_paint_transform(Affine::IDENTITY);
             // workaround: the Vello renderers' blurred rounded rectangle
             // fades its edge as erf(d / s) for the deviation s it is
@@ -351,10 +363,7 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
             opacity,
         } => {
             let opacity = *opacity * repainted.opacity.unwrap_or(1.0);
-            let tint = repainted.tint.map(|tint| Tint { color: tint.into(), mode: TintMode::Multiply });
-            target.set_tint(tint);
             image(shown, *source, *quality, surface * *transform, opacity, target);
-            target.set_tint(None);
         },
         Op::Surface {
             name,
@@ -398,7 +407,12 @@ fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, repainted: Repain
     if shown.is_empty() {
         return;
     }
-    let Some((paint, laid)) = paint_type(if run.stroke.is_some() { repainted.stroke } else { repainted.fill }, &run.paint, target) else {
+    let Some((paint, laid)) = paint_type(
+        if run.stroke.is_some() { repainted.stroke } else { repainted.fill },
+        repainted.tint,
+        &run.paint,
+        target,
+    ) else {
         return;
     };
     target.set_paint_transform(laid);
@@ -441,19 +455,42 @@ fn image(
     target.fill_rect(&shown);
 }
 
+/// `color` multiplied by `tint`, as the rasteriser takes one.
+fn tinted(color: Color, tint: Option<Color>) -> peniko::Color {
+    tint.map_or(color, |tint| color.multiplied(tint)).into()
+}
+
 /// A paint, or the colour that stands in its place, as the rasteriser takes
 /// it, with how its own coordinates are
 /// laid in the coordinates of what it paints. `None` for an image the
 /// executor cannot hold, and for a surface it was handed no texture for:
 /// each executor refuses such a picture before replaying it, so that is
 /// never a frame anyone sees.
-fn paint_type(repainted: Option<Color>, paint: &Paint, target: &mut impl Target) -> Option<(PaintType, Affine)> {
+fn paint_type(
+    repainted: Option<Color>,
+    tint: Option<Color>,
+    paint: &Paint,
+    target: &mut impl Target,
+) -> Option<(PaintType, Affine)> {
     if let Some(color) = repainted {
-        return Some((PaintType::Solid(color.into()), Affine::IDENTITY));
+        return Some((PaintType::Solid(tinted(color, tint)), Affine::IDENTITY));
     }
     Some(match paint {
-        Paint::Solid(color) => (PaintType::Solid((*color).into()), Affine::IDENTITY),
-        Paint::Gradient(gradient) => (PaintType::Gradient(gradient.clone()), Affine::IDENTITY),
+        Paint::Solid(color) => (PaintType::Solid(tinted(*color, tint)), Affine::IDENTITY),
+        Paint::Gradient(gradient) => {
+            let mut gradient = gradient.clone();
+            if let Some(tint) = tint {
+                for stop in gradient.stops.iter_mut() {
+                    let by = [tint.r, tint.g, tint.b, tint.a];
+                    let color = stop.color.to_alpha_color::<peniko::color::Srgb>();
+                    let product = std::array::from_fn(|index| color.components[index] * by[index]);
+                    stop.color = peniko::color::DynamicColor::from_alpha_color(
+                        peniko::color::AlphaColor::<peniko::color::Srgb>::new(product),
+                    );
+                }
+            }
+            (PaintType::Gradient(gradient), Affine::IDENTITY)
+        }
         Paint::Image { image, extend, quality } => (
             PaintType::Image(image_brush(target.image_source(image, None)?, *extend, *quality, 1.0)),
             Affine::IDENTITY,

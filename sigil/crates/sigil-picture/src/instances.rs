@@ -43,7 +43,7 @@ pub(crate) struct Repainted {
     pub(crate) stroke: Option<Color>,
     /// Multiplies the opacity of an image.
     pub(crate) opacity: Option<f32>,
-    /// Multiplies the colours and the alpha of an image.
+    /// Multiplies the colours and the alpha of whatever is painted.
     pub(crate) tint: Option<Color>,
 }
 
@@ -58,12 +58,7 @@ impl Repainted {
                 (outer, inner) => outer.or(inner),
             },
             tint: match (self.tint, inner.tint) {
-                (Some(outer), Some(inner)) => Some(Color::rgba(
-                    outer.r * inner.r,
-                    outer.g * inner.g,
-                    outer.b * inner.b,
-                    outer.a * inner.a,
-                )),
+                (Some(outer), Some(inner)) => Some(outer.multiplied(inner)),
                 (outer, inner) => outer.or(inner),
             },
         }
@@ -131,8 +126,9 @@ impl Instances {
     }
 
     /// The same with a colour for each place, which multiplies the colours
-    /// and the alpha of the images the mark shows there: a white image
-    /// becomes the colour, and white leaves an image as it is.
+    /// and the alpha of all that the mark paints there: what is white
+    /// becomes the colour, a gradient and an image keep their shades, and
+    /// white changes nothing.
     pub fn with_tints(mut self, tints: Vec<Color>) -> Result<Self> {
         if tints.len() != self.places.len() {
             return Err(Error::new(format!(

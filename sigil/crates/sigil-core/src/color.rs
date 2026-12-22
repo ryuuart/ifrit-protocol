@@ -74,6 +74,11 @@ impl Color {
         }
     }
 
+    /// Each part of this colour times the same part of `other`.
+    pub fn multiplied(self, other: Self) -> Self {
+        Self::rgba(self.r * other.r, self.g * other.g, self.b * other.b, self.a * other.a)
+    }
+
     pub fn to_rgba8(self) -> [u8; 4] {
         let byte = |channel: f32| (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
         [byte(self.r), byte(self.g), byte(self.b), byte(self.a)]

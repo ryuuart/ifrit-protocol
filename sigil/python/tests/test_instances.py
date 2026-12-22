@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from sigil import Graphics, Image, Path, render_cpu
+from sigil import Gradient, Graphics, Image, Path, render_cpu
 from sigil import world
 
 
@@ -246,6 +246,40 @@ def test_places_and_colours_and_opacities_that_differ_are_told_apart():
     assert "each at its opacity" in said[-1]
 
 
+def test_a_tint_multiplies_whatever_paints_the_mark():
+    """A glow that fades from white to clear keeps its fade in the colour of its place."""
+    colors = [(1, 0, 0, 1), (0.2, 0.4, 1, 0.5)]
+    at = [(10, 10), (30, 10)]
+
+    def glow(graphics, color=(1, 1, 1, 1)):
+        graphics.no_stroke()
+        graphics.fill(Gradient.radial(0, 0, 9, [(0, color), (1, (*color[:3], 0))]))
+
+    many, single, drawn = Graphics(40, 20), Graphics(40, 20), Graphics(20, 20)
+    glow(many)
+    many.instances(Path.circle(0, 0, 9), at, tint=colors)
+    for (x, y), color in zip(at, colors):
+        with single.state():
+            single.translate(x, y)
+            glow(single, color)
+            single.path(Path.circle(0, 0, 9))
+    assert pixels(many) == pixels(single)
+    assert pixels(many).pixel(10, 10)[3] > pixels(many).pixel(14, 10)[3] > pixels(many).pixel(17, 10)[3] > 0
+
+    glow(drawn)
+    drawn.path(Path.circle(0, 0, 9))
+    recorded = Graphics(40, 20)
+    recorded.instances(drawn, at, tint=colors)
+    assert pixels(recorded) == pixels(many)
+
+    solid, halved = Graphics(40, 20), Graphics(40, 20)
+    for graphics, declared in ((solid, {"tint": [(0.5, 0.5, 0.5, 1)] * 2}), (halved, {"fill": [(0.5, 0, 0, 1)] * 2})):
+        graphics.no_stroke()
+        graphics.fill("red")
+        graphics.instances(Path.rect(-4, -4, 8, 8), at, **declared)
+    assert pixels(solid) == pixels(halved)
+
+
 def test_a_tint_multiplies_the_image_at_each_place():
     sprite = Image.from_rgba8(2, 2, bytes([255, 255, 255, 255, 200, 100, 50, 255, 128, 128, 128, 255, 255, 255, 255, 128]))
     colors = [(1, 1, 1, 1), (1, 0.5, 0, 1), (0.2, 0.4, 1, 0.5)]
@@ -277,7 +311,5 @@ def test_a_tint_multiplies_the_image_at_each_place():
     plain = Graphics(12, 4)
     plain.image(sprite, 0, 0, 12, 4)
     assert pixels(after).pixel(0, 0) == pixels(plain).pixel(0, 0)
-    with pytest.raises(ValueError, match="takes a tint for an image"):
-        tinted.instances(Path.rect(0, 0, 1, 1), at, tint=colors)
     with pytest.raises(ValueError, match="'tint' is a colour for each of the 3 places"):
         tinted.instances(sprite, at, tint=colors[:2])

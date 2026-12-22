@@ -556,8 +556,9 @@ class Graphics:
         or a list of colours. Another graphics or a picture is drawn as
         it was recorded, about its origin, and ``fill`` and ``stroke``
         then colour everything it fills and strokes. ``tint``, a colour
-        for each place as ``fill`` is, multiplies the images that are
-        shown: a white one becomes the colour. A mark holds no
+        for each place as ``fill`` is, multiplies all that the mark
+        paints, so an image or a gradient keeps its shades and what is
+        white in it becomes the colour. A mark holds no
         layer and shows no composition, nor is painted with one: a layer
         goes round the whole call. A graphics given to itself is drawn as
         far as it has come.
@@ -572,8 +573,6 @@ class Graphics:
         if opacities is not None and not isinstance(mark, Image):
             raise ValueError("instances() fades an image by its opacity; a shape is faded by the alpha of its fill and stroke")
         tints = None if tint is None else many.colors("tint", tint, count)
-        if tints is not None and isinstance(mark, Path):
-            raise ValueError("instances() takes a tint for an image; a shape is coloured by its fill and stroke")
         if isinstance(mark, Graphics):
             picture = self._apart(mark.finish())
         elif isinstance(mark, Picture):

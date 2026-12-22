@@ -815,7 +815,7 @@ impl Picture {
     /// `strokes` are buffers of 32-bit numbers, four a place: the colour
     /// what the mark fills, or strokes, has there in place of its own.
     /// `opacities`, one 32-bit number a place, multiply those of its images,
-    /// and `tints`, laid out as `fills` is, their colours.
+    /// and `tints`, laid out as `fills` is, all the colours it paints.
     /// With `even_strokes` a place moves the outline of a stroke and leaves
     /// its width and its paint as they are where the mark is placed.
     #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, tints=None, even_strokes=false))]
