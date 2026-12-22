@@ -106,6 +106,11 @@ def test_an_envelope_rises_settles_holds_and_is_let_go_from_where_it_is():
     assert motion.envelope(0.5, attack=1, easing="quad-in") == 0.25
 
 
+def test_an_envelope_of_less_than_no_time_is_let_go_at_once():
+    assert [motion.envelope(time, -5, release=2) for time in (-1, 0, 1, 2)] == [
+        motion.envelope(time, 0, release=2) for time in (-1, 0, 1, 2)] == [0, 1, 0.5, 0]
+
+
 def test_chance_answers_the_same_for_the_same_seed_and_index():
     # Written out, so a change that would move every sketch's draws is seen.
     assert [round(motion.random(index, 0, 100)) for index in range(6)] == [88, 91, 83, 56, 9, 78]
@@ -116,9 +121,25 @@ def test_chance_answers_the_same_for_the_same_seed_and_index():
     following = sum((a - 0.5) * (b - 0.5) for a, b in zip(draws, draws[1:])) / 4000 * 12
     seeds = sum((a - 0.5) * (motion.random(index, seed=5) - 0.5) for index, a in enumerate(draws)) / 4000 * 12
     assert abs(following) < 0.05 and abs(seeds) < 0.05
-    assert {motion.random(index, 1, 6, by=1) for index in range(200)} == {1, 2, 3, 4, 5, 6}
-    assert max(motion.random(index, 0, 0.3, by=0.1) for index in range(200)) == pytest.approx(0.3)
+    assert {motion.random(index, 1, 6, step=1) for index in range(200)} == {1, 2, 3, 4, 5, 6}
+    assert max(motion.random(index, 0, 0.3, step=0.1) for index in range(200)) == pytest.approx(0.3)
     assert {motion.random_item(index, "abc") for index in range(50)} == set("abc")
+
+
+def test_a_range_is_two_numbers_so_a_die_is_not_mistaken_for_one():
+    for call in (lambda: motion.random(1, 6), lambda: motion.random(1, high=6)):
+        with pytest.raises(TypeError, match="takes an index and then a low and a high"):
+            call()
+
+
+def test_an_octave_adds_a_tremble_as_strong_as_the_falloff_says():
+    def roughness(**options) -> float:
+        wander = [motion.noise(time / 50, **options) for time in range(400)]
+        return sum(abs(before - 2 * here + after) for before, here, after in zip(wander, wander[1:], wander[2:]))
+
+    alone = roughness()
+    assert roughness(octaves=4, falloff=0) == pytest.approx(alone)
+    assert alone < roughness(octaves=4, falloff=0.3) < roughness(octaves=4, falloff=0.8)
 
 
 def test_noise_wanders_without_a_jump_and_stays_in_its_range():
@@ -141,7 +162,7 @@ def test_an_array_of_times_answers_as_each_time_does():
         for signal in signals:
             assert signal(times).tolist() == pytest.approx([signal(float(t)) for t in times])
         whole = numpy.arange(-20, 20)
-        assert motion.random(whole, 1, 6, by=1).tolist() == [motion.random(int(at), 1, 6, by=1) for at in whole]
+        assert motion.random(whole, 1, 6, step=1).tolist() == [motion.random(int(at), 1, 6, step=1) for at in whole]
 
 
 def test_smoothstep_is_the_shader_function():

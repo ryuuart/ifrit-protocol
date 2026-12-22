@@ -1,6 +1,6 @@
 """Motion as functions of time.
 
-Everything here answers "what is the value at time ``t``" and nothing here
+Everything here answers "what is the value at this ``time``" and nothing here
 keeps a clock, so a sketch can be rendered at any time, in any order, and
 give the same frame: that is what lets a still be captured, a plate be
 compared and a timeline be scrubbed. Time is seconds as a float; where a

@@ -3,7 +3,7 @@
 import inspect
 import math
 
-from sigil import Path, arrange, route, shapes
+from sigil import Path, arrange, glyphs, motion, route, shapes
 
 NAN = math.nan
 LINE = Path.line(0, 0, 100, 0)
@@ -40,6 +40,11 @@ def test_a_number_that_is_not_one_is_refused_by_the_name_it_was_given():
         ("y", lambda: arrange.nearest(LINE, 0, NAN)), ("offset_distance", lambda: arrange.on_path(LINE, NAN)),
         ("source", lambda: route.wire((0, NAN, 1, 1), BOXES[1])), ("bend", lambda: route.wire(*BOXES, bend=NAN)),
         ("corner_radius", lambda: route.wire(*BOXES, corner_radius=NAN)), ("stops", lambda: route.through([(NAN, 0)])),
+        ("time", lambda: motion.tween(NAN, 0, 1, 1)), ("damping", lambda: motion.spring(1, 0, 1, damping=NAN)),
+        ("time", lambda: motion.envelope(NAN)), ("time", lambda: motion.noise(NAN)),
+        ("step", lambda: motion.random(1, 0, 1, step=NAN)), ("time", lambda: glyphs.wave(0, NAN)),
+        ("time", lambda: glyphs.enter(0, NAN)), ("time", lambda: glyphs.jitter(0, NAN)),
+        ("time", lambda: glyphs.scramble("ab", NAN)), ("characters", lambda: glyphs.scramble("ab", 0, characters="")),
     ]) == []
 
 
@@ -47,6 +52,7 @@ def test_more_of_a_thing_than_can_be_meant_is_refused_and_not_begun():
     assert unnamed([
         ("count", lambda: arrange.along(LINE, 10**9)), ("count", lambda: shapes.ticks(10**9)),
         ("sides", lambda: shapes.regular_polygon(10**9)), ("rows", lambda: arrange.cells(0, 0, 9, 9, rows=10**9)),
+        ("octaves", lambda: motion.noise(1, octaves=2000)),
     ]) == []
     assert "no more than" in refusal(lambda: arrange.along(LINE, spacing=1e-9))
     assert "no more than" in refusal(lambda: shapes.spiral(1e7))
@@ -68,13 +74,13 @@ def test_an_angle_is_radians_or_text_with_its_unit_wherever_one_is_taken():
 
 
 def test_a_seed_is_a_whole_number_or_a_word():
-    for call in [lambda seed: shapes.blob(seed)]:
+    for call in [lambda seed: shapes.blob(seed), lambda seed: motion.random(4, seed=seed)]:
         assert call("leaf") == call("leaf") != call("stone") and call(3) == call(3)
         assert "'seed'" in refusal(lambda: call(0.5))
 
 
 def test_no_parameter_is_named_by_one_letter_but_a_place():
-    modules = [arrange, route, shapes]
+    modules = [arrange, glyphs, motion, route, shapes]
     assert [f"{module.__name__}.{name}({parameter})" for module in modules for name in module.__all__
             if inspect.isfunction(getattr(module, name))
             for parameter in inspect.signature(getattr(module, name)).parameters

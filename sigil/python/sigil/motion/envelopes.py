@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 from .easing import Easing, ease
-from .values import seconds
+from .values import finite, seconds
 
 
-def envelope(t: float, duration: float | str | None = None, *, attack: float | str = 0.0, decay: float | str = 0.0,
+def envelope(time: float, duration: float | str | None = None, *, attack: float | str = 0.0, decay: float | str = 0.0,
              sustain: float = 1.0, release: float | str = 0.0, easing: str | Easing = "linear") -> float:
-    """The level from 0 to 1, at ``t``, of what begins at 0 and is let go at ``duration``, or never.
+    """The level from 0 to 1, at ``time``, of what begins at 0 and is let go at ``duration``, or never.
 
     It rises to 1 over ``attack``, falls to ``sustain`` over ``decay``,
     stays there until it is let go, and falls to 0 over ``release`` from
     whatever level it had reached. ``easing`` shapes each of the three.
     """
-    if t < 0.0:
+    finite(time=time, sustain=sustain)
+    if time < 0.0:
         return 0.0
     curve = ease(easing)
     attack, decay = seconds(attack), seconds(decay)
@@ -28,10 +29,10 @@ def envelope(t: float, duration: float | str | None = None, *, attack: float | s
         return sustain
 
     if duration is None:
-        return held(t)
-    duration, release = seconds(duration), seconds(release)
-    if t < duration:
-        return held(t)
-    if t - duration >= release:
+        return held(time)
+    duration, release = max(0.0, seconds(duration)), seconds(release)
+    if time < duration:
+        return held(time)
+    if time - duration >= release:
         return 0.0
-    return held(duration) * (1.0 - curve((t - duration) / release))
+    return held(duration) * (1.0 - curve((time - duration) / release))

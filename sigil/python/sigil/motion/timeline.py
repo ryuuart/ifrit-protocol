@@ -6,46 +6,56 @@ import math
 from typing import Any, Callable, Sequence
 
 from .easing import Easing, ease
-from .values import clamp, lerp, seconds
+from .values import clamp, finite, lerp, seconds
 
 
-def tween(t: float, start: Any, end: Any, duration: float | str, delay: float | str = 0.0,
+def tween(time: float, start: Any, end: Any, duration: float | str, delay: float | str = 0.0,
           easing: str | Easing = "ease-in-out") -> Any:
-    """The value at ``t`` of a move from ``start`` to ``end``.
+    """The value at ``time`` of a move from ``start`` to ``end``.
 
     The move begins at ``delay``, lasts ``duration`` and holds ``start``
     before it and ``end`` after it.
     """
+    finite(time=time)
     duration, delay = seconds(duration), seconds(delay)
     if duration <= 0.0:
-        return end if t >= delay else start
-    return lerp(start, end, ease(easing)(clamp((t - delay) / duration)))
+        return end if time >= delay else start
+    return lerp(start, end, ease(easing)(clamp((time - delay) / duration)))
 
 
-def spring(t: float, start: float, end: float, stiffness: float = 170.0, damping: float = 26.0,
+def spring(time: float, start: float, end: float, stiffness: float = 170.0, damping: float = 26.0,
            mass: float = 1.0, velocity: float = 0.0) -> float:
-    """The position at ``t`` of a spring released at ``start`` toward ``end``.
+    """The position at ``time`` of a spring released at ``start`` toward ``end``.
 
     This is the closed form of a damped spring, so it is a pure function of
     time: no stepping, and the same answer whatever frames were asked for
-    before. ``velocity`` is the speed it is released with, in units a second.
+    before. ``velocity`` is the speed it is released with, in units a
+    second. With no ``stiffness`` nothing pulls it, and it goes only as
+    far as its velocity carries it.
     """
-    if t <= 0.0:
+    finite(time=time, stiffness=stiffness, damping=damping, mass=mass, velocity=velocity)
+    if stiffness < 0.0 or mass <= 0.0:
+        name, value = ("mass", mass) if mass <= 0.0 else ("stiffness", stiffness)
+        raise ValueError(f"'{name}' of a spring is more than 0, not {value!r}")
+    if time <= 0.0:
         return start
+    if stiffness == 0.0:
+        slowing = damping / mass
+        return start + velocity * (-math.expm1(-slowing * time) / slowing if slowing else time)
     offset = start - end
     natural = math.sqrt(stiffness / mass)
     ratio = damping / (2.0 * math.sqrt(stiffness * mass))
     if ratio < 1.0:
         damped = natural * math.sqrt(1.0 - ratio * ratio)
-        envelope = math.exp(-ratio * natural * t)
+        envelope = math.exp(-ratio * natural * time)
         swing = (velocity + ratio * natural * offset) / damped
-        return end + envelope * (offset * math.cos(damped * t) + swing * math.sin(damped * t))
+        return end + envelope * (offset * math.cos(damped * time) + swing * math.sin(damped * time))
     if ratio == 1.0:
-        return end + (offset + (velocity + natural * offset) * t) * math.exp(-natural * t)
+        return end + (offset + (velocity + natural * offset) * time) * math.exp(-natural * time)
     spread = natural * math.sqrt(ratio * ratio - 1.0)
     fast, slow = -ratio * natural - spread, -ratio * natural + spread
     slow_part = (velocity - fast * offset) / (slow - fast)
-    return end + (offset - slow_part) * math.exp(fast * t) + slow_part * math.exp(slow * t)
+    return end + (offset - slow_part) * math.exp(fast * time) + slow_part * math.exp(slow * time)
 
 
 def keyframes(frames: Sequence[tuple], easing: str | Easing = "linear") -> Callable[[float], Any]:
@@ -60,13 +70,13 @@ def keyframes(frames: Sequence[tuple], easing: str | Easing = "linear") -> Calla
     ordered = sorted(frames, key=lambda frame: seconds(frame[0]))
     times = [seconds(frame[0]) for frame in ordered]
 
-    def value_at(t: float) -> Any:
-        if t <= times[0]:
+    def value_at(time: float) -> Any:
+        if time <= times[0]:
             return ordered[0][1]
         for index in range(1, len(ordered)):
-            if t <= times[index]:
+            if time <= times[index]:
                 span = times[index] - times[index - 1]
-                progress = 1.0 if span <= 0.0 else (t - times[index - 1]) / span
+                progress = 1.0 if span <= 0.0 else (time - times[index - 1]) / span
                 arriving = ordered[index][2] if len(ordered[index]) > 2 else easing
                 return lerp(ordered[index - 1][1], ordered[index][1], ease(arriving)(progress))
         return ordered[-1][1]

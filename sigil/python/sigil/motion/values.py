@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
+from numbers import Number
 from typing import Any
 
+from .. import color
 from .._native import parse_duration
 
 
@@ -11,7 +15,17 @@ def seconds(duration: float | str) -> float:
     """A length of time in seconds, from a number of seconds or CSS time text."""
     if isinstance(duration, str):
         return parse_duration(duration)
-    return float(duration)
+    duration = float(duration)
+    if math.isnan(duration):
+        raise ValueError("a length of time is a number of seconds or text such as '300ms', not nan")
+    return duration
+
+
+def finite(**given: Any) -> None:
+    """Refuses any of ``given`` that is a number and not a finite one, naming it. An array is taken as it is."""
+    for name, value in given.items():
+        if isinstance(value, Number) and not math.isfinite(value):
+            raise ValueError(f"'{name}' takes a finite number, not {value!r}")
 
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -20,10 +34,21 @@ def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
 
 
 def lerp(start: Any, end: Any, amount: float) -> Any:
-    """The value ``amount`` of the way from ``start`` to ``end``; sequences go element by element."""
-    if isinstance(start, (int, float)):
+    """The value ``amount`` of the way from ``start`` to ``end``.
+
+    Numbers and arrays are mixed as they are, a sequence element by
+    element, and text as the colour it names, by :func:`sigil.color.mix`.
+    """
+    if isinstance(start, (int, float)) or isinstance(start, Number) or hasattr(start, "dtype"):
         return start + (end - start) * amount
-    return type(start)(lerp(a, b, amount) for a, b in zip(start, end, strict=True))
+    if isinstance(start, str) or isinstance(end, str):
+        return color.mix(start, end, amount)
+    if not isinstance(start, Iterable):
+        raise TypeError(f"there is nothing between {start!r} and {end!r}: "
+                        "lerp takes numbers, arrays, colours and sequences of them")
+    between = [lerp(one, other, amount) for one, other in zip(start, end, strict=True)]
+    # A named tuple takes its fields one by one.
+    return start._make(between) if hasattr(start, "_make") else type(start)(between)
 
 
 def remap(value: float, from_low: float, from_high: float, to_low: float, to_high: float) -> float:

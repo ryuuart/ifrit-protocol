@@ -25,7 +25,9 @@ from typing import TYPE_CHECKING, Literal, Sequence
 
 from . import motion
 from .arrange import Rectangle
+from .elements.transform import angle as read_angle
 from .geometry import Transform
+from .motion.values import finite
 from .text import Glyph, Layout, Placed
 
 if TYPE_CHECKING:
@@ -39,15 +41,23 @@ class Move:
     """How far from rest a piece is: carried, turned, scaled and skewed about its own centre, and faded.
 
     ``translate``, ``rotate``, ``scale`` and ``opacity`` are CSS's
-    properties of those names, with angles in radians. ``skew`` leans the
-    piece along x and along y, inside the other three.
+    properties of those names. ``skew`` leans the piece along x and along
+    y, inside the other three. An angle is a number of radians, or CSS's
+    text for one such as ``"-8deg"``, which the move keeps as radians.
     """
 
     translate: tuple[float, float] = (0.0, 0.0)
-    rotate: float = 0.0
+    rotate: float | str = 0.0
     scale: float | tuple[float, float] = 1.0
-    skew: tuple[float, float] = (0.0, 0.0)
+    skew: tuple[float | str, float | str] = (0.0, 0.0)
     opacity: float = 1.0
+
+    def __post_init__(self) -> None:
+        if isinstance(self.rotate, str):
+            object.__setattr__(self, "rotate", read_angle("rotate", self.rotate))
+        across, down = self.skew
+        if isinstance(across, str) or isinstance(down, str):
+            object.__setattr__(self, "skew", (read_angle("skew", across), read_angle("skew", down)))
 
     def __add__(self, other: Move) -> Move:
         """Both moves at once: distances and angles add, scales and opacities multiply."""
@@ -58,11 +68,11 @@ class Move:
                     (lean_x + other.skew[0], lean_y + other.skew[1]), self.opacity * other.opacity)
 
     def __mul__(self, amount: float) -> Move:
-        """This much of the move: none of it at 0, all of it at 1, and the opposite way at -1."""
+        """This much of the move: none of it at 0, all of it at 1, the opposite way at -1, and never more than opaque."""
         wide, high = _pair(self.scale)
         return Move((self.translate[0] * amount, self.translate[1] * amount), self.rotate * amount,
                     (1.0 + (wide - 1.0) * amount, 1.0 + (high - 1.0) * amount),
-                    (self.skew[0] * amount, self.skew[1] * amount), 1.0 + (self.opacity - 1.0) * amount)
+                    (self.skew[0] * amount, self.skew[1] * amount), motion.clamp(1.0 + (self.opacity - 1.0) * amount))
 
 
 def _pair(scale: float | tuple[float, float]) -> tuple[float, float]:
@@ -157,6 +167,7 @@ def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: f
     a ``duration`` of 0 the pieces appear one by one, as typed. ``time``
     is counted from when the first sets out; run it backwards for an exit.
     """
+    finite(index=index, time=time)
     since, lasts = time - motion.stagger(index, each), motion.seconds(duration)
     progress = motion.clamp(since / lasts) if lasts > 0.0 else float(since >= 0.0)
     if progress == 1.0:
@@ -171,6 +182,7 @@ def wave(index: float, time: float, reach: Move = Move((0.0, 6.0)), *, each: flo
 
     It swings once a second, or at the ``frequency`` or ``period`` given.
     """
+    finite(index=index, time=time)
     return reach * motion.sine(time - motion.stagger(index, each), frequency=frequency, period=period)
 
 
@@ -208,6 +220,9 @@ def scramble(content: str, time: float, *, each: float | str = "30ms", duration:
     times a second. White space stays, and the length is the same. Set it
     in a fixed-width family, or the letters after one that changes move.
     """
+    if not characters:
+        raise ValueError("'characters' is what an unsettled letter is drawn from, and holds none")
+    finite(time=time, frequency=frequency)
     lasts, step = motion.seconds(duration), motion.seconds(each)
     turn = math.floor(time * frequency) * len(content)
     settled, index = [], 0

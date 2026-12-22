@@ -251,6 +251,8 @@ def ease(name_or_function: str | Easing) -> Easing:
     """The easing a name or CSS text selects, such as ``"ease-out"`` or ``"steps(4)"``, or the function itself."""
     if callable(name_or_function):
         return name_or_function
+    if not isinstance(name_or_function, str):
+        raise TypeError(f"an easing is a name, CSS text or a function of progress, not {name_or_function!r}")
     found = EASINGS.get(name_or_function)
     if found is None:
         # CSS reads its keywords and function names in any letter case.

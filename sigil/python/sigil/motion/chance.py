@@ -13,12 +13,17 @@ import zlib
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Sequence, TypeVar, overload
 
+from .._checked import seed as read_seed
+from .values import finite
 from .waves import Time
 
 if TYPE_CHECKING:
     import numpy
 
 Item = TypeVar("Item")
+
+#: The most octaves of noise: each past it would be of numbers too large to have a part between them.
+OCTAVES = 32
 
 _WORD = 0xFFFFFFFFFFFFFFFF
 _STRIDE = 0x9E3779B97F4A7C15
@@ -34,7 +39,8 @@ def _scrambled(bits: Any) -> Any:
 @lru_cache(maxsize=1024)
 def _key(use: str, seed: int | str) -> int:
     """Where a seed's draws start, apart from what another use draws from the same seed."""
-    number = zlib.crc32(seed.encode()) if isinstance(seed, str) else operator.index(seed)
+    seed = read_seed(seed)
+    number = zlib.crc32(seed.encode()) if isinstance(seed, str) else seed
     return _scrambled((number * _STRIDE + zlib.crc32(use.encode())) & _WORD)
 
 
@@ -48,24 +54,35 @@ def _unit(index: Any, key: int) -> Any:
 
 
 @overload
-def random(index: int, low: float = 0.0, high: float = 1.0, *, by: float | None = None,
-           seed: int | str = 0) -> float: ...
+def random(index: int, *, step: float | None = None, seed: int | str = 0) -> float: ...
 @overload
-def random(index: numpy.ndarray, low: float = 0.0, high: float = 1.0, *, by: float | None = None,
+def random(index: int, low: float, high: float, *, step: float | None = None, seed: int | str = 0) -> float: ...
+@overload
+def random(index: numpy.ndarray, *, step: float | None = None, seed: int | str = 0) -> numpy.ndarray: ...
+@overload
+def random(index: numpy.ndarray, low: float, high: float, *, step: float | None = None,
            seed: int | str = 0) -> numpy.ndarray: ...
-def random(index: Any, low: float = 0.0, high: float = 1.0, *, by: float | None = None, seed: int | str = 0) -> Any:
-    """The number that chance gives ``index``, from ``low`` to ``high``, in steps of ``by`` when it is said.
+def random(index: Any, low: float | None = None, high: float | None = None, *, step: float | None = None,
+           seed: int | str = 0) -> Any:
+    """The number that chance gives ``index``, from ``low`` to ``high`` or from 0 to 1, by a ``step`` when it is said.
 
-    ``random(index, 1, 6, by=1)`` is a die, both ends among its faces.
+    ``random(index, 1, 6, step=1)`` is a die, both ends among its faces.
+    The index comes first: it is what makes one draw another. Beside
+    Python's own module of this name it is written ``motion.random``.
     """
+    if (low is None) != (high is None):
+        raise TypeError("random takes an index and then a low and a high, or neither: random(index, 1, 6)")
+    if low is None:
+        low, high = 0.0, 1.0
     drawn = _unit(index, _key("random", seed))
-    if by is None:
+    if step is None:
         return low + (high - low) * drawn
-    if by <= 0.0:
-        raise ValueError(f"random goes by a step above 0, not {by}")
+    finite(step=step)
+    if step <= 0.0:
+        raise ValueError(f"random goes by a step above 0, not {step}")
     # A range that is a whole number of steps but for rounding holds its end.
-    count = max(math.floor((high - low) / by + 0.001), 0) + 1
-    return low + by * (drawn * count // 1)
+    count = max(math.floor((high - low) / step + 0.001), 0) + 1
+    return low + step * (drawn * count // 1)
 
 
 def random_item(index: int, items: Sequence[Item], *, seed: int | str = 0) -> Item:
@@ -75,16 +92,17 @@ def random_item(index: int, items: Sequence[Item], *, seed: int | str = 0) -> It
     return items[int(_unit(index, _key("random_item", seed)) * len(items))]
 
 
-def noise(t: Time, low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0, seed: int | str = 0,
+def noise(time: Time, low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0, seed: int | str = 0,
           octaves: int = 1, falloff: float = 0.5) -> Time:
     """A smooth wander between ``low`` and ``high``, making for a new value ``frequency`` times a second.
 
     Each octave past the first adds a tremble twice as quick and
     ``falloff`` as strong, and leaves the range as it is.
     """
-    if octaves < 1:
-        raise ValueError(f"noise takes at least one octave, not {octaves}")
-    position = t * frequency
+    if not 1 <= octaves <= OCTAVES:
+        raise ValueError(f"'octaves' is a whole number from 1 to {OCTAVES}, not {octaves!r}")
+    finite(time=time, frequency=frequency, falloff=falloff)
+    position = time * frequency
     total, weight, weights = 0.0, 1.0, 0.0
     for octave in range(octaves):
         cell = position // 1.0

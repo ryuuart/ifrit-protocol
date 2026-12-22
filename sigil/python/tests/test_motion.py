@@ -1,6 +1,9 @@
+import math
+
+import numpy as np
 import pytest
 
-from sigil import motion
+from sigil import arrange, color, motion
 
 
 def test_a_tween_holds_its_ends_and_eases_between():
@@ -28,10 +31,55 @@ def test_a_spring_is_a_function_of_time_that_comes_to_rest():
     assert 0.9 < over <= 1.0
 
 
-def test_keyframes_stagger_and_loops():
+def test_a_spring_that_nothing_pulls_goes_as_far_as_its_velocity_carries_it():
+    assert motion.spring(3, 5, 9, stiffness=0) == 5
+    assert motion.spring(3, 5, 9, stiffness=0, damping=0, velocity=2) == 11
+    assert motion.spring(100, 0, 9, stiffness=0, damping=4, velocity=2) == pytest.approx(0.5)
+    # A spring that hardly pulls is all but the same.
+    assert motion.spring(3, 0, 9, stiffness=1e-9, damping=4, velocity=2) == pytest.approx(
+        motion.spring(3, 0, 9, stiffness=0, damping=4, velocity=2), abs=1e-6)
+    for name, value in (("mass", 0), ("stiffness", -1), ("mass", math.nan)):
+        with pytest.raises(ValueError, match=f"'{name}'"):
+            motion.spring(1, 0, 1, **{name: value})
+
+
+def test_a_move_is_between_two_of_anything_that_has_a_between():
+    place = arrange.Placement(0, 10, 1), arrange.Placement(10, 20, 3)
+    cases = [
+        ((0, 4), 1), (((0, 4), (8, 8)), (2, 5)), (([0, 4], [8, 8]), [2, 5]), (place, arrange.Placement(2.5, 12.5, 1.5)),
+        ((np.float32(0), np.float32(4)), 1), (("red", "blue"), color.mix("red", "blue", 0.25)),
+        (((0, "red"), (4, "blue")), (1, color.mix("red", "blue", 0.25))),
+    ]
+    for (start, end), between in cases:
+        for moved in (motion.lerp(start, end, 0.25), motion.tween(0.25, start, end, 1, easing="linear"),
+                      motion.keyframes([(0, start), (1, end)])(0.25)):
+            assert moved == between and type(moved) is type(between) or moved == pytest.approx(between), start
+    halfway = motion.lerp(np.array([0.0, 2.0]), np.array([1.0, 4.0]), 0.5)
+    assert halfway.tolist() == [0.5, 3.0]
+    with pytest.raises(TypeError, match="nothing between"):
+        motion.lerp(None, None, 0.5)
+
+
+def test_keyframes_pass_through_every_frame_and_hold_the_first_and_the_last():
     track = motion.keyframes([(0, 0.0), ("1s", 10.0), (3, 30.0, "ease-in")])
-    assert [track(t) for t in (-1, 0, 0.5, 1, 4)] == [0.0, 0.0, 5.0, 10.0, 30.0]
-    assert 10.0 < track(2) < 20.0
+    assert [track(time) for time in (-1, 0, 0.5, 1, 4)] == [0.0, 0.0, 5.0, 10.0, 30.0]
+
+
+def test_a_frame_with_an_easing_shapes_the_stretch_that_arrives_at_it():
+    track = motion.keyframes([(0, 0.0), (1, 10.0), (3, 30.0, "ease-in")])
+    assert track(2) == pytest.approx(10 + 20 * motion.ease("ease-in")(0.5))
+
+
+def test_a_stagger_is_the_delay_of_the_item_at_an_index():
     assert motion.stagger(3, "50ms", 0.1) == pytest.approx(0.25)
-    assert motion.loop(2.5, 1) == pytest.approx(0.5)
-    assert motion.ping_pong(0.75, 1) == pytest.approx(0.5)
+
+
+def test_progress_through_a_period_repeats_from_its_start_or_there_and_back():
+    assert [motion.loop(time, 1) for time in (0, 0.5, 1, 2.5)] == [0, 0.5, 0, 0.5]
+    assert [motion.ping_pong(time, 1) for time in (0, 0.25, 0.5, 0.75, 1)] == [0, 0.5, 1, 0.5, 0]
+
+
+def test_a_value_is_carried_from_one_range_to_another_and_past_its_ends():
+    assert [motion.remap(value, 10, 20, 0, 1) for value in (5, 10, 15, 20)] == [-0.5, 0, 0.5, 1]
+    assert motion.remap(3, 1, 2, 100, 0) == -100
+    assert motion.remap(7, 4, 4, 5, 6) == 5

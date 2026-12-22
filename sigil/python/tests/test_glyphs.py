@@ -71,6 +71,18 @@ def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
     assert near(first * 0, Move()) and near(first * 1, first)
 
 
+def test_an_angle_of_a_move_may_be_text_and_no_part_of_a_move_is_more_than_opaque():
+    assert Move(rotate="90deg", skew=("0.25turn", 0.5)) == Move(rotate=math.pi / 2, skew=(math.pi / 2, 0.5))
+    faded = Move(opacity=0.4)
+    assert [(faded * amount).opacity for amount in (-1, 0, 0.5, 1, 9)] == pytest.approx([1, 1, 0.7, 0.4, 0])
+
+
+def test_a_ligature_is_one_piece_until_ligatures_are_off(instrument):
+    counts = [len(glyphs.split(text.layout("office", size=10, family=instrument, features=features)))
+              for features in ("", '"liga" 0')]
+    assert counts[0] < counts[1] == 6
+
+
 def test_a_piece_is_drawn_as_the_pen_draws_its_glyphs_and_faded_as_one(instrument):
     layout = text.layout("ab", size=10, family=instrument)
     word, = glyphs.split(layout, "words")
