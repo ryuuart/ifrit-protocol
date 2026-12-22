@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use sigil_core::Color;
 
+use crate::Instances;
+
 /// Where the scene is seen from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Camera {
@@ -234,6 +236,9 @@ pub struct Object {
     /// A rotation as a quaternion: x, y, z, w.
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
+    /// With these the body is drawn once at each of their places, every
+    /// one inside the object's own, and not where the object itself is.
+    pub instances: Option<Instances>,
 }
 
 /// How light brighter than a screen can show is brought into range.

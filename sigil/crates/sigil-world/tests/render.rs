@@ -4,7 +4,7 @@
 //! them on a machine that has none; without it a missing device fails.
 
 use sigil_core::Color;
-use sigil_world::{Alpha, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap, World};
+use sigil_world::{Alpha, Camera, Instances, Light, Material, Mesh, Object, Place, Scene, Texel, Tonemap, World};
 
 const SIZE: u32 = 64;
 
@@ -147,6 +147,7 @@ fn object(key: &str, mesh: Mesh, material: Material) -> Object {
         translation: [0.0; 3],
         rotation: [0.0, 0.0, 0.0, 1.0],
         scale: [1.0; 3],
+        instances: None,
     }
 }
 
@@ -478,6 +479,52 @@ fn a_world_renders_what_a_scene_describes() {
     let frame = world.render(&slab).unwrap();
     let (metal, plain) = (pixel(&frame, 8, 32)[0], pixel(&frame, 56, 32)[0]);
     assert!(plain > metal.saturating_add(25), "metal {metal} beside what is not {plain}");
+
+    // A body at many places is the bodies stated one by one, in the
+    // object's own placement, and follows its places, how many there are
+    // and what colours them from one frame to the next.
+    let squares = |bodies: &[(f32, f32, Color)], many: bool| {
+        let mesh = Mesh::Rectangle { width: 0.4, height: 0.3 };
+        let place = |x: f32, turn: f32| Place {
+            translation: [x, 0.2, 0.0],
+            rotation: [0.0, 0.0, (turn / 2.0).sin(), (turn / 2.0).cos()],
+            scale: [1.0, 1.5, 1.0],
+        };
+        let mut scene = flat();
+        if many {
+            let places = bodies.iter().map(|(x, turn, _)| place(*x, *turn)).collect();
+            let colors = bodies.iter().map(|(_, _, color)| *color).collect();
+            let mut crowd = object("crowd", mesh, unlit(Color::WHITE));
+            crowd.translation = [0.0, -0.3, 0.0];
+            crowd.instances = Some(Instances::new(places, Some(colors)).unwrap());
+            scene.objects.push(crowd);
+        } else {
+            for (index, (x, turn, color)) in bodies.iter().enumerate() {
+                let mut single = object(&index.to_string(), mesh.clone(), unlit(*color));
+                let Place { translation, rotation, scale } = place(*x, *turn);
+                (single.translation, single.rotation, single.scale) = (translation, rotation, scale);
+                single.translation[1] -= 0.3;
+                scene.objects.push(single);
+            }
+        }
+        scene
+    };
+    let (red, green, blue) = (Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0), Color::rgb(0.0, 0.0, 1.0));
+    for bodies in [
+        vec![(-0.6, 0.0, red), (0.0, 0.5, green), (0.6, 1.0, red)],
+        vec![(-0.5, 0.3, blue), (0.1, 0.5, green)],
+        vec![(-0.5, 0.0, blue), (0.0, 0.0, red), (0.5, 0.0, green), (0.8, 0.2, blue)],
+    ] {
+        let many = world.render(&squares(&bodies, true)).unwrap();
+        let single = world.render(&squares(&bodies, false)).unwrap();
+        assert_eq!(many, single, "{bodies:?}");
+        let middle = pixel(&many, 32 + (bodies[1].0 * 32.0) as u32, 35);
+        let color = bodies[1].2;
+        assert!(near(middle, [color.r, color.g, color.b, 1.0].map(|part| (part * 255.0) as u8)), "{middle:?}");
+    }
+    let place = Place { translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+    let uneven = Instances::new(vec![place], Some(vec![red, blue])).unwrap_err().to_string();
+    assert!(uneven.contains("2 colours for 1 places"), "{uneven}");
 
     // A texture of another size than the frame is not one to render into.
     world.resize(32, 16).unwrap();

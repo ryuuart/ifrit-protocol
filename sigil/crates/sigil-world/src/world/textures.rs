@@ -114,8 +114,13 @@ impl World {
                 let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
                 for placed in self.objects.values() {
                     let wears = placed.described.material.textures().any(|worn| worn == name);
-                    if wears && let Some(material) = materials.get_mut(placed.material.id()) {
-                        let _ = material.into_inner();
+                    if !wears {
+                        continue;
+                    }
+                    for handle in placed.materials() {
+                        if let Some(material) = materials.get_mut(handle.id()) {
+                            let _ = material.into_inner();
+                        }
                     }
                 }
             }

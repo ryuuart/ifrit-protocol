@@ -19,10 +19,12 @@
 //! that device another library reads.
 
 mod exchange;
+mod instances;
 mod scene;
 mod texel;
 mod world;
 
+pub use instances::{Instances, Place};
 pub use texel::Texel;
 pub use scene::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Tonemap};
 pub use world::World;

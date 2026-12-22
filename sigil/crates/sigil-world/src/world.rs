@@ -22,6 +22,7 @@ use crate::exchange::Exchange;
 use crate::texel::{decoding, encoded, encoding};
 use crate::scene::{Light, Scene};
 
+mod bodies;
 mod describe;
 mod textures;
 

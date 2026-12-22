@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use sigil_core::{Error, Result};
 
 use super::World;
+use super::bodies::{Bodies, Body};
 use super::textures::Worn;
 use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
@@ -21,7 +22,16 @@ pub(super) struct Placed {
     entity: Entity,
     pub(super) described: scene::Object,
     mesh: Handle<Mesh>,
-    pub(super) material: Handle<StandardMaterial>,
+    material: Handle<StandardMaterial>,
+    /// The bodies the object is drawn as, where it is drawn at many places.
+    bodies: Option<Bodies>,
+}
+
+impl Placed {
+    /// Every material the object is drawn in.
+    pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<StandardMaterial>> {
+        std::iter::once(&self.material).chain(self.bodies.iter().flat_map(Bodies::materials))
+    }
 }
 
 impl World {
@@ -119,8 +129,17 @@ impl World {
                 rotation: Quat::from_array(object.rotation).normalize(),
                 scale: Vec3::from(object.scale),
             };
-            let placed = match self.objects.remove(&object.key) {
-                Some(mut placed) => {
+            // An object drawn at many places has no body of its own, so one
+            // that comes to be is made anew.
+            let before = match self.objects.remove(&object.key) {
+                Some(placed) if placed.bodies.is_some() != object.instances.is_some() => {
+                    world.despawn(placed.entity);
+                    None
+                }
+                before => before,
+            };
+            let mut placed = match before {
+                Some(placed) => {
                     let relief = object.material.normal_texture.is_some();
                     if placed.described.mesh != object.mesh
                         || placed.described.material.normal_texture.is_some() != relief
@@ -135,7 +154,6 @@ impl World {
                             .insert(placed.material.id(), material);
                     }
                     world.entity_mut(placed.entity).insert(transform);
-                    placed.described = object.clone();
                     placed
                 }
                 None => {
@@ -144,17 +162,41 @@ impl World {
                     let material = world
                         .resource_mut::<Assets<StandardMaterial>>()
                         .add(build_material(&object.material, &self.textures));
-                    let entity = world
-                        .spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform))
-                        .id();
+                    let entity = if object.instances.is_some() {
+                        world.spawn((transform, Visibility::default())).id()
+                    } else {
+                        world
+                            .spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform))
+                            .id()
+                    };
                     Placed {
                         entity,
-                        described: object.clone(),
+                        described: scene::Object {
+                            instances: None,
+                            ..object.clone()
+                        },
                         mesh,
                         material,
+                        bodies: object.instances.is_some().then(Bodies::default),
                     }
                 }
             };
+            if let (Some(bodies), Some(instances)) = (&mut placed.bodies, &object.instances) {
+                let body = Body {
+                    object: placed.entity,
+                    mesh: &placed.mesh,
+                    material: &placed.material,
+                    described: &object.material,
+                    textures: &self.textures,
+                };
+                if placed.described.material != object.material {
+                    bodies.repaint(world, &body);
+                }
+                if placed.described.instances.as_ref() != Some(instances) {
+                    bodies.place(world, instances, &body);
+                }
+            }
+            placed.described = object.clone();
             kept.insert(object.key.clone(), placed);
         }
         for (_, gone) in self.objects.drain() {
@@ -166,7 +208,7 @@ impl World {
     }
 }
 
-fn color(color: sigil_core::Color) -> Color {
+pub(super) fn color(color: sigil_core::Color) -> Color {
     Color::srgba(color.r, color.g, color.b, color.a)
 }
 
@@ -303,7 +345,7 @@ fn unoriented(mesh: &scene::Mesh) -> Mesh {
     }
 }
 
-fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> StandardMaterial {
+pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> StandardMaterial {
     let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
     let [red, green, blue] = material.emissive;
     StandardMaterial {

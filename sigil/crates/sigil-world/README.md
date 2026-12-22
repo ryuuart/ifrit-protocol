@@ -12,7 +12,10 @@ gets the frame back, as bytes or as a texture of that device.
 A scene is a `Camera`, an `Ambient` light, `Light`s (directional, point,
 spot) and keyed `Object`s. An object is a `Mesh` (a rectangle, box,
 sphere, cylinder, torus, or `Triangles` given point by point), a
-`Material` and a placement. A mesh of triangles holds its lists shared,
+`Material` and a placement. An object with `Instances` is its one body at
+each of many `Place`s inside its own placement, each in a colour of its
+own where it is given colours: the bodies share a mesh, and those of one
+colour a material, so the renderer draws them together. A mesh of triangles holds its lists shared,
 so a scene described again with the same lists is copied and compared
 without reading them, and a mesh that stays the same costs a render
 nothing however many points it has. A material names the pixels it wears, given
