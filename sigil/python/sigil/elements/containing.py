@@ -33,7 +33,12 @@ def depth(placed) -> int:
 class Containing:
     """The elements out of the flow of one tree, each with where it stands from its containing block's corner."""
 
-    def __init__(self):
+    def __init__(self, boxes):
+        self._boxes = boxes
+        # A box laid out nowhere, for each element left holding nothing, and
+        # whether any element was ever out of the flow, before which none is.
+        self._nothing: dict[object, int] = {}
+        self._used = False
         # Where the boxes put each element that is, or since it was mounted
         # was, out of the flow. It is kept once the element is back in the
         # flow, where it is from the box the element is in.
@@ -51,8 +56,24 @@ class Containing:
         self._apart = None
         if _position(placed) in ("absolute", "fixed") and placed not in self._stands:
             self._stands[placed] = (placed.place.x, placed.place.y)
+            self._used = True
+
+    def emptied(self, placed) -> list[int]:
+        """The boxes an element that holds nothing any longer is given in place of its children."""
+        # workaround: Taffy goes on placing the boxes out of the flow a box was
+        # last measured against, let go or not, once that box has no children
+        # at all, so it is given one that is laid out nowhere.
+        if not self._used or placed.element.kind.measured:
+            return []
+        if placed not in self._nothing:
+            nothing = self._nothing[placed] = self._boxes.create()
+            self._boxes.set(nothing, "display", "none")
+        return [self._nothing[placed]]
 
     def released(self, placed) -> None:
+        nothing = self._nothing.pop(placed, None)
+        if nothing is not None:
+            self._boxes.remove(nothing)
         if self._stands.pop(placed, None) is not None:
             self._apart = None
 

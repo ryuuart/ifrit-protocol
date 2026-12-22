@@ -314,7 +314,7 @@ class BoxLayout(Layout):
         self._deepened: set = set()
         # What the elements out of the flow are measured against, and the
         # contents lined up by their baselines.
-        self._containing = Containing()
+        self._containing = Containing(self._boxes)
         self._baselines = baselines.Baselines(self._boxes)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
@@ -415,7 +415,8 @@ class BoxLayout(Layout):
         return moved
 
     def ordered(self, placed) -> None:
-        self._boxes.set_children(placed.handle, [child.handle for child in placed.children])
+        self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
+                                 or self._containing.emptied(placed))
 
     def remeasure(self, placed) -> None:
         if self._baselines.fit(placed):

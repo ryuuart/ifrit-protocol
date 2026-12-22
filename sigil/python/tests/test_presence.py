@@ -2,6 +2,7 @@
 
 import gc
 import math
+import random
 import weakref
 
 import pytest
@@ -242,3 +243,51 @@ def test_a_sketch_shows_its_transitions_on_its_own_clock():
     session = Session(Fading)
     levels = [session.run_to(at).render("cpu").pixel(20, 20)[3] for at in (0.4, 1.0, 2.0)]
     assert levels[0] == 0 and abs(levels[1] - 128) <= 3 and levels[2] == 255
+
+
+def _described(chance, depth=0):
+    """A description drawn by chance, whose elements change, enter, leave and turn back."""
+    values = {"opacity": (0, 0.5, 1), "width": (10, 40, "50%"), "height": (8, 20), "translate_x": (0, 10, "50%"),
+              "fill": ("#ff0000", "transparent", None), "size": (8, "2em"), "ink": ("#ffffff", "#00ff00"),
+              "padding": (0, "4px 8px"), "z_index": (0, 3), "margin_top": (2, "1em"), "rotate": (0, "90deg"),
+              "position": (None, "relative", "absolute"), "border_width": (0, 2)}
+
+    def some(most):
+        return {name: chance.choice(values[name]) for name in chance.sample(sorted(values), chance.randint(0, most))}
+
+    children = []
+    for key in chance.sample("abcde", chance.randint(0, 4)):
+        declared = some(5)
+        if chance.random() < 0.7:
+            declared["transition"] = chance.choice(("1s", "opacity 1s, width 2s 0.5s", "all 0.5s steps(3)", "ink 1s"))
+        if chance.random() < 0.4:
+            declared["starting_style"] = some(3)
+        if chance.random() < 0.5:
+            declared["ending_style"] = some(3)
+        inside = [text("word"), *_described(chance, depth + 1)] if depth < 2 else [text("word")]
+        children.append(box(inside, key=chance.choice((key, None)), **declared))
+    return children
+
+
+def test_once_everything_has_changed_a_tree_is_the_one_its_description_makes_afresh():
+    def standing(placed):
+        own = {name: value for name, value in placed.own.items() if value is not None}
+        return (placed.key, placed.bounds, own, placed.inherited, placed.settings,
+                [standing(child) for child in placed.children])
+
+    for seed in range(40):
+        chance = random.Random(seed)
+        tree, now = Tree(200, 200), 0.0
+        for _ in range(12):
+            description = _described(chance)
+            tree.render(description)
+            if chance.random() < 0.8:
+                now += chance.choice((0.0, 0.1, 0.7))
+                Painter(now).paint(tree)
+        tree.update(now), tree.update(now + 100.0)
+        afresh = Tree(200, 200)
+        afresh.render(description)
+        afresh.update(0.0), afresh.update(100.0)
+        assert standing(tree.root) == standing(afresh.root), seed
+        assert len(tree) == len(afresh) and not tree._moving
+        assert tree.paint().transcript() == afresh.paint().transcript(), seed
