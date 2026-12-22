@@ -32,13 +32,18 @@ MONO = "'SF Mono', Menlo, 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, mo
 
 
 class Measures(NamedTuple):
-    """The size of a title, the size of the line under it, and the margins of the sheet they head, as CSS text."""
+    """The size of a title and of the line under it, the margins of the sheet they head, and the room beside a rule.
+
+    ``margin`` is CSS text. ``air`` is the room on each side of a hairline
+    that parts the sheet's content from its header or its footer.
+    """
 
     title: float
     lead: float
     margin: str
+    air: float
 
 
 def measures(spacious: bool) -> Measures:
     """The look's measures: roomy for a sheet that is read, or close for one that is filled."""
-    return Measures(30, 13, "32px 40px 24px") if spacious else Measures(22, 11.5, "20px 24px 16px")
+    return Measures(30, 13, "32px 40px 24px", 13) if spacious else Measures(22, 11.5, "20px 24px 16px", 8.5)

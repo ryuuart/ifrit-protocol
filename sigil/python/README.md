@@ -1139,8 +1139,8 @@ say where the key stands.
 
 ### The house's pieces: `sigil.kit`
 
-A sheet of specimens is made of six pieces, each a function that answers
-an element, and `sigil.kit.SHEET` is the sheet of rules that styles them
+A sheet of specimens is made of pieces, each a function that answers an
+element, and `sigil.kit.SHEET` is the sheet of rules that styles them
 all. The tree is given the sheet, and with it the look's ground, ink and
 type:
 
@@ -1165,23 +1165,64 @@ tree.render(kit.stage(
 ))
 ```
 
+What frames a sheet:
+
 - `sigil.kit.stage(*content, title, subtitle, footer)` is the whole
-  surface: a title over content that takes the room left.
+  surface: a title over content that takes the room left. `ruled=True`
+  draws a hairline under the title and over the footer.
 - `sigil.kit.section(heading, *content, note)` is content under a
   heading, a hairline running on from the heading and a note under it,
-  before the content.
+  before the content. `minor=True` sets the heading in a lesser register,
+  for a section inside a well.
 - `sigil.kit.comparison(*figures)` sets figures side by side in columns of
   one width.
 - `sigil.kit.figure(*content, label, code, caption)` is content under its
   name and the setting that made it, over its caption. A picture with a
   name and a remark is a `figure` round a `well`.
 - `sigil.kit.well(*content)` is the ground a specimen is shown on. An
-  element stands at its centre; a function of a graphics is a canvas over
-  all the room inside its padding.
+  element stands at its centre, or where `place` says (`"start"`,
+  `"end stretch"`: down, then across, as CSS `place-items` reads them); a
+  function of a graphics is a canvas over all the room inside its padding.
+- `sigil.kit.panel(*content, eyebrow, title, note)` is a bordered region
+  under a small line, a title and a note at the title's far edge, and
+  `sigil.kit.title_card(title, eyebrow, subtitle, notes)` a title between
+  its lines with notes ranged at the far edge. Both take `ruled=True`.
+- `sigil.kit.instrument(picture, *readings, picture_label, readings_label)`
+  is a picture beside a panel of what is read from it, and
+  `sigil.kit.thumbnail(*content, size=(320, 180), width=160)` is content
+  laid out at one size and shown at another.
+
+What shows a value. A share is a number from 0 to 1, and one beyond
+either end is read as that end:
+
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
   `f"{seconds:.2f} s"`.
+- `sigil.kit.meter(share, label, reading)` is a bar over its track and
+  `sigil.kit.gauge(share, reading)` a dial, whose track runs from `start`
+  to `stop` round a hole `inner` of its radius. `bar=` fills that one's bar.
+- `sigil.kit.scrollbar(view=, content=, at=)` is a thumb as long as the
+  share the view shows, `at` a share of its way along; `orientation` may
+  be `"horizontal"`.
+- `sigil.kit.timeline(marks)` is a rail with a tick at each `(share, name)`
+  and a lesser one at each bare share, `sigil.kit.legend(entries)` a list
+  of `(colour, name)` or `(colour, name, note)`, and
+  `sigil.kit.console(rows, visible=)` the last rows of a list, each text or
+  `(text, level)`: the sheet colours `warn` and `fail`, and `levels=` any
+  other.
+- `sigil.kit.ticker(*content, scrolled=, gap=)` is a row that runs past a
+  window with no seam. `scrolled` is how many units it has run to the
+  left, and the loop is as long as the row is laid out.
+
+```python
+level = 0.5 + 0.4 * math.sin(time)
+kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
+kit.gauge(level, f"{level:.2f}", start="-180deg", stop="0deg", inner=0.6)
+kit.timeline([(0, "start"), 0.25, (0.5, "cue"), 0.75, (1, "end")])
+kit.console(log, visible=5, levels={"cue": kit.PALETTE.sky})
+kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
+```
 
 `sigil.kit.source(call)` is the words a `lambda` is written in, so a
 specimen is labelled by the call that made it and the two never part:
@@ -1193,12 +1234,18 @@ kit.comparison(kit.figure(image(call(), width=200, height=120), code=kit.source(
 ```
 
 A piece states no colour, size or distance. It carries a class: its own
-name (`.stage`, `.section`, `.comparison`, `.figure`, `.well`), and for a
-line of text the name of the keyword that gave it (`.title`, `.subtitle`,
-`.footer`, `.heading`, `.note`, `.label`, `.code`, `.caption`). A measured
+name (`.stage`, `.well`, `.title_card`, `.meter`), and for a line of text
+the name of the keyword that gave it (`.title`, `.subtitle`, `.footer`,
+`.heading`, `.note`, `.label`, `.code`, `.caption`, `.eyebrow`). A measured
 value is `.output`, in a line that is `.reading`, in a list that is
-`.readings`; the others are `.header`, a stage's title with its subtitle,
-`.content`, what a stage holds, and `.hairline`. A rule after the kit's
+`.readings`. The parts are classes too: `.header`, a stage's title with its
+subtitle, `.content`, what a stage holds, and `.hairline`; `.titles`, the
+lines of a panel or a title card, `.titled`, a panel's title with its note,
+and `.notes`; the `.track` and `.bar` of a meter and a gauge, each an `.arc`
+in a gauge; a scrollbar's `.thumb`; a timeline's `.rail`, `.marks`, `.mark`
+and `.tick`; a legend's `.entry` and `.swatch`; a ticker's `.run`.
+`.minor`, `.ruled` and `.horizontal` stand beside another class, as in
+`.heading.minor`. A rule after the kit's
 restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
 
@@ -1208,7 +1255,10 @@ kit.well(draw, height=200, padding=24)
 kit.comparison(figures, grid_auto_flow="row", grid_template_columns="1fr 1fr")    # two to a row
 ```
 
-`sigil.kit.sheet(palette, spacious=False)` is the sheet in another
+`sigil.kit.PLAIN_SHEET` is a plainer look, given in the place of `SHEET`:
+wells with square corners that hold their content at the top left, a small
+monospaced heading and a title of regular weight.
+`sigil.kit.sheet(palette, spacious=False, plain=True)` is either in another
 `sigil.kit.Palette`, or with a smaller title and closer margins, and
 `sigil.kit.stylesheet(palette, spacious=False)` the same as CSS. A page
 that `sigil.kit.page` frames carries the same classes, `.stage`,

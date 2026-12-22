@@ -4,22 +4,36 @@ Nothing here is needed to draw. It is what a sketch reaches for when it
 wants to look like the others without deciding every colour and size.
 
 :data:`PALETTE`, :data:`SANS` and :data:`MONO` are the look as values, for
-a graphics. For components, :func:`stage`, :func:`section`,
-:func:`comparison`, :func:`figure`, :func:`well` and :func:`output` answer
-elements of :mod:`sigil.elements`, and :data:`SHEET` is the sheet that
-styles them, given to the tree they stand in. For a page of HTML,
+a graphics. For components, every piece is a function that answers an
+element of :mod:`sigil.elements`:
+
+- what frames a sheet: :func:`stage`, :func:`section`, :func:`comparison`,
+  :func:`figure`, :func:`well`, :func:`panel`, :func:`title_card`,
+  :func:`instrument` and :func:`thumbnail`;
+- what shows values: :func:`output`, :func:`meter`, :func:`gauge`,
+  :func:`scrollbar`, :func:`timeline`, :func:`legend` and :func:`console`;
+- :func:`ticker`, a strip that runs past.
+
+:data:`SHEET` is the sheet that styles them, given to the tree they stand
+in, :data:`PLAIN_SHEET` the plainer look of a technical sheet, and
+:func:`sheet` either in another palette or closer. For a page of HTML,
 :func:`page` is the frame and :data:`STYLESHEET` its CSS, in the same
 names. :func:`source` reads the words a call is written in, to label what
 it made with, and :func:`three_point` is the look's light, for a world.
 """
 
 from .document import STYLESHEET, page, stylesheet
+from .instrument import instrument, thumbnail
 from .light import three_point
 from .look import MONO, PALETTE, SANS, Palette
-from .pieces import SHEET, comparison, figure, output, section, sheet, stage, well
+from .pieces import comparison, figure, panel, section, stage, title_card, well
+from .readings import console, gauge, legend, meter, output, scrollbar, timeline
+from .sheets import PLAIN_SHEET, SHEET, sheet
 from .source import source
+from .ticker import ticker
 
 __all__ = [
-    "MONO", "PALETTE", "Palette", "SANS", "SHEET", "STYLESHEET", "comparison", "figure", "output", "page", "section",
-    "sheet", "source", "stage", "stylesheet", "three_point", "well",
+    "MONO", "PALETTE", "PLAIN_SHEET", "Palette", "SANS", "SHEET", "STYLESHEET", "comparison", "console", "figure",
+    "gauge", "instrument", "legend", "meter", "output", "page", "panel", "scrollbar", "section", "sheet", "source",
+    "stage", "stylesheet", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
 ]

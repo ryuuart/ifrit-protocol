@@ -16,7 +16,7 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True) -> str:
     ``.subtitle``, ``.content`` and ``.footer``. A page writes its own
     ``.section``, ``.label``, ``.caption``, ``.well`` and ``.output``.
     """
-    title, lead, margin = measures(spacious)
+    title, lead, margin, _ = measures(spacious)
     return f"""
 body {{ color: {palette.ink}; font-family: {SANS}; font-size: 14px; line-height: 1.4; }}
 .stage {{ display: flex; flex-direction: column; width: 100%; height: 100%;

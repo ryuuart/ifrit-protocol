@@ -39,7 +39,23 @@ def test_each_piece_says_what_it_was_given_in_order_and_nothing_for_what_it_was_
         (kit.figure("body"), ["body"]),
         (kit.comparison(kit.figure(name) for name in "abc"), ["a", "b", "c"]),
         (kit.well("body"), ["body"]),
+        (kit.panel("body", eyebrow="Eyebrow", title="Title", note="Note"), ["Eyebrow", "Title", "Note", "body"]),
+        (kit.panel("body", note="Note"), ["Note", "body"]),
+        (kit.panel("body"), ["body"]),
+        (kit.title_card("Title", eyebrow="Eyebrow", subtitle="Subtitle", notes=["one", "two"]),
+         ["Eyebrow", "Title", "Subtitle", "one", "two"]),
+        (kit.title_card("Title"), ["Title"]),
+        (kit.instrument("body", "one", "two"), ["Picture", "body", "Readings", "one", "two"]),
+        (kit.thumbnail("body", size=(40, 20), width=20), ["body"]),
         (kit.output({"Amplitude": "60 px", "Count": 3}), ["Amplitude", "60 px", "Count", "3"]),
+        (kit.meter(0.5, "Load", "50%"), ["Load", "50%"]),
+        (kit.meter(0.5), []),
+        (kit.gauge(0.5, "50%"), ["50%"]),
+        (kit.gauge(0.5), []),
+        (kit.timeline([(0, "start"), 0.5, (1, "end")]), ["start", "end"]),
+        (kit.legend([("red", "hot", "note"), ("blue", "cold")]), ["hot", "note", "cold"]),
+        (kit.console(["one", ("two", "warn")]), ["one", "two"]),
+        (kit.ticker("one", "two"), ["one", "two"]),
     ]
     assert [words(mounted(piece).root) for piece, _ in cases] == [said for _, said in cases]
 
@@ -49,12 +65,20 @@ def test_every_class_a_piece_carries_is_styled_by_the_sheet_and_every_rule_style
         kit.section("Heading", kit.comparison(
             kit.figure(kit.well("body"), kit.output({"Count": 3}), label="Label", code="code=1", caption="Caption"),
         ), note="Note"),
-        title="Title", subtitle="Subtitle", footer="Footer")
+        kit.panel(kit.title_card("Title", eyebrow="Eyebrow", notes=["one"], ruled=True), title="Title", note="Note"),
+        kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"),
+        kit.meter(0.5, "Load"), kit.gauge(0.5), kit.timeline([0, (1, "end")]), kit.legend([("red", "hot", "note")]),
+        kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
+        kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"),
+        title="Title", subtitle="Subtitle", footer="Footer", ruled=True)
 
-    def carried(element: Element) -> set[str]:
-        return set(element.classes).union(*(carried(child) for child in element.children))
+    def carried(element: Element) -> list[frozenset[str]]:
+        return [frozenset(element.classes)] + [names for child in element.children for names in carried(child)]
 
-    assert {f".{name}" for name in carried(whole)} | {":root"} == {each.selector for each in kit.SHEET}
+    sets = carried(whole)
+    named = [frozenset(each.selector.split(".")[1:]) for each in kit.SHEET if each.selector != ":root"]
+    assert set().union(*sets) == set().union(*named)
+    assert [names for names in named if not any(names <= carrying for carrying in sets)] == []
 
 
 def test_a_stage_fills_its_surface_and_keeps_its_footer_at_the_foot():
@@ -82,6 +106,47 @@ def test_a_well_centres_an_element_and_gives_a_function_all_the_room_inside_its_
     tree.render(kit.well(lambda graphics: sizes.append((graphics.width, graphics.height)), height=200, padding=20))
     tree.paint()
     assert sizes == [(260, 160)]
+
+
+def test_place_stands_what_a_well_holds_down_and_then_across_and_refuses_any_other_word():
+    def stands(place):
+        tree = mounted(kit.well(box(key="held", width=100, height=40), place=place, height=200), width=300)
+        return tree.bounds("held")[:2]
+
+    assert [stands(place) for place in ("start", "center", "end", "start end", "center start")] == [
+        (0, 0), (100, 80), (200, 160), (200, 0), (0, 80)]
+    held = mounted(kit.well(box(key="held", height=40), place="end stretch", height=200), width=300)
+    assert held.bounds("held") == (0, 160, 300, 40)
+    for wrong in ("middle", "", "start end start", 1):
+        with pytest.raises(ValueError, match="'place'"):
+            kit.well(place=wrong)
+
+
+def test_ruled_draws_a_hairline_under_a_header_and_over_a_footer_with_one_room_each_side_of_both():
+    tree = mounted(kit.stage("body", title="Title", footer="Footer", ruled=True))
+    header, content, footer = (every(tree.root, name)[0] for name in ("header", "content", "footer"))
+    assert (header.border, footer.border) == ((0, 0, 1, 0), (1, 0, 0, 0))
+    above, under = header.padding[2], content.bounds[1] - header.bounds[1] - header.bounds[3]
+    over, below = footer.bounds[1] - content.bounds[1] - content.bounds[3], footer.padding[0]
+    assert above == under == over == below > 0
+    plain = mounted(kit.stage("body", title="Title", footer="Footer"))
+    assert every(plain.root, "ruled") == []
+
+
+def test_a_thumbnail_is_the_shown_width_in_layout_and_paints_the_whole_of_what_it_holds():
+    tree = mounted(kit.thumbnail(box(key="held", width=320, height=180), size=(320, 180), width=160, key="shown"))
+    assert tree.bounds("shown") == (0, 0, 160, 90)
+    assert (tree.hit(159, 89).element.key, tree.bounds("held")[2:]) == ("held", (320, 180))
+
+
+def test_the_plain_sheet_squares_a_well_holds_its_content_at_the_top_left_and_makes_every_heading_the_lesser_one():
+    tree = Tree(300, 400, sheet=kit.PLAIN_SHEET)
+    tree.render([kit.section("One"), kit.section("Two", minor=True), kit.well(box(key="held", height=10), height=60)])
+    tree.lay_out()
+    first, second = every(tree.root, "heading")
+    assert first.inherited == second.inherited
+    well, = every(tree.root, "well")
+    assert (well.own["border_radius"], tree.bounds("held")) == (0, (*well.bounds[:3], 10))
 
 
 def test_a_later_rule_restyles_every_piece_of_a_class_and_a_keyword_or_a_class_one_of_them():
@@ -115,7 +180,8 @@ def test_a_page_and_a_tree_name_the_same_parts_by_the_same_classes():
 def test_a_close_sheet_differs_from_a_roomy_one_in_the_size_of_its_title_and_its_margins():
     close = {each.selector: each.declared for each in kit.sheet(spacious=False)}
     roomy = {each.selector: each.declared for each in kit.SHEET}
-    assert {name for name in roomy if close[name] != roomy[name]} == {".stage", ".title", ".subtitle"}
+    assert {name for name in roomy if close[name] != roomy[name]} == {
+        ".stage", ".title", ".subtitle", ".header.ruled", ".footer.ruled"}
     assert close[".title"]["size"] < roomy[".title"]["size"]
     assert kit.stylesheet(spacious=False) != kit.STYLESHEET
 
