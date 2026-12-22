@@ -280,9 +280,9 @@ def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",
 class Texture:
     """Pixels a material wears, and where they come from."""
 
-    #: A maker, an image, or a picture.
+    #: A maker, a composition, an image, or a picture.
     source: object
-    #: The size of a picture, in the units it was drawn in.
+    #: The size of a picture or a composition, in the units it was drawn in.
     width: float | None = None
     height: float | None = None
     #: Pixels a unit, on top of the frame's own scale: more for a surface
@@ -294,6 +294,8 @@ class Texture:
             worn = f"{type(self.source).__name__.lower()} {self.width:g} by {self.height:g}"
         elif isinstance(self.source, _native.Image):
             worn = f"image {self.source.width} by {self.source.height}"
+        elif isinstance(self.source, composition.Node):
+            worn = f"composition {self.width:g} by {self.height:g}"
         else:
             worn = f"picture {self.width:g} by {self.height:g}"
         return worn if self.density == 1.0 else f"{worn} at density {self.density:g}"
@@ -303,11 +305,21 @@ def _is_maker(value) -> bool:
     return callable(getattr(value, "_paint", None))
 
 
+def _extent(node: composition.Node) -> tuple[float, float]:
+    """The size of the makers a composition shows, the widest and the tallest of them; nothing when it shows none."""
+    if isinstance(node, composition.Shown):
+        return (float(getattr(node.maker, "width", None) or 0.0), float(getattr(node.maker, "height", None) or 0.0))
+    sizes = [_extent(inner) for inner in node._inputs_of()]
+    return (max((width for width, _ in sizes), default=0.0), max((height for _, height in sizes), default=0.0))
+
+
 def texture(source, width: float | None = None, height: float | None = None, *,
             density: float = 1.0) -> Texture:
-    """What a material wears: a maker, an image, or a picture and its size.
+    """What a material wears: a maker, a composition, an image, or a picture and its size.
 
     A maker is painted, at its own size, whenever the world wearing it is.
+    A composition is as large as the makers in it unless told otherwise,
+    and one of none, as a generated fill is, is given its size here.
     """
     if isinstance(source, Texture):
         return source if density == 1.0 else replace(source, density=float(density))
@@ -317,6 +329,13 @@ def texture(source, width: float | None = None, height: float | None = None, *,
         return Texture(source, float(source.width), float(source.height), float(density))
     if isinstance(source, _native.Image):
         return Texture(source, None, None, float(density))
+    if isinstance(source, composition.Node):
+        if width is None or height is None:
+            width, height = _extent(source)
+        if not (width > 0 and height > 0):
+            raise TypeError("a composition that shows no maker has no size of its own: "
+                            "give texture(composition, width, height)")
+        return Texture(source, float(width), float(height), float(density))
     if isinstance(source, _native.Picture):
         if width is None or height is None:
             raise TypeError("a picture has no size of its own: give texture(picture, width, height), "
@@ -324,7 +343,7 @@ def texture(source, width: float | None = None, height: float | None = None, *,
         return Texture(source, float(width), float(height), float(density))
     if isinstance(source, str):
         raise TypeError(f"a texture is the maker itself, not the name '{source}': pass the graphics, page or world")
-    raise TypeError(f"a texture is a maker, an image or a picture, not {source!r}")
+    raise TypeError(f"a texture is a maker, a composition, an image or a picture, not {source!r}")
 
 
 # The builders under names their own arguments do not hide.
@@ -359,6 +378,10 @@ class Material:
     relief_depth: float = 1.0
     #: How far a sharp edge of the relief is rounded over, in the same units.
     relief_shoulder: float = 0.0
+    #: A normal map, as glTF has them: which way the surface faces at
+    #: every point, each part carried from -1..1 into 0..1, with red to
+    #: the right of the drawing, green toward its top and blue out of it.
+    normal_texture: Texture | None = None
     #: An unlit surface shows its colour as it is, whatever the lights.
     unlit: bool = False
     #: A double sided surface is drawn, and lit, from behind too.
@@ -392,6 +415,8 @@ class Material:
         if self.relief is not None:
             notes.append(f"raised {self.relief_depth:g} where {self.relief.describe()} is white, "
                          f"over a shoulder of {self.relief_shoulder:g}")
+        if self.normal_texture is not None:
+            notes.append(f"facing as {self.normal_texture.describe()} says")
         if self.unlit:
             notes.append("unlit")
         if self.double_sided:
@@ -404,9 +429,12 @@ class Material:
 def material(color="white", *, texture=None, emissive=None, emissive_strength: float = 1.0,
              emissive_texture=None, metallic: float | None = None, roughness: float | None = None,
              roughness_texture=None, metallic_texture=None, relief=None, relief_depth: float = 1.0,
-             relief_shoulder: float = 0.0, unlit: bool = False, double_sided: bool = False,
+             relief_shoulder: float = 0.0, normal_texture=None, unlit: bool = False, double_sided: bool = False,
              alpha: str | float = "opaque") -> Material:
     """A material; every texture and ``relief`` take what :func:`texture` takes.
+
+    ``relief`` is a drawing of heights and ``normal_texture`` one of the
+    ways the surface faces, and a surface is shaped by one of the two.
 
     A surface is half rough and not metal unless told otherwise. Where a
     drawing says how rough or how metallic it is, the number is what the
@@ -419,6 +447,8 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
     else:
         alpha = float(alpha)
     _color(color)
+    if relief is not None and normal_texture is not None:
+        raise ValueError("a surface is shaped by its relief or by its normal_texture: give one of the two")
     worn = lambda source: None if source is None else _as_texture(source)  # noqa: E731
     if metallic is None:
         metallic = 0.0 if metallic_texture is None else 1.0
@@ -426,8 +456,8 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
         roughness = 0.5 if roughness_texture is None else 1.0
     return Material(color, worn(texture), emissive, float(emissive_strength), worn(emissive_texture),
                     float(metallic), float(roughness), worn(roughness_texture), worn(metallic_texture),
-                    worn(relief), float(relief_depth), float(relief_shoulder), bool(unlit),
-                    bool(double_sided), alpha)
+                    worn(relief), float(relief_depth), float(relief_shoulder), worn(normal_texture),
+                    bool(unlit), bool(double_sided), alpha)
 
 
 _as_material = material
@@ -566,14 +596,20 @@ def shape(mesh: Mesh, *, at=(0.0, 0.0, 0.0), rotate=None, scale=1.0, key: str | 
     ``rotate`` is three turns about x, y and z, or a quaternion as
     :func:`turn` makes one; ``scale`` is one number or one an axis. What
     it is made of is a :class:`Material`, or the arguments of
-    :func:`material` given here directly.
+    :func:`material` given here directly, or both: an argument then stands
+    in place of what the material says.
     """
     if not isinstance(mesh, Mesh):
         raise TypeError(f"an object's shape is a Mesh, not {mesh!r}")
     if material is None:
         made = _as_material(**look)
     elif look:
-        made = _as_material(**{**_look(material), **look})
+        kept = _look(material)
+        for amount in ("metallic", "roughness"):
+            # The number beside a drawing is what its white stands for, not the one the drawing takes the place of.
+            if look.get(f"{amount}_texture") is not None and getattr(material, f"{amount}_texture") is None:
+                del kept[amount]
+        made = _as_material(**{**kept, **look})
     else:
         made = material
     scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
@@ -873,7 +909,9 @@ class Scene:
         wears: dict[str, object] = {}
 
         def source(texture: Texture) -> composition.Node:
-            """A drawing as a composition reads it: the maker painted, or the picture or image held."""
+            """A drawing as a composition reads it: itself, the maker painted, or the picture or image held."""
+            if isinstance(texture.source, composition.Node):
+                return texture.source
             name = names[_identity(texture)]
             if name not in shown:
                 held = texture.source
@@ -910,13 +948,15 @@ class Scene:
             return surface(composition.shader(_SURFACE_MAP, *amounts), sized)
 
         def normals(made: Material) -> str | None:
+            if made.normal_texture is not None:
+                return surface(source(made.normal_texture), made.normal_texture)
             if made.relief is None:
                 return None
             heights = source(made.relief)
             if made.relief_shoulder > 0:
                 # A blur of this spread rounds an edge over the shoulder.
                 heights = heights.blurred(made.relief_shoulder / 2)
-            return surface(composition.shader(_RELIEF, heights, depth=made.relief_depth), made.relief)
+            return surface(composition.shader(NORMALS, heights, depth=made.relief_depth), made.relief)
 
         objects = []
         for key, item in zip(self._keys(), self.objects):
@@ -961,7 +1001,7 @@ class Scene:
 def _parts(made: Material) -> tuple:
     """The drawings a material wears, each with the part it plays."""
     return (("color", made.texture), ("glow", made.emissive_texture), ("rough", made.roughness_texture),
-            ("metal", made.metallic_texture), ("relief", made.relief))
+            ("metal", made.metallic_texture), ("relief", made.relief), ("facing", made.normal_texture))
 
 
 def _identity(worn: Texture) -> tuple:
@@ -1061,17 +1101,18 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-# The way a surface faces at every point, from a drawing of how high it
-# stands: white is raised over black by `depth` units of the drawing. Each
-# part of the facing is carried from -1..1 into 0..1, with x to the right
-# of the drawing, y toward its top and z out of it.
-_RELIEF = """
+#: The way a surface faces at every point, from a drawing of how high it
+#: stands: white is raised over black by ``depth`` units of the drawing.
+#: Each part of the facing is carried from -1..1 into 0..1, with x to the
+#: right of the drawing, y toward its top and z out of it.
+NORMALS = """
+fn height(uv: vec2<f32>) -> f32 { return dot(sample(input0, uv).rgb, vec3<f32>(0.2126, 0.7152, 0.0722)); }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let step = 1.0 / frame.resolution;
-    let left = sample(input0, uv - vec2<f32>(step.x, 0.0)).r;
-    let right = sample(input0, uv + vec2<f32>(step.x, 0.0)).r;
-    let above = sample(input0, uv - vec2<f32>(0.0, step.y)).r;
-    let below = sample(input0, uv + vec2<f32>(0.0, step.y)).r;
+    let left = height(uv - vec2<f32>(step.x, 0.0));
+    let right = height(uv + vec2<f32>(step.x, 0.0));
+    let above = height(uv - vec2<f32>(0.0, step.y));
+    let below = height(uv + vec2<f32>(0.0, step.y));
     // A surface that climbs to the right faces left, and one that climbs
     // toward the top of the drawing faces down it.
     let climb = params.depth * frame.scale * 0.5;

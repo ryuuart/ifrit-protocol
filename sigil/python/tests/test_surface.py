@@ -1,0 +1,127 @@
+import numpy
+import pytest
+
+import sigil
+from sigil import Graphics, fills, surface
+from sigil.compositor import _signature, stack
+from sigil.painter import Painter, sources
+from sigil.world import World, camera, material, scene, sheet, sun, texture
+
+SIZE = 64
+
+
+def square(color="#c04020", ground=None):
+    """A square in the middle of a graphics, 32 of its 64 units across."""
+    drawing = Graphics(SIZE, SIZE)
+    if ground is not None:
+        drawing.clear(ground)
+    drawing.no_stroke()
+    drawing.fill(color)
+    drawing.rect(16, 16, 32, 32)
+    return drawing
+
+
+def drawn(node, scale=1.0):
+    """The pixels of a map made at the size here."""
+    painter = Painter()
+    composed = painter.composition(node)
+    image = sigil.device().render(composed._native(), sources(painter.surfaces, scale), SIZE, SIZE, scale).image()
+    return numpy.frombuffer(image.rgba8(), dtype=numpy.uint8).reshape(image.height, image.width, 4).astype(float)
+
+
+def lit(thing, direction):
+    """How light a sheet two units across is, by row and column, under one sun."""
+    world = World(SIZE, SIZE)
+    world.render(scene(thing, sun(direction, illuminance=1500), camera(orthographic=2.0), ambient=0.0,
+                       background="#000000", tonemap="none"))
+    return numpy.frombuffer(world.image().rgba8(), dtype=numpy.uint8).reshape(SIZE, SIZE, 4)[..., 0].astype(float)
+
+
+def test_a_mask_is_the_amounts_a_drawing_stands_for(needs_device):
+    def amounts(drawing, **options):
+        pixels = drawn(surface.mask(drawing, **options))
+        assert (pixels[..., 3] == 255).all() and (pixels[..., 0] == pixels[..., 2]).all()
+        return pixels[32, 32, 0], pixels[4, 4, 0]
+
+    assert amounts(square("#000000")) == (255, 0)
+    assert amounts(square("#ff000080")) == (128, 0)
+    assert amounts(square(), outside=0.8, inside=0.2) == (51, 204)
+    assert amounts(square("#ffffff"), mode="luminance") == (255, 0)
+    assert amounts(square("#00ff00", ground="#0000ff"), mode="luminance") == (182, 18)
+    with pytest.raises(ValueError, match="use alpha or luminance"):
+        surface.mask(square(), mode="red")
+
+
+def test_an_edge_becomes_a_slope_as_wide_as_its_shoulder(needs_device):
+    def slope(shoulder):
+        across = drawn(surface.height(square(), shoulder=shoulder))[32, :32, 0]
+        return ((across > 5) & (across < 250)).sum()
+
+    assert slope(0) == 0
+    assert 6 <= slope(6) <= 13 and 1.6 * slope(6) <= slope(12)
+
+
+def test_a_normal_map_leans_away_from_what_is_raised_and_is_the_same_at_any_scale(needs_device):
+    heights = surface.height(square(), shoulder=8)
+    faces = drawn(surface.normal(heights, depth=4))
+    assert abs(faces[32, 32] - (128, 128, 255, 255)).max() <= 1
+    left, right, above, below = faces[32, 16], faces[32, 47], faces[16, 32], faces[47, 32]
+    assert left[0] < 90 and right[0] > 165                      # red to the right of the drawing
+    assert above[1] > 165 and below[1] < 90                     # green toward its top
+    assert (drawn(surface.normal(heights, depth=-4))[32, 16, 0] > 165)
+    fine = drawn(surface.normal(heights, depth=4), 2.0)
+    halved = (fine[::2, ::2] + fine[1::2, ::2] + fine[::2, 1::2] + fine[1::2, 1::2]) / 4.0
+    assert abs(halved - faces).mean() < 1.0
+
+
+def test_a_relief_wears_its_drawing_and_stands_out_under_light_or_sinks(needs_device):
+    raised = sheet(2, 2, material=surface.relief(square("#ffffff"), depth=6, shoulder=8), roughness=1.0)
+    from_left, from_above = lit(raised, (1, 0, -1)), lit(raised, (0, -1, -1))
+    assert from_left[32, 16] > from_left[32, 47] + 40
+    assert from_above[16, 32] > from_above[47, 32] + 40
+    sunk = sheet(2, 2, material=surface.relief(square("#ffffff"), depth=-6, shoulder=8), roughness=1.0)
+    assert lit(sunk, (1, 0, -1))[32, 47] > lit(sunk, (1, 0, -1))[32, 16] + 40
+    # The drawing keeps its colours, over a ground of its own.
+    shown = World(SIZE, SIZE)
+    shown.render(scene(sheet(2, 2, material=surface.relief(square("#ff0000"), ground="#0000ff"), unlit=True),
+                       camera(orthographic=2.0), tonemap="none"))
+    image = shown.image()
+    assert image.pixel(32, 32) == (255, 0, 0, 255) and image.pixel(4, 4) == (0, 0, 255, 255)
+
+
+def test_a_drawing_is_painted_once_for_every_map_made_from_it():
+    title = square()
+    worn = sheet(2, 2, material=surface.relief(texture(title, density=2)), metallic_texture=surface.mask(title),
+                 roughness_texture=surface.mask(title, outside=0.9, inside=0.3))
+    painter = Painter()
+    scene(worn)._staged(painter)
+    painted = [name for name, made in painter.surfaces.items() if isinstance(made, sigil.Picture)]
+    assert painted == ["graphics"]
+    assert (worn.material.normal_texture.width, worn.material.normal_texture.density) == (64.0, 2.0)
+
+
+def test_a_map_takes_its_size_from_its_makers_and_a_fill_is_given_one():
+    small, large = Graphics(20, 90), Graphics(64, 32)
+    worn = texture(stack(small, surface.mask(large)))
+    assert (worn.width, worn.height, worn.describe()) == (64.0, 90.0, "composition 64 by 90")
+    noise = surface.normal(fills.turbulence("black", "white"), depth=3)
+    with pytest.raises(TypeError, match="has no size of its own"):
+        texture(noise)
+    assert material(normal_texture=texture(noise, 40, 30)).describe().endswith("facing as composition 40 by 30 says")
+    with pytest.raises(ValueError, match="give one of the two"):
+        material(relief=small, normal_texture=surface.normal(small))
+
+
+def test_a_number_beside_a_map_is_what_its_white_stands_for():
+    title = square()
+    plated = sheet(1, 1, material=surface.relief(title), metallic_texture=surface.mask(title),
+                   roughness_texture=surface.mask(title), roughness=0.4).material
+    assert (plated.metallic, plated.roughness) == (1.0, 0.4)
+    kept = sheet(1, 1, material=plated, metallic=0.5, metallic_texture=surface.mask(title)).material
+    assert (kept.metallic, kept.roughness) == (0.5, 0.4)
+
+
+def test_a_map_whose_numbers_move_is_the_same_composition():
+    title = square()
+    first, second = (surface.normal(surface.height(title, shoulder=number), depth=number) for number in (2, 9))
+    assert _signature(Painter().composition(first)) == _signature(Painter().composition(second))
