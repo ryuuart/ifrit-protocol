@@ -4,8 +4,8 @@ Every function here answers places and draws nothing. A :class:`Placement`
 is a point and the angle a thing faces there, and its ``transform`` puts a
 drawing made round the origin at that point, turned to that angle; a
 :class:`Cell` is a rectangle. ``along`` and ``ring`` deal a run of
-placements, ``on_path`` and ``on_ring`` answer one, and ``cells`` divides a
-rectangle.
+placements, ``on_path`` and ``on_ring`` answer one, ``nearest`` the one
+nearest a point, and ``cells`` divides a rectangle.
 
 A run occupies both ends of what it is dealt over, so the first thing
 stands at the start and the last at the end. Where the end is the start
@@ -35,7 +35,7 @@ from .elements.transform import angle as read_angle
 from .elements.transform import distance as read_distance
 from .geometry import Transform
 
-__all__ = ["Cell", "Placement", "along", "cells", "on_path", "on_ring", "ring"]
+__all__ = ["Cell", "Placement", "along", "cells", "nearest", "on_path", "on_ring", "ring"]
 
 #: How a thing turns where it stands: ``offset_rotate``'s values.
 OffsetRotate = Literal["auto", "reverse"] | str | float
@@ -120,6 +120,32 @@ def along(path: Path, count: int | None = None, *, spacing: float | str | None =
         distances = [first + step * index for index in range(reached + (not lands_on_start))]
     follows, turn = _turn(offset_rotate)
     return [_on_path(path, distance % length if closed else distance, follows, turn) for distance in distances]
+
+
+def nearest(path: Path, x: float, y: float, *, offset_rotate: OffsetRotate = "auto") -> Placement:
+    """The place on a path nearest the point ``(x, y)``.
+
+    The path is looked at in 128 places and then closely on both sides of
+    the nearest, so where it bends back within a hundredth of its length
+    the place answered may be on the wrong side of that bend.
+    """
+    length, _ = _measured(path)
+
+    def away(distance: float) -> float:
+        across, down, _ = _sampled(path, distance)
+        return math.hypot(across - x, down - y)
+
+    step = length / 127
+    found = min((step * index for index in range(128)), key=away)
+    low, high = max(0.0, found - step), min(length, found + step)
+    for _ in range(24):
+        third = (high - low) / 3
+        if away(low + third) <= away(high - third):
+            high -= third
+        else:
+            low += third
+    # An end of the path is answered as itself, not as a place just short of it.
+    return _on_path(path, min(found, (low + high) / 2, key=away), *_turn(offset_rotate))
 
 
 def on_ring(x: float, y: float, radius: float | tuple[float, float], angle: float | str, *,

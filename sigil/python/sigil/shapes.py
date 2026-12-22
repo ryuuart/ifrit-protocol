@@ -30,8 +30,8 @@ from typing import Literal, TypeAlias, TypeVar
 from ._native import Path
 
 __all__ = [
-    "CornerShape", "arrow", "blob", "circle", "contain", "ellipse", "inset", "path", "polygon", "rect",
-    "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
+    "CornerShape", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "path", "polygon",
+    "rect", "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -138,6 +138,38 @@ def path(data: str) -> Path:
 
 
 # The shapes CSS has no word for.
+
+
+def curve(points: Iterable[Point], *, tension: float = 0.0, closed: bool = False) -> Path:
+    """The smooth curve through every one of ``points``, in order, and back to the first when ``closed``.
+
+    ``tension`` pulls it straight: at 0 it bends freely, at 1 it is
+    straight lines from point to point, and below 0 it swings wider. From
+    0 to 1 it makes no loop between two points, however unevenly they lie.
+    """
+    made = Path()
+    # A point said twice over is one point.
+    knots: list[Point] = []
+    for x, y in points:
+        if not knots or (x, y) != knots[-1]:
+            knots.append((x, y))
+    if closed and len(knots) > 1 and knots[0] == knots[-1]:
+        knots.pop()
+    if not knots:
+        return made
+    made.move_to(*knots[0])
+    loose = 1.0 - tension
+    run = knots + knots[:1] if closed and len(knots) > 1 else knots
+    if loose == 0.0 or len(knots) == 2:
+        for x, y in run[1:]:
+            made.line_to(x, y)
+    elif len(run) > 1:
+        handles = _through(run, loose, closed)
+        for (_, leaves), (enters, _), end in zip(handles, handles[1:], run[1:]):
+            made.curve_to(*leaves, *enters, *end)
+    if closed:
+        made.close()
+    return made
 
 
 def regular_polygon(sides: int = 6, *, corner_radius: float = 0.0, corner_shape: CornerShape = "round",
@@ -368,6 +400,35 @@ def _on(angle: float, radius: float, x: float, y: float) -> Point:
 def _around(count: int, radii: Sequence[float], start: float, x: float, y: float) -> list[Point]:
     """``count`` points at equal angles about a centre, taking the radii in turn."""
     return [_on(start + math.tau * index / count, radii[index % len(radii)], x, y) for index in range(count)]
+
+
+def _through(run: Sequence[Point], loose: float, closed: bool) -> list[tuple[Point, Point]]:
+    """The two handles at each point of a curve through ``run``, the one it enters by and the one it leaves by.
+
+    The curve is the Catmull-Rom one whose pace is the root of the
+    distance between its points, so a point near one neighbour and far
+    from the other bends it no further than the near one allows. At an
+    open end it runs toward the neighbour by a sixth of the way, as a
+    curve does whose end is said twice.
+    """
+    spans = [math.dist(start, end) for start, end in zip(run, run[1:])]
+    handles = []
+    for index, (x, y) in enumerate(run):
+        # A closed run ends with its first point, whose neighbours are the second and the last but one.
+        before = index - 1 if index or not closed else len(spans) - 1
+        after = index if index < len(spans) or not closed else 0
+        if before < 0 or after >= len(spans):
+            near = run[1] if before < 0 else run[-2]
+            handle = (x + (near[0] - x) * loose / 6, y + (near[1] - y) * loose / 6)
+            handles.append((handle, handle))
+            continue
+        (from_x, from_y), (to_x, to_y) = run[before], run[after + 1]
+        came, goes = spans[before], spans[after]
+        slow, fast = math.sqrt(came), math.sqrt(goes)
+        across = (came * (to_x - x) + goes * (x - from_x)) / (slow + fast) * loose / 3
+        down = (came * (to_y - y) + goes * (y - from_y)) / (slow + fast) * loose / 3
+        handles.append(((x - across / fast, y - down / fast), (x + across / slow, y + down / slow)))
+    return handles
 
 
 def _handle(turn: float) -> float:
