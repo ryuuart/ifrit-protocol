@@ -21,7 +21,7 @@ from typing import Iterator, Sequence
 
 from . import compositor as composition
 from . import text as typesetting
-from ._native import Image, Path, Picture
+from ._native import Gradient, Image, Path, Pattern, Picture, check_paint
 from .geometry import IDENTITY, Transform, coefficients
 
 __all__ = ["Graphics"]
@@ -31,6 +31,30 @@ __all__ = ["Graphics"]
 # one, so a drawing drawn into another brings no name the other has.
 _UNPAINTED = "unpainted composition "
 _unpainted = itertools.count(1)
+
+# Colour text a paint was given as and read, so that text set again is not
+# read again. Let go whole once it holds this much.
+_COLORS = 4096
+_colors: set[str] = set()
+
+
+def _usable(verb: str, paint):
+    """``paint``, or a refusal of one that nothing can be painted with, by the ``verb`` it was given to."""
+    if paint is None or isinstance(paint, (Gradient, Image, Pattern, composition.Node)):
+        return paint
+    text = isinstance(paint, str)
+    if text and paint in _colors or not text and composition.is_maker(paint):
+        return paint
+    try:
+        check_paint(paint)
+    except TypeError:
+        raise TypeError(f"{verb}() takes a colour, a Gradient, an Image, a pattern of one, a composition or a maker, "
+                        f"not {paint!r}") from None
+    if text:
+        if len(_colors) >= _COLORS:
+            _colors.clear()
+        _colors.add(paint)
+    return paint
 
 
 class _State:
@@ -141,6 +165,9 @@ class Graphics:
     def fill(self, paint) -> None:
         """What shapes and text are filled with: a colour, a gradient, an image or a composition.
 
+        An image is laid once from the pen's origin and its edge carried
+        on; ``image.pattern()`` is the paint that repeats it.
+
         A composition is made at the size of this graphics and laid from
         the origin of what it paints, as a gradient is: the pen's origin
         for a shape, so that a shape is a window onto it, and the top
@@ -148,14 +175,14 @@ class Graphics:
         painted with as the composition that shows it. Either stays on
         the graphics device, so a frame painted with one is drawn there.
         """
-        self._state.fill = paint
+        self._state.fill = _usable("fill", paint)
 
     def no_fill(self) -> None:
         self._state.fill = None
 
     def stroke(self, paint) -> None:
         """What outlines are drawn with: any paint :meth:`fill` takes."""
-        self._state.stroke = paint
+        self._state.stroke = _usable("stroke", paint)
 
     def _paint_of(self, paint):
         """A paint as the picture takes it: a composition as the surface it is made in, by its name here."""
@@ -403,8 +430,18 @@ class Graphics:
     # -- pictures and images -------------------------------------------
 
     def image(self, image, x: float = 0.0, y: float = 0.0, width: float | None = None,
-              height: float | None = None, opacity: float = 1.0) -> None:
+              height: float | None = None, opacity: float = 1.0, *,
+              source: tuple[float, float, float, float] | None = None,
+              image_rendering: str = "auto") -> None:
         """Draws an image with its top left corner at ``(x, y)``, stretched to a size if one is given.
+
+        ``source`` is ``(x, y, width, height)`` in the image's pixels, the
+        part of it to draw, which is then what is placed and stretched;
+        nothing from beside it is mixed in at its edges, and what of it
+        lies past the image is left empty. ``image_rendering`` is
+        ``"auto"``, which mixes neighbouring pixels where the image is
+        drawn at another size, or ``"pixelated"``, which shows the nearest
+        as a square of its colour. Both are for an :class:`~sigil.Image`.
 
         A composition is drawn the same way. It has no size of its own,
         so it is given one here and made at it: a shader in it fills
@@ -417,6 +454,8 @@ class Graphics:
         size, a graphics or a page from its top left corner in its own
         units.
         """
+        if not isinstance(image, Image) and (source is not None or image_rendering != "auto"):
+            raise TypeError(f"image() takes a source and an image_rendering for an Image, not for {image!r}")
         if composition.is_maker(image):
             width = image.width if width is None else width
             height = image.height if height is None else height
@@ -429,15 +468,20 @@ class Graphics:
             self.picture.surface(named, width, height,
                                  coefficients(self._state.transform @ Transform.translate(x, y)), opacity)
             return
+        if source is None:
+            across, down = image.width, image.height
+        else:
+            across, down = source[2:]
+            if not (across > 0.0 and down > 0.0):
+                raise ValueError(f"the width and the height of a source are more than 0, not {across} and {down}")
         if width is None and height is None:
-            width, height = image.width, image.height
+            width, height = across, down
         elif width is None:
-            width = image.width * height / image.height
+            width = across * height / down
         elif height is None:
-            height = image.height * width / image.width
-        placed = self._state.transform @ Transform.translate(x, y) @ Transform.scale(
-            width / image.width, height / image.height)
-        self.picture.image(image, coefficients(placed), opacity)
+            height = down * width / across
+        placed = self._state.transform @ Transform.translate(x, y) @ Transform.scale(width / across, height / down)
+        self.picture.image(image, coefficients(placed), opacity, source, image_rendering)
 
     def draw(self, picture: "Picture | Graphics", x: float = 0.0, y: float = 0.0) -> None:
         """Draws another picture, or what another graphics has drawn so far, with its origin at ``(x, y)``.
