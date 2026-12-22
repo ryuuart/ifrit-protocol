@@ -166,7 +166,7 @@ def sheet(t: float) -> Element:
         column(first, second, gap=30),
         title="Six ways to place a thought",
         subtitle="Arrangement by arithmetic · inherited theme · ordinary Python",
-        footer_text="Six arrangements / one inherited sheet",
+        footer="Six arrangements / one inherited sheet",
     )
 
 

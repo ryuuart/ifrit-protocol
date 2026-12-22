@@ -6,15 +6,16 @@ or the cells the call was given, with the call written under it.
 EDIT THESE FIRST
   arrow() — the mark, drawn round the origin and pointing along its x axis.
   CURVE — the path the marks of two panels follow.
-  PANELS — each panel's note, call, guide and places.
+  PANELS — each panel's note, guide and call.
 """
 
-from sigil import Path, arrange, kit, sketch
+from sigil import Path, kit, sketch
+from sigil.arrange import along, cells, ring
 
 LOOK = kit.PALETTE
 WIDTH, HEIGHT = 340, 260
 CURVE = Path.from_svg("M 30 200 C 110 -60, 210 330, 310 60")
-GRID = arrange.cells(30, 30, 280, 200, columns=4, rows=3, gap=10)
+GRID = cells(30, 30, 280, 200, columns=4, rows=3, gap=10)
 BLOCK = GRID[5].union(GRID[10])
 CELLS = [cell for index, cell in enumerate(GRID) if index not in (5, 6, 9, 10)] + [BLOCK]
 
@@ -26,30 +27,26 @@ def arrow(canvas, place) -> None:
         canvas.triangle(-7, -6, 9, 0, -7, 6)
 
 
-def boxes(cells) -> Path:
+def boxes(rectangles) -> Path:
     path = Path()
-    for cell in cells:
+    for cell in rectangles:
         path.extend(Path.rect(*cell))
     return path
 
 
 PANELS = [
-    ("Round a ring, clockwise from twelve", "ring(170, 130, 90, 12)",
-     Path.circle(170, 130, 90), arrange.ring(170, 130, 90, 12)),
-    ("Over half a turn, facing outwards",
-     'ring(170, 140, 100, 9, start="-180deg",\n     stop="0deg", offset_rotate="auto -90deg")',
-     Path.circle(170, 140, 100),
-     arrange.ring(170, 140, 100, 9, start="-180deg", stop="0deg", offset_rotate="auto -90deg")),
-    ("Round an ellipse, by two radii", "ring(170, 130, (140, 70), 16)",
-     Path.ellipse(170, 130, 140, 70), arrange.ring(170, 130, (140, 70), 16)),
-    ("Along a curve, facing along it", "along(CURVE, 14)",
-     CURVE, arrange.along(CURVE, 14)),
-    ("One every 24 over the middle half, unturned",
-     'along(CURVE, spacing=24, start="25%",\n      end="75%", offset_rotate=0)',
-     CURVE, arrange.along(CURVE, spacing=24, start="25%", end="75%", offset_rotate=0)),
-    ("In cells, four of them taken as one",
-     "grid = cells(30, 30, 280, 200, columns=4, rows=3,\n             gap=10); grid[5].union(grid[10])",
-     boxes(CELLS), [cell.center for cell in CELLS]),
+    ("Round a ring, clockwise from twelve", Path.circle(170, 130, 90),
+     lambda: ring(170, 130, 90, 12)),
+    ("Over half a turn, facing outwards", Path.circle(170, 140, 100),
+     lambda: ring(170, 140, 100, 9, start="-180deg", stop="0deg", offset_rotate="auto -90deg")),
+    ("Round an ellipse, by two radii", Path.ellipse(170, 130, 140, 70),
+     lambda: ring(170, 130, (140, 70), 16)),
+    ("Along a curve, facing along it", CURVE,
+     lambda: along(CURVE, 14)),
+    ("One every 24 over the middle half, unturned", CURVE,
+     lambda: along(CURVE, spacing=24, start="25%", end="75%", offset_rotate=0)),
+    ("In cells, four of them taken as one", boxes(CELLS),
+     lambda: [cell.center for cell in CELLS]),
 ]
 
 
@@ -62,8 +59,8 @@ class Arrangements:
         canvas.stroke(LOOK.rule)
         canvas.fill(LOOK.ink)
         canvas.text("Where a run of things goes", 40, 52)
-        panels = arrange.cells(40, 84, 1060, 680, columns=3, rows=2, gap=20)
-        for panel, (note, call, guide, places) in zip(panels, PANELS):
+        panels = cells(40, 84, 1060, 680, columns=3, rows=2, gap=20)
+        for panel, (note, guide, call) in zip(panels, PANELS):
             with canvas.state():
                 canvas.translate(panel.x, panel.y)
                 canvas.fill(LOOK.cell)
@@ -72,9 +69,9 @@ class Arrangements:
                 canvas.path(guide)
                 canvas.no_stroke()
                 canvas.fill(LOOK.warm)
-                for place in places:
+                for place in call():
                     arrow(canvas, place)
                 canvas.fill(LOOK.ink)
                 canvas.text(note, 0, HEIGHT + 24, size=14)
                 canvas.fill(LOOK.figure)
-                canvas.text(call, 0, HEIGHT + 44, size=11, family=kit.MONO)
+                canvas.text(kit.source(call), 0, HEIGHT + 44, width=WIDTH, size=11, family=kit.MONO)

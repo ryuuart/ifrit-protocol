@@ -6,13 +6,11 @@ a list of steps that a badge states for itself where it wants another.
 
 EDIT THESE FIRST
   BADGE — what every badge declares.
-  star() — a shape written as a function of the box's size.
+  tag() — a shape written as a function of the box's size.
   hatch() — a step of the sketch's own, which asks the element for its outline.
 """
 
-import math
-
-from sigil import Path, kit, sketch
+from sigil import Path, kit, shapes, sketch
 from sigil.elements import Shadow, Tree, box, paint, row, text
 
 CLAY, BONE, SLATE = "#c8743a", "#f1ead9", "#2a2f3a"
@@ -23,15 +21,9 @@ BADGE = dict(width=150, height=150, align_items="center", justify_content="cente
              ink=BONE, size=58, weight=700)
 
 
-def star(width: float, height: float) -> Path:
-    """A five-pointed star that touches every side of its box."""
-    across, down = width * 0.5257, height * 0.5528
-    corners = []
-    for step in range(10):
-        reach = 1.0 if step % 2 == 0 else 0.5
-        angle = -math.pi / 2 + step * math.pi / 5
-        corners.append((width / 2 + math.cos(angle) * reach * across, down + math.sin(angle) * reach * down))
-    return Path.polygon(corners)
+def tag(width: float, height: float) -> Path:
+    """The box with its corners cut off, by as much however wide or high it is."""
+    return shapes.inset(width, height, corner_radius=34, corner_shape="bevel")
 
 
 def hatch(graphics, placed):
@@ -61,11 +53,11 @@ class Shapes:
             row(
                 badge("nothing said: the box", box(text("7"), border_radius=22, **BADGE)),
                 badge("a path, stretched over the box", box(text("7"), shape=ROUND, **BADGE)),
-                badge("a function of the box's size", box(text("7", size=30, margin_top=14), shape=star, **BADGE)),
+                badge("a function of the box's size", box(text("7"), shape=tag, **BADGE)),
                 badge("one step given another shape", box(text("7"), **{**BADGE, "border_radius": 22}, paint=[
                     paint.shadow(SHADOW), paint.fill(SLATE), paint.fill(CLAY, ROUND), paint.border(BONE),
                     paint.content])),
-                badge("a step of the sketch's own", box(shape=star, **BADGE, paint=[
+                badge("a step of the sketch's own", box(shape=shapes.star(), **BADGE, paint=[
                     paint.shadow(SHADOW), paint.fill(SLATE), hatch, paint.border(BONE)])),
                 badge("what it holds, cut to it", box(text("SIGIL", size=84, weight=800), shape=ROUND,
                                                       overflow="hidden", **BADGE)),

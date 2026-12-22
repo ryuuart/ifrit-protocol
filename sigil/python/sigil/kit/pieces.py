@@ -81,7 +81,7 @@ def stage(*content: Any, title: str | None = None, subtitle: str | None = None, 
 
 
 def section(heading: str, *content: Any, note: str | None = None, **declared: Any) -> Element:
-    """Content under its heading, which a hairline follows across the width, and a note under the heading."""
+    """Content under a heading, a hairline running on from the heading and a note under it, before the content."""
     return _piece("section", (
         box(row(_line("heading", heading), box(classes="hairline")), _line("note", note)),
         content,

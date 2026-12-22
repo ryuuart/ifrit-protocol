@@ -135,7 +135,7 @@ def bars(graphics: Graphics) -> None:
 
 def figure(label: str, reading: str, size: float, gap: float) -> Element:
     """One figure of the summary: what it counts over the count itself."""
-    return column(text(label, class_="label"), text(reading, class_="readout", font_size=size), gap=gap)
+    return column(text(label, class_="label"), text(reading, class_="output", font_size=size), gap=gap)
 
 
 def legend() -> Element:
@@ -175,7 +175,7 @@ def sheet() -> Element:
         column(summary, plots, gap=24, width=892),
         title="Under glass",
         subtitle="Tables and scales in plain Python / an illustrative trial of light, water and growth",
-        footer_text="csv → rows → sorted → scale · measurements are illustrative",
+        footer="csv → rows → sorted → scale · measurements are illustrative",
     )
 
 

@@ -10,7 +10,7 @@ EDIT THESE FIRST
 """
 
 from sigil import color, glyphs, kit, motion, sketch, text
-from sigil.glyphs import Move
+from sigil.glyphs import Move, enter, jitter, wave
 
 PALETTE = kit.PALETTE
 AGAIN = 2.4
@@ -18,17 +18,19 @@ AGAIN = 2.4
 SQUASH = motion.keyframes([(0, (1, 1)), (0.3, (1.3, 0.7)), (0.5, (0.85, 1.15)), (0.8, (1, 1))], "ease-in-out")
 
 MOVES = [
-    ("Rise into place", "glyphs", "enter(index, time)"),
-    ("Word after word", "words", "enter(index, time, Move((-32, 0)), each=0.15, easing='cubic-out')"),
-    ("Pop past full size", "glyphs", "enter(index, time, Move(scale=0.2), easing='back-out')"),
+    ("Rise into place", "glyphs", lambda index, count, time: enter(index, time)),
+    ("Word after word", "words",
+     lambda index, count, time: enter(index, time, Move((-32, 0)), each=0.15, easing="cubic-out")),
+    ("Pop past full size", "glyphs", lambda index, count, time: enter(index, time, Move(scale=0.2), easing="back-out")),
     ("Gather from anywhere", "glyphs",
-     "enter(index, time, jitter(index, 0, Move((32, 32), rotate=1)), easing='cubic-out')"),
-    ("Meet in the middle", "glyphs", "enter(min(index, count - 1 - index), time, each='60ms')"),
-    ("Typed letter by letter", "glyphs", "enter(index, time, each='45ms', duration=0)"),
-    ("A wave runs along", "glyphs", "wave(index, time)"),
-    ("Nothing holds still", "glyphs", "jitter(index, time)"),
-    ("Rises as it waves", "glyphs", "enter(index, time) + wave(index, time)"),
-    ("Squash and stretch", "glyphs", "Move(scale=SQUASH(time - 0.03 * index))"),
+     lambda index, count, time: enter(index, time, jitter(index, 0, Move((32, 32), rotate=1)), easing="cubic-out")),
+    ("Meet in the middle", "glyphs",
+     lambda index, count, time: enter(min(index, count - 1 - index), time, each="60ms")),
+    ("Typed letter by letter", "glyphs", lambda index, count, time: enter(index, time, each="45ms", duration=0)),
+    ("A wave runs along", "glyphs", lambda index, count, time: wave(index, time)),
+    ("Nothing holds still", "glyphs", lambda index, count, time: jitter(index, time)),
+    ("Rises as it waves", "glyphs", lambda index, count, time: enter(index, time) + wave(index, time)),
+    ("Squash and stretch", "glyphs", lambda index, count, time: Move(scale=SQUASH(time - 0.03 * index))),
 ]
 
 COLUMNS = 2
@@ -40,8 +42,6 @@ class GlyphEffects:
     def setup(self):
         self.tinted = text.layout("Lit word by word", family=kit.SANS, size=36, weight=600)
         self.lines = [text.layout(line, family=kit.SANS, size=36, weight=600) for line, _, _ in MOVES]
-        self.moves = [eval(f"lambda index, count, time: {call}", {**vars(glyphs), "SQUASH": SQUASH})
-                      for _, _, call in MOVES]
 
     def draw(self):
         canvas = self.context.canvas
@@ -51,12 +51,12 @@ class GlyphEffects:
         canvas.text_font(kit.SANS, 18)
         canvas.text("Glyph effects", LEFT, 48)
 
-        for place, (line, move, (_, by, call)) in enumerate(zip(self.lines, self.moves, MOVES)):
+        for place, (line, (_, by, move)) in enumerate(zip(self.lines, MOVES)):
             x, y = self.corner(place)
             canvas.fill(PALETTE.figure)
             for piece in glyphs.split(line, by):
                 piece.draw(canvas, x, y, move(piece.index, piece.count, time))
-            self.label(call, x, y)
+            self.label(kit.source(move), x, y)
 
         # Two that are not moves: a colour that arrives in turn, and text that settles.
         x, y = self.corner(len(MOVES))
@@ -67,8 +67,9 @@ class GlyphEffects:
 
         x, y = self.corner(len(MOVES) + 1)
         canvas.fill(PALETTE.figure)
-        canvas.text(text.layout(glyphs.scramble("ACCESS GRANTED", time, duration=0.2), family=kit.MONO, size=34), x, y + 34)
-        self.label("scramble('ACCESS GRANTED', time, duration=0.2)", x, y)
+        canvas.text(text.layout(glyphs.scramble("ACCESS GRANTED", time, duration=0.2), family=kit.MONO, size=34),
+                    x, y + 34)
+        self.label('scramble("ACCESS GRANTED", time, duration=0.2)', x, y)
 
     def corner(self, place: int) -> tuple[float, float]:
         return LEFT + place % COLUMNS * ACROSS, TOP + place // COLUMNS * DOWN

@@ -1,5 +1,8 @@
 """The kit's pieces: what each says, how the one sheet styles them and how a rule or a keyword restyles one."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 from sigil import kit
@@ -100,6 +103,53 @@ def test_a_sheet_in_another_palette_changes_the_colours_and_no_distance():
     assert distances(kit.sheet(paper)) == distances(kit.SHEET)
 
 
+def test_a_page_and_a_tree_name_the_same_parts_by_the_same_classes():
+    """What one style sheet calls a part the other does too, so what is learnt of one is known of both."""
+    on_a_page = set(re.findall(r"\.([a-z]+)", re.sub(r"\{.*?\}", "", kit.STYLESHEET, flags=re.DOTALL)))
+    assert on_a_page <= {each.selector.lstrip(".") for each in kit.SHEET}
+    frame = kit.page("body", title="Title", subtitle="Subtitle", footer="Footer")
+    carried = {each.attributes["class"] for each in (frame, *frame.children)}
+    assert carried == {"stage", "title", "subtitle", "content", "footer"}
+
+
+def test_a_close_sheet_differs_from_a_roomy_one_in_the_size_of_its_title_and_its_margins():
+    close = {each.selector: each.declared for each in kit.sheet(spacious=False)}
+    roomy = {each.selector: each.declared for each in kit.SHEET}
+    assert {name for name in roomy if close[name] != roomy[name]} == {".stage", ".title", ".subtitle"}
+    assert close[".title"]["size"] < roomy[".title"]["size"]
+    assert kit.stylesheet(spacious=False) != kit.STYLESHEET
+
+
+def written(first, second=0, *rest, **options):
+    return first
+
+
+NOTED = lambda: written("naïve",  # what is not the call is left out of it
+                        second=[1,
+                                2],
+                        )
+
+
+def test_the_source_of_a_lambda_is_its_expression_as_it_is_written_on_one_line():
+    calls = [lambda: written(1, (2, 3)), lambda index, time: written(index) + time,
+             lambda: written(lambda: 1, second="é"), lambda: written]
+    assert [kit.source(call) for call in calls] == [
+        "written(1, (2, 3))", "written(index) + time", 'written(lambda: 1, second="é")', "written"]
+    assert kit.source(lambda: written(
+        1,
+        second=2,
+    )) == "written(1, second=2)"
+    for call in (written, len, eval("lambda: 1")):
+        with pytest.raises(ValueError):
+            kit.source(call)
+
+
 def test_a_piece_keeps_its_own_class_beside_the_classes_it_is_given():
     for given in ("a b", ["a", "b"], ("a", "b")):
         assert kit.well(classes=given).classes == {"well", "a", "b"}
+
+
+def test_a_specimen_shows_its_calls_by_making_them():
+    """A call kept as text is one no editor completes, checks or renames, so every sketch writes its own."""
+    sketches = (Path(__file__).parents[2] / "sketches").glob("*.py")
+    assert [file.name for file in sketches if re.search(r"\b(eval|exec)\(", file.read_text())] == []

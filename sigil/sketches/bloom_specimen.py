@@ -32,7 +32,7 @@ FINE_WORDS = "0417 9328 5562"
 FINE_SIZE = 22
 FINE_TRACKING = 2
 STYLESHEET = kit.stylesheet(spacious=False) + f"""
-.sheet > .content {{ margin-top: 18px; }}
+.stage > .content {{ margin-top: 18px; }}
 .control {{ margin: 0; font-family: {kit.MONO}; font-size: 10.5px; line-height: 1.32; color: {kit.PALETTE.ash}; }}
 """
 
@@ -256,7 +256,7 @@ def sheet() -> Element:
                 for key, heading, _, listed in PARTS), gap=26),
         title="Bloom specimen",
         subtitle="One optical bloom / extraction, two halos and the core, stated together",
-        footer_text="Edit a configuration's numbers; every cell is bloom() over the surface its subject is drawn on.",
+        footer="Edit a configuration's numbers; every cell is bloom() over the surface its subject is drawn on.",
     )
 
 

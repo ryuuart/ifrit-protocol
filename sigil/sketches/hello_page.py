@@ -40,6 +40,6 @@ class HelloPage:
             row((card(*data, time, index * 0.1) for index, data in enumerate(CARDS)), gap=18),
             title=TITLE,
             subtitle="One description. Layout, type and paint are CSS; motion is Python.",
-            footer_text="Edit TITLE, CARDS or card(), then save.",
+            footer="Edit TITLE, CARDS or card(), then save.",
         ))
         return stack(solid(kit.PALETTE.ground), self.page)

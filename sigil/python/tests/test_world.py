@@ -110,7 +110,7 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert (moved.at, moved.key, moved.scale) == ((1.0, 1.0, 1.0), "elsewhere", arm.scale)
 
     # A three-point rig is a key in front, a fill across and a light behind.
-    key, fill, back = kit.three_point(0.0, math.radians(30))
+    key, fill, back = kit.three_point(0.0, "30deg")
     assert key.direction == pytest.approx((0, -0.5, -math.cos(math.radians(30))))
     assert fill.direction[0] < 0 and back.direction[2] > 0
 

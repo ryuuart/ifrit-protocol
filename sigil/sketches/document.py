@@ -86,6 +86,6 @@ class Document:
             ),
             title="One document, two voices",
             subtitle="Python components carry meaning. A style sheet sets the reading voice.",
-            footer_text="Edit voice() to restyle a subtree; edit passage() to change both documents.",
+            footer="Edit voice() to restyle a subtree; edit passage() to change both documents.",
         ))
         return stack(solid(kit.PALETTE.ground), self.page)
