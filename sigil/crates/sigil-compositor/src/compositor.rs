@@ -184,7 +184,10 @@ impl Compositor {
     ///
     /// A frame that cannot be rendered (a name it does not supply, a
     /// surface shown inside itself, a shader the device refuses) is an
-    /// error and leaves `target` as it was.
+    /// error and leaves `target` as it was. The caller submits the encoder
+    /// then too: the surfaces made before the refusal are recorded in it
+    /// and kept for the frames after, and an encoder dropped would leave
+    /// those frames showing what was never drawn.
     pub fn render(
         &mut self,
         node: &Node,

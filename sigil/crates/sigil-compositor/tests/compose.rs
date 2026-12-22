@@ -95,8 +95,8 @@ impl Bench {
         };
         let rendered = self.compositor.render(node, &mut frame, &view, &mut encoder);
         self.surfaces = frame.surfaces;
-        rendered?;
         self.gpu.queue.submit([encoder.finish()]);
+        rendered?;
         Ok(Pixels {
             width: self.width,
             rgba: self.gpu.read(&target)?,
@@ -347,6 +347,27 @@ impl Draw for Flood {
             multiview_mask: None,
         });
         Ok(())
+    }
+}
+
+/// A flood that is refused while it says so, after it has drawn.
+struct Refused {
+    flood: Flood,
+    refuses: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl Draw for Refused {
+    fn extent(&self) -> Option<(f64, f64)> {
+        self.flood.extent
+    }
+
+    fn version(&self) -> Option<u64> {
+        self.flood.version
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        self.flood.draw(pass)?;
+        if self.refuses.get() { Err(sigil_core::Error::new("refused")) } else { Ok(()) }
     }
 }
 
@@ -790,4 +811,57 @@ fn small_surfaces_that_stand_lie_side_by_side_for_a_drawing_that_reads_only_thei
     // Read by the composition too, which stretches it, it is whole there.
     let both = Node::Stack(vec![Layer::new(node), Layer::new(Node::source("blue"))]);
     assert_eq!(bench.render(&both).at(7, 1), BLUE);
+}
+
+#[test]
+fn a_frame_after_one_refused_part_way_shows_what_that_one_made_and_draws_the_rest() {
+    let Some(mut bench) = Bench::new(4, 2) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let refuses = std::rc::Rc::new(std::cell::Cell::new(true));
+    let flood = |color| Flood { extent: Some((2.0, 2.0)), version: Some(1), ..Flood::new(color, &asked) };
+    bench.drawn("made", flood(wgpu::Color::RED));
+    bench.drawn("refused", Refused { flood: flood(wgpu::Color::BLUE), refuses: refuses.clone() });
+    bench.drawn("tiles", Tiles {
+        reads: vec!["made".to_owned(), "refused".to_owned()],
+        regions: vec!["made".to_owned(), "refused".to_owned()],
+        was: Default::default(),
+    });
+    let node = Node::source("tiles");
+    assert!(bench.render_at(&node, 0.0).is_err());
+    refuses.set(false);
+    let pixels = bench.render(&node);
+    assert_eq!([0, 2].map(|x| pixels.at(x, 1)), [RED, BLUE]);
+    // The one made before the refusal once, and the one refused each time.
+    assert_eq!(asked.borrow().len(), 3);
+}
+
+#[test]
+fn a_small_surface_that_keeps_changing_takes_no_more_room_on_its_page() {
+    let Some(mut bench) = Bench::new(4, 2) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let was = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    bench.drawn("tiles", Tiles {
+        reads: vec!["changing".to_owned()],
+        regions: vec!["changing".to_owned()],
+        was: was.clone(),
+    });
+    // Each covers an eighth of a page, so a page would be full after eight.
+    let (across, down) = (512.0, 512.0);
+    bench.width = 512;
+    bench.height = 512;
+    let mut pages = Vec::new();
+    for version in 0..20 {
+        bench.drawn("changing", Flood {
+            extent: Some((across, down)),
+            version: Some(version),
+            ..Flood::new(wgpu::Color::RED, &asked)
+        });
+        bench.render(&Node::source("tiles"));
+        let view = was.borrow()[0].view.clone();
+        if !pages.contains(&view) {
+            pages.push(view);
+        }
+    }
+    assert_eq!(asked.borrow().len(), 20);
+    assert_eq!(pages.len(), 1);
 }

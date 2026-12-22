@@ -630,7 +630,8 @@ impl Device {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
-        self.compositor
+        let drawn = self
+            .compositor
             .render(
                 &node.inner,
                 &mut Frame {
@@ -644,8 +645,11 @@ impl Device {
                 &output.view,
                 &mut encoder,
             )
-            .map_err(refused)?;
+            .map_err(refused);
+        // What was recorded before a refusal is taken as done by what
+        // recorded it, so it is submitted either way.
         self.gpu.queue.submit([encoder.finish()]);
+        drawn?;
         Ok(Texture::of(&self.gpu, output))
     }
 }

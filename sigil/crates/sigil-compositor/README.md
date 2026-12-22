@@ -71,7 +71,9 @@ A rasteriser of pictures is one implementor; a 3D renderer started on
 the same device is another.
 
 `Compositor::render(node, frame, target, encoder)` records the whole
-frame into `encoder`, and the caller submits it:
+frame into `encoder`, and the caller submits it, after a refusal as after
+a frame: what was made before the refusal is recorded there and kept for
+the frames after.
 
 - a surface is made only if the composition reaches it, through a
   `Source`, a `Composed` surface's own node, or what a `Drawn` surface

@@ -1,9 +1,10 @@
 """The parts of an element tree a frame painted live shows from textures the device keeps."""
 
 import numpy
+import pytest
 
 from sigil import Path, sketch
-from sigil.compositor import layer, stack
+from sigil.compositor import layer, shader, stack
 from sigil.elements import Shadow, Tree, box, image, linear, row, rule, text
 from sigil.painter import Names, Painter
 from sigil.session import Frame, Session
@@ -477,3 +478,37 @@ def test_a_still_of_a_session_shown_live_is_the_still_of_one_that_never_was(need
     assert shown.instance.tree.counts.textured > 0
     still = shown.render(1.0)
     assert bytes(still.rgba8()) == bytes(Session(Changing).render(1.0).rgba8())
+
+
+def test_the_frames_after_one_the_device_refused_are_those_of_a_session_none_was_refused_in(needs_device,
+                                                                                           instrument):
+    """The first frame of all is refused, and then the one in which parts become textures."""
+
+    def session(refused):
+        @sketch(size=(WIDTH, HEIGHT))
+        class Refused:
+            def setup(self):
+                self.tree, self.number = tree(instrument), 0
+
+            def draw(self):
+                self.number += 1
+                self.tree.render(cards(first={"fill": ink(self.number)}))
+                return stack(self.tree, shader("this is no program")) if self.number == refused else self.tree
+
+        return Session(Refused)
+
+    for refused in (1, 4):
+        # At a scale nothing was drawn at yet, so the device makes what it keeps for one in the frame refused.
+        scale = 1.0 + refused / 16
+        frames = [None] * 9
+        shown, never = session(refused), session(0)
+        for number in range(1, 9):
+            frame = shown.frame(number / 60)
+            if number == refused:
+                with pytest.raises(ValueError, match="refused"):
+                    frame.draw("live", scale)
+            else:
+                frames[number] = frame.draw("live", scale).image()
+        for number in range(1, 9):
+            whole = never.frame(number / 60).draw("live", scale).image()
+            assert number == refused or most(frames[number], whole) <= 4, (refused, number)
