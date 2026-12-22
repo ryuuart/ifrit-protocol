@@ -194,7 +194,7 @@ mod tests {
     use peniko::{Compose, Extend, ImageQuality};
 
     use super::*;
-    use crate::{Filter, Layer, Paint, compare, cpu};
+    use crate::{Filter, Instances, Layer, Op, Paint, compare, cpu};
 
     /// A picture that exercises fills, a stroke, a clip, a faded layer, a
     /// blur and an image, so the two executors are held to agreement on
@@ -229,6 +229,13 @@ mod tests {
             .collect();
         let image = Image::from_rgba8(8, 8, checker).unwrap();
         picture.image(&image, Affine::translate((100.0, 84.0)) * Affine::scale(3.0), 1.0);
+        // One mark at two places, each with a tint of its own.
+        let mut mark = Picture::new();
+        mark.image(&image, Affine::IDENTITY, 1.0);
+        let places = vec![Affine::translate((8.0, 4.0)), Affine::translate((136.0, 86.0)) * Affine::scale(2.0)];
+        let tints = vec![Color::rgba(1.0, 0.4, 0.1, 1.0), Color::rgba(0.3, 0.8, 1.0, 0.5)];
+        let instances = Instances::new(&mark, places, None, None, Affine::IDENTITY).unwrap();
+        picture.record(Op::Instances(instances.with_tints(tints).unwrap()));
         picture
     }
 

@@ -372,7 +372,8 @@ class Graphics:
         _repeated("lines", "stroked", state.stroke)
         alone.line(0, 0, 1, 0)
         if len(alone.picture):
-            self.picture.instances(alone.picture, places, coefficients(self._state.transform), None, strokes, None, True)
+            self.picture.instances(alone.picture, places, coefficients(self._state.transform),
+                                   strokes=strokes, even_strokes=True)
 
     def point(self, x: float, y: float) -> None:
         """A dot as wide as the stroke, in the stroke's paint."""
@@ -537,7 +538,7 @@ class Graphics:
         self.picture.append(self._apart(picture), coefficients(self._state.transform @ Transform.translate(x, y)))
 
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
-                  stroke=None, opacity=None) -> None:
+                  stroke=None, opacity=None, tint=None) -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
         ``at`` is an array of ``(x, y)``, a row for each place, and the
@@ -554,7 +555,9 @@ class Graphics:
         the pen's: an array of three or four numbers from 0 to 1 a row,
         or a list of colours. Another graphics or a picture is drawn as
         it was recorded, about its origin, and ``fill`` and ``stroke``
-        then colour everything it fills and strokes. A mark holds no
+        then colour everything it fills and strokes. ``tint``, a colour
+        for each place as ``fill`` is, multiplies the images that are
+        shown: a white one becomes the colour. A mark holds no
         layer and shows no composition, nor is painted with one: a layer
         goes round the whole call. A graphics given to itself is drawn as
         far as it has come.
@@ -568,6 +571,9 @@ class Graphics:
         opacities = None if opacity is None else many.opacities(opacity, count)
         if opacities is not None and not isinstance(mark, Image):
             raise ValueError("instances() fades an image by its opacity; a shape is faded by the alpha of its fill and stroke")
+        tints = None if tint is None else many.colors("tint", tint, count)
+        if tints is not None and isinstance(mark, Path):
+            raise ValueError("instances() takes a tint for an image; a shape is coloured by its fill and stroke")
         if isinstance(mark, Graphics):
             picture = self._apart(mark.finish())
         elif isinstance(mark, Picture):
@@ -586,12 +592,12 @@ class Graphics:
                 alone.path(mark)
             elif isinstance(mark, Image):
                 if fills is not None or strokes is not None:
-                    raise ValueError("instances() takes a fill and a stroke for a shape, not for an image")
+                    raise ValueError("instances() takes a fill and a stroke for a shape; an image is coloured by its tint")
                 alone.image(mark, -mark.width / 2, -mark.height / 2)
             else:
                 raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {mark!r}")
             picture = alone.picture
-        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities)
+        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints)
 
     def _show(self, shown: composition.Node, width: float, height: float, density: float = 1.0) -> str:
         """The name the picture has a composition under at a size and a density, entering it if it is new here."""

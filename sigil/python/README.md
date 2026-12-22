@@ -171,7 +171,7 @@ state is a stack:
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
   `end_shape`
 - one mark many times: `instances(mark, at, rotate=, scale=, fill=,
-  stroke=)` draws a path, an image, a picture or another graphics at
+  stroke=, opacity=, tint=)` draws a path, an image, a picture or another graphics at
   every row of an array, below
 - layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=):`
   draws a group apart and composites it as one. `blend=` names how the
@@ -226,7 +226,9 @@ all or one for each, and `scale=` may be `(across, down)` for each; a
 stroke is scaled with its mark. A path is drawn about its own origin in
 the pen's paint, an image with its middle on the place and faded by
 `opacity=`, and another
-graphics or a picture as it was recorded, about its origin. `fill=` and
+graphics or a picture as it was recorded, about its origin. `tint=` gives
+each place a colour its images are multiplied by, so white sprites take any
+colour and `"white"` leaves one as it is. `fill=` and
 `stroke=` give each place a colour of its own: an array of three or four
 numbers from 0 to 1 a row, or a list of colours. `palette[index]` over an
 array of colours is one from a palette. A mark holds no layer and shows no

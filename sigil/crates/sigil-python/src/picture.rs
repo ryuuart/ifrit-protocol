@@ -814,10 +814,11 @@ impl Picture {
     /// from the mark's units to those `transform` places. `fills` and
     /// `strokes` are buffers of 32-bit numbers, four a place: the colour
     /// what the mark fills, or strokes, has there in place of its own.
-    /// `opacities`, one 32-bit number a place, multiply those of its images.
+    /// `opacities`, one 32-bit number a place, multiply those of its images,
+    /// and `tints`, laid out as `fills` is, their colours.
     /// With `even_strokes` a place moves the outline of a stroke and leaves
     /// its width and its paint as they are where the mark is placed.
-    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, even_strokes=false))]
+    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, tints=None, even_strokes=false))]
     #[allow(clippy::too_many_arguments)]
     fn instances(
         &mut self,
@@ -828,6 +829,7 @@ impl Picture {
         fills: Option<PyBuffer<f32>>,
         strokes: Option<PyBuffer<f32>>,
         opacities: Option<PyBuffer<f32>>,
+        tints: Option<PyBuffer<f32>>,
         even_strokes: bool,
     ) -> PyResult<()> {
         let places: Vec<Affine> = rows("places", py, &places)?.into_iter().map(Affine::new).collect();
@@ -841,6 +843,9 @@ impl Picture {
         .map_err(refused)?;
         if let Some(opacities) = opacities {
             instances = instances.with_opacities(opacities.to_vec(py)?).map_err(refused)?;
+        }
+        if let Some(tints) = tints {
+            instances = instances.with_tints(colors("tints", py, &tints)?).map_err(refused)?;
         }
         if even_strokes {
             instances = instances.with_even_strokes();

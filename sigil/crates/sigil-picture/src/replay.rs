@@ -18,7 +18,7 @@ use peniko::{BlendMode, Fill, ImageQuality};
 use sigil_core::Color;
 use vello_common::geometry::RectU16;
 use vello_common::filter_effects::Filter as RendererFilter;
-use vello_common::paint::{ImageSource, PaintType};
+use vello_common::paint::{ImageSource, PaintType, Tint, TintMode};
 
 use crate::clip_mark::{self, Confines};
 use crate::filters::Surround;
@@ -30,6 +30,8 @@ pub(crate) trait Target {
     fn set_transform(&mut self, transform: Affine);
     fn set_paint(&mut self, paint: PaintType);
     fn set_paint_transform(&mut self, transform: Affine);
+    /// What the images drawn from here on are multiplied by.
+    fn set_tint(&mut self, tint: Option<Tint>);
     fn set_fill_rule(&mut self, rule: Fill);
     fn set_stroke(&mut self, stroke: Stroke);
     fn fill_path(&mut self, path: &BezPath);
@@ -349,7 +351,10 @@ fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target
             opacity,
         } => {
             let opacity = *opacity * repainted.opacity.unwrap_or(1.0);
+            let tint = repainted.tint.map(|tint| Tint { color: tint.into(), mode: TintMode::Multiply });
+            target.set_tint(tint);
             image(shown, *source, *quality, surface * *transform, opacity, target);
+            target.set_tint(None);
         },
         Op::Surface {
             name,
@@ -514,6 +519,9 @@ macro_rules! impl_target {
                         .fill_blurred_rounded_rect_in(within, rect, radius, sigma, inverted),
                     None => self.context.fill_blurred_rounded_rect(rect, radius, sigma),
                 }
+            }
+            fn set_tint(&mut self, tint: Option<vello_common::paint::Tint>) {
+                self.context.set_tint(tint);
             }
             fn set_fill_rule(&mut self, rule: peniko::Fill) {
                 self.context.set_fill_rule(rule);

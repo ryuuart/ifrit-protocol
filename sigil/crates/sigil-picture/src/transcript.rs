@@ -212,8 +212,8 @@ fn checksum(instances: &Instances) -> u32 {
         for coefficient in place.placed.as_coeffs() {
             let _ = write!(text, "{} ", Number(coefficient));
         }
-        let Repainted { fill, stroke, opacity } = place.repainted;
-        for color in [fill, stroke] {
+        let Repainted { fill, stroke, opacity, tint } = place.repainted;
+        for color in [fill, stroke, tint] {
             text.push_str(&color.map_or_else(String::new, |color| color.to_hex()));
             text.push(' ');
         }

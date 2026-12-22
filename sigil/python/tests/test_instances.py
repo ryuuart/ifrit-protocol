@@ -129,7 +129,7 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
         ((dot, places, {"fill": np.zeros((4, 3))}), ValueError, r"'fill' is a colour for each of the 5 places"),
         ((dot, places, {"stroke": "red"}), TypeError, "'stroke' is a colour for each of the 5 places"),
         ((dot, places, {"fill": np.full((5, 3), 200)}), ValueError, r"'fill' takes a colour's numbers from 0 to 1"),
-        ((Image.from_rgba8(1, 1, bytes(4)), places, {"fill": np.zeros((5, 3))}), ValueError, "not for an image"),
+        ((Image.from_rgba8(1, 1, bytes(4)), places, {"fill": np.zeros((5, 3))}), ValueError, "coloured by its tint"),
         ((dot, places, {"opacity": 0.5}), ValueError, "faded by the alpha"),
         ((Image.from_rgba8(1, 1, bytes(4)), places, {"opacity": np.ones(4)}), ValueError, "'opacity' is one number"),
         (("dot", places), TypeError, "draws a Path, an Image"),
@@ -244,3 +244,40 @@ def test_places_and_colours_and_opacities_that_differ_are_told_apart():
     assert len(set(said)) == len(said)
     assert told() == told()
     assert "each at its opacity" in said[-1]
+
+
+def test_a_tint_multiplies_the_image_at_each_place():
+    sprite = Image.from_rgba8(2, 2, bytes([255, 255, 255, 255, 200, 100, 50, 255, 128, 128, 128, 255, 255, 255, 255, 128]))
+    colors = [(1, 1, 1, 1), (1, 0.5, 0, 1), (0.2, 0.4, 1, 0.5)]
+    at = [(2, 2), (6, 2), (10, 2)]
+    tinted = Graphics(12, 4)
+    tinted.instances(sprite, at, tint=colors)
+
+    def multiplied(pixel, color):
+        """The pixel an image of the product of the two shows."""
+        return tuple(round(part * by) for part, by in zip(pixel, color))
+
+    by_hand = Graphics(12, 4)
+    for place, color in zip(at, colors):
+        product = [multiplied(sprite.pixel(x, y), color) for y in range(2) for x in range(2)]
+        by_hand.instances(Image.from_rgba8(2, 2, bytes(part for pixel in product for part in pixel)), [place])
+    seen, expected = pixels(tinted), pixels(by_hand)
+    for y in range(4):
+        for x in range(12):
+            assert seen.pixel(x, y) == pytest.approx(expected.pixel(x, y), abs=3), (x, y)
+
+    drawn = Graphics(4, 4)
+    drawn.image(sprite, -1, -1)
+    through = Graphics(12, 4)
+    through.instances(drawn, at, tint=colors)
+    assert pixels(through) == pixels(tinted)
+    after = Graphics(12, 4)
+    after.instances(sprite, at, tint=["red", "red", "red"])
+    after.image(sprite, 0, 0, 12, 4)
+    plain = Graphics(12, 4)
+    plain.image(sprite, 0, 0, 12, 4)
+    assert pixels(after).pixel(0, 0) == pixels(plain).pixel(0, 0)
+    with pytest.raises(ValueError, match="takes a tint for an image"):
+        tinted.instances(Path.rect(0, 0, 1, 1), at, tint=colors)
+    with pytest.raises(ValueError, match="'tint' is a colour for each of the 3 places"):
+        tinted.instances(sprite, at, tint=colors[:2])

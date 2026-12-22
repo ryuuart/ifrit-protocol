@@ -22,6 +22,7 @@ pub struct Instances {
     fills: Option<Arc<[Color]>>,
     strokes: Option<Arc<[Color]>>,
     opacities: Option<Arc<[f32]>>,
+    tints: Option<Arc<[Color]>>,
     even_strokes: bool,
     pub transform: Affine,
 }
@@ -42,6 +43,8 @@ pub(crate) struct Repainted {
     pub(crate) stroke: Option<Color>,
     /// Multiplies the opacity of an image.
     pub(crate) opacity: Option<f32>,
+    /// Multiplies the colours and the alpha of an image.
+    pub(crate) tint: Option<Color>,
 }
 
 impl Repainted {
@@ -52,6 +55,15 @@ impl Repainted {
             stroke: self.stroke.or(inner.stroke),
             opacity: match (self.opacity, inner.opacity) {
                 (Some(outer), Some(inner)) => Some(outer * inner),
+                (outer, inner) => outer.or(inner),
+            },
+            tint: match (self.tint, inner.tint) {
+                (Some(outer), Some(inner)) => Some(Color::rgba(
+                    outer.r * inner.r,
+                    outer.g * inner.g,
+                    outer.b * inner.b,
+                    outer.a * inner.a,
+                )),
                 (outer, inner) => outer.or(inner),
             },
         }
@@ -98,6 +110,7 @@ impl Instances {
             fills: fills.map(Arc::from),
             strokes: strokes.map(Arc::from),
             opacities: None,
+            tints: None,
             even_strokes: false,
             transform,
         })
@@ -114,6 +127,21 @@ impl Instances {
             )));
         }
         self.opacities = Some(Arc::from(opacities));
+        Ok(self)
+    }
+
+    /// The same with a colour for each place, which multiplies the colours
+    /// and the alpha of the images the mark shows there: a white image
+    /// becomes the colour, and white leaves an image as it is.
+    pub fn with_tints(mut self, tints: Vec<Color>) -> Result<Self> {
+        if tints.len() != self.places.len() {
+            return Err(Error::new(format!(
+                "'tint' holds {} colours for {} places: there is one for each",
+                tints.len(),
+                self.places.len()
+            )));
+        }
+        self.tints = Some(Arc::from(tints));
         Ok(self)
     }
 
@@ -156,7 +184,7 @@ impl Instances {
 
     /// Whether any place has a colour of its own.
     pub(crate) fn repaints(&self) -> bool {
-        self.fills.is_some() || self.strokes.is_some()
+        self.fills.is_some() || self.strokes.is_some() || self.tints.is_some()
     }
 
     /// Each of the places, in order.
@@ -169,6 +197,7 @@ impl Instances {
                 fill: color(&self.fills, index),
                 stroke: color(&self.strokes, index),
                 opacity: self.opacities.as_ref().map(|opacities| opacities[index]),
+                tint: color(&self.tints, index),
             },
         })
     }
