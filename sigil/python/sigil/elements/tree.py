@@ -722,10 +722,7 @@ class Tree:
     def _changed(self, placed: Placed, before: Element | None, element: Element, styled: Element,
                  matched: sheets.Matched, inherited: dict, sizes: tuple, target: Values) -> Values:
         """What an element that states ``target``, and how it changes, shows until the tree is next told the time."""
-        plan = transitions.plan(target.own)
-        if plan is not None:
-            transitions.check(plan, element.kind.declares | INHERITED | self.layout.settings().keys(),
-                              element.kind.name)
+        plan = self._checked(target.own, element.kind)
         self._pins = self._pins or styled.own.get("ending_style", {}).get("position") in ("absolute", "fixed")
         changing = placed._changing
         if changing is None:
@@ -738,6 +735,7 @@ class Tree:
                 # Read as it is mounted, so one that cannot be is refused where it was written.
                 if name in styled.own:
                     over = styled._overlaid(styled.own[name])
+                    self._checked(over.own, element.kind)
                     typed, own, _, *_ = self._resolution(placed, over, inherited)
                     settings = (target.settings if over.settings == styled.settings
                                 else _read(self.layout, element, over, matched, sizes))
@@ -749,6 +747,13 @@ class Tree:
         elif not placed._leaving:
             self._moving.pop(placed, None)
         return shown
+
+    def _checked(self, own: dict, kind) -> transitions.Plan | None:
+        """How the declarations beside ``own`` change, naming only what an element of ``kind`` may declare."""
+        plan = transitions.plan(own)
+        if plan is not None:
+            transitions.check(plan, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
+        return plan
 
     def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
         """What an element shows, with the ems it states times the size its type has come to on the way to ``target``'s."""

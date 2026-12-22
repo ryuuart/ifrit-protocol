@@ -363,3 +363,31 @@ def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood_whether_or
         shown(shown(tree, [above], 0.0), [above], 0.5)
         found.append(placed.bounds)
     assert found == [(0, 30, 20, 10)] * 2
+
+
+def test_an_ending_style_says_how_the_element_changes_as_it_leaves():
+    """A list that enters first to last and leaves last to first."""
+    def item(index):
+        return box(key=str(index), opacity=1, transition=f"opacity 1s linear {index}s", starting_style=dict(opacity=0),
+                   ending_style=dict(opacity=0, transition_delay=2 - index))
+
+    tree = Tree(100, 100)
+    items = [item(index) for index in range(3)]
+    shown(tree, items, 0.0)
+    assert [own(shown(tree, items, 1.5), "opacity", str(index)) for index in range(3)] == [1.0, 0.5, 0.0]
+    held = [tree.find(str(index)) for index in range(3)]
+    shown(tree, items, 9.0)
+    shown(tree, [], 10.0)
+    tree.update(11.5)
+    assert [placed.own["opacity"] for placed in held] == [1.0, 0.5, 0.0]
+
+    whole = box(key="a", opacity=1, ending_style=dict(opacity=0, transition="opacity 1s linear"))
+    tree = shown(Tree(100, 100), whole, 0.0)
+    held = tree.find("a")
+    shown(tree, [], 1.0)
+    tree.update(1.25)
+    assert held.leaving and held.own["opacity"] == 0.75
+    with pytest.raises(TypeError, match="'starting_style' takes declarations that can change, and 'transition_delay'"):
+        box(starting_style=dict(transition_delay=1))
+    with pytest.raises(ValueError, match="declares no 'opcity'"):
+        shown(Tree(100, 100), box(ending_style=dict(opacity=0, transition="opcity 1s")), 0.0)

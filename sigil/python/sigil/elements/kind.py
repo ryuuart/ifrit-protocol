@@ -503,9 +503,10 @@ class _Image(Kind):
     its own size. The last three stand it at ``object_position``, in the
     middle unasked, and any other is refused where it is written.
     ``image_rendering`` is how an image is drawn at another size:
-    ``auto`` or ``pixelated``. The source is cut to the
-    room, rounded as far as the box's corners reach in, or to the shape
-    the element declares.
+    ``auto`` or ``pixelated``, and any but the first is refused where
+    what is shown is not an image. The source is cut to the room, rounded
+    as far as the box's corners reach in, or to the shape the element
+    declares.
     """
 
     name = "image"
@@ -559,6 +560,7 @@ class _Image(Kind):
             return
         source = placed.element.content
         if isinstance(source, composition.Node):
+            self._only_images(placed, source)
             # A composition has no size of its own: it is made at the room's.
             if self.cut(placed):
                 with graphics.layer(clip=painting.content_outline(placed)):
@@ -570,6 +572,8 @@ class _Image(Kind):
         made = Painter.current().content(source) if is_maker else source
         if not isinstance(made, (_native.Image, _native.Picture, composition.Node)):
             raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
+        if not isinstance(made, _native.Image):
+            self._only_images(placed, source)
         natural, own = placed.depends, placed.own
         x, y, width, height = self.fitted(own.get("fit", "fill"), natural, room,
                                           *([own["object_position"]] if "object_position" in own else ()))
@@ -581,6 +585,12 @@ class _Image(Kind):
                 self._draw(graphics, made, natural, x, y, width, height, own.get("image_rendering", "auto"))
         else:
             self._draw(graphics, made, natural, x, y, width, height, own.get("image_rendering", "auto"))
+
+    @staticmethod
+    def _only_images(placed, source):
+        """Refuses an ``image_rendering`` stated of what is not an image, which has no pixels to show as they are."""
+        if placed.own.get("image_rendering", "auto") != "auto":
+            raise TypeError(f"an image element takes an 'image_rendering' for an Image, not for {source!r}")
 
     @staticmethod
     def cut(placed) -> bool:

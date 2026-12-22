@@ -18,7 +18,8 @@ is repeated for the names left over, as CSS repeats it.
 ``starting_style`` is the declarations an element changes from when it is
 first mounted, and ``ending_style`` those it changes to once it is no
 longer described: each a dictionary of declarations, laid over what the
-element otherwise states.
+element otherwise states. An ``ending_style`` may state a transition too,
+which is how the element changes as it leaves.
 """
 
 from __future__ import annotations

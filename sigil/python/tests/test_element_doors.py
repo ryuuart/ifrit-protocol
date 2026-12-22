@@ -7,7 +7,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Path, arrange, filters
-from sigil.compositor import shader
+from sigil.compositor import shader, solid
 from sigil.elements import Shadow, Tree, box, image, linear, row, rule, sweep, text
 from sigil.elements.between import mixing
 from sigil.painter import Painter
@@ -388,3 +388,13 @@ def test_a_blur_is_the_same_blur_however_it_is_written():
         assert made.counts.recorded == before
     whole = functools.partial(filters.drop_shadow, x=4, y=6, color="#0000ff")
     assert alike(pixels(tree(badge(filter=whole))), pixels(tree(badge(filter="drop-shadow(4px 6px #0000ff)"))), 0)
+
+
+def test_an_image_element_that_shows_no_image_refuses_to_show_its_pixels():
+    drawn = Graphics(4, 4)
+    drawn.rect(0, 0, 4, 4)
+    for source in (drawn, solid("red")):
+        tree = Tree(20, 20)
+        tree.render(image(source, width=10, height=10, image_rendering="pixelated"))
+        with pytest.raises(TypeError, match="an image element takes an 'image_rendering' for an Image, not for"):
+            tree.paint()

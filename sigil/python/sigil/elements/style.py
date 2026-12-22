@@ -309,8 +309,13 @@ def _laid_over(name: str, value) -> MappingProxyType:
     if not isinstance(value, Mapping):
         raise TypeError(f"'{name}' takes a dictionary of declarations, such as dict(opacity=0), not {value!r}")
     given = {}
-    for each, stated in border.expanded(dict(value)).items():
-        if each in _GIVEN or each in _TEXT_OPTIONS or each in transition.NAMES or each == "transition":
+    stated_now = border.expanded(dict(value))
+    if name == "ending_style":
+        # An element may leave otherwise than it changes while it is there.
+        stated_now = transition.expanded(stated_now)
+    for each, stated in stated_now.items():
+        if (each in _GIVEN or each in _TEXT_OPTIONS or each == "transition" or each in ("starting_style", "ending_style")
+                or name == "starting_style" and each in transition.NAMES):
             raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
         if stated is not None:
             given[each] = read(each, stated)
