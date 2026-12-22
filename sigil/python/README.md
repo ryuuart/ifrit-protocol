@@ -1650,6 +1650,63 @@ the corner of `placed.bounds`; `sketches/wires.py` is written so.
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
 
+## Fills: `sigil.fills`
+
+Fills that are worked out and not drawn: patterns, noise, grain, and
+colours laid by how far a shape is. Each function answers what `shader`
+answers, a composition, so a fill goes wherever one does: the pen's
+`fill` and `stroke`, for shapes, outlines and text, `graphics.image`, an
+element's `fill`, a text's `ink`, a layer of a `stack`:
+
+```python
+from sigil import Graphics, fills, shapes
+
+graphics = Graphics(400, 300)
+graphics.fill(fills.stripes("gold", "navy", size=6, angle="45deg"))
+graphics.rect(20, 20, 160, 100, 12)
+
+graphics.fill(fills.turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))
+graphics.circle(300, 70, 100)
+
+star = shapes.star(radius=50, x=200, y=210)
+graphics.image(fills.distance(star, ("navy", -3), ("gold", -3), ("gold", 0), ("transparent", 20)), 0, 0, 400, 300)
+```
+
+- `sigil.fills.stripes(*runs, size=, angle=)` repeats its runs of colour
+  along a line; `sigil.fills.rings` repeats them outward from a point and
+  `sigil.fills.rays(*runs, count=)` round one. A run is a colour, or
+  `(colour, width)`, so `stripes(("white", 1), ("transparent", 19))` is a
+  rule every twenty units, and a `stack` of two such is a grid.
+  `soft=` is how wide the blend between runs is
+- `sigil.fills.checker(first, second, size=, angle=)` is squares by turns
+- `sigil.fills.dots(*colors, spacing=, radius=, jitter=)` is a dot to each
+  square of a lattice. `jitter=1` scatters them, and `radius=(1, 4)` gives
+  each a size by chance, which is a speckle
+- `sigil.fills.turbulence(*stops, type=, base_frequency=, num_octaves=, seed=)`
+  is the noise of SVG's `feTurbulence` in SVG's words, laid along the
+  colours it is given. A stop is a colour or `(colour, place)`, so two at
+  one place cut the noise into patches. With no colours it is the
+  filter's own four channels. `evolution=` changes it where it stands, and
+  comes back to where it began at every whole number
+- `sigil.fills.grain(ground, amount=, size=)` lightens and darkens a
+  ground by chance: a colour, another fill, a composition or a drawing
+- `sigil.fills.distance(path, *stops, repeat=)` lays colours by how far
+  from a path's outline they stand, each `(colour, place)` in units, less
+  than 0 inside: a soft edge, a border, a glow, or all of them at once,
+  and with `repeat=True` contours. It costs more the more curves the path
+  has
+
+Lengths are in units and a fill looks the same at any scale. Each is laid
+from `x=` and `y=`, which move the fill and leave the shape; as any
+composition a pen paints with, it covers the size of the graphics from the
+pen's origin, so a fill for a shape left of or above that origin is shown
+with `image` under a `layer(clip=)`.
+
+The numbers are uniforms and only how many colours there are changes the
+program, so a fill that moves with the clock is compiled once:
+`stripes("gold", "navy", y=time * 20)`. A fill of the sketch's own is a
+`shader`. A frame with a fill needs a graphics device.
+
 ## Running one: `sigil.session`
 
 ```python
