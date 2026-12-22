@@ -159,7 +159,7 @@ def region(heading: str, *content, **declared):
 
 def instrument():
     picture = box(box(position="absolute", top=50, left=120, width=80, height=80, border_radius=40, fill=GOLD),
-                  position="absolute", inset=0, width=320, height=180, fill=TEAL, scale=0.5, transform_origin="left top")
+                  position="absolute", inset=0, width=320, height=180, fill=TEAL, scale=0.5, transform_origin="0 0")
     return row(
         region("PICTURE", box(picture, classes="frame", height=90, overflow="hidden"), width=160),
         region("READINGS", box(text("revision 12"), text("dropped 0"), classes="frame control", padding=17, gap=4),
