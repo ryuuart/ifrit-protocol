@@ -47,15 +47,7 @@ class Cut(tuple):
 
 def corner_shape(name: str, value) -> str | float | tuple:
     """The shape of an element's corners: one for all of them, or two to four clockwise from the top left."""
-    parts = value.split() if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
-    words = _shapes().CURVATURE
-    if not 1 <= len(parts) <= 4:
-        raise ValueError(f"'{name}' takes a shape for every corner, or two to four of them, not {value!r}")
-    for part in parts:
-        if isinstance(part, str) and part not in words:
-            raise ValueError(f"'{name}' takes {', '.join(words)} or a number, not {value!r}")
-    four = _shapes()._four(name, tuple(part if isinstance(part, str) else _shapes()._curvature(part) for part in parts)
-                           if len(parts) > 1 else parts[0])
+    four = _shapes()._four(name, _shapes().corner_shapes(name, value))
     return four[0] if four.count(four[0]) == 4 else four
 
 

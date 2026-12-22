@@ -4,7 +4,7 @@ from functools import partial
 import pytest
 
 import sigil
-from sigil import Path, shapes
+from sigil import Graphics, Path, render_cpu, shapes
 from sigil.elements import Tree, box
 
 #: One of every shape that is a closed outline, at the size it has when nothing is said.
@@ -197,7 +197,7 @@ def test_ticks_go_once_round_or_stand_on_both_ends():
 
 def test_what_no_shape_can_be_is_refused_by_name():
     refused = {
-        "'pointy' is not a corner shape: use round, squircle": lambda: shapes.inset(9, 9, corner_radius=2,
+        "'corner_shape' takes round, squircle, .* or a number, not 'pointy'": lambda: shapes.inset(9, 9, corner_radius=2,
                                                                                     corner_shape="pointy"),
         "'corner_radius' is one value or two to four": lambda: shapes.inset(9, 9, corner_radius=(1, 2, 3, 4, 5)),
         "'sides' is at least 3": lambda: shapes.regular_polygon(2),
@@ -234,3 +234,23 @@ def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
         graphics.rect(0, 0, 40, 40)
     alpha = sigil.render_cpu(graphics.picture, 40, 40).rgba8()[3::4]
     assert (alpha[20 * 40 + 20], alpha[20 * 40 + 5], alpha[0]) == (0, 255, 0)
+
+
+def test_corner_shapes_are_read_alike_by_a_shape_and_by_an_element():
+    for shape in ("bevel", 0.5, "bevel square", ("bevel", "square"), "round bevel notch", ["scoop", 0, "round", "square"]):
+        drawn = shapes.xywh(0, 0, 40, 30, corner_radius=8, corner_shape=shape)
+        assert drawn.to_svg() == shapes.xywh(0, 0, 40, 30, corner_radius=8, corner_shape=shapes._four(
+            "corner_shape", shapes.corner_shapes("corner_shape", shape))).to_svg()
+        tree = Tree(40, 30)
+        tree.render(box(width=40, height=30, border_radius=8, corner_shape=shape, fill="black"))
+        painted = tree.paint()
+        by_hand = Graphics(40, 30)
+        by_hand.no_stroke()
+        by_hand.fill("black")
+        by_hand.path(drawn)
+        assert render_cpu(painted, 40, 30) == render_cpu(by_hand.finish(), 40, 30)
+    for refused in ("round-ish", "bevel bevel bevel bevel bevel", ("bevel", "dome")):
+        with pytest.raises(ValueError, match="'corner_shape' takes"):
+            shapes.xywh(0, 0, 40, 30, corner_radius=8, corner_shape=refused)
+        with pytest.raises(ValueError, match="'corner_shape' takes"):
+            box(corner_shape=refused)

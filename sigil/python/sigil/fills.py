@@ -57,8 +57,8 @@ __all__ = ["checker", "distance", "dots", "frame", "grain", "rays", "region", "r
 Run: TypeAlias = Color | tuple[Color, float | str]
 #: A colour and where it stands, or a colour alone, which stands evenly between those beside it.
 Stop: TypeAlias = Color | tuple[Color, float | str]
-#: How a tile repeats along one axis: CSS's words for a background, and ``mirror``, which turns every other one over.
-Way: TypeAlias = Literal["repeat", "no-repeat", "space", "round", "mirror"]
+#: How a tile repeats along one axis: CSS's words for a background, and ``reflect``, which turns every other one over.
+Way: TypeAlias = Literal["repeat", "no-repeat", "space", "round", "reflect"]
 #: A length in units, text such as ``"50%"`` of the room there is, or ``None`` for what the other side makes it.
 Side: TypeAlias = float | str | None
 
@@ -622,7 +622,7 @@ def distance(path: Path, *stops: Stop, repeat: bool = False, x: float | str = 0.
 
 
 def tile(drawing: Drawing, *,
-         repeat: Literal["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "mirror"]
+         repeat: Literal["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "reflect"]
          | tuple[Way, Way] = "repeat",
          size: Side | Literal["contain", "cover"] | tuple[Side, Side] = None,
          position: str | tuple[float | str, float | str] = (0.0, 0.0),
@@ -631,7 +631,7 @@ def tile(drawing: Drawing, *,
 
     ``repeat`` is a word of ``background-repeat``, or two, across then
     down: ``space`` fits whole tiles with even gaps, ``round`` stretches
-    them until they fit, and ``mirror``, which CSS has not, turns every
+    them until they fit, and ``reflect``, which CSS has not, turns every
     other one over so that edges meet themselves. ``size`` is the width,
     with the height in proportion, or both, where ``None`` is in
     proportion; unsaid, it is the drawing's own. ``position`` is where the
@@ -701,7 +701,7 @@ def frame(image: Image, index: float, *, columns: int = 1, rows: int = 1) -> Ima
 # A tile as a program reads it, and a part of an image.
 
 
-_AXIS_WAYS = {"no-repeat": 0.0, "repeat": 1.0, "mirror": 2.0, "space": 3.0, "round": 4.0}
+_AXIS_WAYS = {"no-repeat": 0.0, "repeat": 1.0, "reflect": 2.0, "space": 3.0, "round": 4.0}
 _WAYS = {"repeat-x": (1.0, 0.0), "repeat-y": (0.0, 1.0), **{word: (way, way) for word, way in _AXIS_WAYS.items()}}
 _FITS = {"contain": 1.0, "cover": 2.0}
 

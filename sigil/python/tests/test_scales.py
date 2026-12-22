@@ -160,3 +160,11 @@ def test_a_continuous_scale_takes_an_array():
 
 def test_an_extent_passes_over_what_is_no_value():
     assert scales.extent([3, None, math.nan, -2]) == (-2, 3)
+
+
+def test_a_scale_given_nothing_has_the_domain_and_the_range_the_guide_says():
+    for made in (scales.linear(), scales.power(), scales.symlog()):
+        assert (made.domain, made.range) == ((0.0, 1.0), (0.0, 1.0))
+    assert (scales.log().domain, scales.log().range) == ((1.0, 10.0), (0.0, 1.0))
+    with pytest.raises(TypeError):
+        scales.time()

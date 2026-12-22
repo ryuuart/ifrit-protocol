@@ -230,7 +230,7 @@ graphics or a picture as it was recorded, about its origin. `fill=` and
 `stroke=` give each place a colour of its own: an array of three or four
 numbers from 0 to 1 a row, or a list of colours. `palette[index]` over an
 array of colours is one from a palette. A mark holds no layer and shows no
-composition; a layer goes round the whole call.
+composition, nor is painted with one; a layer goes round the whole call.
 
 `graphics.lines(ends, stroke=)` is the same for lines, each as wide as the
 pen's stroke: a row `(x0, y0, x1, y1)` a line, or two points, so the links
@@ -1385,7 +1385,9 @@ over; `"none"` keeps its own size. The last three centre it, unless
 `object_position` says where in the room it stands, `"left"`, `"50% 0%"`
 or two lengths, and the source is cut to the room and to the box's rounded
 corners. `image_rendering="pixelated"` shows an image's pixels as squares
-where it is drawn larger.
+where it is drawn larger. It is stated on each image, by the element or by
+a rule that matches it, and an element that shows anything but an image
+refuses it.
 
 This is not a page: its sheets are Python values whose selectors name
 the element alone, there is no HTML, and the page engine is not needed.
@@ -1458,7 +1460,9 @@ name no such element declares is refused when it is rendered.
   `dict(opacity=0, height=0)` closes the gap it leaves. With
   `position="absolute"` in it, the element stands where it stood, out of
   the flow, and the others take its place at once. What it holds stays as
-  it was. `placed.leaving` says that one is; `tree.find`, `tree.bounds` and
+  it was. A `transition`, or a `transition_delay` alone, in it is how the
+  element changes as it leaves, in place of the one it states, so the last
+  of a list may be the first to go. `placed.leaving` says that one is; `tree.find`, `tree.bounds` and
   `tree.hit` pass it over. Described again before it has gone, an element
   with a `key` is the same one and turns back; one without is another.
   Nothing stated, or nothing that takes time, and an element is let go in
@@ -2201,8 +2205,9 @@ heat = scales.linear((0, 100), ("#203040", "#efb87e"))    # between two colours
   of the range, and `point(names, range)` a point. `scale.center(name)` is
   the middle of a band, and on any other scale the place itself
 
-The words are d3-scale's. The domain and the range are 0 to 1 unless
-stated. A range that runs down is how an axis runs up. `nice=True` rounds
+The words are d3-scale's. The range is 0 to 1 unless stated, and so is
+the domain of `linear`, `power` and `symlog`; `log`'s is 1 to 10, and a
+`time` states its own. A range that runs down is how an axis runs up. `nice=True` rounds
 the domain outward to a tick, `clamp=True` holds a value past an end at
 that end, and `scale.restated(range=(0, 480))` is the scale with
 something stated anew. `ticks(count)` answers about that many round
@@ -2359,7 +2364,8 @@ box of a width and a height stood in from its sides. CSS's `path()` of SVG
 path data is `Path.from_svg`. A rectangle and a polygon take a `corner_radius` and CSS's
 `corner_shape`: `"round"`, `"squircle"`, `"bevel"`, `"notch"`, `"scoop"`,
 `"square"`, or the number CSS's `superellipse()` takes. A rectangle takes
-two to four of either, clockwise from the top left, so
+two to four of either, clockwise from the top left, the shapes in a list
+or in text such as `"bevel square"`, so
 `corner_radius=(14, 0)` cuts one diagonal pair. Radii too large for the
 sides are scaled down together, so a large one makes a pill, or with
 `"squircle"` a superellipse.
@@ -2653,7 +2659,7 @@ graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 2
   compositions are stretched over the size, which `size=` states when it
   is not the drawing's
 - `repeat=` is `"repeat"`, `"repeat-x"`, `"repeat-y"`, `"no-repeat"`,
-  `"space"` or `"round"`, as CSS has them, or `"mirror"`, every other tile
+  `"space"` or `"round"`, as CSS has them, or `"reflect"`, every other tile
   turned over; two of them are across, then down. `size=` is a width, two
   sides, `"contain"` or `"cover"`, and `position=` where the first tile
   lies, `"center"` or a pair of units or percentages; one that moves with
@@ -2855,8 +2861,9 @@ with what is published on the machine now.
 - The stock programs of `sigil.fills`, `sigil.filters`, `sigil.masks`
   and `sigil.surface` are drawn on a graphics device; a mask by alpha
   and a region of an image are the ones that need none.
-- CSS `backdrop-filter`, masks and filters other than blur and drop
-  shadow are not drawn; see `crates/sigil-page`.
+- In a page, CSS `backdrop-filter`, masks and filters other than blur and
+  drop shadow are not drawn; see `crates/sigil-page`. An element of
+  `sigil.elements` takes all three.
 - Input is the pointer and keys as a host reports them. Nothing
   hit-tests an element of a page or a surface in a world.
 - A guest receives through Syphon, on a Mac, and nowhere else. Its

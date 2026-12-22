@@ -35,7 +35,7 @@ from ._native import Path
 from .elements.transform import angle as read_angle
 
 __all__ = [
-    "CornerShape", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "polygon", "rect",
+    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "polygon", "rect",
     "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
 ]
 
@@ -44,6 +44,10 @@ Value = TypeVar("Value")
 
 #: How a corner is cut: a word of CSS's ``corner-shape``, or the number its ``superellipse()`` takes.
 CornerShape: TypeAlias = Literal["round", "squircle", "bevel", "notch", "scoop", "square"] | float
+
+#: One corner shape, or two to four of them clockwise from the top left, in a
+#: list or in text as CSS writes them, such as ``"bevel square"``.
+CornerShapes: TypeAlias = CornerShape | str | Sequence[CornerShape]
 
 #: One radius, or two to four of them clockwise from the top left as CSS
 #: writes them, each a number or ``(across, down)``.
@@ -73,7 +77,7 @@ def ellipse(*, radius_x: float = 1.0, radius_y: float = 1.0, x: float = 0.0, y: 
 
 
 def xywh(x: float, y: float, width: float, height: float, *, corner_radius: CornerRadius = 0.0,
-         corner_shape: CornerShape | Sequence[CornerShape] = "round") -> Path:
+         corner_shape: CornerShapes = "round") -> Path:
     """A rectangle from its top left corner and its size, its corners cut to a radius and a shape.
 
     ``corner_radius`` and ``corner_shape`` are one for every corner, or two
@@ -88,7 +92,7 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
              for radius in _four("corner_radius", corner_radius)]
     if not any(across > 0.0 and down > 0.0 for across, down in radii):
         return Path.polygon(corners)
-    curvatures = [_curvature(shape) for shape in _four("corner_shape", corner_shape)]
+    curvatures = [_curvature(shape) for shape in _four("corner_shape", corner_shapes("corner_shape", corner_shape))]
     # A side runs into the first and third corners down the rectangle and
     # out of them across it, and the other way at the second and fourth.
     cuts = [(across, down) if index % 2 else (down, across) for index, (across, down) in enumerate(radii)]
@@ -96,7 +100,7 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
 
 
 def rect(*, top: float, right: float, bottom: float, left: float, corner_radius: CornerRadius = 0.0,
-         corner_shape: CornerShape | Sequence[CornerShape] = "round") -> Path:
+         corner_shape: CornerShapes = "round") -> Path:
     """The rectangle between four edges, each measured from the origin; its corners are as :func:`xywh`'s."""
     numbers(top=top, right=right, bottom=bottom, left=left)
     return xywh(left, top, max(0.0, right - left), max(0.0, bottom - top), corner_radius=corner_radius,
@@ -104,7 +108,7 @@ def rect(*, top: float, right: float, bottom: float, left: float, corner_radius:
 
 
 def inset(width: float, height: float, distance: float | Sequence[float] = 0.0, *, corner_radius: CornerRadius = 0.0,
-          corner_shape: CornerShape | Sequence[CornerShape] = "round") -> Path:
+          corner_shape: CornerShapes = "round") -> Path:
     """A box ``width`` by ``height`` stood in from its sides; its corners are as :func:`xywh`'s.
 
     ``distance`` is one for every side, or two to four clockwise from the
@@ -474,11 +478,24 @@ def _arc(made: Path, start: float, stop: float, radius: float, x: float, y: floa
                       to_x + handle * math.sin(after), to_y - handle * math.cos(after), to_x, to_y)
 
 
+def corner_shapes(name: str, value: CornerShapes) -> CornerShape | tuple[CornerShape, ...]:
+    """The shape of a rectangle's corners as given: one for all of them, or two to four clockwise from the top left."""
+    parts = value.split() if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
+    if not 1 <= len(parts) <= 4:
+        raise ValueError(f"'{name}' takes a shape for every corner, or two to four of them, not {value!r}")
+    for part in parts:
+        if isinstance(part, str) and part not in CURVATURE:
+            raise ValueError(f"'{name}' takes {', '.join(CURVATURE)} or a number, not {value!r}")
+    if len(parts) == 1:
+        return parts[0]
+    return tuple(part if isinstance(part, str) else _curvature(part) for part in parts)
+
+
 def _curvature(shape: CornerShape) -> float:
     """The number a corner's shape is to CSS's ``superellipse()``."""
     if isinstance(shape, str):
         if shape not in CURVATURE:
-            raise ValueError(f"'{shape}' is not a corner shape: use {', '.join(CURVATURE)} or a number")
+            raise ValueError(f"'corner_shape' takes {', '.join(CURVATURE)} or a number, not {shape!r}")
         return CURVATURE[shape]
     return endless("corner_shape", shape)
 

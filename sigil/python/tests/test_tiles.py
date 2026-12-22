@@ -51,7 +51,7 @@ def test_a_tile_repeats_as_css_repeats_a_background(needs_device):
         "no-repeat": ([0], [0]),
         "space": ([0, 18, 36, 54], [0, 24]),
         "round": ([0, 18, 35, 53], [0, 13, 27]),
-        "mirror": ([0, 24, 56], [0, 24]),
+        "reflect": ([0, 24, 56], [0, 24]),
         ("space", "no-repeat"): ([0, 18, 36, 54], [0]),
     }
     found = {}
@@ -130,7 +130,7 @@ def test_what_is_repeated_may_be_a_drawing_an_image_or_a_composition(needs_devic
 
 def test_a_tile_whose_numbers_move_is_one_program_and_one_texture(needs_device):
     drawing = leaf()
-    first, second = tile(drawing, position=(1, 0)), tile(drawing, position=(2, 0), repeat="mirror")
+    first, second = tile(drawing, position=(1, 0)), tile(drawing, position=(2, 0), repeat="reflect")
     assert first.wgsl is second.wgsl and first.inputs[0] is second.inputs[0]
     assert tile(drawing) == tile(drawing)
     lowered = [Painter().composition(tile(leaf(), position=(place, 0))) for place in (1, 2)]

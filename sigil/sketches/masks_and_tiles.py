@@ -91,7 +91,7 @@ FIGURES = [
 
     lambda: tile(leaf, repeat="space"),
     lambda: tile(leaf, repeat="round"),
-    lambda: tile(leaf, repeat="mirror"),
+    lambda: tile(leaf, repeat="reflect"),
     lambda: tile(leaf, size=22, position=(11, 0)),
 
     lambda: sheet,
