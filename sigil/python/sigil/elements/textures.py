@@ -73,7 +73,8 @@ _CELL = 128
 class _Part:
     """What a texture of one recording is, worked out once for it at one scale."""
 
-    __slots__ = ("kept", "scale", "left", "top", "across", "down", "sized", "shown", "apart")
+    __slots__ = ("kept", "scale", "left", "top", "across", "down", "sized", "shown", "apart",
+                 "corner", "covered", "cells", "transform")
 
     def __init__(self, kept: _native.Picture, scale: float):
         self.kept = kept
@@ -89,6 +90,14 @@ class _Part:
         self.shown = False
         #: Whether what it holds keeps it from being one texture, though a part within it may be.
         self.apart = False
+        #: Where the recording's corner was last placed, in units, and what
+        #: that comes to: the pixels its texture covers and the squares of
+        #: the surface they lie in, none where it is not on whole pixels,
+        #: with the transform the texture is shown under.
+        self.corner: tuple[float, float] | None = None
+        self.covered: tuple[int, int, int, int] | None = None
+        self.cells: list[tuple[int, int]] = []
+        self.transform: list[float] = []
         if len(kept) < _FEWEST_OPERATIONS:
             return
         bounds = kept.ink_bounds()
@@ -100,6 +109,19 @@ class _Part:
         across, down = math.ceil(bounds[2] * scale) - left, math.ceil(bounds[3] * scale) - top
         if across * down >= _FEWEST_PIXELS:
             self.left, self.top, self.across, self.down = left / scale, top / scale, across, down
+
+    def place(self, right: float, below: float) -> None:
+        """Works out what the recording's corner standing at ``(right, below)`` units comes to."""
+        scale = self.scale
+        self.corner, self.covered = (right, below), None
+        left, top = (right + self.left) * scale, (below + self.top) * scale
+        whole_left, whole_top = round(left), round(top)
+        if abs(left - whole_left) > _WHOLE or abs(top - whole_top) > _WHOLE:
+            return
+        covered = self.covered = (whole_left, whole_top, whole_left + self.across, whole_top + self.down)
+        self.cells = [(column, row) for column in range(covered[0] // _CELL, (covered[2] - 1) // _CELL + 1)
+                      for row in range(covered[1] // _CELL, (covered[3] - 1) // _CELL + 1)]
+        self.transform = [1.0, 0.0, 0.0, 1.0, whole_left / scale, whole_top / scale]
 
     def shown_as(self) -> Sized:
         """The recording as the device takes it to draw into the texture."""
@@ -159,16 +181,12 @@ class Showing:
             return None
         if not part.across:
             return False
-        left, top = (right + part.left) * scale, (below + part.top) * scale
-        whole_left, whole_top = round(left), round(top)
-        if abs(left - whole_left) > _WHOLE or abs(top - whole_top) > _WHOLE:
+        if part.corner != (right, below):
+            part.place(right, below)
+        covered = part.covered
+        if covered is None or covered[0] >= self.across or covered[1] >= self.down or covered[2] <= 0 or covered[3] <= 0:
             return False
-        covered = (whole_left, whole_top, whole_left + part.across, whole_top + part.down)
-        if covered[0] >= self.across or covered[1] >= self.down or covered[2] <= 0 or covered[3] <= 0:
-            return False
-        cells = [(column, row) for column in range(covered[0] // _CELL, (covered[2] - 1) // _CELL + 1)
-                 for row in range(covered[1] // _CELL, (covered[3] - 1) // _CELL + 1)]
-        for cell in cells:
+        for cell in part.cells:
             for other in self._cells.get(cell, ()):
                 if covered[0] < other[2] and other[0] < covered[2] and covered[1] < other[3] and other[1] < covered[3]:
                     return None
@@ -180,13 +198,12 @@ class Showing:
             self.made += 1
             self.pixels += pixels
             part.shown = True
-        for cell in cells:
+        for cell in part.cells:
             self._cells.setdefault(cell, []).append(covered)
         sized = part.shown_as()
         painter = self.painter
         name = painter.names.lasting(placed, "part", painter.surfaces)
         self.parts[name] = sized
-        graphics.picture.surface(name, sized.width, sized.height,
-                                 [1.0, 0.0, 0.0, 1.0, whole_left / scale, whole_top / scale], 1.0)
+        graphics.picture.surface(name, sized.width, sized.height, part.transform, 1.0)
         tree._counts.textured += 1
         return True
