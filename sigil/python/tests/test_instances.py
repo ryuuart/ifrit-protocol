@@ -1,0 +1,148 @@
+"""One mark, or one body, at many places given as arrays."""
+
+import numpy as np
+import pytest
+
+from sigil import Graphics, Image, Path, render_cpu
+from sigil import world
+
+
+def scattered(count: int, across: int, reach: float) -> np.ndarray:
+    return np.random.default_rng(7).uniform(0, reach, (count, across))
+
+
+def pixels(graphics: Graphics) -> Image:
+    return render_cpu(graphics.finish(), graphics.width, graphics.height)
+
+
+def test_a_thousand_marks_from_one_call_are_the_marks_drawn_one_by_one():
+    chance = np.random.default_rng(3)
+    at, turns, sizes = scattered(1000, 2, 200), chance.uniform(0, 6, 1000), chance.uniform(0.5, 2, (1000, 2))
+    colors = chance.uniform(0, 1, (1000, 4))
+    sprite = Image.from_rgba8(2, 2, bytes([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128]))
+    outline = Path.rect(-4, -1, 8, 2)
+
+    def setting(graphics):
+        graphics.translate(10, 5)
+        graphics.scale(0.9)
+        graphics.stroke("navy")
+        graphics.stroke_weight(0.5)
+
+    many, single = Graphics(200, 200), Graphics(200, 200)
+    setting(many)
+    many.instances(outline, at, rotate=turns, scale=sizes, fill=colors)
+    many.instances(sprite, at[:100], scale=2)
+    assert len(many.finish()) == 2
+
+    setting(single)
+    for (x, y), turn, (across, down), color in zip(at.tolist(), turns.tolist(), sizes.tolist(), colors.tolist()):
+        with single.state():
+            single.fill(tuple(color))
+            single.translate(x, y)
+            single.rotate(turn)
+            single.scale(across, down)
+            single.path(outline)
+    for x, y in at[:100].tolist():
+        with single.state():
+            single.translate(x, y)
+            single.scale(2)
+            single.image(sprite, -1, -1)
+    assert pixels(many) == pixels(single)
+
+
+def test_a_place_takes_the_pens_paint_or_a_colour_of_its_own():
+    def dots(**colors):
+        graphics = Graphics(30, 10)
+        graphics.no_stroke()
+        graphics.fill("lime")
+        graphics.instances(Path.rect(-4, -4, 8, 8), [(5, 5), (15, 5), (25, 5)], **colors)
+        image = pixels(graphics)
+        return [image.pixel(x, 5) for x in (5, 15, 25)]
+
+    red, green, blue = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)
+    assert dots() == [green] * 3
+    assert dots(fill=["red", (0, 1, 0), "blue"]) == [red, green, blue]
+    assert dots(fill=np.eye(3)) == [red, green, blue]
+
+    # What another graphics recorded is drawn as recorded, about its origin.
+    mark = Graphics(8, 8)
+    mark.no_stroke()
+    mark.fill("red")
+    mark.rect(-4, -4, 4, 8)
+    mark.fill("blue")
+    mark.rect(0, -4, 4, 8)
+    graphics = Graphics(20, 10)
+    graphics.instances(mark, [(5, 5), (15, 5)])
+    assert [pixels(graphics).pixel(x, 5) for x in (3, 7, 13, 17)] == [red, blue, red, blue]
+
+
+def test_no_places_draw_nothing():
+    graphics = Graphics(10, 10)
+    graphics.instances(Path.circle(0, 0, 2), np.empty((0, 2)), fill=np.empty((0, 3)))
+    graphics.instances(Path.circle(0, 0, 2), [])
+    assert len(graphics.finish()) == 0
+
+
+def test_arrays_of_the_wrong_shape_are_refused_by_name():
+    dot, places = Path.circle(0, 0, 2), np.zeros((5, 2))
+    layered, window = Graphics(10, 10), Graphics(10, 10)
+    with layered.layer(opacity=0.5):
+        layered.circle(0, 0, 2)
+    window.image(world.World(4, 4))
+    for given, error, words in (
+        ((dot, np.zeros(5)), ValueError, r"'at' is an array of \(x, y\)"),
+        ((dot, np.zeros((5, 3))), ValueError, r"'at' .* not one of shape \(5, 3\)"),
+        ((dot, [(0, float("nan"))]), ValueError, "'at' holds a number that is not finite"),
+        ((dot, places, {"rotate": np.zeros(4)}), ValueError, r"'rotate' .* 5 places, not an array of shape \(4,\)"),
+        ((dot, places, {"scale": np.zeros((5, 3))}), ValueError, "'scale' is one number"),
+        ((dot, places, {"fill": np.zeros((4, 3))}), ValueError, r"'fill' is a colour for each of the 5 places"),
+        ((dot, places, {"stroke": "red"}), TypeError, "'stroke' is a colour for each of the 5 places"),
+        ((dot, places, {"fill": np.full((5, 3), 200)}), ValueError, r"'fill' takes a colour's numbers from 0 to 1"),
+        ((Image.from_rgba8(1, 1, bytes(4)), places, {"fill": np.zeros((5, 3))}), ValueError, "not for an image"),
+        (("dot", places), TypeError, "draws a Path, an Image"),
+        ((layered, places), ValueError, "holds no layer"),
+        ((window, places), ValueError, "shows no surface"),
+    ):
+        *arguments, options = given if isinstance(given[-1], dict) else (*given, {})
+        with pytest.raises(error, match=words):
+            Graphics(10, 10).instances(*arguments, **options)
+    for options, words in (
+        ({"at": places}, r"'at' is an array of \(x, y, z\)"),
+        ({"at": np.zeros((5, 3)), "rotate": np.zeros(5)}, "'rotate' is three turns"),
+        ({"at": np.zeros((5, 3)), "scale": np.zeros((5, 2))}, "'scale' is one number"),
+        ({"at": np.zeros((5, 3)), "color": np.zeros((2, 3))}, "'color' is a colour for each"),
+    ):
+        with pytest.raises(ValueError, match=words):
+            world.instances(world.sphere(1), **options)
+    with pytest.raises(ValueError, match="says where each body is"):
+        world.instances(world.sphere(1, at=(1, 0, 0)), np.zeros((5, 3)))
+
+
+def test_a_body_at_many_places_is_the_bodies_stated_one_by_one(needs_device):
+    chance = np.random.default_rng(5)
+    at, turns = chance.uniform(-1, 1, (40, 3)), chance.uniform(-2, 2, (40, 3))
+    sizes, colors = chance.uniform(0.5, 1.5, (40, 3)), np.eye(3)[chance.integers(0, 3, 40)]
+    body = world.box(0.3, 0.2, 0.1, roughness=0.7)
+    many = world.instances(body, at, rotate=turns, scale=sizes, color=colors)
+    single = [body.placed(at=place, rotate=turn, scale=size) for place, turn, size in zip(at, turns, sizes)]
+    single = [world.shape(one.mesh, at=one.at, rotate=one.rotation, scale=one.scale, roughness=0.7, color=color)
+              for one, color in zip(single, colors.tolist())]
+
+    def seen(*things):
+        # A group moves the many as it moves the few.
+        shown = world.World(80, 80)
+        shown.render(world.scene(world.group(*things, at=(0.2, 0, 0), rotate=(0, 0.5, 0)), world.sun(),
+                                 world.camera((0, 0, 5)), background="black"))
+        return np.frombuffer(shown.image().rgba8(), np.uint8).astype(int)
+
+    together, apart = seen(many), seen(*single)
+    assert together.max() > 60
+    assert np.abs(together - apart).max() <= 2
+
+
+def test_places_that_are_the_same_say_so():
+    def told(at):
+        return world.scene(world.instances(world.sphere(0.1), at, color=np.eye(3))).describe()
+
+    assert told(np.eye(3)) == told(np.eye(3)) != told(np.eye(3) * 2)
+    assert "at 3 places each in its colour" in told(np.eye(3))

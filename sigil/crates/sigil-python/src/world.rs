@@ -4,12 +4,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
-use sigil_world::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Texel, Tonemap};
+use sigil_world::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Place, Scene, Texel, Tonemap};
 
-use crate::convert::{color, failed, refused};
+use crate::convert::{color, colors, failed, refused, rows};
 use crate::device::Device;
 use crate::picture::Image;
 
@@ -54,6 +55,40 @@ impl Triangles {
                 indices: Arc::from(indices),
             },
         })
+    }
+}
+
+/// The places one body of a scene is drawn at, read once: a scene that
+/// shows them in every frame hands the renderer the same lists without
+/// reading them again.
+#[pyclass(module = "sigil._native", frozen)]
+pub(crate) struct Instances {
+    inner: sigil_world::Instances,
+}
+
+#[pymethods]
+impl Instances {
+    /// `places` is a buffer of 32-bit numbers, ten a place: where it is
+    /// (x, y, z), its rotation as a quaternion (x, y, z, w) and its scale
+    /// along each axis. `colors` is one of four a place, the colour the
+    /// body has there in place of its material's.
+    #[new]
+    #[pyo3(signature = (places, colors=None))]
+    fn new(py: Python<'_>, places: PyBuffer<f32>, colors: Option<PyBuffer<f32>>) -> PyResult<Self> {
+        let place = |[x, y, z, i, j, k, w, across, up, deep]: [f32; 10]| Place {
+            translation: [x, y, z],
+            rotation: [i, j, k, w],
+            scale: [across, up, deep],
+        };
+        let places = rows("places", py, &places)?.into_iter().map(place).collect();
+        let colors = colors.map(|given| self::colors("colors", py, &given)).transpose()?;
+        sigil_world::Instances::new(places, colors)
+            .map(|inner| Self { inner })
+            .map_err(refused)
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.places().len()
     }
 }
 
@@ -333,7 +368,22 @@ fn read_object(from: &Bound<'_, PyDict>) -> PyResult<Object> {
         translation: field(from, "translation")?,
         rotation: field(from, "rotation")?,
         scale: field(from, "scale")?,
+        instances: read_instances(from)?,
     })
+}
+
+/// The places an object is drawn at, which only one drawn at many has.
+fn read_instances(from: &Bound<'_, PyDict>) -> PyResult<Option<sigil_world::Instances>> {
+    let Some(given) = from.get_item("instances")?.filter(|given| !given.is_none()) else {
+        return Ok(None);
+    };
+    let Ok(instances) = given.cast::<Instances>() else {
+        return Err(PyTypeError::new_err(format!(
+            "the places an object is drawn at are given as Instances, not as {}",
+            given.get_type().name()?
+        )));
+    };
+    Ok(Some(instances.get().inner.clone()))
 }
 
 /// A mesh is its kind followed by that kind's measures; triangles are

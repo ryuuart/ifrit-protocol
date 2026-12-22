@@ -19,6 +19,7 @@ import math
 from contextlib import contextmanager
 from typing import Iterator, Sequence
 
+from . import _instances as many
 from . import compositor as composition
 from . import text as typesetting
 from ._native import Gradient, Image, Path, Pattern, Picture, check_paint
@@ -496,6 +497,55 @@ class Graphics:
         if isinstance(picture, Graphics):
             picture = self._adopt(picture)
         self.picture.append(picture, coefficients(self._state.transform @ Transform.translate(x, y)))
+
+    def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
+                  stroke=None) -> None:
+        """Draws one mark at many places, given as arrays, as one operation.
+
+        ``at`` is an array of ``(x, y)``, a row for each place, and the
+        mark is drawn as if the pen were moved there, turned by
+        ``rotate`` and scaled by ``scale``, once for each in their order.
+        ``rotate`` is an angle in radians and ``scale`` a number, one for
+        all or one for each; ``scale`` may be a row ``(across, down)`` for
+        each too. A stroke is scaled with its mark.
+
+        A path is filled and stroked with the current paint about its own
+        origin, and an image stands with its middle on the place.
+        ``fill`` and ``stroke`` are a colour for each place in place of
+        the pen's: an array of three or four numbers from 0 to 1 a row,
+        or a list of colours. Another graphics or a picture is drawn as
+        it was recorded, about its origin, and ``fill`` and ``stroke``
+        then colour everything it fills and strokes. A mark holds no
+        layer and shows no composition: a layer goes round the whole call.
+        """
+        places = many.transforms(at, rotate, scale)
+        count = len(places)
+        if not count:
+            return
+        fills = None if fill is None else many.colors("fill", fill, count)
+        strokes = None if stroke is None else many.colors("stroke", stroke, count)
+        if isinstance(mark, Graphics):
+            picture = mark.finish()
+        elif isinstance(mark, Picture):
+            picture = mark
+        else:
+            alone = Graphics(self.width, self.height)
+            alone._state = state = self._state.copy()
+            state.transform = IDENTITY
+            if isinstance(mark, Path):
+                if fills is not None:
+                    state.fill = tuple(fills[0].tolist())
+                if strokes is not None:
+                    state.stroke = tuple(strokes[0].tolist())
+                alone.path(mark)
+            elif isinstance(mark, Image):
+                if fills is not None or strokes is not None:
+                    raise ValueError("instances() takes a fill and a stroke for a shape, not for an image")
+                alone.image(mark, -mark.width / 2, -mark.height / 2)
+            else:
+                raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {mark!r}")
+            picture = alone.picture
+        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes)
 
     def _show(self, shown: composition.Node, width: float, height: float) -> str:
         """The name the picture has a composition under at a size, entering it if it is new here."""

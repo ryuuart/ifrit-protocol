@@ -27,16 +27,18 @@ import zlib
 from dataclasses import dataclass, replace
 from typing import Callable, Iterable, Sequence
 
+from . import _instances as many
 from . import _native
 from . import compositor as composition
 from ._bound import bind
 from ._device import device
+from ._numpy import numpy as np
 from .color import in_range
 from .painter import Painter, Staged, sources
 
 __all__ = [
     "Mesh", "Object", "Scene", "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group",
-    "lamp", "lathe", "material", "parametric", "polyhedron", "relief", "scene", "shape",
+    "instances", "lamp", "lathe", "material", "parametric", "polyhedron", "relief", "scene", "shape",
     "sheet", "sphere", "spot", "sun", "texture", "torus", "turn", "World",
 ]
 
@@ -568,6 +570,8 @@ class Object:
     rotation: Quaternion = (0.0, 0.0, 0.0, 1.0)
     scale: Vector = (1.0, 1.0, 1.0)
     key: str | None = None
+    #: Where the body is drawn within the object's own placement, when it is drawn at many places.
+    instances: "Instances | None" = None
 
     def placed(self, *, at=None, rotate=None, scale=None, key: str | None = None) -> "Object":
         """This object somewhere else: what is given replaces where it was, how it was turned and its size."""
@@ -587,6 +591,8 @@ class Object:
             placed.append(f"turned {_numbers(self.rotation)}")
         if self.scale != (1.0, 1.0, 1.0):
             placed.append(f"scaled {_numbers(self.scale)}")
+        if self.instances is not None:
+            placed.append(self.instances.describe())
         return f"object {key}: {self.mesh.describe()} {' '.join(placed)}\n  {self.material.describe()}"
 
 
@@ -649,6 +655,63 @@ def group(*things, at=(0.0, 0.0, 0.0), rotate=None, scale: float = 1.0, key: str
 
     take(things)
     return placed
+
+
+class Instances:
+    """The places one body is drawn at, and its colour at each, as :func:`instances` reads them."""
+
+    __slots__ = ("_places", "_colors", "_native")
+
+    def __init__(self, places, colors):
+        self._places, self._colors = places, colors
+        self._native = _native.Instances(places, colors)
+
+    def __len__(self) -> int:
+        return len(self._native)
+
+    def describe(self) -> str:
+        held = self._places.tobytes() + (b"" if self._colors is None else self._colors.tobytes())
+        colored = "" if self._colors is None else " each in its colour"
+        return f"at {len(self)} places{colored} {zlib.crc32(held):08x}"
+
+
+def instances(body: Object | Mesh, at, *, rotate=(0.0, 0.0, 0.0), scale=1.0, color=None,
+              key: str | None = None) -> Object:
+    """One body at many places, given as arrays, as one object of the scene.
+
+    ``body`` is a shape and what it is made of, such as ``sphere(0.1,
+    roughness=0.3)``. ``at`` is an array of ``(x, y, z)``, a row for each
+    place. ``rotate`` is three turns about x, y and z, or a quaternion,
+    and ``scale`` a number, one for all or a row for each; ``scale`` may
+    be three a place, one an axis, too. ``color`` is a colour for each
+    place in place of the material's: an array of three or four numbers
+    from 0 to 1 a row, or a list of colours.
+
+    The renderer draws bodies of one mesh together, however many there
+    are. Colours are told apart as a screen shows them, a byte a channel,
+    and each is made ready the first frame it is seen in: bodies that take
+    their colours from a palette cost less to recolour than ones that never
+    repeat a colour. An object made once and shown every frame has its
+    arrays read once.
+
+    What comes back is an object: ``placed()`` and :func:`group` move all
+    of them as one.
+    """
+    if isinstance(body, Mesh):
+        body = shape(body)
+    if not isinstance(body, Object):
+        raise TypeError(f"instances() draws an object or a Mesh, not {body!r}")
+    if body.instances is not None or (body.at, body.rotation, body.scale) != (
+            (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0)):
+        raise ValueError("instances() says where each body is: give it one with no at, rotate or scale of its own")
+    placed = many.places(at, 3)
+    count = len(placed)
+    rows = np.empty((count, 10), np.float32)
+    rows[:, :3] = placed
+    rows[:, 3:7] = many.rotations(rotate, count)
+    rows[:, 7:] = many.scales(scale, count, 3)
+    colors = None if color is None else many.colors("color", color, count)
+    return replace(body, instances=Instances(rows, colors), key=body.key if key is None else str(key))
 
 
 def _look(made: Material) -> dict:
@@ -965,6 +1028,7 @@ class Scene:
             objects.append({
                 "key": key, "mesh": item.mesh._lower(), "translation": item.at,
                 "rotation": item.rotation, "scale": item.scale,
+                "instances": None if item.instances is None else item.instances._native,
                 "material": {
                     "color": _color(made.color),
                     "texture": drawing(made.texture),

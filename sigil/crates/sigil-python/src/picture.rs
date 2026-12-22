@@ -1,7 +1,7 @@
 use std::f64::consts::FRAC_PI_2;
 
 use kurbo::{
-    BezPath, Cap, Circle, Join, Line, PathEl, Point, Rect, Shape, Stroke, Vec2,
+    Affine, BezPath, Cap, Circle, Join, Line, PathEl, Point, Rect, Shape, Stroke, Vec2,
 };
 use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, Mix};
 use pyo3::buffer::PyBuffer;
@@ -10,7 +10,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString, PyTuple};
 use sigil_picture::{Filter, Layer, Op, Paint, check_dashes, cpu, outline_tolerance};
 
-use crate::convert::{affine, color, refused};
+use crate::convert::{affine, color, colors, refused, rows};
 
 /// An outline: straight and curved segments, open or closed.
 #[pyclass(module = "sigil._native", from_py_object)]
@@ -799,6 +799,36 @@ impl Picture {
             .transpose()?;
         self.inner
             .image_part(&image.inner, source, quality(image_rendering)?, affine(transform), opacity);
+        Ok(())
+    }
+
+    /// `mark` drawn at many places as one operation. `places` is a buffer
+    /// of 64-bit numbers, six a place, the coefficients of the transform
+    /// from the mark's units to those `transform` places. `fills` and
+    /// `strokes` are buffers of 32-bit numbers, four a place: the colour
+    /// what the mark fills, or strokes, has there in place of its own.
+    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None))]
+    fn instances(
+        &mut self,
+        py: Python<'_>,
+        mark: &Picture,
+        places: PyBuffer<f64>,
+        transform: Option<[f64; 6]>,
+        fills: Option<PyBuffer<f32>>,
+        strokes: Option<PyBuffer<f32>>,
+    ) -> PyResult<()> {
+        let places: Vec<Affine> = rows("places", py, &places)?.into_iter().map(Affine::new).collect();
+        let instances = sigil_picture::Instances::new(
+            &mark.inner,
+            places,
+            fills.map(|fills| colors("fills", py, &fills)).transpose()?,
+            strokes.map(|strokes| colors("strokes", py, &strokes)).transpose()?,
+            affine(transform),
+        )
+        .map_err(refused)?;
+        if !instances.is_empty() {
+            self.inner.record(Op::Instances(instances));
+        }
         Ok(())
     }
 

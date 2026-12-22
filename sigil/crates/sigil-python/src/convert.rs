@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use kurbo::Affine;
+use pyo3::buffer::{Element, PyBuffer};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -33,6 +34,26 @@ pub(crate) fn color(value: &Bound<'_, PyAny>) -> PyResult<Color> {
     Err(PyTypeError::new_err(
         "a colour is CSS text, or three or four numbers from 0 to 1",
     ))
+}
+
+/// The numbers of a buffer taken `COLUMNS` at a time, whatever its shape.
+pub(crate) fn rows<T: Element, const COLUMNS: usize>(
+    name: &str,
+    py: Python<'_>,
+    buffer: &PyBuffer<T>,
+) -> PyResult<Vec<[T; COLUMNS]>> {
+    let numbers = buffer.to_vec(py)?;
+    let (rows, rest) = numbers.as_chunks::<COLUMNS>();
+    if !rest.is_empty() {
+        return Err(PyValueError::new_err(format!("'{name}' holds {COLUMNS} numbers a place, not {} in all", numbers.len())));
+    }
+    Ok(rows.to_vec())
+}
+
+/// A buffer of colours: straight red, green, blue and alpha for each.
+pub(crate) fn colors(name: &str, py: Python<'_>, buffer: &PyBuffer<f32>) -> PyResult<Vec<Color>> {
+    let colors = rows::<_, 4>(name, py, buffer)?;
+    Ok(colors.into_iter().map(|[r, g, b, a]| Color::rgba(r, g, b, a)).collect())
 }
 
 /// A transform as its six coefficients, or the identity when none is given.
