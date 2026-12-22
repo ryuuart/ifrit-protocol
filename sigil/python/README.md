@@ -1393,6 +1393,46 @@ or CSS times (`"600ms"`). `sigil.motion.EASINGS` names the stock curves.
 `sigil.color` mixes and converts colours: `mix(start, end, amount)`
 (in Oklab unless told otherwise), `with_alpha`, `rgba`, `css`.
 
+### Easings, signals and chance
+
+```python
+from sigil import motion
+
+time, index = 1.25, 3
+across = motion.tween(time, 0, 400, 2, easing="cubic-bezier(0.34, 1.56, 0.64, 1)")
+breath = motion.sine(time, 0.9, 1.1, period="4s")
+caret = motion.square(time, 0, 1, period="1.06s", duty=0.6)
+note = motion.envelope(time, 1, attack="30ms", decay=0.2, sustain=0.6, release=0.5)
+place = motion.random(index, 0, 1280, seed="x"), motion.random(index, 0, 720, seed="y")
+shake = motion.noise(time, -4, 4, frequency=8, seed=index)
+```
+
+Wherever an easing is taken it is a name, CSS text or any function of
+progress. CSS's own are its keywords and `cubic-bezier()`, `steps()` and
+`linear()`, which `cubic_bezier`, `steps` and `linear` also make as
+calls; given progress outside 0 to 1 they go on as CSS has them go on.
+`sine`, `quad`, `cubic`, `quart`, `quint`, `expo`, `circ`, `back`,
+`elastic` and `bounce` each have `-in`, `-out` and `-in-out`, and hold
+at their ends. For another overshoot than `back-out`'s, write a
+`cubic-bezier()` whose second or fourth number is past 1.
+
+`sine`, `square`, `sawtooth` and `triangle` are Web Audio's oscillators,
+swinging between -1 and 1 or the two numbers given. The rate is a
+`frequency` in cycles a second or a `period`, and `phase` is in cycles:
+a swell that begins and ends at rest is `sine(t, 0, 1, phase=-0.25)`.
+`envelope` begins at time 0 and is let go at its duration; hand it the
+time since something happened. `smoothstep(low, high, value)` is the
+shaders' function of that name.
+
+`random(index, low, high)`, `random_item(index, items)` and `noise(t)`
+keep nothing: the same seed and index give the same value in every
+frame and in any order. A `seed` is a number or a word, and two draws at
+one index that should differ take a seed each. `random` goes in steps
+with `by=`; to hold a value for a while, count the time in whole
+numbers, `random(int(t * 3))`. For a sequence drawn once in `setup`,
+Python's `random.Random(seed)` serves as well. The waves, `noise` and
+`random` take a NumPy array of times or indices and give one back.
+
 ## Running one: `sigil.session`
 
 ```python
