@@ -822,7 +822,9 @@ instead of painting it again, so a frame in which one thing changed draws
 only what changed. A texture holds the part's colours rounded to whole
 levels, and a frame that shows parts from textures is within four levels
 of 255 of the frame painted as vectors, in each channel multiplied by its
-alpha. That is of the tree's own surface: a composition that blends,
+alpha. One arrangement can pass that by a level at a pixel: a part that
+clips what it holds, where a blur much wider than eight pixels is cut by
+the part's own edge. The limit is of the tree's own surface: a composition that blends,
 repeats or sharpens it (a trail through `previous()`, a shader with a hard
 step) can carry the difference further. To hold that, a part is painted as
 vectors where any of these holds: it is turned, scaled or skewed, or
