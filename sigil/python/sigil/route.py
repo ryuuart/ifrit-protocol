@@ -1,6 +1,6 @@
-"""A wire from one rectangle to another, as a :class:`sigil.Path`.
+"""Wires, each a :class:`sigil.Path`: from one rectangle to another, or through a run of stops.
 
-:func:`wire` answers the line alone: the pen strokes it, dashes it or
+:func:`wire` and :func:`through` answer the line alone: the pen strokes it, dashes it or
 draws part of it, and ``sigil.arrange`` sets marks along it, so an
 arrowhead stands at ``arrange.on_path(line, "100%")``.
 
@@ -13,12 +13,14 @@ bend in the open is ``(x, y, 0, 0)``.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any, Literal, Protocol, TypeAlias
 
+from ._checked import endless, numbers
 from ._native import Path
+from .shapes import _handle, _turn
 
-__all__ = ["Kind", "Rectangle", "Side", "wire"]
+__all__ = ["End", "Kind", "Side", "through", "wire"]
 
 Point: TypeAlias = tuple[float, float]
 #: The left, top, right and bottom edges of a rectangle.
@@ -51,16 +53,17 @@ class _Placed(Protocol):
 
 
 #: What a wire joins: ``(x, y, width, height)``, anything with those attributes, or a placed element.
-Rectangle: TypeAlias = Sequence[float] | _Sized | _Placed
+End: TypeAlias = Sequence[float] | _Sized | _Placed
 
 #: The way out of each side.
 OUT: dict[str, Point] = {"top": (0.0, -1.0), "right": (1.0, 0.0), "bottom": (0.0, 1.0), "left": (-1.0, 0.0)}
 
-#: How far along its two lines a curve's handles lie for it to be a quarter of a circle.
-QUARTER = 4 / 3 * (math.sqrt(2) - 1)
+#: How far two stops may differ in how far they are from a centre, as a
+#: share of it, and still be joined by going round it.
+ROUND = 0.05
 
 
-def wire(source: Rectangle, target: Rectangle, *, kind: Kind = "elbow", source_side: Side | None = None,
+def wire(source: End, target: End, *, kind: Kind = "elbow", source_side: Side | None = None,
          target_side: Side | None = None, gap: float = 0.0, corner_radius: float = 0.0, clearance: float = 20.0,
          bend: float = 0.25) -> Path:
     """The path from ``source`` to ``target``, by the sides that face each other unless they are said.
@@ -74,6 +77,7 @@ def wire(source: Rectangle, target: Rectangle, *, kind: Kind = "elbow", source_s
     negative. A side that is said is left or entered at its middle.
     ``gap`` keeps both ends that far from the boxes.
     """
+    numbers(gap=gap, clearance=clearance, bend=bend)
     here, there = _edges("source", source, gap), _edges("target", target, gap)
     if kind == "straight" or kind == "arc":
         return _direct(here, there, source_side, target_side, bend if kind == "arc" else 0.0)
@@ -83,8 +87,96 @@ def wire(source: Rectangle, target: Rectangle, *, kind: Kind = "elbow", source_s
     if kind == "curve":
         return _curve(start, _out(leaves), end, _out(enters), clearance)
     if kind == "elbow":
-        return _rounded(_elbow(here, start, _out(leaves), there, end, _out(enters), clearance), corner_radius)
+        return _rounded(_elbow(here, start, _out(leaves), there, end, _out(enters), clearance),
+                        endless("corner_radius", corner_radius))
     raise ValueError(f"'{kind}' is not a kind of wire: use elbow, curve, straight or arc")
+
+
+def through(stops: Iterable[Point | End], *, kind: Literal["straight", "octilinear"] = "straight",
+            corner_radius: float = 0.0, around: Point | None = None) -> Path:
+    """The path through a run of stops, in order.
+
+    A stop is a point, or what a :func:`wire` joins, at its middle.
+    ``kind`` is how it runs from each to the next: ``"straight"`` at
+    whatever angle that is, or ``"octilinear"`` as a transit map's lines
+    do, at 45 degrees until it is level with the next or above it and
+    straight on from there. Two stops equally far from a point ``around``
+    are joined by the circle about it, the short way round. Every turn
+    between two straight runs is rounded by ``corner_radius``.
+    """
+    if kind not in ("straight", "octilinear"):
+        raise ValueError(f"'{kind}' is not a kind of run through stops: use straight or octilinear")
+    corner_radius = endless("corner_radius", corner_radius)
+    places = [_stop(stop) for stop in stops]
+    made = Path()
+    if not places:
+        return made
+    made.move_to(*places[0])
+    run = places[:1]
+    for start, end in zip(places, places[1:]):
+        if around is not None and _level(around, start, end):
+            _joined(made, run, corner_radius)
+            _round(made, around, start, end)
+            run = [end]
+            continue
+        if kind == "octilinear":
+            across, down = end[0] - start[0], end[1] - start[1]
+            slant = min(abs(across), abs(down))
+            run.append((start[0] + math.copysign(slant, across), start[1] + math.copysign(slant, down)))
+        run.append(end)
+    _joined(made, run, corner_radius)
+    return made
+
+
+def _joined(made: Path, run: list[Point], corner_radius: float) -> None:
+    """Goes on from the first of ``run``, where the path is, through the rest of it."""
+    if len(run) > 1:
+        _rounded(_plain(run), corner_radius, made)
+
+
+def _stop(stop: Any) -> Point:
+    """Where a stop is: a point as it is, anything else at its middle."""
+    if isinstance(stop, Sequence) and len(stop) == 2:
+        numbers(stops=stop[0])
+        numbers(stops=stop[1])
+        return stop[0], stop[1]
+    left, top, right, bottom = _edges("stops", stop, 0.0)
+    return (left + right) / 2, (top + bottom) / 2
+
+
+def _level(center: Point, start: Point, end: Point) -> bool:
+    """Whether two points are equally far from a third, and not at it."""
+    near, far = math.dist(center, start), math.dist(center, end)
+    return min(near, far) > 0.0 and abs(near - far) <= ROUND * (near + far) / 2
+
+
+def _round(made: Path, center: Point, start: Point, end: Point) -> None:
+    """Goes on from ``start`` to ``end`` round a centre, the short way, and clockwise where the two ways are as long."""
+    near, far = math.dist(center, start), math.dist(center, end)
+    angle = math.atan2(start[1] - center[1], start[0] - center[0])
+    sweep = math.atan2(end[1] - center[1], end[0] - center[0]) - angle
+    sweep -= math.tau * math.ceil(sweep / math.tau - 0.5)
+    if sweep == 0.0:
+        made.line_to(*end)
+        return
+    pieces = math.ceil(abs(sweep) / (math.pi / 2) - 1e-9)
+    step, widening = sweep / pieces, (far - near) / sweep
+    handle = 4 / 3 * math.tan(step / 4)
+
+    def at(share: float) -> tuple[Point, Point]:
+        """A point of the way round, and how far its handle is from it."""
+        radius, turned = near + (far - near) * share, angle + sweep * share
+        cosine, sine = math.cos(turned), math.sin(turned)
+        return ((center[0] + radius * cosine, center[1] + radius * sine),
+                ((widening * cosine - radius * sine) * handle, (widening * sine + radius * cosine) * handle))
+
+    here, leaves = at(0.0)
+    for index in range(1, pieces + 1):
+        there, enters = at(index / pieces)
+        if index == pieces:
+            there = end
+        made.curve_to(here[0] + leaves[0], here[1] + leaves[1], there[0] - enters[0], there[1] - enters[1], *there)
+        here, leaves = there, enters
 
 
 def _edges(name: str, rectangle: Any, gap: float) -> Edges:
@@ -97,6 +189,8 @@ def _edges(name: str, rectangle: Any, gap: float) -> Edges:
             x, y, width, height = bounds
     except (TypeError, ValueError, AttributeError):
         raise TypeError(f"'{name}' is a rectangle, (x, y, width, height), not {rectangle!r}") from None
+    for value in (x, y, width, height):
+        numbers(**{name: value})
     return x - gap, y - gap, x + width + gap, y + height + gap
 
 
@@ -138,12 +232,14 @@ def _direct(here: Edges, there: Edges, source_side: Side | None, target_side: Si
     if first > last:
         # Two that overlap leave nothing between them but a point.
         first = last = (first + last) / 2
+    opens, closes = _blend(start, handle, end, first, first), _blend(start, handle, end, last, last)
     made = Path()
-    made.move_to(*_blend(start, handle, end, first, first))
-    if bend == 0.0:
-        made.line_to(*_blend(start, handle, end, last, last))
+    made.move_to(*opens)
+    # workaround: a curve that goes nowhere has no number for a length, and a line that goes nowhere has none of it.
+    if bend == 0.0 or opens == closes:
+        made.line_to(*closes)
     else:
-        made.quad_to(*_blend(start, handle, end, first, last), *_blend(start, handle, end, last, last))
+        made.quad_to(*_blend(start, handle, end, first, last), *closes)
     return made
 
 
@@ -263,29 +359,36 @@ def _crossings(run: list[Point], *rectangles: Edges) -> int:
     return found
 
 
-def _rounded(run: list[Point], radius: float) -> Path:
-    """The open line through ``run``, each turn a quarter of a circle no larger than the runs beside it allow."""
-    made = Path()
-    made.move_to(*run[0])
+def _rounded(run: list[Point], radius: float, made: Path | None = None) -> Path:
+    """The open line through ``run``, each turn an arc of a circle no larger than the runs beside it allow.
+
+    It goes on from where ``made`` is, or is a path of its own.
+    """
+    if made is None:
+        made = Path()
+        made.move_to(*run[0])
     last = run[0]
-    if radius > 0.0:
-        for index in range(1, len(run) - 1):
-            before, corner, after = run[index - 1], run[index], run[index + 1]
-            came, goes = math.dist(before, corner), math.dist(corner, after)
-            # A run between two turns is shared by them; one at an end is its turn's alone.
-            cut = min(radius, came if index == 1 else came / 2, goes if index == len(run) - 2 else goes / 2)
-            enters, leaves = _toward(corner, before, cut / came), _toward(corner, after, cut / goes)
-            if math.dist(last, enters) > came * 1e-9:
-                made.line_to(*enters)
-            made.curve_to(*_toward(enters, corner, QUARTER), *_toward(leaves, corner, QUARTER), *leaves)
-            last = leaves
-        # A line of no length at the end would leave the wire facing nowhere there.
-        if len(run) > 2 and math.dist(last, run[-1]) <= goes * 1e-9:
-            return made
-    else:
-        for corner in run[1:-1]:
+    for index in range(1, len(run) - 1):
+        before, corner, after = run[index - 1], run[index], run[index + 1]
+        turn = _turn(before, corner, after)
+        if radius <= 0.0 or not 1e-6 < turn < math.pi - 1e-6:
             made.line_to(*corner)
-    made.line_to(*run[-1])
+            last = corner
+            continue
+        came, goes = math.dist(before, corner), math.dist(corner, after)
+        # A circle of the radius touches both runs this far from the corner.
+        # A run between two turns is shared by them; one at an end is its turn's alone.
+        cut = min(radius * math.tan(turn / 2), came if index == 1 else came / 2,
+                  goes if index == len(run) - 2 else goes / 2)
+        enters, leaves = _toward(corner, before, cut / came), _toward(corner, after, cut / goes)
+        if math.dist(last, enters) > came * 1e-9:
+            made.line_to(*enters)
+        handle = _handle(turn)
+        made.curve_to(*_toward(enters, corner, handle), *_toward(leaves, corner, handle), *leaves)
+        last = leaves
+    # A line of no length at the end of another would leave the wire facing nowhere there.
+    if len(run) == 2 or len(run) > 2 and math.dist(last, run[-1]) > math.dist(run[-2], run[-1]) * 1e-9:
+        made.line_to(*run[-1])
     return made
 
 

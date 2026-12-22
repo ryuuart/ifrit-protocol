@@ -60,7 +60,7 @@ def stroked(graphics):
     graphics.no_fill()
     graphics.stroke(fills.stripes(PALETTE.cool, PALETTE.rule, size=5, angle="45deg"))
     graphics.stroke_weight(22)
-    graphics.path(shapes.path("M 20 100 C 150 -60 300 210 520 30"))
+    graphics.path(Path.from_svg("M 20 100 C 150 -60 300 210 520 30"))
 
 
 @sketch(size=(1160, 900))

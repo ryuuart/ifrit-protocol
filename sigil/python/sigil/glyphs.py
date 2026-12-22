@@ -24,7 +24,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Literal, Sequence
 
 from . import motion
-from .arrange import Cell
+from .arrange import Rectangle
 from .geometry import Transform
 from .text import Glyph, Layout, Placed
 
@@ -78,7 +78,7 @@ class Piece:
 
     layout: Layout
     glyphs: tuple[Glyph, ...]
-    box: Cell
+    box: Rectangle
     index: int
     count: int
 
@@ -139,13 +139,13 @@ def split(layout: Layout, by: Literal["glyphs", "words", "lines"] = "glyphs") ->
                  for index, key in enumerate(sorted(together)))
 
 
-def _box(layout: Layout, glyphs: Sequence[Glyph]) -> Cell:
+def _box(layout: Layout, glyphs: Sequence[Glyph]) -> Rectangle:
     line = layout.lines[glyphs[0].line]
     if layout.vertical:
         top = min(glyph.y for glyph in glyphs)
-        return Cell(line.left, top, line.width, max(glyph.y + glyph.advance for glyph in glyphs) - top)
+        return Rectangle(line.left, top, line.width, max(glyph.y + glyph.advance for glyph in glyphs) - top)
     left = min(glyph.x for glyph in glyphs)
-    return Cell(left, line.top, max(glyph.x + glyph.advance for glyph in glyphs) - left, line.bottom - line.top)
+    return Rectangle(left, line.top, max(glyph.x + glyph.advance for glyph in glyphs) - left, line.bottom - line.top)
 
 
 def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: float | str = "30ms",

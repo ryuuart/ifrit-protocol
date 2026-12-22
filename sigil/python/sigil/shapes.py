@@ -8,7 +8,8 @@ the ones CSS has no word for.
 A shape that goes round a point is written about ``(x, y)`` at a
 ``radius``, which are the origin and 1 until they are given: that is all
 an element needs, which stretches a path over its box, and the pen says
-where and how large. Angles are radians, clockwise from three o'clock.
+where and how large. An angle is a number of radians, clockwise from
+three o'clock, or CSS's text for one, such as ``"45deg"``.
 :func:`inset` is written for a box of a given width and height, so it is
 itself a function an element takes as its ``shape``.
 
@@ -27,11 +28,15 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal, TypeAlias, TypeVar
 
+from ._checked import count as read_count
+from ._checked import MOST, endless, numbers
+from ._checked import seed as read_seed
 from ._native import Path
+from .elements.transform import angle as read_angle
 
 __all__ = [
-    "CornerShape", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "path", "polygon",
-    "rect", "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
+    "CornerShape", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "polygon", "rect",
+    "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -57,11 +62,13 @@ UP = -math.pi / 2
 
 def circle(*, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
     """A circle about ``(x, y)``."""
+    numbers(radius=radius, x=x, y=y)
     return Path.circle(x, y, radius)
 
 
 def ellipse(*, radius_x: float = 1.0, radius_y: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
     """An ellipse about ``(x, y)``, with a radius across and one down."""
+    numbers(radius_x=radius_x, radius_y=radius_y, x=x, y=y)
     made = Path.ellipse(x, y, radius_x, radius_y)
     # workaround: the ellipse of the native path comes back to where it began and is left open there.
     made.close()
@@ -76,9 +83,11 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
     to four clockwise from the top left. Radii too large for the rectangle
     are all scaled down together until they fit.
     """
+    numbers(x=x, y=y, width=width, height=height)
     right, bottom = x + width, y + height
     corners = [(x, y), (right, y), (right, bottom), (x, bottom)]
-    radii = [radius if isinstance(radius, (tuple, list)) else (radius, radius)
+    radii = [tuple(endless("corner_radius", part) for part in (radius if isinstance(radius, (tuple, list))
+                                                               else (radius, radius)))
              for radius in _four("corner_radius", corner_radius)]
     if not any(across > 0.0 and down > 0.0 for across, down in radii):
         return Path.polygon(corners)
@@ -92,6 +101,7 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
 def rect(*, top: float, right: float, bottom: float, left: float, corner_radius: CornerRadius = 0.0,
          corner_shape: CornerShape | Sequence[CornerShape] = "round") -> Path:
     """The rectangle between four edges, each measured from the origin; its corners are as :func:`xywh`'s."""
+    numbers(top=top, right=right, bottom=bottom, left=left)
     return xywh(left, top, max(0.0, right - left), max(0.0, bottom - top), corner_radius=corner_radius,
                 corner_shape=corner_shape)
 
@@ -103,7 +113,10 @@ def inset(width: float, height: float, distance: float | Sequence[float] = 0.0, 
     ``distance`` is one for every side, or two to four clockwise from the
     top. Distances that meet inside the box are scaled down until they touch.
     """
+    numbers(width=width, height=height)
     top, right, bottom, left = _four("distance", distance)
+    for side in (top, right, bottom, left):
+        numbers(distance=side)
     if left + right > width:
         left, right = left * width / (left + right), right * width / (left + right)
     if top + bottom > height:
@@ -117,7 +130,8 @@ def polygon(points: Iterable[Point], *, corner_radius: float = 0.0, corner_shape
 
     A radius too large for a side is scaled down at every corner alike.
     """
-    points = [(x, y) for x, y in points]
+    points = _points(points)
+    corner_radius = endless("corner_radius", corner_radius)
     if corner_radius <= 0.0:
         return Path.polygon(points)
     corners = [point for index, point in enumerate(points) if point != points[index - 1]]
@@ -132,11 +146,6 @@ def polygon(points: Iterable[Point], *, corner_radius: float = 0.0, corner_shape
     return _cornered(corners, cuts, [_curvature(corner_shape)] * len(corners))
 
 
-def path(data: str) -> Path:
-    """The path SVG path data draws, as the ``d`` of a ``<path>`` holds it."""
-    return Path.from_svg(data)
-
-
 # The shapes CSS has no word for.
 
 
@@ -147,10 +156,11 @@ def curve(points: Iterable[Point], *, tension: float = 0.0, closed: bool = False
     straight lines from point to point, and below 0 it swings wider. From
     0 to 1 it makes no loop between two points, however unevenly they lie.
     """
+    numbers(tension=tension)
     made = Path()
     # A point said twice over is one point.
     knots: list[Point] = []
-    for x, y in points:
+    for x, y in _points(points):
         if not knots or (x, y) != knots[-1]:
             knots.append((x, y))
     if closed and len(knots) > 1 and knots[0] == knots[-1]:
@@ -173,14 +183,15 @@ def curve(points: Iterable[Point], *, tension: float = 0.0, closed: bool = False
 
 
 def regular_polygon(sides: int = 6, *, corner_radius: float = 0.0, corner_shape: CornerShape = "round",
-                    start: float = UP, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
+                    start: float | str = UP, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
     """A polygon of equal sides whose corners lie on a circle, the first of them at the angle ``start``."""
-    _at_least("sides", sides, 3)
+    sides, start = read_count("sides", sides, least=3), read_angle("start", start)
+    numbers(radius=radius, x=x, y=y)
     return polygon(_around(sides, (radius,), start, x, y), corner_radius=corner_radius, corner_shape=corner_shape)
 
 
 def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radius: float = 0.0,
-         corner_shape: CornerShape = "round", start: float = UP, radius: float = 1.0, x: float = 0.0,
+         corner_shape: CornerShape = "round", start: float | str = UP, radius: float = 1.0, x: float = 0.0,
          y: float = 0.0) -> Path:
     """A star whose points lie on a circle and whose inner corners lie at ``inner`` of its radius.
 
@@ -188,7 +199,8 @@ def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radi
     radius, or away from it when negative. A star with a waist keeps its
     corners sharp.
     """
-    _at_least("points", points, 2)
+    points, start = read_count("points", points, least=2), read_angle("start", start)
+    numbers(inner=inner, waist=waist, radius=radius, x=x, y=y)
     corners = _around(points * 2, (radius, radius * inner), start, x, y)
     if waist == 0.0:
         return polygon(corners, corner_radius=corner_radius, corner_shape=corner_shape)
@@ -207,8 +219,8 @@ def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radi
     return made
 
 
-def sector(*, start: float = 0.0, stop: float = math.tau, inner: float = 0.0, radius: float = 1.0, x: float = 0.0,
-           y: float = 0.0) -> Path:
+def sector(*, start: float | str = 0.0, stop: float | str = math.tau, inner: float = 0.0, radius: float = 1.0,
+           x: float = 0.0, y: float = 0.0) -> Path:
     """The part of a ring from the angle ``start`` to ``stop``, the ring's hole ``inner`` of its radius.
 
     With no ``inner`` it is a slice of a disc, over a full turn it is the
@@ -216,6 +228,8 @@ def sector(*, start: float = 0.0, stop: float = math.tau, inner: float = 0.0, ra
     open unless it is a whole circle. A ``stop`` before ``start`` runs
     anticlockwise, and never is there more than one turn.
     """
+    start, stop = read_angle("start", start), read_angle("stop", stop)
+    numbers(radius=radius, x=x, y=y)
     if not 0.0 <= inner <= 1.0:
         raise ValueError(f"'inner' is a share of the radius from 0 to 1, not {inner!r}")
     sweep = max(-math.tau, min(math.tau, stop - start))
@@ -242,15 +256,16 @@ def sector(*, start: float = 0.0, stop: float = math.tau, inner: float = 0.0, ra
     return made
 
 
-def blob(seed: int = 0, *, lobes: int = 8, amplitude: float = 0.2, radius: float = 1.0, x: float = 0.0,
+def blob(seed: int | str = 0, *, lobes: int = 8, amplitude: float = 0.2, radius: float = 1.0, x: float = 0.0,
          y: float = 0.0) -> Path:
-    """A smooth closed shape that is the same for the same ``seed``.
+    """A smooth closed shape that is the same for the same ``seed``, a whole number or a word.
 
     It runs through ``lobes`` points at equal angles, each drawn in from
     the circle by a random share of the radius up to ``amplitude``.
     """
-    _at_least("lobes", lobes, 3)
-    chance = random.Random(seed)
+    lobes = read_count("lobes", lobes, least=3)
+    numbers(amplitude=amplitude, radius=radius, x=x, y=y)
+    chance = random.Random(read_seed(seed))
     points = _around(lobes, [radius * (1.0 - amplitude * chance.random()) for _ in range(lobes)], UP, x, y)
     made = Path()
     made.move_to(*points[0])
@@ -271,19 +286,22 @@ def arrow(x0: float = 0.0, y0: float = 0.0, x1: float = 1.0, y1: float = 0.0, *,
     the head is then three times as wide and twice as long as the shaft is
     wide, and never longer than the arrow.
     """
+    numbers(x0=x0, y0=y0, x1=x1, y1=y1)
     length = math.hypot(x1 - x0, y1 - y0)
     if length == 0.0:
         return Path()
     shaft = (length / 5 if width is None else width) / 2
     head = shaft * 3 if head_width is None else head_width / 2
-    neck = length - min(length, shaft * 4 if head_length is None else head_length)
+    point = shaft * 4 if head_length is None else head_length
+    numbers(width=shaft, head_width=head, head_length=point)
+    neck = length - min(length, point)
     across, down = (x1 - x0) / length, (y1 - y0) / length
     return Path.polygon([(x0 + along * across - aside * down, y0 + along * down + aside * across)
                          for along, aside in ((0.0, -shaft), (neck, -shaft), (neck, -head), (length, 0.0),
                                               (neck, head), (neck, shaft), (0.0, shaft))])
 
 
-def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start: float = UP, radius: float = 1.0,
+def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start: float | str = UP, radius: float = 1.0,
            x: float = 0.0, y: float = 0.0) -> Path:
     """An open spiral from ``inner`` of the radius out to all of it, begun at the angle ``start``.
 
@@ -291,6 +309,8 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
     the one inside it: 1 keeps them even, as a record's groove is, and
     more opens as a shell does. Negative ``turns`` run anticlockwise.
     """
+    start = read_angle("start", start)
+    numbers(turns=turns, inner=inner, growth=growth, radius=radius, x=x, y=y)
     if growth <= 0.0:
         raise ValueError(f"'growth' is a number above 0, not {growth!r}")
     around, rate = abs(turns), math.log(growth)
@@ -305,6 +325,8 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
     made = Path()
     if around == 0.0:
         return made
+    if around * 12 > MOST:
+        raise ValueError(f"a spiral goes round no more than {MOST // 12} times, not {turns!r}")
     pieces = max(1, math.ceil(around * 12))
     step, way = around / pieces, math.copysign(1.0, turns)
 
@@ -326,15 +348,16 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
     return made
 
 
-def ticks(count: int = 12, *, inner: float = 0.9, start: float = UP, stop: float | None = None, radius: float = 1.0,
-          x: float = 0.0, y: float = 0.0) -> Path:
+def ticks(count: int = 12, *, inner: float = 0.9, start: float | str = UP, stop: float | str | None = None,
+          radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
     """``count`` lines to stroke, at equal angles, each from ``inner`` of the radius out to all of it.
 
     They go once round from ``start`` until a ``stop`` is given; between
     two angles the first and the last line stand on them.
     """
-    _at_least("count", count, 0)
-    sweep = math.tau if stop is None else stop - start
+    count, start = read_count("count", count), read_angle("start", start)
+    numbers(inner=inner, radius=radius, x=x, y=y)
+    sweep = math.tau if stop is None else read_angle("stop", stop) - start
     gaps = count if abs(sweep) >= math.tau - 1e-9 else count - 1
     made = Path()
     for index in range(count):
@@ -379,9 +402,13 @@ def contain(path: Path, *, view_box: tuple[float, float, float, float] | None = 
 # What the shapes are made with.
 
 
-def _at_least(name: str, count: int, least: int) -> None:
-    if count < least:
-        raise ValueError(f"'{name}' is at least {least}, not {count!r}")
+def _points(points: Iterable[Point]) -> list[Point]:
+    """The points as they are given, each two finite numbers."""
+    points = [(x, y) for x, y in points]
+    for x, y in points:
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError(f"'points' takes finite numbers, not {(x, y)!r}")
+    return points
 
 
 def _four(name: str, value: Value | Sequence[Value]) -> tuple[Value, Value, Value, Value]:
@@ -456,7 +483,7 @@ def _curvature(shape: CornerShape) -> float:
         if shape not in CURVATURE:
             raise ValueError(f"'{shape}' is not a corner shape: use {', '.join(CURVATURE)} or a number")
         return CURVATURE[shape]
-    return float(shape)
+    return endless("corner_shape", shape)
 
 
 def _turn(before: Point, corner: Point, after: Point) -> float:
@@ -495,7 +522,7 @@ def _cornered(corners: Sequence[Point], cuts: Sequence[Point], curvatures: Seque
     cuts = [(min(before, most), min(after, most)) if before > 0.0 and after > 0.0 else (0.0, 0.0)
             for before, after in cuts]
     wanted = [cuts[index][1] + cuts[(index + 1) % count][0] for index in range(count)]
-    fits = min(1.0, *(side / want for side, want in zip(sides, wanted) if want > 0.0))
+    fits = min([1.0, *(side / want for side, want in zip(sides, wanted) if want > 0.0)])
     made, last = Path(), None
     for index, corner in enumerate(corners):
         before, after = cuts[index][0] * fits, cuts[index][1] * fits

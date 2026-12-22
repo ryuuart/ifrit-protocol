@@ -50,7 +50,7 @@ def test_the_basic_shapes_lie_where_css_puts_them():
     assert shapes.inset(100, 80, (1, 2, 3, 4)).bounds() == (4, 1, 98, 77)
     # Distances that pass each other meet where their shares say.
     assert shapes.inset(100, 80, (0, 150, 0, 50)).bounds() == pytest.approx((25, 0, 25, 80))
-    assert shapes.path("M 0 0 L 4 0 L 4 3 Z") == shapes.polygon([(0, 0), (4, 0), (4, 3)])
+    assert Path.from_svg("M 0 0 L 4 0 L 4 3 Z") == shapes.polygon([(0, 0), (4, 0), (4, 3)])
 
 
 def test_a_corner_takes_away_what_its_shape_says():

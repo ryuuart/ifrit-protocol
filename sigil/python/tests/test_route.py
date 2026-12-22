@@ -165,13 +165,13 @@ def test_boxes_that_overlap_are_joined_by_something_that_has_a_place_on_it():
             assert all(map(math.isfinite, (*first, *last))), (kind, target)
 
 
-def test_a_rectangle_is_four_numbers_a_cell_or_an_element_where_it_stands():
+def test_a_rectangle_is_four_numbers_a_rectangle_or_an_element_where_it_stands():
     tree = Tree(400, 200, padding=20)
     tree.render([box(key="one", width=80, height=40),
                  box(box(key="other", width=80, height=40, margin_left=200), padding=10)])
     wanted = route.wire((20, 20, 80, 40), (230, 70, 80, 40))
     assert route.wire(tree.find("one"), tree.find("other")) == wanted
-    assert route.wire(tree.bounds("one"), arrange.Cell(230, 70, 80, 40)) == wanted
+    assert route.wire(tree.bounds("one"), arrange.Rectangle(230, 70, 80, 40)) == wanted
     assert route.wire([20, 20, 80, 40], tree.find("other")) == wanted
 
 
@@ -182,3 +182,54 @@ def test_a_wrong_word_or_a_missing_box_is_named():
         route.wire(LEFT, RIGHT, kind="zigzag")
     with pytest.raises(ValueError, match="'middle' is not a side"):
         route.wire(LEFT, RIGHT, kind="straight", source_side="middle")
+
+
+def test_every_kind_of_wire_has_a_length_however_its_boxes_lie():
+    boxes = {"the same": (0, 0, 80, 40), "touching": (80, 0, 80, 40), "overlapping": (30, 10, 80, 40),
+             "inside": (20, 10, 10, 10), "a point": (40, 20, 0, 0)}
+    for name, other in boxes.items():
+        for kind in ("elbow", "curve", "straight", "arc"):
+            assert math.isfinite(route.wire(LEFT, other, kind=kind).length()), (name, kind)
+
+
+def test_a_clearance_is_how_far_a_wire_that_goes_round_stays_from_the_boxes():
+    for clearance in (10, 35):
+        turns = corners(route.wire(LEFT, RIGHT, source_side="left", clearance=clearance))
+        assert min(x for x, _ in turns) == LEFT[0] - clearance
+
+
+# Through a run of stops.
+
+STOPS = [(0, 0), (100, 30), (100, 130), (20, 130)]
+
+
+def test_a_run_goes_through_its_stops_straight_or_by_runs_across_down_and_at_45_degrees():
+    assert corners(route.through(STOPS)) == STOPS
+    run = corners(route.through(STOPS, kind="octilinear"))
+    assert [stop for stop in STOPS if stop not in run] == [] and run[1] == (30, 30)
+    for (x0, y0), (x1, y1) in zip(run, run[1:]):
+        assert x0 == x1 or y0 == y1 or abs(x1 - x0) == abs(y1 - y0)
+    # A stop is a point, or a box at its middle.
+    assert route.through([(5, 5), arrange.Rectangle(0, 80, 20, 20)]) == Path.line(5, 5, 10, 90)
+    assert route.through([]) == Path() and route.through([(1, 2)]).length() == 0
+
+
+def test_a_corner_radius_rounds_a_turn_of_any_angle_by_that_circle():
+    rounded = route.through([(0, 0), (100, 0), (50, 80)], corner_radius=12)
+    turn = math.pi - math.atan2(80, 50)
+    # The circle that touches both runs has its centre on the line that halves the corner.
+    center = 100 - 12 * math.tan(turn / 2), 12
+    length = rounded.length()
+    places = [rounded.sample(length * index / 400)[:2] for index in range(401)]
+    assert min(math.dist(center, place) for place in places) == pytest.approx(12, abs=2e-2)
+    assert max(x for x, _ in places) < 100
+
+
+def test_two_stops_equally_far_from_a_centre_are_joined_round_it_the_short_way():
+    around = route.through([(60, 50), (50, 60), (50, 90), (50, 10)], around=(50, 50))
+    length = 10 * math.pi / 2 + 30 + 40 * math.pi
+    assert around.length() == pytest.approx(length, abs=5e-2)
+    quarter = around.sample(10 * math.pi / 4)[:2]
+    assert quarter == pytest.approx((50 + 10 * math.sqrt(0.5), 50 + 10 * math.sqrt(0.5)), abs=1e-2)
+    # Half way round either way is as short, and goes clockwise.
+    assert around.sample(length - 20 * math.pi)[:2] == pytest.approx((10, 50), abs=5e-2)

@@ -51,7 +51,7 @@ def leaf() -> Graphics:
     canvas.fill(PALETTE.rule)
     canvas.rect(0, 0, 44, 44)
     canvas.fill(PALETTE.cool)
-    canvas.path(shapes.path("M 6 38 C 6 16 16 6 38 6 C 38 28 28 38 6 38 Z"))
+    canvas.path(Path.from_svg("M 6 38 C 6 16 16 6 38 6 C 38 28 28 38 6 38 Z"))
     canvas.fill(PALETTE.warm)
     canvas.circle(10, 10, 8)
     return canvas

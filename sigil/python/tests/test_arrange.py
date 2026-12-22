@@ -1,8 +1,9 @@
 import math
+import re
 
 import pytest
 
-from sigil import Graphics, Path, Transform, arrange
+from sigil import Graphics, Path, Transform, arrange, shapes
 
 LINE = Path.line(0, 0, 100, 0)
 SQUARE = Path.rect(0, 0, 100, 100)  # 400 round, clockwise from its top left corner
@@ -64,10 +65,46 @@ def test_a_spacing_places_one_every_so_far_and_none_twice():
     assert len(arrange.along(Path.line(0, 0, 1, 0), spacing=0.1)) == 11
 
 
+def test_a_closed_curve_is_closed_at_every_size():
+    closed = {f"circle of {radius}": shapes.circle(radius=radius) for radius in (0.5, *range(1, 301))}
+    closed |= {"ellipse": shapes.ellipse(radius_x=36, radius_y=11), "blob": shapes.blob(3, radius=0.2),
+               "rounded rectangle": shapes.xywh(500, 300, 40, 20, corner_radius=10)}
+    for name, path in closed.items():
+        length = path.length()
+        dealt = arrange.along(path, 8)
+        expected = [path.sample(length * index / 8)[:2] for index in range(8)]
+        assert [place[:2] for place in dealt] == [pytest.approx(point, abs=1e-6) for point in expected], name
+        assert arrange.on_path(path, "110%") == pytest.approx(arrange.on_path(path, "10%"), abs=1e-6), name
+    # An arc that all but closes is open.
+    assert arrange.on_path(shapes.sector(stop="359deg", inner=1, radius=50), "110%")[:2] == pytest.approx(
+        (50 * math.cos(math.radians(359)), 50 * math.sin(math.radians(359))), abs=1e-2)
+
+
+def test_the_nearest_place_is_the_nearest_of_every_turn_corner_and_subpath():
+    letters = Path()
+    for column in range(12):
+        letters.extend(shapes.star(6, x=column * 50, radius=20, inner=0.3))
+        letters.extend(shapes.circle(x=column * 50, y=-30, radius=1))
+    paths = {"spiral": shapes.spiral(15, radius=100), "star": shapes.star(24, radius=100), "many": letters,
+             "line": LINE, "circle": shapes.circle(radius=60)}
+    for name, path in paths.items():
+        left, top, right, bottom = path.bounds()
+        length = path.length()
+        places = [path.sample(length * index / 12000)[:2] for index in range(12001)]
+        for index in range(24):
+            point = (left - 9 + (right - left + 18) * (index * 0.618 % 1), top - 9 + (bottom - top + 18) * index / 23)
+            found = math.dist(arrange.nearest(path, *point)[:2], point)
+            assert found <= min(math.dist(place, point) for place in places) + 1e-4, (name, point)
+
+
 def test_a_path_that_repeats_a_point_or_has_shrunk_to_one_still_has_places():
     repeated = Path.polygon([(5, 5), (5, 5), (15, 5)], closed=False)
     near(arrange.along(repeated, 2), [(5, 5, 0), (15, 5, 0)])
     near(arrange.along(Path.line(3, 4, 3, 4), 2), [(3, 4, 0), (3, 4, 0)])
+    moved = Path()
+    moved.move_to(3, 4)
+    near([arrange.on_path(moved, "50%"), arrange.nearest(moved, 9, 9), *arrange.along(moved, 2)], [(3, 4, 0)] * 4)
+    assert arrange.along(moved, 0) == arrange.along(Path(), 0) == []
 
 
 def test_a_ring_runs_clockwise_from_twelve_with_each_place_upright_to_the_centre():
@@ -78,11 +115,16 @@ def test_a_ring_runs_clockwise_from_twelve_with_each_place_upright_to_the_centre
         assert place.transform.apply(0, 50) == pytest.approx((10, 20))
 
 
-def test_a_sweep_short_of_a_turn_is_an_arc_with_a_place_at_both_ends():
-    assert points(arrange.ring(0, 0, 10, 3, start=0, sweep="180deg")) == [(10, 0), (0, 10), (-10, 0)]
-    backwards = arrange.ring(0, 0, 10, 4, sweep=-math.tau)
-    assert points(backwards) == [(0, -10), (-10, 0), (0, 10), (10, 0)]
-    assert backwards[0].angle == pytest.approx(0)
+def test_a_ring_between_two_angles_has_a_place_at_both_and_stands_where_ticks_do():
+    assert points(arrange.ring(0, 0, 10, 3, start=0, stop="180deg")) == [(10, 0), (0, 10), (-10, 0)]
+    backwards = arrange.ring(0, 0, 10, 4, start=0, stop="-1turn")
+    assert points(backwards) == [(10, 0), (0, -10), (-10, 0), (0, 10)]
+    assert backwards[0].angle == pytest.approx(math.pi / 2)
+    # Each tick is a line out to the ring, so the ends of the lines are the places.
+    for angles in ({}, {"start": 0.3}, {"start": 0.3, "stop": 2}, {"start": 2, "stop": "20deg"}):
+        written = re.findall(r"L([-\d.e]+),([-\d.e]+)", shapes.ticks(7, radius=40, **angles).to_svg())
+        assert [pytest.approx((float(x), float(y)), abs=1e-6) for x, y in written] == [
+            place[:2] for place in arrange.ring(0, 0, 40, 7, **angles)], angles
 
 
 def test_two_radii_make_an_ellipse_whose_places_face_along_it():
