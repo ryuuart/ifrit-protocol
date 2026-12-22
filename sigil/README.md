@@ -444,6 +444,7 @@ a page or a world holds it and returns it.
 | `relief.py` | one flat drawing worn flat, raised, sunk and in metal by sheets under the same three suns |
 | `feed_meter.py` | numbers arriving on a UDP feed, the newest and a trail of the last hundred |
 | `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
+| `curves_in_space.py` | a curve through points in space as a tube, with bodies set along it by its frames |
 
 ## What stands where the C++ tree's libraries stood
 
