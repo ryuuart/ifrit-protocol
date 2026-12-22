@@ -172,3 +172,9 @@ def test_what_cannot_be_arranged_is_refused_where_it_is_written():
     for problem, call in refused:
         with pytest.raises(problem):
             call()
+
+
+def test_a_gap_said_for_columns_or_rows_alone_stands_in_for_the_one_said_for_both():
+    held = arrange.cells(0, 0, 100, 100, columns=2, rows=2, gap=10, column_gap=20)
+    assert held == [(0, 0, 40, 45), (60, 0, 40, 45), (0, 55, 40, 45), (60, 55, 40, 45)]
+    assert arrange.cells(0, 0, 100, 100, columns=2, rows=2, row_gap=10)[3] == (50, 55, 50, 45)
