@@ -1272,6 +1272,59 @@ the world on its own, read back as an image.
 
 A world needs a graphics device.
 
+## Solids: `sigil.solids`
+
+A mesh made from a path, or read from a file. Each function answers a
+`sigil.world.Mesh`, which `sigil.world.shape` places in a scene:
+
+```python
+from sigil import shapes, solids
+from sigil.world import World, facing, scene, shape, sun
+
+star = shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), color="gold", rotate=(0.2, 0.5, 0))
+vase = shape(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])), at=(2, 0, 0))
+
+world = World(640, 360)
+world.render(scene(star, vase, sun(), facing(3)))
+```
+
+- `sigil.solids.extrude(path, depth)` pushes what a path encloses into a
+  solid, half of it before z = 0 and half behind. An outline inside
+  another is a hole; with `fill_rule="nonzero"`, as the pen fills until
+  told otherwise, only one that runs the other way round is, which is the
+  rule for letters whose strokes overlap. `bevel_size` turns the edges of
+  both faces inside the outline and the depth, taking `bevel_thickness`
+  of the depth, round in `bevel_segments` steps or with one a chamfer
+- `sigil.solids.lathe(profile)` turns a path drawn to the right of the
+  axis, or pairs of a radius and a height, round y; `start=` and `stop=`
+  turn it part of the way, and a few `segments` give it flat sides
+- `sigil.solids.read(file)` reads every mesh of a glTF (`.glb`,
+  `.gltf`), `.obj`, `.stl` or `.ply` as one, a glTF's where its scene
+  places them, and none of their materials or movement. `size=3` centres
+  it and makes it three units long. Compressed and sparse data are
+  refused by name
+
+A path's y runs down and a scene's up, so a solid stands the way its path
+looks, about the same origin: draw it round (0, 0) and it turns about its
+middle. Letters are a path too:
+`solids.extrude(layout.outline(), 12, bevel_size=0.5, fill_rule="nonzero")`,
+scaled by the object that wears it.
+
+Walls that turn by no more than `crease_angle`, thirty degrees until
+said, are lit as one curve, and past it there is an edge. A texture
+covers each face edge to edge and wraps the sides once round. `parts=`
+leaves some of an extrusion out, so its front wears one material and the
+rest another:
+
+```python
+page_side = shape(solids.extrude(path, 0.3, parts="front"), texture=self.page)
+stone_side = shape(solids.extrude(path, 0.3, parts=("sides", "back")), color="#d9d0b8")
+```
+
+The same path and settings answer the same mesh, so either call may stand
+in `draw`; a file is read again each time, so it is read in `setup`. It
+needs NumPy (`sketches/solids.py`).
+
 ## Composition: `sigil.compositor`
 
 A composition is a value that says how what the makers made becomes the
