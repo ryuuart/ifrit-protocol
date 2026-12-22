@@ -1446,6 +1446,88 @@ machine now, each a `Publication` with a `name` and an `application`. A
 program hears of publications a moment after it first asks, which is
 what `wait` allows for. `python -m sigil info` prints the same list.
 
+## Messages from outside: `sigil.feed`
+
+A controller, another program or a server sends messages while a sketch
+runs. A `sigil.feed.Feed` is opened on their address in `setup` and read
+in `update`:
+
+```python
+from sigil import sketch
+from sigil.feed import Feed
+
+@sketch(size=(640, 360))
+class Meter:
+    def setup(self):
+        self.feed = Feed("udp://0.0.0.0:9000")
+        self.level = 0.0
+
+    def update(self):
+        for message in self.feed.read():
+            self.level = message.data["level"]
+
+    def draw(self):
+        canvas = self.context.canvas
+        canvas.clear("#14161c")
+        canvas.fill("#efb87e")
+        canvas.rect(0, 0, 640 * self.level, 360)
+```
+
+`feed.read()` gives every message since the last read, oldest first, and
+`feed.latest` the newest, read or not, or `None` before the first. A
+`sigil.feed.Message` is its `data`, its `time_stamp` in seconds as
+`time.time()` counts them, and its `origin`, the address it came from.
+
+| Address | What arrives |
+| --- | --- |
+| `udp://0.0.0.0:9000` | what is sent to a port of this machine, each datagram a message; port 0 is one the system picks, and `feed.url` says which |
+| `tcp://host:port` | what a server sends once it is called, each line a message |
+| `ws://host/path`, `wss://host/path` | what a WebSocket server sends |
+| `file:path` | the lines a file holds, there before the first frame, then each line added to it |
+
+A feed listens on a thread of its own, so a frame never waits for a
+message, and it keeps trying: a server that is not up yet or went away, a
+file that is not there and a port another program holds are tried again
+until they answer. `feed.open` says whether messages can arrive and
+`feed.error` why not, or why the last message could not be read; such a
+message is passed over and `latest` stands.
+
+Data is JSON where the bytes are JSON, else text, else the bytes.
+`decode=` takes a function of the bytes instead, and one that yields
+gives a message for each value it yields. It runs on the sketch's thread,
+when the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
+whose messages are an `address` and typed `arguments`:
+
+```python
+from sigil.feed import Feed, OscMessage, osc
+
+    def setup(self):
+        self.desk = Feed("udp://:9000", decode=osc)
+
+    def update(self):
+        for message in self.desk.read():
+            match message.data:
+                case OscMessage("/wind", (speed,)):
+                    self.wind = speed
+                case OscMessage("/color", (red, green, blue)):
+                    self.color = red, green, blue
+```
+
+`sigil.feed.json_lines` is another, for datagrams that hold several lines
+of JSON. A stream is cut at each newline unless `delimiter=` says what
+ends a message; `delimiter=None` hands `decode` the bytes as they come.
+Up to `capacity` messages wait to be read, and past it the oldest are let
+go.
+
+Saving a sketch keeps its feed open. A feed is closed by `feed.close()`,
+which belongs in `finish`, and otherwise once nothing holds it: a sketch
+started again on an address its last run still held gets the address.
+
+What arrives is not a function of the sketch's clock, so a still shows
+what had arrived by then. A still that has to be the same every time
+reads a recording, `Feed("file:recording.jsonl")`, whose lines are all
+there at the start.
+
 ## Arranging: `sigil.arrange`
 
 Where a run of things goes, and which way each one faces. These functions
@@ -1547,6 +1629,77 @@ with `by=`; to hold a value for a while, count the time in whole
 numbers, `random(int(t * 3))`. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise` and
 `random` take a NumPy array of times or indices and give one back.
+
+## Points under forces: `sigil.physics`
+
+Particles, a flock, a rope and a cloth are one thing, `Points`: arrays of
+positions and velocities that a sketch makes in `setup` and moves on in
+`update`. It needs NumPy, and is imported by `from sigil import physics`.
+
+```python
+import math
+
+import numpy as np
+
+from sigil import physics
+
+birds = physics.Points()
+birds.emit(physics.Emitter(at=((0, 640), (0, 360)), speed=120, life=math.inf), 200)
+sparks = physics.Points()
+mouth = physics.Emitter(at=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420), life=(1, 2), values={"size": (2, 5)})
+cloth = physics.cloth(100, 40, 240, 160, columns=25, rows=17, pins=(0, 12, 24))
+
+for _ in range(60):                                        # what `update` does, once a step of the sketch's clock
+    birds.advance(1 / 60, physics.flock(cohesion=1.2), physics.attract(320, 180, radius=200))
+    birds.positions %= (640, 360)                          # out at one side and in at the other
+    sparks.advance(1 / 60, physics.gravity(620), physics.drag(0.3), emitters=[mouth],
+                   constraints=[lambda positions: np.minimum(positions, (math.inf, 350))])
+    cloth.advance(1 / 60, physics.gravity(), physics.drag(1), physics.wind(150))
+
+threads = cloth.positions[cloth.links]                     # both ends of every link: links × 2 × (x, y)
+```
+
+`advance` is given the seconds that passed and takes whole steps of the
+points' own `step`, a 120th of a second until given; what is left over
+waits for the next call. So the motion is the same at any frame rate, and
+the same again for the same seeds.
+
+What acts is said in the call, so a force that follows the pointer is
+written with the pointer in it. A force is a function of positions and
+velocities, arrays of rows `(x, y)`, that answers an acceleration for each
+point or one for all, and yours stands beside the stock ones:
+
+- `gravity(y, x=)`, `drag(amount)`
+- `attract(x, y, strength, radius=)`, which pushes away when negative
+- `wind(strength, frequency=, seed=)`, a field of `motion.noise` that
+  swirls without gathering the points. It stands still; read at positions
+  that move, it drifts
+- `flock(separation=, alignment=, cohesion=)`: each point steers away from
+  those within `separation_radius`, along with those within `radius` and
+  towards their middle, at `max_speed` and turning by `max_force` at most
+
+`neighbors(positions, radius)` answers every pair nearer than a radius,
+for a force of your own between points.
+
+An `Emitter` says how points are born, and each of its numbers may be a
+range `(low, high)` that chance draws between: `at`, `angle`, `speed`,
+`life` and the named `values` a point carries. Given to `advance` it bears
+`rate` a second, and `points.emit(emitter, count)` bears a number at once;
+`points.add(positions, velocities, life=, **values)` adds points placed by
+hand. A point is retired at the end of its life, and `points.keep(which)`
+removes by any other rule. `points.progress` is how much of its life each
+has lived, `points.values["size"]` what it carries.
+
+`points.connect(first, second, length)` keeps points a length apart, or
+within a range of lengths, and `points.disconnect(which)` cuts links. A
+point that is `pinned` stays where the sketch puts it:
+`points.pinned[0] = True`, then `points.positions[0] = pointer.x,
+pointer.y`. `rope` and `cloth` are points linked so. `iterations=` makes
+links stiffer. A constraint is a function of positions that answers where
+they may be, such as above a floor.
+
+To draw many points write them as one path, which `sketches/flock.py`
+does for birds, drops and threads.
 
 ## Shapes: `sigil.shapes`
 
