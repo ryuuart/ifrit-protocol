@@ -2248,8 +2248,9 @@ with what is published on the machine now.
 - A composition shown in a drawing is made at its size in units times
   the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
   pixels with it.
-- There is no stock program for a composition: a field, a noise, a
-  pattern, a bevel or a mask is WGSL the sketch writes.
+- The stock programs of `sigil.fills`, `sigil.filters`, `sigil.masks`
+  and `sigil.surface` are drawn on a graphics device; a mask by alpha
+  and a region of an image are the ones that need none.
 - CSS `backdrop-filter`, masks and filters other than blur and drop
   shadow are not drawn; see `crates/sigil-page`.
 - Input is the pointer and keys as a host reports them. Nothing

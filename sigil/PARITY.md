@@ -39,8 +39,8 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 66 |
-| nothing is absent, and something is by hand | 78 |
+| every word is said | 89 |
+| nothing is absent, and something is by hand | 55 |
 | something is absent | 72 |
 
 Of the 72, one thing is absent for 53, two for 17, and three for 2.
@@ -74,33 +74,17 @@ operations on paths, annotations of a text, an element turned in depth.
 | What the catalogue's sketches draw | Their words | Sketches | How a sketch gets there |
 | --- | --- | ---: | --- |
 | Strokes on an element's outline: caps, joins, dashes, a part of the way round, inside or outside the edge | `stroke(...)` in `stroke`, `foreground`, `background`; `spans::upTo`, `corners`, `edges`; `StrokePosition`; `decorationOutline` | 64 | `border` is one colour all the way round; any other stroke is a step in the element's `paint` that strokes `placed.outline` with the pen's `stroke`, `stroke_cap`, `stroke_join` and `dash` |
-| A page that states its own surface for a scene's light | `surface::program`, `surface::unlit`, `normalFromHeight`, `compose::relief` | 29 | a material's maps are drawings: the page is painted once more for each map |
-| Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | what is to be filtered is drawn in a graphics or a tree of its own, and a `shader` over it is shown with `image` where the drawing stood; for what lies beneath, the same drawing is shown plain and then filtered under a clip |
 | Entrances, exits and transitions | `enter`, `exit`, `transition`, the kit's entrances | 24 | `sigil.motion` on values the sketch holds; an element that has left the tree is the sketch's to keep until it is gone |
-| Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | a `shader` that reads a drawing of the tile at `fract` of where it is, shown with `image`; a region of an image is the image moved under a `layer(clip=)` |
-| Glow | `Filter::glow` | 13 | the drawing again in a blurred `layer` blended `add` |
 | Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `sigil.text` sets text into a `Flow` with shapes cut out of it and says where the text that did not fit starts; a `text` element takes neither |
-| Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge`, `by::spans` | 11 | by alpha, a `layer` blended `destination-in` inside the layer that holds what it masks; by luminance or an edge, a `shader` over two drawings that multiplies one by what it reads of the other, shown with `image` |
 | Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, `sigil.shapes.curve` through the points and `sigil.arrange.along` it; in space, NumPy |
-| Messages from outside | `data::connect`, `Connection`, `Message` | 8 | a Python library of the sketch's choosing |
-| Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.world.Mesh` takes points and triangles |
-| Particles, flocking and constrained bodies | `physics::` | 4 | NumPy |
 | Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 4 | the text set again for each glyph or each change; a `shader` handed the boxes `sigil.glyphs.split` answers |
 | Wires through a run of stops: at any angle, at 45 degrees, round a centre | `routers::polyline`, `octilinear`, `orbit` | 3 | `sigil.shapes.polygon` through the stops with a `corner_radius`; trigonometry |
 | A texture that plays through a sheet of frames | `flipbook` | 2 | the sketch draws the frame it is at |
+| A filter on what lies beneath an element | `backdropFilter` | 2 | the same drawing is shown plain and then, through `sigil.filters`, filtered under a clip |
 
-Three of these rows go one way: filters past blur and shadow, masks and
-repeating fills are each a composition shown in a drawing, made at the
-size it is shown at, and 26 sketches reach for at least one of them and
-for nothing that is absent. The way is open and bare: the program is WGSL
-the sketch writes, there being no stock bevel, mask or tile to name; and
-it is drawn on a graphics device only. A drawing a world wears takes one
-as any drawing does.
-
-Of the 144 sketches for which nothing is absent, 66 have every word. With
-the strokes on an element's outline said there are 81; with presence and
-glow as well, 91; with text flow and a page's own surface as well, 103.
-With those three said as well, each step is 76, 96, 114 and 127.
+Of the 144 sketches for which nothing is absent, 89 have every word. With
+the strokes on an element's outline said there are 115; with presence as
+well, 128; with text flowing round its siblings as well, 136.
 
 ## What is said
 
@@ -125,19 +109,27 @@ With those three said as well, each step is 76, 96, 114 and 127.
 | Tables and JSON | `data::Json`, `data::Table`, `data::Database` | 36 | Python's own libraries |
 | A lit scene of bodies | `world::Frame`, `mesh`, `group`, `camera`, `directionalLight`, `pointLight`, `spotLight`, `ToneCurve` | 35 | `sigil.world` |
 | Things placed round rings and ellipses and along paths | `arrange::onRing`, `onEllipse`, `along`, `cellRect`, `Turn` | 32 | `sigil.arrange`: `along` a path by a count or a spacing, over the whole of it or a part; `ring`, an ellipse by two radii and an arc by a start and a sweep; `cells` of a rectangle, and `union` for a block of them; `on_path` and `on_ring` for one place. How each turns is CSS's `offset-rotate`, and each place's `transform` puts a drawing there. Not said: `offset_path` on an element of a tree |
+| A page that states its own surface for a scene's light | `surface::program`, `surface::unlit`, `normalFromHeight`, `compose::relief` | 29 | `sigil.surface`: `relief(drawing)` is a material whose drawing stands out of its sheet or sinks into it; `mask`, `height` and `normal` make the maps of metal, roughness, height and facing from a drawing painted once; a material takes a `normal_texture`, and `unlit` shows a drawing as it is. Not said: an occlusion map, and unlit for a part of a sheet |
+| Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | `sigil.filters`, each a function from a drawing to a composition: CSS's ten filter functions and `css(drawing, "blur(4px) saturate(1.4)")` for CSS's own text; `blur` with its own deviation across and down, along an angle; `morphology`, `color_matrix` and `displacement_map` in SVG's words; `outline`; `bevel`; one of the sketch's own is a `shader` over the drawing. What is filtered is a graphics or a tree of its own, shown with `image`. Not said: a filter declared on an element, a bevel that reflects a picture, a blur that a map varies |
 | Easings, waves, chance and envelopes as signals | `chance::`, `envelope::` | 26 | `sigil.motion`: CSS's easings by name, as text or as calls, with the families from `sine` to `bounce`; `sine`, `square`, `sawtooth` and `triangle` with a frequency or a period and a phase; `envelope` with attack, decay, sustain and release; `random`, `random_item` and `noise`, the same for the same seed and index. A curve through points in space is geometry and is not among them |
 | Which sibling stands in front | `zIndex` | 19 | `z_index` |
 | Stretches of a text in their own type and ink | `span`, `weave::rich` | 17 | `span` |
 | Stock effects on the glyphs of a text | `textFx` | 17 | `sigil.glyphs`: `split` a layout into its glyphs, words or lines, each piece drawn moved, turned, scaled, skewed and faded about its own centre by a `Move`; `enter`, `wave` and `jitter` answer a move for a piece's turn and the time, and `scramble` a text that settles. In a tree, inside a `canvas` |
 | An image fitted to its box | `Fit`, `imageRendering` | 15 | `fit` on an `image` |
+| Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | `sigil.fills.tile(drawing)` in CSS's words for a background: `repeat` each way, `space`, `round` and a mirrored one, `size` and `position`; `sigil.fills.region(image, x, y, width, height)` cuts one picture out of a sheet. Not said: the pen's `image` taking a source rectangle, and sampling to the nearest pixel |
 | Text along a path | `textOnPath` | 13 | the pen's `text_along`; in a tree, inside a `canvas` |
+| Glow | `Filter::glow` | 13 | `sigil.filters.glow(drawing, radius=, strength=, color=)`, the drawing over its own light |
 | Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; a blurred layer added back in `sigil.compositor` |
 | Text standing in columns | `WritingMode` | 11 | `writing_mode` |
 | Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element, but not `text`'s `indent` or `paragraph_spacing`; CSS's own in `sigil.page` |
+| Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge`, `by::spans` | 11 | `sigil.masks.mask(drawing, by)`, with CSS's `mode` of `alpha` or `luminance` and `invert`; an edge is a gradient given as the mask, a wipe when its stops move. By alpha it is vectors and needs no graphics device of itself; by luminance it is drawn on one. Not said: a mask declared on an element |
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit`, `Tree.find` |
+| Messages from outside | `data::connect`, `Connection`, `Message` | 8 | `sigil.feed.Feed`, opened on a `udp:`, `tcp:`, `ws:`, `wss:` or `file:` address: the newest message, every one since the last read, and whether it is open; JSON, text, bytes, Open Sound Control or a function of the bytes. It listens and calls out; sending back, serving a WebSocket, MIDI and shared memory are a Python library of the sketch's choosing |
+| Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.solids`: `extrude` pushes a path into a solid with its holes kept and its edges bevelled, `lathe` turns a profile, `read` reads glTF, `.obj`, `.stl` and `.ply`; each answers a `sigil.world.Mesh`. Not said: writing a mesh out, Alembic and `.geo`, and a page projected down an extrusion's walls |
 | Text in outline | `textStroke` | 5 | the pen's `stroke` with `no_fill`, before `text` |
 | Passes over a frame | `geometryPass`, `postPass` | 4 | `sigil.compositor`: `stack`, `layer`, `shader`, `previous` |
 | Wires routed between elements | `connect::`, `routers::orthogonal`, `arc`, `straight`, `Bend` | 4 | `sigil.route.wire` from one box to another: an elbow with a `corner_radius`, a curve, a straight line or an arc, leaving and entering by the sides that face each other unless told; a box is four numbers or what `Tree.find` answers |
+| Particles, flocking and constrained bodies | `physics::` | 4 | `sigil.physics`: `Points` stepped by `advance` on a fixed step, under `gravity`, `drag`, `attract`, `wind`, `flock` or any function of positions and velocities; an `Emitter` bears points and a life retires them; `connect` and `pinned` hold them, with `rope` and `cloth` made so. Weights per point, and mouths that are tilted or round, are NumPy by hand |
 | Another program's picture, read as the texture it is | `sketch::Guest`, Syphon | 3 | `sigil.guest.Guest`, a maker shown by whatever shows one; a sketch's own frames go out with `watch --syphon` |
 
 ## What is not weighed
@@ -233,84 +225,84 @@ every word that was counted.
 | `noise_shelf` |  |  |
 | `noise_sheet` |  |  |
 | `thaumonomicon` |  |  |
+| `evangelion` |  |  |
+| `fludd_monochord` |  |  |
+| `voyager_instruction_plate` |  |  |
+| `shadow_play` |  |  |
+| `nostromo_monitor` |  |  |
+| `channel_bind` |  |  |
+| `control_surfaces` |  |  |
+| `cue_deck` |  |  |
+| `feed_events` |  |  |
+| `float_planes` |  |  |
+| `guest_body` |  |  |
+| `phone_sky` |  |  |
+| `paint_shelf` |  |  |
+| `feed_sky` |  |  |
+| `lantern_room` |  |  |
+| `tile_map` |  |  |
+| `flocking` |  |  |
+| `blur_falloff` |  |  |
+| `field_shelf` |  |  |
+| `matte_luma` |  |  |
+| `cde_motif` |  |  |
+| `flow_fields` |  |  |
+| `crt_bloom` |  |  |
 | `borges_library` |  | text flow |
 | `constructivist_radio` |  | text flow |
-| `evangelion` |  | filters |
-| `fludd_monochord` |  | filters |
 | `python_hello_compose` |  | presence |
-| `voyager_instruction_plate` |  | filters |
-| `shadow_play` |  | lit page |
-| `nostromo_monitor` |  | filters |
 | `bg3_dice_roll` |  | strokes |
-| `channel_bind` |  | feeds |
-| `control_surfaces` |  | feeds |
-| `cue_deck` |  | feeds |
-| `feed_events` |  | feeds |
-| `float_planes` |  | lit page |
-| `guest_body` |  | lit page |
 | `paragraph_sheet` |  | text flow |
-| `phone_sky` |  | feeds |
 | `python_entrances` |  | presence |
 | `python_text_fx` |  | presence |
 | `threaded_story` |  | text flow |
-| `paint_shelf` |  | repeating fills |
 | `coverage_boundary` |  | strokes |
-| `feed_sky` |  | feeds |
-| `lantern_room` |  | lit page |
 | `penrose_paving` |  | strokes |
 | `routers_straight` |  | routes through stops |
-| `tile_map` |  | repeating fills |
 | `bound_lane` |  | strokes |
 | `curve_shelf` |  | strokes |
-| `flocking` |  | physics |
 | `horizontal_flow` |  | text flow |
 | `mawarikomi` |  | text flow |
 | `shape_tour` |  | strokes |
 | `operator_dial` |  | strokes |
 | `annotated_margin` |  | presence |
-| `blur_falloff` |  | filters |
 | `bousen` |  | presence |
 | `ember_decode` |  | glyph passes |
-| `field_shelf` |  | repeating fills |
-| `matte_luma` |  | masks |
 | `tategaki` |  | presence |
 | `zellige` |  | strokes |
 | `stock_materials` |  | strokes |
 | `chevreul_circle` |  | strokes |
 | `service_map` |  | strokes |
-| `cde_motif` |  | masks |
 | `black_watch` |  | strokes |
-| `flow_fields` |  | physics |
 | `composer_queries` |  | strokes |
 | `elastic_type` |  | strokes |
 | `karaoke_wipe` |  | strokes |
-| `vagrant_story_target` |  | text flow, lit page |
-| `rota_convocationis` |  | strokes, glow |
-| `chrome_type` |  | strokes, filters |
+| `vagrant_story_target` |  | text flow |
+| `rota_convocationis` |  | strokes |
+| `chrome_type` |  | strokes |
+| `text_on_path` |  | strokes |
+| `vertigo_titles` |  | strokes |
+| `matrix_rain` |  | glyph passes |
+| `tonhalle_posters` |  | strokes |
+| `eva_magi_deliberation` |  | strokes |
+| `set_stagger` |  | presence |
+| `spell_circle` |  | strokes |
+| `spacejam_1996` |  | strokes |
+| `ds2_bench` |  | strokes |
+| `y2k_chrome` |  | strokes |
+| `fallout2_charsheet` |  | strokes |
+| `wardnet_live` |  | presence |
 | `kinetic_card` |  | glyph passes, presence |
 | `cascade` |  | strokes, presence |
 | `python_type_atelier` |  | strokes, text flow |
-| `text_on_path` |  | strokes, repeating fills |
-| `crt_bloom` |  | glow, filters |
 | `dunhuang_star_chart` |  | strokes, routes through stops |
-| `vertigo_titles` |  | strokes, filters |
 | `axis_ripple` |  | strokes, glyph passes |
-| `matrix_rain` |  | glow, glyph passes |
-| `tonhalle_posters` |  | strokes, masks |
 | `shipping_forecast` |  | strokes, presence |
 | `nightingale_coxcomb` |  | strokes, presence |
-| `eva_magi_deliberation` |  | strokes, filters, masks |
-| `set_stagger` |  | presence, lit page, solids |
-| `spell_circle` |  | strokes, feeds, masks |
-| `spacejam_1996` |  | strokes, glow, filters |
-| `ds2_bench` |  | strokes, glow, filters |
-| `aero_desktop` |  | strokes, glow, filters |
-| `y2k_chrome` |  | strokes, glow, filters |
-| `psx_doom_fire` |  | strokes, presence, filters |
-| `fallout2_charsheet` |  | strokes, glow, filters, repeating fills |
-| `wardnet_live` |  | glow, presence, feeds, filters |
-| `persona_menu` |  | strokes, glow, presence, filters |
-| `flourish` |  | strokes, text flow, presence, filters, repeating fills |
+| `aero_desktop` |  | strokes, backdrop filters |
+| `psx_doom_fire` |  | strokes, presence |
+| `persona_menu` |  | strokes, presence |
+| `flourish` |  | strokes, text flow, presence, backdrop filters |
 | `metroid_scan_visor` | depth |  |
 | `brush_dynamics` | brushes |  |
 | `python_botanical_study` | brushes |  |
@@ -329,60 +321,60 @@ every word that was counted.
 | `p5_liquid_layers` | brushes |  |
 | `place_repeat_tiles` | points |  |
 | `slang_portable` | surfaces and lights |  |
+| `deformed_cloud` | points |  |
+| `import_native` | device textures |  |
+| `mesh_attributes` | points |  |
+| `pop_sinks` | points |  |
+| `astral_tome` | brushes |  |
+| `mesh_codecs` | points |  |
+| `surface_lab` | surfaces and lights |  |
 | `shahnameh_folio` | brushes | text flow |
 | `python_plaque` | surfaces and lights | strokes |
 | `form_system` | path operations | strokes |
-| `deformed_cloud` | points | lit page |
 | `first_light` | points | splines |
-| `import_native` | device textures | lit page |
-| `mesh_attributes` | points | lit page |
 | `card_flip` | depth | strokes |
 | `glow_trail` | points | splines |
 | `bullets_dropcap` | annotations | text flow |
-| `pop_sinks` | points | lit page |
 | `substance_swatches` | Substance | strokes |
 | `material_children` | surfaces and lights | strokes |
-| `astral_tome` | brushes | masks |
 | `ksp_mapview` | brushes | strokes |
 | `thunder_fulu` | brushes | strokes |
 | `stroke_atlas` | brushes | strokes |
 | `daemon_console` | OCIO | presence |
-| `python_flipbook_fire` | surfaces and lights | flipbook, repeating fills |
-| `dart_flight` | points | lit page, splines |
-| `mesh_codecs` | points | lit page, solids |
-| `yarn_marquee` | points | lit page, splines |
-| `environment_maps` | surfaces and lights | strokes, lit page |
-| `minard_1869` | brushes | strokes, masks |
-| `severance_macrodata` | surfaces and lights | strokes, filters |
-| `eva_magi_defense` | brushes | strokes, repeating fills, masks |
-| `mesh_generators` | points | lit page, splines, solids |
-| `scene_surfaces` | points | lit page, splines, repeating fills |
-| `lain_navi` | surfaces and lights | strokes, glow, filters |
-| `surface_lab` | surfaces and lights | lit page, solids, repeating fills |
-| `genesis_fire` | points | strokes, presence, physics |
+| `python_flipbook_fire` | surfaces and lights | flipbook |
+| `dart_flight` | points | splines |
+| `yarn_marquee` | points | splines |
+| `environment_maps` | surfaces and lights | strokes |
+| `minard_1869` | brushes | strokes |
+| `severance_macrodata` | surfaces and lights | strokes |
+| `eva_magi_defense` | brushes | strokes |
+| `mesh_generators` | points | splines |
+| `scene_surfaces` | points | splines |
+| `lain_navi` | surfaces and lights | strokes |
+| `genesis_fire` | points | strokes, presence |
+| `hitman_verlet` | points | strokes, presence |
+| `twoadvanced_v4` | points | strokes, presence |
 | `passive_tree` | brushes | strokes, presence, routes through stops |
-| `hitman_verlet` | points | strokes, presence, physics |
-| `slitscan_2001` | points | strokes, text flow, presence, filters, masks |
-| `twoadvanced_v4` | points | strokes, glow, presence, lit page, filters, repeating fills, masks |
+| `slitscan_2001` | points | strokes, text flow, presence |
 | `sticker_collection` | device textures, video |  |
-| `metal_instrument` | depth, surfaces and lights | lit page |
-| `python_mixed_materials` | surfaces and lights, brushes | lit page |
+| `metal_instrument` | depth, surfaces and lights |  |
+| `python_mixed_materials` | surfaces and lights, brushes |  |
+| `carved_marks` | surfaces and lights, brushes |  |
+| `painted_fields` | surfaces and lights, brushes |  |
+| `glass_forms` | surfaces and lights, points |  |
 | `crossing_rule` | brushes, path operations | strokes |
-| `compute_variant` | points, compute | lit page, splines |
-| `carved_marks` | surfaces and lights, brushes | lit page, solids |
-| `painted_fields` | surfaces and lights, brushes | lit page, solids |
-| `chaucer_astrolabe` | surfaces and lights, brushes | strokes, filters |
-| `loot_grid` | points, brushes | strokes, filters |
-| `world_hud` | points, brushes | strokes, lit page |
-| `flipbook_fire` | surfaces and lights, points | lit page, flipbook, repeating fills |
-| `glass_forms` | surfaces and lights, points | lit page, solids, repeating fills |
-| `metal_linework` | surfaces and lights, points | strokes, lit page, splines |
-| `ceramic_glaze` | surfaces and lights, path operations | strokes, lit page, repeating fills |
-| `kumiko_asanoha` | path operations, annotations | strokes, presence, filters |
-| `sigillum_aemeth` | brushes, path operations | strokes, glow, filters |
-| `chladni_tab1` | points, path operations | strokes, presence, filters, masks |
+| `compute_variant` | points, compute | splines |
+| `chaucer_astrolabe` | surfaces and lights, brushes | strokes |
+| `loot_grid` | points, brushes | strokes |
+| `world_hud` | points, brushes | strokes |
+| `flipbook_fire` | surfaces and lights, points | flipbook |
+| `ceramic_glaze` | surfaces and lights, path operations | strokes |
+| `sigillum_aemeth` | brushes, path operations | strokes |
+| `metal_linework` | surfaces and lights, points | strokes, splines |
+| `kumiko_asanoha` | path operations, annotations | strokes, presence |
+| `chladni_tab1` | points, path operations | strokes, presence |
+| `shapeworks_lab` | surfaces and lights, points, path operations | splines |
 | `cosmati` | surfaces and lights, brushes, path operations | strokes, presence |
-| `shapeworks_lab` | surfaces and lights, points, path operations | lit page, splines, repeating fills |
 
 ## Written here
 

@@ -438,6 +438,12 @@ a page or a world holds it and returns it.
 | `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
 | `wires.py` | boxes joined by each kind of wire, and curves through points |
 | `glyph_effects.py` | a line of text per effect of `sigil.glyphs`, each caught in mid-flight |
+| `filters.py` | one badge under every filter of `sigil.filters` |
+| `masks_and_tiles.py` | a picture masked by a word and by a gradient, a tile repeated each way, a region cut from a sheet |
+| `solids.py` | a path extruded, a profile lathed and a mesh read from a file, lit |
+| `relief.py` | one flat drawing worn flat, raised, sunk and in metal by sheets under one light |
+| `feed_meter.py` | numbers arriving on a UDP feed, the newest and a trail of the last hundred |
+| `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
 
 ## What stands where the C++ tree's libraries stood
 

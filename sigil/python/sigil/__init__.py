@@ -28,6 +28,14 @@ The pieces, each a module that stands on its own:
     Generated fills: stripes, rings, dots, noise, grain, the distance field of a path.
 ``sigil.glyphs``
     A set text split into glyphs, words or lines, each moved on its own.
+``sigil.filters``, ``sigil.masks``
+    A drawing filtered in CSS's and SVG's words, and one shown only where another lets it.
+``sigil.solids``, ``sigil.surface``
+    Meshes from paths and files, and a drawing that states its own relief for a scene's light.
+``sigil.physics``
+    Points under forces and constraints, stepped by the sketch.
+``sigil.feed``
+    Messages from outside, read without a frame waiting.
 ``sigil.color``, ``sigil.geometry``
     Colours and transforms as values.
 ``sigil.io``
@@ -53,8 +61,8 @@ from . import _native
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
 from . import (
-    arrange, color, compositor, elements, fills, geometry, glyphs, guest, io, kit, motion, page, route, shapes,
-    sketchbook, text, world,
+    arrange, color, compositor, elements, feed, fills, filters, geometry, glyphs, guest, io, kit, masks, motion,
+    page, physics, route, shapes, sketchbook, solids, surface, text, world,
 )
 from ._native import (
     Gradient, Image, Path, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
@@ -69,8 +77,8 @@ __version__ = "0.1.0"
 __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor",
-    "device", "elements", "fills", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page",
-    "render", "render_cpu", "route", "set_reporter", "shapes", "sketch", "sketchbook", "text", "world",
+    "device", "elements", "feed", "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "motion", "page",
+    "masks", "physics", "render", "render_cpu", "route", "set_reporter", "shapes", "solids", "surface", "sketch", "sketchbook", "text", "world",
 ]
 
 
