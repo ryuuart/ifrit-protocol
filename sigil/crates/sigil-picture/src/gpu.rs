@@ -14,6 +14,7 @@ mod headless;
 mod parts;
 mod rasteriser;
 mod textures;
+mod uploads;
 
 pub use headless::Headless;
 pub use rasteriser::Rasteriser;

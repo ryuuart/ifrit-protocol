@@ -14,6 +14,7 @@
 mod compare;
 pub mod cpu;
 mod clip_mark;
+mod faces;
 mod filters;
 #[cfg(feature = "gpu")]
 pub mod gpu;

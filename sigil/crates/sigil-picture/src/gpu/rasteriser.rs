@@ -12,6 +12,7 @@ use vello_gpu::{
 
 use super::parts::SMALLEST_PART;
 use super::textures::{Handed, Textures};
+use super::uploads;
 use crate::Picture;
 use crate::cpu::LARGEST_SIDE;
 use crate::filters::Surround;
@@ -19,9 +20,9 @@ use crate::replay::{impl_target, replay};
 
 impl_target!(GpuTarget, Scene, Resources, Textures);
 
-/// How many pixels the largest target a rasteriser draws with its renderer
-/// for small ones has.
-const SMALL: u32 = 1 << 17;
+/// About how many bytes the heaviest picture a rasteriser draws with its
+/// renderer for light ones hands the device.
+const LIGHT: f64 = (1 << 20) as f64;
 
 /// How many pixels a filtered layer's texture has across, and down, beside
 /// the layer.
@@ -74,20 +75,23 @@ impl Drawer {
 
 /// Draws pictures onto textures of one device.
 pub struct Rasteriser {
-    large: Drawer,
+    heavy: Drawer,
     // workaround: a Vello renderer stages what a draw uploads in a buffer
-    // twice as large as the largest upload it ever made, and every draw
+    // twice as large as the largest upload it ever made. Every draw
     // recorded before the commands are submitted takes one of its own,
-    // zeroed as it is made. Drawn by one renderer, a small picture would
-    // cost what the largest frame ever drawn does, so small targets have a
-    // renderer that never sees a large one.
-    small: Drawer,
+    // zeroed as it is made, and the renderer keeps them all. Drawn by one
+    // renderer, a light picture would take as long and hold as much memory
+    // as the heaviest frame ever drawn, so light pictures have a renderer
+    // that never sees a heavy one.
+    light: Drawer,
     textures: Textures,
     /// Whether what can leave no ink on the target is left out. Only the
     /// tests turn it off, to draw what it is held to.
     pub(super) leaves_out: bool,
     /// How many operations the last draw drew.
     pub(super) drawn: usize,
+    /// Whether the renderer for light pictures drew them.
+    pub(super) drew_light: bool,
 }
 
 impl std::fmt::Debug for Rasteriser {
@@ -102,11 +106,12 @@ impl Rasteriser {
     /// its drawing programs for it.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         Self {
-            large: Drawer::new(device, queue, format),
-            small: Drawer::new(device, queue, format),
+            heavy: Drawer::new(device, queue, format),
+            light: Drawer::new(device, queue, format),
             textures: Textures::new(device, queue),
             leaves_out: true,
             drawn: 0,
+            drew_light: false,
         }
     }
 
@@ -133,7 +138,9 @@ impl Rasteriser {
     /// this call, since the picture samples it as it is when the draw runs.
     /// A surface the picture shows and `surfaces` has no answer for is an
     /// error and leaves `target` as it was, and the target cannot be one of
-    /// its own surfaces.
+    /// its own surfaces. The encoder is to be submitted after an error as
+    /// after a drawing, since what the rasteriser keeps between draws may
+    /// be filled by commands recorded in it.
     ///
     /// An operation whose ink bounds miss the target is not drawn, nor a
     /// layer whose ink bounds miss it, with everything in it: the pixels
@@ -183,12 +190,14 @@ impl Rasteriser {
         let (width, height) = (texture.width() as u16, texture.height() as u16);
 
         self.textures.bind_surfaces(picture, surfaces).map_err(Undrawn::Refused)?;
-        let pixels = texture.width() * texture.height();
+        let (left, top) = (f64::from(corner.0), f64::from(corner.1));
+        let surface = Affine::translate((-left, -top)) * Affine::scale(scale);
+        self.drew_light = uploads::at_most(picture, surface, (f64::from(width), f64::from(height)), LIGHT);
         let Drawer {
             renderer,
             resources,
             scene,
-        } = if pixels <= SMALL { &mut self.small } else { &mut self.large };
+        } = if self.drew_light { &mut self.light } else { &mut self.heavy };
         scene.reset_with(ResetOptions {
             size: Some((width, height)),
             shrink: false,
@@ -201,7 +210,6 @@ impl Rasteriser {
         // The target in the picture's units, a pixel wider on every side
         // so that what rounds onto its edge is drawn.
         let pixel = 1.0 / scale;
-        let (left, top) = (f64::from(corner.0), f64::from(corner.1));
         let within = Rect::new(
             left / scale - pixel,
             top / scale - pixel,
@@ -218,7 +226,7 @@ impl Rasteriser {
                 resources,
                 images: &mut self.textures,
             },
-            Affine::translate((-left, -top)) * Affine::scale(scale),
+            surface,
             self.leaves_out.then_some(within),
             Surround::new(part, part, f64::from(largest - FILTER_EDGE)),
         );

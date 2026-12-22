@@ -381,6 +381,96 @@ mod tests {
         }
     }
 
+    /// A shadow cast far aside brings onto the target what lies on one side
+    /// of it and nothing from the other, and a clipped and blended layer in
+    /// it is drawn wherever its clip stands to the two.
+    #[test]
+    fn a_blended_layer_in_a_shadow_cast_far_aside_is_drawn_wherever_it_stands() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let ink = Color::parse("#cf6f2f").unwrap();
+        let mut clip = kurbo::BezPath::new();
+        clip.move_to((100.0, 200.0));
+        clip.line_to((150.0, 250.0));
+        clip.line_to((150.0, 159.0));
+        clip.quad_to((-50.0, 200.0), (100.0, 200.0));
+        clip.close_path();
+        for (x, y) in (-23..=23).flat_map(|x| (-15..=15).map(move |y| (f64::from(x) * 10.0, f64::from(y) * 10.0))) {
+            let moved = Affine::translate((x, y));
+            let mut picture = Picture::new();
+            picture.push(Layer {
+                filter: Some(Filter::DropShadow { dx: 250.0, dy: -10.0, sigma: 3.0, color: Color::BLACK }),
+                ..Layer::default()
+            });
+            picture.push(Layer {
+                clip: Some(clip.clone()),
+                blend: peniko::BlendMode::new(peniko::Mix::Multiply, Compose::SrcOver),
+                transform: moved,
+                ..Layer::default()
+            });
+            picture.fill(&Circle::new((100.0, 160.0), 2.0), ink, moved);
+            picture.fill(&Circle::new((0.0, -50.0), 2.0), ink, moved);
+            picture.pop();
+            picture.pop();
+            assert_drawn_as_the_reference(&mut headless, &format!("moved by {x}, {y}"), &picture, (200.0, 150.0), 1.0);
+        }
+    }
+
+    /// A run in a font with no table of its measures is left out on both
+    /// executors, and what stands around it is drawn.
+    #[test]
+    fn a_run_in_a_font_that_does_not_say_its_measures_is_left_out() {
+        let ink = Color::parse("#cf6f2f").unwrap();
+        let around = |run: bool| {
+            let mut picture = Picture::new();
+            picture.fill(&Rect::new(10.0, 10.0, 50.0, 40.0), ink, Affine::IDENTITY);
+            if run {
+                picture.glyphs(crate::test_fonts::run(&crate::test_fonts::without(b"head"), 24.0, Affine::IDENTITY, None));
+            }
+            picture.fill(&Rect::new(60.0, 50.0, 90.0, 80.0), ink, Affine::IDENTITY);
+            picture
+        };
+        let options = cpu::Options::default();
+        let drawn = |picture: &Picture| cpu::render(picture, 120.0, 90.0, &options).unwrap();
+        assert_eq!(drawn(&around(true)), drawn(&around(false)));
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let mut drawn = |picture: &Picture| headless.render(picture, 120.0, 90.0, 1.0, None).unwrap();
+        assert_eq!(drawn(&around(true)), drawn(&around(false)));
+    }
+
+    /// A picture that hands the device little is drawn by a renderer that
+    /// never saw one that hands it much, however many pixels its target
+    /// has.
+    #[test]
+    fn a_light_picture_is_never_drawn_by_the_renderer_of_heavy_ones() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let ink = Color::parse("#8bd0bd").unwrap();
+        let marks = |count: usize, size: f64| {
+            let mut picture = Picture::new();
+            for index in 0..count {
+                let place = Affine::translate(((index % 80) as f64 * 24.0, (index / 80) as f64 * 24.0));
+                picture.fill(&Circle::new((12.0, 12.0), size), ink, place);
+            }
+            picture
+        };
+        for (name, picture, light) in [
+            ("marks by the thousand", marks(8000, 11.0), false),
+            ("a panel as large, of a few shapes", marks(12, 300.0), true),
+            ("nothing", Picture::new(), true),
+        ] {
+            headless.render(&picture, 1920.0, 1080.0, 2.0, None).unwrap();
+            assert_eq!(headless.rasteriser.drew_light, light, "{name}");
+        }
+    }
+
     /// As on the CPU, no number a picture can hold keeps the rest of it from
     /// being drawn.
     #[test]
@@ -524,7 +614,8 @@ mod tests {
                     };
                     let draw = |picture: &Picture| cpu::render(picture, 160.0, 120.0, &options).unwrap();
                     let reference = draw(&text(font));
-                    let pictured = ["sbix", "CBDT", "COLR of version 0", "COLR of version 1"].contains(name);
+                    let outlined_too = ["sbix holding a PNG that breaks off", "CBDT holding raw pixels", "SVG"];
+                    let pictured = !outlined_too.contains(name);
                     assert_eq!(reference != draw(&text(outlined)), pictured, "{name} is read as it is meant");
                     let device = headless.render(&text(font), 160.0, 120.0, scale, options.background).unwrap();
                     let comparison = compare(&reference, &device).unwrap();

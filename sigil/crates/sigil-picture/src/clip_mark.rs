@@ -12,6 +12,8 @@
 use std::borrow::Cow;
 
 use kurbo::{Affine, BezPath, Line, ParamCurve, PathEl, Point, Rect, Shape};
+use vello_common::filter::FilterData;
+use vello_common::filter_effects::Filter;
 
 use crate::Op;
 use crate::ink::Ink;
@@ -21,7 +23,8 @@ use crate::ink::Ink;
 const REACH: f64 = 4.5;
 
 /// What of the target, in pixels, a layer can change: what the clips of the
-/// layers around it leave, and as far past that as their filters bring in.
+/// layers around it leave, and as far past that, on each side, as their
+/// filters bring in. The rasteriser makes no tile of a layer beyond it.
 pub(crate) struct Confines<'a> {
     whole: Rect,
     /// The open layers, outermost first. Their outlines are gone through
@@ -32,7 +35,8 @@ pub(crate) struct Confines<'a> {
 struct Open<'a> {
     clip: Option<Cow<'a, BezPath>>,
     placed: Affine,
-    filtered: (f64, f64),
+    /// How far past each side of what the layer shows its filter reads.
+    brought: Rect,
 }
 
 impl<'a> Confines<'a> {
@@ -40,10 +44,17 @@ impl<'a> Confines<'a> {
         Self { whole, open: Vec::new() }
     }
 
-    /// Opens a layer with this clip, under `placed`, whose filter reaches
-    /// `filtered` pixels across and down.
-    pub(crate) fn enter(&mut self, clip: Option<Cow<'a, BezPath>>, placed: Affine, filtered: (f64, f64)) {
-        self.open.push(Open { clip, placed, filtered });
+    /// Opens a layer with this clip and this filter, under `placed`.
+    pub(crate) fn enter(&mut self, clip: Option<Cow<'a, BezPath>>, placed: Affine, filter: Option<Filter>) {
+        // A shadow cast to the right brings in what lies to the left and
+        // nothing from the right, so each side is the rasteriser's own.
+        let brought = filter.map_or(Rect::ZERO, |filter| {
+            let padding = FilterData::new(filter, placed).source_padding;
+            let [left, top, right, bottom] =
+                [padding.left, padding.top, padding.right, padding.bottom].map(f64::from);
+            Rect::new(-left, -top, right, bottom)
+        });
+        self.open.push(Open { clip, placed, brought });
     }
 
     pub(crate) fn leave(&mut self) {
@@ -57,7 +68,8 @@ impl<'a> Confines<'a> {
                 Some(clip) => shown(&(open.placed * clip.as_ref().clone()), around)?,
                 None => around,
             };
-            Some(left.inflate(open.filtered.0, open.filtered.1))
+            let brought = open.brought;
+            Some(Rect::new(left.x0 + brought.x0, left.y0 + brought.y0, left.x1 + brought.x1, left.y1 + brought.y1))
         })
     }
 }

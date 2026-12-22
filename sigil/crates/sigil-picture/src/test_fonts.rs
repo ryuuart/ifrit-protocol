@@ -25,13 +25,26 @@ fn long(value: usize) -> [u8; 4] {
     (value as u32).to_be_bytes()
 }
 
-/// The instrument font with `tables` beside its own.
+/// The instrument font with `tables` beside its own, or in place of those
+/// of its own they name.
 fn with(tables: &[(&[u8; 4], Vec<u8>)]) -> Font {
+    made(tables, |_| true)
+}
+
+/// The instrument font with no table of this name.
+pub(crate) fn without(tag: &[u8; 4]) -> Font {
+    made(&[], |own| own != tag)
+}
+
+/// The instrument font holding `tables` and those of its own that `keeps`
+/// says stay.
+fn made(tables: &[(&[u8; 4], Vec<u8>)], keeps: impl Fn(&[u8; 4]) -> bool) -> Font {
     let read = |at: usize| u32::from_be_bytes(SANS[at..at + 4].try_into().unwrap()) as usize;
     let own = usize::from(u16::from_be_bytes([SANS[4], SANS[5]]));
     let mut all: Vec<([u8; 4], Vec<u8>)> = (0..own)
         .map(|index| 12 + 16 * index)
         .map(|at| (SANS[at..at + 4].try_into().unwrap(), SANS[read(at + 8)..read(at + 8) + read(at + 12)].to_vec()))
+        .filter(|(tag, _): &([u8; 4], Vec<u8>)| keeps(tag) && tables.iter().all(|(given, _)| *given != tag))
         .collect();
     all.extend(tables.iter().map(|(tag, data)| (**tag, data.clone())));
     all.sort();
@@ -59,6 +72,19 @@ fn picture(width: u32, height: u32, blue: u8) -> Vec<u8> {
 
 /// Pictures as Apple's fonts keep them, at each `(size, picture)`.
 fn sbix(strikes: &[(usize, Vec<u8>)]) -> Font {
+    with(&[(b"sbix", strikes_of(strikes))])
+}
+
+/// The same in a font of the name of Apple's own emoji, which the executors
+/// draw lower than it says.
+fn apples(strikes: &[(usize, Vec<u8>)]) -> Font {
+    let name: Vec<u8> = "AppleColorEmoji".encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let record = [3, 1, 0x409, 6, name.len(), 0].map(short).concat();
+    let names = joined(&[&short(0), &short(1), &short(18), &record, &name]);
+    with(&[(b"sbix", strikes_of(strikes)), (b"name", names)])
+}
+
+fn strikes_of(strikes: &[(usize, Vec<u8>)]) -> Vec<u8> {
     let count = usize::from(u16::from_be_bytes([SANS[284], SANS[285]]));
     let mut table = joined(&[&short(1), &short(1), &long(strikes.len())]);
     let mut bodies = Vec::new();
@@ -74,7 +100,7 @@ fn sbix(strikes: &[(usize, Vec<u8>)]) -> Font {
         bodies.extend(glyph);
     }
     table.extend(bodies);
-    with(&[(b"sbix", table)])
+    table
 }
 
 /// A picture as Google's older fonts keep them.
@@ -155,6 +181,7 @@ pub(crate) fn fonts() -> Vec<(&'static str, Font)> {
     let raw: Vec<u8> = (0..8 * 8).flat_map(|index| [index as u8 * 3, 90, 200, 255]).collect();
     vec![
         ("sbix", sbix(&[(20, picture(20, 24, 30)), (64, picture(60, 70, 220))])),
+        ("sbix of the name of Apple's emoji", apples(&[(64, picture(60, 70, 220))])),
         ("sbix holding a PNG that breaks off", sbix(&[(20, picture(20, 24, 30)[..60].to_vec())])),
         ("CBDT", cbdt(32, 17, &picture(30, 34, 120), 30, 34)),
         ("CBDT holding raw pixels", cbdt(32, 1, &raw, 8, 8)),

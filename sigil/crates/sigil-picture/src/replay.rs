@@ -20,7 +20,7 @@ use vello_common::paint::{ImageSource, PaintType};
 
 use crate::clip_mark::{self, Confines};
 use crate::filters::Surround;
-use crate::{GlyphRun, Op, Paint, Picture, outlines};
+use crate::{GlyphRun, Op, Paint, Picture, faces, outlines};
 
 pub(crate) trait Target {
     fn set_transform(&mut self, transform: Affine);
@@ -245,6 +245,10 @@ pub(crate) fn replay(
                 // Glyphs drawn as images are drawn among the others where
                 // the run has them.
                 let placed = surface * run.transform;
+                if !faces::drawable(&run.font) {
+                    sigil_core::report_once("picture", "a glyph run is not drawn: its font cannot be read");
+                    continue;
+                }
                 if !outlines::glyphs_drawable(run, placed) {
                     left_out("a glyph run");
                     continue;
@@ -307,14 +311,16 @@ pub(crate) fn replay(
                 target.set_fill_rule(Fill::NonZero);
                 drawn.filtered_replacing |= layer.filter.is_some() && layer.blend.is_destructive();
                 let opacity = (layer.opacity != 1.0).then_some(layer.opacity);
-                target.push_layer(clip.as_deref(), blend, opacity, surround.enter(layer.filter, placed));
+                let filter = surround.enter(layer.filter, placed);
+                let read = confines.as_ref().and(filter.clone());
+                target.push_layer(clip.as_deref(), blend, opacity, filter);
                 if let Some(mark) = mark {
                     target.set_transform(Affine::IDENTITY);
                     target.set_paint(PaintType::Solid(peniko::Color::TRANSPARENT));
                     target.fill_rect(&mark);
                 }
                 if let Some(confines) = &mut confines {
-                    confines.enter(clip, placed, surround.taken());
+                    confines.enter(clip, placed, read);
                 }
                 open += 1;
             }

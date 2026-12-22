@@ -48,12 +48,6 @@ impl Surround {
         }
     }
 
-    /// How far across and down the innermost layer's own filter reaches.
-    pub(crate) fn taken(&self) -> (f64, f64) {
-        let around = self.around.last().copied().unwrap_or(self.left);
-        (around.0 - self.left.0, around.1 - self.left.1)
-    }
-
     /// Opens a layer drawn under `placed`, its transform onto the target,
     /// and answers its filter as the rasteriser is to be given it.
     pub(crate) fn enter(&mut self, filter: Option<Filter>, placed: Affine) -> Option<RendererFilter> {

@@ -28,10 +28,13 @@ an operation means.
 - **`gpu::Rasteriser`** (feature `gpu`) draws into a texture view on a
   wgpu device the caller owns, encoding into the caller's command
   encoder, so several pictures and whatever else the caller records
-  share one submission in the order they were encoded. What a small
-  target costs to draw does not depend on how large a picture was drawn
-  before it: small targets have a renderer of their own. `gpu::Headless`
-  owns a device for tests and tools.
+  share one submission in the order they were encoded. The encoder is
+  submitted after a picture is refused too, since what was recorded into
+  it before may be kept for the draws after. What a light picture costs
+  to draw, one whose edges are short whatever pixels it covers, does not
+  depend on how heavy a picture was drawn before it: light pictures have a
+  renderer of their own. `gpu::Headless` owns a device for tests and
+  tools.
 
 The device leaves out what cannot reach its target: an operation whose
 ink bounds miss the target is not drawn, nor a layer whose ink bounds
@@ -164,7 +167,8 @@ image libraries hand pixels in.
 - The filters are blur and drop shadow. Other effects belong to the
   compositor, which works on finished textures.
 - A glyph run the rasteriser cannot draw is skipped and reported once,
-  and so is one larger than ten million pixels to the em.
+  and so is one larger than ten million pixels to the em and one in a
+  font that cannot be read or has no `head` table to say its measures.
 - A surface is at most 65,408 pixels a side on the CPU, and as large as
   the device's largest texture on the device. A larger one is refused.
 - A blur whose deviation is more than 2,048 pixels of the target is drawn
