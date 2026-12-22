@@ -46,6 +46,10 @@ __all__ = ["Feed", "Message", "OscMessage", "json_lines", "osc"]
 _RETRY = 1.0
 # Seconds between two looks at a file for what was added to it.
 _LOOK = 0.05
+# Seconds a file has stood still before its last line, which nothing ends, is taken as whole.
+_STILL = 0.5
+# How many of the bytes read last tell a file that was added to from one written anew.
+_KNOWN = 4096
 # Seconds a server has to take a call and answer it.
 _ANSWER = 5.0
 # Seconds close() waits for the thread to let go of its socket.
@@ -509,18 +513,30 @@ class _File(_Line):
 
     _at = 0
     _which: tuple[int, int] | None = None
+    #: When the file was last written, as it says itself, and what stood in it just before the place read up to.
+    _written = 0
+    _known = b""
+    #: When it was last seen to change, by the clock of this program.
+    _changed = 0.0
 
     def prepare(self) -> None:
-        """Reads what was added since the last look, or all of a file that was replaced or cut short."""
+        """Reads what was added since the last look, or all of a file that was replaced or written anew."""
         with open(unquote(self.parts.path), "rb") as file:
             status = os.fstat(file.fileno())
             which = status.st_dev, status.st_ino
-            if which != self._which or status.st_size < self._at:
-                self._which, self._at, self._rest = which, 0, bytearray()
-            file.seek(self._at)
-            while chunk := file.read(_CHUNK):
-                self._at += len(chunk)
-                self.split(chunk, self.url)
+            if which != self._which or (status.st_mtime_ns, status.st_size) != (self._written, self._at):
+                self._changed, self._written = time.monotonic(), status.st_mtime_ns
+                file.seek(max(0, self._at - len(self._known)))
+                if which != self._which or file.read(len(self._known)) != self._known:
+                    self._which, self._at, self._known, self._rest = which, 0, b"", bytearray()
+                    file.seek(0)
+                while chunk := file.read(_CHUNK):
+                    self._at += len(chunk)
+                    self._known = (self._known + chunk)[-_KNOWN:]
+                    self.split(chunk, self.url)
+        if self._rest and (time.monotonic() - self._changed >= _STILL or time.time() - status.st_mtime >= _STILL):
+            last, self._rest = bytes(self._rest), bytearray()
+            self.deliver(last.removesuffix(b"\r") if self.delimiter == b"\n" else last, self.url)
         self.opened()
 
     def listen(self) -> None:
@@ -579,8 +595,11 @@ class Feed:
     ``ws://host/path``, ``wss://host/path``
         what a WebSocket server sends.
     ``file:path``
-        the lines a file holds and then each line added to it. A path
-        that is not absolute is from the folder the program runs in.
+        the lines a file holds and then each line added to it, its last
+        one too where nothing ends it, once the file has stood still for
+        half a second. A file written anew is read again from its start,
+        and a path that is not absolute is from the folder the program
+        runs in.
 
     ``decode`` is a function of a message's bytes that answers its data;
     one that yields answers a message for each value it yields. Left out,
