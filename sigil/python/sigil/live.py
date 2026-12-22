@@ -223,7 +223,7 @@ class Live:
             return None
         self._dirty = False
         try:
-            frame = self.session.frame(self.clock.time)
+            frame = self.session.frame(self.clock.time, self.scale)
             self.drawn = frame.draw(self.target, self.scale)
         except _STOPPING:
             raise

@@ -10,7 +10,7 @@ A list of ``blur``, ``drop-shadow`` and ``opacity`` alone, and a mask by
 alpha, are layers of the picture, so they need no graphics device and a
 tree keeps them as it keeps any painting. Any other filter is a
 composition the device makes, over as much room as the element painted and
-its filters spread.
+its filters spread, and as fine as it is enlarged to.
 """
 
 from __future__ import annotations
@@ -44,29 +44,44 @@ def paint(graphics: Graphics, placed, record) -> None:
     behind = own.get("backdrop_filter")
     if behind:
         _backdrop(graphics, placed, behind)
-    painted = _alone(graphics, placed, record)
     steps, by = own.get("filter", ()), own.get("mask_image")
+    _, _, width, height = placed.bounds
+    luminance = by is not None and own.get("mask_mode", "alpha") == "luminance"
+    # What a composition is made of is read as finely as the composition is made.
+    composed = luminance or _layers(steps) is None
+    painted = _alone(graphics, placed, record,
+                     graphics._read * (_density(graphics, width, height) if composed else 1.0))
     if by is None:
         _filtered(graphics, placed, painted, steps)
         return
-    _, _, width, height = placed.bounds
     if width <= 0.0 or height <= 0.0:
         return
-    if own.get("mask_mode", "alpha") == "alpha":
+    if not luminance:
         # The mask meets only what the layer round it holds, which is the element alone.
         with graphics.layer(clip=_native.Path.rect(0.0, 0.0, width, height)):
             _filtered(graphics, placed, painted, steps)
             with graphics.layer(blend="destination-in"):
                 _lay_mask(graphics, placed, by, width, height)
         return
-    masked, mask = Graphics(width, height), Graphics(width, height)
+    density = _density(graphics, width, height)
+    if density == 0.0:
+        return
+    read = graphics._read * density
+    across, down = _whole(width, read), _whole(height, read)
+    masked, mask = Graphics(across, down), Graphics(across, down)
+    for each in (masked, mask):
+        each._enlarged = each._read = read
     _filtered(masked, placed, painted, steps)
-    _lay_mask(mask, placed, by, width, height)
-    graphics.image(masks.mask(masked, mask, mode="luminance"), 0.0, 0.0, width, height)
+    # Over the whole of the last pixels, so that an edge within one is as covered as the element covers it.
+    _lay_mask(mask, placed, by, width, height, (across, down))
+    graphics._compose(masks.mask(masked, mask, mode="luminance"), 0.0, 0.0, across, down, density)
 
 
-def _alone(graphics: Graphics, placed, record) -> "_native.Picture | Graphics":
-    """What an element paints from its own corner, inside its effects: the recording kept of it while it is clean."""
+def _alone(graphics: Graphics, placed, record, read: float) -> "_native.Picture | Graphics":
+    """What an element paints from its own corner, inside its effects: the recording kept of it while it is clean.
+
+    ``read`` is how many times finer than the frame's own pixels it is read.
+    """
     tree = placed._tree
     if (placed._clean and placed._kept is not None
             and clean.same(placed._kept_under, graphics._state.unplaced())):
@@ -75,6 +90,7 @@ def _alone(graphics: Graphics, placed, record) -> "_native.Picture | Graphics":
     apart = Graphics(graphics.width, graphics.height)
     apart._state = graphics._state.copy()
     apart._state.transform = IDENTITY
+    apart._enlarged, apart._read = graphics._enlargement(), read
     under = apart._state.unplaced()
     # A part of it shown from a texture would be read at other pixels than the frame's.
     showing, tree._showing = tree._showing, None
@@ -113,11 +129,11 @@ def _filtered(graphics: Graphics, placed, painted, steps: tuple[Step, ...]) -> N
     room = _room(graphics, placed, (left - spread, top - spread, right + spread, bottom + spread), spread)
     if room is None:
         return
-    left, top, width, height = room
+    left, top, width, height, density = room
     drawing._wipe()
     drawing.width, drawing.height = width, height
     drawing.draw(painted, -left, -top)
-    graphics.image(_through(steps, drawing), left, top, width, height)
+    graphics._compose(_through(steps, drawing), left, top, width, height, density)
 
 
 def _layers(steps: tuple[Step, ...]) -> list[dict] | None:
@@ -159,8 +175,8 @@ def _stand_in(placed, use: str) -> Graphics:
 
 
 def _room(graphics: Graphics, placed, bounds: tuple[float, float, float, float],
-          spread: float) -> tuple[float, float, float, float] | None:
-    """``bounds`` as a place and a size a composition is made at, or ``None`` where nothing of it shows.
+          spread: float) -> tuple[float, float, float, float, float] | None:
+    """``bounds`` as a place, a size and a density a composition is made at, or ``None`` where nothing of it shows.
 
     They are rounded out to whole pixels from the element's corner, so
     that a composition of an element on whole pixels is shown pixel for
@@ -178,10 +194,45 @@ def _room(graphics: Graphics, placed, bounds: tuple[float, float, float, float],
         right, bottom = min(right, tree.width - across + spread), min(bottom, tree.height - down + spread)
     if right <= left or bottom <= top:
         return None
+    density = _density(graphics, right - left, bottom - top)
+    if density == 0.0:
+        return None
+    read = graphics._read * density
+    scale = _scale() * read
+    left, top = math.floor(left * scale + _WHOLE) / scale, math.floor(top * scale + _WHOLE) / scale
+    return left, top, _whole(right - left, read), _whole(bottom - top, read), density
+
+
+# How near a whole number of pixels is taken for one, so that rounding does
+# not add another; and the most pixels across or down a composition is made
+# finer to, well within the largest texture any device takes.
+_WHOLE = 1e-6
+_FINEST = 8192.0
+
+
+def _scale() -> float:
+    """How many pixels a unit the frame being painted has."""
     painter = Painter.at_work()
-    scale = 1.0 if painter is None else painter.scale
-    left, top = math.floor(left * scale) / scale, math.floor(top * scale) / scale
-    return left, top, math.ceil((right - left) * scale) / scale, math.ceil((bottom - top) * scale) / scale
+    return 1.0 if painter is None else painter.scale
+
+
+def _whole(length: float, read: float) -> float:
+    """A length as the whole pixels that cover it, of a composition ``read`` times as fine as the frame."""
+    scale = _scale() * read
+    return math.ceil(length * scale - _WHOLE) / scale
+
+
+def _density(graphics: Graphics, width: float, height: float) -> float:
+    """How many times finer than the graphics is read a composition is made, to stay sharp where it now stands.
+
+    A composition is made no coarser than that, and 0 says that it is
+    flattened and shows nothing.
+    """
+    enlarged = graphics._enlargement()
+    if enlarged <= 0.0:
+        return 0.0
+    read = graphics._read
+    return max(1.0, min(enlarged / read, _FINEST / (max(width, height, 1.0) * _scale() * read)))
 
 
 def _on_surface(graphics: Graphics, placed) -> tuple[float, float] | None:
@@ -221,19 +272,23 @@ def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...]) -> None:
     room = _room(graphics, placed, bounds, 0.0)
     if room is None:
         return
-    left, top, across, down = room
+    left, top, across, down, density = room
     drawing.width, drawing.height = across, down
     drawing.apply(Transform.translate(-left, -top) @ back)
     drawing.draw(beneath)
     with graphics.layer(clip=outline.of(placed)):
-        graphics.image(_through(steps, drawing), left, top, across, down)
+        graphics._compose(_through(steps, drawing), left, top, across, down, density)
 
 
 # -- the mask -------------------------------------------------------------
 
 
-def _lay_mask(graphics: Graphics, placed, by, width: float, height: float) -> None:
-    """Draws a mask over an element's box from its top left corner, an image repeated as often as it takes."""
+def _lay_mask(graphics: Graphics, placed, by, width: float, height: float,
+              over: tuple[float, float] | None = None) -> None:
+    """Draws a mask over an element's box from its top left corner, an image repeated as often as it takes.
+
+    A gradient and an image go on as far across and down as ``over``, where it is given.
+    """
     if not isinstance(by, _native.Image) and composition.is_maker(by):
         # What a maker makes may be another drawing in the next frame.
         graphics._shown += 1
@@ -258,7 +313,7 @@ def _lay_mask(graphics: Graphics, placed, by, width: float, height: float) -> No
         laid, placing = by.pattern(), Transform.scale(across / natural[0], down / natural[1])
     else:
         laid, placing = fills.laid(by, width, height)
-    graphics.picture.fill(_native.Path.rect(0.0, 0.0, width, height), graphics._paint_of(laid),
+    graphics.picture.fill(_native.Path.rect(0.0, 0.0, *(over or (width, height))), graphics._paint_of(laid),
                           coefficients(graphics.transform), False,
                           None if placing is None else coefficients(placing))
 

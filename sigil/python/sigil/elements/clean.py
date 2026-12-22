@@ -68,6 +68,10 @@ def restated(placed, before, own: dict, inherited: dict, shows, settings) -> Non
         unclean(placed)
     elif differing:
         moved(placed)
+        if placed._kept is None and own.get("opacity", 1.0) <= 0.0:
+            # At no opacity it was clean without being recorded, so what it
+            # records, which may read what is beneath it, is not known.
+            unclean(placed)
 
 
 def located(placed, before) -> None:

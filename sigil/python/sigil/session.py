@@ -309,17 +309,20 @@ class Session:
 
     # -- frames -----------------------------------------------------------
 
-    def frame(self, time: float | None = None) -> Frame:
+    def frame(self, time: float | None = None, scale: float | None = None) -> Frame:
         """The frame at a time on the sketch's clock, or at the present time.
 
         Moving the clock runs ``update`` once for every whole step passed,
         each with input edges that arrived since the step before; then
         ``draw`` runs once and what it returns is painted at the moment
         shown: live, when the frame before was drawn live on the device.
+        ``scale`` is the pixels a unit the frame is to be drawn at, the
+        sketch's own when left out: it draws at any, and what in it is
+        made of pixels lands on whole ones at that.
         """
-        return self._frame(time, self._live)
+        return self._frame(time, self._live, scale)
 
-    def _frame(self, time: float | None, live: float | None) -> Frame:
+    def _frame(self, time: float | None, live: float | None, scale: float | None = None) -> Frame:
         """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
         self.start()
         context = self.context
@@ -342,7 +345,8 @@ class Session:
             raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: "
                             f"a Graphics, a Page, a World, or stack(...) of them, not {product!r}")
         self._names.turn()
-        painter = Painter(clock.time, self.settings.scale if live is None else live, canvas=canvas,
+        scale = self.settings.scale if scale is None else scale
+        painter = Painter(clock.time, scale if live is None else live, canvas=canvas,
                           names=self._names, live=live is not None)
         composed = painter.composition(product)
         width, height = self.settings.size
@@ -365,8 +369,10 @@ class Session:
                           f"which it left empty; it holds {', '.join(held)}: return what should be shown",
                           stacklevel=3)
 
-    def run_to(self, time: float) -> Frame:
+    def run_to(self, time: float, scale: float | None = None) -> Frame:
         """Moves the clock frame by frame at the sketch's ``fps`` up to ``time`` and returns that frame.
+
+        ``scale`` is the pixels a unit it is to be drawn at, as for :meth:`frame`.
 
         This is how a still is taken of a sketch whose state builds up:
         every frame on the way is drawn as a live one would be, so the
@@ -393,12 +399,12 @@ class Session:
         for moment in times:
             if frame is not None and frame.composition.feeds_back:
                 frame.feed()
-            frame = self._frame(moment, None)
+            frame = self._frame(moment, None, scale)
         return frame
 
     def render(self, at: float | None = None, target: str = "auto", scale: float | None = None) -> _native.Image:
         """A still of the sketch at ``at`` seconds, or at the time its settings ask for."""
-        return self.run_to(self.settings.capture_at if at is None else at).render(target, scale)
+        return self.run_to(self.settings.capture_at if at is None else at, scale).render(target, scale)
 
     # -- input -----------------------------------------------------------
 

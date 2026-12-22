@@ -135,6 +135,9 @@ frame.
 `Session.run_to(time)` moves the clock a frame at a time at the sketch's
 `fps`, drawing every frame on the way as a live host would, so a still of
 a sketch whose state builds up does not depend on how fast a machine is.
+A frame drawn at another scale than the sketch's own is asked for with it,
+`Session.run_to(time, scale)`, so that what in it is made of pixels lands on
+whole ones; `Session.render` and the command line do so.
 A live host keeps time across reloads, and moves the clock at most
 `sigil.live.CATCH_UP` seconds for one shown frame, so a stall is not
 followed by every step it missed.
@@ -895,7 +898,8 @@ what the filter made, and an image is as large as it is and repeats until
 is laid once, from the box's corner. `blur()`, `drop-shadow()` and
 `opacity()` and a mask by alpha are recorded as any painting is; any other
 filter, a backdrop and a mask by luminance are made on the graphics
-device, and what holds the element is recorded anew in each frame.
+device, as fine as the element is enlarged to, and what holds the element
+is recorded anew in each frame.
 
 A shape changes what is painted and nothing else: layout places the box
 and a point hits the box. A shadow of a shape takes no `spread` and a

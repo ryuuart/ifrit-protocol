@@ -143,6 +143,7 @@ def _keep(graphics: Graphics, placed) -> None:
     apart = Graphics(graphics.width, graphics.height)
     apart._state = graphics._state.copy()
     apart._state.transform = IDENTITY
+    apart._enlarged, apart._read = graphics._enlargement(), graphics._read
     under = apart._state.unplaced()
     tree._keeping += 1
     try:

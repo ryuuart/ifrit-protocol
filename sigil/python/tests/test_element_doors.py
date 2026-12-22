@@ -326,3 +326,65 @@ def test_what_lies_between_two_filters_and_two_places_on_a_path_is_worked_out():
     assert between("filter", "blur(2px)", "invert(1)") is None
     assert between("offset_distance", None, "50%") == (0.25, True)
     assert between("offset_rotate", "auto", "auto 1rad") == (True, 0.5) and between("offset_rotate", "auto", "0rad") is None
+
+
+def test_a_filter_and_a_mask_that_change_nothing_are_as_sharp_as_no_filter_at_any_scale(needs_device):
+    nothing = {"a filter": dict(filter="saturate(1)"), "a mask": dict(mask_image=linear("white", "white"),
+                                                                    mask_mode="luminance")}
+    placed = {
+        "as it stands": lambda **declared: badge(text("Sig"), **declared),
+        "enlarged": lambda **declared: badge(text("Si"), width=20, height=20, left=0, top=0, scale=4,
+                                             transform_origin=("0%", "0%"), **declared),
+        "in an element enlarged": lambda **declared: box(badge(text("Si"), left=4, top=4, width=20, height=20,
+                                                               **declared), scale=3, transform_origin=("0%", "0%"),
+                                                         width=SIZE, height=SIZE),
+        "in another filtered": lambda **declared: badge(badge(text("Si"), left=0, top=0, width=20, height=20, **declared),
+                                                        left=0, top=0, scale=2, transform_origin=("0%", "0%"),
+                                                        filter="saturate(1)"),
+        "of a size between pixels": lambda **declared: badge(width=33, height=33, **declared),
+    }
+    for scale in (1.0, 1.25, 1.5, 2.0):
+        for where, described in placed.items():
+            plain = pixels(tree(described(), size=96, fill="#102030"), "device", scale)
+            for name, declared in nothing.items():
+                shown = pixels(tree(described(**declared), size=96, fill="#102030"), "device", scale)
+                assert alike(shown, plain, 4), (scale, where, name)
+
+
+def test_a_still_is_painted_for_the_scale_it_is_drawn_at(needs_device):
+    @sigil.sketch(size=(SIZE, SIZE))
+    class Still:
+        effect = {}
+
+        def draw(self):
+            return tree(badge(width=33, height=33, **self.effect), fill="#102030")
+
+    def drawn(**effect):
+        Still.effect = effect
+        return numpy.frombuffer(bytes(sigil.render(Still, 0.0, to="device", scale=1.5).rgba8()), numpy.uint8).astype(int)
+
+    plain = drawn()
+    assert alike(drawn(filter="saturate(1)"), plain) and alike(
+        drawn(mask_image=linear("white", "white"), mask_mode="luminance"), plain)
+
+
+def test_a_backdrop_filter_filters_in_the_first_frame_that_shows_it(needs_device):
+    made = Tree(100, 60, fill="#101820")
+    for opacity in (0, 0, 1):
+        made.render(box(box(height=40, backdrop_filter="invert(1)"), key="a", opacity=opacity))
+        shown = pixels(made, "device")[20, 50]
+    assert tuple(shown) == (239, 231, 223, 255)
+
+
+def test_a_blur_is_the_same_blur_however_it_is_written():
+    plain = tree(badge(filter="blur(2px)"))
+    for written in (functools.partial(filters.blur, deviation=2), functools.partial(filters.blur, deviation=2.0),
+                    functools.partial(filters.blur, 2), functools.partial(filters.blur, "2px")):
+        made = tree(badge(filter=written))
+        assert alike(pixels(made), pixels(plain), 0), written
+        made.paint()
+        before = made.counts.recorded
+        made.paint()
+        assert made.counts.recorded == before
+    whole = functools.partial(filters.drop_shadow, x=4, y=6, color="#0000ff")
+    assert alike(pixels(tree(badge(filter=whole))), pixels(tree(badge(filter="drop-shadow(4px 6px #0000ff)"))), 0)

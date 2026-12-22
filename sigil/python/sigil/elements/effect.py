@@ -49,13 +49,25 @@ def _filters(name: str, value) -> tuple[Step, ...]:
     if isinstance(value, Step):
         return (value,)
     if isinstance(value, functools.partial):
-        return (Step(value.func, value.args, value.keywords),)
+        return (_partial(value),)
     if isinstance(value, (tuple, list)):
         return tuple(step for each in value for step in _filters(name, each))
     if callable(value) and not isinstance(value, composition.Node) and not composition.is_maker(value):
         return (Step(value),)
     raise TypeError(f"'{name}' takes CSS's filter functions as text, such as 'blur(4px) saturate(1.4)', a function "
                     f"of a drawing, such as sigil.filters.glow, or a list of them, not {value!r}")
+
+
+def _partial(value: functools.partial) -> Step:
+    """A function of a drawing with what it is given, read as CSS's text of the same is where the text can say it."""
+    function, given, named = value.func, value.args, value.keywords
+    first = {filters.blur: "deviation", filters.opacity: "amount"}.get(function)
+    if first is not None and len(given) == 1 and first not in named:
+        given, named = (), {first: given[0], **named}
+    if function in (filters.blur, filters.drop_shadow):
+        named = {name: filters._length(name, each) if name in ("x", "y", "deviation")
+                 and not isinstance(each, (tuple, list)) else each for name, each in named.items()}
+    return Step(function, given, named)
 
 
 def _mask(name: str, value):

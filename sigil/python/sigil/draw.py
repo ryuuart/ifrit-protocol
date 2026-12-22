@@ -124,7 +124,8 @@ class Graphics:
         self.height = float(height)
         self.picture = Picture() if picture is None else picture
         #: Each composition the picture shows: the name the picture has it
-        #: under, the composition, and the size it is shown at.
+        #: under, the composition, the size it is shown at and how many
+        #: times finer than the picture is read it is made.
         self._shows: list[list] = []
         #: How many times a composition was shown or painted with, whether
         #: or not the picture already showed it.
@@ -132,6 +133,10 @@ class Graphics:
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
+        # How many times larger what is recorded here is laid down than it
+        # is recorded, and how many times finer than the frame's own pixels
+        # what shows it reads it.
+        self._enlarged = self._read = 1.0
         # How many of the layers open blend otherwise than normally, and
         # the deviation of the widest blur among them, in this surface's units.
         self._blended = 0
@@ -574,17 +579,27 @@ class Graphics:
             picture = alone.picture
         self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities)
 
-    def _show(self, shown: composition.Node, width: float, height: float) -> str:
-        """The name the picture has a composition under at a size, entering it if it is new here."""
+    def _show(self, shown: composition.Node, width: float, height: float, density: float = 1.0) -> str:
+        """The name the picture has a composition under at a size and a density, entering it if it is new here."""
         self._shown += 1
-        for name, node, across, down in self._shows:
+        for name, node, *made in self._shows:
             same = node is shown or (isinstance(node, composition.Shown) and isinstance(shown, composition.Shown)
                                      and node.maker is shown.maker)
-            if same and (across, down) == (width, height):
+            if same and made == [width, height, density]:
                 return name
         name = f"{_UNPAINTED}{next(_unpainted)}"
-        self._shows.append([name, shown, width, height])
+        self._shows.append([name, shown, width, height, density])
         return name
+
+    def _enlargement(self) -> float:
+        """How many times larger than its units what is drawn now is laid down, the more so of its two directions."""
+        across, skew, lean, down, _, _ = self._state.transform.coefficients
+        return self._enlarged * max(math.hypot(across, skew), math.hypot(lean, down))
+
+    def _compose(self, shown, x: float, y: float, width: float, height: float, density: float) -> None:
+        """Draws a composition as :meth:`image` does, made ``density`` times finer than this drawing is read."""
+        named = self._show(composition._node(shown), float(width), float(height), density)
+        self.picture.surface(named, width, height, coefficients(self._state.transform @ Transform.translate(x, y)), 1.0)
 
     def _adopt(self, other: "Graphics") -> Picture:
         """Another graphics' picture as this one can hold it, with what it shows entered here too."""
@@ -597,8 +612,7 @@ class Graphics:
         if painted:
             picture = picture.copy()
             picture.rename_surfaces(painted)
-        self._shows.extend([painted.get(name, name), node, width, height]
-                           for name, node, width, height in other._shows)
+        self._shows.extend([painted.get(name, name), *made] for name, *made in other._shows)
         return picture
 
     # -- type ----------------------------------------------------------
@@ -733,8 +747,8 @@ class Graphics:
             return picture
         renamed: dict[str, str] = {}
         for show in self._shows:
-            name, node, width, height = show
-            show[0] = painter.show(node, width, height)
+            name, *made = show
+            show[0] = painter.show(*made)
             if show[0] != name:
                 renamed[name] = show[0]
         if renamed:

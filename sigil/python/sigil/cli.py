@@ -147,15 +147,15 @@ def _render(options) -> int:
         return 0
     out = options.out or sketch.name + ".png"
     if not options.frames:
-        io.save(session.run_to(start).render(options.target, options.scale), out)
+        io.save(session.run_to(start, options.scale).render(options.target, options.scale), out)
         print(out)
         return 0
     stem, extension = os.path.splitext(out)
     step = 1.0 / session.settings.fps
     first = 0.0 if options.at is None else options.at
-    session.run_to(first)
+    session.run_to(first, options.scale)
     for index in range(options.frames):
-        frame = session.frame(first + index * step)
+        frame = session.frame(first + index * step, options.scale)
         io.save(frame.render(options.target, options.scale), f"{stem}_{index + 1:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
     return 0
