@@ -72,6 +72,17 @@ def test_each_kind_of_value_is_mixed_and_what_has_nothing_between_changes_at_onc
         assert found == (pytest.approx(half) if isinstance(half, float) else half), name
 
 
+def test_a_value_with_nothing_between_changes_half_way_where_it_is_allowed_to():
+    tree = Tree(100, 100)
+    seen = []
+    for blend, display, at in (("normal", "flex", 0.0), ("multiply", "none", 0.0), ("multiply", "none", 0.4),
+                               ("multiply", "none", 0.6), ("multiply", "none", 1.0)):
+        shown(tree, box(key="a", blend=blend, display=display, transition="1s linear allow-discrete"), at)
+        seen.append((own(tree, "blend"), tree.find("a").settings.display))
+    assert seen == [("normal", "flex"), ("normal", "flex"), ("normal", "flex"), ("multiply", "flex"),
+                    ("multiply", "none")]
+
+
 def test_a_colour_that_comes_from_transparent_is_the_colour_all_the_way():
     tree = Tree(100, 100)
     for fill, at in ((None, 0.0), ("#ff0000", 0.0), ("#ff0000", 0.5)):
@@ -79,10 +90,11 @@ def test_a_colour_that_comes_from_transparent_is_the_colour_all_the_way():
     assert own(tree, "fill") == pytest.approx((1.0, 0.0, 0.0, 0.5))
 
 
-def test_the_four_properties_are_lists_and_the_shorthand_states_them_all():
+def test_the_properties_are_lists_and_the_shorthand_states_them_all():
     whole = box(transition="opacity 300ms ease-out 1s, translate-x 2s cubic-bezier(0.2, 0, 0, 1)")
     apart = box(transition_property=("opacity", "translate_x"), transition_duration=(0.3, "2s"),
-                transition_timing_function=("ease-out", "cubic-bezier(0.2, 0, 0, 1)"), transition_delay="1s, 0s")
+                transition_timing_function=("ease-out", "cubic-bezier(0.2, 0, 0, 1)"), transition_delay="1s, 0s",
+                transition_behavior=("normal", "normal"))
     assert whole == apart
     # A shorter list is repeated, and a name states what it is the whole of.
     tree = Tree(100, 100)

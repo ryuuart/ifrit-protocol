@@ -87,6 +87,13 @@ class _Run:
             else self.mixed(self.eased(now))
 
 
+def _discrete(name: str, start, end):
+    """One value and then the other, the change half way; an element is displayed for as long as either value has it so."""
+    if name == "display" and "none" in (start, end):
+        return lambda amount: end if start == "none" else start
+    return lambda amount: start if amount < 0.5 else end
+
+
 class Changing:
     """What one mounted element shows while its declarations change.
 
@@ -129,7 +136,7 @@ class Changing:
                 timing = None if plan is None or name in at_once else plan.of(name)
                 run = self._runs.get(name)
                 if timing is not None and (run is not None and same(run.end, target.get(name))
-                                           or self._mixing(name, value, shown) is not None):
+                                           or self._mixing(name, value, timing, shown) is not None):
                     held[name] = value
                 else:
                     self._runs.pop(name, None)
@@ -138,9 +145,10 @@ class Changing:
             held = {name: shown.get(name) for name in self._runs} | held
         return target.replaced(held) if held else target
 
-    def _mixing(self, name: str, value, shown: Values | None = None):
-        ink = self.target.inherited.get("ink")
-        return mixing(name, value, self.target.get(name), (ink if shown is None else shown.inherited.get("ink"), ink))
+    def _mixing(self, name: str, value, timing: Timing, shown: Values | None = None):
+        ink, end = self.target.inherited.get("ink"), self.target.get(name)
+        mixed = mixing(name, value, end, (ink if shown is None else shown.inherited.get("ink"), ink))
+        return _discrete(name, value, end) if mixed is None and timing.discrete else mixed
 
     def at(self, now: float | None) -> Values:
         """What the element shows ``now``, in seconds, what was held having begun; with no time there is, what it states."""
@@ -165,7 +173,7 @@ class Changing:
             if same(run.end, end):
                 return
             value = run.at(now)
-        mixed = None if same(value, end) else self._mixing(name, value)
+        mixed = None if same(value, end) else self._mixing(name, value, timing)
         if mixed is None:
             self._runs.pop(name, None)
         elif run is not None and same(run.turned, end):

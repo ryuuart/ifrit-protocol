@@ -1,7 +1,7 @@
 """Transitions: a changed declaration that takes time to change.
 
 An element states which of its declarations move, for how long, by which
-easing and after what wait, in CSS's four properties, or in the one
+easing and after what wait, in CSS's five properties, or in the one
 shorthand that states them all::
 
     transition="opacity 300ms, translate_y 600ms ease-out 100ms"
@@ -10,8 +10,10 @@ shorthand that states them all::
 ``transition_property`` is names, ``"all"`` or ``"none"``;
 ``transition_duration`` and ``transition_delay`` are seconds or CSS time;
 ``transition_timing_function`` is what :func:`sigil.motion.ease` reads.
-Each is one value or a list, and a shorter list is repeated for the names
-left over, as CSS repeats it.
+A declaration with nothing between its two values, such as a ``blend``,
+changes at once; ``transition_behavior`` of ``"allow-discrete"`` has it
+change half way instead. Each is one value or a list, and a shorter list
+is repeated for the names left over, as CSS repeats it.
 
 ``starting_style`` is the declarations an element changes from when it is
 first mounted, and ``ending_style`` those it changes to once it is no
@@ -34,11 +36,12 @@ __all__ = ["NAMES", "Plan", "READ", "Timing", "check", "expanded", "plan"]
 
 
 class Timing(NamedTuple):
-    """How one declaration changes: for how many seconds, by which easing, and after how many."""
+    """How one declaration changes: for how many seconds, by which easing, after how many, and whether with nothing between."""
 
     duration: float
     easing: object
     delay: float
+    discrete: bool
 
 
 # What a name covers besides itself.
@@ -63,6 +66,7 @@ _COVERS = {
 
 # What a time in CSS text begins with, and no name or easing does.
 _TIME = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)m?s$", re.I)
+_BEHAVIORS = ("normal", "allow-discrete")
 # A comma that is not inside a function's brackets.
 _COMMA = re.compile(r",(?![^(]*\))")
 
@@ -110,12 +114,19 @@ def _easing(name: str, value):
     return value
 
 
-#: How each of the four properties is read: into a tuple, one item for each thing listed.
+def _behavior(name: str, value) -> str:
+    if value not in _BEHAVIORS:
+        raise ValueError(f"'{name}' takes one of {', '.join(_BEHAVIORS)}, not {value!r}")
+    return value
+
+
+#: How each of the five properties is read: into a tuple, one item for each thing listed.
 READ = {
     "transition_property": _property,
     "transition_duration": _several(lambda name, value: _seconds(name, value, 0.0)),
     "transition_timing_function": _several(_easing),
     "transition_delay": _several(lambda name, value: _seconds(name, value, -math.inf)),
+    "transition_behavior": _several(_behavior),
 }
 
 #: What an element states of how its declarations change.
@@ -123,22 +134,25 @@ NAMES = frozenset(READ) | {"starting_style", "ending_style"}
 
 
 def _shorthand(value) -> tuple:
-    """The four properties ``transition`` states: each change its name, a duration, an easing and a delay in any order."""
+    """The five properties ``transition`` states, each change's own parts in any order, a duration before a delay."""
     changes = []
     for each in _listed(value):
-        name, times, easing = "all", [], None
+        name, times, easing, behavior = "all", [], None, "normal"
         for part in (ink.parts(each) or _refuse(value)) if isinstance(each, str) else [each]:
             if not isinstance(part, str) or _TIME.match(part):
                 times.append(part)
             elif part in motion.EASINGS or "(" in part:
                 easing = part if easing is None else _refuse(value)
+            elif part in _BEHAVIORS:
+                behavior = part
             else:
                 name = part if name == "all" else _refuse(value)
         if len(times) > 2:
             _refuse(value)
         duration, delay = (*times, 0.0, 0.0)[:2]
         changes.append((_property("transition", name)[0], _seconds("transition", duration, 0.0),
-                        _easing("transition", easing or "ease"), _seconds("transition", delay, -math.inf)))
+                        _easing("transition", easing or "ease"), _seconds("transition", delay, -math.inf),
+                        behavior))
     if not changes:
         _refuse(value)
     return tuple(zip(*changes))
@@ -150,13 +164,13 @@ def _refuse(value):
 
 
 def expanded(declared: dict) -> dict:
-    """Declarations with ``transition`` named by the four properties it states; the same dictionary without one."""
+    """Declarations with ``transition`` named by the five properties it states; the same dictionary without one."""
     if "transition" not in declared:
         return declared
     stated: dict = {}
     for name, value in declared.items():
         if name == "transition":
-            for each, part in zip(READ, (None,) * 4 if value is None else _shorthand(value)):
+            for each, part in zip(READ, (None,) * 5 if value is None else _shorthand(value)):
                 stated.pop(each, None)
                 stated[each] = part
         else:
@@ -168,13 +182,13 @@ def expanded(declared: dict) -> dict:
 
 
 class Plan:
-    """The timings an element's four lists come to, looked up by a declaration's name."""
+    """The timings an element's five lists come to, looked up by a declaration's name."""
 
     __slots__ = ("properties", "_lists", "_found")
 
-    def __init__(self, properties: tuple, durations: tuple, functions: tuple, delays: tuple):
+    def __init__(self, properties: tuple, durations: tuple, functions: tuple, delays: tuple, behaviors: tuple):
         self.properties = properties
-        self._lists = (durations, functions, delays)
+        self._lists = (durations, functions, delays, behaviors)
         self._found: dict[str, Timing | None] = {}
 
     def of(self, name: str) -> Timing | None:
@@ -189,15 +203,16 @@ class Plan:
         for index in reversed(range(len(self.properties))):
             stated = self.properties[index]
             if stated == "all" or stated == name or name in _COVERS.get(stated, ()):
-                duration, function, delay = (listed[index % len(listed)] for listed in self._lists)
+                duration, function, delay, behavior = (listed[index % len(listed)] for listed in self._lists)
                 # A change that is over when it begins is none.
-                return Timing(duration, motion.ease(function), delay) if duration + delay > 0.0 else None
+                return (Timing(duration, motion.ease(function), delay, behavior == "allow-discrete")
+                        if duration + delay > 0.0 else None)
         return None
 
 
 @lru_cache(maxsize=1024)
-def _planned(properties: tuple, durations: tuple, functions: tuple, delays: tuple) -> Plan:
-    return Plan(properties, durations, functions, delays)
+def _planned(*listed: tuple) -> Plan:
+    return Plan(*listed)
 
 
 def plan(own: dict) -> Plan | None:
@@ -206,7 +221,8 @@ def plan(own: dict) -> Plan | None:
     if durations == (0.0,) and delays == (0.0,):
         return None
     return _planned(own.get("transition_property", ("all",)), durations,
-                    own.get("transition_timing_function", ("ease",)), delays)
+                    own.get("transition_timing_function", ("ease",)), delays,
+                    own.get("transition_behavior", ("normal",)))
 
 
 def check(plan: Plan, known: Iterable[str], kind: str) -> None:

@@ -1325,6 +1325,77 @@ type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
 `sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
 say where the key stands.
 
+### An element over time
+
+An element may say how it changes, what it starts from and what it ends
+as. The sketch describes what is there now, and the tree moves it there on
+the clock of the frames it is painted in.
+
+```python
+from sigil.elements import Tree, box, rule, text
+
+AWAY = dict(opacity=0, translate_y=12)
+tree = Tree(480, 200, sheet=[
+    rule(".card", transition="300ms ease-out", starting_style=AWAY, ending_style=AWAY),
+])
+tree.render([box(text(name), key=name, classes="card") for name in ("intake", "review")])
+tree.update(0.0)                      # a frame does this with its own time
+tree.render([box(text(name), key=name, classes="card") for name in ("intake",)])
+tree.update(1.0)                      # "review" begins to leave
+```
+
+`transition` is CSS's, and so are the five properties it states:
+`transition_property` (names of declarations, `"all"` or `"none"`),
+`transition_duration`, `transition_timing_function` (anything
+`sigil.motion.ease` reads, a function among them), `transition_delay` and
+`transition_behavior`. Several changes are parted by commas
+(`"opacity 300ms, width 1s ease-in-out 200ms"`), or a list; a number is
+seconds, so `transition=0.3` moves everything. A name covers what CSS has
+it cover: `padding` its four sides, `border_color` the four edges',
+`translate`, `scale`, `skew` and `transform` the transform declarations. A
+name no such element declares is refused when it is rendered.
+
+- **What moves.** Every declaration with something between its two values:
+  numbers, lengths, angles, colours, shadows and strokes paired in order,
+  the type and ink, and layout settings, whose neighbours move with them.
+  Colours are mixed with each channel multiplied by its alpha, in sRGB, or
+  in Oklab where either is written in `oklch()`, `lab()` or another of the
+  wider functions. A value that is not stated is mixed as what it then is,
+  so `opacity=0` moves to and from nothing stated. A gradient and a colour,
+  a `blend`, a `family`, a length and `"auto"`, or a percentage and a
+  length neither of which is zero, have nothing between them and change at
+  once, or half way with `transition="1s allow-discrete"`.
+- **A change of mind** starts from where the value is. One turned back to
+  where it came from takes as long to return as it had taken.
+- **What is inherited** moves in what holds it: an element that states an
+  `ink` or a `size` passes down the values between, and what is in it
+  follows, whatever transition of its own it states.
+- **Entering.** `starting_style` is a dictionary of declarations, CSS's
+  `@starting-style`: what the element changes from on the frame it is
+  first mounted. Those of every rule that matches are laid over one
+  another, and the element's own over them.
+- **Leaving.** `ending_style`, named to match it, is what an element
+  changes to when a description leaves it out. Until it has, it stays
+  mounted among its siblings, in the flow, as an element whose
+  `display: none` waits for a transition does in CSS, so
+  `dict(opacity=0, height=0)` closes the gap it leaves. With
+  `position="absolute"` in it, the element stands where it stood, out of
+  the flow, and the others take its place at once. What it holds stays as
+  it was. `placed.leaving` says that one is; `tree.find`, `tree.bounds` and
+  `tree.hit` pass it over. Described again before it has gone, an element
+  with a `key` is the same one and turns back; one without is another.
+  Nothing stated, or nothing that takes time, and an element is let go in
+  the render that leaves it out: its `parent` is `None`, as a node's taken
+  out of a document is.
+
+A change begins at the first time the tree is told after the description
+that made it, so between `tree.render` and the frame's painting a tree
+answers where things were. `tree.update(seconds)` tells it the time, for a
+sketch that asks before then or paints a tree itself; `tree.paint()` with
+no frame at work shows the time last told, and a tree never told one shows
+what is stated. A still at a moment is the moment a run comes to, and in a
+frame where nothing changes the tree does no work for any of this.
+
 ### The house's pieces: `sigil.kit`
 
 A sheet of specimens is made of pieces, each a function that answers an
