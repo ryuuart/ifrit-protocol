@@ -52,10 +52,10 @@ from .transform import TRANSFORM
 __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "overlaid", "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
-#: with, its border's colours and styles, how its corners are rounded, the
+#: with, its border's colours and styles, how its corners are rounded or cut, the
 #: shadows it casts, the strokes along its edge and the outline round it,
 #: and the shape all of those follow in place of the box.
-BOX = frozenset({"fill", "border_radius", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
+BOX = frozenset({"fill", "border_radius", "corner_shape", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred, filtered, masked.
@@ -246,6 +246,7 @@ READ = {
     "outline_offset": border.offset,
     **stroke.READ,
     "border_radius": _radii,
+    "corner_shape": outline.corner_shape,
     "shape": outline.shape,
     "box_shadow": shadow.box_shadows,
     "text_shadow": shadow.text_shadows,

@@ -523,7 +523,7 @@ Keyword arguments are declarations, of three groups:
   laid against the box, below; `border_color`, any of those but a fill
   laid against the box, and `border_style`, with `border_width`;
   `outline` and `stroke` with what goes with each, below;
-  `border_radius`; `box_shadow`; and `shape`, the
+  `border_radius`, and `corner_shape`, below; `box_shadow`; and `shape`, the
   outline all of those follow in place of the box.
   The group it makes with what is in it: `opacity` fades them as one,
   from 0 to 1, a number beyond either read as that end, as CSS reads it;
@@ -840,6 +840,14 @@ box(text("Signal", text_shadow=Shadow(0, 1, 2, color="#00000080")),
     padding=16, fill="#203040", border_radius=(12, 12, 0, 0),
     box_shadow=[Shadow(0, 8, 24, color="#00000066"), Shadow(0, 1, 0, color="#ffffff22", inset=True)])
 ```
+
+`corner_shape` is what a corner of a `border_radius` is cut to, by CSS's
+words: `"round"`, `"squircle"`, `"bevel"`, `"notch"`, `"scoop"`,
+`"square"`, or the number of its `superellipse()`; one for every corner,
+or two to four clockwise from the top left. The fill, the border, the
+shadows, the strokes and what `overflow` cuts all follow it, with a
+`spread` and with sides that differ: `box(border_radius=14,
+corner_shape="bevel square", border_width=2, border_color="#f1ead9")`.
 
 An element's outline is its box with the corners rounded, until it
 declares a `shape`. Its fill, border and shadows then follow the shape,

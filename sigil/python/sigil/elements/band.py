@@ -13,7 +13,7 @@ from typing import Callable
 
 from .. import _native
 from ..draw import Graphics
-from .outline import grown, hole
+from .outline import Cut, grown, hole, outline
 
 __all__ = ["along", "middle", "outside", "traced"]
 
@@ -31,7 +31,12 @@ def _pairs(radii) -> tuple:
 
 
 def traced(x: float, y: float, width: float, height: float, radii=0.0) -> _native.Path:
-    """A rounded rectangle's outline from where SVG starts one: the left end of the top side, then clockwise."""
+    """A rounded rectangle's outline from where SVG starts one: the left end of the top side, then clockwise.
+
+    One whose corners are cut otherwise starts at its top left corner, where the left side ends.
+    """
+    if isinstance(radii, Cut):
+        return outline(x, y, width, height, radii)
     right, foot = x + width, y + height
     (tl_across, tl_down), (tr_across, tr_down), (br_across, br_down), (bl_across, bl_down) = _pairs(radii)
     path = _native.Path()

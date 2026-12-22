@@ -9,14 +9,19 @@ the path is written from the box's top left corner.
 Corner radii are one number when every corner is alike, or four clockwise
 from the top left. Each of the four is a number, for a corner that is a
 quarter of a circle, or ``(across, down)``, for a quarter of an ellipse.
-Every function here that takes radii takes any of these.
+Every function here that takes radii takes any of these, and :class:`Cut`,
+which is four radii with the shape each corner is cut to in place of a
+round. What is worked out from those, further in or further out, is cut to
+the same shapes, so everything that follows an outline follows them.
 """
 
 from __future__ import annotations
 
+import math
+
 from .. import _native
 
-__all__ = ["corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
+__all__ = ["Cut", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
 
 def shape(name: str, value):
@@ -25,6 +30,40 @@ def shape(name: str, value):
         raise TypeError(f"'{name}' takes a path, which is stretched over the box, or a function of the box's width "
                         f"and height that answers one, not {value!r}")
     return value
+
+
+class Cut(tuple):
+    """Four radii clockwise from the top left, and ``shapes``, the shape each of those corners is cut to.
+
+    A shape is a word of CSS's ``corner-shape`` or the number its
+    ``superellipse()`` takes.
+    """
+
+    def __new__(cls, radii, shapes: tuple):
+        made = super().__new__(cls, radii)
+        made.shapes = shapes
+        return made
+
+
+def corner_shape(name: str, value) -> str | float | tuple:
+    """The shape of an element's corners: one for all of them, or CSS's two, three or four, clockwise from the top left."""
+    parts = value.split() if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
+    words = _shapes().CURVATURE
+    if not 1 <= len(parts) <= 4:
+        raise ValueError(f"'{name}' takes a shape for every corner, or two to four of them, not {value!r}")
+    for part in parts:
+        if isinstance(part, str) and part not in words:
+            raise ValueError(f"'{name}' takes {', '.join(words)} or a number, not {value!r}")
+    four = _shapes()._four(name, tuple(part if isinstance(part, str) else _shapes()._curvature(part) for part in parts)
+                           if len(parts) > 1 else parts[0])
+    return four[0] if four.count(four[0]) == 4 else four
+
+
+def _shapes():
+    # Taken when it is asked for: the module of shapes reads what it is given as elements read theirs.
+    from .. import shapes
+
+    return shapes
 
 
 def fitted(path: _native.Path, width: float, height: float) -> _native.Path:
@@ -64,7 +103,9 @@ def hole(path: _native.Path) -> _native.Path:
 
 
 def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _native.Path:
-    """A rectangle as a path, its corners rounded by one radius or by four clockwise from the top left."""
+    """A rectangle as a path, its corners rounded by one radius or by four clockwise from the top left, or :class:`Cut`."""
+    if isinstance(radius, Cut):
+        return _shapes().xywh(x, y, width, height, corner_radius=radius, corner_shape=radius.shapes)
     if isinstance(radius, tuple):
         if any(corner != 0.0 and corner != (0.0, 0.0) for corner in radius):
             return _native.Path.rounded_rect(x, y, width, height, radius)
@@ -80,8 +121,17 @@ def corners(placed, width: float, height: float):
     on every side fit it, as CSS scales them.
     """
     radii = placed.own.get("border_radius", 0.0)
+    cut = placed.own.get("corner_shape", "round")
+    if cut != "round" and radii:
+        listed = radii if isinstance(radii, tuple) else (radii,) * 4
+        return Cut(_fitted(listed, width, height), cut if isinstance(cut, tuple) else (cut,) * 4)
     if not isinstance(radii, tuple):
         return max(0.0, min(radii, width / 2, height / 2))
+    return _fitted(radii, width, height)
+
+
+def _fitted(radii: tuple, width: float, height: float) -> tuple:
+    """Four radii scaled down together until the two on every side fit it."""
     top_left, top_right, bottom_right, bottom_left = radii
     fits = min(1.0, *(side / total for side, total in (
         (width, top_left + top_right), (width, bottom_left + bottom_right),
@@ -107,6 +157,12 @@ def inset(radii, top: float, right: float, bottom: float, left: float):
     distance, and down, the top or bottom one. So where those differ the
     corner is a quarter of an ellipse.
     """
+    if isinstance(radii, Cut):
+        gives = [_gives(shape) for shape in radii.shapes]
+        return Cut([(max(0.0, across - beside * give), max(0.0, down - above * give))
+                    for (across, down), (beside, above), give in zip(
+                        map(_pair, radii), ((left, top), (right, top), (right, bottom), (left, bottom)), gives)],
+                   radii.shapes)
     if not isinstance(radii, tuple):
         if top == right == bottom == left:
             return max(0.0, radii - top)
@@ -117,6 +173,21 @@ def inset(radii, top: float, right: float, bottom: float, left: float):
         (max(0.0, top_right[0] - right), max(0.0, top_right[1] - top)),
         (max(0.0, bottom_right[0] - right), max(0.0, bottom_right[1] - bottom)),
         (max(0.0, bottom_left[0] - left), max(0.0, bottom_left[1] - bottom))))
+
+
+def _gives(shape) -> float:
+    """How much of a distance in from an outline a corner's radius gives up, for as much to lie between them there.
+
+    A round corner gives up all of it. One cut flatter gives up less, and
+    one cut squarer more, by where the corner crosses its diagonal.
+    """
+    curvature = _shapes()._curvature(shape)
+    if abs(curvature) >= _shapes().SHARP:
+        return 0.0 if curvature < 0.0 else 1.0
+    crosses = 0.5 ** (2.0 ** -abs(curvature))
+    if curvature < 0.0:
+        crosses = 1.0 - crosses
+    return (math.sqrt(2.0) - 1.0) / (math.sqrt(2.0) * (1.0 - crosses))
 
 
 def _spread(radius: float, by: float) -> float:
@@ -138,13 +209,19 @@ def grown(radii, by: float):
 
     A square corner stays square however far its outline is grown.
     """
+    if isinstance(radii, Cut):
+        gives = [_gives(shape) for shape in radii.shapes]
+        return Cut([(_spread(across, by * give), _spread(down, by * give))
+                    for (across, down), give in zip(map(_pair, radii), gives)], radii.shapes)
     if isinstance(radii, tuple):
         return _radii((_spread(across, by), _spread(down, by)) for across, down in map(_pair, radii))
     return _spread(radii, by)
 
 
 def uniform(radii) -> float | None:
-    """The one radius of corners that are all one circle's, or ``None`` when they differ."""
+    """The one radius of corners that are all one circle's, or ``None`` when they differ or are cut otherwise."""
+    if isinstance(radii, Cut):
+        return None
     if isinstance(radii, tuple):
         return radii[0] if radii.count(radii[0]) == 4 and not isinstance(radii[0], tuple) else None
     return radii

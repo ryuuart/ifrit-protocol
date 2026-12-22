@@ -1374,7 +1374,8 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  shape=ROUND, opacity=0.5, blend="multiply", blur="0.2em", translate_x="50%", translate_y="1em",
                  rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
-                 mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"))
+                 mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"),
+                 corner_shape="bevel round")
     assert every.keys() == PAINT
     tree.render(box(key="a", **every))
     own = tree.find("a").own

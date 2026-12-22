@@ -33,8 +33,8 @@ def pixels(made, target="cpu", scale=1.0):
     return numpy.frombuffer(bytes(image.rgba8()), dtype=numpy.uint8).reshape(image.height, image.width, 4).astype(int)
 
 
-def badge(**declared):
-    return box(**{"position": "absolute", "left": 20, "top": 20, "width": 40, "height": 40, "fill": "#ff0000",
+def badge(*held, **declared):
+    return box(*held, **{"position": "absolute", "left": 20, "top": 20, "width": 40, "height": 40, "fill": "#ff0000",
                   **declared})
 
 
@@ -208,3 +208,36 @@ def test_an_images_pattern_fills_an_element():
     dot.rect(0, 0, 2, 4)
     shown = pixels(tree(badge(fill=sigil.render_cpu(dot.finish(), 4, 4).pattern())))
     assert [tuple(shown[30, x]) for x in (21, 23, 57)] == [(0, 255, 0, 255), (0, 0, 0, 0), (0, 255, 0, 255)]
+
+
+def test_everything_that_follows_an_outline_follows_the_shape_its_corners_are_cut_to():
+    clear, red, black = (0, 0, 0, 0), (255, 0, 0, 255), (0, 0, 0, 255)
+
+    def quarter(**declared):
+        """What stands on the diagonal in from the top left corner, 40 units across with a radius of 16."""
+        shown = pixels(tree(badge(border_radius=16, **declared)))
+        return [tuple(shown[20 + each, 20 + each]) for each in range(20)]
+
+    # How far in along the diagonal each shape begins.
+    for shape, begins in (("square", 0), ("squircle", 2.5), ("round", 4.7), ("bevel", 8), ("scoop", 11.3), ("notch", 16),
+                          (0, 8), (-1, 11.3)):
+        seen = quarter(corner_shape=shape)
+        assert seen[max(0, int(begins) - 1)] == (red if shape == "square" else clear), shape
+        assert seen[int(begins) + 1] == red, shape
+    # A border is as wide round the corner as along the sides, and what the element holds is cut inside it.
+    edged = quarter(corner_shape="bevel", border_width=4, border_color="#000000")
+    assert edged[9] == black and edged[13] == red
+    held = pixels(tree(badge(box(width=40, height=40, fill="#0000ff"), border_radius=16, corner_shape="bevel",
+                             border_width=4, border_color="#000000", overflow="hidden")))
+    assert tuple(held[29, 29]) == black and tuple(held[34, 34]) == (0, 0, 255, 255)
+    # A shadow is cast by the shape, and an outline and a stroke run along it.
+    shaded = quarter(corner_shape="notch", box_shadow=Shadow(0, 0, 0, 3, color="#0000ff"))
+    assert shaded[11] == clear and shaded[14] == (0, 0, 255, 255)
+    stroked = quarter(corner_shape="notch", stroke="#000000", stroke_width=2, stroke_alignment="inside")
+    assert stroked[15] == clear and stroked[16] == black and stroked[19] == red
+    # Two shapes are the first and third corners' and the other two's, and a square corner has none.
+    two = pixels(tree(badge(border_radius=16, corner_shape="bevel square")))
+    assert tuple(two[22, 22]) == clear and tuple(two[22, 57]) == red
+    assert alike(pixels(tree(badge(corner_shape="scoop"))), pixels(tree(badge())), 0)
+    with pytest.raises(ValueError, match="'corner_shape' takes round, squircle"):
+        box(corner_shape="cut")

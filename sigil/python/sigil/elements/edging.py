@@ -21,7 +21,7 @@ import math
 from .. import _native
 from ..draw import Graphics
 from . import band
-from .outline import inset, outline
+from .outline import Cut, inset, outline
 
 __all__ = ["edged", "edged_path"]
 
@@ -160,7 +160,7 @@ def _filled(graphics: Graphics, room, radii, widths, paint, style: str) -> None:
     if style == "double" and max(widths) >= _DOUBLE:
         ring = _between(room, radii, widths, 0.0, 1.0 / 3.0)
         ring.extend(_between(room, radii, widths, 2.0 / 3.0, 1.0))
-    elif (widths.count(top) == 4 and 2 * top < across and 2 * top < down
+    elif (not isinstance(radii, Cut) and widths.count(top) == 4 and 2 * top < across and 2 * top < down
             and (all(corner == 0.0 or corner >= top for corner in radii) if isinstance(radii, tuple)
                  and not any(isinstance(corner, tuple) for corner in radii)
                  else not isinstance(radii, tuple) and (radii == 0.0 or radii >= top))):
@@ -232,7 +232,12 @@ def _wedges(room, radii, widths) -> tuple:
     met = []
     for (corner_x, corner_y), (way_x, way_y, beside, above), radius in zip(outer, inward, inner):
         round_x, round_y = radius if isinstance(radius, tuple) else (radius, radius)
-        past = 1.0 + _past(beside, above, round_x, round_y)
+        if isinstance(inner, Cut) and beside > 0.0 and above > 0.0:
+            # A corner cut otherwise than round may reach as far in as it is wide, and none past the middle of the box.
+            past = max(1.0, min(1.0 + 1.05 * max(round_x / beside, round_y / above),
+                                across / 2.0 / beside, down / 2.0 / above))
+        else:
+            past = 1.0 + _past(beside, above, round_x, round_y)
         met.append((corner_x + way_x * beside * past, corner_y + way_y * above * past))
     return tuple([outer[side], outer[(side + 1) % 4], met[(side + 1) % 4], met[side]] for side in range(4))
 
