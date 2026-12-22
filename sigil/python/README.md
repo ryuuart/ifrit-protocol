@@ -827,7 +827,8 @@ run from `sigil/`, reports them for each kind of frame beside what each
 stage of the frame costs, the slowest of most frames, the first frame
 after a tree that stood still, which splits what it kept along the path
 to what changed, and, where there is a device, what drawing the frame
-live there costs.
+there costs: live, from the recordings alone, and at its dearest while
+parts become textures.
 
 Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:

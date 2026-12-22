@@ -164,7 +164,8 @@ it was made from keeps its texture between frames, and so does whatever
 reads only such surfaces. A picture can tell; a composition can, with
 the time counted where a shader in it reads the clock; a world can, by
 its scene and what it wears. A picture with a size of its own is kept
-as a texture that size while it stands, which is how the parts of an
+as a texture that size while it stands, or as that many pixels of one
+that holds other small ones beside it, which is how the parts of an
 element tree that did not change are drawn from textures in a frame
 drawn live, where their pixels land on the frame's one for one.
 
@@ -379,10 +380,11 @@ listed here.
 - Whether reconciling a tree in Python holds at the pace of a frame.
   `python/benches/elements.py` measures it: on rows of cards at two
   sizes, in the cases a sketch meets from describing everything again to
-  moving one element, what each stage of a frame costs (building the
-  description, rendering it, layout and paint) and the work the tree
-  counts it did. If it does not hold, the comparison of two trees moves
-  to Rust and the model stays in Python.
+  moving one element, and on some thousands of small boxes, what each
+  stage of a frame costs (building the description, rendering it, layout
+  and paint, and drawing it on the device) and the work the tree counts
+  it did. If it does not hold, the comparison of two trees moves to Rust
+  and the model stays in Python.
 
 ## The sketches
 

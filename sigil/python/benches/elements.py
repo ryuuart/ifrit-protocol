@@ -5,8 +5,10 @@ Run from ``sigil/``::
     .venv/bin/python python/benches/elements.py
     .venv/bin/python python/benches/elements.py --json results.json
 
-The scene is rows of cards, at two sizes. Each case is what a sketch does
-in one frame: describes the same tree again, renders the very same
+One scene is rows of cards, at two sizes; the other some thousands of
+small boxes, of which one changes each frame, none large enough or full
+enough to be worth much on its own. Each case is what a sketch does in
+one frame: describes the same tree again, renders the very same
 elements, changes one text, one fill, one card's turn and fade or its
 width, or every text; or, with no new description, states one fill anew
 with ``placed.set`` or moves one element by its offset. The card whose
@@ -23,13 +25,18 @@ frame that splits the tree's recordings along the path to what changed,
 and the frame a sketch meets when something starts to move.
 
 Where the machine has a graphics device, each case runs again in a
-session of a sketch that shows the tree, its frames drawn live as a
-window shows them, and ``device`` is the median of drawing a frame there
-and finishing it: the frame drawn, then one pixel of another frame read
-back, which waits for everything drawn before it. ``textured`` counts
-the parts a frame showed from textures the device keeps. Both are a dash
-where there is no device. ``--json`` writes the same results to a file
-as well.
+session of a sketch that shows the tree, and three columns say what
+drawing its frames there costs: the frame drawn, then one pixel of
+another frame read back, which waits for everything drawn before it.
+``device`` is the median of frames drawn live, as a window shows them,
+once every part the tree shows from a texture the device keeps has one;
+``vectors`` that of the same frames drawn otherwise, every part from its
+recording; and ``worst`` the dearest live frame on the way there, in
+which parts become textures: the frames after a session's first, until
+none shows more of them than the frame before, and the median over a few
+sessions. ``textured`` counts the parts a live frame showed from
+textures. All are a dash where there is no device. ``--json`` writes the
+same results to a file as well.
 
 Only the public API is used, and the garbage collector runs as it does
 for a sketch.
@@ -67,8 +74,18 @@ def cards(rows, columns, label=lambda line, column: f"{line}.{column}", first=No
             for line in range(rows)]
 
 
-SCENES = [("cards", 16, 4), ("cards", 40, 16)]
+def boxes(rows, columns):
+    """Rows of small boxes with a square in each."""
+    return [row((box(box(width=5, height=5, fill="#8fb0d0"), key=column, width=14, height=12, padding=2, fill="#203040")
+                 for column in range(columns)), key=f"row {line}", gap=2)
+            for line in range(rows)]
+
+
+SCENES = [("cards", cards, 16, 4), ("cards", cards, 40, 16), ("boxes", boxes, 44, 76)]
 WARM_UP = 3
+SETTLED = 3                 # a live tree has the textures it will show once this many frames show no more
+LONGEST = 200               # and is taken to after this many
+SESSIONS = 3                # how many sessions the dearest frame of the warm-up is the median of
 FRAMES = (20, 400)          # the fewest and the most frames measured
 SECONDS = 1.0               # frames are measured until this much time has passed, within those bounds
 
@@ -77,13 +94,15 @@ def ink(frame):
     return f"#{40 + frame % 200:02x}3040"
 
 
-def cases(rows, columns):
-    """Each case by name: the very description rendered every frame, or a function of the frame's number and
+def cases(scene, rows, columns):
+    """Each case of a scene by name: the very description rendered every frame, or a function of the frame's number and
     the first card mounted.
 
     A function answers the frame's description, or ``None`` when it changed
     what is mounted itself, with no description.
     """
+    if scene is boxes:
+        return {"set a fill": lambda number, first: first.set(fill=ink(number))}
     return {
         "described again": lambda number, first: cards(rows, columns),
         "same elements": cards(rows, columns),
@@ -123,57 +142,90 @@ def frame(tree, case, number, first):
 
 
 STAGES = ("describe", "render", "lay_out", "paint")
-WHOLE = ("frame", "p95", "first", "device")
+WHOLE = ("frame", "p95", "first", "device", "vectors", "worst")
+DRAWN = WHOLE[3:]
 COUNTS = ("stated", "arranged", "recorded", "kept", "textured")
 WIDTH, HEIGHT = 1280, 720
 
 
-def scene_tree(rows, columns):
+def scene_tree(scene, rows, columns):
     tree = Tree(WIDTH, HEIGHT, padding=16, gap=8, fill="#101820", sheet=SHEET)
-    tree.render(cards(rows, columns))
+    tree.render(scene(rows, columns))
     return tree
 
 
-def on_device(rows, columns, case):
-    """The median microseconds of drawing a frame of the case live on the device and finishing it, and the parts
-    a frame showed from textures."""
+class Showing:
+    """A session of a sketch that shows a tree of a scene and does one case in every frame."""
 
-    @sigil.sketch(size=(WIDTH, HEIGHT))
-    class Shown:
-        def setup(self):
-            self.tree, self.number = scene_tree(rows, columns), 0
-            self.first = self.tree.find("row 0").children[0]
+    def __init__(self, scene, rows, columns, case):
 
-        def draw(self):
-            description = case if isinstance(case, list) else case(self.number, self.first)
-            if description is not None:
-                self.tree.render(description)
-            self.number += 1
-            return self.tree
+        @sigil.sketch(size=(WIDTH, HEIGHT))
+        class Shown:
+            def setup(self):
+                self.tree, self.number = scene_tree(scene, rows, columns), 0
+                self.first = self.tree.find("row 0").children[0]
 
-    session = Session(Shown)
-    # One pixel of another frame read back waits for everything drawn before it.
-    finish = Frame(1, 1, 0.0, 0, {}, compositor.solid("#000000"))
-    step = 1.0 / session.settings.fps
-    for number in range(WARM_UP + 1):
-        session.frame(number * step).draw("live")
-    finish.render("device")
-    timed, before, began = [], session.instance.tree.counts, time.perf_counter()
-    while len(timed) < FRAMES[1] and (len(timed) < FRAMES[0] or time.perf_counter() - began < SECONDS):
-        shown = session.frame((WARM_UP + 1 + len(timed)) * step)
+            def draw(self):
+                description = case if isinstance(case, list) else case(self.number, self.first)
+                if description is not None:
+                    self.tree.render(description)
+                self.number += 1
+                return self.tree
+
+        self.session, self.number, self.textured = Session(Shown), 0, 0
+        # One pixel of another frame read back waits for everything drawn before it.
+        self.finish = Frame(1, 1, 0.0, 0, {}, compositor.solid("#000000"))
+
+    def frame(self, target):
+        """The next frame painted, and the nanoseconds of drawing it to ``target`` and finishing it."""
+        before = self.session.instance.tree.counts.textured if self.session.instance else 0
+        shown = self.session.frame(self.number / self.session.settings.fps)
+        self.number += 1
+        self.textured = self.session.instance.tree.counts.textured - before
         start = time.perf_counter_ns()
-        shown.draw("live")
-        finish.render("device")
-        timed.append(time.perf_counter_ns() - start)
-    textured = (session.instance.tree.counts - before).textured
-    return statistics.median(timed) / 1000, textured / len(timed)
+        shown.draw(target)
+        self.finish.render("device")
+        return time.perf_counter_ns() - start
+
+    def settle(self):
+        """Draws live frames until the tree has the textures it will show, and says what the dearest one took."""
+        self.frame("live")
+        dearest, most, since = 0, 0, 0
+        while since < SETTLED and self.number < LONGEST:
+            dearest = max(dearest, self.frame("live"))
+            since = 0 if self.textured > most else since + 1
+            most = max(most, self.textured)
+        return dearest
+
+    def median(self, target):
+        """The median microseconds of a frame, and the parts one showed from textures."""
+        timed, textured, began = [], 0, time.perf_counter()
+        while len(timed) < FRAMES[1] and (len(timed) < FRAMES[0] or time.perf_counter() - began < SECONDS):
+            timed.append(self.frame(target))
+            textured += self.textured
+        return statistics.median(timed) / 1000, textured / len(timed)
 
 
-def measure(scene, rows, columns):
+def on_device(*showing):
+    """What drawing a frame of the case costs on the device: the columns of ``DRAWN``, in microseconds, and the
+    parts a live frame showed from textures."""
+    vectors = Showing(*showing)
+    for _ in range(WARM_UP + 1):
+        vectors.frame("device")
+    drawn, _ = vectors.median("device")
+    dearest = []
+    for _ in range(SESSIONS):
+        live = Showing(*showing)
+        dearest.append(live.settle())
+    shown, textured = live.median("live")
+    return dict(zip(DRAWN, (shown, drawn, statistics.median(dearest) / 1000))), textured
+
+
+def measure(name, scene, rows, columns):
     """Every case on a tree of its own showing the scene: each stage's median and the counts a frame moved."""
     results = []
-    for name, case in cases(rows, columns).items():
-        tree = scene_tree(rows, columns)
+    for doing, case in cases(scene, rows, columns).items():
+        tree = scene_tree(scene, rows, columns)
         tree.paint()
         first = tree.find("row 0").children[0]
         opening = frame(tree, case, 0, first)
@@ -190,8 +242,10 @@ def measure(scene, rows, columns):
         medians["p95"] = whole[min(len(whole) - 1, len(whole) * 19 // 20)] / 1000
         medians["first"] = sum(opening[stage] or 0 for stage in STAGES) / 1000
         counts = {count: getattr(moved, count) / len(timed) for count in COUNTS[:-1]}
-        medians["device"], counts["textured"] = on_device(rows, columns, case) if sigil.has_device() else (None, None)
-        results.append({"scene": scene, "elements": len(tree), "case": name, "frames": len(timed), **medians,
+        drawn, counts["textured"] = (on_device(scene, rows, columns, case) if sigil.has_device()
+                                     else (dict.fromkeys(DRAWN), None))
+        medians.update(drawn)
+        results.append({"scene": name, "elements": len(tree), "case": doing, "frames": len(timed), **medians,
                         "counts": counts})
     return results
 
