@@ -55,6 +55,12 @@ def test_a_float_beside_one_that_still_stands_is_beside_it(tree):
     assert tree.bounds("second") == (40, 10, 40, 10)
 
 
+def test_floats_the_box_is_too_narrow_for_go_on_beneath_the_first(tree):
+    for side, lefts in (("left", [0, 90, 0]), ("right", [110, 20, 110])):
+        tree.render(box([floated(key=index, float=side, width=90) for index in range(3)], text(WORDS, key="text")))
+        assert [tree.bounds(index)[:2] for index in range(3)] == list(zip(lefts, (0, 0, 25)))
+
+
 def test_text_follows_the_outside_shape_of_a_float_on_the_side_it_is_on(tree):
     table = [
         # The shape, then where the first four lines start beside a float 40 by 40 with a margin of 10 on its right.
@@ -243,3 +249,45 @@ def test_a_rule_states_what_flows_as_an_element_does(instrument):
     tree.render(box(box(classes="figure"), text(WORDS, key="text", classes="body", column_count=2, column_gap=10)))
     assert starts(tree, "text")[0] == (40, 0)
     assert "#ff0000" in tree.paint().transcript()
+
+
+def test_a_tree_described_many_times_flows_as_one_described_once(instrument):
+    import random
+
+    chance = random.Random(7)
+
+    def child(index, depth=0):
+        kind = chance.choice(["text", "text", "float", "stone", "columns", "region", "block", "box"])
+        key = f"{kind}{depth}{index}"
+        words = "aaa " * chance.randint(1, 40)
+        clear = chance.choice([None, None, "left", "right", "both"])
+        if kind == "text":
+            return text(words, key=key, clear=clear, align=chance.choice(["start", "center"]))
+        if kind == "columns":
+            return text(words, key=key, column_count=chance.randint(1, 3), height=chance.choice([None, 30]))
+        if kind == "region":
+            return text(key=key, flow_from=chance.choice(["one", "two"]), height=chance.choice([None, 20, 35]))
+        if kind in ("block", "box") and depth < 2:
+            return box([child(each, depth + 1) for each in range(chance.randint(0, 4))], key=key, padding=3,
+                       display="block" if kind == "block" else None, gap=chance.choice([None, 5]))
+        shape = dict(width=chance.randint(5, 60), height=chance.randint(5, 40), margin=chance.randint(0, 6),
+                     shape_outside=chance.choice([None, "circle()", "border-box"]), border_radius=chance.choice([0, 9]))
+        if kind == "stone":
+            return box(key=key, position="absolute", left=chance.randint(0, 150), top=chance.randint(0, 90),
+                       wrap_flow=chance.choice(["both", "start", "end"]), **shape)
+        return box(key=key, float=chance.choice(["left", "right"]), clear=clear, **shape)
+
+    settled = dict(family=instrument, size=10, line_height=1.0)
+    tree = Tree(240, 600, **settled)
+    for _ in range(150):
+        described = [text("bbb " * chance.randint(1, 60), key="source", flow_into="one"),
+                     text("ccc " * 9, key="other", flow_into=chance.choice(["two", None])),
+                     *(child(index) for index in range(chance.randint(0, 6)))]
+        tree.render(described)
+        fresh = Tree(240, 600, **settled)
+        fresh.render(described)
+        for one, other in zip(tree._walk(tree.root), fresh._walk(fresh.root), strict=True):
+            assert one.bounds == other.bounds, one
+            if one.text is not None:
+                assert one.text.lines == other.text.lines, one
+        assert tree.paint().transcript() == fresh.paint().transcript()

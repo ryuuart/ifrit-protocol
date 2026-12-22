@@ -134,9 +134,16 @@ class Floats:
                 inside.append(run.box)
             run.floats.append((child, at))
         for run in held.runs:
-            self._boxes.set_children(run.box, [
-                *(child.handle for child, at in run.floats if at == "left"), run.between,
-                *(child.handle for child, at in reversed(run.floats) if at == "right")])
+            left = [child.handle for child, at in run.floats if at == "left"]
+            right = [child.handle for child, at in run.floats if at == "right"]
+            if left and right:
+                self._boxes.set_children(run.box, [*left, run.between, *reversed(right)])
+                continue
+            # Floats at one side go on beneath the first of them where the box is too narrow for the next.
+            self._boxes.set(run.box, "flex-direction", "row-reverse" if right else "row")
+            self._boxes.set(run.box, "flex-wrap", "wrap")
+            self._boxes.set(run.box, "align-content", "flex-start")
+            self._boxes.set_children(run.box, left or right)
         self._boxes.set_children(placed.handle, [*inside, held.end])
 
     def _give(self, held: _Held, box: int, name: str, amount: float) -> bool:
