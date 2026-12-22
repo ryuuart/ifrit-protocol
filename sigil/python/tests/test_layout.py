@@ -2,7 +2,8 @@
 
 import pytest
 
-from sigil.elements import Kind, Element, Span, Tree, box, grid, row, text
+from sigil import text as typesetting
+from sigil.elements import Element, Kind, Span, Tree, box, grid, row, text
 from sigil.elements.length import rewritten
 
 
@@ -191,3 +192,27 @@ def test_baseline_alignment_is_taken_up_and_given_back_as_the_description_change
     tree.render(None)
     # Every box made for a part of a text went with it: the surface and the box text is tried on are left.
     assert len(tree.layout._boxes) == 2
+
+
+def test_the_lengths_a_text_is_set_by_are_written_as_any_length_is():
+    words = "One two\nthree four"
+    written = dict(indent="1.5em", paragraph_spacing="6pt", letter_spacing="0.1em", word_spacing="2px")
+    plain = dict(indent=30, paragraph_spacing=8, letter_spacing=2, word_spacing=2)
+    alone, expected = typesetting.layout(words, size=20, **written), typesetting.layout(words, size=20, **plain)
+    assert (alone.lines, alone.width, alone.height) == (expected.lines, expected.width, expected.height)
+    sized = typesetting.layout("One two", size="15pt", spans=[(0, 3, {"size": "2em", "letter_spacing": "0.1em"})])
+    assert sized.width == typesetting.layout("One two", size=20, spans=[(0, 3, {"size": 40, "letter_spacing": 4})]).width
+    with pytest.raises(ValueError, match="'2rem' is not a length for 'indent': a rem is times the size of a tree's root"):
+        typesetting.layout("a", indent="2rem")
+
+    tree = Tree(300, 200, size=10)
+    tree.render(box(text(words, key="words", size=20, **written), text("a", key="rem", indent="2rem")))
+    assert tree.find("words").text.lines == expected.lines
+    assert tree.find("rem").text.lines[0].left == 20
+    # An em follows the size of the type the text comes to inherit, with nothing stated of the text itself.
+    for size in (20, 30):
+        tree.render(box(text("a", key="words", indent="1em"), size=size))
+        assert tree.find("words").text.lines[0].left == size
+    for wrong in ("far", "-1em"):
+        with pytest.raises(ValueError, match="'paragraph_spacing' takes a number of units from zero, such as 8, or text"):
+            text("a", paragraph_spacing=wrong)

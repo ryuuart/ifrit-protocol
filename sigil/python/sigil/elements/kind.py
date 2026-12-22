@@ -183,7 +183,11 @@ class _Text(Kind):
         if stretches:
             stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
                               for start, end, stated in stretches)
-        return (string, stretches, {**placed.element.options, "align": inherited["align"]}, style)
+        options = {**placed.element.options, "align": inherited["align"]}
+        for name in ("indent", "paragraph_spacing"):
+            # An em is times the size of the text's own type.
+            options[name] = lengths.resolved(options[name], *placed._sizes)
+        return (string, stretches, options, style)
 
     @staticmethod
     def vertical(placed) -> bool:
@@ -342,9 +346,10 @@ def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode:
 
     ``wrap`` and ``writing_mode`` are among the names text is set by,
     ``max_lines`` is a whole number of lines from zero or ``None``,
-    ``ellipsis`` is text or ``None``, ``indent`` is any number of units,
+    ``ellipsis`` is text or ``None``, ``indent`` is any length,
     ``hanging`` is ``True`` or ``False``, and ``paragraph_spacing`` is a
-    number of units from zero.
+    length from zero. A length in ems or rems is kept as it was written,
+    and is units where the text is placed.
     """
     if max_lines is not None:
         lines = lengths.number("max_lines", max_lines, "a whole number of lines, such as 2", least=0.0)
@@ -356,10 +361,23 @@ def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode:
     if hanging is not True and hanging is not False:
         raise TypeError(f"'hanging' takes True or False, not {hanging!r}")
     return {"wrap": _named("wrap", wrap, _WRAPS), "max_lines": max_lines, "ellipsis": ellipsis,
-            "indent": lengths.number("indent", indent, "a number of units, such as 12"), "hanging": hanging,
+            "indent": _spacing("indent", indent, "a number of units, such as 12"), "hanging": hanging,
             "writing_mode": _named("writing_mode", writing_mode, _WRITING_MODES),
-            "paragraph_spacing": lengths.number("paragraph_spacing", paragraph_spacing,
-                                                "a number of units from zero, such as 8", least=0.0)}
+            "paragraph_spacing": _spacing("paragraph_spacing", paragraph_spacing,
+                                          "a number of units from zero, such as 8", least=0.0)}
+
+
+def _spacing(name: str, value, takes: str, least: float | None = None) -> float | str:
+    """A length a text is set by, in units, or in ems or rems as it was written."""
+    takes = f"{takes}, or text such as '12pt' or '1.5em'"
+    if not isinstance(value, str):
+        return lengths.number(name, value, takes, least=least)
+    try:
+        read = lengths.read(name, value)
+    except ValueError:
+        raise ValueError(f"'{name}' takes {takes}, not {value!r}") from None
+    lengths.ranged(name, lengths.resolved(read, 1.0, 1.0), takes, value, least=least)
+    return read
 
 
 # The names text is set by, as the extension reads them.

@@ -210,11 +210,41 @@ class Layout:
         self._native.draw(picture, coefficients(transform), paint, stroke_width, over_spans)
 
 
-def _style(properties: dict) -> dict:
+# The size text is set in when none is stated.
+_SIZE = 16.0
+
+
+def _style(properties: dict, around: float | None = None) -> dict:
+    """A style's properties as the extension reads them, every length in units.
+
+    ``around`` is the size of the type a span is in, which an em in its
+    ``size`` is times, and ``None`` for text's own style. An em in its
+    other lengths is times its own size.
+    """
     for name in properties:
         if name not in STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
-    return {name: value for name, value in properties.items() if value is not None}
+    style = {name: value for name, value in properties.items() if value is not None}
+    if isinstance(style.get("size"), str):
+        style["size"] = _units("size", style["size"], around)
+    for name in ("letter_spacing", "word_spacing"):
+        if isinstance(style.get(name), str):
+            style[name] = _units(name, style[name], style.get("size", _SIZE if around is None else around))
+    return style
+
+
+def _units(name: str, value: float | str, size: float | None) -> float:
+    """A length text is set by, in units: a number, or text whose ems are times ``size``."""
+    if not isinstance(value, str):
+        return float(value)
+    # The reader of lengths is part of the package of elements, which sets its text with this module.
+    from .elements import length as lengths
+
+    read = lengths.read(name, value, relative=size is not None)
+    if isinstance(read, str) and read.endswith("rem"):
+        raise ValueError(f"'{value}' is not a length for '{name}': a rem is times the size of a tree's root, and text "
+                         f"set by itself is in no tree: write a number, or text such as '12px' or '1.5em'")
+    return lengths.resolved(read, size, size)
 
 
 class _Paragraph:
@@ -227,12 +257,15 @@ class _Paragraph:
     __slots__ = ("_native", "text")
 
     def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-                 wrap: str = "wrap", indent: float = 0.0, hanging: bool = False, max_lines: int | None = None,
-                 ellipsis: str | None = None, writing_mode: str = "horizontal-tb", paragraph_spacing: float = 0.0,
-                 **style):
-        spans = [(start, end, _style(dict(span))) for start, end, span in (spans or [])]
-        self._native = _native.Paragraph(text, _style(style), spans, align, wrap, float(indent), bool(hanging),
-                                         max_lines, ellipsis, writing_mode, float(paragraph_spacing))
+                 wrap: str = "wrap", indent: float | str = 0.0, hanging: bool = False, max_lines: int | None = None,
+                 ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
+                 paragraph_spacing: float | str = 0.0, **style):
+        style = _style(style)
+        size = style.get("size", _SIZE)
+        spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
+        self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size), bool(hanging),
+                                         max_lines, ellipsis, writing_mode,
+                                         _units("paragraph_spacing", paragraph_spacing, size))
         self.text = text
 
     def layout(self, extent: float | None = None, flow=None) -> Layout:
@@ -241,10 +274,10 @@ class _Paragraph:
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-           width: float | None = None, flow=None, wrap: str = "wrap", indent: float = 0.0,
+           width: float | None = None, flow=None, wrap: str = "wrap", indent: float | str = 0.0,
            hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
            writing_mode: str = "horizontal-tb", height: float | None = None,
-           paragraph_spacing: float = 0.0,
+           paragraph_spacing: float | str = 0.0,
            **style) -> Layout:
     """Sets ``text`` in ``style``, in the fonts installed on this machine.
 
@@ -263,7 +296,10 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     a line break in the text ends a paragraph. With ``hanging`` every
     line but the first takes the indent instead, which is what a bullet
     hangs into. ``paragraph_spacing`` is the room left between one
-    paragraph and the next.
+    paragraph and the next. Both, and ``letter_spacing``, ``word_spacing``
+    and ``size``, are numbers of units or text such as ``"12pt"``; an em
+    is times the size of the text, and in a span's ``size`` times the size
+    of the text it is in.
 
     ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
     then says where the text left unset starts. With an ``ellipsis`` the
