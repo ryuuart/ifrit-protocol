@@ -1525,8 +1525,8 @@ started again on an address its last run still held gets the address.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time
-reads a recording, `Feed("file:recording.jsonl")`, whose lines are all
-there at the start.
+reads a recording, `Feed("file:recording.jsonl")`, whose lines, the last
+`capacity` of them, are there at the start.
 
 ## Arranging: `sigil.arrange`
 
