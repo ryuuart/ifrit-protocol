@@ -445,6 +445,18 @@ a page or a world holds it and returns it.
 | `feed_meter.py` | numbers arriving on a UDP feed, the newest and a trail of the last hundred |
 | `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
 | `curves_in_space.py` | a curve through points in space as a tube, with bodies set along it by its frames |
+| `routers_straight.py` | six wires joining the same two boxes: a chord, an elbow, an arc and runs through stops |
+| `python_kit_pieces.py` | instruments built from the kit: a chart, a legend, meters, a ticker, a console, a panel |
+| `flocking.py` | three flocks, each led by one of separation, alignment and cohesion |
+| `noise_sheet.py` | noise against chance: a curve, a map and a walk |
+| `sdf_star.py` | one distance field of a star dressed as a glow, a shadow and a border |
+| `blur_falloff.py` | a blur whose strength a map decides, by four falloffs |
+| `matte_luma.py` | one matte read by its coverage and by its brightness |
+| `fibonacci.py` | a phyllotaxis and the spiral of squares |
+| `grid_layouts.py` | four ways to place twelve cards |
+| `text_paints.py` | paints that follow the type: ramps and fields on words and on paragraphs |
+| `flow_fields.py` | one field of angles read four ways |
+| `nine_slice.py` | a frame cut in nine that keeps its corners at any size |
 
 ## What stands where the C++ tree's libraries stood
 

@@ -406,3 +406,15 @@ host, Grimoire.
 | `springs.py` | `python_springs` |
 | `timeline.py` | `python_timeline` |
 | `world_study.py` | `python_world_study` |
+| `routers_straight.py` | `routers_straight` |
+| `python_kit_pieces.py` | `python_kit_pieces` |
+| `flocking.py` | `flocking` |
+| `noise_sheet.py` | `noise_sheet` |
+| `sdf_star.py` | `sdf_star` |
+| `blur_falloff.py` | `blur_falloff` |
+| `matte_luma.py` | `matte_luma` |
+| `fibonacci.py` | `fibonacci` |
+| `grid_layouts.py` | `grid_layouts` |
+| `text_paints.py` | `text_paints` |
+| `flow_fields.py` | `flow_fields` |
+| `nine_slice.py` | `nine_slice` |
