@@ -15,7 +15,7 @@ EVERY = {
     "rings": lambda: fills.rings("gold", "navy", x=48, y=32),
     "rays": lambda: fills.rays("gold", ("navy", 2), count=9, start="10deg", x=48, y=32),
     "checker": lambda: fills.checker("gold", "transparent", angle="20deg"),
-    "dots": lambda: fills.dots("gold", "white", "tomato", ground="navy", radius=(2, 5), jitter=1, seed=3),
+    "dots": lambda: fills.dots("gold", "white", "tomato", background="navy", radius=(2, 5), jitter=1, seed=3),
     "turbulence": lambda: fills.turbulence(base_frequency=(0.02, 0.05), num_octaves=2, seed=3),
     "turbulence in colours": lambda: fills.turbulence("navy", ("gold", 0.6), "white", type="fractalNoise"),
     "grain": lambda: fills.grain("teal", size=6, amount=0.2),
@@ -90,15 +90,16 @@ def test_a_colour_that_is_see_through_shows_what_it_is_laid_over(needs_device):
 
 
 def test_dots_keep_to_their_lattice_or_stray_from_it_by_chance(needs_device):
-    grid = drawn(fills.dots("white", ground="black", spacing=16, radius=4))[..., 0]
+    grid = drawn(fills.dots("white", background="black", spacing=16, radius=4))[..., 0]
     assert grid[8, 8] == 255 and grid[0, 0] == 0
     numpy.testing.assert_array_equal(grid[:16, :16], grid[16:32, 32:48])
-    strayed = drawn(fills.dots("white", ground="black", spacing=16, radius=4, jitter=1, seed=1))[..., 0]
+    strayed = drawn(fills.dots("white", background="black", spacing=16, radius=4, jitter=1, seed=1))[..., 0]
     assert abs(strayed.mean() - grid.mean()) < 12
     assert (strayed != grid).any()
-    assert (strayed != drawn(fills.dots("white", ground="black", spacing=16, radius=4, jitter=1, seed=2))[..., 0]).any()
+    again = drawn(fills.dots("white", background="black", spacing=16, radius=4, jitter=1, seed=2))[..., 0]
+    assert (strayed != again).any()
     # A dot too large for its own square is whole in the squares beside it.
-    touching = drawn(fills.dots("white", ground="black", spacing=16, radius=10))[..., 0]
+    touching = drawn(fills.dots("white", background="black", spacing=16, radius=10))[..., 0]
     assert touching[8, 16] == 255 and touching[16, 16] == 0
 
 
@@ -160,6 +161,29 @@ def test_distance_lays_colours_by_how_far_the_outline_is(needs_device):
     assert abs(disc - expected)[inside & (expected > 15)].max() <= 2
 
 
+def test_a_distance_is_measured_from_every_point_of_an_outline_however_many_there_are(needs_device):
+    # A comb whose last tooth is past the points the widest image a device holds has room for in a row.
+    comb = [(48 + 0.001 * (index % 2), 32) for index in range(20000)] + [(20, 32), (20, 12)]
+    levels = drawn(fills.distance(sigil.Path.polygon(comb, closed=False), ("white", 0), ("white", 3), ("black", 3),
+                                  ("black", 4)))[..., 0]
+    assert [levels[y, x] for x, y in ((48, 32), (34, 33), (20, 14), (30, 14), (60, 32))] == [255, 255, 255, 0, 0]
+
+
+def test_a_length_is_a_number_of_units_or_text_and_a_stops_place_a_share_or_a_percentage():
+    same = [
+        (fills.stripes("red", ("blue", "4px"), size="3pt", soft="2px", x="1px"),
+         fills.stripes("red", ("blue", 4), size=4, soft=2, x=1)),
+        (fills.rings("red", size="8px", y="6pt"), fills.rings("red", size=8, y=8)),
+        (fills.checker("red", "blue", size="6px"), fills.checker("red", "blue", size=6)),
+        (fills.dots("red", spacing="16px", radius=("1px", 2)), fills.dots("red", spacing=16, radius=(1, 2))),
+        (fills.grain("red", size="2px"), fills.grain("red", size=2)),
+        (fills.distance(STAR, ("red", "-3px"), ("blue", "3pt")), fills.distance(STAR, ("red", -3), ("blue", 4))),
+        (fills.turbulence("red", ("gold", "60%"), "blue"), fills.turbulence("red", ("gold", 0.6), "blue")),
+    ]
+    assert [index for index, (one, other) in enumerate(same) if one != other] == []
+    assert fills.dots("red", seed="stone") == fills.dots("red", seed="stone") != fills.dots("red", seed="sand")
+
+
 def test_a_fill_paints_shapes_outlines_text_and_elements(needs_device, instrument):
     from sigil.elements import Tree, box
 
@@ -198,17 +222,21 @@ def test_a_fill_that_cannot_be_drawn_is_refused_by_name():
         (lambda: fills.stripes(), "stripes takes at least one colour"),
         (lambda: fills.stripes(("red", -1), "blue"), "a run of stripes is 0 or more wide, not -1"),
         (lambda: fills.rings("red", size=0), "the runs of rings are more than 0 wide together"),
-        (lambda: fills.rays("red", "blue", count=0), "rays go round at least once, not 0 times"),
+        (lambda: fills.rays("red", "blue", count=0), "'count' is at least 1, not 0"),
         (lambda: fills.checker("red", "blue", size=0), "'size' is more than 0"),
         (lambda: fills.dots(), "dots takes at least one colour"),
         (lambda: fills.dots("red", spacing=4, radius=5), "from 0 to its spacing, 4, not 5"),
         (lambda: fills.dots("red", jitter=2), "'jitter' is from 0 to 1, not 2"),
         (lambda: fills.turbulence("red"), "turbulence takes at least two colours"),
         (lambda: fills.turbulence(type="perlin"), "'perlin' is not a type of turbulence"),
-        (lambda: fills.turbulence(num_octaves=0), "at least one octave, not 0"),
+        (lambda: fills.turbulence(num_octaves=0), "'num_octaves' is at least 1, not 0"),
         (lambda: fills.distance(STAR, "red", "blue"), "each colour with its place in units"),
         (lambda: fills.distance(STAR, ("red", 2), ("blue", 2), repeat=True), "its last place past its first"),
         (lambda: fills.distance(sigil.Path(), ("red", 0), ("blue", 2)), "the path is empty"),
+        (lambda: fills.stripes("red", "blue", soft=-1), "'soft' takes a length, 0 or more"),
+        (lambda: fills.turbulence(num_octaves=200), "'num_octaves' is at most 32"),
+        (lambda: fills.turbulence("red", ("blue", "half")), "'half' is not where a stop stands"),
+        (lambda: fills.frame(sigil.Image.from_rgba8(9, 9, bytes(324)), 0, columns=4), "4 columns and 1 rows do not"),
         (lambda: fills.stripes("red", "blue", angle="up"), "'up' is not an angle for 'angle'"),
     ]
     for made, words in cases:

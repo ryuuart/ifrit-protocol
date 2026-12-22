@@ -8,19 +8,21 @@ of them cut out of it, that one repeated, and the picture again behind a
 gradient's edge, which is a wipe once its stops move. Nothing moves here.
 
 EDIT THESE FIRST
-  picture(), word(), leaf(), sheet() — what is masked, what masks it, and what is repeated.
+  draw_picture(), draw_word(), draw_leaf(), draw_sheet() — what is masked, what masks it, and what is repeated.
   FIGURES — the calls, shown as they are written.
 """
 
 import sigil
-from sigil import Gradient, Graphics, fills, kit, masks, shapes, sketch
+from sigil import Gradient, Graphics, Path, kit, shapes, sketch
 from sigil.elements import Tree, box, grid, image, linear, text
+from sigil.fills import frame, region, tile
+from sigil.masks import mask
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 262, 120
 
 
-def picture() -> Graphics:
+def draw_picture() -> Graphics:
     """A low sun over two hills."""
     canvas = Graphics(WIDTH, HEIGHT)
     canvas.no_stroke()
@@ -35,7 +37,7 @@ def picture() -> Graphics:
     return canvas
 
 
-def word() -> Graphics:
+def draw_word() -> Graphics:
     canvas = Graphics(WIDTH, HEIGHT)
     canvas.text_font(kit.SANS, 84)
     canvas.text_style(weight=800)
@@ -44,7 +46,7 @@ def word() -> Graphics:
     return canvas
 
 
-def leaf() -> Graphics:
+def draw_leaf() -> Graphics:
     """A tile 44 units a side that is not the same turned over."""
     canvas = Graphics(44, 44)
     canvas.no_stroke()
@@ -57,7 +59,7 @@ def leaf() -> Graphics:
     return canvas
 
 
-def sheet() -> sigil.Image:
+def draw_sheet() -> sigil.Image:
     """Four marks in one image, each 48 pixels a side."""
     canvas = Graphics(192, 48)
     canvas.no_stroke()
@@ -74,38 +76,36 @@ def sheet() -> sigil.Image:
 
 
 # What the calls are written with.
-WORDS = {"mask": masks.mask, "tile": fills.tile, "region": fills.region, "linear": linear,
-         "picture": picture(), "word": word(), "leaf": leaf(), "sheet": sheet()}
+picture, word, leaf, sheet = draw_picture(), draw_word(), draw_leaf(), draw_sheet()
 
 FIGURES = [
-    "picture",
-    "mask(picture, word)",
-    "mask(picture, word, invert=True)",
-    "mask(picture, linear('black', 'white'), mode='luminance')",
+    lambda: picture,
+    lambda: mask(picture, word),
+    lambda: mask(picture, word, invert=True),
+    lambda: mask(picture, linear("black", "white"), mode="luminance"),
 
-    "tile(leaf)",
-    "tile(leaf, repeat='repeat-x')",
-    "tile(leaf, repeat='repeat-y')",
-    "tile(leaf, repeat='no-repeat', position='center')",
+    lambda: tile(leaf),
+    lambda: tile(leaf, repeat="repeat-x"),
+    lambda: tile(leaf, repeat="repeat-y"),
+    lambda: tile(leaf, repeat="no-repeat", position="center"),
 
-    "tile(leaf, repeat='space')",
-    "tile(leaf, repeat='round')",
-    "tile(leaf, repeat='mirror')",
-    "tile(leaf, size=22, position=(11, 0))",
+    lambda: tile(leaf, repeat="space"),
+    lambda: tile(leaf, repeat="round"),
+    lambda: tile(leaf, repeat="mirror"),
+    lambda: tile(leaf, size=22, position=(11, 0)),
 
-    "sheet",
-    "region(sheet, 48, 0, 48, 48)",
-    "tile(region(sheet, 48, 0, 48, 48), size=24)",
-    "mask(picture, linear('to right', ('black', 0.4), ('transparent', 0.7)))",
+    lambda: sheet,
+    lambda: frame(sheet, 2, columns=4),
+    lambda: tile(region(sheet, 48, 0, 48, 48), size=24),
+    lambda: mask(picture, linear("to right", ("black", 0.4), ("transparent", 0.7))),
 ]
 
 
-def figure(call: str):
+def figure(call):
     """What a call answers, over the call, on a ground that shows where it is clear."""
-    # Each call is read as if its words had been imported by name.
-    shown = image(eval(call, dict(WORDS)), width=WIDTH, height=HEIGHT, fit="contain")
+    shown = image(call(), width=WIDTH, height=HEIGHT, fit="contain")
     return box(box(shown, height=HEIGHT, fill=PALETTE.cell, overflow="hidden"),
-               text(call, size=9.5, ink=PALETTE.ash, family=kit.MONO), gap=8, min_width=0)
+               text(kit.source(call), size=9.5, ink=PALETTE.ash, family=kit.MONO), gap=8, min_width=0)
 
 
 @sketch(size=(1160, 712))

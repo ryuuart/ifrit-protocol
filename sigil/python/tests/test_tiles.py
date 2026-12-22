@@ -5,7 +5,7 @@ import sigil
 from sigil import Graphics, fills
 from sigil.compositor import _signature, shader, stack
 from sigil.elements import Tree, box
-from sigil.fills import region, tile
+from sigil.fills import frame, region, tile
 from sigil.painter import Painter, sources
 
 WIDTH, HEIGHT = 70, 40
@@ -160,6 +160,38 @@ def test_a_region_is_the_pixels_of_a_rectangle_of_an_image():
     canvas.image(region(sheet, 0, 0, 1, 1), 0, 0, 40, 30)
     shown = sigil.render_cpu(canvas.finish(), 40, 30)
     assert shown.pixel(1, 1) == shown.pixel(39, 29)
+
+
+def test_a_sheet_of_frames_is_played_by_the_number_of_the_frame_row_by_row_and_round_again():
+    # Six frames of 2 by 2 pixels, each a grey of its own.
+    greys = [[0, 1, 2], [3, 4, 5]]
+    rows = [[grey * 40 for grey in row for _ in range(2)] for row in greys for _ in range(2)]
+    pixels = bytes(level for row in rows for grey in row for level in (grey, grey, grey, 255))
+    sheet = sigil.Image.from_rgba8(6, 4, pixels)
+
+    def played(index):
+        return frame(sheet, index, columns=3, rows=2).pixel(1, 1)[0] // 40
+
+    assert [played(index) for index in (0, 1, 3, 5, 6, 2.9, -1)] == [0, 1, 3, 5, 0, 2, 5]
+    assert frame(sheet, 4, columns=3, rows=2) is frame(sheet, 10.5, columns=3, rows=2)
+    assert (frame(sheet, 0).width, frame(sheet, 0).height) == (6, 4)
+
+
+def test_the_parts_of_images_no_longer_shown_are_let_go(monkeypatch):
+    # An image held here holds its whole picture, so a stream of them is kept to so many bytes.
+    monkeypatch.setattr(fills, "KEPT", 5 * 4 * 16)
+    fills._sheets.clear()
+    for _ in range(20):
+        region(sigil.Image.from_rgba8(4, 4, bytes(64)), 0, 0, 2, 2)
+    assert len(fills._sheets) == 5
+    # One too large to keep beside others is still cut once for as long as it is the one that is cut.
+    large = sigil.Image.from_rgba8(64, 64, bytes(4 * 64 * 64))
+    assert region(large, 0, 0, 2, 2) is region(large, 0, 0, 2, 2)
+    assert len(fills._sheets) == 1
+    monkeypatch.setattr(fills, "PARTS", 3)
+    for x in range(9):
+        region(large, x, 0, 2, 2)
+    assert len(fills._sheets[id(large)][1]) == 3
 
 
 def test_a_tile_or_a_region_that_cannot_be_is_refused_by_name():

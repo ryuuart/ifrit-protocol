@@ -2,7 +2,7 @@ import numpy
 import pytest
 
 import sigil
-from sigil import Graphics, fills, surface
+from sigil import Graphics, fills, masks, surface
 from sigil.compositor import _signature, stack
 from sigil.painter import Painter, sources
 from sigil.world import World, camera, material, scene, sheet, sun, texture
@@ -39,7 +39,7 @@ def lit(thing, direction):
 
 def test_a_mask_is_the_amounts_a_drawing_stands_for(needs_device):
     def amounts(drawing, **options):
-        pixels = drawn(surface.mask(drawing, **options))
+        pixels = drawn(surface.amount(drawing, **options))
         assert (pixels[..., 3] == 255).all() and (pixels[..., 0] == pixels[..., 2]).all()
         return pixels[32, 32, 0], pixels[4, 4, 0]
 
@@ -49,16 +49,17 @@ def test_a_mask_is_the_amounts_a_drawing_stands_for(needs_device):
     assert amounts(square("#ffffff"), mode="luminance") == (255, 0)
     assert amounts(square("#00ff00", ground="#0000ff"), mode="luminance") == (182, 18)
     with pytest.raises(ValueError, match="use alpha or luminance"):
-        surface.mask(square(), mode="red")
+        surface.amount(square(), mode="red")
 
 
-def test_an_edge_becomes_a_slope_as_wide_as_its_shoulder(needs_device):
+def test_an_edge_becomes_a_slope_whose_deviations_either_side_are_its_shoulder(needs_device):
     def slope(shoulder):
-        across = drawn(surface.height(square(), shoulder=shoulder))[32, :32, 0]
-        return ((across > 5) & (across < 250)).sum()
+        """How far it is from a sixth of the way up the edge to a sixth from the top: two deviations of a Gaussian."""
+        across = drawn(surface.height(square(), shoulder=shoulder), 4.0)[128, :128, 0] / 255
+        return ((across > 0.159) & (across < 0.841)).sum() / 4
 
     assert slope(0) == 0
-    assert 6 <= slope(6) <= 13 and 1.6 * slope(6) <= slope(12)
+    assert [slope(shoulder) for shoulder in (3, 6, 10)] == pytest.approx([3, 6, 10], abs=0.6)
 
 
 def test_a_normal_map_leans_away_from_what_is_raised_and_is_the_same_at_any_scale(needs_device):
@@ -83,26 +84,46 @@ def test_a_relief_wears_its_drawing_and_stands_out_under_light_or_sinks(needs_de
     assert lit(sunk, (1, 0, -1))[32, 47] > lit(sunk, (1, 0, -1))[32, 16] + 40
     # The drawing keeps its colours, over a ground of its own.
     shown = World(SIZE, SIZE)
-    shown.render(scene(sheet(2, 2, material=surface.relief(square("#ff0000"), ground="#0000ff"), unlit=True),
+    shown.render(scene(sheet(2, 2, material=surface.relief(square("#ff0000"), background="#0000ff"), unlit=True),
                        camera(orthographic=2.0), tonemap="none"))
     image = shown.image()
     assert image.pixel(32, 32) == (255, 0, 0, 255) and image.pixel(4, 4) == (0, 0, 255, 255)
 
 
+def test_a_relief_is_the_materials_own_and_every_part_of_it_may_be_said_beside_it(needs_device):
+    def seen(**options):
+        return lit(sheet(2, 2, **options), (1, 0, -1))
+
+    def relief(**options):
+        return surface.relief(square("#ffffff"), **options)
+
+    same = {
+        "relief_depth": (seen(material=relief(), relief_depth=8), seen(material=relief(depth=8))),
+        "relief_shoulder": (seen(material=relief(), relief_shoulder=9), seen(material=relief(shoulder=9))),
+    }
+    for name, (beside, said) in same.items():
+        numpy.testing.assert_array_equal(beside, said, name)
+    assert abs(same["relief_depth"][0] - seen(material=relief())).max() > 5
+    # It is the relief that a normal map made of the same heights states.
+    heights = surface.normal(surface.height(square("#ffffff"), shoulder=9), depth=4)
+    by_hand = seen(texture=relief().texture, normal_texture=heights)
+    assert abs(by_hand - same["relief_shoulder"][1]).max() <= 2
+
+
 def test_a_drawing_is_painted_once_for_every_map_made_from_it():
     title = square()
-    worn = sheet(2, 2, material=surface.relief(texture(title, density=2)), metallic_texture=surface.mask(title),
-                 roughness_texture=surface.mask(title, outside=0.9, inside=0.3))
+    worn = sheet(2, 2, material=surface.relief(texture(title, density=2)), metallic_texture=surface.amount(title),
+                 roughness_texture=surface.amount(title, outside=0.9, inside=0.3))
     painter = Painter()
     scene(worn)._staged(painter)
     painted = [name for name, made in painter.surfaces.items() if isinstance(made, sigil.Picture)]
     assert painted == ["graphics"]
-    assert (worn.material.normal_texture.width, worn.material.normal_texture.density) == (64.0, 2.0)
+    assert (worn.material.relief.width, worn.material.relief.density) == (64.0, 2.0)
 
 
 def test_a_map_takes_its_size_from_its_makers_and_a_fill_is_given_one():
     small, large = Graphics(20, 90), Graphics(64, 32)
-    worn = texture(stack(small, surface.mask(large)))
+    worn = texture(stack(small, surface.amount(large)))
     assert (worn.width, worn.height, worn.describe()) == (64.0, 90.0, "composition 64 by 90")
     noise = surface.normal(fills.turbulence("black", "white"), depth=3)
     with pytest.raises(TypeError, match="has no size of its own"):
@@ -114,10 +135,10 @@ def test_a_map_takes_its_size_from_its_makers_and_a_fill_is_given_one():
 
 def test_a_number_beside_a_map_is_what_its_white_stands_for():
     title = square()
-    plated = sheet(1, 1, material=surface.relief(title), metallic_texture=surface.mask(title),
-                   roughness_texture=surface.mask(title), roughness=0.4).material
+    plated = sheet(1, 1, material=surface.relief(title), metallic_texture=surface.amount(title),
+                   roughness_texture=surface.amount(title), roughness=0.4).material
     assert (plated.metallic, plated.roughness) == (1.0, 0.4)
-    kept = sheet(1, 1, material=plated, metallic=0.5, metallic_texture=surface.mask(title)).material
+    kept = sheet(1, 1, material=plated, metallic=0.5, metallic_texture=surface.amount(title)).material
     assert (kept.metallic, kept.roughness) == (0.5, 0.4)
 
 
@@ -125,3 +146,7 @@ def test_a_map_whose_numbers_move_is_the_same_composition():
     title = square()
     first, second = (surface.normal(surface.height(title, shoulder=number), depth=number) for number in (2, 9))
     assert _signature(Painter().composition(first)) == _signature(Painter().composition(second))
+
+
+def test_what_is_a_mask_and_what_is_a_map_have_names_of_their_own():
+    assert set(masks.__all__) & set(surface.__all__) == set()

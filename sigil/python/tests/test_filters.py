@@ -1,4 +1,6 @@
 import math
+import re
+from pathlib import Path
 
 import numpy
 import pytest
@@ -37,7 +39,7 @@ EVERY = {
     "blur across": lambda drawing: filters.blur(drawing, (6, 1)),
     "blur along": lambda drawing: filters.blur(drawing, (6, 0), angle="30deg"),
     "colour": lambda drawing: filters.contrast(filters.hue_rotate(filters.sepia(drawing), "90deg"), 1.5),
-    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=4, y=6, blur=2, color="#30406080"),
+    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=4, y=6, deviation=2, color="#30406080"),
     "dilate": lambda drawing: filters.morphology(drawing, "dilate", radius=(3, 1.5)),
     "erode": lambda drawing: filters.morphology(drawing, "erode", radius=2),
     "outline": lambda drawing: filters.outline(drawing, "tomato", width=2.5),
@@ -87,7 +89,7 @@ def test_a_filter_whose_numbers_move_is_one_program_and_the_same_composition():
         (lambda amount: filters.bevel(under, size=amount, azimuth=amount)),
         (lambda amount: filters.glow(under, radius=amount, strength=amount, color="gold")),
         (lambda amount: filters.outline(under, "gold", width=amount)),
-        (lambda amount: filters.drop_shadow(under, x=amount, blur=amount)),
+        (lambda amount: filters.drop_shadow(under, x=amount, deviation=amount)),
         (lambda amount: filters.blur(under, (amount, 2), angle=amount)),
     ]
     for made in pairs:
@@ -135,7 +137,7 @@ def test_css_text_is_read_as_the_functions_it_names():
         "blur() hue-rotate(0)": filters.hue_rotate(filters.blur(under, 0)),
         "hue-rotate(-90deg)": filters.hue_rotate(under, -math.pi / 2),
         "drop-shadow(1px -2px)": filters.drop_shadow(under, x=1, y=-2),
-        "drop-shadow(0 4px 3px rgb(0 0 0 / 50%))": filters.drop_shadow(under, y=4, blur=3, color=(0, 0, 0, 0.5)),
+        "drop-shadow(0 4px 3px rgb(0 0 0 / 50%))": filters.drop_shadow(under, y=4, deviation=3, color=(0, 0, 0, 0.5)),
         "drop-shadow(red 0 4px)": filters.drop_shadow(under, y=4, color="red"),
     }
     assert {text for text, made in said.items() if filters.css(under, text) != made} == set()
@@ -185,6 +187,27 @@ def test_a_shape_grows_and_thins_by_the_radius_and_is_outlined_by_the_width(need
     # The outline is round a corner, where a dilated square has a corner still.
     assert lined[20, 36, 3] == 0
     assert drawn(filters.morphology(square, "dilate", radius=4))[20, 36, 3] == 255
+
+
+def test_an_outline_is_whole_round_what_is_thin_and_what_is_small_however_wide_it_is(needs_device):
+    rows, columns = numpy.mgrid[0:HEIGHT * 2, 0:WIDTH * 2] / 2 + 0.25
+    apart = {}
+    for width in (4, 9, 17, 26):
+        for scale in (1, 2):
+            hair = drawn(filters.outline(block("white", x=20, y=32, width=56, height=1), "red", width=width), scale)
+            dot = drawn(filters.outline(block("white", x=48, y=32, width=1, height=1), "red", width=width), scale)
+            across, down = (axis[::3 - scale, ::3 - scale] + (0.25 if scale == 1 else 0) for axis in (columns, rows))
+            for name, pixels, left, right in (("hair", hair, 20, 76), ("dot", dot, 48, 49)):
+                far = numpy.hypot(across - across.clip(left, right), down - down.clip(32, 33))
+                wrong = abs(pixels[..., 3] / 255 - numpy.clip((width - far) * scale + 0.5, 0, 1))
+                # A pixel that the edge runs through is covered in part.
+                apart[name, width, scale] = wrong[abs(far - width) > 1 / scale].max(), wrong.max()
+    assert {case: found for case, found in apart.items() if found[0] > 0.01 or found[1] > 0.75} == {}
+
+
+def test_an_outline_of_what_is_faint_is_as_faint(needs_device):
+    lined = drawn(filters.outline(block("#ffffff80"), "red", width=6))
+    assert lined[32, 36, 3] == pytest.approx(128, abs=1) and lined[32, 32, 3] == 0
 
 
 def test_a_shadow_falls_beneath_where_it_is_cast_and_not_in_from_past_the_edge(needs_device):
@@ -256,3 +279,23 @@ def test_what_a_filter_cannot_be_given_is_refused_by_name():
             made()
     with pytest.raises(TypeError):
         filters.blur("gold", 4)
+
+
+def test_a_bevel_is_lit_from_its_elevation_in_the_colour_of_its_highlight(needs_device):
+    def edges(**options):
+        raised = drawn(filters.bevel(block(x=28, y=12, width=40, height=40), size=4, azimuth="180deg", **options))
+        return raised[32, 28], raised[32, 67]
+
+    # Under a light straight above no side is nearer it than another; under a low one, one is.
+    near, far = edges(elevation="90deg")
+    assert abs(near - far).max() <= 1 and near[0] <= 128
+    near, far = edges(elevation="30deg")
+    assert near[0] > 160 and far[0] < 110
+    red, green, blue, _ = edges(highlight="#ff0000")[0]
+    assert red > 128 > green == blue
+
+
+def test_the_specimen_of_filters_shows_every_one_of_them():
+    written = (Path(__file__).parents[2] / "sketches" / "filters.py").read_text()
+    shown = set(re.findall(r"\b([a-z_]+)\(", written[written.index("\nFILTERS = ["):written.index("\n]\n")]))
+    assert set(filters.__all__) - shown == set()

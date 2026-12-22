@@ -1,8 +1,8 @@
 """Filters: each function takes a drawing and answers it filtered, as a composition.
 
-A drawing is anything a composition shows: a graphics, a tree, a page, a
-world or another composition. What a filter answers goes wherever one
-does, so filters nest, and the innermost runs first::
+A drawing is a graphics, a tree, a page, a world, an image or another
+composition. What a filter answers goes wherever one does, so filters
+nest, and the innermost runs first::
 
     canvas.image(blur(badge, 4), 20, 20, 160, 120)
     canvas.image(glow(outline(badge, "white", width=2), radius=12, color="gold"), 200, 20, 160, 120)
@@ -35,10 +35,12 @@ import math
 import re
 from collections.abc import Callable, Sequence
 from functools import lru_cache
-from typing import Literal, TypeAlias
+from typing import Literal
 
+from ._drawn import Drawing
+from ._drawn import node as _node
 from .color import Color, rgba
-from .compositor import Node, Shader, _node, shader
+from .compositor import Node, Shader, shader
 from .elements import length as _lengths
 from .elements.transform import angle as _radians
 
@@ -46,9 +48,6 @@ __all__ = [
     "bevel", "blur", "brightness", "color_matrix", "contrast", "css", "displacement_map", "drop_shadow", "glow",
     "grayscale", "hue_rotate", "invert", "morphology", "opacity", "outline", "saturate", "sepia",
 ]
-
-#: What a filter is given: a composition, or a maker of pictures, such as a graphics, a tree, a page or a world.
-Drawing: TypeAlias = Node | object
 
 
 # The programs.
@@ -99,20 +98,46 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 DILATE = MORPHOLOGY.replace("FURTHER", "max")
 ERODE = MORPHOLOGY.replace("FURTHER", "min")
 
-#: A colour laid beneath a drawing as far out as a radius. What is drawn is looked for on rings, the furthest
-#: at the radius itself, a pixel apart until there are eight of them.
+#: What is drawn along a pixel's row within a width, looked for outward from it: how far off the nearest of it is
+#: and how opaque, in red and green, and how far off the most opaque is and how opaque, in blue and alpha. Two of
+#: them say where a soft edge begins and where it is whole. A distance is counted in pixels, up to 255 of them.
+NEAREST = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let reach = min(ceil(params.width * frame.scale), frame.resolution.x);
+    var near = vec2<f32>(0.0);
+    var most = vec2<f32>(0.0);
+    for (var away = 0.0; away <= reach && most.y < 1.0; away += 1.0) {
+        let step = vec2<f32>(away / frame.resolution.x, 0.0);
+        let found = max(sample(input0, uv - step).a, sample(input0, uv + step).a);
+        if (found > most.y) {
+            if (most.y == 0.0) { near = vec2<f32>(away, found); }
+            most = vec2<f32>(away, found);
+        }
+    }
+    let share = 1.0 / max(reach, 255.0);
+    return vec4<f32>(near.x * share, near.y, most.x * share, most.y);
+}
+"""
+
+#: A colour laid beneath a drawing as far out as a width. ``input0`` is the drawing, and ``input1`` what is nearest
+#: along each row, of which the nearest is looked for up and down from the pixel.
 OUTLINE = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let drawn = sample(input0, uv);
     let width = params.width * frame.scale;
-    let rings = clamp(ceil(width), 1.0, 8.0);
-    let spokes = clamp(ceil(width * 6.283185307179586), 8.0, 32.0);
+    let share = max(min(ceil(width), frame.resolution.x), 255.0);
+    let pixel = vec2<i32>(uv * frame.resolution);
+    let rows = i32(frame.resolution.y);
+    let reach = min(i32(ceil(width)), rows);
     var covered = drawn.a;
-    for (var ring = 1.0; ring <= rings; ring += 1.0) {
-        for (var spoke = 0.0; spoke < spokes; spoke += 1.0) {
-            let turned = spoke / spokes * 6.283185307179586;
-            let away = vec2<f32>(cos(turned), sin(turned)) * width * ring / rings;
-            covered = max(covered, sample(input0, uv + away / frame.resolution).a);
+    for (var away = 0; away <= reach && covered < 1.0; away++) {
+        for (var side = -1; side <= 1; side += 2) {
+            let row = clamp(pixel.y + away * side, 0, rows - 1);
+            let read = textureLoad(input1, vec2<i32>(pixel.x, row), 0);
+            // A pixel is covered by as much of itself as lies nearer than the width to the edge of one that is drawn.
+            let far = sqrt(read.xz * read.xz * share * share + f32(away * away));
+            let laid = read.yw * clamp(width + 1.0 - far, vec2<f32>(0.0), vec2<f32>(1.0));
+            covered = max(covered, max(laid.x, laid.y));
         }
     }
     return drawn + params.color * (covered * (1.0 - drawn.a));
@@ -321,17 +346,17 @@ def sepia(drawing: Drawing, amount: float = 1.0) -> Shader:
         0, 0, 0, 1, 0))
 
 
-def drop_shadow(drawing: Drawing, *, x: float | str = 0.0, y: float | str = 0.0, blur: float | str = 0.0,
-                color: Color = "#000000") -> Shader:
+def drop_shadow(drawing: Drawing, *, x: float | str = 0.0, y: float | str = 0.0,
+                deviation: float | str = 0.0, color: Color = "#000000") -> Shader:
     """The drawing over its own shadow, cast ``x`` across and ``y`` down in ``color``.
 
-    ``blur`` is the standard deviation of the shadow's Gaussian, as it is
-    in CSS's ``drop-shadow``, which is half of what a ``box-shadow`` as
-    soft is given.
+    ``deviation`` is the standard deviation of the blur that softens the
+    shadow, as the third length of CSS's ``drop-shadow`` is, which is half
+    of what a ``box-shadow`` as soft is given.
     """
     node = _node(drawing)
-    return shader(DROP_SHADOW, node.blurred(_reach("blur", blur)), node, offset=(_length("x", x), _length("y", y)),
-                  color=_ink(color))
+    return shader(DROP_SHADOW, node.blurred(_reach("deviation", deviation)), node,
+                  offset=(_length("x", x), _length("y", y)), color=_ink(color))
 
 
 # SVG's primitives, and what is made from them.
@@ -344,7 +369,7 @@ def color_matrix(drawing: Drawing, values: Sequence[float]) -> Shader:
     the drawing's red, green, blue and alpha, not premultiplied, from 0 to
     1, and a number that is added. What comes out is held to 0 to 1.
     """
-    numbers = [float(value) for value in values]
+    numbers = [_lengths.number("values", value) for value in values]
     if len(numbers) != 20:
         raise ValueError(f"a colour matrix is twenty numbers, four rows of five, not {len(numbers)}")
     node = _node(drawing)
@@ -376,8 +401,12 @@ def morphology(drawing: Drawing, operator: Literal["dilate", "erode"] = "erode",
 
 
 def outline(drawing: Drawing, color: Color, *, width: float | str = 1.0) -> Shader:
-    """The drawing over a line of ``color`` round everything drawn in it, ``width`` wide with round corners."""
-    return shader(OUTLINE, drawing, color=_ink(color), width=_reach("width", width))
+    """The drawing over a line of ``color`` round everything drawn in it, ``width`` wide with round corners.
+
+    It is as opaque as what it goes round.
+    """
+    node, width = _node(drawing), _reach("width", width)
+    return shader(OUTLINE, node, shader(NEAREST, node, width=width), color=_ink(color), width=width)
 
 
 def bevel(drawing: Drawing, *, size: float | str = 4.0, surface_scale: float | str = 4.0,
@@ -421,8 +450,8 @@ def displacement_map(drawing: Drawing, by: Drawing, *, scale: float | str,
     for name, channel in (("x_channel_selector", x_channel_selector), ("y_channel_selector", y_channel_selector)):
         if channel not in CHANNELS:
             raise ValueError(f"'{channel}' is not a channel for '{name}': use R, G, B or A")
-    return shader(DISPLACEMENT_MAP, drawing, by, scale=_length("scale", scale), across=CHANNELS[x_channel_selector],
-                  down=CHANNELS[y_channel_selector])
+    return shader(DISPLACEMENT_MAP, _node(drawing), _node(by), scale=_length("scale", scale),
+                  across=CHANNELS[x_channel_selector], down=CHANNELS[y_channel_selector])
 
 
 def glow(drawing: Drawing, *, radius: float | str = 8.0, strength: float = 1.0, color: Color | None = None) -> Shader:
@@ -503,9 +532,9 @@ def _step(text: str, name: str, written: str) -> tuple[Callable[..., Node], dict
         if not 2 <= len(lengths) <= 3 or len(colors) > 1 or not together:
             raise ValueError(f"'{written}' in '{text}' is not a drop-shadow(): write how far across, how far down, "
                              f"a deviation if it is soft, and a colour, such as '0 4px 3px #0008'")
-        values: dict[str, object] = dict(zip(("x", "y", "blur"), (_length(name, part) for part in lengths)))
+        values: dict[str, object] = dict(zip(("x", "y", "deviation"), (_length(name, part) for part in lengths)))
         if len(lengths) == 3:
-            values["blur"] = _reach(name, lengths[2])
+            values["deviation"] = _reach(name, lengths[2])
         if colors:
             values["color"] = rgba(colors[0])
         return drop_shadow, values

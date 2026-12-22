@@ -10,11 +10,11 @@ of a shader of the sketch's own::
     canvas.fill(turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))
     canvas.fill(tile(leaf, size=24))
 
-:func:`region` alone answers an image, cut from another, which needs no
-device and goes wherever an image does.
+:func:`region` and :func:`frame` answer an image, cut from another, which
+needs no device and goes wherever an image does.
 
-Every length is in units and every fill looks the same at any scale. A
-fill is laid from ``(x, y)``, in the units of what it fills, so moving
+Every length is in units, or text such as ``"8px"``, and every fill looks
+the same at any scale. A fill is laid from ``(x, y)``, in the units of what it fills, so moving
 that point moves the fill and not the shape. Angles are read as
 :func:`sigil.elements.linear` reads them: radians, or text such as
 ``"45deg"``, clockwise from straight up.
@@ -33,24 +33,31 @@ from __future__ import annotations
 
 import math
 import re
-import weakref
+from collections import OrderedDict
 from collections.abc import Sequence
 from functools import lru_cache
 from typing import Literal, TypeAlias
 
+from ._checked import count as read_count
+from ._checked import number, numbers
+from ._checked import seed as read_seed
+from ._drawn import Drawing, node, tiled
 from ._native import Image, Path
 from .color import Color, rgba
-from .compositor import Composed, Node, Shader, Shown, is_maker, shader
+from .compositor import Node, Shader, Shown, is_maker, shader
+from .elements.fill import _stops as _read_stops
+from .elements.length import read as _units
 from .elements.transform import angle as _radians
 from .elements.transform import distance as _length
 from .elements.transform import origin as _point
+from .motion.chance import OCTAVES, _key
 
-__all__ = ["checker", "distance", "dots", "grain", "rays", "region", "rings", "stripes", "tile", "turbulence"]
+__all__ = ["checker", "distance", "dots", "frame", "grain", "rays", "region", "rings", "stripes", "tile", "turbulence"]
 
 #: A colour and how wide its run is, or a colour alone, whose width is the pattern's own.
-Run: TypeAlias = Color | tuple[Color, float]
+Run: TypeAlias = Color | tuple[Color, float | str]
 #: A colour and where it stands, or a colour alone, which stands evenly between those beside it.
-Stop: TypeAlias = Color | tuple[Color, float]
+Stop: TypeAlias = Color | tuple[Color, float | str]
 #: How a tile repeats along one axis: CSS's words for a background, and ``mirror``, which turns every other one over.
 Way: TypeAlias = Literal["repeat", "no-repeat", "space", "round", "mirror"]
 #: A length in units, text such as ``"50%"`` of the room there is, or ``None`` for what the other side makes it.
@@ -183,7 +190,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {{
     let cell = vec2<i32>(floor(across));
     // A dot that keeps to its own cell is drawn there alone; any other reaches into the cells beside it.
     let beside = i32(params.beside);
-    var painted = params.ground;
+    var painted = params.background;
     for (var row = -beside; row <= beside; row++) {{
         for (var column = -beside; column <= beside; column++) {{
             let home = cell + vec2<i32>(column, row);
@@ -273,12 +280,12 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let eased = inside * inside * (3.0 - 2.0 * inside);
     let lit = mix(mix(light(cell), light(cell + vec2<i32>(1, 0)), eased.x),
                   mix(light(cell + vec2<i32>(0, 1)), light(cell + vec2<i32>(1, 1)), eased.x), eased.y);
-    let ground = GROUND;
-    return vec4<f32>(clamp(ground.rgb + lit * params.amount * ground.a, vec3<f32>(0.0), vec3<f32>(ground.a)), ground.a);
+    let drawn = DRAWN;
+    return vec4<f32>(clamp(drawn.rgb + lit * params.amount * drawn.a, vec3<f32>(0.0), vec3<f32>(drawn.a)), drawn.a);
 }
 """
-GRAIN_OVER_COLOR = GRAIN.replace("GROUND", "params.ground")
-GRAIN_OVER_PICTURE = GRAIN.replace("GROUND", "sample(input0, uv)")
+GRAIN_OVER_COLOR = GRAIN.replace("DRAWN", "params.color")
+GRAIN_OVER_PICTURE = GRAIN.replace("DRAWN", "sample(input0, uv)")
 
 #: How far a pixel is from an outline, less than nothing inside it. ``input0`` holds the outline's points as
 #: :class:`Outline` writes them.
@@ -288,10 +295,10 @@ fn outline_distance(point: vec2<f32>) -> f32 {
     var nearest = 1e30;
     var winding = 0;
     var before = vec2<f32>(0.0);
-    let count = i32(textureDimensions(input0).x);
-    for (var index = 0; index < count; index++) {
-        let across = textureLoad(input0, vec2<i32>(index, 0), 0);
-        let down = textureLoad(input0, vec2<i32>(index, 1), 0);
+    let width = i32(textureDimensions(input0).x);
+    for (var index = 0; index < i32(params.count); index++) {
+        let across = textureLoad(input0, vec2<i32>(index % width, index / width * 2), 0);
+        let down = textureLoad(input0, vec2<i32>(index % width, index / width * 2 + 1), 0);
         let after = params.corner + vec2<f32>(read(across), read(down)) * params.extent;
         // Blue says how the outline comes to the point: not at all, by a line, or by a line of a closed outline.
         if (across.b > 0.25) {
@@ -404,27 +411,43 @@ def _ink(color: Color) -> tuple[float, float, float, float]:
     return (red * alpha, green * alpha, blue * alpha, alpha)
 
 
-def _paired(value: Run | Stop) -> tuple[Color, float | None]:
-    """A colour with the number written beside it, if there is one."""
+def _length_of(name: str, value: float | str) -> float:
+    """A length in units: a number, or text such as ``"8px"``."""
+    return _units(name, value, relative=False)
+
+
+def _reach(name: str, value: float | str) -> float:
+    """A length that is 0 or more."""
+    return number(name, _length_of(name, value), "a length, 0 or more", least=0.0)
+
+
+def _above_zero(name: str, value: float | str) -> float:
+    read = _length_of(name, value)
+    if not read > 0.0:
+        raise ValueError(f"'{name}' is more than 0, not {value}")
+    return read
+
+
+def _origin(x: float | str, y: float | str) -> tuple[float, float]:
+    return _length_of("x", x), _length_of("y", y)
+
+
+def _paired(name: str, value: Run | Stop) -> tuple[Color, float | None]:
+    """A colour with the length written beside it, if there is one."""
     if isinstance(value, (tuple, list)) and len(value) == 2:
-        return (value[0], float(value[1]))
+        return (value[0], _length_of(name, value[1]))
     return (value, None)
 
 
-def _above_zero(name: str, value: float) -> float:
-    if not value > 0.0:
-        raise ValueError(f"'{name}' is more than 0, not {value}")
-    return float(value)
-
-
-def _run_uniforms(name: str, runs: Sequence[Run], size: float) -> dict[str, object]:
+def _run_uniforms(name: str, runs: Sequence[Run], size: float | str) -> dict[str, object]:
     """Each run's colour, and where it ends."""
     if not runs:
         raise ValueError(f"{name} takes at least one colour")
+    size = _length_of("size", size)
     uniforms: dict[str, object] = {}
     end = 0.0
     for index, run in enumerate(runs):
-        color, width = _paired(run)
+        color, width = _paired(name, run)
         width = size if width is None else width
         if width < 0.0:
             raise ValueError(f"a run of {name} is 0 or more wide, not {width}")
@@ -437,17 +460,18 @@ def _run_uniforms(name: str, runs: Sequence[Run], size: float) -> dict[str, obje
 
 
 def _stop_uniforms(name: str, stops: Sequence[Stop], placed: bool) -> dict[str, object]:
-    """Each stop's colour and place; unless every place must be ``placed``, those unsaid are spread evenly."""
+    """Each stop's colour and place: a length where each is ``placed``, else a gradient's, from 0 to 1."""
     if len(stops) < 2:
         raise ValueError(f"{name} takes at least two colours")
-    colors, places = zip(*(_paired(stop) for stop in stops))
-    if None in places:
-        if placed:
+    if placed:
+        read = [_paired(name, stop)[::-1] for stop in stops]
+        if any(place is None for place, _ in read):
             raise ValueError(f"{name} takes each colour with its place in units, (colour, place)")
-        places = _spread(places)
+    else:
+        read = _read_stops(stops)
     uniforms: dict[str, object] = {}
     furthest = -math.inf
-    for index, (color, place) in enumerate(zip(colors, places)):
+    for index, (place, color) in enumerate(read):
         # A stop placed before the one ahead of it stands where that one does, as in CSS.
         furthest = max(furthest, place)
         uniforms[f"color{index}"] = _ink(color)
@@ -455,33 +479,17 @@ def _stop_uniforms(name: str, stops: Sequence[Stop], placed: bool) -> dict[str, 
     return uniforms
 
 
-def _spread(places: Sequence[float | None]) -> list[float]:
-    """Places from 0 to 1 with each unsaid one evenly between those said on either side of it."""
-    ends = [0.0 if places[0] is None else places[0], *places[1:-1], 1.0 if places[-1] is None else places[-1]]
-    said = [index for index, place in enumerate(ends) if place is not None]
-    spread = [ends[0]]
-    for before, after in zip(said, said[1:]):
-        step = (ends[after] - ends[before]) / (after - before)
-        spread.extend(ends[before] + step * count for count in range(1, after - before + 1))
-    return spread
-
-
-def _two(value: float | tuple[float, float]) -> tuple[float, float]:
-    """Two numbers from two, or from one written once for both."""
-    first, second = value if isinstance(value, (tuple, list)) else (value, value)
-    return (float(first), float(second))
-
-
-def _seeded(seed: int) -> float:
+def _seeded(seed: int | str) -> float:
     """A seed as a program takes it: a whole number single precision holds."""
-    return float(int(seed) & 0xFFFFFF)
+    seed = read_seed(seed)
+    return float((_key("fill", seed) if isinstance(seed, str) else seed) & 0xFFFFFF)
 
 
 # The fills.
 
 
-def stripes(*runs: Run, size: float = 8.0, angle: float | str = "180deg", soft: float = 0.0,
-            x: float = 0.0, y: float = 0.0) -> Shader:
+def stripes(*runs: Run, size: float | str = 8.0, angle: float | str = "180deg", soft: float | str = 0.0,
+            x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, along a line at ``angle``: down, when it is not said.
 
     A run is a colour ``size`` wide, or ``(colour, width)``. ``soft`` is
@@ -489,41 +497,43 @@ def stripes(*runs: Run, size: float = 8.0, angle: float | str = "180deg", soft: 
     """
     uniforms = _run_uniforms("stripes", runs, size)
     turned = _radians("angle", angle)
-    return shader(_runs(len(runs), STRIPES), **uniforms, origin=(x, y),
-                  toward=(math.sin(turned), -math.cos(turned)), soft=soft)
+    return shader(_runs(len(runs), STRIPES), **uniforms, origin=_origin(x, y),
+                  toward=(math.sin(turned), -math.cos(turned)), soft=_reach("soft", soft))
 
 
-def rings(*runs: Run, size: float = 8.0, soft: float = 0.0, x: float = 0.0, y: float = 0.0) -> Shader:
+def rings(*runs: Run, size: float | str = 8.0, soft: float | str = 0.0, x: float | str = 0.0,
+          y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, outward from ``(x, y)``; they are said as :func:`stripes`'."""
-    return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size), origin=(x, y), soft=soft)
+    return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size), origin=_origin(x, y),
+                  soft=_reach("soft", soft))
 
 
 def rays(*runs: Run, count: int = 12, start: float | str = 0.0, soft: float = 0.0,
-         x: float = 0.0, y: float = 0.0) -> Shader:
+         x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another round ``(x, y)``, clockwise from ``start``, ``count`` times in the turn.
 
     A run is a colour, or ``(colour, share)`` for one wider or narrower
     than another; ``soft`` is the blend at each edge, in the same shares.
     """
-    if count < 1:
-        raise ValueError(f"rays go round at least once, not {count} times")
+    count = read_count("count", count, least=1)
     uniforms = _run_uniforms("rays", runs, 1.0)
-    return shader(_runs(len(runs), RAYS), **uniforms, origin=(x, y), start=_radians("start", start), soft=soft,
-                  shares=int(count) * uniforms[f"end{len(runs) - 1}"])
+    return shader(_runs(len(runs), RAYS), **uniforms, origin=_origin(x, y), start=_radians("start", start),
+                  soft=number("soft", soft, "a number, 0 or more", least=0.0),
+                  shares=count * uniforms[f"end{len(runs) - 1}"])
 
 
-def checker(first: Color, second: Color, *, size: float = 8.0, angle: float | str = 0.0,
-            x: float = 0.0, y: float = 0.0) -> Shader:
+def checker(first: Color, second: Color, *, size: float | str = 8.0, angle: float | str = 0.0,
+            x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Squares ``size`` a side in two colours by turns, the first at ``(x, y)``, turned by ``angle``."""
     turned = _radians("angle", angle)
-    return shader(CHECKER, first=_ink(first), second=_ink(second), size=_above_zero("size", size), origin=(x, y),
-                  turn=(math.cos(turned), math.sin(turned)))
+    return shader(CHECKER, first=_ink(first), second=_ink(second), size=_above_zero("size", size),
+                  origin=_origin(x, y),                  turn=(math.cos(turned), math.sin(turned)))
 
 
-def dots(*colors: Color, spacing: float = 12.0, radius: float | tuple[float, float] = 2.0, jitter: float = 0.0,
-         angle: float | str = 0.0, ground: Color = "transparent", soft: float = 0.0, seed: int = 0,
-         x: float = 0.0, y: float = 0.0) -> Shader:
-    """Round dots, one to each square of a lattice ``spacing`` apart, turned by ``angle``, over a ``ground``.
+def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tuple[float | str, float | str] = 2.0,
+         jitter: float = 0.0, angle: float | str = 0.0, background: Color = "transparent", soft: float | str = 0.0,
+         seed: int | str = 0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+    """Round dots, one to each square of a lattice ``spacing`` apart, turned by ``angle``, over a ``background``.
 
     ``jitter`` is how far each may stray from the middle of its square: 0
     is a grid and 1 is a speckle. A ``radius`` of two numbers is the
@@ -533,59 +543,68 @@ def dots(*colors: Color, spacing: float = 12.0, radius: float | tuple[float, flo
     """
     if not colors:
         raise ValueError("dots takes at least one colour")
-    smallest, largest = _two(radius)
+    smallest, largest = (_length_of("radius", side)
+                         for side in (radius if isinstance(radius, (tuple, list)) else (radius, radius)))
+    soft = _reach("soft", soft)
     spacing = _above_zero("spacing", spacing)
     if not 0.0 <= smallest <= largest <= spacing:
         raise ValueError(f"the radius of a dot is from 0 to its spacing, {spacing:g}, not {radius}")
+    numbers(jitter=jitter)
     if not 0.0 <= jitter <= 1.0:
         raise ValueError(f"'jitter' is from 0 to 1, not {jitter}")
     turned = _radians("angle", angle)
     kept = spacing * (1.0 - jitter) >= 2.0 * largest + soft + 2.0
     return shader(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
-                  ground=_ink(ground), origin=(x, y), turn=(math.cos(turned), math.sin(turned)), spacing=spacing,
-                  radius=(smallest, largest), jitter=jitter, soft=soft, seed=_seeded(seed), beside=0 if kept else 1)
+                  background=_ink(background), origin=_origin(x, y), turn=(math.cos(turned), math.sin(turned)),
+                  spacing=spacing, radius=(smallest, largest), jitter=jitter, soft=soft, seed=_seeded(seed),
+                  beside=0 if kept else 1)
 
 
 def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turbulence",
-               base_frequency: float | tuple[float, float] = 0.02, num_octaves: int = 1, seed: int = 0,
-               evolution: float = 0.0, x: float = 0.0, y: float = 0.0) -> Shader:
-    """The noise of SVG's ``feTurbulence``, as the colours of a gradient or, with none, as its own four channels.
+               base_frequency: float | tuple[float, float] = 0.02, num_octaves: int = 1,
+               seed: int | str = 0, evolution: float = 0.0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+    """Noise in the words of SVG's ``feTurbulence``, as the colours of a gradient or, with none, as four channels.
 
     ``base_frequency`` is how many features there are to a unit, one
     number or one across and one down; each octave past the first adds
     detail twice as fine and half as strong. ``"fractalNoise"`` lies about
     0.5 like cloud, and ``"turbulence"`` rises from 0 along its creases
     like marble. A stop is a colour, or ``(colour, place)`` with the place
-    the noise it stands at, 0 to 1; two at one place cut the noise there.
+    the noise it stands at, 0 to 1 or ``"60%"``; two at one place cut the
+    noise there. The pattern a ``seed`` makes is this function's own, and
+    not the one a browser makes of it.
     ``evolution`` changes the noise where it stands, and comes back to
     where it began at every whole number.
     """
     if type not in ("turbulence", "fractalNoise"):
         raise ValueError(f"'{type}' is not a type of turbulence: use turbulence or fractalNoise")
-    if num_octaves < 1:
-        raise ValueError(f"turbulence takes at least one octave, not {num_octaves}")
+    num_octaves = read_count("num_octaves", num_octaves, least=1, most=OCTAVES)
+    numbers(evolution=evolution)
+    across, down = base_frequency if isinstance(base_frequency, (tuple, list)) else (base_frequency, base_frequency)
+    frequency = number("base_frequency", across), number("base_frequency", down)
     program, uniforms = TURBULENCE_CHANNELS, {}
     if stops:
         program, uniforms = _stops(len(stops), TURBULENCE_COLORS), _stop_uniforms("turbulence", stops, False)
-    return shader(program, **uniforms, origin=(x, y), base_frequency=_two(base_frequency), num_octaves=num_octaves,
+    return shader(program, **uniforms, origin=_origin(x, y), base_frequency=frequency, num_octaves=num_octaves,
                   folded=1 if type == "turbulence" else 0, seed=_seeded(seed), evolution=evolution % 1.0)
 
 
-def grain(ground: Color | Node | object, *, amount: float = 0.06, size: float = 1.0, seed: int = 0,
-          x: float = 0.0, y: float = 0.0) -> Shader:
-    """A ``ground`` with grain in it: each grain, ``size`` across, lightens or darkens it by ``amount`` at most.
+def grain(drawing: Color | Drawing, *, amount: float = 0.06, size: float | str = 1.0, seed: int | str = 0,
+          x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+    """A ``drawing`` with grain in it: each grain, ``size`` across, lightens or darkens it by ``amount`` at most.
 
-    The ground is a colour, or another fill, a composition or a drawing.
-    Where the ground is see-through the grain is too. A ``seed`` that
-    changes with each frame makes the grain of film.
+    The drawing may be a colour, an image or another fill. Where it is
+    see-through the grain is too. A ``seed`` that changes with each frame
+    makes the grain of film.
     """
-    options = dict(amount=amount, size=_above_zero("size", size), seed=_seeded(seed), origin=(x, y))
-    if isinstance(ground, Node) or is_maker(ground):
-        return shader(GRAIN_OVER_PICTURE, ground, **options)
-    return shader(GRAIN_OVER_COLOR, ground=_ink(ground), **options)
+    options = dict(amount=number("amount", amount), size=_above_zero("size", size), seed=_seeded(seed),
+                   origin=_origin(x, y))
+    if isinstance(drawing, (Node, Image)) or is_maker(drawing):
+        return shader(GRAIN_OVER_PICTURE, node(drawing), **options)
+    return shader(GRAIN_OVER_COLOR, color=_ink(drawing), **options)
 
 
-def distance(path: Path, *stops: Stop, repeat: bool = False, x: float = 0.0, y: float = 0.0) -> Shader:
+def distance(path: Path, *stops: Stop, repeat: bool = False, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Colours by how far from the outline of ``path`` they stand: soft edges, borders, glows and contours.
 
     A stop is ``(colour, place)`` with the place in units from the
@@ -599,10 +618,11 @@ def distance(path: Path, *stops: Stop, repeat: bool = False, x: float = 0.0, y: 
     if repeat and uniforms["place0"] == uniforms[f"place{len(stops) - 1}"]:
         raise ValueError("a distance that repeats has its last place past its first")
     return shader(_stops(len(stops), DISTANCE_REPEATING if repeat else DISTANCE_ONCE), outline, **uniforms,
-                  origin=(x, y), corner=outline.maker.corner, extent=outline.maker.extent)
+                  origin=_origin(x, y), corner=outline.maker.corner, extent=outline.maker.extent,
+                  count=outline.maker.count)
 
 
-def tile(drawing: Image | Node | object, *,
+def tile(drawing: Drawing, *,
          repeat: Literal["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "mirror"]
          | tuple[Way, Way] = "repeat",
          size: Side | Literal["contain", "cover"] | tuple[Side, Side] = None,
@@ -629,6 +649,9 @@ def tile(drawing: Image | Node | object, *,
     if ways is None or len(ways) != 2 or None in ways:
         raise ValueError(f"{repeat!r} is not how a tile repeats: use one of {', '.join(_WAYS)}, or two of "
                          f"{', '.join(_AXIS_WAYS)}, across then down")
+    if room is not None:
+        numbers(room=room[0])
+        numbers(room=room[1])
     if room is not None and not (room[0] > 0.0 and room[1] > 0.0):
         raise ValueError(f"the room tiles are laid in has a size, and {room} is none")
     fit = _FITS.get(size, 0.0) if isinstance(size, str) else 0.0
@@ -651,11 +674,29 @@ def region(image: Image, x: int, y: int, width: int, height: int) -> Image:
 
     It is what a canvas's ``drawImage`` takes as its source and CSS as
     ``object-view-box: xywh()``: one picture of a sheet of them. The
-    pixels are copied the first time a part is asked for and kept after,
-    so it may be asked for in every frame; no other part shows at its
-    edges however far it is stretched.
+    pixels are copied the first time a part is asked for and kept while
+    its image is among the last few cut, so it may be asked for in every
+    frame; no other part shows at its edges however far it is stretched.
     """
-    return _cut(Part(image, (x, y, width, height)))
+    return _cut(image, (x, y, width, height))
+
+
+def frame(image: Image, index: float, *, columns: int = 1, rows: int = 1) -> Image:
+    """The picture at ``index`` of a sheet of ``columns`` by ``rows`` of them, row by row from the top left.
+
+    An index between two is the first of them, and one past the last goes
+    round again, so ``frame(sheet, time * 12, columns=4, rows=2)`` plays
+    the sheet at twelve frames a second. Like :func:`region` it is an
+    image, and copied once.
+    """
+    columns, rows = read_count("columns", columns, least=1), read_count("rows", rows, least=1)
+    numbers(index=index)
+    if image.width % columns or image.height % rows:
+        raise ValueError(f"{columns} columns and {rows} rows do not divide an image of {image.width} by "
+                         f"{image.height} pixels into whole ones")
+    row, column = divmod(math.floor(index) % (columns * rows), columns)
+    width, height = image.width // columns, image.height // rows
+    return region(image, column * width, row * height, width, height)
 
 
 # A tile as a program reads it, and a part of an image.
@@ -666,25 +707,7 @@ _WAYS = {"repeat-x": (1.0, 0.0), "repeat-y": (0.0, 1.0), **{word: (way, way) for
 _FITS = {"contain": 1.0, "cover": 2.0}
 
 
-class Tile:
-    """A drawing alone in a texture of its own, ``width`` by ``height`` units of it and ``density`` times as fine."""
-
-    def __init__(self, drawing: Image | Node | object, width: float, height: float, density: float):
-        self.drawing = drawing
-        self.width, self.height, self.density = width, height, density
-
-    def _paint(self, painter) -> Image | Composed:
-        if isinstance(self.drawing, Image):
-            return self.drawing
-        return Composed(painter.composition(self.drawing), self.width, self.height, self.density)
-
-
-#: Each tile some composition shows, by what it is a tile of, so that a drawing repeated twice is one texture. A
-#: tile holds its drawing, so no other object has the drawing's identity while the tile is here.
-_tiles: weakref.WeakValueDictionary[tuple, Shown] = weakref.WeakValueDictionary()
-
-
-def _tile(drawing: Image | Node | object, size: tuple[float, float]) -> tuple[Shown, tuple, tuple]:
+def _tile(drawing: Drawing, size: tuple[float, float]) -> tuple[Shown, tuple, tuple]:
     """A drawing as a program's input, with its own size and how many units of it are drawn; ``size`` is 0 unsaid."""
     density = 1.0
     if isinstance(drawing, Node):
@@ -699,38 +722,45 @@ def _tile(drawing: Image | Node | object, size: tuple[float, float]) -> tuple[Sh
             density = max(shown / own for shown, own in zip(size, natural)) or 1.0
     else:
         raise TypeError(f"a tile is a drawing, an image or a composition, not {drawing!r}")
-    key = (id(drawing), *natural, density)
-    shown = _tiles.get(key)
-    if shown is None:
-        shown = _tiles[key] = Shown(Tile(drawing, *natural, density))
+    shown = tiled(drawing, *natural, density)
     if isinstance(drawing, Image):
         # Every pixel an image has is a whole one, so all of them are read.
         return shown, natural, (1e9, 1e9)
     return shown, natural, (natural[0] * density, natural[1] * density)
 
 
-class Part:
-    """A rectangle of one image's pixels, equal to another when both the image and the rectangle are the same."""
+#: How many bytes of the images parts were cut from are kept, that of the last image cut aside.
+KEPT = 128 << 20
+#: How many parts of one image are kept.
+PARTS = 1024
 
-    def __init__(self, image: Image, rectangle: tuple[int, int, int, int]):
-        self.image, self.rectangle = image, rectangle
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Part) and self.image is other.image and self.rectangle == other.rectangle
-
-    def __hash__(self) -> int:
-        return hash((id(self.image), self.rectangle))
+#: The images last cut, the latest last, each with the parts of it that were asked for. An image is held here
+#: with its parts, so no other has its identity while they are.
+_sheets: OrderedDict[int, tuple[Image, OrderedDict[tuple[int, int, int, int], Image]]] = OrderedDict()
 
 
-@lru_cache(maxsize=256)
-def _cut(part: Part) -> Image:
-    """The pixels of a part of an image, as an image: the same one for the same part."""
-    image = part.image
-    if any(number != int(number) for number in part.rectangle):
-        raise ValueError(f"a region is a rectangle of whole pixels, not {part.rectangle}")
-    x, y, width, height = (int(number) for number in part.rectangle)
+def _cut(image: Image, rectangle: tuple[int, int, int, int]) -> Image:
+    """The pixels of a part of an image, as an image: the same one for the same part while it is kept."""
+    held = _sheets.get(id(image))
+    part = None if held is None else held[1].get(rectangle)
+    if part is None:
+        part = _copied(image, rectangle)
+        held = _sheets.setdefault(id(image), (image, OrderedDict()))
+        held[1][rectangle] = part
+        if len(held[1]) > PARTS:
+            held[1].popitem(last=False)
+    _sheets.move_to_end(id(image))
+    while len(_sheets) > 1 and sum(sheet.width * sheet.height * 4 for sheet, _ in _sheets.values()) > KEPT:
+        _sheets.popitem(last=False)
+    return part
+
+
+def _copied(image: Image, rectangle: tuple[int, int, int, int]) -> Image:
+    if any(edge != int(edge) for edge in rectangle):
+        raise ValueError(f"a region is a rectangle of whole pixels, not {rectangle}")
+    x, y, width, height = (int(edge) for edge in rectangle)
     if not (x >= 0 and y >= 0 and width > 0 and height > 0 and x + width <= image.width and y + height <= image.height):
-        raise ValueError(f"the region {part.rectangle} is not inside an image of {image.width} by {image.height} "
+        raise ValueError(f"the region {rectangle} is not inside an image of {image.width} by {image.height} "
                          f"pixels")
     pixels, row = memoryview(image.rgba8()), image.width * 4
     return Image.from_rgba8(width, height, b"".join(
@@ -742,12 +772,15 @@ def _cut(part: Part) -> Image:
 
 #: How far a curve may stand from the lines drawn for it, in units.
 FLATNESS = 0.1
+#: How many points stand side by side in the image a program reads them from, which is as wide as any device holds.
+ACROSS = 4096
 
 
 class Outline:
     """A path's points as an image a program reads, one to a column: how far across above, how far down below.
 
-    A point is two numbers of 16 bits, each a share of the ``extent`` from
+    Points past the :data:`ACROSS` there is room for go on in the two rows
+    beneath, and ``count`` is how many there are. A point is two numbers of 16 bits, each a share of the ``extent`` from
     the ``corner``, in red and green; blue says what leads to it: 0 nothing,
     a half a line, and 1 a line of a closed outline.
     """
@@ -759,6 +792,7 @@ class Outline:
         left, top = min(x for x, _ in points), min(y for _, y in points)
         self.corner = (left, top)
         self.extent = (max(x for x, _ in points) - left, max(y for _, y in points) - top)
+        self.count = len(points)
         rows = bytearray(), bytearray()
         for contour, closed in contours:
             for index, point in enumerate(contour):
@@ -766,7 +800,12 @@ class Outline:
                 for row, place, start, extent in zip(rows, point, self.corner, self.extent):
                     share = round((place - start) / extent * 65535.0) if extent > 0.0 else 0
                     row.extend((share >> 8, share & 255, led, 255))
-        self._image = Image.from_rgba8(len(points), 2, bytes(rows[0] + rows[1]))
+        width = min(len(points), ACROSS)
+        lines = math.ceil(len(points) / width)
+        for row in rows:
+            row.extend(bytes(lines * width * 4 - len(row)))
+        self._image = Image.from_rgba8(width, lines * 2, b"".join(
+            row[line * width * 4:(line + 1) * width * 4] for line in range(lines) for row in rows))
 
     def _paint(self, painter) -> Image:
         return self._image
