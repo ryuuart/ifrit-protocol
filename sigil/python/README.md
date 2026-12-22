@@ -1707,6 +1707,56 @@ program, so a fill that moves with the clock is compiled once:
 `stripes("gold", "navy", y=time * 20)`. A fill of the sketch's own is a
 `shader`. A frame with a fill needs a graphics device.
 
+## A drawing as a surface: `sigil.surface`
+
+A material's maps are drawings, and `sigil.surface` makes them from the
+drawing the material wears, so it is painted once and lit as more than a
+flat print. `sigil.surface.relief` is the whole of it in one call: a
+material whose drawing stands out of the sheet that wears it.
+
+```python
+from sigil import Graphics, kit
+from sigil.surface import mask, relief
+from sigil.world import World, facing, scene, sheet
+
+title = Graphics(480, 240)
+title.fill("#efb87e")
+title.text("Relief", 90, 150, size=100, weight=800)
+
+world = World(480, 240)
+world.render(scene(
+    sheet(4.8, 2.4, material=relief(title, ground="#6f6a5e"), metallic_texture=mask(title),
+          roughness_texture=mask(title, outside=0.9, inside=0.4)),
+    kit.three_point(),
+    facing(2.4),
+))
+```
+
+- `sigil.surface.relief(drawing, depth=, shoulder=, mode=, ground=)` raises
+  what is drawn `depth` units over its `ground`, or sinks it when `depth`
+  is less than 0, with each edge a slope `shoulder` units wide. It is a
+  `Material`, and an argument beside `material=` changes the rest of it
+- `sigil.surface.mask(drawing, outside=, inside=)` is a map of one amount:
+  what a material takes as `metallic_texture` or `roughness_texture`
+- `sigil.surface.height(drawing, shoulder=)` is a drawing of heights, and
+  `sigil.surface.normal(heights, depth=)` the normal map of any drawing of
+  heights, a generated fill among them, which a material takes as
+  `normal_texture`. That is glTF's normal map, green toward the top, so
+  one made elsewhere is worn as it is, as an image. A surface has a
+  `relief` or a `normal_texture`, not both
+
+What counts of a drawing is CSS's `mask-mode`: `mode="alpha"`, the
+default, is what is drawn, whatever its colour, and `mode="luminance"` is
+what is light, for a drawing that covers its whole surface, as a page with
+a background does.
+
+A map is a composition. It is as large as the makers in it, so it goes
+straight to a material; one of a generated fill alone is given a size,
+`texture(normal(fills.turbulence("black", "white")), 480, 240)`, and
+`texture(title, density=2)` makes every map of a relief as fine as the
+drawing. A map holds 256 levels, so a slope that is long and gentle and
+deep shows them as contours under a glancing light.
+
 ## Running one: `sigil.session`
 
 ```python
