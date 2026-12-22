@@ -159,7 +159,8 @@ state is a stack:
 
 - paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_weight`,
   `stroke_cap`, `stroke_join`, `dash`, `fill_rule`; a paint is a CSS
-  colour, numbers, a `Gradient` or an `Image`
+  colour, numbers, a `Gradient`, an `Image`, a pattern of one, or a
+  composition, and anything else is refused where it is given
 - transform: `translate`, `rotate`, `scale`, `apply`, `reset_transform`,
   `push`, `pop`, and `with graphics.state():`
 - shapes: `rect`, `square`, `circle`, `ellipse`, `line`,
@@ -178,7 +179,10 @@ state is a stack:
   everything drawn so far in the enclosing layer, so a cut meant for one
   drawing is made inside a layer that holds that drawing alone
 - pictures and images: `image`, `draw`. `image` draws an `Image` at a
-  place, stretched to a size if one is given, and draws a composition of
+  place, stretched to a size if one is given. `source=(x, y, width,
+  height)` draws that part of its pixels, with nothing from beside the
+  part at its edges, and `image_rendering="pixelated"` shows each pixel
+  as a square where `"auto"` mixes neighbours. It draws a composition of
   `sigil.compositor` at the size it is given, which is the size the
   composition is made at. A maker is drawn as the composition that shows
   it, at the maker's own size when none is given. `draw` draws a
@@ -194,6 +198,35 @@ state is a stack:
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
+
+A gradient and an image go on past their edge as they are told to:
+
+```python
+from sigil import Gradient, Graphics, Image
+
+graphics = Graphics(400, 300)
+graphics.fill(Gradient.linear(0, 0, 20, 20, [(0, "navy"), (1, "gold")], spread_method="repeat"))
+graphics.rect(0, 0, 400, 150)
+checks = Image.from_rgba8(2, 1, bytes([255, 255, 255, 255, 0, 0, 0, 255]))
+graphics.fill(checks.pattern("repeat", image_rendering="pixelated"))
+graphics.rect(0, 150, 400, 150)
+```
+
+`spread_method=` is SVG's word on a gradient's three makers: `"pad"`, the
+default, carries the end colours on, `"repeat"` begins them again and
+`"reflect"` runs them back and forth. `image.pattern()` is the image as a
+paint that repeats, and takes the same three words. An image's pixel is a
+unit, laid from the pen's origin. A tile of any size, drawn rather than
+given in pixels, is `sigil.fills.tile`.
+
+A `sigil.Path` is built by its makers (`rect`, `circle`, `ellipse`,
+`polygon` and the rest, or `Path.from_svg`) or a verb at a time, and
+every one refuses a number that is not finite by the name of its argument.
+It answers what it is made of: `path.length()` and `path.sample(distance)`,
+the place that far along it and its heading, `path.subpaths()`, each a path
+of its own, `path.is_closed()`, `path.segments()`, SVG's letters with their
+numbers, and `path.points(tolerance)`, the corners of the straight lines
+that stand for its curves.
 
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
@@ -1268,6 +1301,58 @@ that wraps in one figure of a comparison moves what is under it in that
 figure alone, so settings to be compared are written to one length of
 lines.
 
+#### A plot
+
+`sigil.kit.plot` draws data by two scales, in whatever box layout gives
+it. It is one element, made of the layers it is given, the first beneath:
+
+```python
+from sigil import scales
+from sigil.elements import Tree
+from sigil.kit.plot import area, axis, bars, dots, line, plot, rules
+
+trials = [{"dose": 2, "response": 11}, {"dose": 90, "response": 24}, {"dose": 4000, "response": 61}]
+
+tree = Tree(900, 260, padding=20, gap=20, fill="#0e1013", ink="#ede9e0", size=11)
+tree.render([
+    plot(axis("x"), axis("y", grid=True), area([3, 5, 4, 7]), line([3, 5, 4, 7]), flex_grow=1),
+    plot(axis("x"), axis("y"), bars({"Staghorn": 45, "Holly": 41}, corner_radius=2), flex_grow=1),
+    plot(axis("x", label="dose"), axis("y"), rules(y=20), dots(trials, x="dose", y="response", radius=4),
+         x=scales.log((1, 10_000)), flex_grow=1),
+])
+```
+
+- `line`, `area`, `bars` and `dots` draw data; `rules(x=, y=)` draws a
+  line across at a value, `label(words, x, y)` sets words at one, and
+  `axis("x")` or `axis("y")` is an axis, with `grid=True` for a line
+  across at every tick. An axis is drawn only where it is asked for
+- Data is pairs, values alone (at 0, 1, 2 and on), a mapping, a NumPy
+  array, or records with `x=` and `y=` naming what is read from each: a
+  key, an attribute, a place in a sequence, or a function. A `line` and an
+  `area` also take a function of x. `None` and `nan` leave a gap
+- `x=` and `y=` are scales or domains: `(0, 100)`, two dates, or a list of
+  names. The range is the plot's box, whatever the scale says. One left out
+  is found from the data, rounded outward to a tick, and what `bars` stand
+  on is a scale of names. Bars run across where the names are the y
+- `fill=` and `radius=` on `bars` and `dots` may be functions of the
+  record. `base=` on `area` and `bars` is what they are measured from, so a
+  function that answers the sum so far stacks one layer on another
+
+The axes find room inside the box for their own words, so the field moves
+as the words change; `axis("y", room=40)` holds it still. Nothing states a
+colour or a size: a plot is drawn in the `ink` and type of where it
+stands, behind the data more faintly, and carries the class `plot` for a
+rule to style. Where data leaves its domain it is drawn outside the axes
+unless `clip=True`.
+
+Layers hold what they read and not the list they read it from, so a plot
+made each frame from the same data equals the last and is painted from
+its recording. Any function of a graphics and the field, which has `x`,
+`y`, `left`, `top`, `right`, `bottom`, `ink` and `at(x, y)`, is a layer
+too, and is called at every paint. `paint(graphics, *layers, within=)`,
+from the same module, draws a plot on a graphics with no tree, in its
+fill and its type.
+
 ## Worlds: `sigil.world`
 
 A scene is values: a camera, lights and objects. Units are the scene's
@@ -1775,6 +1860,49 @@ to face back along it, an angle to stand at that angle everywhere (`0` is
 upright), or a word and an angle: `"auto -90deg"` points a drawing's x
 axis out from a ring. A path that does not change is best arranged once
 and its places kept, since they are values.
+
+## Scales: `sigil.scales`
+
+A scale carries a value of the data to the place, or the colour, that
+stands for it. It is a value, called with a datum:
+
+```python
+from sigil import scales
+
+height = scales.linear((0, 80), (365, 32))       # a domain, and the range it is carried to
+y = height(40)                                   # 198.5
+under = height.invert(y)                         # 40.0, the value at a place
+write = height.tick_format(5)
+marks = [(height(tick), write(tick)) for tick in height.ticks(5)]    # 0, 20, 40, 60, 80
+
+species = scales.band(["Staghorn", "Holly fern"], (0, 200))
+left, width = species("Holly fern"), species.bandwidth
+
+heat = scales.linear((0, 100), ("#203040", "#efb87e"))    # between two colours
+```
+
+- `sigil.scales.linear(domain, range)` spaces values evenly, `log` by
+  their ratio, `power` by a power of them, and `symlog` as `log` does on
+  both sides of 0 and through it. `power(..., exponent=0.5)` answers the
+  radius of a circle whose area stands for the value
+- `sigil.scales.time(domain, range)` takes moments, `datetime` or `date`,
+  with ticks on round times of a clock and a calendar, or seconds since
+  something began, written `1:30`
+- `sigil.scales.band(names, range, padding=0.1)` gives each name a band
+  of the range, and `point(names, range)` a point. `scale.center(name)` is
+  the middle of a band, and on any other scale the place itself
+
+The words are d3-scale's. The domain and the range are 0 to 1 unless
+stated. A range that runs down is how an axis runs up. `nice=True` rounds
+the domain outward to a tick, `clamp=True` holds a value past an end at
+that end, and `scale.restated(range=(0, 480))` is the scale with
+something stated anew. `ticks(count)` answers about that many round
+values and never one outside the domain. A tick is written with the
+digits the ticks need, or as `tick_format(count, format)` is told: a
+format of Python's (`".0%"`, `"%H:%M"`), text that holds one
+(`"{:g} cm"`), or a function. A value a log scale has no place for is
+answered `nan`. Every scale but `time`, `band` and `point` takes a NumPy
+array and gives one back.
 
 ## Motion: `sigil.motion`
 

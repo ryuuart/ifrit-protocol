@@ -9,7 +9,7 @@ and the other wrapped classes:
 
 | Class or function | Wraps |
 | --- | --- |
-| `Path`, `Gradient`, `Picture`, `Image`, `render_cpu`, `compare_images` | `sigil-picture` |
+| `Path`, `Gradient`, `Picture`, `Image`, `Pattern`, `render_cpu`, `compare_images`, `check_paint` | `sigil-picture` |
 | `Fonts`, `Flow`, `Paragraph`, `TextLayout`, `hyphenate` | `sigil-text` |
 | `Page`, `check_declaration` | `sigil-page` |
 | `Boxes` | `sigil-layout` |

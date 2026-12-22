@@ -148,7 +148,27 @@ own; shown otherwise, one that lies beside others is kept from sampling
 them, at the price of a rounding of its own. `cpu::render` refuses
 any picture that shows a surface or paints with one.
 
+## Outlines
+
+What reads an outline rather than draws it is here too, so whoever holds
+one asks the same questions of it: `subpaths` takes it apart, `is_closed`
+says whether every subpath is, `points` answers the corners of the
+straight lines that stand for its curves within a tolerance, `length` its
+length, and `sample` the place a distance along it and the heading there.
+A segment that goes nowhere has no heading of its own, and the heading is
+that of the nearest that does; `heading` answers the same for one segment
+where a control point lies on its end. `ellipse` is an ellipse closed as a
+circle is.
+
 ## Images
+
+`Op::Image` shows an image or the part of it inside a `source`, a
+rectangle in its pixels: no pixel from beside the part is mixed into its
+edges, and what of the rectangle lies outside the image shows nothing.
+`Paint::Image` lays one as a paint that carries its edge on, repeats or
+reflects. Either samples it per its `quality`: `ImageQuality::Low` is the
+nearest pixel, and anything better a mix of those beside. The device
+uploads an image once however many parts of it are shown.
 
 An **`Image`** is straight sRGB RGBA8 with a stable `id()`, made from
 pixels or PNG bytes. `downgrade()` gives a `WeakImage`, which holds the
