@@ -2,9 +2,10 @@
 
 ``stroke`` is the colour or the paint of one, and ``stroke_width``,
 ``stroke_linecap``, ``stroke_linejoin``, ``stroke_miterlimit``,
-``stroke_dasharray`` and ``stroke_dashoffset`` are SVG's. Three are not:
+``stroke_dasharray`` and ``stroke_dashoffset`` are SVG's. Four are not:
 ``stroke_start`` and ``stroke_end`` are the part of the way round that is
-drawn, and ``stroke_alignment`` the side of the outline the line lies on.
+drawn, ``stroke_corners`` draws the corners alone, and
+``stroke_alignment`` is the side of the outline the line lies on.
 
 A :class:`Stroke` is one stroke as a value, and ``stroke`` takes a list of
 them, the first over the rest. What one of them leaves unsaid is what the
@@ -26,7 +27,7 @@ from typing import Iterator
 from .. import _native
 from ..draw import Graphics
 from ..geometry import coefficients
-from . import band, ink
+from . import band, corner, ink
 from . import fill as fills
 from . import length as lengths
 from . import outline as outlines
@@ -34,7 +35,7 @@ from . import outline as outlines
 __all__ = ["ALIGNMENTS", "LENGTHS", "NAMES", "READ", "Stroke", "declared", "draw", "strokes"]
 
 #: The parts of a :class:`Stroke` that are lengths, or lists of them.
-LENGTHS = ("width", "dasharray", "dashoffset")
+LENGTHS = ("width", "dasharray", "dashoffset", "corners")
 
 #: The sides of an outline a stroke lies on.
 ALIGNMENTS = ("inside", "center", "outside")
@@ -53,10 +54,10 @@ _MOST = 100_000
 # -- reading ----------------------------------------------------------------
 
 
-def _width(name: str, value) -> float | str:
+def _length(name: str, value) -> float | str:
     read = lengths.read(name, value)
     if lengths.resolved(read, 1.0, 1.0) < 0:
-        raise ValueError(f"'{name}' takes a width of zero or more, not {value!r}")
+        raise ValueError(f"'{name}' takes a length of zero or more, not {value!r}")
     return read
 
 
@@ -95,7 +96,7 @@ def _fraction(name: str, value) -> float:
 # How each part of a stroke is read, given the name it is declared by.
 _PARTS = {
     "paint": ink.read,
-    "width": _width,
+    "width": _length,
     "linecap": _one_of(_LINECAPS),
     "linejoin": _one_of(_LINEJOINS),
     "miterlimit": _miterlimit,
@@ -103,12 +104,13 @@ _PARTS = {
     "dashoffset": lengths.read,
     "start": _fraction,
     "end": _fraction,
+    "corners": _length,
     "alignment": _one_of(ALIGNMENTS),
 }
 
 # What each part is where nothing says.
 _INITIAL = {"width": 1.0, "linecap": "butt", "linejoin": "miter", "miterlimit": 4.0, "dasharray": (),
-            "dashoffset": 0.0, "start": 0.0, "end": 1.0, "alignment": "center"}
+            "dashoffset": 0.0, "start": 0.0, "end": 1.0, "corners": None, "alignment": "center"}
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,11 @@ class Stroke:
     A part that runs past 1 goes on from the start of the outline, and one
     that ends no further than it starts is nothing.
 
+    ``corners`` draws the line round the corners of the outline alone, so
+    far either side of each: brackets. A corner is where the outline turns
+    by more than 30 degrees at a point, and a curve between two straight
+    lines, the whole of which is drawn.
+
     ``alignment`` is the side of the outline the line lies on:
     ``"center"`` has the outline along its middle, ``"inside"`` and
     ``"outside"`` along its edge.
@@ -146,6 +153,7 @@ class Stroke:
     dashoffset: float | str | None = None
     start: float | None = None
     end: float | None = None
+    corners: float | str | None = None
     alignment: str | None = None
 
     def __post_init__(self):
@@ -213,7 +221,7 @@ def draw(graphics: Graphics, placed, listed: tuple[Stroke, ...], shape=None) -> 
             if middle is not None:
                 with graphics.layer(clip=outer) if middle[1] else nullcontext():
                     line(middle[0], one.width)
-            elif one.alignment == "inside" and one.end - one.start >= 1.0 and not any(one.dasharray):
+            elif one.alignment == "inside" and _whole(one) and not any(one.dasharray):
                 # A line with no room left inside it covers the box.
                 graphics.picture.fill(outer, graphics._paint_of(paint), coefficients(graphics.transform), False,
                                       line.placing)
@@ -234,34 +242,46 @@ class _Line:
     def __call__(self, path: _native.Path, width: float) -> None:
         stroke = self.stroke
         dashes = _capped(stroke.dasharray, stroke.linecap) if any(stroke.dasharray) else None
-        if stroke.end - stroke.start >= 1.0:
+        if _whole(stroke):
             self._draw(path, width, dashes, stroke.dashoffset)
             return
-        contours = _contours(path)
-        whole = sum(length for _, length, _ in contours)
+        contours = [(contour, contour.length()) for contour in path.subpaths()]
+        whole = math.fsum(length for _, length in contours)
         if whole <= 0.0:
             return
         start = stroke.start % 1.0 * whole
         end = start + (stroke.end - stroke.start) * whole
-        parts = ((start, min(end, whole)),) if end <= whole * (1.0 + 1e-9) else ((0.0, end - whole), (start, whole))
+        if end - start >= whole:
+            parts = ((0.0, whole),)
+        elif end <= whole * (1.0 + 1e-9):
+            parts = ((start, min(end, whole)),)
+        else:
+            parts = ((0.0, end - whole), (start, whole))
         before = 0.0
-        for contour, length, closed in contours:
+        for contour, length in contours:
             within = [(max(0.0, first - before), min(length, last - before)) for first, last in parts
                       if first < before + length and last > before]
             before += length
+            if stroke.corners is not None:
+                within = _both(within, corner.stretches(contour, stroke.corners))
             if within == [(0.0, length)]:
                 self._draw(contour, width, dashes, stroke.dashoffset)
                 continue
             if dashes is not None:
                 within = [each for part in within for each in _dashed(dashes, stroke.dashoffset, *part)]
             if within:
-                self._draw(contour, width, *_spelled(within, length, closed))
+                self._draw(contour, width, *_spelled(within, length, contour.is_closed()))
 
     def _draw(self, path: _native.Path, width: float, dashes, offset: float) -> None:
         graphics, stroke = self.graphics, self.stroke
         graphics.picture.stroke(path, graphics._paint_of(self.paint), width, coefficients(graphics.transform),
                                 stroke.linecap, stroke.linejoin, stroke.miterlimit,
                                 None if dashes is None else list(dashes), offset, self.placing)
+
+
+def _whole(stroke: Stroke) -> bool:
+    """Whether a stroke is drawn all the way round."""
+    return stroke.end - stroke.start >= 1.0 and stroke.corners is None
 
 
 def _capped(dashes: tuple, linecap: str) -> tuple:
@@ -271,13 +291,10 @@ def _capped(dashes: tuple, linecap: str) -> tuple:
     return tuple(_DOT if index % 2 == 0 and each == 0.0 else each for index, each in enumerate(dashes))
 
 
-def _contours(path: _native.Path) -> list[tuple[_native.Path, float, bool]]:
-    """The contours of a path in order, each with its length and whether it is closed."""
-    written = path.to_svg()
-    if written.count("M") <= 1:
-        return [(path, path.length(), written.rstrip().endswith("Z"))]
-    parts = [_native.Path.from_svg(f"M{part}") for part in written.split("M")[1:]]
-    return [(part, part.length(), part.to_svg().rstrip().endswith("Z")) for part in parts]
+def _both(one: list[tuple[float, float]], other: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The stretches that lie in both of two lists of them."""
+    return [(max(begun, start), min(ended, stop)) for begun, ended in one for start, stop in other
+            if max(begun, start) < min(ended, stop)]
 
 
 def _dashed(dashes: tuple, offset: float, start: float, end: float) -> Iterator[tuple[float, float]]:

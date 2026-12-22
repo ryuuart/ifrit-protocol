@@ -492,8 +492,9 @@ Keyword arguments are declarations, of three groups:
   with (a colour, a `Gradient`, an `Image`, a composition, or a surface a
   device is handed, as its name with its width and height) or a fill
   laid against the box, below; `border_color`, any of those but a fill
-  laid against the box, with `border_width`; `border_radius`;
-  `box_shadow`; and `shape`, the
+  laid against the box, and `border_style`, with `border_width`;
+  `outline` and `stroke` with what goes with each, below;
+  `border_radius`; `box_shadow`; and `shape`, the
   outline all of those follow in place of the box.
   The group it makes with what is in it: `opacity` fades them as one,
   from 0 to 1, a number beyond either read as that end, as CSS reads it;
@@ -516,7 +517,7 @@ several in one text or a tuple (`padding="0.5rem 1.5rem"`,
 `padding=("0.5rem", 24)`) and inside grid tracks (`"repeat(2, 10em)"`,
 `"minmax(4rem, 1fr)"`), and the settings a kind starts its elements
 from; `size`, `letter_spacing` and `word_spacing`, on an element or a
-span; `border_radius`; `blur`; `translate_x`, `translate_y` and
+span; `border_radius`; an outline's and a stroke's lengths; `blur`; `translate_x`, `translate_y` and
 `transform_origin`; and the lengths of a `Shadow`. A layout of a
 sketch's own is given its settings as written. A percentage is taken in
 CSS's box properties, in `translate_x`, `translate_y` and
@@ -664,7 +665,8 @@ among others, are not matched.
 
 An element is painted in one order, each step over the one before: the
 shadows its box casts outward, its fill, the shadows cast into it, its
-border, its own content (text, an image, a canvas), then what it holds.
+border, its own content (text, an image, a canvas), what it holds, its
+strokes, then its outline.
 What it holds is painted in the order described, except that under the
 box layout a child with the greater `z_index` is painted over one with
 the lesser, and is the one a point hits. `overflow="hidden"` cuts what
@@ -686,6 +688,58 @@ width each side has: inside, a corner gives up the width of the side
 beside it in each direction, so a corner between sides of different
 widths is a quarter of an ellipse there, and one narrower than the
 border is square.
+
+An element draws three lines round itself. A border and an outline are
+CSS's, and a stroke is SVG's:
+
+```python
+from sigil.elements import Stroke, box
+
+box(border="1px solid #333b47")                           # every side
+box(border_bottom=(1, "solid", "#333b47"))                # one of them
+box(border_width=(2, 14), border_color=("#efb87e", "#8bd0bd"), border_style="solid dashed")
+box(outline=(2, "dashed", "#e58f84"), outline_offset=4)
+box(stroke="#8bd0bd", stroke_width=3, stroke_linecap="round", stroke_dasharray=(0, 8))
+box(stroke="#8bd0bd", stroke_width=3, stroke_end=0.6)     # part of the way round
+box(stroke="#8bd0bd", stroke_corners=12)                  # brackets
+box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, alignment="outside")])
+```
+
+- **A border** has a width, a colour and a style on each side:
+  `border_width`, `border_color` and `border_style` say up to four
+  clockwise from the top, `border_top_color` and its like one, and
+  `border` or `border_top` all three in one value, a width it leaves out
+  being 3, CSS's `medium`. A style is `"solid"`, `"dashed"`, `"dotted"`,
+  `"double"` or `"none"`, which has no width in layout either. A side is
+  drawn where it states a colour or a style; unstated, the colour is the
+  element's ink, `"currentcolor"`, and the style is solid, where CSS
+  draws nothing. What is stated last wins, as in CSS: `border_color`
+  takes the place of a weaker rule's `border_top_color`
+- **An outline** is alike all the way round, lies over what the element
+  holds and takes no room: `outline_width`, `outline_color`,
+  `outline_style` and `outline_offset`, how far outside the element it
+  stands, or inside it when negative
+- **A stroke** runs along the element's outline, over what it holds, and
+  takes no room. `stroke` is a colour, any paint or a fill laid against
+  the box, and `stroke_width` (1 unstated), `stroke_linecap`,
+  `stroke_linejoin`, `stroke_miterlimit`, `stroke_dasharray` and
+  `stroke_dashoffset` are SVG's. `stroke_alignment` lays it `"inside"`
+  the outline, on its `"center"` or `"outside"`
+
+`stroke_start` and `stroke_end` are fractions of the way round, from 0 to
+1, so a line that draws itself is `stroke_end` moving. A box's outline
+starts at the left end of its top side and runs clockwise, and a shape's
+starts where its path does. A part past 1 goes on from the start:
+`stroke_start=time, stroke_end=time + 0.25` is a quarter that goes round
+for ever. Dashes stay where they stand on the whole line, and
+`stroke_dashoffset` moves them. `stroke_corners` draws that far either
+side of each corner and nothing between.
+
+A list of strokes lies the first on top. Each is a colour, a paint or a
+`sigil.elements.Stroke`, whose parts are the same words without `stroke_`,
+and what one leaves unsaid is what the element's own `stroke_width` and the
+others say. Inside or outside a shape a stroke is one twice as wide, cut to
+that side, so the round cap of a dash there is half of a larger one.
 
 A colour, a `sigil.Gradient` or an image fills a box in the surface's
 units from the box's top left corner, whatever size layout gives the box.
@@ -764,8 +818,8 @@ box(text("7"), width=96, height=96, fill="#c8743a", border_width=3, border_color
 
 A shape changes what is painted and nothing else: layout places the box
 and a point hits the box. A shadow of a shape takes no `spread` and a
-border round one is one width on every side, since only a box is grown
-or has four sides.
+border round one is one width, colour and style on every side, since only
+a box is grown or has four sides.
 
 The transform declarations paint an element away from where layout put
 it, moving no sibling and leaving its `bounds` where they were:
@@ -990,7 +1044,9 @@ The usual painting is two steps of `sigil.elements.paint`: `paint.box`,
 the element's shadows, fill and border as it declares them, then
 `paint.content`, what its kind shows. The parts of `paint.box` are steps
 too, each given what it paints: `paint.shadow(*shadows)`,
-`paint.fill(paint)` and `paint.border(color, width=None)`. Every one
+`paint.fill(paint)` and `paint.border(color, width=None, style="solid")`,
+and `paint.stroke(paint, width)` with a `Stroke`'s other parts is a line
+along the outline. Every one
 follows the element's outline unless it is handed a `shape` of its own.
 So a `paint` list says exactly what an element is painted by and in what
 order, with a step of the sketch's own anywhere in it:
@@ -1019,7 +1075,9 @@ holds is painted over all of its steps, unless the list says where with
 sketch's own may call `paint.children(graphics, placed)` itself, to paint
 what the element holds twice, say, or moved; one that does has an
 attribute `paints_children = True`, and the children are not painted
-again after it. A border step with
+again after it. The strokes and the outline an element declares are
+painted after everything in its list, unless the list names
+`paint.strokes` or `paint.outline`. A border step with
 no `width` is as wide on each side as layout made the border; given one
 it is that wide on every side and takes no room.
 
@@ -1175,10 +1233,10 @@ source is cut to the room and to the box's rounded corners.
 This is not a page: its sheets are Python values whose selectors name
 the element alone, there is no HTML, and the page engine is not needed.
 Text is a leaf: it wraps in its own box and does not flow round its
-siblings, and a span in it holds text and spans, never an element. A border is one colour on every side. An
+siblings, and a span in it holds text and spans, never an element. An
 image a box is filled with is laid at its own size from the box's top
 left corner, and only an image element is fitted to its room. No
-element is stroked with a brush or masked, and none filters what lies
+element is stroked with a brush, in a width that varies, or masked, and none filters what lies
 beneath it.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,

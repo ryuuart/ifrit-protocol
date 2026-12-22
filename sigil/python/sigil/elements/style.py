@@ -275,7 +275,7 @@ READ = {
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
                        "letter_spacing", "word_spacing", "box_shadow", "text_shadow", "outline_width", "outline_offset",
-                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset"})
+                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
 
 

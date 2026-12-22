@@ -110,7 +110,8 @@ def test_the_styles_of_a_border_are_drawn_as_css_draws_them():
     # Round corners are followed all the way by one row, and nothing of it is outside the box or inside the border.
     for style in ("dashed", "dotted"):
         at = shown(box(width=40, height=40, border=(6, style, "#ff0000"), border_radius=20))
-        ring = at(*((x, y) for x in range(60) for y in range(60) if 14.5 < ((x - 29.5) ** 2 + (y - 29.5) ** 2) ** 0.5 < 19))
+        ring = at(*((x, y) for x in range(60) for y in range(60)
+                    if 14.5 < ((x - 29.5) ** 2 + (y - 29.5) ** 2) ** 0.5 < 19))
         assert 0.4 < sum(red for red, *_ in ring) / 255 / len(ring) < 0.8
         assert set(at((30, 30), (30, 18), (11, 11), (30, 8))) == {BLACK}
 
@@ -158,7 +159,8 @@ def test_an_outline_takes_no_room_and_lies_over_everything_the_element_holds():
 
 def test_a_stroke_lies_inside_on_or_outside_the_outline_of_a_box_and_of_a_shape():
     across = [(6, 30), (8, 30), (11, 30), (14, 30)]
-    drawn = {"inside": [BLACK, BLACK, RED, RED], "center": [BLACK, RED, RED, BLACK], "outside": [RED, RED, BLACK, BLACK]}
+    drawn = {"inside": [BLACK, BLACK, RED, RED], "center": [BLACK, RED, RED, BLACK],
+             "outside": [RED, RED, BLACK, BLACK]}
     for alignment, colours in drawn.items():
         for shape in ({}, {"border_radius": 2}, {"border_radius": 20}, {"shape": ROUND}):
             at = shown(box(width=40, height=40, stroke="#ff0000", stroke_width=6, stroke_alignment=alignment, **shape))
@@ -200,6 +202,22 @@ def test_a_part_of_the_way_round_is_drawn_from_the_left_end_of_the_top_clockwise
 
     at = shown(box(width=40, height=40, shape=two, stroke="#ff0000", stroke_width=4, stroke_end=0.75))
     assert at((12, 10), (48, 10), (12, 49), (28, 49), (32, 49)) == [RED, RED, RED, RED, BLACK]
+
+
+def test_a_stroke_may_be_drawn_round_the_corners_alone():
+    def bracketed(**stated):
+        return shown(box(width=40, height=40, stroke="#ff0000", stroke_width=4, stroke_corners=8, **stated))
+
+    # The start of the outline is a corner too, turned as the others are.
+    sides, turned = [(30, 10), (49, 30), (30, 49), (10, 30)], [(9, 9), (16, 10), (43, 10), (50, 9), (10, 43), (10, 16)]
+    assert bracketed()(*sides, *turned, (20, 10)) == [BLACK] * 4 + [RED] * 6 + [BLACK]
+    assert bracketed(stroke_end=0.5)(*turned) == [BLACK, RED, RED, RED, BLACK, BLACK]
+    # A rounded corner is drawn whole, and as far either side of it.
+    at = bracketed(border_radius=8)
+    assert at(*sides, (12, 12), (24, 10), (28, 10)) == [BLACK] * 4 + [RED, RED, BLACK]
+    # A shape has as many as it turns by, and a circle has none.
+    assert bracketed(shape=Path.polygon([(0, 0), (1, 0), (1, 1)]))((49, 13), (30, 30), (46, 46)) == [RED, BLACK, RED]
+    assert set(bracketed(shape=ROUND)(*sides)) == {BLACK}
 
 
 def test_dashes_stand_where_they_do_whatever_part_of_the_line_is_drawn():
@@ -319,7 +337,7 @@ def test_what_an_edge_cannot_be_is_refused_where_it_is_written():
         "'border_top_color' takes a colour or a paint, not 'wavy'": lambda: box(border_top="1px wavy"),
         "'outline_width' takes a width of zero or more": lambda: box(outline_width=-1),
         "'stroke' takes a colour, a paint or a fill laid against the box": lambda: box(stroke="nope"),
-        "'stroke_width' takes a width of zero or more": lambda: box(stroke_width=-1),
+        "'stroke_width' takes a length of zero or more": lambda: box(stroke_width=-1),
         "'stroke_linecap' takes one of butt, round, square": lambda: Stroke("red", linecap="flat"),
         "'stroke_linejoin' takes one of miter, round, bevel": lambda: box(stroke_linejoin="sharp"),
         "'stroke_alignment' takes one of inside, center, outside": lambda: box(stroke_alignment="middle"),

@@ -1368,7 +1368,8 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  outline_color="currentcolor", outline_style="dotted", outline_width="0.1em", outline_offset="-1em",
                  stroke=[Stroke("#f00", width="1em", dasharray=("1em", 2)), "currentcolor"], stroke_width="0.2em",
                  stroke_linecap="round", stroke_linejoin="bevel", stroke_miterlimit=2, stroke_dasharray="1em 2 3",
-                 stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_alignment="outside",
+                 stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_corners="1em",
+                 stroke_alignment="outside",
                  shape=ROUND, opacity=0.5, blend="multiply", blur="0.2em", translate_x="50%", translate_y="1em",
                  rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"))

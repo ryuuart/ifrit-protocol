@@ -3,7 +3,7 @@
 The first two rows are CSS: a border in each style, then sides that differ
 in width, colour and style, and outlines, which take no room. The rest are
 strokes in SVG's words: where a line lies on the outline, its caps, joins
-and dashes, the part of the way round it is drawn, several on one element,
+and dashes, its corners alone, the part of the way round it is drawn, several on one element,
 and strokes round a shape. On the last row the dashes march and the lines
 draw themselves.
 
@@ -35,12 +35,12 @@ STILL = [
     lambda: box(stroke=WARM, stroke_width=8, stroke_alignment="inside", border_radius=10),
     lambda: box(stroke=WARM, stroke_width=8, border_radius=10),
     lambda: box(stroke=WARM, stroke_width=8, stroke_alignment="outside", border_radius=10),
-    lambda: box(stroke=WARM, stroke_width=8, stroke_linejoin="round"),
-    lambda: box(stroke=linear("to right", WARM, COOL), stroke_width=8, stroke_linejoin="bevel"),
+    lambda: box(stroke=linear("to right", WARM, COOL), stroke_width=8, stroke_linejoin="round"),
+    lambda: box(border=(1, "solid", SKY), stroke=WARM, stroke_corners=10, stroke_width=4, border_radius=10),
 
     lambda: box(stroke=COOL, stroke_width=5, stroke_dasharray=(10, 6)),
     lambda: box(stroke=COOL, stroke_width=5, stroke_dasharray="0 10", stroke_linecap="round"),
-    lambda: box(stroke=COOL, stroke_width=5, stroke_end=0.6, stroke_linecap="round", border_radius=20),
+    lambda: box(stroke=COOL, stroke_width=3, stroke_corners=16),
     lambda: box(stroke=[Stroke(INK, 1), Stroke(COOL, 3, alignment="outside"), Stroke(ROSE, 7, alignment="inside")]),
     lambda: box(stroke=[Stroke(INK, 2, end=0.25), Stroke(ROSE, 6, start=0.5, end=0.75)], stroke_linecap="square"),
 
@@ -69,7 +69,7 @@ def figure(call):
                text(kit.source(call), size=8.5, ink=PALETTE.ash, family=kit.MONO), gap=7, min_width=0)
 
 
-@sketch(size=(1240, 1190), capture_at=2.6)
+@sketch(size=(1240, 1090), capture_at=2.6)
 class Strokes:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,

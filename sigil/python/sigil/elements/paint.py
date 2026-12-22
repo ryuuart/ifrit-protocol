@@ -258,7 +258,8 @@ def _cut(placed, across: bool = True, down: bool = True) -> _native.Path:
         return _band(top, top + inner_height, width, lambda along, side: (along, side))
     if not down:
         return _band(left, left + inner_width, height, lambda along, side: (side, along))
-    return outlines.outline(left, top, inner_width, inner_height, inset(corners(placed, width, height), top, right, bottom, left))
+    return outlines.outline(left, top, inner_width, inner_height,
+                            inset(corners(placed, width, height), top, right, bottom, left))
 
 
 def _band(near: float, far: float, extent: float, point) -> _native.Path:
@@ -426,7 +427,7 @@ def border(color, width: float | None = None, shape=None, style: str = "solid") 
 
 def stroke(paint=ink.CURRENT, width: float = 1.0, *, linecap: str = "butt", linejoin: str = "miter",
            miterlimit: float = 4.0, dasharray=(), dashoffset: float = 0.0, start: float = 0.0, end: float = 1.0,
-           alignment: str = "center", shape=None) -> Step:
+           corners: float | None = None, alignment: str = "center", shape=None) -> Step:
     """A step that draws one line along the element's outline, each option that of :class:`~sigil.elements.Stroke`.
 
     Given a ``shape`` the line runs along that in the element's box. Its
@@ -435,7 +436,8 @@ def stroke(paint=ink.CURRENT, width: float = 1.0, *, linecap: str = "butt", line
     """
     if shape is not None:
         outlines.shape("shape", shape)
-    one = lines.Stroke(paint, width, linecap, linejoin, miterlimit, dasharray, dashoffset, start, end, alignment)
+    one = lines.Stroke(paint, width, linecap, linejoin, miterlimit, dasharray, dashoffset, start, end, corners,
+                       alignment)
     for part in lines.LENGTHS:
         if lengths.unresolved(getattr(one, part)):
             raise ValueError(f"a stroke a step paints is in units, px or pt, not {getattr(one, part)!r}: "
