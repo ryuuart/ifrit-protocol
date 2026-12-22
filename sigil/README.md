@@ -380,10 +380,10 @@ listed here.
 - Whether reconciling a tree in Python holds at the pace of a frame.
   `python/benches/elements.py` measures it: on rows of cards at two
   sizes, in the cases a sketch meets from describing everything again to
-  moving one element, and on some thousands of small boxes, what each
-  stage of a frame costs (building the description, rendering it, layout
-  and paint, and drawing it on the device) and the work the tree counts
-  it did. If it does not hold, the comparison of two trees moves to Rust
+  moving one element, on some thousands of small boxes, on a long list
+  scrolled and on a page of small print, what each stage of a frame costs
+  (building the description, rendering it, layout and paint, and drawing
+  it on the device) and the work the tree counts it did. If it does not hold, the comparison of two trees moves to Rust
   and the model stays in Python.
 
 ## The sketches
