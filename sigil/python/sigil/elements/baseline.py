@@ -118,7 +118,7 @@ class Baselines:
 
     def boxes(self, placed) -> tuple[int, ...]:
         """The boxes an element's content is measured for: its two parts, or its own."""
-        return self.parts(placed) or (placed.handle,)
+        return self._parts.get(placed) or (placed.handle,)
 
     def whose(self, box: int):
         """The element whose content a box is a part of, and whether it is the part below its baseline."""

@@ -111,19 +111,18 @@ class _Still:
 
     def draw(self, graphics: Graphics, x: float, y: float, paint, cast: bool) -> None:
         """Paints it in ``paint``, which a span's own ink stands over unless what is painted is ``cast`` by the text."""
-        where = graphics.transform @ Transform.translate(x, y)
-        if self.under:
+        where, outlined = graphics.transform @ Transform.translate(x, y), self.stroke is not None
+        if outlined and self.under:
             self._outline(graphics, where, paint, cast)
         self.set_text._draw(graphics.picture, where, graphics._paint_of(paint), over_spans=cast)
-        if not self.under:
+        if outlined and not self.under:
             self._outline(graphics, where, paint, cast)
 
     def _outline(self, graphics: Graphics, where: Transform, paint, cast: bool) -> None:
         stroke = self.stroke
-        if stroke is not None:
-            line = paint if cast or stroke.paint == ink.CURRENT else stroke.paint
-            graphics.picture.stroke(self.set_text.outline(), graphics._paint_of(line), stroke.width, where.coefficients,
-                                    stroke.linecap, stroke.linejoin, stroke.miterlimit, dashes(stroke), stroke.dashoffset)
+        line = paint if cast or stroke.paint == ink.CURRENT else stroke.paint
+        graphics.picture.stroke(self.set_text.outline(), graphics._paint_of(line), stroke.width, where.coefficients,
+                                stroke.linecap, stroke.linejoin, stroke.miterlimit, dashes(stroke), stroke.dashoffset)
 
 
 class _Moved:

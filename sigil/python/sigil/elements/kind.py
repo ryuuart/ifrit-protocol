@@ -36,6 +36,7 @@ from sigil import compositor as composition
 from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil.draw import Graphics
+from sigil.geometry import Transform
 from sigil.painter import Painter
 from . import breaks, clean
 from . import columns as columned
@@ -193,8 +194,12 @@ class _Text(Kind):
         if stretches:
             stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
                               for start, end, stated in stretches)
-        options = {name: value for name, value in placed.element.options.items() if name not in ("move", "by")}
-        options.update((name, value) for name, value in inherited.items() if name in SETTING)
+        options = dict(placed.element.options)
+        # How its pieces are painted, which nothing is set by.
+        del options["move"], options["by"]
+        for name in SETTING:
+            if name in inherited:
+                options[name] = inherited[name]
         if "text_box_trim" in placed.own:
             options["text_box_trim"] = placed.own["text_box_trim"]
         for name in ("indent", "paragraph_spacing"):
@@ -333,10 +338,14 @@ class _Text(Kind):
     @staticmethod
     def leftward(placed) -> bool:
         """Whether every line of the element's text starts at the left of the room it is set in, or the top of a column, however long that room is."""
-        align = placed.inherited["align"]
-        last = placed.inherited.get("text_align_last", "auto")
-        aligned = {align, align if last == "auto" else last}
-        return aligned == {"left"} or (aligned <= {"left", "start"} and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
+        inherited = placed.inherited
+        align, last = inherited["align"], inherited.get("text_align_last", "auto")
+        if last != "auto" and last != align:
+            # Of two that differ and both start a line at the left, one is the start.
+            if align not in ("left", "start") or last not in ("left", "start"):
+                return False
+            align = "start"
+        return align == "left" or (align == "start" and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
 
     @staticmethod
     def _laid_out(placed, extent: float) -> None:
@@ -410,6 +419,12 @@ class _Text(Kind):
         if shown is not None and shown[0].source is not None:
             # What is shown of another text is in the ink that text was written in.
             placed = shown[0].source
+        inherited = placed.inherited
+        if (placed.element.options["move"] is None and not inherited.get("text_stroke")
+                and not inherited.get("text_shadow")):
+            # Letters that are filled where they were set, and nothing more.
+            set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y), graphics._paint_of(placed.ink))
+            return
         lettering.draw(graphics, placed, set_text, x, y)
 
 
