@@ -32,10 +32,8 @@ PASSAGE = ("Marginalia stand beside a text and reserve nothing. Each note here i
 BEATS = "A marker placed from a beat agrees with the letters by construction."
 WORDS = [word.span() for word in re.finditer(r"\S+", PASSAGE)][:6]
 
-# How far the serif reaches over a baseline and under it, as shares of its size.
-EM = typesetting.layout("x", family=SERIF, size=1)
-ASCENT, DESCENT = EM.baseline, EM.height - EM.baseline
 SIZE, SMALLER, LEADING = 19, 17, 1.55  # The passage's lines stand this many times the face's own height apart.
+NATURAL = typesetting.layout("x", family=SERIF, size=1).height  # The face's own line height, as a share of its size.
 
 SHEET = [
     rule(":root", family=SERIF, size=SIZE, ink=INK, fill=PAPER),
@@ -50,31 +48,27 @@ def annotate(graphics, placed) -> None:
     lines = placed.text.lines
     graphics.no_stroke()
     graphics.text_font(GROTESQUE, 8.5)
-    graphics.text_style(letter_spacing=0.4)
+    graphics.text_style(letter_spacing=0.4, line_height="normal")
     graphics.text_align("left", "top")
     graphics.fill(MARK)
     for word in glyphs.split(placed.text, "words")[:len(WORDS)]:
-        foot = lines[word.glyphs[0].line].baseline + DESCENT * SIZE
-        graphics.text(str(word.index + 1), word.box.x, foot + 5)
-    graphics.rect(0, round(lines[-1].baseline + DESCENT * SIZE + 14), max(line.width for line in lines), 1)
+        line = lines[word.glyphs[0].line]
+        graphics.text(str(word.index + 1), word.box.x, line.baseline + line.descent + 5)
+    graphics.rect(0, round(lines[-1].baseline + lines[-1].descent + 14), max(line.width for line in lines), 1)
     graphics.text_align("right", "top")
     graphics.fill(FAINT)
     for index, line in enumerate(lines):
-        top = round(line.baseline - ASCENT * SIZE)
+        top = round(line.baseline - line.ascent)
         graphics.text(f"line {index} · baseline {int(placed.bounds[1] + line.baseline)}", -GUTTER - LEADER - 8, top)
         graphics.rect(-GUTTER - LEADER, top, LEADER, 1)
 
 
-def cascade(time: float):
-    """The words rising in turn, and over them a bar under each, filled as far as the word has come."""
+def meter(time: float):
+    """A bar under each word, filled as far as the word has come."""
     def draw(graphics, placed) -> None:
-        words = glyphs.split(placed.text, "words")
         graphics.no_stroke()
-        graphics.fill(placed.ink)
-        for word in words:
-            word.draw(graphics, move=glyphs.enter(word.index, time, glyphs.Move((0, 14)), each=EACH, duration=LASTS))
-        for word in words:
-            foot = round(placed.text.lines[word.glyphs[0].line].baseline + DESCENT * SMALLER + 5)
+        for word in glyphs.split(placed.text, "words"):
+            foot = round(word.box.y + word.box.height + 5)
             come = motion.tween(time, 0, 1, LASTS, motion.stagger(word.index, EACH))
             for share, tint in ((1, color.with_alpha(HOT, 0.12)), (come, HOT)):
                 graphics.fill(tint)
@@ -100,10 +94,12 @@ class AnnotatedMargin:
                      classes="note", size=12, width=570),
                 gap=6)),
             # A line is opened half over the type and half under it: set lower by the half under, all of it is over.
-            at(LEFT, TOP + (LEADING - 1) / 2 * EM.height * SIZE,
-               text(PASSAGE, width=MEASURE, line_height=LEADING * EM.height, paint=[paint.content, annotate])),
+            at(LEFT, TOP + (LEADING - 1) / 2 * NATURAL * SIZE,
+               text(PASSAGE, width=MEASURE, line_height=LEADING * NATURAL, paint=[paint.content, annotate])),
             at(LEFT, HEIGHT - 255, text("FOLLOWING THE ENTRANCE", classes="note heading", ink=HOT)),
-            at(LEFT, HEIGHT - 210, text(BEATS, size=SMALLER, width=MEASURE, paint=cascade(time))),
+            at(LEFT, HEIGHT - 210, text(
+                BEATS, size=SMALLER, width=MEASURE, by="words", paint=[paint.content, meter(time)],
+                move=lambda word: glyphs.enter(word.index, time, glyphs.Move((0, 14)), each=EACH, duration=LASTS))),
             at(788, TOP, box(
                 text("WORD RANGES", classes="note heading", ink=MARK),
                 text("Each marker follows its word. The range counts UTF-16 units from the start of the passage.",
