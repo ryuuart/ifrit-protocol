@@ -10,6 +10,9 @@ is taken by ``fill`` and ``stroke`` alone, since a border, an outline and
 a text's glyphs are not laid against a box. ``"currentcolor"`` is the ink
 of the element, and as an ``ink`` that of the element it is in, as CSS has
 it of ``color``. Anything else is refused, naming the declaration.
+
+A ``fill`` is one of these or a list of them, the first on top, and CSS
+text may name several gradients with commas between them.
 """
 
 from __future__ import annotations
@@ -21,9 +24,9 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil import color as colors
 from sigil import compositor
-from . import fill as fills
+from . import fill as laid
 
-__all__ = ["CURRENT", "parts", "read"]
+__all__ = ["CURRENT", "fills", "parts", "read", "several"]
 
 #: The colour that is the element's own ink, as CSS writes it.
 CURRENT = "currentcolor"
@@ -53,7 +56,7 @@ def read(name: str, value):
         if value.strip().lower() == CURRENT:
             return CURRENT
         if name in _LAID and "gradient(" in value:
-            gradient = fills.css(value)
+            gradient = laid.css(value)
             if gradient is not None:
                 return gradient
         try:
@@ -78,3 +81,17 @@ def read(name: str, value):
         raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: a fill laid against the box is a fill's or a "
                         f"stroke's alone, since a border and a text's glyphs are not laid against a box")
     raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}")
+
+
+def several(value) -> bool:
+    """Whether what a ``fill`` states is a list of fills: a tuple or a list that holds no number, as a colour and a surface do."""
+    return isinstance(value, (tuple, list)) and not any(hasattr(each, "__float__") for each in value)
+
+
+def fills(name: str, value):
+    """What ``fill`` was given: one fill as painting takes it, or a tuple of them in the order they were listed."""
+    if isinstance(value, str) and "gradient(" in value:
+        listed = laid.listed(value)
+        if len(listed) > 1:
+            return tuple(read(name, each) for each in listed)
+    return tuple(read(name, each) for each in value) if several(value) else read(name, value)

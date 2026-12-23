@@ -31,7 +31,7 @@ from sigil import color as colors
 from sigil import filters
 from sigil import _length as lengths
 from .effect import Step
-from .ink import CURRENT
+from .ink import CURRENT, several
 from .shadow import Shadow
 from .stroke import Stroke
 
@@ -94,6 +94,10 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
     start, end = (_unstated(name) if value is None else value for value in (start, end))
     if start is None or end is None:
         return None
+    if name == "fill" and (several(start) or several(end)):
+        if not (several(start) and several(end) and len(start) == len(end)):
+            return None
+        return _together([_colours(one, other, inks) for one, other in zip(start, end)])
     if name in _COLOURS:
         return _colours(start, end, inks)
     if name in ("box_shadow", "text_shadow"):

@@ -1692,6 +1692,53 @@ def test_a_fill_is_laid_against_the_box_it_fills():
         radial("#ff0000", "#0000ff", shape="square")
 
 
+def test_several_fills_lie_the_first_on_top_each_blended_with_those_beneath_it():
+    red, half = "#ff0000", linear("to right", "#00ff00", ("#00ff00", 0.5), ("transparent", 0.5), "transparent")
+
+    def both(**declared):
+        """The colours of the two halves of a box over a blue ground."""
+        picture = each_shown([box(width=40, height=20, **declared)], fill="#0000ff")[0]
+        return picture.pixel(10, 10)[:3], picture.pixel(30, 10)[:3]
+
+    assert both(fill=[half, red]) == ((0, 255, 0), (255, 0, 0)) == both(paint=paint.fill([half, red]))
+    assert both(fill=[red, half]) == ((255, 0, 0),) * 2
+    # A blend is with the fills beneath alone: the ground under the element is no part of it.
+    assert both(fill=[half, red], fill_blend=["screen"]) == ((255, 255, 0), (255, 0, 0))
+    assert both(fill=[red], fill_blend="screen") == ((255, 0, 0),) * 2
+    assert both(fill=[half, "transparent"], fill_blend="screen") == ((0, 255, 0), (0, 0, 255))
+    # One for each, or repeated where there are fewer.
+    assert both(fill=["#0000ff", half, red], fill_blend="screen, normal") == ((0, 255, 255), (255, 0, 255))
+    assert both(fill=["#0000ff", half, red], fill_blend="screen") == ((255, 255, 255), (255, 0, 255))
+    assert both(fill=[]) == ((0, 0, 255),) * 2
+
+    text_of_two = "linear-gradient(to right, #0f0 50%, #0000 50%), linear-gradient(#f00, #f00)"
+    assert both(fill=text_of_two) == ((0, 255, 0), (255, 0, 0)) == both(paint=paint.fill(text_of_two))
+    assert box(fill=text_of_two).own["fill"] == box(fill=text_of_two.split(", l")[0:1] + ["linear-gradient(#f00, #f00)"]).own["fill"]
+    # A colour is no list, nor is a surface's name with its size.
+    assert (box(fill=[1, 0, 0]).own["fill"], box(fill=["feed", 64, 36]).own["fill"]) == ((1, 0, 0), ("feed", 64, 36))
+    for wrong in (dict(fill=[red, "nothing"]), dict(fill_blend="overly"), dict(fill_blend=[])):
+        with pytest.raises(ValueError, match="'fill"):
+            box(**wrong)
+
+    each_shown([box(width=20, height=20, **declared) for declared in (
+        dict(fill=[half, red]), dict(fill=[half, red], fill_blend="screen"), dict(fill=[red, half], fill_blend="screen"),
+        dict(fill=red, fill_blend="screen"), dict(fill=[half, "currentcolor"], ink="#ffff00"), {})])
+
+    # As many colours as before are mixed each with its own; any other list takes the place of the one before.
+    tree = Tree(40, 20)
+    for now, fill, shown in ((0.0, [red, "#00ff00"], None), (1.0, ["#0000ff", "#00ff00"], None),
+                             (1.5, None, ((0.5, 0, 0.5, 1), (0, 1, 0, 1))), (9.0, [half] * 4, None), (9.5, None, (Linear,) * 4)):
+        if fill is not None:
+            tree.render(box(key="it", width=40, height=20, fill=fill, transition="1s linear"))
+        tree.update(now)
+        if shown is not None:
+            painted = tree.find("it").own["fill"]
+            assert (tuple(map(type, painted)) if shown[0] is Linear else painted) == shown
+    tree.render(box(key="it", width=40, height=20, fill=red, transition="1s linear"))
+    tree.update(10.0)
+    assert tree.find("it").own["fill"] == red
+
+
 def test_stops_outside_zero_and_one_stand_where_they_are_written_as_css_lays_them():
     def colours(fill, points, **declared):
         tree = Tree(100, 60)
@@ -1719,7 +1766,7 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
     tree = Tree(100, 100, size=10)
     sides = {f"border_{side}_{what}": value for side in ("top", "right", "bottom", "left")
              for what, value in (("color", "#0f0"), ("style", "double"))}
-    every = dict(fill=linear("#f00", "#00f"), border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
+    every = dict(fill=[linear("#f00", "#00f"), "currentcolor"], fill_blend="screen, normal", border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
                  border_color=("#0f0", (1, 0, 0), "currentcolor"), border_style="solid dashed", **sides,
                  outline_color="currentcolor", outline_style="dotted", outline_width="0.1em", outline_offset="-1em",
                  stroke=[Stroke("#f00", width="1em", dasharray=("1em", 2)), "currentcolor"], stroke_width="0.2em",

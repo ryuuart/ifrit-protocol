@@ -372,6 +372,9 @@ def content_outline(placed) -> _native.Path:
 def box(graphics: Graphics, placed) -> None:
     """An element's box as it declares it: its ``box_shadow``, its ``fill``, and its border.
 
+    Of several fills the first listed lies on top, and each meets those
+    beneath it as ``fill_blend`` says and nothing beneath the element, a
+    shorter list of blends being repeated.
     Each follows the element's outline. A box's border follows its rounded
     corners on both its edges: the outer is the box's own outline and the
     inner stands in from it by the border's width on each side.
@@ -382,7 +385,7 @@ def box(graphics: Graphics, placed) -> None:
         _cast(graphics, placed, cast, None, False)
     filled = own.get("fill")
     if filled is not None:
-        _fill(graphics, placed, filled, None)
+        _fills(graphics, placed, filled, None, own.get("fill_blend", _UNBLENDED))
     if cast:
         _cast(graphics, placed, cast, None, True)
     edges = borders.drawn(own)
@@ -456,16 +459,17 @@ USUAL: tuple[Step, ...] = (box, content)
 
 
 def fill(paint, shape=None) -> Step:
-    """A step that fills the element's outline with ``paint``, which is whatever ``fill`` takes.
+    """A step that fills the element's outline with ``paint``, which is whatever ``fill`` takes, a list among them.
 
     Given a ``shape`` it fills that in the element's box, whatever the
     element's own outline is.
     """
+    paint = ink.fills("fill", paint)
     if shape is not None:
         outlines.shape("shape", shape)
 
     def step(graphics: Graphics, placed) -> None:
-        _fill(graphics, placed, paint, shape)
+        _fills(graphics, placed, paint, shape, _UNBLENDED)
 
     return step
 
@@ -550,6 +554,25 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
 def _boxed(placed, shape) -> bool:
     """Whether the outline a part follows is the element's box."""
     return shape is None and "shape" not in placed.own
+
+
+# How fills meet where nothing says.
+_UNBLENDED = ("normal",)
+
+
+def _fills(graphics: Graphics, placed, filled, shape, blends: tuple) -> None:
+    """Fills an outline with one fill, or with each of a list of them, the first on top."""
+    if not ink.several(filled):
+        _fill(graphics, placed, filled, shape)
+        return
+    named = [blends[index % len(blends)] for index in range(len(filled))]
+    # The lowest has nothing beneath it to meet.
+    named[-1:] = _UNBLENDED if named else ()
+    # Set apart as one group, so that a blend meets the fills beneath it and nothing beneath the element.
+    with graphics.layer() if named.count("normal") < len(named) else _UNGROUPED:
+        for paint, blend in zip(reversed(filled), reversed(named)):
+            with graphics.layer(blend=blend) if blend != "normal" else _UNGROUPED:
+                _fill(graphics, placed, paint, shape)
 
 
 def _fill(graphics: Graphics, placed, filled, shape) -> None:

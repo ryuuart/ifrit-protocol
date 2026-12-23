@@ -59,10 +59,10 @@ from .transform import TRANSFORM
 __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "overlaid", "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
-#: with, its border's colours and styles, how its corners are rounded or cut, the
+#: with and how its fills blend, its border's colours and styles, how its corners are rounded or cut, the
 #: shadows it casts, the strokes along its edge and the outline round it,
 #: and the shape all of those follow in place of the box.
-BOX = frozenset({"fill", "border_radius", "corner_shape", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
+BOX = frozenset({"fill", "fill_blend", "border_radius", "corner_shape", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred, filtered, masked.
@@ -239,11 +239,20 @@ def _blend(name: str, value) -> str:
     return value
 
 
+def _blends(name: str, value) -> tuple[str, ...]:
+    """How each of an element's fills meets those beneath it: the name of a blend, or a list of them."""
+    listed = value.split(",") if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
+    if not listed:
+        raise ValueError(f"'{name}' takes the name of a blend, such as 'multiply', or a list of them, not {value!r}")
+    return tuple(_blend(name, each.strip() if isinstance(each, str) else each) for each in listed)
+
+
 #: How each declaration with more than one spelling is read, by name. A
 #: reader is given the name and the value as written, and answers the
 #: value painting takes.
 READ = {
-    "fill": ink.read,
+    "fill": ink.fills,
+    "fill_blend": _blends,
     "ink": ink.read,
     **{name: border.style if name.endswith("_style") else border.color for name in border.NAMES},
     "outline_color": ink.read,

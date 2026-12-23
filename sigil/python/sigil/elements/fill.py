@@ -53,7 +53,7 @@ from sigil._laid import Laid
 from sigil._stops import Stops, _along, _from_zero, _once_round, _spanned, _stops
 from sigil.geometry import Transform
 
-__all__ = ["Linear", "Radial", "Sweep", "css", "linear", "radial", "sweep"]
+__all__ = ["Linear", "Radial", "Sweep", "css", "linear", "listed", "radial", "sweep"]
 
 #: What lies past a gradient's first and last stops.
 SPREADS = ("pad", "repeat", "reflect")
@@ -275,6 +275,11 @@ def css(text: str) -> Laid | None:
         return (radial if kind == "radial" else sweep)(*stops, **named, spread_method=spread_method)
     except (TypeError, ValueError) as problem:
         raise ValueError(f"'{text}' is not a gradient a box is filled with: {problem}") from None
+
+
+def listed(text: str) -> list[str]:
+    """The values CSS text lists with commas between them, a function such as ``linear-gradient(red, blue)`` whole."""
+    return [part.strip() for part in _LISTED.findall(text)]
 
 
 def _heads(words: list[str], kind: str) -> bool:
