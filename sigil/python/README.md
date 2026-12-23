@@ -163,18 +163,24 @@ state is a stack:
 - paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_weight`,
   `stroke_cap`, `stroke_join`, `dash`, `fill_rule`; a paint is a CSS
   colour, numbers, a `Gradient`, an `Image`, a pattern of one, or a
-  composition, and anything else is refused where it is given
+  composition, and anything else is refused where it is given.
+  `stroke([(paint, width), ...])` draws every outline once with each, the
+  widest first, so `stroke([("black", 8), ("gold", 5)])` is a cased line;
+  the pen's cap, join and dash are those of them all
 - transform: `translate`, `rotate`, `scale`, `apply`, `reset_transform`,
   `push`, `pop`, and `with graphics.state():`
 - shapes: `rect`, `square`, `circle`, `ellipse`, `line`, `lines`,
   `point`, `triangle`, `quad`, `polygon`, `arc`, `bezier`, `path`, and
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
-  `end_shape`
+  `end_shape`. The corners of a `polygon` are pairs, or an array of a row
+  `(x, y)` each
 - one mark many times: `instances(mark, at, rotate=, scale=, fill=,
   stroke=, opacity=, tint=, blend=, stroke_scaling=)` draws a path, an
   image, a picture or another graphics at every row of an array, below
-- layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=):`
-  draws a group apart and composites it as one. `blend=` names how the
+- layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=,
+  fill_rule=):` draws a group apart and composites it as one. `fill_rule=`
+  says what of a `clip=` that crosses itself is inside it, `"nonzero"` or
+  `"evenodd"`, whatever the pen's own `fill_rule` is. `blend=` names how the
   group meets what is beneath it: a CSS `mix-blend-mode` name mixes
   their colours, `"add"` sums them, and a 2D canvas's compositing name
   says which of the two shows. `"destination-out"` cuts the group's
@@ -202,7 +208,10 @@ state is a stack:
   not change is set once and drawn every frame; `text_layout` sets text
   without drawing it, and the layout it returns says how wide the text
   is. The fill paints the text, but for a span of a layout that states a
-  colour, which keeps it. These verbs are the one way to draw text
+  colour, which keeps it. With `no_fill` a `text` is drawn in outline, with
+  every stroke of the pen, its cap, join and dash. `glyphs` and
+  `text_along` are always filled, in the layout's own colour where the pen
+  has no fill. These verbs are the one way to draw text
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
 `scale`, `rotate`, `skew`, `@` to combine, `inverse`, `apply`.
@@ -227,7 +236,9 @@ graphics.instances(Path.rect(-3, -0.5, 6, 1), places, rotate=places[:, 0] / 60, 
 all or one for each, and `scale=` may be `(across, down)` for each. A
 stroke is scaled with its mark, and with `stroke_scaling=False` it is as
 wide on every mark as the pen draws it, and a gradient or an image it is
-painted with stays where the pen is. A path is drawn about its own origin in
+painted with stays where the pen is. Where the pen has several strokes the
+first is laid round every mark before the second, so marks that meet share
+one casing, and a colour for each mark is that of the last stroke. A path is drawn about its own origin in
 the pen's paint, an image with its middle on the place and faded by
 `opacity=`, and another
 graphics or a picture as it was recorded, about its origin. `tint=` gives
@@ -251,7 +262,12 @@ painted with one.
 `graphics.lines(ends, stroke=, blend=)` is the same for lines, each as wide
 as the pen's stroke: a row `(x0, y0, x1, y1)` a line, or two points, so the
 links of a cloth are `graphics.lines(cloth.positions[cloth.links])`.
-`Path.lines(ends)` is the same lines as one path.
+`Path.lines(ends)` is the same lines as one path, and
+`Path.polygons(corners)` many polygons as one: an array of shape `(n,
+corners, 2)`, or a run of polygons that need not have as many corners as one
+another. Many arcs of one sweep are an arc as the mark, each turned to where
+it begins: `graphics.instances(shapes.sector(stop=sweep, inner=1,
+radius=40), at, rotate=starts)`.
 
 A gradient and an image go on past their edge as they are told to:
 
@@ -304,7 +320,8 @@ text and returns a `Layout`: its `width`, `height`, `lines`, and
 by glyph (`sketches/letters.py`). Style keywords are `family`, `size`,
 `weight`, `italic`, `stretch`, `line_height`, `letter_spacing`,
 `word_spacing`, `variations`, `features`, `color`, `underline`,
-`strikethrough`, and those of the language and the punctuation, below.
+`strikethrough`, `font_smooth`, and those of columns, of the language and of
+the punctuation, below.
 `spans` restyle ranges of characters, each
 `(start, end, style)`, a later one over an earlier. A `color` a span
 states is the colour its range is drawn in whatever the fill; the
@@ -322,8 +339,18 @@ A layout keeps what setting found, for an author to use:
   it, and `graphics.glyphs(layout, placed)` draws any list of them, so
   letters move without the text being set again.
 - **Along a path.** `layout.along(path, start)` is the placement that
-  runs the lines along a curve, and `graphics.text_along(content, path)`
-  draws it.
+  runs the lines along a curve, and `graphics.text_along(content, path,
+  start)` draws it. Both take SVG's and CSS's words: `text_anchor`,
+  `"start"`, `"middle"` or `"end"`, is the part of the text that stands at
+  `start`; `side` is `"left"`, `"right"`, which runs the other way from the
+  path's end, or `"auto"`, whichever side does not read upside down;
+  `offset` is how far off the path the baseline is; `text_length` is the
+  length each line is brought to, by the room between letters or, with
+  `length_adjust="spacingAndGlyphs"`, by widening the letters too; and
+  `offset_rotate` turns each letter as an element on a path is turned:
+  `"auto"`, `"reverse"`, an angle that holds whatever the path does, or
+  `"auto"` with an angle. `start` and `text_length` are lengths or shares of
+  the path, such as `"50%"` (`sketches/text_on_path.py`).
 - **Outlines.** `layout.outline()` is every glyph as one `Path`, and
   `layout.outline(glyph)` one glyph about its own origin: something to
   stroke on little by little, to clip by, or to flow other text round.
@@ -347,7 +374,14 @@ A layout keeps what setting found, for an author to use:
   digits lie on their side, and brackets and punctuation take the forms
   their face drew for a column. `layout.lines` are the columns, and
   everything else about a layout holds: glyphs, words, outlines, placed
-  glyphs (`sketches/text_vertical.py`).
+  glyphs (`sketches/text_vertical.py`). `text_orientation="upright"` stands
+  every character up, one below another, and `"sideways"` lays every one on
+  its side, where `"mixed"` is each as its script has it.
+  `text_combine_upright="all"` sets a few characters across the column in
+  the room of one, narrowed if they are wider, and `"digits 2"`, `"digits
+  3"` or `"digits 4"` every number of so many digits or fewer, as a date's
+  are. Either may be a span's, and text set in lines reads neither
+  (`sketches/tategaki.py`).
 - **Hyphenation.** A soft hyphen (`"\u00ad"`) in the text is a place a
   word may break; a line that ends at one ends in a hyphen, inside its
   width. `sigil.text.hyphenate(text, language)` returns the text with the
@@ -359,6 +393,28 @@ A layout keeps what setting found, for an author to use:
   the names of CSS `text-wrap`: `"wrap"` fills each line, `"balance"`
   keeps that many lines and evens them, for a heading, and `"pretty"`
   leaves the least ragged edge and no word alone on the last line.
+- **Alignment.** `align=` is `"start"`, `"end"`, `"left"`, `"right"`,
+  `"center"` or `"justify"`. `text_align_last=` takes the same words for the
+  last line of every paragraph, which in justified text stands at the start
+  until told otherwise. `text_justify=` says where a justified line opens:
+  `"inter-word"`, which `"auto"` is, between its words,
+  `"inter-character"` between one character and the next, so that a line of
+  one word reaches both edges too, and `"none"` nowhere.
+- **The height of a line.** `line_height=` is a multiple of the size, a
+  number; a length, such as `"18px"` or `"1.2em"`; or `"normal"`, as tall as
+  the face asks, which it is until stated. What a height leaves over the
+  letters is shared above them and below, and for room above alone there is
+  `line_margin=(room, 0)`. A `sigil.text.Line` has its `baseline`, `top` and
+  `bottom`, and its `ascent` and `descent`, how far its faces reach above
+  the baseline and below it whatever the height is.
+- **The box trimmed to the letters.** `text_box_trim=` cuts back the room
+  over the first line, `"trim-start"`, under the last, `"trim-end"`, or
+  `"trim-both"`, so that type set against an edge stands on it.
+  `text_box_edge=` is what it is cut back to: `"text"`, the face's own top
+  and bottom, or one word for the top, `"text"`, `"cap"` or `"ex"`, and one
+  for the bottom, `"text"` or `"alphabetic"`, so `"cap alphabetic"` is from
+  the top of the capitals to the baseline. Text in a flow is not trimmed,
+  and says so.
 
 - **Paragraphs.** A line break in the text ends a paragraph. `indent=`
   starts the first line of every paragraph in from the edge, and with
@@ -381,6 +437,9 @@ A layout keeps what setting found, for an author to use:
   `"optical"` for the letters' outlines, which stands every pair in a word
   as far apart as two of the face's own `n`. A face that tracks its small
   sizes looser and its large ones tighter is set as it asks.
+- **Letters of whole pixels.** `font_smooth="never"` paints every pixel as
+  the letter's or not, as a screen of few pixels does. A line under or
+  through the text, and one round its letters, stays smooth.
 - **Language.** `lang` is a tag such as `"ja"`, `"en-GB"` or `"zh-Hant"`: a
   face that draws a character differently for a language draws it so, a
   character the family lacks is looked for in the language's own faces, and
@@ -404,16 +463,19 @@ A layout keeps what setting found, for an author to use:
 - **Boxes in a line.** `inline_boxes=[InlineBox(width, height), ...]` keeps
   room in the lines for what a sketch draws itself, one box for each
   `"\ufffc"` in the text. A box stands on the baseline unless its
-  `vertical_align` says otherwise, by CSS's words or a distance up, and
+  `vertical_align` says otherwise, by CSS's words or a distance up, or in a
+  column on its middle, a distance then being how far right of it, and
   `layout.inline_boxes` are the `sigil.text.PlacedBox`es: each one's
   `index`, the `line` it is on and its `x`, `y`, `width` and `height`. A
   tall box opens the line it stands in and no other
   (`sketches/rich_slot_reserve.py`).
 
-`no_line_start`, `no_line_end`, `hanging_punctuation` and `line_margin` are
+`no_line_start`, `no_line_end`, `hanging_punctuation`, `line_margin`,
+`text_align_last`, `text_justify`, `text_box_trim` and `text_box_edge` are
 of the whole text, and a span that states one is refused.
 `sketches/cjk_rules.py` and `sketches/optical_kerning.py` show the rules of
-the language and the kerning.
+the language and the kerning, and `sketches/paragraph_sheet.py` those of the
+lines.
 
 `sketches/text_flow.py` uses most of these.
 
@@ -439,17 +501,28 @@ for piece in glyphs.split(line):
 split it in `draw`. A letter with its marks is one piece, and so is a
 ligature, unless the text is set with `features='"liga" 0'`; white space
 is in none and takes no index. A `Piece` has its `glyphs`, the `box` they
-take in the layout, its `index` and the `count` of all of them.
+take in the layout, its `index` and the `count` of all of them, and of a
+letter the `word` it is in, counted from the start of the text, and its
+`index_in_word`.
 `piece.draw(graphics, x, y, move, paint=)` draws it in the pen's fill or
-a paint of its own, `(x, y)` being the layout's top left corner, and
-`piece.placed(move)` gives the glyphs to the pen's `glyphs` instead. Both
+a paint of its own, `(x, y)` being the layout's top left corner. `tint=` is
+a colour it is multiplied by, so a gradient or an emoji takes one.
+`stroke=(paint, width)`, or a list of them with the first on top, outlines
+it with the pen's join and cap; the line is over the fill, or under it with
+`paint_order="stroke"`, and moves with the letter. With
+`paint="transparent"` the line is all there is.
+`piece.placed(move, paint=)` gives the glyphs to the pen's `glyphs` instead,
+with no tint and no line, and its paint is no composition. Both
 take a `transform_origin=`, the point of the piece the move turns and
 scales about: CSS's words, two lengths or percentages, or `"baseline"` for
 the height, `"center baseline"`, which squashes a letter onto its line.
 
 A `Move` says how far from rest a piece is, in CSS's words: `translate`,
 `rotate`, `scale` and `opacity`, about the piece's own centre unless told
-another point, and a `skew`; an angle is a number of radians or text, `"12deg"`. Two at once are added, and a part of one is it times a number.
+another point, a `skew` of two angles at once, as CSS's `skew()` has it, and
+`skew_x` and `skew_y`, one after the other, as its `skewX()` and `skewY()`.
+An angle is a number of radians or text, `"12deg"`. Two at once are added,
+and a part of one is it times a number.
 Three functions of an index and a time answer one:
 
 - `enter(index, time, start)` arrives from `start`, each piece `each`
@@ -467,7 +540,12 @@ Three functions of an index and a time answer one:
 
 In the first two `each` is a length of time of 0 or more, and so is the
 `duration` of `enter`, whose `fade` is a share from 0 to 1. To run a wave
-the other way, give `origin="last"` with the `count`.
+the other way, give `origin="last"` with the `count`. `each` may be a list
+of when each piece sets out instead, as the words of a song do, and
+`total=` with the `count` is the time from the first setting out to the
+last, however many there are; one of the two is stated and not both. A
+letter that follows the first of its word by the word's own cue is there at
+`motion.stagger(piece.index_in_word, "50ms", cues[piece.word])`.
 
 Any other is a move times a function of time, or one whose parts are:
 `Move(scale=1.4) * motion.envelope(since)`, and
@@ -480,8 +558,10 @@ until it settles, for the pen, an element or a page to set; in a
 fixed-width family the line keeps its place. `waiting=" "` leaves a letter
 blank until its turn comes, `settle` is the share of its turn, from 0 to 1,
 that a letter goes on changing for, or two shares, `settle=(0.35, 0.95)`,
-for chance to give each its own between, and `origin=`, `each` and
-`duration` are as for `enter`. `sketches/glyph_effects.py` shows each.
+for chance to give each its own between, and `origin=`, `each`, `total` and
+`duration` are as for `enter`. `sketches/glyph_effects.py` shows each, and
+`sketches/elastic_type.py` and `sketches/karaoke_wipe.py` moves written for
+one text.
 
 ## Pages: `sigil.page`
 
@@ -624,8 +704,11 @@ Keyword arguments are declarations, of three groups:
   sigma, and `filter`, `backdrop_filter` and `mask_image`, below, are
   CSS's. Where they are painted: the transform declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
-  `align`, `text_shadow`, and the style properties of `sigil.text.layout`
+  `text_stroke`, `paint_order` and `text_shadow`, how its letters are
+  painted; `align`, `text_align_last`, `text_justify` and `text_box_edge`,
+  how its lines stand; and the style properties of `sigil.text.layout`
   (`family`, `size`, `weight`, `line_height`, `lang`, `font_kerning`,
+  `font_smooth`, `text_orientation`, `text_combine_upright`,
   `hanging_punctuation`, `line_margin` and the others), any of which may
   stand on a box for the texts in it. An element that states none has the
   value of the element it is in. So is `image_rendering`, how the pixels of
@@ -650,7 +733,8 @@ several in one text or a tuple (`padding="0.5rem 1.5rem"`,
 `padding=("0.5rem", 24)`) and inside grid tracks (`"repeat(2, 10em)"`,
 `"minmax(4rem, 1fr)"`), and the settings a kind starts its elements
 from; `size`, `letter_spacing` and `word_spacing`, on an element or a
-span; `line_margin`; `border_radius`; an outline's and a stroke's lengths;
+span; `line_margin`; `border_radius`; an outline's, a stroke's and a
+`text_stroke`'s lengths;
 `blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
 of a `Shadow`. A layout of a sketch's own is given its settings as written.
 A percentage is taken in CSS's box properties, in `translate_x`,
@@ -1090,11 +1174,43 @@ A text shows strings and spans, in the order they read:
 `sigil.elements.span(*parts, **style)` states the type and ink of its
 stretch: `ink`, a colour, and any style property of `sigil.text.layout` but
 `no_line_start`, `no_line_end`, `hanging_punctuation` and `line_margin`,
-which are of a whole text and are refused there. What it does not state is
+which are of a whole text and are refused there, as the words of alignment,
+`text_stroke` and `paint_order` are. What it does not state is
 the text element's, or that of the span it is in. The text is still one
 paragraph, broken, aligned and measured as a whole, and its shadows are cast
 by every span alike. Where no span states an ink the element's ink paints,
 so stating another ink sets nothing again.
+
+`text_stroke` is a line round every letter: a width and a colour,
+`"2px #101820"` or `(2, "#101820")`, a width alone in the ink, a `Stroke`
+for its join, cap and dashes, or `"none"`. It lies half inside the letter,
+over its fill, and `paint_order="stroke"` puts it under, so the letter keeps
+its weight. Shadows are cast by it too, and it changes over a `transition`.
+A `Stroke` that says which part of an outline it runs along or which side it
+lies to is refused, and so is a gradient laid against the box.
+`text_box_trim`, with the `text_box_edge` it is cut back to, is the text's
+own and inherited by nothing, and does nothing where the text is parted by a
+`column_count`, runs round something or goes on into another element.
+
+A text whose pieces move is given `move=`, a function of each
+`sigil.glyphs.Piece`, by letter or `by="words"` or `by="lines"`:
+
+```python
+from sigil.elements import text
+from sigil.glyphs import Move, enter
+
+def title(time):
+    return text("Each letter rises", size=48, text_stroke="2px #101820", paint_order="stroke",
+                move=lambda piece: enter(piece.index, time, Move((0, 24)), total="400ms", count=piece.count))
+```
+
+It answers a `Move`, `None` for a piece that stays, or a dictionary of what
+`Piece.draw` takes, `{"move": ..., "tint": ...}`. The text is set, broken
+and measured as it stands still, so what is round it does not move, and its
+ink, stroke and shadows go with each piece; a line under it or through it is
+not drawn. A function is known by its identity, so one that reads a time is
+written anew with each description, as here. `sketches/elastic_type.py` is
+such a text.
 
 How a text is broken is its own: `wrap`, `max_lines`, `ellipsis`,
 `indent`, `hanging`, `paragraph_spacing` and `writing_mode` are keyword
@@ -1394,7 +1510,9 @@ so a sketch can stand between any two:
   a function `(graphics, placed)` that draws with the box's top left
   corner at the origin, or a list of them, each painted over the one
   before. `placed.paint_own(graphics)` is the usual painting, for a
-  function that adds to it.
+  function that adds to it. The pen starts with the element's ink as its
+  fill and the element's type as its own, as a `canvas` does, and its
+  stroke is black.
 
 The usual painting is two steps of `sigil.elements.paint`: `paint.box`,
 the element's shadows, fill and border as it declares them, then
@@ -1617,9 +1735,11 @@ step in its `paint` list draws `placed.outline` with `sigil.brush`.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
-`sigil.kit.page` for a title, content and footer frame, and
+`sigil.kit.page` for a title, content and footer frame,
 `sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
-say where the key stands.
+say where the key stands, and `sigil.kit.turntable(time, radius, height)`
+for a camera that goes round a `target` once every `period` seconds, the
+other way where that is negative.
 
 ### An element over time
 
@@ -1871,6 +1991,10 @@ tree.render([
 - A `width`, a `stroke_width`, a `radius` or a `corner_radius` below 0 and
   `samples` below 1 are refused where the layer is written
 
+`fill=` on a `label` or an `axis` is a ground behind its words, which hides
+what is drawn before them, and `padding=` the room it has round them. An
+axis that stands over the data, by `at=`, comes after what it covers.
+
 The axes find room inside the box for their own words, so the field moves
 as the words change; `axis("y", room=40)` holds it still. Nothing states a
 colour or a size: a plot is drawn in the `ink` and type of where it
@@ -1942,13 +2066,22 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
   distance)` is the intensity that delivers so many lux so far away, so
   `lamp((0, 3, 2), intensity=lumens(5000, 3.6))` lights what is there as a
-  sun of 5000 lux does
+  sun of 5000 lux does. A spot's light is whole out to its
+  `inner_cone_angle` and gone at its `outer_cone_angle`, half the width of
+  each cone, in radians or as `"22deg"`: an inner one of 0 is soft from the
+  middle on, one as wide as the outer a hard edge, and one not stated four
+  fifths of the outer
 - cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
   `sigil.world.facing(height)` stands where that many units fill the frame
 - the scene: `background` (none leaves the frame see-through for what a
   composition puts under it), `ambient`, `exposure`, `bloom`, `tonemap`.
   `exposure` is how many times brighter the light in the scene is seen, 1
-  unless said; the background and what is `unlit` keep their colours.
+  unless said. It sets the unit lights are stated in: at 998 a light that
+  delivers 1 shows a white matte surface facing it at 1 part in pi of
+  white, so `sun(illuminance=2)` lights a scene, and `ambient` and
+  `emissive_strength` are stated as many times less. The background and what
+  is `unlit` keep their colours, but with a `bloom`, when the whole frame
+  goes through the `tonemap`.
   `tonemap` is the curve that brings light brighter than white into range:
   `"tony"`, `"aces"`, `"agx"`, `"neutral"`, `"reinhard"`,
   `"reinhard-luminance"`, or `"none"`, which cuts it off
@@ -2205,9 +2338,8 @@ with it:
 ```
 
 As a paint it is made once, at the size of the graphics, and laid from
-the origin of what it paints as a gradient is: the pen's origin for a
-shape, so that every shape is a window onto the one composition, and
-the top left of a text. A maker given to `fill` paints as the
+the pen's origin as a gradient is, so that every shape and every text is a
+window onto the one composition. A maker given to `fill` paints as the
 composition that shows it.
 
 **A composition shown in a drawing is the same one from frame to frame
@@ -2522,8 +2654,9 @@ or CSS times (`"600ms"`). `sigil.motion.EASINGS` names the stock curves.
 What a move goes between is two numbers, two colours as CSS text, or two
 arrays, lists or named tuples of numbers, such as two places.
 
-`sigil.color` mixes and converts colours: `mix(start, end, amount)`
-(in Oklab unless told otherwise), `with_alpha`, `rgba`, `css`, and
+`sigil.color` mixes and converts colours: `mix(start, end, amount)`, in
+Oklab unless `space=` is `"srgb-linear"`, as light mixes, or `"srgb"`,
+`with_alpha`, `rgba`, `css`, and
 `blend(backdrop, source, mode)`, the colour one shows painted over the
 other, by the names of CSS's `mix-blend-mode` and `"add"`, the alpha of the
 source being how much of it is laid on. A colour is
@@ -2549,11 +2682,15 @@ place = place.step(400, 1 / 60)                                    # in `update`
   `"last"`, `"center"`, `"edges"` or an index, and all but `"first"` and an
   index need the `count`, which is at least 1. The item asked for is one
   from 0 to `count - 1`, or 0 or more where no `count` is given, and any
-  other is refused. An `each` below 0 has each begin before its neighbour
+  other is refused. An `each` below 0 has each begin before its neighbour,
+  and a list is when each begins, by its index. `total=` in its place, with
+  the `count`, is the time from the first beginning to the last, so that a
+  run of any length is through at one time
 - `beat(progress, index, count)` is how far one of them is through its own
   move, 0 to 1, when the whole run is fitted to a `progress` from 0 to 1:
   for a run whose length is said and not its delays. Its `each` and its
-  `duration` are lengths of time of 0 or more
+  `duration` are lengths of time of 0 or more, and it takes a list of cues
+  and a `total` as `stagger` does
 - `spring(time, start, end)` is where a spring is, let go at time 0, and a
   `Spring` one that keeps its `value` and `velocity` for a target that
   moves: `step(target, elapsed)` answers the next, a `Spring` too, and one
@@ -2816,9 +2953,16 @@ share of it, so `size` alone makes it larger:
   width, `rotate` its angle, which turns with the path unless `follow` is
   false
 - **Where it lands.** `spacing` is how far one dab is from the next, as a
-  share of the dab, `bristles` how many stand side by side across the
-  brush, `scatter` how far a dab may stray, `density` how likely it is to
-  land, and `streak` how long a bristle goes on landing or missing
+  share of the dab, which closes up as the brush narrows, or in units,
+  `"2px"`, which stays as it is. `jitter` is how far a dab may stand along
+  the path from its place, as a share of the spacing, `count` how many land
+  at each place, and `bristles` how many stand side by side across the
+  brush. `scatter` is how far a dab may stray, spread evenly over the
+  `"radius"`, so that dabs gather about the path, or with
+  `scatter_over="area"` as thick at the edge as in the middle. `offset`
+  stands a dab off its place the way the pen leans, which is the stroke's
+  `azimuth`. `density` is how likely it is to land, and `streak` how long a
+  bristle goes on landing or missing
 - **How it covers.** `flow` is how much one dab covers, and dabs laid over
   one another build up. `opacity` is how much the stroke covers as a whole,
   however its dabs overlap, and `blend` how it meets what is beneath.
@@ -2827,14 +2971,23 @@ share of it, so `size` alone makes it larger:
   origin, so every stroke drawn from one place shares it, and it moves
   where the pen is moved
 
+`sketches/brush_dynamics.py` shows what one of these settings changes at a
+time.
+
 **The hand.** `pressure=`, `speed=`, `tilt=`, `azimuth=` and `twist=` are
 what the hand did: one number for the whole path, or a run of them spread
-evenly along it, or standing at the distances given as `at=`. Where no
+evenly along it, or standing at the distances given as `at=`. `seconds=`,
+when the hand was at each of them, stands in the place of `speed=`, which is
+then worked out from it in units a second, starting from rest and smoothed;
+giving both is refused. Where no
 pressure is said the brush presses as its own `pressure` has it, which is
 what gives a stock stroke its ends. A setting answers the hand through a
 `sigil.brush.Drive`, in the setting of its name that ends in `_by`:
 `size_by=Drive("pressure", (0.3, 1))` is three tenths of the size at no
-pressure and all of it at full. A drive reads `"pressure"`, `"speed"`,
+pressure and all of it at full. `size_by` drives the whole brush and
+`dab_by` the dab alone, its lanes, scatter and spacing staying; `spacing`,
+`offset`, `scatter`, `density`, `flow`, `roundness` and `rotate` have each
+one of their own. A drive reads `"pressure"`, `"speed"`,
 `"tilt"`, `"azimuth"`, `"twist"`, the `"distance"` or `"progress"` along
 the path, `"bristle"`, a number each bristle keeps, or `"random"`, one drawn
 for each dab, over the stretch `over=(0, 1)`. A setting may have several.
@@ -2845,17 +2998,52 @@ its own there; they are the sketch's to write into. A stroke is one
 operation of the picture however many dabs it has. It needs NumPy
 (`sketches/brushes.py`).
 
+**Bands, hatching and washes.** Two makers of paths and one more verb:
+
+```python
+from sigil import Graphics, brush, shapes
+
+graphics = Graphics(480, 300)
+graphics.no_stroke()
+graphics.fill("#3a2f2a")
+line = shapes.curve([(30, 90), (160, 40), (300, 130), (450, 60)])
+graphics.path(brush.ribbon(line, (0, 24, 0)))                            # a stroke that swells, as a path to fill
+
+leaf = shapes.circle(radius=60, x=120, y=210)
+brush.fill(graphics, leaf, brush.watercolor, color="#7fa08a", size=30, edge=0.4)
+brush.paint(graphics, brush.hatch(leaf, 9, angle="60deg", jitter=0.2), brush.pencil, color="#2c4236", size=2)
+```
+
+- `sigil.brush.ribbon(path, width)` is the outline of a band along a path,
+  to fill with any paint, stroke or clip by. `width` is one number or a run
+  of them that stand along the path as a pressure does, and `width_by`
+  drives it by what the hand did, which is said as `paint` takes it. It goes
+  round a corner in an arc, a closed path is a ring, and where it lies over
+  itself it is filled once
+- `sigil.brush.hatch(region, spacing)` is lines side by side cut to what a
+  region fills, by its `fill_rule`, each a stroke for `paint`. One spacing
+  stands the lines at multiples of it from the origin, so that regions
+  hatched alike meet; several stand evenly across the region, for lines
+  that crowd to one side. `angle` is the way they run and `jitter` how far
+  each end strays, by the chance of `seed`
+- `sigil.brush.fill(graphics, region, brush)` covers a region with strokes
+  that overlap, cut off at its outline. `edge`, from 0 to 1, is how much the
+  colour gathers along the inside of the outline, as a wash dries. The
+  region is read by the nonzero rule
+
 Limits: a stroke is of one colour. Bristles jump where a path turns a
-sharp corner. The speed is what the sketch says it is, since a path has no
-time in it. The dabs are worked out at every call, so a stroke that does
+sharp corner. The speed is what the sketch says it is or what its `seconds`
+come to, since a path has no time in it. The strokes of a `fill` stop at the
+outline: none runs past it, as a wash that bleeds does. The lines of a
+`hatch` are straight. The dabs are worked out at every call, so a stroke that does
 not change is drawn once, on a graphics of its own that is then shown. A
 `watercolor` stroke has no pigment gathered along its edge, as an area
 covered by `sigil.brush.fill` has with `edge=`.
 
 ## Paths made of paths: `sigil.paths`
 
-Areas united, cut and grown, and lines that pass over and under one
-another. Each function takes paths and answers a `sigil.Path`:
+Areas united, cut and grown, lines moved sideways, and lines that pass over
+and under one another. Each function takes paths and answers a `sigil.Path`:
 
 ```python
 from sigil import Graphics, paths, shapes
@@ -2886,45 +3074,75 @@ graphics.path(badge)
   answered fills the same by either rule, slivers far thinner than the size
   of what was combined are left out, and where nothing is left it is a path
   with nothing in it
+- `sigil.paths.displace(path, across)` moves the line of a path sideways,
+  to the left of the way it goes, which is outside a shape drawn clockwise,
+  or to the right below 0. `across` is one distance, a run of them spread
+  evenly along the path, or a function of the distance along it, asked every
+  `step`, so `displace(ring, lambda along: 6 * math.sin(along / 9))` lays a
+  wave along an outline. The outer side of a corner goes round in an arc and
+  the inner one is cut off. What it answers is straight lines, and it
+  crosses itself where the path bends more tightly than it is moved
 
-**Weaving.** `sigil.paths.crossings(*paths, width=)` finds every place the
-paths cross each other or themselves, and says which passes over, so that
-each goes over and under in turn. Paths cross where one goes over to the
-other side of the other, once, at a corner or along a stretch they share;
-paths that touch, end on one another, or part on the side they met on do not
-cross, so two closed paths cross an even number of times. Draw every path,
-then draw again the short stretch that lies on top at each crossing:
+**Weaving.** `sigil.paths.weave(graphics, strands, strokes)` draws paths
+that pass over and under one another where they cross, or where one crosses
+itself:
 
 ```python
 from sigil import Graphics, paths, shapes
 
-graphics = Graphics(240, 240)
-graphics.no_fill()
+graphics = Graphics(480, 240)
+band = [("#101820", 22), ("#efb87e", 16)]                      # a dark edge, and the band on it
 knot = shapes.trochoid(3, 1, 2.2, radius=100, x=120, y=120)
-edges = [knot, *(crossing.over.patch for crossing in paths.crossings(knot, width=22))]
-bands = [knot, *(crossing.over.patch for crossing in paths.crossings(knot, width=25))]     # a little longer
+paths.weave(graphics, [knot], band)
 
-for edge, band in zip(edges, bands):
-    graphics.stroke("#101820")                 # a dark edge
-    graphics.stroke_weight(22)
-    graphics.path(edge)
-    graphics.stroke("#efb87e")                 # and the band on it
-    graphics.stroke_weight(16)
-    graphics.path(band)
+rings = [shapes.circle(radius=52, x=x, y=y) for x, y in ((330, 90), (390, 90), (360, 142))]
+blue = [("#101820", 14), ("#6fa8c9", 9)]
+paths.weave(graphics, rings, [band, blue, blue], rule=paths.pairs((0, 1), (1, 2), (2, 0)))
 ```
 
-`width` is that of the widest stroke drawn. A `Crossing` has its `point`
-and its `over` and `under`, each a `Pass`: the `path` it is on by its place
-among those given, the `distance` along that path and the `patch` to draw.
-Drawing `under.patch` instead turns that one crossing round. A band on a
-wider dark edge takes its patches at a slightly larger `width`, as here, so
-that they reach past the ends of the edge's patches and leave no seam.
+`strokes` is a list of `(paint, width)`, the widest first, for every strand,
+or a list of such lists, one for each. The strands are drawn in the order
+given with the pen's cap and join, and then, wherever one passes over, it is
+drawn again inside the line of the one beneath.
+
+`rule=` says which passes over:
+
+- `sigil.paths.alternate`, unless another is given, is over and under in
+  turn along every strand
+- `sigil.paths.sequence("over", "over", "under")` gives the crossings those
+  orders one after another, and then again
+- `sigil.paths.pairs((0, 1), (1, 2))` has strand 0 over strand 1 wherever
+  they meet, and 1 over 2; two strands it does not name go by turns
+- `sigil.paths.pinned({4: "under"}, rule)` is another rule with some
+  crossings settled by their index
+- any function of a crossing that answers `"over"` or `"under"` for its
+  first strand
+
+`sigil.paths.crossings(*paths, width=, rule=)` answers where they are, for a
+sketch that marks them, chooses among them or draws the weave itself. Paths
+cross where one goes over to the other side of the other, once, at a corner
+or along a stretch they share; paths that touch, end on one another, or part
+on the side they met on do not cross, so two closed paths cross an even
+number of times. `width` is that of the widest stroke drawn.
+
+A `Crossing` has its `index`, its `point`, its two passes `first` and
+`second`, what the first does, `order`, the same two as `over` and `under`,
+and its `turn`, its place in the order to draw the crossings in. A `Pass`
+has the `path` it is on, by its place among those given, how far along it
+the crossing is, as a `distance` and as a `share`, the `patch`, the stretch
+of path to draw again, and the `area` its own line covers where the two
+meet. By hand, draw every path, then go through the crossings by their
+`turn` and draw each `over.patch` in the same strokes in a layer whose clip
+is `under.area`.
 
 Nothing is kept from one call to the next, so what does not move is worked
-out once, in `setup` (`sketches/path_operations.py`).
+out once, in `setup` (`sketches/crossing_rule.py`,
+`sketches/path_operations.py`).
 
-Limits: where three lines cross at one point their patches overlap and
-the last drawn lies on top. `width` is one for every path of a call. Where
+Limits: a strand is drawn again where it passes over, so a paint that is
+see-through is denser there; draw the strands solid and fade the call by a
+layer round it. Where three strands meet at one place and each is to pass
+over the next, no order has all three on top, and one is cut short. Where
 many lines run along one another, two that only touch may be answered as
 crossing twice in one place, and a line may go over twice running; see
 `crates/sigil-path`.
@@ -3016,17 +3234,21 @@ graphics.image(fills.distance(star, ("navy", -3), ("gold", -3), ("gold", 0), ("t
 - `sigil.fills.dots(*colors, spacing=, radius=, jitter=)` is a dot to each
   square of a lattice, over a `background` that is see-through until
   said. `jitter=1` scatters them, and `radius=(1, 4)` gives each a size by
-  chance, which is a speckle
-- `sigil.fills.turbulence(*stops, type=, base_frequency=, num_octaves=, seed=)`
+  chance, which is a speckle. `"transparent"` among the colours leaves that
+  share of the squares empty
+- `sigil.fills.turbulence(*stops, type=, base_frequency=, num_octaves=, angle=, seed=)`
   is noise in the words of SVG's `feTurbulence`, laid along the colours
   it is given; the pattern of a seed is this library's own. A stop is a
   colour or `(colour, place)`, from 0 to 1 or `"60%"`, so two at one place
   cut the noise into patches, and stops drawn close about 0.5 give it
   contrast. A place may lie outside 0 to 1, for less of it. With no colours it is the
   filter's own four channels. `evolution=` changes it where it stands, and
-  comes back to where it began at every whole number
-- `sigil.fills.grain(drawing, amount=, size=)` lightens and darkens a
-  drawing by chance: a colour, another fill, an image or any other drawing
+  comes back to where it began at every whole number. A frequency across
+  and another down draw it out along a line, and `angle=` turns the line:
+  `base_frequency=(0.01, 0.2), angle="30deg"`
+- `sigil.fills.grain(drawing, amount=, size=, angle=)` lightens and darkens
+  a drawing by chance: a colour, another fill, an image or any other
+  drawing. `size=(40, 1.5), angle="10deg"` is the grain of wood
 - `sigil.fills.distance(path, *stops, repeat=)` lays colours by how far
   from a path's outline they stand, each `(colour, place)` in units, less
   than 0 inside: a soft edge, a border, a glow, or all of them at once,
@@ -3193,7 +3415,9 @@ graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 2
   turned over; two of them are across, then down. `size=` is a width, two
   sides, `"contain"` or `"cover"`, and `position=` where the first tile
   lies, `"center"` or a pair of units or percentages; one that moves with
-  the clock scrolls. `image_rendering="pixelated"` shows each pixel of an
+  the clock scrolls. `angle=` turns all the tiles, laid as they are, about
+  that place, which is the first one's corner, or its middle at
+  `"center"`. `image_rendering="pixelated"` shows each pixel of an
   image as a square where it is laid larger than it is; a drawing is
   sharp at any size and refuses it
 - what depends on the room there is (`"space"`, `"round"`, percentages)
@@ -3207,6 +3431,15 @@ graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 2
 - `sigil.fills.frame(sheet, index, columns=, rows=)` is the region of one
   picture of a sheet of equal ones, counted row by row and round again, so
   `frame(sheet, time * 12, columns=4, rows=2)` plays it
+- `sigil.fills.Spritesheet(image, description)` is a sheet of pictures of
+  any size by the JSON TexturePacker or Aseprite writes beside it, as its
+  text or as `json.load` read it. `frame(name)` is a picture by its name and
+  `frame("walk", time * 12)` one of a run, going round; `frames` and
+  `animations` are all of them. A run is a tag of Aseprite's, played the way
+  it says, one the file lists under `animations`, or pictures named alike up
+  to a number. A picture that was turned or trimmed to fit the sheet is
+  upright and whole again. How long Aseprite holds each picture is not read,
+  and a description of several sheets is refused
 
 A mask by alpha is vectors, so a frame that is one, or a `stack` with one
 in it, needs a graphics device only where its drawings do. By luminance it
@@ -3379,7 +3612,13 @@ JPEG holds no alpha, so what shows through is black.
 
 A drawing is turned into an image by
 `sigil.render_cpu(graphics.finish(), width, height, scale)`, whose
-`pattern()` then repeats it as a paint. Tables, audio, network data and anything else are
+`pattern()` then repeats it as a paint.
+
+`sigil.io.difference(reference, candidate)` compares two pictures of one
+size, each anything `image` reads: how many pixels are `differing`, by how
+much at the `widest`, from 0 to 255, and the `x` and `y` of the widest, or
+`None` where none differ. `tolerance=` passes over what is closer than that,
+and `channels="a"` looks at the alpha alone. Tables, audio, network data and anything else are
 loaded with whatever Python library reads them and reach a sketch as
 numbers.
 
@@ -3456,6 +3695,17 @@ with what is published on the machine now.
   in small letters, is the one function taken. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- An element with `overflow="hidden"` draws what it holds as one group,
+  which is then laid on its own fill, so a blend inside it does not meet
+  that fill: what is painted `"add"` there adds to nothing. A clip was meant
+  only to cut. A test should assert that `box(canvas(plain, width=100,
+  height=100), overflow="hidden", fill="#221166")`, where `plain` draws a
+  black circle in `graphics.layer(blend="add")`, is `(34, 17, 102)` in the
+  middle, as it is without `overflow`; it is `(0, 0, 0)`. Until then state
+  the fill on what is inside.
+- A text along a path is drawn by the pen, in a `canvas` or a paint step,
+  and is no element of its own. A text whose pieces `move` has no line
+  under it or through it.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - A composition that is an element's `fill` is made at the size of the
