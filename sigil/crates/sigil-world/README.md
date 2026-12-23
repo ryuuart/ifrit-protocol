@@ -124,8 +124,9 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - There is no image-based lighting: the surroundings are one colour
   whichever way they are looked at, so metals show lights and that colour
   and no picture of a place.
-- Shadows use Bevy's default cascades, which are sized for scenes a few
-  tens of units across.
+- The shadows of a sun are shared out over the whole depth of the scene
+  before the camera, so in a deep one those far off are coarser than those
+  as near as what the camera looks at.
 - A frame is rendered whole every time it is asked for. Whether the
   scene or what it wears changed is for the caller to know, and not to
   ask.
