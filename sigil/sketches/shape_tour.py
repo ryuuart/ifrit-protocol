@@ -13,11 +13,11 @@ EDIT THESE FIRST
 """
 
 from functools import partial
-from math import dist, inf, radians, tan
+from math import dist, inf
 
-from sigil import Path, kit, sketch
+from sigil import Path, kit, shapes, sketch
 from sigil.elements import Tree, box, row, rule, text
-from sigil.shapes import arrow, blob, circle, contain, inset, polygon, regular_polygon, sector, star
+from sigil.shapes import arrow, blob, circle, contain, inset, regular_polygon, sector, star
 
 LARGE, SMALL = 96, 44
 CELL, BED = 168, 118
@@ -43,23 +43,18 @@ def inscribed(shape):
     """A shape as a function of its box: one drawn round the origin has its circle touch the sides."""
     if not isinstance(shape, Path):
         return shape
-    return contain(shape, view_box=(-1, -1, 2, 2) if shape.bounds()[0] < 0 else None)
+    return shapes.inscribed(shape) if shape.bounds()[0] < 0 else contain(shape)
 
 
 def parallelogram(degrees):
     """A box whose top edge is shifted along by a lean, the whole of it still inside the box."""
-    def shape(width, height):
-        lean = height * tan(radians(degrees))
-        return polygon([(lean, 0), (width, 0), (width - lean, height), (0, height)])
-    return shape
+    return shapes.parallelogram(f"{degrees}deg")
 
 
 def notched(across, down, *, bottom=True):
     """A box with a bite out of each corner, or of the top two, that leaves some of every side standing."""
-    def shape(width, height):
-        bite = min(across, 0.45 * width), min(down, 0.45 * height)
-        return inset(width, height, corner_radius=(bite, bite, *(bite if bottom else 0,) * 2), corner_shape="notch")
-    return shape
+    bite = f"min({across}px, 45%)", f"min({down}px, 45%)"
+    return partial(inset, corner_radius=(bite, bite, *(bite if bottom else 0,) * 2), corner_shape="notch")
 
 
 def rounded(inner, reach):
