@@ -12,7 +12,7 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, sketch
-from sigil.elements import Tree, box, row, rule, span, text
+from sigil.elements import Tree, box, row, rule, text
 
 FACE = "'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif"
 INK = "#e0e3eb"
@@ -25,12 +25,9 @@ SHEET = [
     rule(".japanese", family=FACE, size=SIZE, ink=INK, line_height=1.5),
 ]
 
-# A word joiner holds the characters on either side of it on one line.
-JOINER = "\u2060"
 
-
-def column(*words, depth: float, **declared):
-    return text(*words, classes="japanese", writing_mode="vertical-rl", position="absolute", left=10, top=0,
+def column(words, depth: float, **declared):
+    return text(words, classes="japanese", writing_mode="vertical-rl", position="absolute", left=10, top=0,
                 width=112, height=depth, **declared)
 
 
@@ -48,29 +45,23 @@ def tracking(spacing: float):
                          letter_spacing=f"{spacing}em"), height=104)
 
 
-def closed(words: str):
-    """The words with half an em taken out between each closing bracket and the opening one after it."""
-    first, *rest = words.split("」「")
-    return [first, *(piece for part in rest for piece in (span("」", letter_spacing="-0.5em"), "「" + part))]
-
-
 def page():
     brackets = "「組版」「余白」「行間」"
     return kit.stage(
         kit.comparison(
             kit.figure(
                 paired(column("日本語と組版を学ぶ。", depth=4 * SIZE),
-                       column("日本語と組版を学ぶ。".replace("組", JOINER + "組"), depth=4 * SIZE), 4 * SIZE),
+                       column("日本語と組版を学ぶ。", depth=4 * SIZE, no_line_start="組"), 4 * SIZE),
                 label="KEEP A WORD OPENING TOGETHER", code="House rule: 組 may not start a column",
                 caption="The house rule carries the preceding character forward so 組 cannot open the column."),
             kit.figure(
-                # The hung stop stands past the measure, in a cell of its own.
                 paired(column("文字を組む。", depth=6 * SIZE, align="end"),
-                       column("文字を組む。", depth=7 * SIZE, align="end"), 6 * SIZE),
+                       column("文字を組む。", depth=6 * SIZE, align="end", hanging_punctuation="force-end"), 6 * SIZE),
                 label="LET THE FULL STOP HANG", code="End aligned · hanging::japanese()",
                 caption="Both sentences align to the gold edge. With hanging, the full stop sits beyond it."),
             kit.figure(
-                paired(column(brackets, depth=6 * SIZE), column(*closed(brackets), depth=6 * SIZE), 6 * SIZE),
+                paired(column(brackets, depth=6 * SIZE, text_spacing_trim="space-all"),
+                       column(brackets, depth=6 * SIZE), 6 * SIZE),
                 label="CLOSE THE BRACKET GAP", code="Closing → opening: −0.5 em",
                 caption="Two half-empty bracket cells share less white. "
                         "The marks and their size stay unchanged."),
