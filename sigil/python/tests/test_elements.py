@@ -3385,7 +3385,7 @@ def _with_a_list_to_edit():
     way("a starting style", dict(padding=8, transition="all 1s", starting_style=starting),
         lambda: (room.__setitem__(1, 20), starting.update(fill="#0000ff")))
     outline = Path.rect(0, 0, 20, 30)
-    way("a path", dict(shape=outline, fill="#ff0000"), lambda: outline.extend(Path.rect(20, 0, 20, 30)))
+    way("a path", dict(shape=outline, fill="#ff0000"), lambda: outline.extend(Path.rect(40, 50, 20, 30)))
     kinds = {"a dictionary": dict, "a chain of dictionaries": ChainMap, "a dictionary of a class of its own": UserDict}
     for kind, made in kinds.items():
         accents = made({"accent": "#ff0000"})

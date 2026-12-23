@@ -181,9 +181,21 @@ def test_a_declaration_taken_back_in_a_starting_or_an_ending_style_is_not_stated
     assert (own(tree, "opacity"), held.padding, held.inherited["ink"]) == (0.5, (8, 8, 8, 12), "#000000")
     shown(tree, None, 3.0)
     tree.update(3.5)
-    assert held.leaving and (held.own["opacity"], held.padding) == (pytest.approx(0.75), (8, 8, 8, 8))
+    assert held.leaving and (held.own["opacity"], held.padding) == (pytest.approx(0.75), (8, 8, 8, 10))
     tree.update(5.0)
     assert not held.leaving and held.parent is None
+
+
+def test_a_side_no_longer_stated_changes_to_what_every_sides_comes_to():
+    ways = [(dict(padding=(8, 6), padding_left=12), dict(padding=(8, 6)), 9), (dict(padding_left=12), dict(padding=4), 8),
+            (dict(padding=4), dict(padding=4, padding_left=12), 8), (dict(padding_left=12), {}, 6),
+            (dict(padding=(1, 2, 3, 8), padding_left=12), dict(padding=(1, 2, 3, 8)), 10)]
+    for before, after, half in ways:
+        tree = Tree(100, 100)
+        shown(tree, box(key="a", width=60, height=60, transition="1s linear", **before), 0.0)
+        shown(tree, box(key="a", width=60, height=60, transition="1s linear", **after), 1.0)
+        tree.update(1.5)
+        assert tree.find("a").padding[3] == half, (before, after)
 
 
 ROW = dict(width=10, height=10, transition="opacity 1s linear", ending_style=dict(opacity=0))

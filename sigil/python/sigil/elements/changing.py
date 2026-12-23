@@ -14,10 +14,24 @@ from typing import NamedTuple
 
 from .between import mixing
 from .clean import same
+from .covering import SIDES
 from .style import INHERITED
 from .transition import Plan, Timing
 
 __all__ = ["Changing", "Values"]
+
+# The settings of one side, each with the one that states every side's length and which of its parts it is.
+_ONE_SIDE = {side: (every, index) for every in ("padding", "margin", "inset", "gap")
+             for index, side in enumerate(SIDES[every])}
+
+
+def _side(every: str | None, index: int) -> str | None:
+    """One side's part of CSS text that states one to four lengths, or ``None`` where it is no such text."""
+    parts = every.split() if isinstance(every, str) and "(" not in every else ()
+    if not parts:
+        return None
+    # The left is the right's where it is not said, and every other the first's, or that of the side across from it.
+    return parts[index] if index < len(parts) else parts[index - 2] if index - 2 in range(len(parts)) else parts[0]
 
 
 
@@ -29,12 +43,20 @@ class Values(NamedTuple):
     settings: object
 
     def get(self, name: str):
-        """The value of a declaration, or ``None`` where it is not stated."""
+        """The value of a declaration, or ``None`` where it is not stated.
+
+        One side's that is not stated is that side of what is stated for
+        every side.
+        """
         if name in self.own:
             return self.own[name]
         if name in INHERITED:
             return self.inherited.get(name)
-        return getattr(self.settings, name, None)
+        value = getattr(self.settings, name, None)
+        if value is None and name in _ONE_SIDE:
+            every, index = _ONE_SIDE[name]
+            return _side(getattr(self.settings, every, None), index)
+        return value
 
     def replaced(self, values: dict) -> "Values":
         """These with some declarations at other values, ``None`` for one not stated."""
