@@ -21,7 +21,12 @@ and where each line may go.
   `Span`s that restyle byte ranges with a `Partial`. Feature and
   variation settings are read as CSS writes them, and
   `Partial::unread` names a list Parley cannot read whole, which would
-  otherwise be set by only the settings before its first fault.
+  otherwise be set by only the settings before its first fault. A `Style`
+  also says the `lang` its text is in, how strictly lines break
+  (`line_break`), whether a face made for several sizes is set in the one
+  for the text's (`font_optical_sizing`), how letters are kerned
+  (`font_kerning`) and whether full-width marks that meet give up the blank
+  between them (`text_spacing_trim`).
 - A **`Layout`** is the result: `Line`s with their baselines, `Run`s the
   picture records as glyph runs, and `glyphs()`, each glyph's position,
   advance, cluster and word.
@@ -48,10 +53,11 @@ done on every call to `Paragraph::layout` and `Paragraph::layout_in`.
   `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
   are taken with no alignment and no indent so they serve any.
 - **What names it** is exactly what shaping reads: the text, the
-  `Style`, the `Span`s, and whether the writing mode is vertical. Two
-  paragraphs whose four are equal, numbers by their bits, share what is
+  `Style`, the `Span`s, the characters kept from a line's edges, the boxes
+  in its lines, and whether the writing mode is vertical. Two
+  paragraphs whose six are equal, numbers by their bits, share what is
   kept; any other difference does not reach shaping. A text is found by
-  a hash of the four and then compared with them in full, so another
+  a hash of them and then compared with them in full, so another
   text's shaping is never handed back.
 - **When it goes.** Each kept text weighs its text's bytes and a fixed
   share besides, and when what is kept weighs more than a budget the
@@ -191,6 +197,40 @@ sets no ellipsis either. Its glyphs report the byte the text was cut at, which i
 what `overflow` holds, so every position in the layout is a position in
 the text the caller gave.
 
+`Paragraph::line_margin` is room kept clear before every line and after
+every line that another follows, for what an author sets there. It is no
+part of a line's box.
+
+## The edges of a line
+
+`Paragraph::kinsoku` holds characters no line may start with and characters
+none may end with, besides those the rules of line breaking keep: each takes
+the one beside it along to its line. `Paragraph::hanging_punctuation` stands
+marks past the edges of the lines, so that the letters are what line up: a
+bracket or quote that opens the first line, one that closes the last, and a
+stop or comma at the end of any, where it has no room or always. The names
+are those of the CSS `hanging-punctuation` property.
+
+## Kerning and full-width marks
+
+`Kerning::Optical` measures instead of asking the face's table: each pair of
+letters in a word is brought to the narrowest distance that two of the
+face's own `n` leave between them, read from their outlines at the same
+heights. A text set so is shaped twice, once to be measured.
+
+`SpacingTrim::Normal` takes the blank half out of a full-width bracket or
+stop that meets another, by the face's own feature for it, and
+`SpacingTrim::SpaceAll` leaves every mark a whole character wide.
+
+## Boxes in a line
+
+`Paragraph::inline_boxes` keeps room in the lines for what an author draws,
+an `InlineBox` for each `OBJECT` (U+FFFC) of the text in order. A line may
+break beside one as beside a word, and its `VerticalAlign`, by the names of
+the CSS `vertical-align` property, says where against the line it stands. A
+`Layout` answers where each came to. A tall one opens the line it is in and
+no other.
+
 ## Vertical text
 
 `Paragraph::writing_mode` is `WritingMode::HorizontalTb`, or
@@ -243,6 +283,16 @@ crate's `src/over_parley/installed.rs`.
   `Wrap::Pretty` has no empty line after it, where `Wrap::Wrap` gives
   one.
 - No space is ever narrowed: justified lines are only stretched.
+- Marks hang past the edges of text set to a width, and none past those of
+  a flow's stretches.
+- A full-width mark is trimmed for meeting another and not for standing at
+  a line's edge, and two that a line break parts are trimmed as if they
+  still met. A face with no `halt`, or in a column no `vhal`, keeps them
+  whole.
+- Optical kerning measures a distance where a designer judges an area, so a
+  face with serifs comes out tight.
+- An inline box in a column stands on the line's baseline, not on the
+  column's middle, where the characters that stand upright are centred.
 - The hyphen comes from the face of the run at the line's end, with no
   fallback: a line whose soft hyphen fell to a face with neither U+2010
   nor U+002D ends in no hyphen.
