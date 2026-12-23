@@ -1,0 +1,15 @@
+[package]
+name = "sigil-brush"
+description = "The dabs a natural-media brush lays along a path"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+kurbo.workspace = true
+
+[lints]
+workspace = true

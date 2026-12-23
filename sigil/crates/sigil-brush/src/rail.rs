@@ -1,0 +1,128 @@
+use std::f64::consts::{PI, TAU};
+
+use kurbo::{BezPath, ParamCurve, ParamCurveDeriv, PathEl, PathSeg, Point, Vec2};
+
+/// The fewest and the most places a curve is measured at.
+const STEPS: (f64, f64) = (8.0, 1024.0);
+
+#[derive(Clone, Copy, Debug)]
+struct Station {
+    distance: f64,
+    point: Point,
+    heading: f64,
+}
+
+/// One subpath measured by distance: where it is and which way it runs at
+/// any length along it.
+///
+/// Flattening alone would answer one heading for each straight piece, and
+/// what stands to the side of the path, as a bristle does, would step from
+/// piece to piece. The heading here is the curve's own at each station and
+/// turns evenly between two. A corner is two stations in one place.
+#[derive(Debug)]
+pub(crate) struct Rail {
+    stations: Vec<Station>,
+}
+
+impl Rail {
+    /// A rail for each subpath that has a segment.
+    pub(crate) fn of(path: &BezPath) -> Vec<Self> {
+        let elements = path.elements();
+        let starts: Vec<usize> =
+            (0..elements.len()).filter(|index| matches!(elements[*index], PathEl::MoveTo(_))).collect();
+        let ends = starts.iter().skip(1).copied().chain([elements.len()]);
+        starts.iter().zip(ends).filter_map(|(start, end)| Self::through(kurbo::segments(elements[*start..end].iter().copied()))).collect()
+    }
+
+    fn through(segments: impl Iterator<Item = PathSeg>) -> Option<Self> {
+        let mut stations: Vec<Station> = Vec::new();
+        for segment in segments {
+            let reach = match segment {
+                PathSeg::Line(_) => 0.0,
+                PathSeg::Quad(quad) => quad.p0.distance(quad.p1) + quad.p1.distance(quad.p2),
+                PathSeg::Cubic(cubic) => {
+                    cubic.p0.distance(cubic.p1) + cubic.p1.distance(cubic.p2) + cubic.p2.distance(cubic.p3)
+                }
+            };
+            // The gap between an arc and its chord goes by the square of the
+            // chord, so steps by the root of the length keep it alike for
+            // curves of every size.
+            let steps = if reach > 0.0 { (2.0 * reach.sqrt()).ceil().clamp(STEPS.0, STEPS.1) as usize } else { 1 };
+            let mut last = segment.start();
+            let mut distance = stations.last().map_or(0.0, |station| station.distance);
+            for step in 0..=steps {
+                let share = step as f64 / steps as f64;
+                let point = segment.eval(share);
+                distance += point.distance(last);
+                last = point;
+                let heading = heading(segment, share).or(stations.last().map(|station| station.heading)).unwrap_or(0.0);
+                stations.push(Station { distance, point, heading });
+            }
+        }
+        (!stations.is_empty()).then_some(Self { stations })
+    }
+
+    pub(crate) fn length(&self) -> f64 {
+        self.stations.last().map_or(0.0, |station| station.distance)
+    }
+
+    /// The point and the heading a distance along.
+    pub(crate) fn at(&self, distance: f64) -> (Point, f64) {
+        let after = self.stations.partition_point(|station| station.distance <= distance);
+        if after == 0 {
+            return (self.stations[0].point, self.stations[0].heading);
+        }
+        let before = self.stations[after - 1];
+        let Some(next) = self.stations.get(after) else {
+            return (before.point, before.heading);
+        };
+        let share = (distance - before.distance) / (next.distance - before.distance);
+        let turn = (next.heading - before.heading + PI).rem_euclid(TAU) - PI;
+        (before.point.lerp(next.point, share), before.heading + turn * share)
+    }
+}
+
+/// Which way a segment runs at a share of it, or `None` where it goes nowhere.
+fn heading(segment: PathSeg, share: f64) -> Option<f64> {
+    let slope = |share: f64| -> Vec2 {
+        match segment {
+            PathSeg::Line(line) => line.p1 - line.p0,
+            PathSeg::Quad(quad) => quad.deriv().eval(share).to_vec2(),
+            PathSeg::Cubic(cubic) => cubic.deriv().eval(share).to_vec2(),
+        }
+    };
+    // A curve whose control point lies on its end stands still there, and
+    // runs the way it does a little further in.
+    let inward = if share < 0.5 { share + 1e-3 } else { share - 1e-3 };
+    [slope(share), slope(inward)].into_iter().find(|slope| slope.hypot2() > 1e-18).map(|slope| slope.atan2())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_circle_is_as_long_as_it_is_and_turns_evenly() {
+        let circle = kurbo::Shape::to_path(&kurbo::Circle::new((0.0, 0.0), 50.0), 1e-4);
+        let rails = Rail::of(&circle);
+        assert_eq!(rails.len(), 1);
+        assert!((rails[0].length() - 100.0 * PI).abs() < 0.2);
+        let mut last = rails[0].at(0.0).1;
+        for step in 1..300 {
+            let (point, heading) = rails[0].at(step as f64);
+            assert!((point.to_vec2().hypot() - 50.0).abs() < 0.1);
+            let turn = (heading - last + PI).rem_euclid(TAU) - PI;
+            assert!((turn - 0.02).abs() < 0.004, "{turn} at {step}");
+            last = heading;
+        }
+    }
+
+    #[test]
+    fn a_corner_turns_at_once_and_each_subpath_is_its_own() {
+        let path = BezPath::from_svg("M0 0H10V10 M50 50 L60 50").unwrap();
+        let rails = Rail::of(&path);
+        assert_eq!(rails.iter().map(Rail::length).collect::<Vec<_>>(), [20.0, 10.0]);
+        assert_eq!(rails[0].at(9.99).1, 0.0);
+        assert_eq!(rails[0].at(10.01).1, PI / 2.0);
+    }
+}
