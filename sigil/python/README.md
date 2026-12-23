@@ -183,7 +183,9 @@ state is a stack:
   `"source-out"`, `"source-atop"`, `"destination-over"`,
   `"destination-atop"` and `"xor"` are the rest. What is beneath is
   everything drawn so far in the enclosing layer, so a cut meant for one
-  drawing is made inside a layer that holds that drawing alone
+  drawing is made inside a layer that holds that drawing alone. An
+  `opacity=` beyond 0 to 1 is read as the nearer end, and a `blur=` that is
+  below 0 or not finite is refused
 - pictures and images: `image`, `draw`. `image` draws an `Image` at a
   place, stretched to a size if one is given. `source=(x, y, width,
   height)` draws that part of its pixels, with nothing from beside the
@@ -463,6 +465,10 @@ Three functions of an index and a time answer one:
 - `jitter(index, time, reach)` trembles within `reach`. Held at one time
   it is a scatter: `enter(index, time, jitter(index, 0, Move((40, 40), rotate=0.4)))`.
 
+In the first two `each` is a length of time of 0 or more, and so is the
+`duration` of `enter`, whose `fade` is a share from 0 to 1. To run a wave
+the other way, give `origin="last"` with the `count`.
+
 Any other is a move times a function of time, or one whose parts are:
 `Move(scale=1.4) * motion.envelope(since)`, and
 `Move(scale=squash(time - motion.stagger(piece.index, "30ms")))` where
@@ -472,9 +478,10 @@ is the `paint`, a `color.mix` by a `motion.tween`.
 `scramble(content, time)` answers text, each letter of it drawn by chance
 until it settles, for the pen, an element or a page to set; in a
 fixed-width family the line keeps its place. `waiting=" "` leaves a letter
-blank until its turn comes, `settle=(0.35, 0.95)` has chance say how much of
-its turn each goes on changing for, and `origin=` is as for `enter`.
-`sketches/glyph_effects.py` shows each.
+blank until its turn comes, `settle` is the share of its turn, from 0 to 1,
+that a letter goes on changing for, or two shares, `settle=(0.35, 0.95)`,
+for chance to give each its own between, and `origin=`, `each` and
+`duration` are as for `enter`. `sketches/glyph_effects.py` shows each.
 
 ## Pages: `sigil.page`
 
@@ -572,36 +579,35 @@ Keyword arguments are declarations, of three groups:
   `overflow` and the rest. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`, `"0 0 1px"`, a zero
   needing no unit), a tuple or a list is its parts in
-  order, each a number or text. A setting for one side stands over the one
-  for every side, in whatever order they are written: `padding_left` over
-  `padding`, `bottom` over `inset`, `column_gap` over `gap`. Of a border's
-  widths, colours and styles, the one written last decides. The surface is the tree's width by
-  height at its corner, whatever its own declarations or a rule state of
-  its size or where it stands; what it states inside it, such as
-  `padding` or `gap`, it keeps. The box layout puts every edge it places
-  on the whole unit of the surface nearest it, as Taffy rounds, so how
-  wide a box comes out depends on where it starts: a box 10.4 wide is 10
-  wide where it starts at 0, and 11 where it starts at 0.4 and so ends at
-  10.8. A text's box is a whole number of units each way, so that rounded
-  it is never smaller than what is set in it, and the text keeps the
-  lines it was laid out with in the room it had before its edges were
-  rounded, aligned in the room it is painted in.
-  An element whose `position` is `"absolute"` leaves the flow, and its
-  insets, percentages and size are measured against its containing block:
-  the room inside the border of the nearest element it is in whose
-  `position` is not `static`, or the surface when there is none. So a box
-  that something stands freely in says `position="relative"`. `"fixed"` is
-  measured against the surface whatever it is in. In a direction with no
-  inset it stands where the box it is in would put it: at the start of a
-  row or a column as its only child, or after what is before it in a
-  `"block"`. It is painted with the box it is in, so that box's transform
-  moves it and its `overflow` cuts it, and a transform makes no
-  containing block, which are CSS's rules only where the box is
-  positioned.
-  `align_items="baseline"`, and `align_self` on one element, stand texts
-  on one line, by the first line of each or of what a box holds first; an
-  element with no text in it stands on its bottom edge. Each box is on a
-  whole unit still, so two lines agree to within one.
+  order, each a number or text. Of what one element states, a setting for
+  one side stands over the one for every side, in whatever order they are
+  written: `padding_left` over `padding`, `bottom` over `inset`,
+  `column_gap` over `gap`. Of a border's widths, colours and styles, the one
+  written last decides. The surface is the tree's width by height at its
+  corner, whatever its own declarations or a rule state of its size or where
+  it stands; what it states inside it, such as `padding` or `gap`, it keeps.
+  The box layout puts every edge it places on the whole unit of the surface
+  nearest it, as Taffy rounds, so how wide a box comes out depends on where
+  it starts: a box 10.4 wide is 10 wide where it starts at 0, and 11 where
+  it starts at 0.4 and so ends at 10.8. A text's box is a whole number of
+  units each way, so that rounded it is never smaller than what is set in
+  it, and the text keeps the lines it was laid out with in the room it had
+  before its edges were rounded, aligned in the room it is painted in. An
+  element whose `position` is `"absolute"` leaves the flow, and its insets,
+  percentages and size are measured against its containing block: the room
+  inside the border of the nearest element it is in whose `position` is not
+  `static`, or the surface when there is none. So a box that something
+  stands freely in says `position="relative"`. `"fixed"` is measured against
+  the surface whatever it is in. In a direction with no inset it stands
+  where the box it is in would put it: at the start of a row or a column as
+  its only child, or after what is before it in a `"block"`. It is painted
+  with the box it is in, so that box's transform moves it and its `overflow`
+  cuts it, and a transform makes no containing block, which are CSS's rules
+  only where the box is positioned. A grid that holds nothing is as tall as
+  the tracks it states. `align_items="baseline"`, and `align_self` on one
+  element, stand texts on one line, by the first line of each or of what a
+  box holds first; an element with no text in it stands on its bottom edge.
+  Each box is on a whole unit still, so two lines agree to within one.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
   layout hears none of it. Its own box: `fill`, anything a graphics fills
   with (a colour, a `Gradient`, an `Image` or its `pattern()`, a composition, or a surface a
@@ -620,18 +626,18 @@ Keyword arguments are declarations, of three groups:
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
   `align`, `text_shadow`, and the style properties of `sigil.text.layout`
   (`family`, `size`, `weight`, `line_height`, `lang`, `font_kerning`,
-  `hanging_punctuation`, `line_margin` and the others). An element
-  that states none has the value of the element it is in. So is
-  `image_rendering`, how the pixels of images are shown, and `variables`,
-  below.
+  `hanging_punctuation`, `line_margin` and the others), any of which may
+  stand on a box for the texts in it. An element that states none has the
+  value of the element it is in. So is `image_rendering`, how the pixels of
+  images are shown, and `variables`, below.
 
 What an element declares stays as it was given. A list is held as a
-tuple and a dictionary as a copy, however deep one is in another, so a
-sketch that edits its own afterwards changes no element; an image, a
-path, a maker and a function are held as they are, and so is what the
-element shows. An element refuses to
-have anything set on it, and its `settings`, `own`, `inherited`,
-`declared` and `options` refuse to be written into.
+tuple, and a dictionary, any other mapping and a `sigil.Path` as a copy,
+however deep one is in another, so a sketch that edits its own afterwards
+changes no element; an image, a maker and a function are held as they are,
+and so is what the element shows. An element refuses to have anything set on
+it, and its `settings`, `own`, `inherited`, `declared` and `options` refuse
+to be written into.
 
 A length is a number of the surface's units, which are CSS's px, or text
 that names its unit: `"12px"`; `"12pt"`, a point being 96/72 of a unit;
@@ -644,19 +650,19 @@ several in one text or a tuple (`padding="0.5rem 1.5rem"`,
 `padding=("0.5rem", 24)`) and inside grid tracks (`"repeat(2, 10em)"`,
 `"minmax(4rem, 1fr)"`), and the settings a kind starts its elements
 from; `size`, `letter_spacing` and `word_spacing`, on an element or a
-span; `border_radius`; an outline's and a stroke's lengths; `blur`; `translate_x`, `translate_y` and
-`transform_origin`; and the lengths of a `Shadow`. A layout of a
-sketch's own is given its settings as written. A percentage is taken in
-CSS's box properties, in `translate_x`, `translate_y` and
-`transform_origin`, and in a gradient's `at` and stops, and nowhere
-else. `line_height` is a multiple of the size, a number, or `"normal"`,
-as tall as the face asks and what text has unasked, and refuses a
-length. A `letter_spacing`, `word_spacing` or `text_shadow` in ems is
-times the size of the element that states it, and what is in that
-element inherits it in units. A span's `size` in ems is times the size
-of the text or span it is in.
-When the size an em or a rem is times changes, by a new description or
-by `placed.set`, every length worked out from it changes too.
+span; `line_margin`; `border_radius`; an outline's and a stroke's lengths;
+`blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
+of a `Shadow`. A layout of a sketch's own is given its settings as written.
+A percentage is taken in CSS's box properties, in `translate_x`,
+`translate_y` and `transform_origin`, and in a gradient's `at` and stops,
+and nowhere else. `line_height` is a multiple of the size, a number, a
+length as text, such as `"22px"` or `"1.5em"`, or `"normal"`, as tall as the
+face asks and what text has unasked. A `letter_spacing`, `word_spacing`,
+`line_margin` or `text_shadow` in ems is times the size of the element that
+states it, and what is in that element inherits it in units. A span's `size`
+in ems is times the size of the text or span it is in. When the size an em
+or a rem is times changes, by a new description or by `placed.set`, every
+length worked out from it changes too.
 
 A number is anything Python counts as one (a `numbers.Number`), numpy's
 and a `Fraction` among them, but not a truth value, `True`, `False` or
@@ -743,7 +749,12 @@ beneath the element's own keywords: they are sorted by the element's
 kind and read as its own are. The element's keywords beat every rule, a
 rule beats what the element's kind starts from, `None` on the
 element takes a name back from the rules too, and `None` in a rule takes it
-back from the rules weaker than that one. Among matching rules the
+back from the rules weaker than that one. As in CSS, what a stronger level
+states of every side takes the place of what a weaker one says of one of
+them: with `padding=10` on an element a rule's `padding_left` says nothing,
+and `padding=None` takes that back too. So do `margin`, `inset`, `gap`,
+`overflow`, `border_width` and the others that state several at once, and
+so does what `placed.set` states over what stood. Among matching rules the
 more specific wins (its classes and `:root` counted first, then its
 kind; `*` weighs nothing; a comma list weighs the alternative that
 matched), then the rule of the sheet given nearer the element, then the
@@ -951,7 +962,8 @@ box(fill=[linear("to right", "#ffffff66", "transparent"), "#8a3b2e"], fill_blend
 `fill="currentcolor"` is the ink in force where the element stands, and
 `ink="currentcolor"` the ink of the element it is in, which takes a rule's
 ink back. A span's `ink` and the colour of a `Shadow` are colours, and
-refuse the word.
+refuse the word. A gradient's stop does not take it either: write the
+colour itself there.
 
 Beneath them is one seam: `fill`
 takes any function of the box's width and height that returns what a
@@ -1031,7 +1043,9 @@ is laid once, from the box's corner. `blur()`, `drop-shadow()` and
 `opacity()` and a mask by alpha are recorded as any painting is; any other
 filter, a backdrop and a mask by luminance are made on the graphics
 device, as fine as the element is enlarged to, and what holds the element
-is recorded anew in each frame.
+is recorded anew in each frame, whether or not the effect shows where the
+element stands, so one off the surface or scaled to nothing shows once what
+holds it is moved or scaled back.
 
 A shape changes what is painted and nothing else: layout places the box
 and a point hits the box. A shadow of a shape takes no `spread` and a
@@ -1050,8 +1064,11 @@ it, moving no sibling and leaving its `bounds` where they were:
   as `rotate` is;
 - `transform_origin`: the point the turn, the scale and the lean hold
   still, across then down, each a length from the box's corner, a
-  percentage of the box, or `left`, `center`, `right`, `top`, `bottom`.
-  Unstated, it is the box's centre;
+  percentage of the box, or `left`, `center`, `right`, `top`, `bottom`. Two
+  words may stand in either order, and one part alone leaves the other at
+  the middle: `"top"` is `"center top"`. Unstated, it is the box's centre.
+  The `at` of a gradient, an `object_position` and the `position` of a tile
+  are read the same way;
 - `offset_path`: a path the element's `transform_origin` stands on, CSS's
   motion path, as a `sigil.Path` or CSS's `'path("M0 0 L90 40")'`. It is
   drawn from the top left corner of the box the element is in, so the
@@ -1071,12 +1088,13 @@ where it stands. `placed.transform` is what they come to, as a
 A text shows strings and spans, in the order they read:
 `text("Signal ", span("lost", weight=700, ink="#ff5a4e"))`. A
 `sigil.elements.span(*parts, **style)` states the type and ink of its
-stretch: `ink`, a colour, and any style property of `sigil.text.layout`.
-What it does not state is the text element's, or that of the span it is
-in. The text is still one paragraph, broken, aligned and measured as a
-whole, and its shadows are cast by every span alike. Where no span states
-an ink the element's ink paints, so stating another ink sets nothing
-again.
+stretch: `ink`, a colour, and any style property of `sigil.text.layout` but
+`no_line_start`, `no_line_end`, `hanging_punctuation` and `line_margin`,
+which are of a whole text and are refused there. What it does not state is
+the text element's, or that of the span it is in. The text is still one
+paragraph, broken, aligned and measured as a whole, and its shadows are cast
+by every span alike. Where no span states an ink the element's ink paints,
+so stating another ink sets nothing again.
 
 How a text is broken is its own: `wrap`, `max_lines`, `ellipsis`,
 `indent`, `hanging`, `paragraph_spacing` and `writing_mode` are keyword
@@ -1145,10 +1163,13 @@ one element to the next: `orphans` lines of it stay before the break and
 in CSS.
 
 The text is shaped once however many show it, and is set again only when
-it, a room it is set in or what stands in that room changes. Text set
-round something, in columns or through a flow takes for each line all
-that fits, whatever its `wrap`, and vertical text runs round nothing and
-stands in no columns but its own (`sketches/flowing_text.py`).
+it, a room it is set in or what stands in that room changes. More than one
+arrangement may fit such a text, so each layout of a tree that holds a
+float, a `wrap_flow` or a flow starts from none, and a tree kept from the
+frame before comes to the one a new tree comes to. Text set round something,
+in columns or through a flow takes for each line all that fits, whatever its
+`wrap`, and vertical text runs round nothing and stands in no columns but
+its own (`sketches/flowing_text.py`).
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch makes one in `setup`, hands it the whole description
@@ -1521,27 +1542,31 @@ from the element, what reaches it and what it shows; `measure(placed,
 known_width, known_height, width, height)`, that size, for a kind that
 is `measured`, where a known length is one layout decided for the
 content inside the padding and border, and both known are the room the
-content is laid out in, which the box layout tells it last (the box layout
-measures a plain text itself, and asks the text's `measure` only for one
-that runs round something, stands in columns or a flow, or is lined up by
-its baseline); and `paint(graphics, placed)`, which draws what the element shows. Its box is painted before that, the same way for every
-kind. A fourth, `volatile(placed)`, says whether the element may paint,
-or measure, otherwise with nothing about it changed, and is false unless
-a kind says otherwise. A tree keeps what an element painted, from its
-box's own corner, and paints it again wherever the element is moved to
-(by layout, its offset or its transform) while nothing the element
-states or holds, and nothing of its size, changes. So a kind whose
-`paint` reads anything else (where the element stands on the surface,
-the elements around it, or what the sketch keeps) answers true and is
-painted every time, and a measured kind that answers true is asked
-`depends` at every render and paint too. The canvas does, since its
-function is called each time it is painted, and so does an image of
-anything but an `Image`, whose maker may make another picture, of another
-size. A measured kind whose content stands on a line answers
-`has_baseline(placed)` true and `baseline(placed, width)` with how far down
-that is, which is what lines it up by baseline. The box, text, canvas and image are kinds written this way, and a
-sketch writes another the same way and builds its elements with
-`sigil.elements.Element(kind, children, **declared)`:
+content is laid out in, which the box layout tells it last, in a block as in
+a row or a grid (the box layout measures a plain text itself, and asks the
+text's `measure` only for one that runs round something, stands in columns
+or a flow, or is lined up by its baseline); and `paint(graphics, placed)`,
+which draws what the element shows. Its box is painted before that, the same
+way for every kind. A fourth, `volatile(placed)`, says whether the element
+may paint, or measure, otherwise with nothing about it changed, and is false
+unless a kind says otherwise. A tree keeps what an element painted, from its
+box's own corner, and paints it again wherever the element is moved to (by
+layout, its offset or its transform) while nothing the element states or
+holds, and nothing of its size, changes. So a kind whose `paint` reads
+anything else (where the element stands on the surface, the elements around
+it, or what the sketch keeps) answers true and is painted every time, and a
+measured kind that answers true is asked `depends` at every render and paint
+too. The canvas does, since its function is called each time it is painted,
+and so does an image of anything but an `Image`, whose maker may make
+another picture, of another size. A measured kind whose content stands on a
+line answers `has_baseline(placed)` true and `baseline(placed, width)` with
+how far down that is, which is what lines it up by baseline. What a kind
+raises in one of its methods is what the sketch reads. Fonts set one text at
+a time, so laying a tree out from inside the setting of another text, as
+from the `band` of a flow, raises `RuntimeError`. The box, text, canvas and
+image are kinds written this way, and a sketch writes another the same way
+and builds its elements with `sigil.elements.Element(kind, children,
+**declared)`:
 
 ```python
 from sigil.elements import PAINT, Element, Kind
@@ -1624,7 +1649,8 @@ tree.update(1.0)                      # "review" begins to leave
 seconds, so `transition=0.3` moves everything. A name covers what CSS has
 it cover: `padding` its four sides, `border_color` the four edges',
 `translate`, `scale`, `skew` and `transform` the transform declarations. A
-name no such element declares is refused when it is rendered.
+name no such element declares is refused when it is rendered. A side that is
+no longer stated changes to what the declaration for every side gives it.
 
 - **What moves.** Every declaration with something between its two values:
   numbers, lengths, angles, colours, shadows and strokes paired in order,
@@ -1646,22 +1672,23 @@ name no such element declares is refused when it is rendered.
 - **Entering.** `starting_style` is a dictionary of declarations, CSS's
   `@starting-style`: what the element changes from on the frame it is
   first mounted. Those of every rule that matches are laid over one
-  another, and the element's own over them.
+  another, and the element's own over them. `None` in it, as in an
+  `ending_style`, takes the declaration back at that moment.
 - **Leaving.** `ending_style`, named to match it, is what an element
   changes to when a description leaves it out. Until it has, it stays
   mounted among its siblings, in the flow, as an element whose
   `display: none` waits for a transition does in CSS, so
-  `dict(opacity=0, height=0)` closes the gap it leaves. With
-  `position="absolute"` in it, the element stands where it stood, out of
-  the flow, and the others take its place at once. What it holds stays as
-  it was. A `transition`, or a `transition_delay` alone, in it is how the
-  element changes as it leaves, in place of the one it states, so the last
-  of a list may be the first to go. `placed.leaving` says that one is; `tree.find`, `tree.bounds` and
-  `tree.hit` pass it over. Described again before it has gone, an element
-  with a `key` is the same one and turns back; one without is another.
-  Nothing stated, or nothing that takes time, and an element is let go in
-  the render that leaves it out: its `parent` is `None`, as a node's taken
-  out of a document is.
+  `dict(opacity=0, height=0)` closes the gap it leaves and `dict(fill=None)`
+  fades its fill away. With `position="absolute"` in it, the element stands
+  where it stood, out of the flow, and the others take its place at once.
+  What it holds stays as it was. A `transition`, or a `transition_delay`
+  alone, in it is how the element changes as it leaves, in place of the one
+  it states, so the last of a list may be the first to go. `placed.leaving`
+  says that one is; `tree.find`, `tree.bounds` and `tree.hit` pass it over.
+  Described again before it has gone, an element with a `key` is the same
+  one and turns back; one without is another. Nothing stated, or nothing
+  that takes time, and an element is let go in the render that leaves it
+  out: its `parent` is `None`, as a node's taken out of a document is.
 
 A change begins at the first time the tree is told after the description
 that made it, so between `tree.render` and the frame's painting a tree
@@ -1832,7 +1859,8 @@ tree.render([
 - Data is pairs, values alone (at 0, 1, 2 and on), a mapping, a NumPy
   array, or records with `x=` and `y=` naming what is read from each: a
   key, an attribute, a place in a sequence, or a function. A `line` and an
-  `area` also take a function of x. `None` and `nan` leave a gap
+  `area` also take a function of x. `None` and a number that is not finite
+  leave a gap, and stretch no scale
 - `x=` and `y=` are scales or domains: `(0, 100)`, two dates, or a list of
   names. The range is the plot's box, whatever the scale says. One left out
   is found from the data, rounded outward to a tick, and what `bars` stand
@@ -1840,6 +1868,8 @@ tree.render([
 - `fill=` and `radius=` on `bars` and `dots` may be functions of the
   record. `base=` on `area` and `bars` is what they are measured from, so a
   function that answers the sum so far stacks one layer on another
+- A `width`, a `stroke_width`, a `radius` or a `corner_radius` below 0 and
+  `samples` below 1 are refused where the layer is written
 
 The axes find room inside the box for their own words, so the field moves
 as the words change; `axis("y", room=40)` holds it still. Nothing states a
@@ -1908,9 +1938,9 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   `alpha`
 - lights: `sun` (lux), `lamp` and `spot` (lumens); `shadows=True` casts.
   The light of a lamp or a spot falls off with the square of the distance
-  and has no end, unless a `range=` brings it to nothing that far off.
-  `sigil.world.lumens(illuminance, distance)` is the intensity that
-  delivers so many lux so far away, so
+  and has no end, unless a `range=` brings it to nothing that far off;
+  `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
+  distance)` is the intensity that delivers so many lux so far away, so
   `lamp((0, 3, 2), intensity=lumens(5000, 3.6))` lights what is there as a
   sun of 5000 lux does
 - cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
@@ -2096,7 +2126,8 @@ A graphics, a page or a tree in a composition is drawn from the
 composition's top left corner in its own units, and a world is stretched
 over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
 makers and nodes bottom to top,
-`layer(maker_or_node, opacity=, blend=, transform=, blur=)` places one,
+`layer(maker_or_node, opacity=, blend=, transform=, blur=)` places one, its
+`opacity` held to 0 to 1 and its `blur` a finite number of 0 or more,
 `node.blurred(sigma)` blurs a node, `node.faded(amount, toward)` moves it
 that much of the way to a colour, or to nothing, `previous()` is the last finished
 frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
@@ -2516,16 +2547,20 @@ place = place.step(400, 1 / 60)                                    # in `update`
 - `stagger(index, each)` is the delay of one of a run of things, each
   after its neighbour. `origin=` is where the run sets out from: `"first"`,
   `"last"`, `"center"`, `"edges"` or an index, and all but `"first"` and an
-  index need the `count`
+  index need the `count`, which is at least 1. The item asked for is one
+  from 0 to `count - 1`, or 0 or more where no `count` is given, and any
+  other is refused. An `each` below 0 has each begin before its neighbour
 - `beat(progress, index, count)` is how far one of them is through its own
   move, 0 to 1, when the whole run is fitted to a `progress` from 0 to 1:
-  for a run whose length is said and not its delays
+  for a run whose length is said and not its delays. Its `each` and its
+  `duration` are lengths of time of 0 or more
 - `spring(time, start, end)` is where a spring is, let go at time 0, and a
   `Spring` one that keeps its `value` and `velocity` for a target that
   moves: `step(target, elapsed)` answers the next, a `Spring` too, and one
   long step comes to what many short ones do. Either is said by a
   `stiffness` and a `damping`, or by a `period`, how long one swing takes
-  undamped, and a `damping_ratio`, 1 for no overshoot
+  undamped, and a `damping_ratio`, 1 for no overshoot. Damping is 0, a
+  swing that never dies, or more
 - `hold(time, frequency=)` is the time at which the current step began, so
   what is drawn at it moves so many times a second, and
   `step_index(time, frequency=)` which step that is; either takes a
@@ -2572,10 +2607,10 @@ with `step=`; to hold a value for a while, draw it for the step the time is
 in, `random(step_index(time, frequency=3))`. A tuple is a place:
 `random((column, row))` is a draw for a cell of a grid, and
 `noise((x, y), 0, 1, octaves=4)` a field, which `noise((x, y, time))` moves.
-For a sequence drawn once in `setup`,
-Python's `random.Random(seed)` serves as well. The waves, `noise`,
-`random`, `hold`, `step_index` and `decay` take a NumPy array and give one
-back, and so may each part of a place be one.
+`falloff` is a number of 0 or more. For a sequence drawn once in `setup`,
+Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
+`hold`, `step_index` and `decay` take a NumPy array and give one back, and
+so may each part of a place be one.
 
 ## Points under forces: `sigil.physics`
 
@@ -2671,9 +2706,9 @@ two to four of either, clockwise from the top left, the shapes in a list
 or in text such as `"bevel square"`, so
 `corner_radius=(14, 0)` cuts one diagonal pair. A rectangle's radius may be
 CSS's text too: `"45%"` of its side, or `"min(26px, 45%)"`, which leaves
-some of every side standing. Radii too large for the
-sides are scaled down together, so a large one makes a pill, or with
-`"squircle"` a superellipse.
+some of every side standing. One below 0 is refused, as in CSS, and a
+`min()` may hold another. Radii too large for the sides are scaled down
+together, so a large one makes a pill, or with `"squircle"` a superellipse.
 
 Then the ones CSS has no word for. They go round `(x, y)` at a `radius`,
 the origin and 1 until given; what lies inside them is a share of the
@@ -2705,7 +2740,8 @@ where it ends as it began.
 `rounded(shape, distance)` bends every corner of any shape, from that far
 before it along the outline to as far after it, so a sharp tip keeps its
 reach. A path answers a path, its distance in the path's own units; a
-function of a box answers another, its distance in the element's.
+function of a box answers another, its distance in the element's. A
+distance of 0 leaves the shape as it is, and one below 0 is refused.
 
 A shape whose corners are a fixed size is a function of its box, which
 `inset` is, and `parallelogram(lean)`, a box whose sides lean by one angle
@@ -2755,10 +2791,15 @@ brush.paint(graphics, shapes.curve([(230, 250), (330, 180), (450, 240)]), soft_l
 
 `sigil.brush.paint(graphics, path, brush)` is the whole of it. `color=` is
 the pen's stroke colour unless given, and is refused where that is none or
-a gradient; its alpha fades the stroke as a whole. `size=` is the brush's
-own unless given. The same call paints the same stroke, and another `seed`
-another by the same brush. `start` and `end` are the part of the path that
-is painted, so a stroke is written while it is watched by moving `end`.
+a gradient; its alpha fades the stroke as a whole. A pen's stroke is black
+until it is told another, in an element's `canvas` too, whose ink is the
+pen's fill alone. `size=` is the brush's own unless given. The same call
+paints the same stroke, and another `seed` another by the same brush, a
+negative one its own. `start` and `end` are the part of the path that is
+painted, as shares of each subpath, so a stroke is written while it is
+watched by moving `end`, and a part that holds nothing, such as `end=0`,
+lays nothing. Each subpath is a stroke of its own: a line that goes nowhere,
+or a point that is closed, is one dab, and a `move_to` alone leaves no mark.
 
 The stock brushes are `sigil.brush.pencil`, `ink`, `nib` (a broad pen held
 at one angle), `marker`, `charcoal`, `pastel`, `crayon`, `dry_brush`,
@@ -2781,9 +2822,10 @@ share of it, so `size` alone makes it larger:
 - **How it covers.** `flow` is how much one dab covers, and dabs laid over
   one another build up. `opacity` is how much the stroke covers as a whole,
   however its dabs overlap, and `blend` how it meets what is beneath.
-  `paper` is a paint that stands still on the surface and lets the stroke
-  through where it is opaque: the tooth of a paper, as an image's
-  `pattern()`
+  `paper` is a paint that lets the stroke through where it is opaque: the
+  tooth of a paper, as an image's `pattern()`. It is laid from the pen's
+  origin, so every stroke drawn from one place shares it, and it moves
+  where the pen is moved
 
 **The hand.** `pressure=`, `speed=`, `tilt=`, `azimuth=` and `twist=` are
 what the hand did: one number for the whole path, or a run of them spread
@@ -2799,15 +2841,16 @@ for each dab, over the stretch `over=(0, 1)`. A setting may have several.
 
 `sigil.brush.dabs(path, brush)` answers where the dabs stand as arrays,
 `at`, `rotate`, `scale` and `opacity`, for a sketch that puts something of
-its own there. A stroke is one operation of the picture however many dabs it
-has. It needs NumPy (`sketches/brushes.py`).
+its own there; they are the sketch's to write into. A stroke is one
+operation of the picture however many dabs it has. It needs NumPy
+(`sketches/brushes.py`).
 
 Limits: a stroke is of one colour. Bristles jump where a path turns a
 sharp corner. The speed is what the sketch says it is, since a path has no
 time in it. The dabs are worked out at every call, so a stroke that does
-not change is drawn once, on a graphics of its own that is then shown. A `watercolor` stroke has no pigment gathered along its edge, and
-no brush fills an area: a wash is many faint shapes laid in one layer, and
-a hatching strokes drawn under a `layer(clip=)`.
+not change is drawn once, on a graphics of its own that is then shown. A
+`watercolor` stroke has no pigment gathered along its edge, as an area
+covered by `sigil.brush.fill` has with `edge=`.
 
 ## Paths made of paths: `sigil.paths`
 
@@ -2834,17 +2877,23 @@ graphics.path(badge)
   covers and no other does, and `exclude` what an odd number covers
 - `sigil.paths.offset(path, distance)` moves the edge of an area outward,
   or inward when the distance is less than 0. `join=` is `"miter"`,
-  `"round"` or `"bevel"`, as for a stroke, with a `miter_limit`
+  `"round"` or `"bevel"`, as for a stroke, with a `miter_limit`. The time it
+  takes grows about as the corners do, and an outline of several thousand
+  takes longer than a frame, so work that out in `setup`
 - what of a path that crosses itself is inside it is said by
   `fill_rule="nonzero"` or `"evenodd"`, or for the first four a list of one
   for each path. A subpath left open is closed by a straight line. What is
-  answered fills the same by either rule, and where nothing is left it is a
-  path with nothing in it
+  answered fills the same by either rule, slivers far thinner than the size
+  of what was combined are left out, and where nothing is left it is a path
+  with nothing in it
 
 **Weaving.** `sigil.paths.crossings(*paths, width=)` finds every place the
 paths cross each other or themselves, and says which passes over, so that
-each goes over and under in turn. Draw every path, then draw again the
-short stretch that lies on top at each crossing:
+each goes over and under in turn. Paths cross where one goes over to the
+other side of the other, once, at a corner or along a stretch they share;
+paths that touch, end on one another, or part on the side they met on do not
+cross, so two closed paths cross an even number of times. Draw every path,
+then draw again the short stretch that lies on top at each crossing:
 
 ```python
 from sigil import Graphics, paths, shapes
@@ -2874,9 +2923,11 @@ that they reach past the ends of the edge's patches and leave no seam.
 Nothing is kept from one call to the next, so what does not move is worked
 out once, in `setup` (`sketches/path_operations.py`).
 
-Limits: paths that touch, end on one another or run along each other do not
-cross there. Where three lines cross at one point their patches overlap and
-the last drawn lies on top. `width` is one for every path of a call.
+Limits: where three lines cross at one point their patches overlap and
+the last drawn lies on top. `width` is one for every path of a call. Where
+many lines run along one another, two that only touch may be answered as
+crossing twice in one place, and a line may go over twice running; see
+`crates/sigil-path`.
 
 ## Curves and wires: `sigil.route`
 
@@ -3320,9 +3371,11 @@ way. An array of one number a pixel is grey, or with
 `sigil.io.save(image, path, quality=)` writes the format the path's name
 ends in, and `sigil.io.encode(image, "webp", quality=0.24)` answers the
 bytes. PNG is written here, and every other format by Pillow, which
-`pip install pillow` installs. A quality is from 0, the smallest, to 1;
-WebP at 1 keeps every pixel, and JPEG holds no alpha, so what shows
-through is black.
+`pip install pillow` installs. `"jpg"` names JPEG as `"jpeg"` does, and a
+format may also be named as a web page's canvas names it, `"image/png"`,
+`"image/jpeg"` or `"image/webp"`. A quality is from 0, the smallest, to 1;
+WebP at 1 keeps every pixel, the colour under a transparent one too, and
+JPEG holds no alpha, so what shows through is black.
 
 A drawing is turned into an image by
 `sigil.render_cpu(graphics.finish(), width, height, scale)`, whose
@@ -3363,27 +3416,46 @@ with what is published on the machine now.
   that a span refuses to be written to, and that a list given as content
   and edited leaves what both trees show unchanged. Until then make
   another span, and give such a kind a new list or a tuple.
-- `None` in a `starting_style` or an `ending_style` does nothing: the
-  element keeps what it had, where in a declaration or a rule `None` takes
-  a name back. It was evidently meant to do so here too. A test should
-  assert that a red box with
-  `ending_style=dict(fill=None), transition="1s"` fades to no fill when it
-  is no longer described, or that the `None` is refused by the name
-  `fill`. Until then write what it ends as: `fill="transparent"`.
-- `transform_origin="bottom left"` is read as the top right corner. The
-  first word is taken across and the second down whatever the words are,
-  and one word alone, `"top"`, is refused; CSS reads the words in either
-  turn, and the other part of one alone as `center`. The `at` of a `radial`
-  and a `sweep` and the `transform_origin` of a glyph's piece are read by
-  the same function. A test should assert that `"bottom left"` equals
-  `"left bottom"` and `"top"` equals `"center top"`. Until then write
-  across, then down.
-- A border side whose style is `"none"` is refused under a layout of a
-  sketch's own whose settings have no `border_width`, with `TypeError`
-  saying that `border_width` is not something a box declares there. A
-  border with a style that is drawn is taken. A test should assert that
-  `box(border_top=(2, "none", "red"))` mounts under such a layout and
-  paints no border.
+- `"currentcolor"` is refused as the colour of a gradient's stop, in
+  `linear`, `radial`, `sweep` and the CSS text of one, with `TypeError` or
+  `ValueError` saying that it is not a colour: a stop's colour is read when
+  the gradient is written, and the ink is known only when the element is
+  painted. It was meant to stand for the element's ink, as CSS has it. A
+  test should assert that `box(ink="lime", fill=linear("currentcolor",
+  "currentcolor"))`, the same in CSS text, as a `stroke` and in a `radial`
+  and a `sweep`, and with a stop before 0, paints every pixel lime, and
+  that a box whose ink changes between frames paints what a new tree does.
+  An ink that is itself a gradient or an image has no one colour to stand
+  for, and what a stop shows then is to be decided. The fills of
+  `sigil.fills` are drawn for no element, so they have no ink to take.
+- What Python counts equal is one value to a tree, so `True` given where
+  `1` stood, or `1.0`, is passed over, and a kind of a sketch's own that
+  shows the two otherwise goes on showing the first, where a new tree shows
+  the second. A kept tree was meant to draw what a new one does. A test
+  should assert that a kind that writes `repr(placed.own["level"])` paints
+  the same in both after `level=1` is described as `level=True`. Until then
+  give such a kind values that differ.
+- A border stated with a width, one of no style among them, is refused under
+  a layout of a sketch's own whose settings have no `border_width`:
+  `box(border="none")` is told that `border_width` is not something a box
+  declares there, though it names no width. It was meant to be taken, since
+  a side of no style has none. A test should assert that a box of
+  `border="none"` and one of `border_top=(2, "none", "red")` mount under
+  such a layout and paint no border. Until then write `border_style="none"`,
+  which is taken.
+- `sigil.motion.stagger` takes an `origin` that is an index no item has,
+  `stagger(0, 1, count=3, origin=9)`, and answers delays in which none
+  begins at the start. An origin is an item by its index, so it was
+  meant to be one there is. A test should assert that it is refused by the
+  name `origin`, in `beat`, `enter`, `wave` and `scramble` too.
+- Some refusals do not say what to write. `paint.bevel` speaks of a
+  shadow's `blur` and `color` where its own `size`, `highlight` or `shadow`
+  is wrong; `sigil.shapes.parametric` raises Python's own error for a
+  function that answers no pair; and a `corner_radius` of `"max(26px, 4px)"`
+  or `"calc(26px + 4px)"` is called no length with no word that `"min()"`,
+  in small letters, is the one function taken. Each was meant to name its
+  argument and what it takes, and a test should assert that the message
+  does.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - A composition that is an element's `fill` is made at the size of the
