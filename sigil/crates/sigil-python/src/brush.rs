@@ -1,0 +1,124 @@
+use pyo3::buffer::PyBuffer;
+use pyo3::prelude::*;
+use pyo3::types::PyBytes;
+use sigil_brush::{Drive, Input, Stroke};
+
+use crate::convert::refused;
+use crate::picture::Path;
+
+/// A drive as an object with its attributes says it.
+#[derive(FromPyObject)]
+pub(crate) struct Driven {
+    input: String,
+    factors: Vec<f64>,
+    over: (f64, f64),
+}
+
+/// A brush as an object with its attributes says it.
+#[derive(FromPyObject)]
+pub(crate) struct Settings {
+    size: f64,
+    dab: f64,
+    spacing: f64,
+    bristles: usize,
+    scatter: f64,
+    density: f64,
+    streak: f64,
+    flow: f64,
+    roundness: f64,
+    rotate: f64,
+    follow: bool,
+    pressure: Vec<f64>,
+    size_by: Vec<Driven>,
+    scatter_by: Vec<Driven>,
+    density_by: Vec<Driven>,
+    flow_by: Vec<Driven>,
+    roundness_by: Vec<Driven>,
+    rotate_by: Vec<Driven>,
+}
+
+fn drives(given: Vec<Driven>) -> PyResult<Vec<Drive>> {
+    given
+        .into_iter()
+        .map(|drive| {
+            let input = Input::parse(&drive.input).map_err(refused)?;
+            Ok(Drive { input, factors: drive.factors, over: drive.over })
+        })
+        .collect()
+}
+
+impl Settings {
+    fn brush(self) -> PyResult<sigil_brush::Brush> {
+        Ok(sigil_brush::Brush {
+            size: self.size,
+            dab: self.dab,
+            spacing: self.spacing,
+            bristles: self.bristles,
+            scatter: self.scatter,
+            density: self.density,
+            streak: self.streak,
+            flow: self.flow,
+            roundness: self.roundness,
+            rotate: self.rotate,
+            follow: self.follow,
+            pressure: self.pressure,
+            size_by: drives(self.size_by)?,
+            scatter_by: drives(self.scatter_by)?,
+            density_by: drives(self.density_by)?,
+            flow_by: drives(self.flow_by)?,
+            roundness_by: drives(self.roundness_by)?,
+            rotate_by: drives(self.rotate_by)?,
+        })
+    }
+}
+
+/// The bytes of numbers, eight a number, in the machine's order.
+fn bytes<'py>(py: Python<'py>, numbers: impl Iterator<Item = f64>) -> Bound<'py, PyBytes> {
+    PyBytes::new(py, &numbers.flat_map(f64::to_ne_bytes).collect::<Vec<u8>>())
+}
+
+/// A brush's places, turns, sizes and opacities, each as bytes.
+type Laid<'py> = (Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>);
+
+/// Refuses a brush no dab can be laid by, naming the setting.
+#[pyfunction]
+pub(crate) fn check_brush(brush: Settings) -> PyResult<()> {
+    brush.brush()?.check().map_err(refused)
+}
+
+/// The dabs `brush` lays along `path`, each list as the bytes of 64-bit
+/// floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
+/// opacity. `brush` is any object with the settings as attributes, and
+/// `hand` is what was observed along the path, as buffers of 64-bit floats:
+/// the pressure, speed, tilt, azimuth and twist, and the distances they
+/// stand at. An empty one was not observed.
+#[pyfunction]
+pub(crate) fn lay_dabs<'py>(
+    py: Python<'py>,
+    path: PyRef<'py, Path>,
+    brush: Settings,
+    hand: [PyBuffer<f64>; 6],
+    seed: u64,
+    part: (f64, f64),
+) -> PyResult<Laid<'py>> {
+    let brush = brush.brush()?;
+    let [pressure, speed, tilt, azimuth, twist, at] = hand;
+    let stroke = Stroke {
+        pressure: pressure.to_vec(py)?,
+        speed: speed.to_vec(py)?,
+        tilt: tilt.to_vec(py)?,
+        azimuth: azimuth.to_vec(py)?,
+        twist: twist.to_vec(py)?,
+        at: at.to_vec(py)?,
+        seed,
+        part,
+    };
+    let path = &path.inner;
+    let dabs = py.detach(|| sigil_brush::lay(path, &brush, &stroke)).map_err(refused)?;
+    Ok((
+        bytes(py, dabs.positions.into_iter().flatten()),
+        bytes(py, dabs.rotations.into_iter()),
+        bytes(py, dabs.scales.into_iter().flatten()),
+        bytes(py, dabs.opacities.into_iter().map(f64::from)),
+    ))
+}

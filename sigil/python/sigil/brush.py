@@ -1,0 +1,368 @@
+"""Natural-media brushes: a path painted by a tip put down many times along it.
+
+:func:`paint` paints a path with a brush, in the pen's stroke colour or
+one it is given::
+
+    from sigil import brush
+
+    brush.paint(graphics, path, brush.charcoal)
+    brush.paint(graphics, path, brush.ink, size=24, color="crimson")
+
+A :class:`Brush` is a value. The stock ones are ``pencil``, ``ink``,
+``nib``, ``marker``, ``charcoal``, ``pastel``, ``crayon``, ``dry_brush``,
+``watercolor`` and ``spray``, and another is one of them with something
+changed, or a new one::
+
+    from dataclasses import replace
+
+    soft_lead = replace(brush.pencil, size=5, density=0.8)
+    leaves = brush.Brush(size=18, tip=leaf, spacing=0.9, scatter=0.4,
+                         rotate_by=brush.Drive("random", (0, math.tau)))
+
+A :class:`Drive` has a setting answer the hand: the pressure, the speed,
+the tilt, how far along the path a dab is, or chance. A path carries none
+of the first three, so a stroke is told them: ``pressure=(0.2, 1, 0.4)``
+stands evenly along the path. Where nothing is said the brush presses as
+its own ``pressure`` says, which is what gives a stock stroke its ends.
+
+The same call draws the same stroke. ``seed`` draws another by the same
+brush, and ``end`` paints the stroke as far as it has come, so one can be
+written while it is watched.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
+
+from ._angle import read as read_angle
+from ._checked import number, numbers
+from ._checked import seed as read_seed
+from ._native import Gradient, Image, Path, check_brush, lay_dabs
+from ._numpy import numpy
+from .color import rgba
+from .draw import Graphics
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
+
+__all__ = [
+    "Brush", "Dabs", "Drive", "charcoal", "crayon", "dabs", "dry_brush", "ink", "marker", "nib", "paint", "pastel",
+    "pencil", "spray", "watercolor",
+]
+
+#: What a drive reads at each dab.
+Input: TypeAlias = Literal["pressure", "speed", "tilt", "azimuth", "twist", "distance", "progress", "bristle", "random"]
+
+#: What is observed along a path: one number for all of it, or a run of them.
+Observed: TypeAlias = "float | Sequence[float] | NDArray | None"
+
+
+@dataclass(frozen=True)
+class Drive:
+    """How one setting of a brush answers one input.
+
+    ``factors`` stand evenly along ``over``, the stretch of the input they
+    are for, with a smooth curve through them that never passes beyond two
+    neighbours, and an input outside it answers as its nearer end. The setting is multiplied by the answer,
+    except in ``rotate_by``, where the answer is an angle in radians that
+    is added.
+
+    ``input`` is ``"pressure"``, from 0 to 1; ``"speed"``, in whatever
+    units the stroke says it; ``"tilt"``, from 0 upright to 1 flat;
+    ``"azimuth"`` and ``"twist"``, the way the pen leans and how far it is
+    turned about its length, in radians; ``"distance"`` along the path in
+    its units; ``"progress"`` along it from 0 to 1; ``"bristle"``, a number
+    from 0 to 1 each bristle keeps; or ``"random"``, one drawn for each dab.
+    """
+
+    input: Input
+    factors: Sequence[float] = (0.0, 1.0)
+    over: tuple[float, float] = (0.0, 1.0)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "factors", _run("factors", self.factors))
+        object.__setattr__(self, "over", _run("over", self.over))
+        if len(self.over) != 2:
+            raise ValueError(f"'over' is the two ends of a stretch of the input, not {self.over}")
+
+
+Drives: TypeAlias = Drive | Sequence[Drive]
+
+
+@dataclass(frozen=True)
+class Brush:
+    """How a tip is put down along a path, and how the stroke it makes is laid on what is beneath.
+
+    A length is a share of ``size`` unless it says otherwise, so a brush is
+    made larger by its size alone. A setting that ends in ``_by`` is a
+    :class:`Drive` of the setting it is named for, or several.
+    """
+
+    #: How wide the brush is, in the pen's units.
+    size: float = 10.0
+    #: What is put down: a path, filled; an image or a graphics, whose
+    #: colours the stroke's multiplies, so a white one takes it; or
+    #: ``None`` for a disc. It is centred, its longer side as long as the dab.
+    tip: Path | Image | Graphics | None = None
+    #: How far out a disc is solid, from 0, fading from its middle, to 1, a hard edge.
+    hardness: float = 1.0
+    #: How large one dab is.
+    dab: float = 1.0
+    #: How far one dab is from the next, as a share of the dab.
+    spacing: float = 0.1
+    #: How many dabs stand side by side across the brush, each keeping its place.
+    bristles: int = 1
+    #: How far a dab may land from its place.
+    scatter: float = 0.0
+    #: How likely a dab is to land, from 0 to 1.
+    density: float = 1.0
+    #: How long a bristle goes on landing or missing. At 0 every dab is on its own.
+    streak: float = 0.0
+    #: How much one dab covers, from 0 to 1. Dabs laid over one another build up.
+    flow: float = 1.0
+    #: How tall a dab is as a share of how wide it is.
+    roundness: float = 1.0
+    #: How a dab is turned: radians, or CSS's text for an angle.
+    rotate: float | str = 0.0
+    #: Whether a dab turns with the path besides.
+    follow: bool = True
+    #: How hard the hand presses where a stroke does not say, evenly along the path.
+    pressure: float | Sequence[float] = 1.0
+    size_by: Drives = ()
+    scatter_by: Drives = ()
+    density_by: Drives = ()
+    flow_by: Drives = ()
+    roundness_by: Drives = ()
+    rotate_by: Drives = ()
+    #: How much the stroke covers as a whole, however its dabs overlap.
+    opacity: float = 1.0
+    #: How the stroke meets what is beneath it: a blend of :meth:`sigil.Graphics.layer`.
+    blend: str = "normal"
+    #: A paint that stands still on the surface and lets the stroke through
+    #: where it is opaque: the tooth of a paper, as ``image.pattern()``.
+    paper: object = None
+
+    def __post_init__(self) -> None:
+        numbers(size=self.size, dab=self.dab, spacing=self.spacing, scatter=self.scatter, density=self.density,
+                streak=self.streak, flow=self.flow, roundness=self.roundness)
+        object.__setattr__(self, "rotate", read_angle("rotate", self.rotate))
+        for name in ("hardness", "opacity"):
+            if not 0.0 <= number(name, getattr(self, name)) <= 1.0:
+                raise ValueError(f"'{name}' of a brush is from 0 to 1, not {getattr(self, name)}")
+        if not (self.tip is None or isinstance(self.tip, (Path, Image, Graphics))):
+            raise TypeError(f"the 'tip' of a brush is a Path, an Image, a Graphics or None for a disc, not {self.tip!r}")
+        object.__setattr__(self, "pressure", _run("pressure", self.pressure))
+        for name in ("size_by", "scatter_by", "density_by", "flow_by", "roundness_by", "rotate_by"):
+            given = getattr(self, name)
+            drives = given if isinstance(given, (list, tuple)) else (given,)
+            if not all(isinstance(drive, Drive) for drive in drives):
+                raise TypeError(f"'{name}' of a brush is a Drive or several, not {given!r}")
+            object.__setattr__(self, name, tuple(drives))
+        check_brush(self)
+
+
+class Dabs(NamedTuple):
+    """Every dab of a stroke as arrays, a row a dab in the order they are laid, as :func:`dabs` answers them."""
+
+    #: Where the middle of each stands: ``(x, y)``.
+    at: NDArray
+    #: How each is turned, in radians.
+    rotate: NDArray
+    #: How wide and how tall each is, before it is turned.
+    scale: NDArray
+    #: How much each covers, from 0 to 1.
+    opacity: NDArray
+
+
+def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = None, speed: Observed = None,
+         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, at: Observed = None,
+         start: float = 0.0, end: float = 1.0) -> Dabs:
+    """Where a brush puts its tip along a path, for a sketch that draws its own thing there.
+
+    The arguments are those of :func:`paint`, which draws the brush's tip
+    at every one.
+    """
+    numbers(start=start, end=end)
+    hand = [_observed("pressure", pressure), _observed("speed", speed), _observed("tilt", tilt),
+            _observed("azimuth", azimuth), _observed("twist", twist), _observed("at", at)]
+    drawn = random.Random(read_seed(seed)).getrandbits(64)
+    places, turns, sizes, opacities = (numpy.frombuffer(laid) for laid in
+                                       lay_dabs(path, brush, hand, drawn, (start, end)))
+    return Dabs(places.reshape(-1, 2), turns, sizes.reshape(-1, 2), opacities)
+
+
+def paint(graphics: Graphics, path: Path, brush: Brush, *, color=None, size: float | None = None,
+          seed: int | str = 0, pressure: Observed = None, speed: Observed = None, tilt: Observed = None,
+          azimuth: Observed = None, twist: Observed = None, at: Observed = None, start: float = 0.0,
+          end: float = 1.0) -> None:
+    """Paints ``path`` with ``brush``, each subpath a stroke of its own.
+
+    ``color`` is the pen's stroke colour where it is not given, and its
+    alpha fades the stroke as a whole. ``size`` is the brush's own where it
+    is not given.
+
+    ``pressure``, ``speed``, ``tilt``, ``azimuth`` and ``twist`` are what
+    the hand did, each one number for the whole path or a run of them. A
+    run stands evenly along the path, or, where ``at`` gives a distance
+    along it for each, there. ``seed`` is what chance is drawn from.
+    ``start`` and ``end`` are the part of the path to paint, as shares of
+    it, and what is painted there is what the whole stroke has there.
+
+    However many dabs a stroke has, they are one operation of the picture.
+    """
+    if color is None:
+        color = graphics._state.stroke
+        if not isinstance(color, (str, tuple, list)):
+            raise ValueError(f"a brush paints in a colour, and the pen's stroke is {color!r}: give paint() a color")
+    red, green, blue, alpha = rgba(color)
+    if size is not None:
+        brush = replace(brush, size=size)
+    laid = dabs(path, brush, seed=seed, pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist,
+                at=at, start=start, end=end)
+    if not len(laid.at):
+        return
+    colors = numpy.empty((len(laid.at), 4))
+    colors[:] = red, green, blue, 1
+    colors[:, 3] = laid.opacity
+
+    opacity = alpha * brush.opacity
+    if opacity == 1.0 and brush.blend == "normal" and brush.paper is None:
+        _put(graphics, brush, laid, colors)
+        return
+    with graphics.layer(opacity=opacity, blend=brush.blend):
+        _put(graphics, brush, laid, colors)
+        if brush.paper is not None:
+            reach = laid.scale.max()
+            left, top = laid.at.min(axis=0) - reach
+            right, bottom = laid.at.max(axis=0) + reach
+            with graphics.layer(blend="destination-in"), graphics.state():
+                graphics.no_stroke()
+                graphics.fill(brush.paper)
+                graphics.rect(left, top, right - left, bottom - top)
+
+
+def _put(graphics: Graphics, brush: Brush, laid: Dabs, colors: NDArray) -> None:
+    """Draws the tip of a brush at every dab."""
+    tip = brush.tip
+    if tip is None and brush.hardness < 1.0:
+        graphics.instances(_soft(brush.hardness), laid.at, rotate=laid.rotate, scale=laid.scale, tint=colors)
+    elif isinstance(tip, Image):
+        graphics.instances(tip, laid.at, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height), tint=colors)
+    elif isinstance(tip, Graphics):
+        centred = Graphics(tip.width, tip.height)
+        centred.draw(tip, -tip.width / 2, -tip.height / 2)
+        graphics.instances(centred, laid.at, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
+                           tint=colors)
+    else:
+        with graphics.state():
+            graphics.no_stroke()
+            graphics.fill_rule("nonzero")
+            graphics.instances(_DISC if tip is None else _centred(tip), laid.at, rotate=laid.rotate, scale=laid.scale,
+                               fill=colors)
+
+
+_DISC = Path.circle(0, 0, 0.5)
+
+
+@lru_cache(maxsize=64)
+def _soft(hardness: float) -> Graphics:
+    """A white disc one unit across, solid as far out as its hardness and fading from there."""
+    disc = Graphics(1, 1)
+    disc.no_stroke()
+    # The fade is a cosine's, so neither end of it shows as a ring.
+    fade = [(hardness + (1 - hardness) * share, (1.0, 1.0, 1.0, alpha))
+            for share, alpha in ((0, 1), (0.25, 0.854), (0.5, 0.5), (0.75, 0.146), (1, 0))]
+    disc.fill(Gradient.radial(0, 0, 0.5, fade))
+    disc.path(_DISC)
+    return disc
+
+
+def _centred(tip: Path) -> Path:
+    """A path moved so its middle is the origin and scaled so its longer side is one unit."""
+    left, top, right, bottom = tip.bounds()
+    longer = max(right - left, bottom - top)
+    if not longer > 0.0:
+        raise ValueError("the 'tip' of a brush is a path that covers something")
+    scale = 1 / longer
+    return tip.transformed((scale, 0, 0, scale, -scale * (left + right) / 2, -scale * (top + bottom) / 2))
+
+
+def _run(name: str, value: object) -> tuple[float, ...]:
+    """One number or several, as a tuple of them."""
+    try:
+        given = tuple(value)
+    except TypeError:
+        given = (value,)
+    return tuple(number(name, each) for each in given)
+
+
+def _observed(name: str, value: object) -> NDArray:
+    """What was observed along a path as a run of numbers, none where nothing was."""
+    if value is None:
+        return numpy.empty(0)
+    try:
+        read = numpy.array(value, numpy.float64, ndmin=1)
+    except (TypeError, ValueError):
+        read = None
+    if read is None or read.ndim != 1 or not len(read):
+        raise TypeError(f"'{name}' is one number for the whole path or a run of them along it, not {value!r}")
+    return read
+
+
+#: A lead dragged over paper: fine grains, denser the harder it is pressed.
+pencil = Brush(
+    size=3.2, dab=0.32, spacing=0.3, bristles=3, scatter=0.12, density=0.72, flow=0.75,
+    pressure=(0.55, 1, 1, 0.9, 0.45),
+    size_by=(Drive("pressure", (0.5, 1)), Drive("random", (0.7, 1.3))), density_by=Drive("pressure", (0.3, 1)),
+    flow_by=Drive("random", (0.4, 1)),
+)
+
+#: A round brush loaded with ink, which swells with the pressure and runs out to a point.
+ink = Brush(size=12, spacing=0.05, pressure=(0.1, 0.7, 1, 0.75, 0.45, 0.05), size_by=Drive("pressure", (0.05, 1)))
+
+#: A broad pen held at one angle, thick across it and thin along it.
+nib = Brush(size=13, tip=Path.rect(-0.5, -0.5, 1, 1), spacing=0.03, roundness=0.14, rotate="-40deg", follow=False)
+
+#: A felt tip: an even, see-through band that darkens where strokes cross and not where one lies on itself.
+marker = Brush(size=14, tip=Path.rounded_rect(-0.5, -0.5, 1, 1, 0.25), spacing=0.04, opacity=0.75, blend="multiply")
+
+#: A burnt stick: coarse grains in a bed of dust, thinning out towards the edges.
+charcoal = Brush(
+    size=16, dab=0.13, spacing=0.16, bristles=8, scatter=0.24, density=0.7, flow=0.3, hardness=0.35,
+    pressure=(0.55, 1, 1, 0.9, 0.5),
+    size_by=(Drive("pressure", (0.6, 1)), Drive("random", (0.3, 0.8, 2))), density_by=Drive("pressure", (0.2, 1)),
+    flow_by=Drive("random", (0.3, 0.8, 3)),
+)
+
+#: A soft stick of pigment: a powdery band that covers more with each pass.
+pastel = Brush(
+    size=20, dab=0.11, spacing=0.16, bristles=12, scatter=0.08, density=0.7, flow=0.24, hardness=0.4,
+    pressure=(0.7, 1, 1, 0.8), size_by=Drive("random", (0.5, 1, 2)), flow_by=Drive("pressure", (0.3, 1)),
+)
+
+#: A stick of wax: hard flecks that catch in short runs.
+crayon = Brush(
+    size=11, dab=0.13, spacing=0.3, bristles=11, scatter=0.07, density=0.62, streak=0.1, flow=0.9,
+    pressure=(0.8, 1, 1, 0.8), size_by=Drive("random", (0.4, 1, 1.7)), density_by=Drive("pressure", (0.4, 1)),
+)
+
+#: Stiff hairs that part as the paint on them runs out along the stroke.
+dry_brush = Brush(
+    size=26, dab=0.055, spacing=0.25, bristles=30, scatter=0.008, streak=2.2, flow=0.85, pressure=(0.8, 1, 1, 0.9),
+    size_by=Drive("pressure", (0.6, 1)), density_by=Drive("progress", (1, 0.85, 0.5, 0.25)),
+    flow_by=Drive("bristle", (0.45, 1)),
+)
+
+#: A wet brush: a pale wash with a wandering edge, whose strokes darken where they cross.
+watercolor = Brush(
+    size=26, dab=0.8, spacing=0.06, bristles=2, scatter=0.06, flow=0.07, hardness=0.94, opacity=0.6,
+    pressure=(0.7, 1, 0.9, 1, 0.7), size_by=(Drive("pressure", (0.5, 1)), Drive("random", (0.75, 1.1))),
+    blend="multiply",
+)
+
+#: A can of paint: a mist of fine drops, thickest along the middle.
+spray = Brush(size=34, dab=0.035, spacing=0.07, scatter=0.5, flow=0.6, size_by=Drive("random", (0.4, 1, 2)))

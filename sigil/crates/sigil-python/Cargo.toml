@@ -18,6 +18,7 @@ doctest = false
 
 [dependencies]
 sigil-core.workspace = true
+sigil-brush.workspace = true
 sigil-picture = { workspace = true, features = ["gpu"] }
 sigil-text.workspace = true
 sigil-layout.workspace = true

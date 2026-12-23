@@ -1,0 +1,162 @@
+"""A path painted by a tip put down many times along it."""
+
+import math
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from sigil import Graphics, Image, Path, brush, render_cpu
+from sigil.brush import Brush, Drive
+
+STOCK = ["pencil", "ink", "nib", "marker", "charcoal", "pastel", "crayon", "dry_brush", "watercolor", "spray"]
+
+LINE = Path.line(40, 50, 160, 50)
+
+
+def painted(path=LINE, tool=brush.charcoal, **said) -> np.ndarray:
+    """What a stroke covers of a clear surface, by row and column."""
+    graphics = Graphics(200, 100)
+    brush.paint(graphics, path, tool, **said)
+    return covered(graphics)
+
+
+def covered(graphics: Graphics) -> np.ndarray:
+    drawn = render_cpu(graphics.finish(), graphics.width, graphics.height)
+    return np.frombuffer(drawn.rgba8(), np.uint8).reshape(drawn.height, drawn.width, 4)
+
+
+@pytest.mark.parametrize("name", STOCK)
+def test_a_stock_brush_draws_along_its_path_and_no_further_than_it_reaches(name):
+    tool = getattr(brush, name)
+    alpha = painted(tool=tool)[..., 3]
+    rows, columns = np.nonzero(alpha)
+    laid = brush.dabs(LINE, tool)
+    # A dab turned to its corner reaches past half its side.
+    reach = np.hypot(*laid.scale.max(axis=0)) / 2 + 1
+    (left, top), (right, bottom) = laid.at.min(axis=0) - reach, laid.at.max(axis=0) + reach
+    assert left <= columns.min() and columns.max() <= right and top <= rows.min() and rows.max() <= bottom
+    # The brush reaches both ends of the line and stands about it.
+    assert columns.min() < 50 and columns.max() > 150
+    assert abs(rows.mean() - 49.5) < 1.5
+    assert alpha.any(axis=0)[45:155].mean() > 0.9
+
+
+def test_the_same_seed_gives_the_same_pixels_and_another_gives_others():
+    assert (painted(seed=3) == painted(seed=3)).all()
+    assert (painted(seed="leaf") == painted(seed="leaf")).all()
+    assert (painted(seed=3) != painted(seed=4)).any()
+    assert (painted(seed="leaf") != painted(seed="stone")).any()
+
+
+def test_a_stroke_is_one_operation_however_many_dabs_it_has():
+    graphics = Graphics(2000, 100)
+    path = Path.line(0, 50, 2000, 50)
+    brush.paint(graphics, path, brush.charcoal)
+    assert len(brush.dabs(path, brush.charcoal).at) > 5000
+    assert len(graphics.finish()) == 1
+
+
+def test_a_part_of_a_stroke_is_what_the_whole_has_there():
+    whole = brush.dabs(LINE, brush.charcoal)
+    first, rest = brush.dabs(LINE, brush.charcoal, end=0.3), brush.dabs(LINE, brush.charcoal, start=0.3)
+    for all_of_it, one, other in zip(whole, first, rest):
+        assert (np.concatenate([one, other]) == all_of_it).all()
+    assert not painted(end=-1).any()
+
+
+def test_a_stroke_takes_the_pens_colour_and_placement_and_leaves_the_pen_as_it_was():
+    solid = Brush(size=10)
+    graphics = Graphics(200, 100)
+    graphics.stroke("red")
+    graphics.fill("lime")
+    graphics.translate(0, 20)
+    brush.paint(graphics, LINE, solid)
+    graphics.rect(0, 0, 10, 10)
+    drawn = covered(graphics)
+    assert drawn[70, 100].tolist() == [255, 0, 0, 255] and not drawn[50, 100].any()
+    assert drawn[25, 5].tolist() == [0, 255, 0, 255]
+
+    assert painted(tool=solid, color="blue")[50, 100].tolist() == [0, 0, 255, 255]
+    graphics.no_stroke()
+    with pytest.raises(ValueError, match="give paint\\(\\) a color"):
+        brush.paint(graphics, LINE, solid)
+
+
+def test_a_strokes_opacity_is_the_same_however_its_dabs_overlap():
+    faded = Brush(size=20, opacity=0.5)
+    assert painted(tool=faded)[50, 60:140, 3].tolist() == [128] * 80
+    assert painted(tool=Brush(size=20), color=(0, 0, 0, 0.5))[50, 60:140, 3].tolist() == [128] * 80
+    # What a dab covers does build up.
+    assert painted(tool=Brush(size=20, flow=0.2))[50, 100, 3] > 200
+
+
+def test_a_tip_is_a_disc_a_path_an_image_or_a_graphics_as_large_as_the_dab():
+    def once(**settings):
+        alpha = painted(Path.from_svg("M100 50L100 50"), Brush(size=40, **settings), color="red")
+        rows, columns = np.nonzero(alpha[..., 3])
+        return alpha, (columns.min(), rows.min(), columns.max() + 1, rows.max() + 1)
+
+    assert once()[1] == (80, 30, 120, 70)
+    assert once(tip=Path.rect(500, 500, 2, 1))[1] == (80, 40, 120, 60)
+    white = Image.from_rgba8(2, 1, bytes([255] * 8))
+    pixels, bounds = once(tip=white)
+    assert bounds == (80, 40, 120, 60) and pixels[50, 100].tolist() == [255, 0, 0, 255]
+
+    mark = Graphics(10, 20)
+    mark.no_stroke()
+    mark.fill("white")
+    mark.rect(0, 0, 10, 10)
+    pixels, bounds = once(tip=mark)
+    assert bounds == (90, 30, 110, 50) and pixels[40, 100].tolist() == [255, 0, 0, 255]
+
+    # A soft disc fades from where its hardness ends.
+    soft, _ = once(hardness=0.5)
+    across = soft[50, 100:120, 3].astype(int)
+    assert across[8] == 255 and (np.diff(across) <= 0).all() and 100 < across[14] < 155 and across[19] < 10
+
+
+def test_a_brush_answers_what_the_hand_did():
+    tool = Brush(size=20, spacing=0.05, size_by=Drive("pressure"))
+
+    def widths(**said):
+        alpha = painted(tool=tool, **said)[..., 3]
+        return [int((alpha[:, x] > 127).sum()) for x in (50, 100, 150)]
+
+    assert widths() == [20, 20, 20]
+    assert widths(pressure=0.5) == [10, 10, 10]
+    thin, wide, last = widths(pressure=np.array([0, 1, 0]))
+    assert wide >= 19 and thin == last < 8
+    assert widths(pressure=[0.2, 0.2, 1, 1], at=[0, 70, 80, 120]) == [4, 4, 20]
+
+
+def test_a_paper_stands_still_under_the_stroke():
+    # Opaque on its left half, clear on its right.
+    tile = Image.from_rgba8(2, 1, bytes([0, 0, 0, 255, 0, 0, 0, 0]))
+    drawn = painted(tool=Brush(size=20, paper=tile.pattern(image_rendering="pixelated")), color="red")
+    assert drawn[50, 60:140:2, 3].tolist() == [255] * 40 and not drawn[50, 61:140:2].any()
+    assert drawn[50, 60].tolist() == [255, 0, 0, 255]
+
+
+def test_a_setting_that_cannot_serve_is_refused_by_name():
+    for settings in [{"size": 0}, {"spacing": -1}, {"density": 2}, {"bristles": 0}, {"hardness": 3}, {"opacity": -1},
+                     {"scatter": math.nan}, {"rotate": "45"}, {"flow": 1.5}, {"size_by": Drive("pressure", ())}]:
+        with pytest.raises(ValueError, match=f"'{next(iter(settings))}'"):
+            Brush(**settings)
+    for settings in [{"tip": "star"}, {"size_by": 3}, {"flow_by": [0.5]}, {"size": "wide"}]:
+        with pytest.raises(TypeError, match=f"'{next(iter(settings))}'"):
+            Brush(**settings)
+    with pytest.raises(ValueError, match="'force' is not an input"):
+        Brush(size_by=Drive("force"))
+    with pytest.raises(TypeError, match="'pressure'"):
+        painted(pressure="hard")
+    with pytest.raises(ValueError, match="'spacing'"):
+        painted(tool=Brush(spacing=1e-9))
+
+
+def test_a_brush_is_a_value():
+    assert Brush(size=3) == Brush(size=3) != Brush(size=4)
+    assert replace(brush.pencil, size=5).density == brush.pencil.density
+    assert Brush(rotate="0.25turn").rotate == math.pi / 2
+    assert brush.dabs(Path(), brush.ink).at.shape == (0, 2)
+    assert not painted(Path()).any()
