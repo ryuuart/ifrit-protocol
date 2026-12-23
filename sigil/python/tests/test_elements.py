@@ -3221,6 +3221,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "font_optical_sizing": ("no", "'font_optical_sizing' takes whether a face made for several sizes is set in the "
                                       "drawing for its size: 'no' is not a way to size a face optically"),
         "font_kerning": (False, "'font_kerning' takes how letters are kerned as text, such as 'normal', not False"),
+        "font_smooth": ("no", "'font_smooth' takes whether the edges of letters are smoothed: 'no' is not a way"),
         "text_spacing_trim": ("trim", "'text_spacing_trim' takes whether full-width marks give up their blank halves: "
                                       "'trim' is not"),
         "lang": ("??", "'lang' takes a language's tag: '??' is not the tag of a language"),
@@ -3254,7 +3255,7 @@ def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_
         "font_optical_sizing": ["none", "auto"], "font_kerning": ["none", "optical"],
         "text_spacing_trim": ["space-all", "normal"], "lang": ["ja", "en"], "line_break": ["anywhere", "strict"],
         "no_line_start": ["ab", ""], "no_line_end": [",.b", ""], "hanging_punctuation": ["first allow-end last", "none"],
-        "line_margin": [4, (0, "0.5em"), "0.25rem", 0],
+        "line_margin": [4, (0, "0.5em"), "0.25rem", 0], "font_smooth": ["never", "auto"],
     }
 
     def described(**stated):

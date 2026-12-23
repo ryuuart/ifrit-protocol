@@ -233,6 +233,7 @@ def _truth(name: str, value) -> bool:
 _WORDED = {
     "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
     "font_kerning": ("how letters are kerned", "normal"),
+    "font_smooth": ("whether the edges of letters are smoothed", "never"),
     "text_spacing_trim": ("whether full-width marks give up their blank halves", "space-all"),
     "lang": ("a language's tag", "ja"),
     "line_break": ("how strictly the rules of where a line may break are kept", "strict"),
