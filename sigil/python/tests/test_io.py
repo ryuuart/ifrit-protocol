@@ -32,6 +32,26 @@ def test_images_cross_to_and_from_arrays_pillow_and_files(tmp_path):
         io.image(3.5)
 
 
+def test_an_array_of_values_is_shown_in_the_colors_it_is_given():
+    numpy = pytest.importorskip("numpy")
+
+    def row(values, *colors):
+        shown = io.image(numpy.array([values]), colors=colors)
+        return [shown.pixel(x, 0) for x in range(shown.width)]
+
+    assert row([-1.0, 0.0, 0.5, 1.0, 2.0], "black", "#ff8000") == [
+        (0, 0, 0, 255), (0, 0, 0, 255), (128, 64, 0, 255), (255, 128, 0, 255), (255, 128, 0, 255)]
+    # Whole numbers run to 255, a colour stands where it says, and one that fades keeps its hue.
+    assert row([0, 51, 255], "red", ("lime", 0.2), "blue") == [(255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)]
+    assert row([0.0, 0.5], "transparent", (1.0, 0.0, 0.0)) == [(0, 0, 0, 0), (255, 0, 0, 128)]
+    with pytest.raises(ValueError, match="'colors' are what an array of height x width"):
+        io.image(numpy.zeros((2, 2, 3)), colors=("black", "white"))
+    with pytest.raises(TypeError, match="not Image"):
+        io.image(Image.from_rgba8(1, 1, bytes(4)), colors=("black", "white"))
+    with pytest.raises(ValueError, match="at least two"):
+        io.image(numpy.zeros((2, 2)), colors=("black",))
+
+
 def test_an_image_is_encoded_in_a_format_at_a_quality(tmp_path):
     numpy = pytest.importorskip("numpy")
     pytest.importorskip("PIL.Image")

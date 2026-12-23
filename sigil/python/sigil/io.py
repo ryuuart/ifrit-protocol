@@ -13,23 +13,34 @@ functions that name them.
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 
+from . import _stops as stops
 from ._length import number
 from ._native import Image
+from .color import Color
 
 __all__ = ["encode", "image", "to_array", "to_pil", "save"]
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 
 
-def image(source) -> Image:
+def image(source, *, colors: Sequence[Color | tuple[Color, float | str]] | None = None) -> Image:
     """An image from a path, encoded bytes, a Pillow image or an array.
 
     An array is ``height x width`` of grey, or ``height x width x 3`` or
     ``x 4`` of colour with straight alpha; whole numbers are read as 0 to
     255 and fractions as 0 to 1. PNG is decoded here; any other format is
     decoded by Pillow.
+
+    ``colors`` shows an array of ``height x width`` in them instead of in
+    grey: two colours or more, the first for 0 and the last for 1, mixed
+    between as a gradient's are, each alone or with its place from 0 to
+    1. ``image(values, colors=("black", "gold"))`` is gold as bright as
+    the values are.
     """
+    if colors is not None:
+        return _from_array(_colored(source, colors))
     if isinstance(source, Image):
         return source
     if isinstance(source, (str, os.PathLike)):
@@ -89,6 +100,24 @@ def _from_array(array) -> Image:
     return Image.from_rgba8(width, height, numpy.ascontiguousarray(array).tobytes())
 
 
+def _colored(values, colors):
+    """An array of values as one of colours, each mixed from the two whose places it lies between."""
+    numpy = _numpy()
+    if isinstance(values, (Image, str, os.PathLike, bytes, bytearray, memoryview)):
+        raise TypeError(f"'colors' are what an array of values is shown in, not {type(values).__name__}")
+    values = numpy.asarray(values)
+    if values.ndim != 2:
+        raise ValueError(f"'colors' are what an array of height x width is shown in, not one of {values.shape}")
+    values = values / 255.0 if values.dtype.kind in "iu" else values.astype(float)
+    read = stops._along(stops._stops(colors), 1.0)
+    places = [place for place, _ in read]
+    channels = zip(*(stops._premultiplied(color) for _, color in read))
+    mixed = numpy.stack([numpy.interp(values, places, channel) for channel in channels], axis=2)
+    alpha = mixed[:, :, 3:]
+    mixed[:, :, :3] /= numpy.where(alpha > 0.0, alpha, 1.0)
+    return mixed
+
+
 def to_array(source: Image):
     """An image as a ``height x width x 4`` array of bytes, straight alpha."""
     numpy = _numpy()
@@ -134,7 +163,7 @@ def encode(source: Image, format: str = "png", *, quality: float | None = None) 
 
 
 def save(source: Image, path: str | os.PathLike, *, quality: float | None = None) -> None:
-    """Writes an image to a file, in the format its name ends in, ``.png`` or ``.jpg``, at :func:`encode`'s ``quality``."""
+    """Writes an image to a file in the format its name ends in, such as ``.jpg``, at :func:`encode`'s ``quality``."""
     path = os.fspath(path)
     ending = os.path.splitext(path)[1].lower()
     format = "png" if ending == ".png" else _pillow().registered_extensions().get(ending)
