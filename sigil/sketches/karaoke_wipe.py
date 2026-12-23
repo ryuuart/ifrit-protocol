@@ -35,9 +35,6 @@ HOP, COUNT_HOP, DROP = 44, 26, 120
 RADIUS, SQUASH, STRETCH = 7.5, 0.30, 0.16
 REST = 0.62  # how much of a word's beat the ball sits on it
 
-# How long the table takes as it is written, which LINE stretches or shortens.
-SPAN = SUNG[-1][1] / 1000 + EACH * (max(len(word) for word, _ in SUNG) - 1) + SWITCH
-
 # How far a letter is lifted, and what its colour is multiplied by, over its own beat.
 FLARE = motion.keyframes([(0, (0, 1, 1, 1)), (0.6 * SWITCH, (-4, 1, 1, 1)), (SWITCH, (-5, 1, 1.07, 1.45)),
                           (CATCH, (0, 1, 1, 1))], "quad-out")
@@ -66,18 +63,6 @@ SHEET = [
 ]
 
 
-def keyline(graphics, piece, x, y, paint=KEY):
-    """The black line a letter stands on, drawn under its fill."""
-    [glyph] = piece.glyphs
-    with graphics.state():
-        graphics.translate(x + glyph.x, y + glyph.y)
-        graphics.no_fill()
-        graphics.stroke(paint)
-        graphics.stroke_weight(5)
-        graphics.stroke_join("round")
-        graphics.path(piece.layout.outline(glyph))
-
-
 def weight(landed, speed):
     """How wide and how high the ball is: flat where it lands, long where it flies."""
     squash = SQUASH * (1 - motion.clamp(landed / 0.38)) ** 2
@@ -93,7 +78,9 @@ class KaraokeWipe:
         self.next = typeset.layout(NEXT, size=46 * 0.78, **LYRIC)
         self.letters = glyphs.split(self.line)
         self.words = glyphs.split(self.line, "words")
-        self.opens = [cue / 1000 + EACH * place for word, cue in SUNG for place in range(len(word))]
+        self.opens = [motion.stagger(letter.index_in_word, EACH, SUNG[letter.word][1] / 1000) for letter in self.letters]
+        # How long the table takes as it is written, which LINE stretches or shortens.
+        self.span = max(self.opens) + SWITCH
         # The ball's arc stands above the sung line and the ruler hangs below it.
         self.left = (WIDTH - max(self.line.width, self.next.width)) / 2
         self.top = (HEIGHT - (HOP + 18 + self.line.height + 56 + self.next.height)) / 2 + HOP + 18
@@ -119,9 +106,10 @@ class KaraokeWipe:
 
     def caption(self, graphics):
         cycle = self.context.clock.time % (LEAD_IN + LINE + HOLD)
-        sung = (cycle - LEAD_IN) * SPAN / LINE
+        sung = (cycle - LEAD_IN) * self.span / LINE
         arrived = [motion.clamp((sung - opens) / SWITCH) for opens in self.opens]
         graphics.no_stroke()
+        graphics.stroke_join("round")
         # Only what has been sung throws light: a copy of the line, sung from black, blurred and added beneath it.
         with graphics.layer(blur=9, blend="add"):
             self.sing(graphics, sung, arrived, KEY)
@@ -134,19 +122,18 @@ class KaraokeWipe:
     def sing(self, graphics, sung, arrived, resting):
         catches = [FLARE(sung - opens) for opens in self.opens]
         for letter, (lift, *_) in zip(self.letters, catches):
-            keyline(graphics, letter, self.left, self.top + lift)
+            letter.draw(graphics, self.left, self.top, Move((0, lift)), paint="transparent", stroke=(KEY, 5))
         for letter, amount, (lift, *flare) in zip(self.letters, arrived, catches):
-            red, green, blue, _ = color.mix(resting, LIT, motion.smoothstep(0, 1, amount), "srgb")
-            paint = tuple(min(1, channel * times) for channel, times in zip((red, green, blue), flare))
+            mixed = color.mix(resting, LIT, motion.smoothstep(0, 1, amount), "srgb")
+            paint = color.blend(mixed, tuple(1 - 1 / times for times in flare), "color-dodge")
             letter.draw(graphics, self.left, self.top, Move((0, lift)), paint=paint)
 
     def ruler(self, graphics, arrived):
         foot = self.top + self.line.height + 27
         lefts = [letter.box.x for letter in self.letters]
-        starts = {word.box.x for word in self.words}
-        for left in lefts:
-            length = 15 if left in starts else 8
-            graphics.fill(LABEL if left in starts else FAINT)
+        for left, letter in zip(lefts, self.letters):
+            length, tint = (8, FAINT) if letter.index_in_word else (15, LABEL)
+            graphics.fill(tint)
             graphics.rect(self.left + left, foot - length, 1, length)
         # The playhead is the wipe's own coverage: each letter gives its share of the way to the next.
         lasts = self.letters[-1].box
@@ -195,8 +182,8 @@ class KaraokeWipe:
         words = glyphs.split(self.next, "words")
         lights = [color.with_alpha(CUE_LIGHT, motion.ease("quad-in-out")(
             motion.beat(near, word.index, word.count, each="70ms", duration="320ms"))) for word in words]
-        letters = [(letter, lights[letter.glyphs[0].word]) for letter in glyphs.split(self.next)]
+        letters = [(letter, lights[letter.word]) for letter in glyphs.split(self.next)]
         for letter, light in letters:
-            keyline(graphics, letter, x, y, color.blend(KEY, light, "screen"))
+            letter.draw(graphics, x, y, paint="transparent", stroke=(color.blend(KEY, light, "screen"), 5))
         for letter, light in letters:
             letter.draw(graphics, x, y, paint=color.blend(COMING, light, "screen"))
