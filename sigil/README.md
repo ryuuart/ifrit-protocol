@@ -16,8 +16,8 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            │
            ├─ sigil-picture     a drawing as a value; CPU and GPU rasterisers
            ├─ sigil-text        fonts and text set into positioned glyphs
-           ├─ sigil-path        paths united, cut and offset, and where they cross
-           ├─ sigil-brush       the dabs a natural-media brush lays along a path
+           ├─ sigil-path        paths united, cut, offset and moved sideways, and where they cross
+           ├─ sigil-brush       the dabs a natural-media brush lays along a path, bands and hatching
            ├─ sigil-layout      boxes laid out by Taffy: styles in, rectangles out
            ├─ sigil-elements    the texts of a tree's boxes, measured where the boxes are laid out
            ├─ sigil-page        a CSS document painted into a picture
@@ -372,8 +372,9 @@ listed here.
   corners or a shape of their own, gradients laid against the box,
   borders by side, outlines and strokes, shadows, blends, filters, masks
   and transforms, by a list of steps a sketch restates or adds to, and
-  text whose spans state their own type and ink, which flows round
-  floats, in columns and on through a chain of elements. Their
+  text whose spans state their own type and ink, whose letters are outlined
+  and move piece by piece, and which flows round floats, in columns and on
+  through a chain of elements. Their
   declarations change over time by a transition, and an element enters
   from and leaves to styles of its own. Their style rules are matched by
   kind, class and `:root` alone: no selector names where an element
@@ -394,8 +395,9 @@ listed here.
   description. A text is measured in `sigil-elements`, with no call into
   Python, but for one that runs round something, stands in columns, goes on
   through a flow or is lined up by its baseline. `sigil.solids` triangulates, `sigil.physics` steps its
-  links, `sigil.glyphs` visits each glyph and `sigil.shapes` builds long
-  outlines in Python loops too.
+  links, `sigil.glyphs` visits each glyph, as a text element whose pieces
+  move does through it, and `sigil.shapes` builds long outlines in Python
+  loops too.
 - Every crate returns `sigil_core::Error`, one struct that carries a
   message. The rule has each crate name its failures in an error type of
   its own.
@@ -415,9 +417,8 @@ listed here.
   assert that a module which imports a higher one that way is named.
 - Neither `cargo fmt` nor `ruff format` is applied to this tree, and the
   repository's `ruff.toml` is written for the C++ tree's package.
-- `python/sigil/elements/tree.py`, `world.py`, `solids.py`,
-  `crates/sigil-python/src/picture.rs` and
-  `crates/sigil-picture/src/gpu/headless.rs` are the longest files, and
+- `elements/tree.py`, `world.py` and `solids.py` of `python/sigil`, and
+  `crates/sigil-picture/src/gpu/headless.rs`, are the longest files, and
   each holds more than one subject.
 
 ## Decisions still open
@@ -518,8 +519,8 @@ a page or a world holds it and returns it.
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
 | `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
-| `brushes.py` | the ten stock brushes of `sigil.brush` along one line, and a brush told the hand's pressure and speed, given a tip and a paper |
-| `path_operations.py` | a star and a circle under each operation of `sigil.paths`, edges moved out and in, and lines woven over and under |
+| `brushes.py` | the ten stock brushes of `sigil.brush` along one line, and a brush told the hand's pressure and speed, given a tip and a paper, its dabs spaced, scattered, timed and set off, and a hatching, a fill and a ribbon |
+| `path_operations.py` | a star and a circle under each operation of `sigil.paths`, edges moved out and in, lines woven over and under, and three waves plaited along one outline |
 | `cascade.py` | what is inherited: an ink that eases, variables a nearer element states again, a canvas in the type around it |
 | `surface_components.py` | one card on five grounds and contents, a pill of gel among them, its glow and highlight laid by `paint.layer` |
 | `paint_shelf.py` | a gradient whose focus is off its centre, a sweep between two angles, and a raster of the sketch's own repeated |
@@ -558,8 +559,7 @@ a page or a world holds it and returns it.
 
 Some of them say what is not so. Each is to be put right in the sketch:
 
-- `flow_fields.py`, `paragraph_sheet.py`, `text_on_path.py` and
-  `crossing_rule.py` print names in the form `physics::wind`, which nothing
+- `flow_fields.py` prints names in the form `physics::wind`, which nothing
   in this package has. A caption that names code was meant to name the call
   the sketch makes. A test should assert that no text a sketch shows, its
   docstrings and its shaders apart, holds two names joined by `::`.
