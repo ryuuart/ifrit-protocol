@@ -293,3 +293,21 @@ impl Op {
         op
     }
 }
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod tests {
+    use super::{GlyphRun, Op};
+
+    /// Every operation of every picture takes the room of the largest, and
+    /// appending one picture to another copies each, so a field few
+    /// operations use is boxed rather than widening them all.
+    #[test]
+    fn an_operation_is_no_larger_than_its_largest_was() {
+        assert!(
+            std::mem::size_of::<Op>() <= 432,
+            "an operation takes {} bytes (a run of glyphs {}): box the field that few operations carry instead of widening every operation",
+            std::mem::size_of::<Op>(),
+            std::mem::size_of::<GlyphRun>(),
+        );
+    }
+}
