@@ -49,6 +49,13 @@ pub(crate) fn offset_path(
     Ok(Path { inner })
 }
 
+/// `path` moved to its left by `across`, spread evenly along all of it.
+#[pyfunction]
+pub(crate) fn displace_path(py: Python<'_>, path: Path, across: Vec<f64>) -> PyResult<Path> {
+    let inner = py.detach(|| sigil_path::displace(&path.inner, &across)).map_err(refused)?;
+    Ok(Path { inner })
+}
+
 /// A crossing: its index, its point, its two passes, whether the first goes
 /// over, and its turn to be drawn again.
 type Crossing = (usize, (f64, f64), Pass, Pass, bool, usize);

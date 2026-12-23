@@ -5,13 +5,14 @@ drawn faintly behind what is kept. The second moves an edge: one outline
 at even distances in and out, a star's corners opened by each join, the
 same star by the other fill rule, and letters of square cells united into
 one outline and grown. The last row is woven: a knot that crosses itself,
-three rings that link, and a star of seven sides, each strand over and
-under in turn. Nothing moves.
+three rings that link, a star of seven sides, and three waves laid along
+one outline, each strand over and under in turn. Nothing moves.
 
 EDIT THESE FIRST
   BODY, CUTTER — the two shapes of the first row.
   STEP — how far apart the outlines of the first offset are.
   BAND, EDGED — how wide the woven bands are, and with their dark edges.
+  WAVES, SWING — how often the plaited strands swing on their way round, and how far.
 """
 
 from math import cos, sin, tau
@@ -26,6 +27,7 @@ WIDTH, HEIGHT, TALL = 268, 168, 264
 BODY = star(5, inner=0.44, radius=74, x=118, y=88)
 CUTTER = circle(radius=46, x=162, y=104)
 STEP, BAND, EDGED = 12, 15, 23
+WAVES, SWING = 10, 12
 
 CELLS = ["###.#.###.#.#..", "#...#.#...#.#..", "###.#.#.#.#.#..", "..#.#.#.#.#.#..", "###.#.###.#.###"]
 
@@ -90,9 +92,9 @@ def letters(pen):
 # The last row.
 
 
-def woven(*strands: Path, colors):
+def woven(*strands: Path, colors, band: float = BAND, edged: float = EDGED):
     """Each strand as a band of its colour between dark edges."""
-    return lambda pen: paths.weave(pen, strands, [[(PALETTE.cell, EDGED), (color, BAND)] for color in colors])
+    return lambda pen: paths.weave(pen, strands, [[(PALETTE.cell, edged), (color, band)] for color in colors])
 
 
 def knot(x: float, y: float, size: float) -> Path:
@@ -117,7 +119,13 @@ def heptagram(x: float, y: float, radius: float) -> Path:
     return polygon([(x + radius * sin(turn * tau * 2 / 7), y - radius * cos(turn * tau * 2 / 7)) for turn in range(7)])
 
 
-THIRDS = [(182 + 40 * sin(turn * tau / 3), 140 - 40 * cos(turn * tau / 3)) for turn in range(3)]
+def plait(outline: Path) -> list[Path]:
+    """Three waves along an outline, each a third of a wave behind the one before."""
+    wave = WAVES * tau / outline.length()
+    return [paths.displace(outline, lambda distance: SWING * sin(distance * wave + strand * tau / 3)) for strand in range(3)]
+
+
+THIRDS = [(134 + 40 * sin(turn * tau / 3), 140 - 40 * cos(turn * tau / 3)) for turn in range(3)]
 
 FIRST = [
     ("paths.unite(star, circle)", operation(paths.unite(BODY, CUTTER))),
@@ -131,10 +139,13 @@ FIRST = [
 ]
 
 LAST = [
-    ("paths.weave(pen, [knot], strokes)", woven(knot(182, 120, 37), colors=[PALETTE.warm])),
+    ("paths.weave(pen, [knot], strokes)", woven(knot(134, 120, 37), colors=[PALETTE.warm])),
     ("paths.weave(pen, rings, strokes)",
-     woven(*(circle(radius=66, x=x, y=y) for x, y in THIRDS), colors=[PALETTE.cool, PALETTE.rose, PALETTE.sky])),
-    ("paths.weave(pen, [heptagram], strokes)", woven(heptagram(182, 134, 112), colors=[PALETTE.figure])),
+     woven(*(circle(radius=62, x=x, y=y) for x, y in THIRDS), colors=[PALETTE.cool, PALETTE.rose, PALETTE.sky])),
+    ("paths.weave(pen, [heptagram], strokes)", woven(heptagram(134, 134, 112), colors=[PALETTE.figure])),
+    ("paths.displace(outline, wave)",
+     woven(*plait(inset(196, 196, corner_radius=52).transformed((1, 0, 0, 1, 36, 34))),
+           colors=[PALETTE.warm, PALETTE.rose, PALETTE.figure], band=8, edged=13)),
 ]
 
 
@@ -153,8 +164,8 @@ class PathOperations:
             text("Paths out of paths", size=18, weight=600),
             grid([cell(label, draw, WIDTH, HEIGHT) for label, draw in FIRST],
                  grid_template_columns="repeat(4, 1fr)", gap=12),
-            grid([cell(label, draw, 364, TALL) for label, draw in LAST],
-                 grid_template_columns="repeat(3, 1fr)", gap=12),
+            grid([cell(label, draw, WIDTH, TALL) for label, draw in LAST],
+                 grid_template_columns="repeat(4, 1fr)", gap=12),
         ])
 
     def draw(self):

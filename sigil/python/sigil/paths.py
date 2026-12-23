@@ -13,6 +13,11 @@ subpath left open is closed by a straight line, as a fill closes it. A
 result fills the same by either rule, and where nothing is kept it is a
 path with nothing in it.
 
+:func:`displace` moves the line of a path sideways, by a distance that may
+change along the way, which lays a wave along an outline::
+
+    wavy = paths.displace(outline, lambda distance: 6 * math.sin(math.tau * distance / 40))
+
 :func:`weave` draws strands so that they pass over and under one another,
 each with the strokes it is given, one laid over another::
 
@@ -37,18 +42,19 @@ out once, in a sketch's ``setup``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import math
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 
-from ._checked import count, numbers
-from ._native import Path, combine_paths, offset_path, path_crossings
+from ._checked import MOST, count, number, numbers
+from ._native import Path, combine_paths, displace_path, offset_path, path_crossings
 
 if TYPE_CHECKING:
     from .draw import Graphics
 
 __all__ = [
-    "Crossing", "FillRule", "Order", "Pass", "Rule", "Strokes", "alternate", "crossings", "exclude", "intersect", "offset",
-    "pairs", "pinned", "sequence", "subtract", "unite", "weave",
+    "Crossing", "FillRule", "Order", "Pass", "Rule", "Strokes", "alternate", "crossings", "displace", "exclude", "intersect",
+    "offset", "pairs", "pinned", "sequence", "subtract", "unite", "weave",
 ]
 
 #: Which parts of a path that crosses itself are inside it.
@@ -140,6 +146,38 @@ def offset(path: Path, distance: float, *, join: Literal["miter", "round", "beve
     numbers(distance=distance, miter_limit=miter_limit)
     [(path, even_odd)] = _ruled((path,), fill_rule)
     return offset_path(path, distance, even_odd, join, miter_limit)
+
+
+def displace(path: Path, across: float | Sequence[float] | Callable[[float], float], *, step: float | None = None) -> Path:
+    """``path`` with its line moved sideways by ``across``, to the left of the way it goes, or to the right below nought.
+
+    The left is outside a shape drawn clockwise, as those of
+    :mod:`sigil.shapes` are. ``across`` is one distance for all of it; a run
+    of them, spread evenly from its start to its end; or a function of the
+    distance along it, as ``Path.sample`` counts one, asked every ``step``,
+    which is a 1024th of the path until given. Between two of them it
+    changes evenly.
+
+    At a corner the outer side goes round in an arc, and the inner ones are
+    cut off where they meet or, where the distance changes too fast for
+    them to, at the point of the mitre. Where the path bends more tightly than it is
+    moved inward, it crosses itself. A closed path stays closed, and joins
+    smoothly where a wave along it comes out even. The result is made of
+    straight lines. :func:`offset` moves the edge of an area, and leaves
+    nothing crossing itself.
+    """
+    if step is not None and not callable(across):
+        raise ValueError("'step' is how often a function of the distance is asked, and 'across' is none")
+    if callable(across):
+        length, times = path.length(), 1024
+        if step is not None:
+            if number("step", step) <= 0.0 or length / step > MOST:
+                raise ValueError(f"'step' is a distance above 0, and a millionth of the path or more, not {step}")
+            times = max(1, math.ceil(length / step))
+        across = [across(length * index / times) for index in range(times + 1)]
+    elif not isinstance(across, Iterable):
+        across = [across]
+    return displace_path(path, [number("across", each) for each in across])
 
 
 def alternate(crossing: Crossing) -> Order:

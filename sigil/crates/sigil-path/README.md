@@ -21,6 +21,11 @@ It also keeps to itself the library that finds where outlines meet,
   covers, or has the band taken off it. The band of a long outline is made
   a few edges at a time and united with its neighbours, so the time grows
   about as the corners do and not as their square.
+- **`displace`** moves the line of a path sideways, to the left of the way
+  it goes, by distances spread evenly along it, which lays a wave along an
+  outline. The outer side of a corner goes round in an arc and the inner
+  ones are cut off where they meet, or at the point of the mitre where the
+  distance changes so fast that they do not. It answers straight lines.
 - **`crossings`** finds every place where strands pass one another, a
   strand being one subpath of one of the paths. They come by the first of
   the two strands and then along it. Each **`Crossing`** has its `index` in
@@ -81,6 +86,9 @@ or how anything is drawn.
   each other are taken for one.
 - `offset` of an outline of several thousand corners takes longer than a
   frame lasts, which is work for a sketch's `setup` and not for each frame.
+- `displace` takes no loop out but at a corner: a line that bends more
+  tightly than it is moved inward crosses itself there, and so does one whose
+  sides are shorter than what a corner cuts off them.
 - A curve is followed to a hundred thousandth of its length. Two curves that
   pass and pass back nearer than that only touch.
 - Where many strands run along one line, or several double back along a

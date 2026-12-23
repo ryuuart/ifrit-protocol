@@ -154,6 +154,28 @@ def test_an_offset_moves_the_edge_out_and_in():
     assert paths.offset(ONE, -6) == Path()
 
 
+def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_along():
+    line = Path.line(0, 0, 100, 0)
+    assert paths.displace(line, 5) == Path.line(0, -5, 100, -5)
+    assert paths.displace(line, [0, 10, 0]).points() == [(0, 0), (50, -10), (100, 0)]
+    assert paths.displace(line, numpy.array([0, 10])) == Path.line(0, 0, 100, -10)
+    assert paths.displace(line, lambda distance: -distance / 10) == Path.line(0, 0, 100, 10)
+    asked = []
+    paths.displace(line, lambda distance: asked.append(distance) or 0.0, step=30)
+    assert asked == [0, 25, 50, 75, 100]
+    wavy = paths.displace(shapes.circle(radius=50), lambda distance: 4 * math.sin(distance / 50 * 12))
+    assert wavy.is_closed() and paths.crossings(wavy, width=1) == []
+    reaches = [math.hypot(x, y) for x, y in wavy.points()]
+    assert (min(reaches), max(reaches)) == (pytest.approx(46, abs=0.05), pytest.approx(54, abs=0.05))
+    assert paths.displace(Path(), 3) == paths.displace(Path(), lambda distance: 3) == Path()
+
+
+def test_a_path_moved_sideways_is_cut_off_inside_a_corner_and_goes_round_it_outside():
+    inner, outer = paths.displace(Path.rect(0, 0, 10, 10), -2), paths.displace(Path.rect(0, 0, 10, 10), 2)
+    assert inner.is_closed() and inner.bounds() == pytest.approx((2, 2, 8, 8)) and len(inner.points()) == 4
+    assert outer.area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
+
+
 def test_a_knot_goes_over_and_under_itself_in_turn():
     turns = [step * math.tau / 200 for step in range(200)]
     knot = Path.polygon([(100 * (math.sin(turn) + 2 * math.sin(2 * turn)),
@@ -275,6 +297,11 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.offset(ONE, 1, miter_limit=0), "miter_limit"),
     (lambda: paths.crossings(ONE, width=0), "width"),
     (lambda: paths.crossings(ONE, OTHER, width=1, rule=lambda crossing: True), "'rule' says 'over' or 'under'"),
+    (lambda: paths.displace(ONE, math.nan), "'across' takes a finite number"),
+    (lambda: paths.displace(ONE, []), "'across' is one finite number or more"),
+    (lambda: paths.displace(ONE, lambda distance: math.inf), "'across' takes a finite number"),
+    (lambda: paths.displace(ONE, lambda distance: 1, step=0), "'step' is a distance above 0"),
+    (lambda: paths.displace(ONE, 1, step=2), "'step' is how often a function"),
     (lambda: paths.sequence(), "'pattern' is one order or more"),
     (lambda: paths.sequence("over", "beneath"), "'pattern' says 'over' or 'under'"),
     (lambda: paths.pairs(0, 1), "'over' takes pairs"),

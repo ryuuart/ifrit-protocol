@@ -117,6 +117,9 @@ def combine_paths(operation: str, paths: Sequence[tuple[Path, bool]]) -> Path:
 def offset_path(path: Path, distance: float, even_odd: bool, join: str, miter_limit: float) -> Path:
     """The path round the area `path` fills, its edge moved outward by `distance`."""
 
+def displace_path(path: Path, across: Sequence[float]) -> Path:
+    """`path` moved to its left by `across`, spread evenly along all of it."""
+
 def path_crossings(
     paths: Sequence[Path], width: float, rule: Callable[[_Crossing], bool] | None = None,
 ) -> list[_Crossing]:
