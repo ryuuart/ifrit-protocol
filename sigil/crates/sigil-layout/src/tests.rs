@@ -147,6 +147,108 @@ fn a_content_is_told_the_lengths_of_its_own_room_and_last_the_room_it_is_laid_ou
 }
 
 #[test]
+fn a_content_in_a_block_is_told_the_room_it_is_laid_out_in_as_one_in_a_column_is() {
+    // Content 40 tall, as wide as it may be.
+    fn tall(_: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
+        let wide = if let Extent::Within(width) = room.0 { width } else { 10.0 };
+        (known.0.unwrap_or(wide), known.1.unwrap_or(40.0))
+    }
+    for display in ["block", "flex", "grid"] {
+        for (max_height, height) in [("auto", 40.0), ("25px", 15.0)] {
+            let mut boxes = Boxes::new();
+            let leaf = styled(&mut boxes, &[("padding", "5px"), ("max-height", max_height)]);
+            boxes.set_content(leaf, Some(1)).unwrap();
+            let parent =
+                styled(&mut boxes, &[("display", display), ("flex-direction", "column"), ("width", "27.4px")]);
+            boxes.set_children(parent, &[leaf]).unwrap();
+            let mut last = None;
+            boxes
+                .compute(parent, Some(200.0), None, |content, known, room| {
+                    last = Some(known);
+                    tall(content, known, room)
+                })
+                .unwrap();
+            let Some((Some(across), Some(down))) = last else { panic!("{display} {max_height}: {last:?}") };
+            assert!((across - 17.4).abs() < 1e-4 && (down - height).abs() < 1e-4, "{display} {max_height}: {last:?}");
+        }
+    }
+}
+
+#[test]
+fn a_row_lined_up_by_baselines_stands_as_a_new_one_does_when_what_is_beside_it_changes() {
+    // As many words of 20 by 10 as the content's number says, 5 apart, in as many lines as the room makes them take.
+    fn words(content: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
+        let words = content as f32;
+        let fitting = |width: f32| ((width + 5.0) / 25.0).floor().clamp(1.0, words);
+        let line = |words: f32| words * 25.0 - 5.0;
+        let width = known.0.unwrap_or(match room.0 {
+            Extent::Within(width) => line(fitting(width)),
+            Extent::Least => line(1.0),
+            Extent::Most => line(words),
+        });
+        (width, (words / fitting(width)).ceil() * 10.0)
+    }
+    fn text(boxes: &mut Boxes, words: u64) -> NodeId {
+        let leaf = boxes.create();
+        boxes.set_content(leaf, Some(words)).unwrap();
+        leaf
+    }
+    for (row_aligns, child_aligns) in [("baseline", "auto"), ("start", "baseline")] {
+        // A status over a row of a number and its unit on one baseline, beside a box that takes the rest.
+        let page = |status: u64| {
+            let mut boxes = Boxes::new();
+            let column = [("display", "flex"), ("flex-direction", "column")];
+            let unit = text(&mut boxes, 3);
+            let around = styled(&mut boxes, &column);
+            boxes.set_children(around, &[unit]).unwrap();
+            let number = text(&mut boxes, 1);
+            if child_aligns != "auto" {
+                boxes.set(number, "align-self", child_aligns).unwrap();
+                boxes.set(around, "align-self", child_aligns).unwrap();
+            }
+            let row = styled(&mut boxes, &[("display", "flex"), ("align-items", row_aligns), ("gap", "4px")]);
+            boxes.set_children(row, &[number, around]).unwrap();
+            let status = text(&mut boxes, status);
+            let panel = styled(&mut boxes, &column);
+            boxes.set_children(panel, &[status, row]).unwrap();
+            let main = text(&mut boxes, 1);
+            boxes.set(main, "flex-grow", "1").unwrap();
+            let beside = styled(&mut boxes, &[("display", "flex")]);
+            boxes.set_children(beside, &[panel, main]).unwrap();
+            let root = styled(&mut boxes, &column);
+            boxes.set(root, "width", "320px").unwrap();
+            boxes.set(root, "height", "120px").unwrap();
+            boxes.set_children(root, &[beside]).unwrap();
+            boxes.compute(root, Some(320.0), Some(120.0), words).unwrap();
+            (boxes, root, status, unit)
+        };
+        let (mut kept, root, status, unit) = page(2);
+        kept.set_content(status, Some(3)).unwrap();
+        kept.compute(root, Some(320.0), Some(120.0), words).unwrap();
+        let (new, _, _, same) = page(3);
+        assert_eq!(rect(&new, same), (0.0, 0.0, 70.0, 10.0));
+        assert_eq!(rect(&kept, unit), rect(&new, same), "{row_aligns} {child_aligns}");
+    }
+}
+
+#[test]
+fn a_box_given_to_another_parent_is_answered_though_it_stands_there_as_it_stood() {
+    let mut boxes = Boxes::new();
+    let child = styled(&mut boxes, &[("width", "10px"), ("height", "10px")]);
+    let (first, second) = (boxes.create(), boxes.create());
+    let root = styled(&mut boxes, &[("display", "flex"), ("width", "100px"), ("height", "10px")]);
+    boxes.set_children(first, &[child]).unwrap();
+    boxes.set_children(root, &[first, second]).unwrap();
+    boxes.compute(root, Some(100.0), None, unmeasured).unwrap();
+    boxes.changed(root).unwrap();
+
+    boxes.set_children(second, &[child]).unwrap();
+    boxes.compute(root, Some(100.0), None, unmeasured).unwrap();
+    assert_eq!(rect(&boxes, child), (0.0, 0.0, 10.0, 10.0));
+    assert!(boxes.changed(root).unwrap().contains(&child));
+}
+
+#[test]
 fn what_changed_answers_the_boxes_a_compute_moved_and_no_others() {
     let mut boxes = Boxes::new();
     let (a, b, c) = (

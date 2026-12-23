@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use sigil_core::{Error, Result};
-use taffy::{AvailableSpace, Layout, NodeId, Point, Rect, RunMode, Size, Style, TaffyTree, TraversePartialTree};
+use taffy::{
+    AlignItems, AvailableSpace, Layout, NodeId, Point, Rect, ResolveOrZero, RunMode, Size, Style, TaffyTree,
+    TraversePartialTree,
+};
 
 use crate::property;
 
@@ -53,6 +56,9 @@ pub struct Boxes {
     live: HashSet<NodeId>,
     /// The layout [`Boxes::changed`] last answered for each box it answered.
     answered: HashMap<NodeId, Answered>,
+    /// The boxes whose style lines up by baselines: what they hold, or
+    /// themselves in the box that holds them.
+    lined: HashSet<NodeId>,
 }
 
 impl Default for Boxes {
@@ -63,7 +69,7 @@ impl Default for Boxes {
 
 impl Boxes {
     pub fn new() -> Self {
-        Self { tree: TaffyTree::new(), live: HashSet::new(), answered: HashMap::new() }
+        Self { tree: TaffyTree::new(), live: HashSet::new(), answered: HashMap::new(), lined: HashSet::new() }
     }
 
     /// A box with Taffy's default style and no children.
@@ -82,6 +88,7 @@ impl Boxes {
         self.tree.remove(node).map_err(taffy_error)?;
         self.live.remove(&node);
         self.answered.remove(&node);
+        self.lined.remove(&node);
         Ok(())
     }
 
@@ -95,7 +102,9 @@ impl Boxes {
     }
 
     /// Makes `children`, in that order, the whole of what `parent` holds. A
-    /// child that had another parent leaves it.
+    /// child that had another parent leaves it, and [`Boxes::changed`]
+    /// answers it after the next layout wherever that puts it, since where a
+    /// box stands is told from its parent.
     pub fn set_children(&mut self, parent: NodeId, children: &[NodeId]) -> Result<()> {
         self.known(parent)?;
         let mut seen = HashSet::with_capacity(children.len());
@@ -106,6 +115,11 @@ impl Boxes {
             }
             if !seen.insert(child) {
                 return Err(Error::new("a box is listed twice among the children of one parent"));
+            }
+        }
+        for child in children {
+            if self.tree.parent(*child) != Some(parent) {
+                self.answered.remove(child);
             }
         }
         self.tree.set_children(parent, children).map_err(taffy_error)
@@ -120,7 +134,7 @@ impl Boxes {
         self.known(node)?;
         let mut style = self.tree.style(node).map_err(taffy_error)?.clone();
         property::set(&mut style, name, value)?;
-        self.tree.set_style(node, style).map_err(taffy_error)
+        self.style_with(node, style)
     }
 
     /// Puts one property of a box's style back to Taffy's default.
@@ -128,6 +142,15 @@ impl Boxes {
         self.known(node)?;
         let mut style = self.tree.style(node).map_err(taffy_error)?.clone();
         property::reset(&mut style, name)?;
+        self.style_with(node, style)
+    }
+
+    fn style_with(&mut self, node: NodeId, style: Style) -> Result<()> {
+        if style.align_items == AlignItems::BASELINE || style.align_self == Some(AlignItems::BASELINE) {
+            self.lined.insert(node);
+        } else {
+            self.lined.remove(&node);
+        }
         self.tree.set_style(node, style).map_err(taffy_error)
     }
 
@@ -155,8 +178,10 @@ impl Boxes {
     /// border, and the room on offer along each axis. Taffy asks about one
     /// leaf more than once, at different widths, and remembers the answers
     /// until the leaf is marked. The last a layout asks of a leaf it lays
-    /// out gives both lengths as decided: they are the room the content
-    /// is laid out in, before the leaf's edges are rounded to whole units.
+    /// out gives both lengths as decided, in a parent of any kind: they are
+    /// the room the content is laid out in, before the leaf's edges are
+    /// rounded to whole units, and what `measure` answers then is not read
+    /// where the parent left a length to the content.
     pub fn compute(
         &mut self,
         root: NodeId,
@@ -165,6 +190,7 @@ impl Boxes {
         mut measure: impl FnMut(u64, (Option<f32>, Option<f32>), (Extent, Extent)) -> (f32, f32),
     ) -> Result<()> {
         self.known(root)?;
+        self.mark_lined()?;
         let room = Size {
             width: width.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
             height: height.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
@@ -172,7 +198,9 @@ impl Boxes {
         self.tree
             .compute_layout_with_measure(root, room, |inputs, _, content, style| {
                 let laying_out = inputs.run_mode == RunMode::PerformLayout;
-                taffy::compute_leaf_layout(
+                let content = content.copied();
+                let mut told = false;
+                let output = taffy::compute_leaf_layout(
                     inputs,
                     style,
                     |_, _| 0.0,
@@ -181,8 +209,8 @@ impl Boxes {
                         // along an axis whose length is known the room on
                         // offer is the content's share of it, inside the
                         // padding and border. Laying a leaf out, it gives no
-                        // length as known and offers the content exactly
-                        // the room it is laid out in.
+                        // length as known and offers the content the room it
+                        // is laid out in, along each axis the parent decided.
                         let content_box = |known: Option<f32>, offered: AvailableSpace| {
                             if known.is_some() || laying_out { offered.into_option() } else { None }
                         };
@@ -193,9 +221,10 @@ impl Boxes {
                         if let (Size { width: Some(width), height: Some(height) }, false) = (known, laying_out) {
                             return Size { width, height };
                         }
-                        let Some(&mut content) = content else {
+                        let Some(content) = content else {
                             return Size::ZERO;
                         };
+                        told = known.width.is_some() && known.height.is_some();
                         let (width, height) = measure(
                             content,
                             (known.width, known.height),
@@ -203,9 +232,43 @@ impl Boxes {
                         );
                         Size { width, height }
                     },
-                )
+                );
+                if let (Some(content), true, false) = (content, laying_out, told) {
+                    // The parent took a length from the content, as a block
+                    // takes its children's heights, and the content has not
+                    // been told what that came to.
+                    let across = inputs.parent_size.width;
+                    let edges = style.padding.resolve_or_zero(across, |_, _| 0.0)
+                        + style.border.resolve_or_zero(across, |_, _| 0.0);
+                    let width = (output.size.width - edges.horizontal_axis_sum()).max(0.0);
+                    let height = (output.size.height - edges.vertical_axis_sum()).max(0.0);
+                    measure(content, (Some(width), Some(height)), (Extent::Within(width), Extent::Within(height)));
+                }
+                output
             })
             .map_err(taffy_error)
+    }
+
+    /// Marks every box whose children are lined up by their baselines.
+    ///
+    /// workaround: to find the baselines of a row's children, Taffy lays each
+    /// child out in full even where the row is only being measured, over the
+    /// layout the child's own boxes were last given; and where nothing in the
+    /// row was marked it answers the row's final layout as kept, so nothing
+    /// puts theirs back. A row that is marked is laid out again after it was
+    /// measured, and with it what it holds.
+    fn mark_lined(&mut self) -> Result<()> {
+        let mut rows = HashSet::new();
+        for &node in &self.lined {
+            let style = self.tree.style(node).map_err(taffy_error)?;
+            if style.align_items == AlignItems::BASELINE {
+                rows.insert(node);
+            }
+            if style.align_self == Some(AlignItems::BASELINE) {
+                rows.extend(self.tree.parent(node));
+            }
+        }
+        rows.into_iter().try_for_each(|row| self.tree.mark_dirty(row).map_err(taffy_error))
     }
 
     /// The boxes in `root`'s tree, `root` among them, whose layout is not

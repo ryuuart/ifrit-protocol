@@ -506,3 +506,39 @@ def test_the_boxes_keep_no_text_of_an_element_let_go(instrument):
     tree.paint()
     gc.collect()
     assert gone() is None and not tree.layout._texts
+
+
+def left_showing(instrument, described, keys, size=(320, 120)):
+    """Where the elements of some keys stand and what the tree paints, after each description in turn."""
+    tree = Tree(*size, family=instrument, size=10, line_height=1.0, ink="#ffffff")
+    for description in described:
+        tree.render(description)
+        tree.lay_out()
+    return shown(tree, *keys)
+
+
+def test_a_reading_lined_up_by_its_baseline_stands_as_in_a_new_tree_when_what_is_over_it_changes(instrument):
+    def panel(status):
+        reading = row(text("12", size=24), box(text("km per hour", key="unit"), padding=2), align_items="baseline", gap=4)
+        return row(box(text(status), reading, padding=6), box(text("main"), flex_grow=1), gap=6)
+
+    kept = left_showing(instrument, [panel("signal one"), panel("signal two")], ["unit"])
+    assert kept == left_showing(instrument, [panel("signal two")], ["unit"])
+    assert kept[0][0][3] == 10
+
+
+@pytest.mark.parametrize("display", ["flex", "grid", "block"])
+def test_a_text_paints_the_lines_its_box_was_measured_for_in_a_parent_of_any_kind(instrument, display):
+    # Four letters and a space come to 27.27, which 27.4 has room for and the 27 the box is rounded to has not.
+    tree = Tree(320, 240, family=instrument, size=10.1, line_height=1.0)
+    tree.render(box(text("aa aa", key="text"), display=display, width=27.4))
+    placed = tree.find("text")
+    assert tree.bounds("text")[2:] == (27, 11) and len(placed.text.lines) == 1
+
+
+def test_a_text_in_columns_is_set_as_in_a_new_tree_when_its_box_becomes_a_block(instrument):
+    def described(display):
+        return box(text("aaa " * 40, key="text", column_count=2, column_gap=9.7), display=display, width=225.352)
+
+    assert (left_showing(instrument, [described("grid"), described("block")], ["text"])
+            == left_showing(instrument, [described("block")], ["text"]))

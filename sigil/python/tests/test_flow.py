@@ -395,3 +395,14 @@ def test_texts_share_a_line_whether_or_not_one_stands_after_a_float_or_a_clear(t
                 assert lines[0] == pytest.approx(lines[1], abs=1.0), (name, gap, elsewhere)
                 found = tree.bounds("small")[1] - tree.bounds("held")[1]
                 assert found in (down, down + gap), (name, gap, elsewhere)
+
+
+def test_an_element_that_no_longer_floats_stands_where_a_new_tree_puts_it(instrument):
+    before = [text("a"), text("aaa aaa aaa aaa aaa", key="text", float="left")]
+    after = [text("aaa aaa aaa aaa aaa", key="text")]
+    kept, new = (Tree(97.3, 240, family=instrument, size=10, line_height=1.0) for _ in range(2))
+    kept.render(before)
+    assert kept.bounds("text")[1] == 10
+    kept.render(after)
+    new.render(after)
+    assert kept.bounds("text") == new.bounds("text") == (0, 0, 97, 20)
