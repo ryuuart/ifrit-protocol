@@ -180,6 +180,25 @@ def test_two_paths_say_which_is_over_and_where():
     assert left < 35 and right > 45
 
 
+def test_paths_that_share_a_side_cross_only_where_one_goes_over_to_the_other_side():
+    beside, through = Path.rect(10, 0, 10, 10), Path.polygon([(2, -5), (4, 0), (6, 0), (8, 5), (15, -5)])
+    assert paths.crossings(ONE, beside, width=1) == []
+    found = paths.crossings(ONE, through, width=1)
+    assert len(found) == 2
+    assert 4 <= found[0].point[0] <= 6 and found[0].point[1] == pytest.approx(0, abs=1e-9)
+    assert found[1].point[0] == pytest.approx(10)
+    assert [crossing.over.path for crossing in found] == [0, 1]
+
+
+def test_what_is_cut_apart_goes_back_together_as_one():
+    circle, cutter = Path.circle(23.15, 18.67, 14.16), Path.circle(52.9, 1.8, 34.2)
+    for one, other in ((circle, cutter), (cutter, circle), (circle, STAR)):
+        cut, shared = paths.subtract(one, other), paths.intersect(one, other)
+        whole = paths.unite(cut, shared)
+        assert len(whole.subpaths()) == 1 and whole.area() == pytest.approx(abs(one.area()), rel=1e-4)
+        assert paths.intersect(cut, other) == Path()
+
+
 @pytest.mark.parametrize("call, words", [
     (lambda: paths.unite(ONE, fill_rule="odd"), "not a fill rule"),
     (lambda: paths.unite(ONE, OTHER, fill_rule=["nonzero"]), "one for each of the 2 paths"),

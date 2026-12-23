@@ -1,9 +1,9 @@
-use std::f64::consts::{PI, SQRT_2};
+use std::f64::consts::{PI, SQRT_2, TAU};
 
-use kurbo::Shape;
+use kurbo::{ParamCurve, PathEl, Shape};
 
 use super::*;
-use crate::testing::{ellipse, near, svg};
+use crate::testing::{Scatter, ellipse, near, square, svg};
 
 fn trefoil() -> BezPath {
     let mut path = BezPath::new();
@@ -37,7 +37,7 @@ fn alternates(crossings: &[Crossing], path: usize) -> bool {
 fn two_lines_cross_where_they_meet_and_the_first_goes_over() {
     let found = crossings(&[&svg("M0 0 L10 0"), &svg("M4 -3 L4 3")], 1.0).unwrap();
     let [crossing] = &found[..] else { panic!("{found:?}") };
-    near((crossing.point - Point::new(4.0, 0.0)).hypot(), 0.0, 1e-9);
+    assert_eq!(crossing.point, Point::new(4.0, 0.0));
     assert_eq!((crossing.over.path, crossing.under.path), (0, 1));
     near(crossing.over.distance, 4.0, 1e-9);
     near(crossing.under.distance, 3.0, 1e-9);
@@ -118,6 +118,7 @@ fn a_star_of_chords_that_meet_at_its_tips_crosses_only_between_them() {
 fn a_crossing_at_a_corner_of_both_is_found_once() {
     let found = crossings(&[&svg("M-10 0 L0 0 L10 0"), &svg("M0 -10 L0 0 L0 10")], 1.0).unwrap();
     assert_eq!(found.len(), 1);
+    assert_eq!(found[0].point, Point::ORIGIN);
     near(found[0].over.distance, 10.0, 1e-9);
 }
 
@@ -134,6 +135,94 @@ fn strands_that_touch_end_or_run_along_do_not_cross() {
     }
     let touching = [ellipse(0.0, 0.0, 50.0), ellipse(100.0, 0.0, 50.0)];
     assert_eq!(crossings(&touching.each_ref(), 1.0).unwrap(), []);
+}
+
+#[test]
+fn strands_that_share_a_stretch_cross_once_if_they_part_on_the_other_side() {
+    for (what, one, other, count) in [
+        ("parts on the other side", "M0 0 L10 0", "M0 -5 L2 0 L8 0 L10 5", 1),
+        ("run against each other", "M0 0 L10 0", "M10 5 L8 0 L2 0 L0 -5", 1),
+        ("parts on the side it came from", "M0 0 L10 0", "M0 5 L2 0 L8 0 L10 5", 0),
+        ("round a corner of both", "M0 0 L5 0 L5 5", "M0 -5 L2 0 L5 0 L5 3 L0 8", 1),
+        ("ends on the stretch", "M0 0 L10 0", "M0 -5 L2 0 L8 0", 0),
+        ("folds back on itself", "M0 0 L10 0 L0 0 L0 5", "M20 0 L20 5", 0),
+        ("one shape twice", "M0 0 L10 0 L10 10 Z", "M10 10 L0 0 L10 0 Z", 0),
+        ("one side of two squares", "M0 0 L10 0 L10 10 L0 10 Z", "M10 0 L20 0 L20 10 L10 10 Z", 0),
+    ] {
+        let found = crossings(&[&svg(one), &svg(other)], 1.0).unwrap();
+        assert_eq!(found.len(), count, "{what}");
+        for crossing in found {
+            near(crossing.point.y, 0.0, if what.starts_with("round") { 5.0 } else { 1e-9 });
+        }
+    }
+    // One circle, and the same one with its curves cut in other places.
+    let circle = ellipse(0.0, 0.0, 50.0);
+    let cut = BezPath::from_path_segments(circle.segments().flat_map(|curve| [curve.subsegment(0.0..0.3), curve.subsegment(0.3..1.0)]));
+    assert_eq!(crossings(&[&circle, &cut], 1.0).unwrap(), []);
+}
+
+#[test]
+fn a_strand_across_a_shared_side_crosses_both_and_they_do_not_cross() {
+    let squares = [square(0.0, 0.0, 10.0), square(10.0, 0.0, 10.0)];
+    for others in [vec!["M5 5 L15 5"], vec!["M5 0 L15 10", "M5 10 L15 0"], vec!["M5 5 L15 5", "M5 0 L15 10", "M5 10 L15 0"]] {
+        let others: Vec<BezPath> = others.into_iter().map(svg).collect();
+        let paths: Vec<&BezPath> = squares.iter().chain(&others).collect();
+        let found = crossings(&paths, 1.0).unwrap();
+        assert!(found.iter().all(|crossing| crossing.over.path.max(crossing.under.path) > 1), "{found:?}");
+        assert_eq!(found.len(), others.len() * 2 + others.len() * (others.len() - 1) / 2);
+    }
+}
+
+#[test]
+fn three_strands_through_one_place_cross_in_pairs_and_go_in_turn() {
+    // Every ring passes through both places where any two of them meet.
+    let rings: Vec<BezPath> = [-30.0_f64, 0.0, 45.0].iter().map(|x| ellipse(*x, 0.0, x.hypot(40.0))).collect();
+    let found = crossings(&rings.iter().collect::<Vec<_>>(), 2.0).unwrap();
+    assert_eq!(found.len(), 6);
+    for crossing in &found {
+        near(crossing.point.x, 0.0, 0.05);
+        near(crossing.point.y.abs(), 40.0, 0.05);
+    }
+    for path in 0..3 {
+        assert!(alternates(&found, path), "{path}");
+    }
+}
+
+/// A closed path of `count` lines or curves between scattered points.
+fn tangle(scatter: &mut Scatter, count: usize, curved: bool, mut point: impl FnMut(&mut Scatter) -> Point) -> BezPath {
+    let mut path = BezPath::new();
+    path.move_to(point(scatter));
+    for _ in 1..count {
+        if curved { path.curve_to(point(scatter), point(scatter), point(scatter)) } else { path.line_to(point(scatter)) }
+    }
+    path.close_path();
+    path
+}
+
+#[test]
+fn closed_strands_cross_an_even_number_of_times_and_always_go_in_turn() {
+    let mut scatter = Scatter(3);
+    for round in 0..2000 {
+        // On a grid so coarse that corners, sides and crossings coincide.
+        let snapped = round % 2 == 0;
+        let point = |scatter: &mut Scatter| {
+            let place = Point::new(scatter.next(), scatter.next());
+            if snapped { (place.to_vec2() / 20.0).round().to_point() } else { place }
+        };
+        let curved = round % 4 > 1;
+        let paths = [6, 5, 4].map(|count| tangle(&mut scatter, count, curved, point));
+        let found = crossings(&paths.each_ref(), 0.01).unwrap();
+        for (one, other) in [(0, 1), (0, 2), (1, 2)] {
+            let count = found.iter().filter(|crossing| {
+                let (over, under) = (crossing.over.path, crossing.under.path);
+                (over.min(under), over.max(under)) == (one, other)
+            });
+            assert_eq!(count.count() % 2, 0, "round {round}, paths {one} and {other}");
+        }
+        for path in 0..3 {
+            assert!(alternates(&found, path), "round {round}, path {path}");
+        }
+    }
 }
 
 #[test]
@@ -188,5 +277,14 @@ fn something_far_larger_beside_two_circles_does_not_move_where_they_cross() {
             near(crossing.point.x, 3.0, 2e-3);
             near(crossing.point.y.abs(), 4.0, 2e-3);
         }
+    }
+}
+
+#[test]
+fn two_small_squares_cross_whatever_lies_beside_them() {
+    let (one, other) = (square(0.0, 0.0, 1.0), square(0.5, 0.5, 1.0));
+    for length in [10.0, 1e5, 1e10] {
+        let line = svg(&format!("M0 -3 L{length} -3"));
+        assert_eq!(crossings(&[&one, &other, &line], 0.1).unwrap().len(), 2, "{length}");
     }
 }
