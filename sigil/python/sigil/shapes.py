@@ -21,10 +21,12 @@ one of CSS's words or the number CSS's ``superellipse()`` takes::
 
 from __future__ import annotations
 
+import cmath
 import math
 import random
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import lru_cache
 from typing import Literal, TypeAlias, TypeVar
 
@@ -35,8 +37,9 @@ from ._native import Path
 from ._angle import read as read_angle
 
 __all__ = [
-    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inscribed", "inset", "parametric",
-    "polygon", "rect", "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
+    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "harmonograph",
+    "inscribed", "inset", "lissajous", "parametric", "polygon", "rect", "regular_polygon", "rose", "sector", "spiral",
+    "star", "ticks", "trochoid", "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -59,6 +62,12 @@ CURVATURE = {"round": 1.0, "squircle": 2.0, "bevel": 0.0, "notch": -math.inf, "s
 SHARP = 12.0
 
 UP = -math.pi / 2
+
+#: Into how many cubic curves one whole swing of a traced figure is cut.
+PIECES = 12
+
+#: What a traced figure answers for a number: a point, and how fast it moves on from it.
+Moving: TypeAlias = Callable[[float], tuple[float, float, float, float]]
 
 
 # CSS's basic shapes.
@@ -314,30 +323,17 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
         scale = radius * (1.0 - inner) / math.expm1(rate * around)
         return radius * inner + scale * math.expm1(rate * turn), scale * rate * math.exp(rate * turn)
 
-    made = Path()
     if around == 0.0:
-        return made
-    if around * 12 > MOST:
-        raise ValueError(f"a spiral goes round no more than {MOST // 12} times, not {turns!r}")
-    pieces = max(1, math.ceil(around * 12))
-    step, way = around / pieces, math.copysign(1.0, turns)
+        return Path()
+    way = math.copysign(1.0, turns)
 
     def at(turn: float) -> tuple[float, float, float, float]:
-        """The point after ``turn`` turns, and a third of a piece's run from it."""
         reach, widening = reached(turn)
         angle = start + way * math.tau * turn
         cosine, sine, swing = math.cos(angle), math.sin(angle), way * math.tau * reach
-        return (x + reach * cosine, y + reach * sine, (widening * cosine - swing * sine) * step / 3,
-                (widening * sine + swing * cosine) * step / 3)
+        return x + reach * cosine, y + reach * sine, widening * cosine - swing * sine, widening * sine + swing * cosine
 
-    here = at(0.0)
-    made.move_to(here[0], here[1])
-    for index in range(1, pieces + 1):
-        there = at(index * step)
-        made.curve_to(here[0] + here[2], here[1] + here[3], there[0] - there[2], there[1] - there[3],
-                      there[0], there[1])
-        here = there
-    return made
+    return _followed(at, around, math.ceil(around * PIECES))
 
 
 def parametric(at: Callable[[float], Point], *, start: float = 0.0, stop: float = math.tau,
@@ -352,6 +348,115 @@ def parametric(at: Callable[[float], Point], *, start: float = 0.0, stop: float 
     points = _points(at(start + (stop - start) * index / samples) for index in range(samples + 1))
     closed = samples > 2 and _meets(points)
     return Path.polygon(points[:-1] if closed else points, closed)
+
+
+def lissajous(frequency_x: int = 3, frequency_y: int = 2, *, phase: float | str = 0.0, radius: float = 1.0,
+              x: float = 0.0, y: float = 0.0) -> Path:
+    """The closed figure of a point that swings ``frequency_x`` times across while it swings ``frequency_y`` times down.
+
+    ``phase`` is the angle by which the swing across is ahead. The figure
+    is drawn once over, and reaches the ``radius`` each way.
+    """
+    frequency_x = read_count("frequency_x", frequency_x, least=1)
+    frequency_y = read_count("frequency_y", frequency_y, least=1)
+    phase = read_angle("phase", phase)
+    numbers(radius=radius, x=x, y=y)
+    shared = math.gcd(frequency_x, frequency_y)
+    across, down = frequency_x // shared, frequency_y // shared
+
+    def at(turned: float) -> tuple[float, float, float, float]:
+        return (x + radius * math.sin(across * turned + phase), y + radius * math.sin(down * turned),
+                radius * across * math.cos(across * turned + phase), radius * down * math.cos(down * turned))
+
+    return _followed(at, math.tau, max(across, down) * PIECES, closed=True)
+
+
+def harmonograph(frequency_x: float = 3.0, frequency_y: float = 2.0, *, phase: float | str = 0.0,
+                 damping: float = 0.05, precession: float = 0.0, turns: float = 6.0, radius: float = 1.0,
+                 x: float = 0.0, y: float = 0.0) -> Path:
+    """The open line of two pendulums that die away, one swinging across and one down, over a table that turns.
+
+    At an angle ``t`` that goes round ``turns`` times it is the point of
+    :func:`lissajous`, whose frequencies need not be whole here, times
+    ``exp(-damping * t)`` and turned by ``precession * t`` about the
+    middle.
+    """
+    phase = read_angle("phase", phase)
+    numbers(frequency_x=frequency_x, frequency_y=frequency_y, damping=damping, precession=precession, turns=turns,
+            radius=radius, x=x, y=y)
+    if turns < 0.0:
+        raise ValueError(f"'turns' is a number of 0 or more, not {turns!r}")
+
+    def at(turned: float) -> tuple[float, float, float, float]:
+        table = cmath.rect(radius * math.exp(-damping * turned), precession * turned)
+        swing = complex(math.sin(frequency_x * turned + phase), math.sin(frequency_y * turned))
+        moves = complex(frequency_x * math.cos(frequency_x * turned + phase),
+                        frequency_y * math.cos(frequency_y * turned))
+        point, pace = table * swing, table * (moves + complex(-damping, precession) * swing)
+        return x + point.real, y + point.imag, pace.real, pace.imag
+
+    fastest = max(abs(frequency_x), abs(frequency_y)) + abs(precession) + abs(damping)
+    return _followed(at, math.tau * turns, math.ceil(turns * fastest * PIECES))
+
+
+def rose(frequency: float = 5, *, start: float | str = UP, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
+    """The closed rose whose reach is ``cos(frequency * angle)``, the tip of a petal at the angle ``start``.
+
+    An odd ``frequency`` has as many petals and an even one twice as many;
+    a fraction, such as ``5 / 3``, goes round more than once and its petals
+    overlap. It is drawn once over, never back along itself.
+    """
+    start = read_angle("start", start)
+    numbers(radius=radius, x=x, y=y)
+    ratio = _ratio("frequency", frequency)
+    # Where both parts are odd the second half of the way retraces the first.
+    turns = ratio.denominator / (2 if ratio.numerator % 2 and ratio.denominator % 2 else 1)
+    frequency = float(ratio)
+
+    def at(turned: float) -> tuple[float, float, float, float]:
+        reach, widening = radius * math.cos(frequency * turned), -radius * frequency * math.sin(frequency * turned)
+        cosine, sine = math.cos(start + turned), math.sin(start + turned)
+        return x + reach * cosine, y + reach * sine, widening * cosine - reach * sine, widening * sine + reach * cosine
+
+    return _followed(at, math.tau * turns, math.ceil(turns * (frequency + 1.0) * PIECES), closed=True)
+
+
+def trochoid(fixed: float = 5.0, rolling: float = 3.0, pen: float | None = None, *, inside: bool = False,
+             start: float | str = UP, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
+    """The closed line of a pen on a circle that rolls round a ``fixed`` one, as a spirograph draws it.
+
+    ``fixed`` and ``rolling`` are the two circles' radii, and ``pen`` is how
+    far the pen is from the rolling one's middle: on its rim, which draws
+    cusps, until given. The circle rolls round the outside or, with
+    ``inside``, round the inside. Only the proportions of the three
+    matter: the pen's furthest reach is the ``radius``. It rolls from the
+    angle ``start`` until the line closes.
+    """
+    start = read_angle("start", start)
+    pen = rolling if pen is None else pen
+    numbers(fixed=fixed, rolling=rolling, pen=pen, radius=radius, x=x, y=y)
+    if min(fixed, rolling) <= 0.0 or pen < 0.0:
+        raise ValueError(f"the circles of a trochoid have a radius above 0 and its pen stands 0 or more from the "
+                         f"middle, not {(fixed, rolling, pen)!r}")
+    if inside and rolling >= fixed:
+        raise ValueError(f"a circle rolls inside one larger than it, not {rolling!r} inside {fixed!r}")
+    ratio = _ratio("fixed over rolling", fixed / rolling)
+    way = -1.0 if inside else 1.0
+    middle = fixed + way * rolling
+    spin = way * middle / rolling
+    scale = radius / (middle + pen)
+    middle, arm = middle * scale, -way * pen * scale
+
+    def at(turned: float) -> tuple[float, float, float, float]:
+        carried, spun = cmath.rect(middle, start + turned), cmath.rect(arm, start + spin * turned)
+        point, pace = carried + spun, 1j * (carried + spin * spun)
+        return x + point.real, y + point.imag, pace.real, pace.imag
+
+    # The pen comes nearest the fixed circle once for each part of the
+    # ratio's numerator, and a piece ends there so that a cusp stays sharp.
+    turns, nearest = ratio.denominator, ratio.numerator
+    pieces = nearest * math.ceil(turns * max(1.0, abs(spin)) * PIECES / nearest)
+    return _followed(at, math.tau * turns, pieces, closed=True)
 
 
 def ticks(count: int = 12, *, inner: float = 0.9, start: float | str = UP, stop: float | str | None = None,
@@ -449,6 +554,37 @@ def _points(points: Iterable[Point]) -> list[Point]:
         if not (math.isfinite(x) and math.isfinite(y)):
             raise ValueError(f"'points' takes finite numbers, not {(x, y)!r}")
     return points
+
+
+def _followed(at: Moving, stop: float, pieces: int, *, closed: bool = False) -> Path:
+    """The line of a moving point from 0 to ``stop``, as ``pieces`` cubic curves that leave and enter at its pace."""
+    if pieces > MOST:
+        raise ValueError(f"a line is drawn in no more than {MOST} pieces, and this one takes {pieces}")
+    pieces = max(1, pieces)
+    third = stop / pieces / 3
+    begins = here = at(0.0)
+    made = Path()
+    made.move_to(here[0], here[1])
+    for index in range(1, pieces + 1):
+        there = at(stop * index / pieces)
+        if closed and index == pieces:
+            # The end is the start itself, not a place beside it.
+            there = (*begins[:2], *there[2:])
+        made.curve_to(here[0] + here[2] * third, here[1] + here[3] * third, there[0] - there[2] * third,
+                      there[1] - there[3] * third, there[0], there[1])
+        here = there
+    if closed:
+        made.close()
+    return made
+
+
+def _ratio(name: str, value: float) -> Fraction:
+    """A number above 0 as the fraction of whole numbers it was written as, which says when a figure closes."""
+    numbers(**{name: value})
+    ratio = Fraction(float(value)).limit_denominator(1000)
+    if ratio <= 0 or abs(float(ratio) - value) > 1e-9 * value:
+        raise ValueError(f"'{name}' is a whole number above 0 or a fraction of two up to 1000, not {value!r}")
+    return ratio
 
 
 def _meets(points: Sequence[Point]) -> bool:

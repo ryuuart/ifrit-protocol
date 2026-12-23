@@ -1,3 +1,4 @@
+import cmath
 import math
 from functools import partial
 
@@ -25,9 +26,13 @@ CLOSED = {
     "whole circle": shapes.sector(inner=1),
     "blob": shapes.blob(),
     "arrow": shapes.arrow(),
+    "lissajous": shapes.lissajous(),
+    "rose": shapes.rose(),
+    "trochoid": shapes.trochoid(),
 }
 
-OPEN = {"arc": shapes.sector(stop=2, inner=1), "spiral": shapes.spiral(), "ticks": shapes.ticks()}
+OPEN = {"arc": shapes.sector(stop=2, inner=1), "spiral": shapes.spiral(), "ticks": shapes.ticks(),
+        "harmonograph": shapes.harmonograph()}
 
 
 def test_a_closed_shape_is_closed_and_a_line_is_open():
@@ -191,6 +196,53 @@ def test_a_parametric_line_goes_through_what_its_function_answers():
     assert ring.area() == pytest.approx(math.pi, rel=1e-2)
     with pytest.raises(ValueError, match="'points' takes finite numbers"):
         shapes.parametric(lambda t: (t, math.inf))
+
+
+def beside(path, at, stop):
+    """How far a path strays from the points a formula answers from 0 to ``stop``."""
+    points = [at(stop * step / 5000) for step in range(5001)]
+    drawn = [path.sample(path.length() * step / 100)[:2] for step in range(101)]
+    return max(min(math.dist(point, other) for other in points) for point in drawn)
+
+
+def test_the_named_curves_lie_on_their_formulas():
+    turn = math.tau
+    cases = [
+        (shapes.lissajous(5, 4, phase="45deg"),
+         lambda t: (math.sin(5 * t + math.pi / 4), math.sin(4 * t)), turn),
+        (shapes.harmonograph(3, 2, phase=0.3, damping=0.06, precession=0.5, turns=2),
+         lambda t: (lambda swing: (swing.real, swing.imag))(
+             cmath.rect(math.exp(-0.06 * t), 0.5 * t) * complex(math.sin(3 * t + 0.3), math.sin(2 * t))), 2 * turn),
+        (shapes.rose(5, start=0), lambda t: (math.cos(5 * t) * math.cos(t), math.cos(5 * t) * math.sin(t)), turn),
+        (shapes.trochoid(5, 3, 5, start=0),
+         lambda t: ((8 * math.cos(t) - 5 * math.cos(8 / 3 * t)) / 13, (8 * math.sin(t) - 5 * math.sin(8 / 3 * t)) / 13),
+         3 * turn),
+        (shapes.trochoid(5, 3, 5, inside=True, start=0),
+         lambda t: ((2 * math.cos(t) + 5 * math.cos(2 / 3 * t)) / 7, (2 * math.sin(t) - 5 * math.sin(2 / 3 * t)) / 7),
+         3 * turn),
+    ]
+    assert [beside(*case) for case in cases] == pytest.approx([0] * len(cases), abs=0.01)
+
+
+def test_a_named_curve_is_drawn_once_over_until_it_closes():
+    # A rose's petals: as many as an odd number says, and twice an even one.
+    assert shapes.rose(4).length() == pytest.approx(2 * shapes.rose(4, radius=0.5).length())
+    odd, even = shapes.rose(5), shapes.rose(4)
+    assert (odd.length() / 5, even.length() / 8) == pytest.approx((2.1, 2.14), abs=0.05)
+    assert odd.bounds()[1] == pytest.approx(-1, abs=1e-6)
+    # The same proportions are the same figure, however they are written.
+    assert shapes.lissajous(6, 4) == shapes.lissajous(3, 2)
+    assert shapes.trochoid(10, 6).length() == pytest.approx(shapes.trochoid(5, 3).length())
+    # On its rim the pen draws an astroid, six times its radius long, with four sharp cusps.
+    astroid = shapes.trochoid(4, 1, inside=True)
+    assert astroid.length() == pytest.approx(6, rel=1e-2)
+    assert astroid.bounds() == pytest.approx((-1, -1, 1, 1), abs=1e-9)
+    placed = shapes.trochoid(4, 1, inside=True, radius=10, x=5, y=6)
+    assert placed.bounds() == pytest.approx((-5, -4, 15, 16), abs=1e-6)
+    for call in (lambda: shapes.rose(math.pi), lambda: shapes.trochoid(math.pi, 1),
+                 lambda: shapes.trochoid(3, 5, inside=True), lambda: shapes.harmonograph(turns=-1)):
+        with pytest.raises(ValueError):
+            call()
 
 
 def test_ticks_go_once_round_or_stand_on_both_ends():
