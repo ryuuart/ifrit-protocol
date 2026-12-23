@@ -48,18 +48,10 @@ def straps(sides: int, at, crossing: bool) -> list[Path]:
             for edge in range(sides)]
 
 
-def ribbon(pen, width: float, color: str, lay):
-    """What ``lay`` draws, as a dark joint and the strap over it."""
-    pen.no_fill()
-    for shade, across in ((JOINT, 1.5 * width), (color, width)):
-        pen.stroke(shade)
-        pen.stroke_weight(across)
-        lay()
-
-
 def girih(edge: float, contact: float, turn: float, star: str, strap: str):
     """A paint step: the tiling over an element's box, from its corner, turned about it."""
     side, width = edge * (1 + sqrt(2)), 0.12 * edge
+    cased = [(JOINT, 1.5 * width), (strap, width)]
     octagon = partial(meeting, 8, side / 2, 0.0, contact)
     square = partial(meeting, 4, edge / 2, pi / 4, contact)
 
@@ -76,15 +68,19 @@ def girih(edge: float, contact: float, turn: float, star: str, strap: str):
             pen.fill(star)
             pen.instances(Path.polygon([octagon(k, on) for k in range(8) for on in (0, 0.5)]), middles)
             if contact == pi / 4:
+                pen.no_fill()
+                pen.stroke(cased)
                 # Rays that meet in line are whole squares, two in the octagon and one in the square between.
                 whole = [(Path.polygon([octagon(k, 0) for k in range(first, 8, 2)]), middles) for first in (0, 1)]
                 for shape, places in [*whole, (Path.polygon([square(k, 0) for k in range(4)]), corners)]:
-                    ribbon(pen, width, strap, partial(pen.instances, shape, places))
+                    pen.instances(shape, places)
             else:
                 for sides, at, places in ((8, octagon, middles), (4, square, corners)):
                     mark = Graphics(side, side)
+                    mark.no_fill()
+                    mark.stroke(cased)
                     for path in straps(sides, at, contact >= pi / sides):
-                        ribbon(mark, width, strap, partial(mark.path, path))
+                        mark.path(path)
                     pen.instances(mark, places)
     return step
 
