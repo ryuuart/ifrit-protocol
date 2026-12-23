@@ -34,6 +34,7 @@ from ._checked import count as read_count
 from ._checked import MOST, endless, numbers
 from ._checked import seed as read_seed
 from ._native import Path
+from ._position import distance as read_distance
 from ._angle import read as read_angle
 
 __all__ = [
@@ -53,8 +54,10 @@ CornerShape: TypeAlias = Literal["round", "squircle", "bevel", "notch", "scoop",
 CornerShapes: TypeAlias = CornerShape | str | Sequence[CornerShape]
 
 #: One radius, or two to four of them clockwise from the top left as CSS
-#: writes them, each a number or ``(across, down)``.
-CornerRadius: TypeAlias = float | Sequence[float | Point]
+#: writes them, each a length or ``(across, down)``. A length is a number or
+#: CSS's text: ``"26px"``, a share of the rectangle's own side such as
+#: ``"45%"``, or the least of several, ``"min(26px, 45%)"``.
+CornerRadius: TypeAlias = float | str | Sequence[float | str | tuple[float | str, float | str]]
 
 CURVATURE = {"round": 1.0, "squircle": 2.0, "bevel": 0.0, "notch": -math.inf, "scoop": -1.0, "square": math.inf}
 
@@ -91,13 +94,14 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
 
     ``corner_radius`` and ``corner_shape`` are one for every corner, or two
     to four clockwise from the top left. Radii too large for the rectangle
-    are all scaled down together until they fit.
+    are all scaled down together until they fit; one written
+    ``"min(26px, 45%)"`` leaves some of its side standing instead.
     """
     numbers(x=x, y=y, width=width, height=height)
     right, bottom = x + width, y + height
     corners = [(x, y), (right, y), (right, bottom), (x, bottom)]
-    radii = [tuple(endless("corner_radius", part) for part in (radius if isinstance(radius, (tuple, list))
-                                                               else (radius, radius)))
+    radii = [tuple(_radius(part, side) for part, side in zip(
+                 radius if isinstance(radius, (tuple, list)) else (radius, radius), (width, height), strict=True))
              for radius in _four("corner_radius", corner_radius)]
     if not any(across > 0.0 and down > 0.0 for across, down in radii):
         return Path.polygon(corners)
@@ -777,6 +781,17 @@ def _four(name: str, value: Value | Sequence[Value]) -> tuple[Value, Value, Valu
     if not 2 <= len(value) <= 4:
         raise ValueError(f"'{name}' is one value or two to four of them, not {len(value)}")
     return tuple(value[index if index < len(value) else index - 2] for index in range(4))
+
+
+def _radius(value: float | str, side: float) -> float:
+    """A corner's radius along a side, in units."""
+    if not isinstance(value, str):
+        return endless("corner_radius", value)
+    text = value.strip()
+    if text.startswith("min(") and text.endswith(")"):
+        return min(_radius(part, side) for part in text[4:-1].split(","))
+    amount, share = read_distance("corner_radius", text, relative=False)
+    return amount * side if share else amount
 
 
 def _stood_in(width: float, height: float, distance: float | Sequence[float]) -> tuple[float, float, float, float]:

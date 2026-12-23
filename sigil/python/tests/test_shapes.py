@@ -99,6 +99,19 @@ def test_corners_are_said_clockwise_from_the_top_left_and_fit_the_rectangle():
     assert shapes.inset(0, 60, corner_radius=8).area() == pytest.approx(0)
 
 
+def test_a_corners_radius_may_be_a_share_of_its_side_and_the_least_of_several():
+    cut = partial(shapes.inset, corner_shape="notch")
+    assert cut(100, 60, corner_radius="10%") == cut(100, 60, corner_radius=((10, 6), (10, 6)))
+    bite = "min(26px, 45%)", "min(10px, 45%)"
+    plate = partial(cut, corner_radius=(bite, bite))
+    assert plate(96, 96) == cut(96, 96, corner_radius=((26, 10), (26, 10)))
+    # In a small box a tab of a tenth of the side is left between the two bites.
+    assert plate(44, 44).area() == pytest.approx(44 * 44 - 4 * 0.45 * 44 * 10)
+    for refused in ("26 px", "min(26px)%", "1em"):
+        with pytest.raises(ValueError, match="'corner_radius'"):
+            cut(10, 10, corner_radius=refused)
+
+
 def test_a_polygons_corner_is_a_circle_of_its_radius():
     square = [(0, 0), (100, 0), (100, 100), (0, 100)]
     assert shapes.polygon(square, corner_radius=20).area() == pytest.approx(
