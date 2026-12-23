@@ -36,7 +36,7 @@ from ._checked import seed as read_seed
 from ._native import Path
 from ._position import distance as read_distance
 from ._angle import read as read_angle
-from ._rounding import Point, _rounded, _toward
+from ._rounding import Point, bend_corners, toward
 
 __all__ = [
     "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "harmonograph",
@@ -610,14 +610,14 @@ def rounded(shape, distance):
     """
     numbers(distance=distance)
     if isinstance(shape, Path):
-        return _rounded(shape, distance)
+        return bend_corners(shape, distance)
     if not callable(shape):
         raise TypeError(f"'shape' takes a path or a function of a box's width and height, not {shape!r}")
     return _Boxed(_rounded_in, (shape, distance))
 
 
 def _rounded_in(width: float, height: float, shape: Callable[[float, float], Path], distance: float) -> Path:
-    return _rounded(shape(width, height), distance)
+    return bend_corners(shape(width, height), distance)
 
 
 # What the shapes are made with.
@@ -821,8 +821,8 @@ def _cornered(corners: Sequence[Point], cuts: Sequence[Point], curvatures: Seque
     made, last = Path(), None
     for index, corner in enumerate(corners):
         before, after = cuts[index][0] * fits, cuts[index][1] * fits
-        enters = _toward(corner, corners[index - 1], before, sides[index - 1])
-        leaves = _toward(corner, corners[(index + 1) % count], after, sides[index])
+        enters = toward(corner, corners[index - 1], before, sides[index - 1])
+        leaves = toward(corner, corners[(index + 1) % count], after, sides[index])
         if last is None:
             made.move_to(*enters)
         elif math.dist(last, enters) > most * 1e-9:

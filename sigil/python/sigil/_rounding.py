@@ -8,20 +8,22 @@ from typing import TypeAlias
 
 from ._native import Path
 
+__all__ = ["Point", "bend_corners", "toward"]
+
 Point: TypeAlias = tuple[float, float]
 
+#: One side of an outline as a cubic curve: its two ends and the handles between them.
+Side: TypeAlias = tuple[Point, Point, Point, Point]
 
-def _rounded(path: Path, distance: float) -> Path:
+
+def bend_corners(path: Path, distance: float) -> Path:
+    """The path with every corner bent, ``distance`` cut from both sides of each, or half a side at most."""
     if distance <= 0.0:
         return path
     made = Path()
     for subpath in path.subpaths():
         _round_corners(made, _sides(subpath), subpath.is_closed(), distance)
     return made
-
-
-#: One side of an outline as a cubic curve: its two ends and the handles between them.
-Side: TypeAlias = tuple[Point, Point, Point, Point]
 
 
 def _sides(subpath: Path) -> list[Side]:
@@ -34,11 +36,11 @@ def _sides(subpath: Path) -> list[Side]:
             continue
         end = points[-1] if points else begins
         if command == "Q":
-            handles = _toward(here, points[0], 2.0, 3.0), _toward(end, points[0], 2.0, 3.0)
+            handles = toward(here, points[0], 2.0, 3.0), toward(end, points[0], 2.0, 3.0)
         elif command == "C":
             handles = points[0], points[1]
         else:
-            handles = _toward(here, end, 1.0, 3.0), _toward(here, end, 2.0, 3.0)
+            handles = toward(here, end, 1.0, 3.0), toward(here, end, 2.0, 3.0)
         if any(math.dist(here, point) > 0.0 for point in (*handles, end)):
             sides.append((here, *handles, end))
         here = end
@@ -122,7 +124,7 @@ def _between(side: Side, begins: float, ends: float) -> Side:
     def split(side: Side, share: float) -> tuple[Side, Side]:
         rows = [list(side)]
         while len(rows[-1]) > 1:
-            rows.append([_toward(start, end, share, 1.0) for start, end in zip(rows[-1], rows[-1][1:])])
+            rows.append([toward(start, end, share, 1.0) for start, end in zip(rows[-1], rows[-1][1:])])
         return tuple(row[0] for row in rows), tuple(row[-1] for row in reversed(rows))
 
     if ends < 1.0:
@@ -155,6 +157,7 @@ def _share(lengths: Sequence[float], length: float) -> float:
     return 1.0
 
 
-def _toward(start: Point, end: Point, distance: float, length: float) -> Point:
+def toward(start: Point, end: Point, distance: float, length: float) -> Point:
+    """The point ``distance`` of the ``length`` between two points on from ``start``, or ``start`` where it is none."""
     share = distance / length if length > 0.0 else 0.0
     return start[0] + (end[0] - start[0]) * share, start[1] + (end[1] - start[1]) * share
