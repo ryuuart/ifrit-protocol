@@ -10,12 +10,11 @@ EDIT THESE FIRST
   BODIES — where each body stands, its radii and how square it is.
 """
 
-from math import cos, radians, sin, tau
+from math import cos, radians, sin
 
-from sigil import sketch
-from sigil.compositor import layer, previous, stack
+from sigil import kit, sketch
 from sigil.solids import superellipsoid
-from sigil.world import World, camera, lamp, lumens, scene, shape, spot, sun
+from sigil.world import World, lamp, lumens, scene, shape, spot, sun
 
 FLOOR, RING = -0.96, 2.6
 LUX = 998  # Under this much a white matte surface shows one part in pi of white.
@@ -42,7 +41,8 @@ ROOM = [
     [shape(superellipsoid(radii, exponent, columns=40, rows=26), at=(x, FLOOR + y, z), color=(0.52, 0.53, 0.57),
            roughness=0.5) for (x, y, z), radii, exponent in BODIES],
     sun((-0.35, -0.85, -0.4), color=(0.52, 0.60, 0.86), illuminance=0.55 * LUX),
-    spot((0, 5.2, 0), (0, 0, 0), color=(1, 0.96, 0.88), intensity=lumens(1.4 * LUX, 6), range=9, angle=radians(22)),
+    spot((0, 5.2, 0), (0, 0, 0), color=(1, 0.96, 0.88), intensity=lumens(1.4 * LUX, 6), range=9,
+         outer_cone_angle="22deg"),
 ]
 
 
@@ -72,12 +72,9 @@ class LanternRoom:
         gutter = 0.5 + 0.25 * sin(7.3 * time) + 0.25 * sin(2.9 * time + 1.1)
         flame = dict(strength=0.9 + 2.7 * gutter, light=(1, 0.42 + 0.22 * gutter, 0.08 + 0.16 * gutter))
         amber, *others = LANTERNS
-        turned = tau * time / 24
         self.world.render(scene(
             ROOM, lantern(time, *amber, **flame), [lantern(time, *other) for other in others],
-            camera((7.6 * cos(turned), 2.6, 7.6 * sin(turned)), fov=radians(44)),
+            kit.turntable(time, 7.6, 2.6, period=-24, azimuth="90deg", fov=radians(44)),
             background=(0.010, 0.012, 0.020), ambient=0, tonemap="reinhard-luminance",
         ))
-        # workaround: the lamps and the spot light nothing in the first two frames a
-        # world draws, and a still draws only its own frame unless one reads the last.
-        return stack(layer(previous(), opacity=0), self.world)
+        return self.world
