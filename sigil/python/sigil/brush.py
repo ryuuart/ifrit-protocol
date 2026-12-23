@@ -41,6 +41,7 @@ written while it is watched.
 
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -265,32 +266,61 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
 
 
 def fill(graphics: Graphics, region: Path, brush: Brush, *, color: Color | None = None, size: float | None = None,
-         seed: int | str = 0, angle: float | str = "45deg", edge: float = 0.0) -> None:
+         seed: int | str = 0, angle: float | str = "45deg", edge: float = 0.0, fill_rule: FillRule = "nonzero") -> None:
     """Covers what ``region`` fills with ``brush``, laid in strokes side by side and cut off at its outline.
 
-    The strokes run at ``angle``, close enough together that they overlap,
-    pressed evenly; ``color``, ``size`` and ``seed`` are as :func:`paint`
+    The strokes run at ``angle``, close enough together for the brush held
+    as it is that they overlap, pressed evenly; ``color``, ``size`` and ``seed`` are as :func:`paint`
     takes them. ``edge``, from 0 to 1, is how much the colour gathers along
     the inside of the outline, as a wash dries darker there: a second,
     narrower stroke of the brush that faint. A region that moves keeps its
-    strokes. It is read by the nonzero rule.
+    strokes. ``fill_rule`` says which parts of one that crosses itself are
+    inside it.
 
     For lines that stand apart, paint a :func:`hatch`.
     """
     brush, colored = _loaded("fill", graphics, brush, color, size)
     if not 0.0 <= number("edge", edge) <= 1.0:
         raise ValueError(f"'edge' is from 0 to 1, not {edge}")
-    apart = brush.size * _OVERLAP
-    # Two spacings that are alike stand from the region's own edge, and so move with it.
-    strokes = hatch(region, (apart, apart), angle=angle, jitter=0.25, seed=seed)
-    _lay_on(graphics, brush, dabs(strokes, brush, seed=seed, pressure=1.0), colored, clip=region)
+    along = read_angle("angle", angle)
+    across = region.transformed((math.cos(along), -math.sin(along), math.sin(along), math.cos(along), 0, 0)).bounds()
+    # As many as leave no gap, evenly from one side of the region to the other. Two spacings
+    # that are alike stand from the region's own edge, and so move with it.
+    high = across[3] - across[1]
+    apart = high / max(1, math.ceil(high / (_breadth(brush, along) * _OVERLAP))) or brush.size
+    strokes = hatch(region, (apart, apart), angle=along, jitter=_LEAN, seed=seed, fill_rule=fill_rule)
+    _lay_on(graphics, brush, dabs(strokes, brush, seed=seed, pressure=1.0), colored, clip=region, fill_rule=fill_rule)
     if edge:
         rim = replace(brush, size=brush.size * _RIM, opacity=brush.opacity * edge)
-        _lay_on(graphics, rim, dabs(region, rim, seed=seed, pressure=1.0), colored, clip=region)
+        _lay_on(graphics, rim, dabs(region, rim, seed=seed, pressure=1.0), colored, clip=region, fill_rule=fill_rule)
 
 
-#: How far one stroke of a fill is from the next, as a share of the brush's size.
-_OVERLAP = 0.7
+def _breadth(brush: Brush, along: float) -> float:
+    """How wide a stroke of ``brush`` is that runs ``along`` an angle, as wide as the brush where its dabs spread."""
+    if brush.bristles > 1 or brush.scatter:
+        return brush.size
+    tip = brush.tip
+    if tip is None:
+        shape = Path.circle(0, 0, 0.5)
+    elif isinstance(tip, Path):
+        shape = _centred(tip)
+    else:
+        longer = max(tip.width, tip.height)
+        shape = Path.rect(-tip.width / longer / 2, -tip.height / longer / 2, tip.width / longer, tip.height / longer)
+    turned = read_angle("rotate", brush.rotate) - (0.0 if brush.follow else along)
+    sine, cosine = math.sin(turned), math.cos(turned)
+    _, top, _, bottom = shape.transformed((cosine, sine, -sine * brush.roundness, cosine * brush.roundness, 0, 0)).bounds()
+    return brush.size * max(brush.dab * (bottom - top), _THINNEST)
+
+
+#: How far each end of a stroke of a fill leans, as a share of how far one is from the next.
+_LEAN = 0.25
+
+#: How far one stroke of a fill is from the next, as a share of its breadth: two that lean apart still meet.
+_OVERLAP = 0.99 / (1.0 + 2.0 * _LEAN)
+
+#: The least breadth a stroke is counted as having, as a share of the brush's size.
+_THINNEST = 0.02
 
 #: How wide the stroke is that gathers at the edge of a fill, half of it inside, as a share of the brush's size.
 _RIM = 0.4
@@ -308,7 +338,7 @@ def _loaded(verb: str, graphics: Graphics, brush: Brush, color: Color | None,
 
 
 def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, float, float, float],
-            clip: Path | None = None) -> None:
+            clip: Path | None = None, fill_rule: FillRule = "nonzero") -> None:
     """Puts a brush's tip at every dab in one colour, and the whole of them on the surface as the brush says."""
     if not len(laid.at):
         return
@@ -326,7 +356,7 @@ def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, fl
         tried = Graphics(1, 1)
         tried.fill(brush.paper)
         tried.rect(0, 0, 1, 1)
-    with graphics.layer(opacity=opacity, blend=brush.blend, clip=clip):
+    with graphics.layer(opacity=opacity, blend=brush.blend, clip=clip, fill_rule=fill_rule):
         _put(graphics, brush, laid, colors)
         if brush.paper is not None:
             reach = laid.scale.max()

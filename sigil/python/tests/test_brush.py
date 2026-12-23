@@ -260,6 +260,30 @@ def test_a_fill_covers_its_region_and_nothing_outside_it(name):
     assert (inside.reshape(6, 10, 12, 10).max(axis=(1, 3)) > 0).all()
 
 
+def test_a_fill_leaves_nothing_out_however_narrow_the_region_and_however_the_tip_is_held():
+    def left_out(region, tool, inside, **said):
+        graphics = Graphics(200, 100)
+        brush.fill(graphics, region, tool, color="black", **said)
+        return int((covered(graphics)[..., 3][inside] < 5).sum())
+
+    flat = Brush(size=20, roundness=0.2, spacing=0.02)
+    for seed in range(12):
+        for height in (2, 4, 9, 12, 13, 40):
+            assert left_out(Path.rect(10, 20, 180, height), brush.marker, np.s_[20:20 + height, 10:190], angle=0, seed=seed) == 0, (height, seed)
+        for tool in (flat, replace(flat, follow=False), replace(flat, follow=False, rotate="90deg"),
+                     brush.nib):
+            for angle in ("0deg", "50deg", "-40deg"):
+                assert left_out(REGION, tool, np.s_[30:70, 50:150], angle=angle, seed=seed) == 0, (tool, angle, seed)
+
+
+def test_a_fill_reads_its_region_by_the_rule_it_is_given():
+    holed = Path.from_svg("M40 20H160V80H40Z M80 35H120V65H80Z")
+    for fill_rule, alpha in (("nonzero", 255), ("evenodd", 0)):
+        graphics = Graphics(200, 100)
+        brush.fill(graphics, holed, Brush(size=10), color="black", edge=0.5, fill_rule=fill_rule)
+        assert covered(graphics)[50, 100, 3] == alpha and covered(graphics)[30, 60, 3] == 255
+
+
 def test_a_fill_gathers_at_its_edge_and_its_strokes_move_with_it():
     def filled(region=REGION, **said):
         graphics = Graphics(200, 100)
