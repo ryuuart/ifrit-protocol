@@ -33,22 +33,11 @@ EDGE, BAND, PIN = "#0d0d0f", "#dbcca8", "#eb5c4d"
 # The rules.
 
 
-def sequence(*pattern: bool):
-    return lambda index, lower, upper: pattern[index % len(pattern)]
-
-
-def pairs(*dominance: tuple[int, int]):
-    return lambda index, lower, upper: (lower, upper) in dominance
-
-
-def pin(decide, place: int, over: bool):
-    """Another rule, but for the one crossing at ``place``."""
-    return lambda index, lower, upper: over if index == place else decide(index, lower, upper)
-
-
-OVER, UNDER = True, False
-ALTERNATE = sequence(OVER, UNDER)
-CYCLE = pairs((0, 1), (1, 2), (2, 0))
+OVER, UNDER = "over", "under"
+ALTERNATE = paths.alternate
+CYCLE = paths.pairs((0, 1), (1, 2), (2, 0))
+sequence, pairs = paths.sequence, paths.pairs
+def pin(decide, place, over): return paths.pinned({place: over}, decide)
 
 
 # The strands.
@@ -69,67 +58,27 @@ def rings() -> list[Path]:
     return [shapes.circle(radius=radius, x=x, y=y) for x, y in centers]
 
 
-def braid() -> list[Path]:
-    """Waves either side of a chamfered plaque's outline, each a share of a wave behind the one before."""
-    side, cut = PLAQUE - 2 * CHAMFER, CHAMFER * sqrt(2)
-    whole = 4 * (side + cut)
-
-    def wave(behind: float) -> Path:
-        def swing(along: float) -> float:
-            return AMPLITUDE * sin(tau * (WAVES * along / whole + behind))
-
-        points, start, edge = [], 0.0, Transform.translate(CELL / 2 - side / 2, CELL / 2 - PLAQUE / 2)
-        for length in (side, cut) * 4:
-            # Inside a corner the waves of its edges run past each other: each stops short, and one point joins them.
-            here, there = max(0, -swing(start)), max(0, -swing((start + length) % whole))
-            if here:
-                points.append(edge.apply(here * tan(pi / 8), here))
-            count = round((length - here - there) / 2)
-            for step in range(count + 1):
-                along = here + (length - here - there) * step / count
-                points.append(edge.apply(along, -swing(start + along)))
-            start, edge = start + length, edge @ Transform.translate(length, 0) @ Transform.rotate(pi / 4)
-        return shapes.polygon(points)
-
-    return [wave(strand / STRANDS) for strand in range(STRANDS)]
+def braid():
+    plaque = shapes.inset(PLAQUE, PLAQUE, corner_radius=CHAMFER, corner_shape="bevel")
+    plaque = plaque.transformed((1, 0, 0, 1, (CELL - PLAQUE) / 2, (CELL - PLAQUE) / 2))
+    whole = plaque.length()
+    return [paths.displace(plaque, lambda along: AMPLITUDE * sin(tau * (WAVES * along / whole + strand / STRANDS)))
+            for strand in range(STRANDS)]
 
 
 # The weave.
 
 
-def woven(strands: list[Path], decide, casing: float = CASING, core: float = CORE, pinned: int | None = None):
-    """Every strand as a band on a dark edge, then the one that goes over at each crossing again, close about it."""
-    def order(crossing):
-        """How far along the lower strand it is, as a share of that strand, and then which two cross."""
-        lower, upper = sorted(crossing[1:], key=lambda met: met.path)
-        return round(lower.distance / strands[lower.path].length(), 6), lower.path, upper.path
-
-    crossings = sorted(paths.crossings(*strands, width=4 * casing), key=order)
-    repairs = []
-    for index, crossing in enumerate(crossings):
-        _, lower, upper = order(crossing)
-        # A patch runs no further than half way to the crossing before or after, so the disc holds this one alone.
-        room = min(2 * casing, *(met.patch.length() / 2 for met in crossing[1:]))
-        repairs.append((lower if decide(index, lower, upper) else upper, crossing.point, room))
+def woven(strands, rule, casing=CASING, core=CORE, pinned=None):
+    marked = None if pinned is None else paths.crossings(*strands, width=casing, rule=rule)[pinned].point
 
     def draw(pen):
-        def strand(index: int):
-            for color, weight in ((EDGE, casing), (BAND, core)):
-                pen.stroke(color)
-                pen.stroke_weight(weight)
-                pen.path(strands[index])
-
-        pen.no_fill()
         pen.stroke_cap("round")
-        for index in range(len(strands)):
-            strand(index)
-        for over, (x, y), room in repairs:
-            with pen.layer(clip=shapes.circle(radius=room, x=x, y=y)):
-                strand(over)
-        if pinned is not None:
-            pen.stroke(PIN)
-            pen.stroke_weight(1.5)
-            pen.circle(*crossings[pinned].point, 2 * CASING)
+        paths.weave(pen, strands, [(EDGE, casing), (BAND, core)], rule=rule)
+        if marked is not None:
+            pen.no_fill()
+            pen.stroke([(PIN, 1.5)])
+            pen.circle(*marked, 2 * CASING)
     return draw
 
 
@@ -142,42 +91,42 @@ def sheet():
     around = pairs(*((strand, (strand + 1) % 7) for strand in range(7)))
     return kit.stage(
         kit.section("SEVEN STRANDS · SEVEN CROSSINGS", kit.comparison(
-            cell("ALTERNATE", "alternate()", "Seven crossings cannot close an alternating cycle; one seam repeats.",
+            cell("ALTERNATE", "alternate", "Seven crossings cannot close an alternating cycle; one seam repeats.",
                  woven(star, ALTERNATE)),
-            cell("REPEAT A SEQUENCE", "sequence(Over, Over, Under)",
+            cell("REPEAT A SEQUENCE", 'sequence("over", "over", "under")',
                  "Repeat over, over, under by the crossing ordinal.",
                  woven(star, sequence(OVER, OVER, UNDER))),
-            cell("STRAND DOMINANCE", "pairs(i, i + 1)", "Each strand dominates the next around a cycle.",
+            cell("STRAND DOMINANCE", "pairs((i, i + 1), ...)", "Each strand dominates the next around a cycle.",
                  woven(star, around)),
-            cell("PIN ONE CROSSING", "alternate().except(0, Under)",
+            cell("PIN ONE CROSSING", 'pinned({0: "under"})',
                  "The ring marks the crossing whose decision was overridden.",
                  woven(star, pin(ALTERNATE, 0, UNDER), pinned=0)),
         ), note="An odd cycle exposes the alternating seam", minor=True),
         kit.section("THREE RINGS · SIX CROSSINGS", kit.comparison(
-            cell("ALTERNATE", "alternate()", "Alternating six crossing ordinals does not produce a cyclic weave.",
+            cell("ALTERNATE", "alternate", "Alternating six crossing ordinals does not produce a cyclic weave.",
                  woven(three, ALTERNATE)),
-            cell("REPEAT A SEQUENCE", "sequence(Over, Under, Under)",
+            cell("REPEAT A SEQUENCE", 'sequence("over", "under", "under")',
                  "Repeat over, under, under across the six crossings.",
                  woven(three, sequence(OVER, UNDER, UNDER))),
-            cell("STRAND DOMINANCE", "pairs(0→1, 1→2, 2→0)", "Every ring passes over one neighbour and under the other.",
+            cell("STRAND DOMINANCE", "pairs((0, 1), (1, 2), (2, 0))", "Every ring passes over one neighbour and under the other.",
                  woven(three, CYCLE)),
-            cell("PIN ONE CROSSING", "pairs(...).except(3, Under)",
+            cell("PIN ONE CROSSING", 'pinned({3: "over"}, pairs(...))',
                  "The ring marks the corrected crossing in the cyclic weave.",
-                 woven(three, pin(CYCLE, 3, UNDER), pinned=3)),
+                 woven(three, pin(CYCLE, 3, OVER), pinned=3)),
         ), note="The geometry stays fixed; only the policy changes", minor=True),
-        kit.section("THE SAME RULES THROUGH brush::weave", kit.comparison(
-            cell("ALTERNATE", "alternate()", "Over, under, over round the outline: the ordinary braid.",
+        kit.section("THE SAME RULES THROUGH paths.weave", kit.comparison(
+            cell("ALTERNATE", "alternate", "Over, under, over round the outline: the ordinary braid.",
                  woven(plaque, ALTERNATE, 6, 3.5)),
-            cell("REPEAT A SEQUENCE", "sequence(Over, Over, Under)",
+            cell("REPEAT A SEQUENCE", 'sequence("over", "over", "under")',
                  "The same sequence value as above, read along the plaque's knots.",
                  woven(plaque, sequence(OVER, OVER, UNDER), 6, 3.5)),
-            cell("STRAND DOMINANCE", "pairs(0→1, 1→2, 2→0)",
+            cell("STRAND DOMINANCE", "pairs((0, 1), (1, 2), (2, 0))",
                  "Each strand over the next, all the way round: the cycle a draw order cannot spell.",
                  woven(plaque, CYCLE, 6, 3.5)),
-            cell("PIN ONE CROSSING", "alternate().except(0, Under)",
+            cell("PIN ONE CROSSING", 'pinned({0: "under"})',
                  "The first knot overridden; the rest still alternate.",
                  woven(plaque, pin(ALTERNATE, 0, UNDER), 6, 3.5)),
-        ), note="braid(3, 10, 84) round one plaque; the weave finds each knot", minor=True),
+        ), note="Three waves displaced along one plaque; the weave finds each knot", minor=True),
         title="Who passes over whom?",
         subtitle="Read down to compare topology. Read across to compare the rule that decides each crossing.",
         footer="A cyclic dominance relation cannot be expressed by painting whole strands in one global order.",
