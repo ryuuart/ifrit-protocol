@@ -4,7 +4,7 @@ use parley::{BreakReason, YieldData};
 
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{Flow, Fonts, Layout, Paragraph};
+use crate::over_parley::{Flow, Fonts, Layout, LineHeight, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -24,7 +24,7 @@ impl Paragraph {
     pub(crate) fn set_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let (room, mut layout) = fonts.shaped(self, |shaped| {
             let room = self.fill(&mut shaped.layout, flow);
-            (room, Layout::read(&shaped.layout, &self.text))
+            (room, self.read(&shaped.layout))
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
@@ -47,7 +47,11 @@ impl Paragraph {
         // been broken, so its height is a guess: the height of the line
         // before, and the em for the first. A line that comes out taller
         // is broken again in a band of its real height.
-        let mut pitch = self.style.size * self.style.line_height.unwrap_or(1.0);
+        let mut pitch = match self.style.line_height {
+            LineHeight::Normal => self.style.size,
+            LineHeight::Multiple(multiple) => self.style.size * multiple,
+            LineHeight::Length(length) => length,
+        };
         let mut top = 0.0_f32;
         let mut empty = 0;
         let mut breaker = set.break_lines();
@@ -135,7 +139,7 @@ impl Paragraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use crate::over_parley::{Align, Block, Exclusions, Fonts, Paragraph, Style, Wrap};
+    use crate::over_parley::{Align, Block, Exclusions, Fonts, LineHeight, Paragraph, Style, Wrap};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
@@ -146,7 +150,7 @@ mod tests {
         Style {
             family: crate::over_parley::testing::SANS.into(),
             size: 10.0,
-            line_height: Some(1.0),
+            line_height: LineHeight::Multiple(1.0),
             ..Style::default()
         }
     }

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use sigil_elements::{Text, Texts};
 use sigil_layout::{Boxes, Extent};
-use sigil_text::{Fonts, Paragraph, Style, WritingMode};
+use sigil_text::{Fonts, LineHeight, Paragraph, Style, WritingMode};
 
 /// The family whose letters advance 0.6 em and whose space advances 0.3 em.
 const SANS: &str = "Sigil Instrument Sans";
@@ -26,7 +26,7 @@ fn fonts() -> Fonts {
 fn paragraph(text: &str) -> Paragraph {
     Paragraph::new(
         text,
-        Style { family: SANS.to_owned(), size: 10.0, line_height: Some(1.0), ..Style::default() },
+        Style { family: SANS.to_owned(), size: 10.0, line_height: LineHeight::Multiple(1.0), ..Style::default() },
     )
 }
 

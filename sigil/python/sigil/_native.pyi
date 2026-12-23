@@ -789,7 +789,11 @@ class Paragraph:
     vertical-lr. `paragraph_spacing` is the room between one paragraph and
     the next. `inline_boxes` are the room for what the author draws at each
     U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
-    name or how far above the baseline the box stands.
+    name or how far above the baseline the box stands. `text_align_last` is
+    where the last line of each paragraph sits, auto or an alignment,
+    `text_justify` where justified lines open, and `text_box_trim` and
+    `text_box_edge` which ends are cut back to the letters and to which of
+    their lines, by CSS's names.
     """
     STYLE: ClassVar[list[str]]
     ALIGNS: ClassVar[list[str]]
@@ -799,7 +803,9 @@ class Paragraph:
                 align: str = "start", wrap: str = "wrap", indent: float = 0.0, hanging: bool = False,
                 max_lines: int | None = None, ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
                 paragraph_spacing: float = 0.0,
-                inline_boxes: Sequence[tuple[float, float, str | float]] = ...) -> Paragraph: ...
+                inline_boxes: Sequence[tuple[float, float, str | float]] = ..., text_align_last: str = "auto",
+                text_justify: str = "auto", text_box_trim: str = "none",
+                text_box_edge: str = "auto") -> Paragraph: ...
     def layout(self, fonts: Fonts, width: float | None = None, flow: _Flowing | None = None) -> TextLayout:
         """The text set into lines `width` long, or with none broken only where
         the text breaks, or with a `flow` into the stretches the flow opens,

@@ -388,6 +388,60 @@ def _feet(layout, path, start=0.0, **options):
             for *_, x, y in (coefficients(placed.transform) for placed in layout.along(path, start, **options))]
 
 
+def test_a_line_height_is_a_number_a_length_or_what_the_face_asks(instrument):
+    def height(line_height, **style):
+        return round(text.layout("a", size=10, family=instrument, line_height=line_height, **style).height, 3)
+
+    assert [height(value) for value in (1.5, "18px", "12pt", "2em")] == [15, 18, 16, 20]
+    assert height("normal") == height(None) == round(text.layout("a", size=10, family=instrument).height, 3)
+    # An em is worked out once, for the text that states it, and a number for each span's own size. The larger
+    # letters stand six lower in twenty than the text's own would, so the line that holds both is taller by that.
+    spans = [(0, 1, {"size": 30})]
+    assert (height("2em", spans=spans), height(2, spans=spans)) == (26, 60)
+    assert height(1, spans=[(0, 1, {"line_height": "40px"})]) == 40
+    for wrong, refusal in (("tall", "'tall' is not a length for 'line_height'"), (-1, "'line_height' is not less than 0, as -1 is"),
+                           ("-2px", "'line_height' is not less than 0"), ("1rem", "a rem is times")):
+        with pytest.raises(ValueError, match=refusal):
+            height(wrong)
+
+
+def test_the_last_line_is_aligned_apart_and_a_word_alone_reaches_both_edges(instrument):
+    def places(words, **options):
+        layout = text.layout(words, size=10, width=30, family=instrument, **options)
+        return [round(glyph.x, 3) for glyph in layout.glyphs]
+
+    assert places("abc", align="justify") == places("abc", align="justify", text_align_last="justify") == [0, 6, 12]
+    opened = dict(align="justify", text_align_last="justify", text_justify="inter-character")
+    assert places("abc", **opened) == [0, 12, 24]
+    assert places("abc", align="start", text_align_last="end") == [12, 18, 24]
+    assert places("a b cc", align="justify", text_justify="inter-character")[:3] == [0, 6, 9]
+    with pytest.raises(ValueError, match="'middle' is not an alignment of a last line, which is auto or one of a "
+                                         "text's: use start, center, end, left, right or justify"):
+        places("abc", text_align_last="middle")
+    with pytest.raises(ValueError, match="'letters' is not a way to justify text: use auto, none, inter-word or "
+                                         "inter-character"):
+        places("abc", text_justify="letters")
+
+
+def test_a_box_is_trimmed_to_the_letters_in_it(instrument):
+    def seated(**options):
+        return text.layout("H\nH", size=10, family=instrument, line_height=3, **options)
+
+    plain, letters = seated(), seated(text_box_trim="trim-both", text_box_edge="cap alphabetic")
+    top, bottom = letters.outline().bounds()[1], letters.outline().bounds()[3]
+    assert (round(top, 3), round(bottom - letters.height, 3)) == (0, 0)
+    assert letters.lines[1].baseline - letters.lines[0].baseline == 30
+    line = plain.lines[0]
+    assert seated(text_box_trim="trim-start").height == plain.height - (line.baseline - line.ascent)
+    with pytest.raises(ValueError, match="'both' is not a way to trim a text's box: use none, trim-start, trim-end or "
+                                         "trim-both"):
+        seated(text_box_trim="both")
+    with pytest.raises(ValueError, match="'cap' does not say what a text's box is trimmed to: use auto, text"):
+        seated(text_box_edge="cap")
+    with pytest.raises(ValueError, match="'text_box_trim' is not for text set into a flow"):
+        seated(text_box_trim="trim-end", flow=text.Flow(40))
+
+
 def test_text_stands_anywhere_along_a_path_by_the_part_of_it_named_and_off_it(instrument):
     # Two letters are twelve long, on a level path of a hundred.
     layout, level = text.layout("ab", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)

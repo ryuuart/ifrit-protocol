@@ -7,14 +7,14 @@ use std::ops::Range;
 
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight,
-    FontWidth, IndentOptions, Language, LayoutContext, LineHeight, StyleProperty,
+    FontWidth, IndentOptions, Language, LayoutContext, StyleProperty,
 };
 use sigil_core::Color;
 
 use crate::over_parley::standing::JOINER;
 use crate::over_parley::{
-    Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextCombineUpright, TextOrientation, Wrap,
-    WritingMode, inline,
+    Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim, TextCombineUpright,
+    TextJustify, TextOrientation, Wrap, WritingMode, inline,
 };
 use crate::paragraph::Kinsoku;
 
@@ -76,6 +76,19 @@ impl LineBreak {
     }
 }
 
+/// The distance between baselines. What it leaves over what the face
+/// takes is half above the letters and half below.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LineHeight {
+    /// The face's own ascent, descent and line gap.
+    #[default]
+    Normal,
+    /// This many times the size of the type.
+    Multiple(f32),
+    /// This long, in the layout's units, whatever the size of the type.
+    Length(f32),
+}
+
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
@@ -90,9 +103,8 @@ pub struct Style {
     /// The width of the face as a ratio of normal, for families that carry
     /// condensed or expanded faces.
     pub stretch: f32,
-    /// The distance between baselines as a multiple of `size`. `None` uses
-    /// the face's own ascent, descent and line gap.
-    pub line_height: Option<f32>,
+    /// The distance between baselines.
+    pub line_height: LineHeight,
     /// Added after every character, in the layout's units.
     pub letter_spacing: f32,
     /// Added after every space, in the layout's units.
@@ -136,7 +148,7 @@ impl Default for Style {
             weight: 400.0,
             italic: false,
             stretch: 1.0,
-            line_height: None,
+            line_height: LineHeight::Normal,
             letter_spacing: 0.0,
             word_spacing: 0.0,
             variations: String::new(),
@@ -170,6 +182,7 @@ impl Style {
             weight,
             italic,
             stretch,
+            line_height,
             letter_spacing,
             word_spacing,
             variations,
@@ -185,9 +198,6 @@ impl Style {
             underline,
             strikethrough
         );
-        if let Some(line_height) = partial.line_height {
-            style.line_height = Some(line_height);
-        }
         style
     }
 }
@@ -201,7 +211,7 @@ pub struct Partial {
     pub weight: Option<f32>,
     pub italic: Option<bool>,
     pub stretch: Option<f32>,
-    pub line_height: Option<f32>,
+    pub line_height: Option<LineHeight>,
     pub letter_spacing: Option<f32>,
     pub word_spacing: Option<f32>,
     pub variations: Option<String>,
@@ -280,7 +290,8 @@ pub enum Align {
     End,
     Left,
     Right,
-    /// Both edges flush, the last line excepted.
+    /// Both edges flush, but for the last line of each paragraph where
+    /// `text_align_last` does not say so.
     Justify,
 }
 
@@ -292,6 +303,16 @@ pub struct Paragraph {
     pub style: Style,
     pub spans: Vec<Span>,
     pub align: Align,
+    /// Where the last line of each paragraph sits, and `None` where it sits
+    /// as the others do, or at the start of a justified text.
+    pub text_align_last: Option<Align>,
+    /// Where a justified line is opened to reach both edges.
+    pub text_justify: TextJustify,
+    /// Which ends are cut back to the letters, by [`Paragraph::layout`].
+    /// Text set into a flow is not.
+    pub text_box_trim: TextBoxTrim,
+    /// What they are cut back to.
+    pub text_box_edge: TextBoxEdge,
     /// The width lines break at. `None` breaks only where the text does.
     pub width: Option<f32>,
     /// How the breaks are chosen when the text is set to a `width`. Text
@@ -361,8 +382,18 @@ impl Paragraph {
         }
         fonts.shaped(self, |shaped| {
             shaped.layout.break_all_lines(self.width);
-            Layout::read(&shaped.layout, &self.text)
+            self.read(&shaped.layout)
         })
+    }
+
+    /// What `set` came to, once its lines are broken, with those justified
+    /// that Parley does not justify.
+    pub(crate) fn read(&self, set: &parley::Layout<Ink>) -> Layout {
+        let mut layout = Layout::read(set, &self.text);
+        if self.text_justify == TextJustify::InterCharacter {
+            self.open_characters(set, &mut layout);
+        }
+        layout
     }
 
     /// The text shaped and styled, with no lines yet and nothing set on it
@@ -434,16 +465,24 @@ impl Paragraph {
     /// Sets on shaped text what lines are broken by and placed with but
     /// shaping never reads: the alignment and the indent.
     pub(crate) fn arrange(&self, set: &mut parley::Layout<Ink>) {
+        let alignment = |align: Align| match align {
+            Align::Start => Alignment::Start,
+            Align::Center => Alignment::Center,
+            Align::End => Alignment::End,
+            Align::Left => Alignment::Left,
+            Align::Right => Alignment::Right,
+            // Parley opens a line between its words and nowhere else.
+            Align::Justify if matches!(self.text_justify, TextJustify::Auto | TextJustify::InterWord) => {
+                Alignment::Justify
+            }
+            Align::Justify => Alignment::Start,
+        };
         set.set_alignment(
-            match self.align {
-                Align::Start => Alignment::Start,
-                Align::Center => Alignment::Center,
-                Align::End => Alignment::End,
-                Align::Left => Alignment::Left,
-                Align::Right => Alignment::Right,
-                Align::Justify => Alignment::Justify,
+            alignment(self.align),
+            AlignmentOptions {
+                last_line_alignment: self.text_align_last.map(alignment),
+                ..AlignmentOptions::default()
             },
-            AlignmentOptions::default(),
         );
         set.set_text_indent(
             self.indent,
@@ -463,7 +502,7 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::FontWeight(FontWeight::new(style.weight)));
     push(StyleProperty::FontStyle(font_style(style.italic)));
     push(StyleProperty::FontWidth(FontWidth::from_ratio(style.stretch)));
-    push(StyleProperty::LineHeight(line_height(style.line_height)));
+    push(line_height(style.line_height));
     push(StyleProperty::LetterSpacing(style.letter_spacing));
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
@@ -493,7 +532,7 @@ fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(Sty
         push(StyleProperty::FontWidth(FontWidth::from_ratio(stretch)));
     }
     if let Some(height) = partial.line_height {
-        push(StyleProperty::LineHeight(line_height(Some(height))));
+        push(line_height(height));
     }
     if let Some(spacing) = partial.letter_spacing {
         push(StyleProperty::LetterSpacing(spacing));
@@ -522,11 +561,12 @@ fn font_style(italic: bool) -> FontStyle {
     if italic { FontStyle::Italic } else { FontStyle::Normal }
 }
 
-fn line_height(multiple: Option<f32>) -> LineHeight {
-    match multiple {
-        Some(multiple) => LineHeight::FontSizeRelative(multiple),
-        None => LineHeight::MetricsRelative(1.0),
-    }
+fn line_height<'a>(height: LineHeight) -> StyleProperty<'a, Ink> {
+    StyleProperty::LineHeight(match height {
+        LineHeight::Normal => parley::LineHeight::NORMAL,
+        LineHeight::Multiple(multiple) => parley::LineHeight::FontSizeRelative(multiple),
+        LineHeight::Length(length) => parley::LineHeight::Absolute(length),
+    })
 }
 
 #[cfg(test)]

@@ -603,7 +603,7 @@ impl Room<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Style, WritingMode};
+    use crate::over_parley::{LineHeight, Style, WritingMode};
 
     /// Latin letters and digits advance 0.6 em and a Han character a whole
     /// one, in columns twenty thick.
@@ -611,7 +611,7 @@ mod tests {
         Style {
             family: crate::over_parley::testing::HAN_THEN_SANS.into(),
             size: 10.0,
-            line_height: Some(2.0),
+            line_height: LineHeight::Multiple(2.0),
             ..Style::default()
         }
     }

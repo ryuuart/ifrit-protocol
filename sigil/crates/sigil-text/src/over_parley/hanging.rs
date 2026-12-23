@@ -136,7 +136,7 @@ mod tests {
         assert_eq!(set("allow-end", Align::Start), [(0, 0.0, 43.0), (9, 0.0, 18.0)]);
         assert_eq!(set("allow-end", Align::End), [(0, 1.0, 43.0), (9, 22.0, 18.0)]);
         assert_eq!(set("allow-end", Align::Center), [(0, 0.5, 43.0), (9, 11.0, 18.0)]);
-        assert_eq!(set("allow-end", Align::Justify), [(0, 0.0, 43.0), (9, 0.0, 18.0)]);
+        assert_eq!(set("allow-end", Align::Justify), [(0, 0.0, 44.0), (9, 0.0, 18.0)]);
     }
 
     #[test]

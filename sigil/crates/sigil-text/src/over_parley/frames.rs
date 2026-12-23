@@ -114,7 +114,7 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::*;
-    use crate::over_parley::{Fonts, Paragraph, Style};
+    use crate::over_parley::{Fonts, LineHeight, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
@@ -125,7 +125,7 @@ mod tests {
         let style = Style {
             family: crate::over_parley::testing::SANS.into(),
             size: 10.0,
-            line_height: Some(1.0),
+            line_height: LineHeight::Multiple(1.0),
             ..Style::default()
         };
         let layout = Paragraph::new(text, style).layout_in(&mut fonts(), flow);

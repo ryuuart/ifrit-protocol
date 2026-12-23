@@ -310,6 +310,10 @@ def _style(properties: dict, around: float | None = None) -> dict:
     for name in ("letter_spacing", "word_spacing"):
         if isinstance(style.get(name), str):
             style[name] = _units(name, style[name], style.get("size", _SIZE if around is None else around))
+    height = style.get("line_height")
+    if isinstance(height, str) and height != "normal":
+        size = style.get("size", _SIZE if around is None else around)
+        style["line_height"] = f"{_units('line_height', height, size)!r}px"
     if (margin := style.get("line_margin")) is not None:
         before, after = margin if isinstance(margin, (tuple, list)) else (margin, margin)
         size = style.get("size", _SIZE if around is None else around)
@@ -340,14 +344,17 @@ class _Paragraph:
     def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
                  wrap: str = "wrap", indent: float | str = 0.0, hanging: bool = False, max_lines: int | None = None,
                  ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
-                 paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (), **style):
+                 paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
+                 text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
+                 text_box_edge: str = "auto", **style):
         style = _style(style)
         size = style.get("size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
         self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size), bool(hanging),
                                          max_lines, ellipsis, writing_mode,
                                          _units("paragraph_spacing", paragraph_spacing, size),
-                                         [tuple(InlineBox(*box)) for box in inline_boxes])
+                                         [tuple(InlineBox(*box)) for box in inline_boxes], text_align_last,
+                                         text_justify, text_box_trim, text_box_edge)
         self.text = text
 
     def layout(self, extent: float | None = None, flow=None) -> Layout:
@@ -360,13 +367,37 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
            hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
            writing_mode: str = "horizontal-tb", height: float | None = None,
            paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
-           **style) -> Layout:
+           text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
+           text_box_edge: str = "auto", **style) -> Layout:
     """Sets ``text`` in ``style``, in the fonts installed on this machine.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
     ``width`` is where lines break, and with none a line ends only where
     the text does; ``align`` is one of start, center, end, left, right or
     justify.
+
+    ``text_align_last`` and ``text_justify`` are CSS's. The first is where
+    the last line of every paragraph sits: ``"auto"``, as the others do but
+    for justified text, whose last line starts at the edge, or any that
+    ``align`` takes. The second is where a justified line opens to reach
+    both edges: ``"inter-word"``, which ``"auto"`` is, between its words,
+    ``"inter-character"`` between every character and the next, so that a
+    line of one word reaches them too, or ``"none"`` nowhere.
+
+    ``line_height`` is the distance between baselines, as CSS takes it: a
+    number of times the size of the type, a length such as ``"18px"`` or
+    ``"1.2em"``, or ``"normal"``, which it is when it is not stated, for
+    what the face itself asks for.
+
+    ``text_box_trim`` cuts the room a line has over and under its letters
+    from the ends of the text, by CSS's names: ``"trim-start"`` over the
+    first line, ``"trim-end"`` under the last, ``"trim-both"``, or
+    ``"none"``. ``text_box_edge`` is what they are cut back to:
+    ``"text"``, which ``"auto"`` is, the reach the face gives its letters,
+    or one word for the top, ``"text"``, ``"cap"`` or ``"ex"``, and one
+    for the bottom, ``"text"`` or ``"alphabetic"``, the baseline. With
+    ``"cap alphabetic"`` a line of capitals is as tall as they are. Text
+    set into a ``flow`` is not trimmed.
 
     ``wrap`` chooses where text set to a ``width`` breaks, by the names
     CSS gives ``text-wrap``: ``"wrap"`` lets each line take all that
@@ -486,7 +517,9 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
         raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
     return _Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
                       max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
-                      paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes, **style).layout(width, flow)
+                      paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes,
+                      text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
+                      text_box_edge=text_box_edge, **style).layout(width, flow)
 
 
 class _Part(Layout):

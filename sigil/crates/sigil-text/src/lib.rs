@@ -37,7 +37,7 @@ pub mod unicode;
 pub use icu_locale_core::LanguageIdentifier;
 pub use over_parley::{
     Align, Along, Block, Distance, Exclusions, Flow, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation,
-    InlineBox, Interval, Kerning, Layout, LengthAdjust, Line, LineBreak, OpticalSizing, OBJECT, Paragraph,
-    Partial, PlacedBox, Placed, Run, SOFT_HYPHEN, Side, Span, SpacingTrim, Style, TextAnchor, TextCombineUpright,
-    TextOrientation, VerticalAlign, Wrap, WritingMode, hyphenate,
+    InlineBox, Interval, Kerning, Layout, LengthAdjust, Line, LineBreak, LineHeight, OpticalSizing, OBJECT,
+    OverEdge, Paragraph, Partial, PlacedBox, Placed, Run, SOFT_HYPHEN, Side, Span, SpacingTrim, Style, TextAnchor,
+    TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, UnderEdge, VerticalAlign, Wrap, WritingMode, hyphenate,
 };

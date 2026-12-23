@@ -8,8 +8,8 @@ use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
 use sigil_text::{
     Align, Along, Distance, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
-    LengthAdjust, LineBreak, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
-    TextCombineUpright, TextOrientation, VerticalAlign, Wrap, WritingMode, OBJECT,
+    LengthAdjust, LineBreak, LineHeight, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
+    TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, VerticalAlign, Wrap, WritingMode, OBJECT,
 };
 
 use crate::convert::{affine, color, refused};
@@ -114,6 +114,22 @@ const ALIGNS: [(&str, Align); 6] = [
     ("left", Align::Left),
     ("right", Align::Right),
     ("justify", Align::Justify),
+];
+
+/// Where a justified line is opened, each by its CSS name.
+const TEXT_JUSTIFIES: [(&str, TextJustify); 4] = [
+    ("auto", TextJustify::Auto),
+    ("none", TextJustify::None),
+    ("inter-word", TextJustify::InterWord),
+    ("inter-character", TextJustify::InterCharacter),
+];
+
+/// Which ends of a text are cut back to its letters, each by its CSS name.
+const TEXT_BOX_TRIMS: [(&str, TextBoxTrim); 4] = [
+    ("none", TextBoxTrim::None),
+    ("trim-start", TextBoxTrim::TrimStart),
+    ("trim-end", TextBoxTrim::TrimEnd),
+    ("trim-both", TextBoxTrim::TrimBoth),
 ];
 
 /// How breaks are chosen in text set to a width, each by its name.
@@ -229,6 +245,29 @@ impl Whole {
     }
 }
 
+/// The distance between baselines: a number of times the size of the type,
+/// `"normal"`, or a length such as `"18px"`.
+fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
+    let height = match value.extract::<f32>() {
+        Ok(multiple) => Some(LineHeight::Multiple(multiple)),
+        Err(_) => match value.extract::<String>()?.as_str() {
+            "normal" => Some(LineHeight::Normal),
+            written => written.strip_suffix("px").and_then(|units| units.parse().ok()).map(LineHeight::Length),
+        },
+    };
+    match height {
+        Some(LineHeight::Multiple(amount) | LineHeight::Length(amount)) if !(amount >= 0.0 && amount.is_finite()) => {
+            Err(PyValueError::new_err(format!("'line_height' is not less than 0, as {} is", value.str()?)))
+        }
+        Some(height) => Ok(height),
+        None => Err(PyValueError::new_err(format!(
+            "'{}' is not a 'line_height': use a number of times the size of the type, 'normal' or a length such as \
+             '18px'",
+            value.str()?
+        ))),
+    }
+}
+
 /// The properties a style dictionary may hold, as a partial style, with
 /// those of the whole text read into `whole`, which a span has none of.
 fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyResult<Partial> {
@@ -241,7 +280,7 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "weight" => partial.weight = Some(value.extract()?),
             "italic" => partial.italic = Some(value.extract()?),
             "stretch" => partial.stretch = Some(value.extract()?),
-            "line_height" => partial.line_height = Some(value.extract()?),
+            "line_height" => partial.line_height = Some(line_height(&value)?),
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
             "word_spacing" => partial.word_spacing = Some(value.extract()?),
             "variations" => partial.variations = Some(value.extract()?),
@@ -464,7 +503,11 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// vertical-lr. `paragraph_spacing` is the room between one paragraph and
 /// the next. `inline_boxes` are the room for what the author draws at each
 /// U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
-/// name or how far above the baseline the box stands.
+/// name or how far above the baseline the box stands. `text_align_last` is
+/// where the last line of each paragraph sits, auto or an alignment,
+/// `text_justify` where justified lines open, and `text_box_trim` and
+/// `text_box_edge` which ends are cut back to the letters and to which of
+/// their lines, by CSS's names.
 #[pyclass(module = "sigil._native")]
 pub(crate) struct Paragraph {
     /// The text with the settings lately made of it, which the boxes that
@@ -479,7 +522,8 @@ impl Paragraph {
     #[new]
     #[pyo3(signature = (text, style, spans=None, align="start", wrap="wrap", indent=0.0, hanging=false,
                         max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0,
-                        inline_boxes=Vec::new()))]
+                        inline_boxes=Vec::new(), text_align_last="auto", text_justify="auto", text_box_trim="none",
+                        text_box_edge="auto"))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         text: &str,
@@ -494,10 +538,29 @@ impl Paragraph {
         writing_mode: &str,
         paragraph_spacing: f32,
         inline_boxes: Vec<(f32, f32, Bound<'_, PyAny>)>,
+        text_align_last: &str,
+        text_justify: &str,
+        text_box_trim: &str,
+        text_box_edge: &str,
     ) -> PyResult<Self> {
         let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
         let wrap = named(&WRAPS, wrap, "a way to wrap text")?;
         let align = named(&ALIGNS, align, "a text alignment")?;
+        let text_align_last = match text_align_last {
+            "auto" => None,
+            name => {
+                let refusal = "an alignment of a last line, which is auto or one of a text's";
+                Some(named(&ALIGNS, name, refusal)?)
+            }
+        };
+        let text_justify = named(&TEXT_JUSTIFIES, text_justify, "a way to justify text")?;
+        let text_box_trim = named(&TEXT_BOX_TRIMS, text_box_trim, "a way to trim a text's box")?;
+        let text_box_edge = TextBoxEdge::parse(text_box_edge).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "'{text_box_edge}' does not say what a text's box is trimmed to: use auto, text, or text, cap or ex \
+                 over the letters and text or alphabetic under them, such as 'cap alphabetic'"
+            ))
+        })?;
 
         // Python counts characters and the shaper counts bytes; `starts`
         // holds the byte each character begins at, and one past the last.
@@ -523,6 +586,10 @@ impl Paragraph {
                 style,
                 spans: read,
                 align,
+                text_align_last,
+                text_justify,
+                text_box_trim,
+                text_box_edge,
                 width: None,
                 wrap,
                 inline_boxes: read_boxes(text, inline_boxes)?,
@@ -579,6 +646,12 @@ impl Paragraph {
         let mut fonts = fonts.setting()?;
         // A text whose setting panicked is whole, and is used as it is.
         let mut text = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if flow.is_some() && text.paragraph().text_box_trim != TextBoxTrim::None {
+            return Err(PyValueError::new_err(
+                "'text_box_trim' is not for text set into a flow, whose lines stand where the flow opens: trim text \
+                 set to a width",
+            ));
+        }
         let inner = match flow {
             None => text.set(width, &mut fonts),
             Some(flow) => Arc::new(match flow.cast::<Flow>() {

@@ -156,7 +156,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Fonts, Style, Wrap};
+    use crate::over_parley::{Fonts, LineHeight, Style, Wrap};
 
     fn fonts() -> Fonts {
         crate::over_parley::testing::fonts()
@@ -167,7 +167,7 @@ mod tests {
         let style = Style {
             family: crate::over_parley::testing::SANS.into(),
             size: 10.0,
-            line_height: Some(1.0),
+            line_height: LineHeight::Multiple(1.0),
             ..Style::default()
         };
         Paragraph { inline_boxes: boxes.to_vec(), ..Paragraph::new(text, style) }
@@ -255,7 +255,7 @@ mod tests {
             let style = Style {
                 family: crate::over_parley::testing::HAN_THEN_SANS.into(),
                 size: 10.0,
-                line_height: Some(2.0),
+                line_height: LineHeight::Multiple(2.0),
                 ..Style::default()
             };
             let layout = Paragraph {

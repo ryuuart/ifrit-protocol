@@ -22,7 +22,7 @@ pub struct Line {
     pub top: f32,
     pub bottom: f32,
     /// Where the line's content starts and how far it runs, the marks that
-    /// hang past its edges included.
+    /// hang past its edges and what justifying it opens included.
     pub left: f32,
     pub width: f32,
     /// How far the line's faces reach above the baseline and below it,
@@ -139,14 +139,17 @@ impl Layout {
             // once across all of them, so each glyph run takes the clusters
             // that follow the ones the previous took.
             let mut walked: Option<(usize, usize)> = None;
+            let mut run_to = 0.0;
             for item in line.items() {
                 let glyph_run = match item {
                     PositionedLayoutItem::GlyphRun(glyph_run) => glyph_run,
                     PositionedLayoutItem::InlineBox(object) => {
+                        run_to += object.width;
                         layout.boxes.push(PlacedBox::read(&object, line_index));
                         continue;
                     }
                 };
+                run_to += glyph_run.advance();
                 let run = glyph_run.run();
                 let face = run.font_metrics();
                 let (ascent, descent) = reach.unwrap_or((face.ascent, face.descent));
@@ -254,8 +257,15 @@ impl Layout {
                 });
             }
 
-            if let (Some((ascent, descent)), Some(line)) = (reach, layout.lines.last_mut()) {
-                (line.ascent, line.descent) = (ascent, descent);
+            if let Some(line) = layout.lines.last_mut() {
+                (line.ascent, line.descent) = reach.unwrap_or(own);
+                // Parley's advance of a line is without what justifying it
+                // opens.
+                let opened = run_to - metrics.advance;
+                if opened > 0.01 {
+                    line.width += opened;
+                    layout.width = layout.width.max(line.left + line.width);
+                }
             }
 
             // Parley shapes the end of a line broken at a soft hyphen apart

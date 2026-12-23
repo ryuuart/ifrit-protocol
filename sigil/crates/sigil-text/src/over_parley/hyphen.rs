@@ -105,7 +105,7 @@ mod tests {
         let style = crate::over_parley::Style {
             family: crate::over_parley::testing::SANS.into(),
             size: 10.0,
-            line_height: Some(1.0),
+            line_height: crate::LineHeight::Multiple(1.0),
             ..crate::over_parley::Style::default()
         };
         crate::over_parley::Paragraph {

@@ -24,7 +24,9 @@ impl Paragraph {
     /// Vertical text is set the same way and then stood on end, so
     /// `width` is how long its columns may be.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
-        if self.writing_mode.is_vertical() { self.columns(fonts) } else { self.clamped(fonts, None) }
+        let mut layout = if self.writing_mode.is_vertical() { self.columns(fonts) } else { self.clamped(fonts, None) };
+        self.trim_box(&mut layout, fonts);
+        layout
     }
 
     /// Shapes the text and sets it into `flow`, one line in every stretch
@@ -195,7 +197,7 @@ impl Paragraph {
         let mut layout = shortened.whole(fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
-            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width - line.hung <= widest));
+            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width - line.hung <= widest + 0.01));
         // Every position is one of the text as it was given: the
         // ellipsis stands at the byte the text was cut at.
         for run in &mut layout.runs {
@@ -213,7 +215,7 @@ impl Paragraph {
 
 #[cfg(test)]
 mod tests {
-    use crate::over_parley::{Block, Fonts, Paragraph, Style};
+    use crate::over_parley::{Block, Fonts, LineHeight, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// full stop 0.4 em.
@@ -225,7 +227,7 @@ mod tests {
         let style = Style {
             family: crate::over_parley::testing::SANS.into(),
             size: 10.0,
-            line_height: Some(1.0),
+            line_height: LineHeight::Multiple(1.0),
             ..Style::default()
         };
         Paragraph {

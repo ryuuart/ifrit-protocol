@@ -314,7 +314,7 @@ impl Paragraph {
             breaker.state_mut().set_line_y(below);
         }
         breaker.finish();
-        let mut layout = Layout::read(set, &self.text);
+        let mut layout = self.read(set);
         for (line, hung) in layout.lines.iter_mut().zip(hung) {
             line.hung = hung;
         }
@@ -327,7 +327,7 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Align, Fonts, Style};
+    use crate::over_parley::{Align, Fonts, LineHeight, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// hyphen 0.4 em.
@@ -339,7 +339,7 @@ mod tests {
         let style = Style {
             family: crate::over_parley::testing::SANS.into(),
             size: 10.0,
-            line_height: Some(1.0),
+            line_height: LineHeight::Multiple(1.0),
             ..Style::default()
         };
         Paragraph {

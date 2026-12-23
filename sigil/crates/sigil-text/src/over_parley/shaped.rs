@@ -15,7 +15,7 @@ use sigil_core::Color;
 
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
-use crate::over_parley::{Fonts, InlineBox, Paragraph, Partial, Span, Style};
+use crate::over_parley::{Fonts, InlineBox, LineHeight, Paragraph, Partial, Span, Style};
 use crate::paragraph::Kinsoku;
 
 /// How much the kept texts of one [`Fonts`] may weigh together, in the
@@ -141,7 +141,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
     } = style;
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
-        (line_height.map(f32::to_bits), letter_spacing.to_bits(), word_spacing.to_bits()),
+        (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
         (lang.as_str(), *line_break, *text_orientation, exact_color(*color), *underline, *strikethrough),
     )
@@ -176,11 +176,19 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
     (
         (span.range.start, span.range.end),
         (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), *italic, stretch.map(f32::to_bits)),
-        (line_height.map(f32::to_bits), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
+        (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation),
         (color.map(exact_color), *underline, *strikethrough),
     )
+}
+
+fn exact_line_height(height: LineHeight) -> (u8, u32) {
+    match height {
+        LineHeight::Normal => (0, 0),
+        LineHeight::Multiple(multiple) => (1, multiple.to_bits()),
+        LineHeight::Length(length) => (2, length.to_bits()),
+    }
 }
 
 fn exact_color(color: Color) -> [u32; 4] {
@@ -318,7 +326,7 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::{BUDGET, Kinsoku};
-    use crate::over_parley::{Align, Block, Exclusions, Fonts, Layout, Paragraph, Partial, Span, Style, Wrap, WritingMode};
+    use crate::over_parley::{Align, Block, Exclusions, Fonts, Layout, LineHeight, Paragraph, Partial, Span, Style, Wrap, WritingMode};
 
     /// A face of Latin letters, and one of a Han character and a kana, with
     /// the Latin face the default.
@@ -330,7 +338,7 @@ mod tests {
         Style {
             family: crate::over_parley::testing::HAN_THEN_SANS.into(),
             size: 10.0,
-            line_height: Some(1.2),
+            line_height: LineHeight::Multiple(1.2),
             ..Style::default()
         }
     }

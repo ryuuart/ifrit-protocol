@@ -213,7 +213,7 @@ mod tests {
     use sigil_picture::kurbo::Shape;
 
     use super::*;
-    use crate::over_parley::{Fonts, Style};
+    use crate::over_parley::{Fonts, LineHeight, Style};
 
     /// A face of Latin letters that advance 0.6 em and one of a Han
     /// character and a kana that advance a whole em.
@@ -225,7 +225,7 @@ mod tests {
         let style = Style {
             family: crate::over_parley::testing::HAN_THEN_SANS.into(),
             size: 10.0,
-            line_height: Some(2.0),
+            line_height: LineHeight::Multiple(2.0),
             ..Style::default()
         };
         Paragraph {
