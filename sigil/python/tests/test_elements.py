@@ -2577,6 +2577,39 @@ def test_an_element_is_painted_by_the_steps_it_states():
         paint.border("#00ff00", "thick")
 
 
+def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or_cut():
+    red, green = paint.fill("#ff0000"), paint.fill("#00ff00")
+    whole = Path.rect(0, 0, 40, 40)
+
+    def painted(*steps, held=(), at=(20, 20), **declared):
+        tree = Tree(40, 40)
+        tree.render(box(*held, width=40, height=40, paint=list(steps), **declared))
+        return pixels(tree).pixel(*at)
+
+    assert painted(red, paint.layer(green, blend="screen")) == (255, 255, 0, 255)
+    # Steps in one layer do not show through each other, and what one sets is not the next one's.
+    assert painted(paint.layer(red, green, opacity=0.5)) == painted(paint.layer(green, opacity=0.5))
+    assert painted(paint.layer(lambda graphics, placed: graphics.no_fill(),
+                               lambda graphics, placed: graphics.rect(0, 0, 40, 40))) == (255, 255, 255, 255)
+
+    # Cut to the element's own outline whatever the step's shape is, or to a shape in its box.
+    square = paint.fill("#ff0000", lambda width, height: whole)
+    for clip, declared in ((True, dict(border_radius=20)), (True, dict(shape=ROUND)), (ROUND, {})):
+        cut = paint.layer(square, clip=clip)
+        assert (painted(cut, at=(2, 2), **declared), painted(cut, **declared)) == ((0, 0, 0, 0), (255, 0, 0, 255))
+    assert painted(paint.layer(square), at=(2, 2), border_radius=20) == (255, 0, 0, 255)
+
+    # What the element holds, painted in a layer, is not painted again after it, nor are its strokes.
+    held = [box(width=40, height=40, fill="#0000ff")]
+    assert painted(red, paint.layer(paint.children, opacity=0.0), held=held) == (255, 0, 0, 255)
+    assert painted(red, paint.layer(paint.layer(paint.strokes), opacity=0.0), at=(1, 20), stroke="#0000ff",
+                   stroke_width=8) == (255, 0, 0, 255)
+    for wrong in (lambda: paint.layer("red"), lambda: paint.layer(red, clip="outline"),
+                  lambda: paint.layer(red, blend="overly")):
+        with pytest.raises((TypeError, ValueError), match="a layer holds steps|'clip' takes|'overly'"):
+            wrong()
+
+
 def test_a_length_is_a_number_of_units_or_text_that_names_px_pt_em_or_rem():
     # An element of size 10 in a root of size 20: an em is 10, a rem 20, and a point 96/72 of a unit.
     widths = {30: 30, "30px": 30, "30pt": 40, "1.5em": 15, "0.75rem": 15, " 2e1px ": 20}

@@ -27,7 +27,9 @@ with the corners rounded unless the element declares a ``shape``. The
 parts are steps of their own too, each given what it paints, so a
 ``paint`` list states them one by one, puts a step of the author's
 between them, or hands one of them another shape: :func:`shadow`,
-:func:`fill`, :func:`border` and :func:`stroke`.
+:func:`fill`, :func:`border` and :func:`stroke`. :func:`layer` paints any
+steps apart and lays them down as one, blended, faded or cut to the
+outline.
 
 The whole is painted where the element's transform puts it and, when it
 is faded, blended, blurred, filtered or masked, apart as one group.
@@ -71,8 +73,8 @@ from . import stroke as lines
 from . import transform
 from .outline import corners, grown, inset
 
-__all__ = ["USUAL", "border", "box", "children", "clips", "content", "content_outline", "fill", "outline", "shadow",
-           "shown", "stroke", "strokes", "subtree"]
+__all__ = ["USUAL", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
+           "shadow", "shown", "stroke", "strokes", "subtree"]
 
 #: A step of an element's painting.
 Step = Callable[[Graphics, object], None]
@@ -254,6 +256,8 @@ def _record(graphics: Graphics, placed) -> None:
         # What one step leaves the graphics set to is not the next one's.
         with graphics.state():
             step(graphics, placed)
+    if element.painters is not None:
+        steps = _named(steps)
     # What the element holds is painted last unless a step already painted it, and its strokes and outline over that.
     if children not in steps and not any(getattr(step, "paints_children", False) for step in steps):
         children(graphics, placed)
@@ -546,6 +550,37 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
         _cast(graphics, placed, listed, shape, True)
 
     return step
+
+
+def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float | None = None, clip=None) -> Step:
+    """A step that paints others apart, then composites them as one, each option that of :meth:`sigil.Graphics.layer`.
+
+    ``blend`` is how they meet what the steps before painted. ``clip``
+    cuts them: ``True`` to the element's outline, and a shape, as
+    ``shape`` takes one, to that in the element's box.
+    """
+    for one in steps:
+        if not callable(one):
+            raise TypeError(f"a layer holds steps, each a function of a graphics and the placed element, not {one!r}")
+    if clip is not None and clip is not True:
+        outlines.shape("clip", clip)
+    # A layer takes the options there are: one it does not take is refused where it is written.
+    _native.Picture().push(opacity=opacity, blend=blend, blur=blur)
+
+    def step(graphics: Graphics, placed) -> None:
+        cut = None if clip is None else outlines.of(placed, None if clip is True else clip)
+        with graphics.layer(opacity=opacity, blend=blend, blur=blur, clip=cut):
+            for one in steps:
+                with graphics.state():
+                    one(graphics, placed)
+
+    step.steps = steps
+    return step
+
+
+def _named(steps: tuple) -> tuple:
+    """The steps a list names, those a :func:`layer` in it holds among them."""
+    return tuple(each for step in steps for each in (step, *_named(getattr(step, "steps", ()))))
 
 
 # -- how each part is painted -----------------------------------------
