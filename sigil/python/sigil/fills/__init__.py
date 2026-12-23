@@ -11,7 +11,8 @@ of a shader of the sketch's own::
     canvas.fill(tile(leaf, size=24))
 
 :func:`region` and :func:`frame` answer an image, cut from another, which
-needs no device and goes wherever an image does.
+needs no device and goes wherever an image does. :class:`Spritesheet`
+holds those of a sheet that TexturePacker or Aseprite packed, by name.
 
 Every length is in units, or text such as ``"8px"``, and every fill looks
 the same at any scale. A fill is laid from ``(x, y)``, in the units of what it fills, so moving
@@ -31,6 +32,8 @@ program and one composition from frame to frame.
 
 from .patterns import checker, distance, dots, grain, rays, rings, stripes, turbulence
 from .sheets import frame, region
+from .spritesheet import Spritesheet
 from .tiles import tile
 
-__all__ = ["checker", "distance", "dots", "frame", "grain", "rays", "region", "rings", "stripes", "tile", "turbulence"]
+__all__ = ["Spritesheet", "checker", "distance", "dots", "frame", "grain", "rays", "region", "rings", "stripes", "tile",
+           "turbulence"]

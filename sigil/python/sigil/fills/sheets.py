@@ -72,9 +72,14 @@ def _copied(image: Image, rectangle: tuple[int, int, int, int]) -> Image:
     if any(edge != int(edge) for edge in rectangle):
         raise ValueError(f"a region is a rectangle of whole pixels, not {rectangle}")
     x, y, width, height = (int(edge) for edge in rectangle)
-    if not (x >= 0 and y >= 0 and width > 0 and height > 0 and x + width <= image.width and y + height <= image.height):
-        raise ValueError(f"the region {rectangle} is not inside an image of {image.width} by {image.height} "
-                         f"pixels")
+    _inside(image, x, y, width, height)
     pixels, row = memoryview(image.rgba8()), image.width * 4
     return Image.from_rgba8(width, height, b"".join(
         pixels[(y + down) * row + x * 4:(y + down) * row + (x + width) * 4] for down in range(height)))
+
+
+def _inside(image: Image, x: int, y: int, width: int, height: int) -> None:
+    """Refuses a rectangle that is not wholly of an image."""
+    if not (x >= 0 and y >= 0 and width > 0 and height > 0 and x + width <= image.width and y + height <= image.height):
+        raise ValueError(f"the region {(x, y, width, height)} is not inside an image of {image.width} by "
+                         f"{image.height} pixels")
