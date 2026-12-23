@@ -1,7 +1,9 @@
 """The package's modules import one way: from the values most of them share up to the command line."""
 
 import ast
+from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -31,6 +33,13 @@ LAYERS = [
 ]
 
 
+class Import(NamedTuple):
+    """Where a module is first imported in another, and the name that is asked of it there."""
+
+    line: int
+    name: str
+
+
 def modules(root):
     """Every module of the package by its name in it, with its file. The package itself is ``""``."""
     found = {}
@@ -41,7 +50,7 @@ def modules(root):
 
 
 def imported(found, name):
-    """What the module ``name`` imports of the package, each with its line, and the lines its imports climb on."""
+    """What the module ``name`` imports of the package, each with where, and the lines its imports climb on."""
     file = found[name]
     package = name.split(".") if name else []
     if file.name != "__init__.py":
@@ -65,13 +74,14 @@ def imported(found, name):
             inner = f"{base}.{member}" if base else member
             # The extension has no file here, and is a module of the package all the same.
             target = inner if member and (inner in found or inner == "_native") else base
-            targets.setdefault(target, node.lineno)
+            used = Import(node.lineno, member or full(target))
+            targets.setdefault(target, used)
             # Importing a module of a package that this one is not in runs that package first.
             outer = target.split(".")
             for depth in range(1, len(outer)):
                 around = ".".join(outer[:depth])
                 if around in found and around != name and not f"{name}.".startswith(f"{around}."):
-                    targets.setdefault(around, node.lineno)
+                    targets.setdefault(around, used)
     targets.pop(name, None)
     return targets, climbing
 
@@ -81,26 +91,56 @@ def graph(root):
     return {name: imported(found, name)[0] for name in found}
 
 
-def circles(edges):
-    """The circles there are, each as the modules round it: the shortest through the first of every knot."""
-    found, seen = [], set()
-    for start in sorted(edges):
-        if start in seen:
-            continue
-        came, waiting = {start: None}, [start]
-        while waiting:
-            name = waiting.pop(0)
-            if start in edges.get(name, ()):
-                way = [name]
-                while came[way[-1]] is not None:
-                    way.append(came[way[-1]])
-                found.append(way[::-1])
-                seen.update(way)
-                break
-            for target in sorted(edges.get(name, ())):
-                if target not in came:
-                    came[target] = name
-                    waiting.append(target)
+def shortest(edges, start):
+    """The modules on the shortest way from one module back to itself, itself first, or ``None`` where there is none."""
+    came, waiting = {start: None}, [start]
+    while waiting:
+        name = waiting.pop(0)
+        if start in edges.get(name, ()):
+            way = [name]
+            while came[way[-1]] is not None:
+                way.append(came[way[-1]])
+            return way[::-1]
+        for target in sorted(edges.get(name, ())):
+            if target not in came:
+                came[target] = name
+                waiting.append(target)
+    return None
+
+
+def closing(edges):
+    """The imports to undo for no circle to be left, each as the shortest circle it closes, the module it is in first.
+
+    An import that points the wrong way low down closes a circle through
+    much of the package, so of all the imports the one on the most
+    shortest circles is taken, and then the next of what is left without
+    it. Between two on as many it is the one that climbs the layers the
+    furthest, and then the one in the module more others import, which is
+    the lower.
+    """
+    edges = {name: dict(targets) for name, targets in edges.items()}
+    users = Counter(target for targets in edges.values() for target in targets)
+
+    def climbed(name, target):
+        layers = stated(name), stated(target)
+        return 0 if None in layers else layers[1] - layers[0]
+
+    found = []
+    while ways := [way for name in sorted(edges) if (way := shortest(edges, name))]:
+        # One statement can import a module and the package round it, and is one import here.
+        through = {}
+        for way in ways:
+            for index, (name, target) in enumerate(zip(way, way[1:] + way[:1])):
+                through.setdefault((name, edges[name][target].line), []).append(way[index:] + way[:index])
+
+        def weight(statement):
+            name, _ = statement
+            target = through[statement][0][1]
+            return len(through[statement]), climbed(name, target), users[name] - users[target]
+
+        name, line = worst = max(sorted(through), key=weight)
+        found.append(min(through[worst], key=len))
+        edges[name] = {target: used for target, used in edges[name].items() if used.line != line}
     return found
 
 
@@ -141,10 +181,16 @@ def climbs(root):
 
 
 def rounds(edges):
-    """What is wrong where modules import each other."""
-    return [f"{full(way[0])} and {full(way[-1])} import each other"
-            f"{': ' + ' imports '.join(map(full, [*way, way[0]])) if len(way) > 2 else ''}: move what both use to the "
-            f"lowest module whose subject it is, and import it from there in each" for way in circles(edges)]
+    """What is wrong where modules import each other: the one import that closes each circle."""
+    wrong = []
+    for way in closing(edges):
+        name, target = way[:2]
+        line, asked = edges[name][target]
+        taken = asked if asked == full(target) else f"{asked} and with it {full(target)}"
+        wrong.append(f"{full(name)}, line {line}, imports {taken}, which comes back round: "
+                     f"{' imports '.join(map(full, [*way[1:], name]))}. Import {asked} from a module below {full(name)} "
+                     f"that has it, or move what both use down to the lowest module whose subject it is")
+    return wrong
 
 
 def ascents(edges):
@@ -154,7 +200,7 @@ def ascents(edges):
             f"{LAYERS[layers[name]][0]}, and {full(target)} among {LAYERS[layers[target]][0]}. Import a name "
             f"from the module that defines it, and where that is the higher one, move what both use to the lowest "
             f"module whose subject it is"
-            for name, targets in edges.items() for target, line in targets.items()
+            for name, targets in edges.items() for target, (line, _) in targets.items()
             if layers.get(target, 0) > layers[name]]
 
 
@@ -198,7 +244,8 @@ def test_each_way_an_import_goes_wrong_is_found_and_named(package):
     edges = graph(root)
     (climb,), (circle,) = climbs(root), rounds(edges)
     assert climb.startswith("sigil.kit.look, line 1, climbs")
-    assert circle.startswith("sigil.brush and sigil.paths import each other: move")
+    assert circle.startswith("sigil.brush, line 1, imports Path and with it sigil.paths, which comes back round: "
+                             "sigil.paths imports sigil.brush. Import Path from a module below sigil.brush")
     wrong = ascents(edges)
     assert any(each.startswith("sigil.text, line 2, imports sigil.kit.look, which stands above it") for each in wrong)
     # It runs the package round what it imports as well.
@@ -212,3 +259,17 @@ def test_a_module_no_layer_names_goes_wherever_its_imports_let_it(package):
     root = package(color="from .brush import stroke\n")
     (wrong,) = ascents(graph(root))
     assert wrong.startswith("sigil.color, line 1, imports sigil.brush, which stands above it")
+
+
+def test_one_import_that_points_the_wrong_way_is_one_fault_however_many_circles_it_closes(package):
+    above = {f"maker{index}": "from .draw import stroke\nfrom .color import mix\n" for index in range(6)}
+    root = package(
+        __init__="", color="import math\nfrom .elements.tree import Tree\n", draw="from .color import mix\n", **above,
+        elements__in____init__="from .tree import Tree\n",
+        elements__in__tree="".join(f"from sigil.{name} import make\n" for name in above))
+    (wrong,) = rounds(graph(root))
+    assert wrong.startswith("sigil.color, line 2, imports Tree and with it sigil.elements")
+    assert "comes back round: sigil.elements.tree imports sigil.maker0 imports sigil.color. " in wrong
+    # Two that have nothing to do with each other are two.
+    root = package(feed="from .clock import now\n", clock="from .feed import read\n")
+    assert len(rounds(graph(root))) == 2
