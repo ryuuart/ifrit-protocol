@@ -1,66 +1,30 @@
-"""Generated and repeating fills: each function answers a paint a graphics device works out pixel by pixel.
-
-A fill is what :func:`sigil.compositor.shader` answers, so it goes
-wherever that does: the pen's ``fill`` and ``stroke``, for shapes,
-outlines and text; ``graphics.image``; the ``fill`` of an element; a layer
-of a ``stack``, where a see-through fill lies over another; and the input
-of a shader of the sketch's own::
-
-    canvas.fill(stripes("gold", "navy", size=8, angle="45deg"))
-    canvas.fill(turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))
-    canvas.fill(tile(leaf, size=24))
-
-:func:`region` and :func:`frame` answer an image, cut from another, which
-needs no device and goes wherever an image does.
-
-Every length is in units, or text such as ``"8px"``, and every fill looks
-the same at any scale. A fill is laid from ``(x, y)``, in the units of what it fills, so moving
-that point moves the fill and not the shape. Angles are read as
-:func:`sigil.elements.linear` reads them: radians, or text such as
-``"45deg"``, clockwise from straight up.
-
-A colour is any the package reads, ``"transparent"`` among them, and
-colours are mixed in sRGB with each multiplied by its alpha. An edge
-between two colours is softened by the pixel it falls in and no more, so
-a pattern finer than the pixels turns into its mean colour.
-
-A program's text depends only on how many colours it is given and all
-else is a uniform, so a fill whose numbers move with the clock is one
-program and one composition from frame to frame.
-"""
+"""Fills worked out from numbers: runs of colour, dots, noise, grain, and colours laid by how far an outline is."""
 
 from __future__ import annotations
 
 import math
-from collections import OrderedDict
 from collections.abc import Sequence
 from functools import lru_cache
 from typing import Literal, TypeAlias
 
-from ._angle import read as _radians
-from ._checked import count as read_count
-from ._checked import number, numbers
-from ._checked import seed as read_seed
-from ._drawn import Drawing, node, tiled
-from ._length import read as _units
-from ._native import Image, Path
-from ._position import distance as _length
-from ._position import origin as _point
-from ._stops import _stops as _read_stops
-from .color import Color, rgba
-from .compositor import Node, Shader, Shown, is_maker, shader
-from .motion.chance import OCTAVES, _key
+from sigil._angle import read as _radians
+from sigil._checked import count as read_count
+from sigil._checked import number, numbers
+from sigil._checked import seed as read_seed
+from sigil._drawn import Drawing, node
+from sigil._length import read as _units
+from sigil._native import Image, Path
+from sigil._stops import _stops as _read_stops
+from sigil.color import Color, rgba
+from sigil.compositor import Node, Shader, Shown, is_maker, shader
+from sigil.motion.chance import OCTAVES, _key
 
-__all__ = ["checker", "distance", "dots", "frame", "grain", "rays", "region", "rings", "stripes", "tile", "turbulence"]
+__all__ = ["checker", "distance", "dots", "grain", "rays", "rings", "stripes", "turbulence"]
 
 #: A colour and how wide its run is, or a colour alone, whose width is the pattern's own.
 Run: TypeAlias = Color | tuple[Color, float | str]
 #: A colour and where it stands, or a colour alone, which stands evenly between those beside it.
 Stop: TypeAlias = Color | tuple[Color, float | str]
-#: How a tile repeats along one axis: CSS's words for a background, and ``reflect``, which turns every other one over.
-Way: TypeAlias = Literal["repeat", "no-repeat", "space", "round", "reflect"]
-#: A length in units, text such as ``"50%"`` of the room there is, or ``None`` for what the other side makes it.
-Side: TypeAlias = float | str | None
 
 
 # What the programs are written from.
@@ -323,85 +287,6 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 DISTANCE_ONCE = DISTANCE.replace("STOPS", "stops")
 DISTANCE_REPEATING = DISTANCE.replace("STOPS", "stops_repeating")
 
-#: A drawing repeated over the room there is. ``input0`` holds the tile alone, ``extent`` units of it.
-TILE = """
-const ONCE = 0.0; const REPEAT = 1.0; const MIRROR = 2.0; const SPACE = 3.0; const ROUND = 4.0;
-// How large a tile is in the room, before any is rounded.
-fn sized(room: vec2<f32>) -> vec2<f32> {
-    let share = room / params.natural;
-    if (params.fit == 1.0) { return params.natural * min(share.x, share.y); }
-    if (params.fit == 2.0) { return params.natural * max(share.x, share.y); }
-    let said = params.size + params.size_share * room;
-    if (said.x > 0.0 && said.y > 0.0) { return said; }
-    if (said.x > 0.0) { return vec2<f32>(said.x, said.x * params.natural.y / params.natural.x); }
-    if (said.y > 0.0) { return vec2<f32>(said.y * params.natural.x / params.natural.y, said.y); }
-    return params.natural;
-}
-fn rounded(room: f32, size: f32, way: f32) -> f32 {
-    return select(size, room / max(floor(room / size + 0.5), 1.0), way == ROUND);
-}
-// Along one axis, where in a tile a point is, and how much of the pixel there a tile covers.
-fn laid(point: f32, room: f32, size: f32, start: f32, way: f32) -> vec2<f32> {
-    let across = point - start;
-    if (way == REPEAT || way == ROUND) { return vec2<f32>(across - floor(across / size) * size, 1.0); }
-    if (way == MIRROR) {
-        let turned = across - floor(across / (2.0 * size)) * 2.0 * size;
-        return vec2<f32>(min(turned, 2.0 * size - turned), 1.0);
-    }
-    var inside = across;
-    let count = floor(room / size + 0.0001);
-    if (way == SPACE && count > 1.5) {
-        // The first and the last touch the edges, wherever one alone would be placed.
-        let period = (room - size) / (count - 1.0);
-        inside = point - clamp(floor(point / period + (1.0 - size / period) * 0.5), 0.0, count - 1.0) * period;
-    }
-    let reach = 0.5 / frame.scale;
-    return vec2<f32>(inside, clamp((min(inside + reach, size) - max(inside - reach, 0.0)) / (2.0 * reach), 0.0, 1.0));
-}
-fn texel(at: vec2<f32>, texels: vec2<f32>) -> vec4<f32> {
-    let ways = params.ways;
-    let within = select(clamp(at, vec2<f32>(0.0), texels - 1.0), at - floor(at / texels) * texels,
-                        (ways == vec2<f32>(REPEAT)) | (ways == vec2<f32>(ROUND)));
-    return textureLoad(input0, vec2<i32>(within), 0);
-}
-fn smoothed(at: vec2<f32>, texels: vec2<f32>) -> vec4<f32> {
-    let corner = floor(at - 0.5);
-    let share = at - 0.5 - corner;
-    return mix(mix(texel(corner, texels), texel(corner + vec2<f32>(1.0, 0.0), texels), share.x),
-               mix(texel(corner + vec2<f32>(0.0, 1.0), texels), texel(corner + 1.0, texels), share.x), share.y);
-}
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let whole = frame.resolution / frame.scale;
-    let room = select(whole, params.room, params.room.x > 0.0);
-    let first = sized(room);
-    var size = vec2<f32>(rounded(room.x, first.x, params.ways.x), rounded(room.y, first.y, params.ways.y));
-    // A side that follows the other goes on following it when that one is rounded.
-    if (params.follows.x == 1.0 && params.ways.x != ROUND) { size.x = first.x * size.y / first.y; }
-    if (params.follows.y == 1.0 && params.ways.y != ROUND) { size.y = first.y * size.x / first.x; }
-    let start = params.position + params.position_share * (room - size);
-    let point = uv * whole;
-    let across = laid(point.x, room.x, size.x, start.x, params.ways.x);
-    let down = laid(point.y, room.y, size.y, start.y, params.ways.y);
-    let covered = across.y * down.y;
-    if (covered <= 0.0) { return vec4<f32>(0.0); }
-    // A tile that ends inside a pixel of its own ends at the last whole one.
-    let texels = clamp(floor(params.extent * frame.scale + 0.01), vec2<f32>(1.0), vec2<f32>(textureDimensions(input0)));
-    let at = vec2<f32>(across.x, down.x) / size * texels;
-    // Where many of the tile's pixels fall in one of these, it is read often enough to be their mean.
-    let step = texels / size / frame.scale;
-    let reads = clamp(ceil(step * 0.5), vec2<f32>(1.0), vec2<f32>(8.0));
-    var total = vec4<f32>(0.0);
-    for (var row = 0.5; row < reads.y; row += 1.0) {
-        for (var column = 0.5; column < reads.x; column += 1.0) {
-            let read = at + (vec2<f32>(column, row) / reads - 0.5) * step;
-            if (params.pixelated > 0.5) { total += texel(floor(read), texels); } else { total += smoothed(read, texels); }
-        }
-    }
-    return total / (reads.x * reads.y) * covered;
-}
-"""
-
-
 # What the functions read their options with.
 
 
@@ -638,158 +523,6 @@ def distance(path: Path, *stops: Stop, repeat: bool = False, scale: float = 1.0,
                   origin=_origin(x, y), corner=tuple(side * scale for side in outline.maker.corner),
                   extent=tuple(side * scale for side in outline.maker.extent),
                   count=outline.maker.count)
-
-
-def tile(drawing: Drawing, *,
-         repeat: Literal["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "reflect"]
-         | tuple[Way, Way] = "repeat",
-         size: Side | Literal["contain", "cover"] | tuple[Side, Side] = None,
-         position: str | tuple[float | str, float | str] = (0.0, 0.0),
-         room: tuple[float, float] | None = None, image_rendering: Literal["auto", "pixelated"] = "auto") -> Shader:
-    """A drawing or an image over and over, as CSS repeats the image of a background.
-
-    ``repeat`` is a word of ``background-repeat``, or two, across then
-    down: ``space`` fits whole tiles with even gaps, ``round`` stretches
-    them until they fit, and ``reflect``, which CSS has not, turns every
-    other one over so that edges meet themselves. ``size`` is the width,
-    with the height in proportion, or both, where ``None`` is in
-    proportion; unsaid, it is the drawing's own. ``position`` is where the
-    first tile lies, such as ``(8, 0)``, ``("50%", 0)`` or ``"center"``;
-    one that moves scrolls the tiles. ``image_rendering`` is for an image:
-    ``"auto"`` mixes neighbouring pixels where it is laid at another size
-    and ``"pixelated"`` shows the nearest as a square of its colour.
-
-    Percentages, ``contain``, ``cover``, ``space`` and ``round`` are of the
-    ``room`` there is. Unsaid, it is the rectangle an image is shown in,
-    and for a fill the whole of the graphics or tree; an element's own
-    room is said by a fill of its size,
-    ``fill=lambda width, height: tile(leaf, repeat="round", room=(width, height))``.
-    """
-    if image_rendering not in ("auto", "pixelated"):
-        raise ValueError(f"'{image_rendering}' is not an image_rendering: use auto or pixelated")
-    if image_rendering != "auto" and not isinstance(drawing, Image):
-        raise TypeError("a tile takes an image_rendering for an image: a drawing is made as fine as it is shown")
-    ways = _WAYS.get(repeat) if isinstance(repeat, str) else tuple(_AXIS_WAYS.get(way) for way in repeat)
-    if ways is None or len(ways) != 2 or None in ways:
-        raise ValueError(f"{repeat!r} is not how a tile repeats: use one of {', '.join(_WAYS)}, or two of "
-                         f"{', '.join(_AXIS_WAYS)}, across then down")
-    if room is not None:
-        numbers(room=room[0])
-        numbers(room=room[1])
-    if room is not None and not (room[0] > 0.0 and room[1] > 0.0):
-        raise ValueError(f"the room tiles are laid in has a size, and {room} is none")
-    fit = _FITS.get(size, 0.0) if isinstance(size, str) else 0.0
-    sides = (None, None) if fit else size if isinstance(size, (tuple, list)) else (size, None)
-    across, down = ((0.0, False) if side is None else _length("size", side, relative=False) for side in sides)
-    for side, (amount, _) in zip(sides, (across, down)):
-        if side is not None:
-            _above_zero("size", amount)
-    units, share = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in (across, down)))
-    shown, natural, extent = _tile(drawing, units)
-    placed = _point("position", position, relative=False)
-    offset, place = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in placed))
-    return shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
-                  follows=tuple(float(side is None and not fit) for side in sides), position=offset,
-                  position_share=place, room=(0.0, 0.0) if room is None else room,
-                  pixelated=float(image_rendering == "pixelated"))
-
-
-def region(image: Image, x: int, y: int, width: int, height: int) -> Image:
-    """The part of ``image`` with its top left pixel at ``(x, y)``, ``width`` by ``height`` pixels, as an image.
-
-    It is what a canvas's ``drawImage`` takes as its source and CSS as
-    ``object-view-box: xywh()``: one picture of a sheet of them. The
-    pixels are copied the first time a part is asked for and kept while
-    its image is among the last few cut, so it may be asked for in every
-    frame; no other part shows at its edges however far it is stretched.
-    """
-    return _cut(image, (x, y, width, height))
-
-
-def frame(image: Image, index: float, *, columns: int = 1, rows: int = 1) -> Image:
-    """The picture at ``index`` of a sheet of ``columns`` by ``rows`` of them, row by row from the top left.
-
-    An index between two is the first of them, and one past the last goes
-    round again, so ``frame(sheet, time * 12, columns=4, rows=2)`` plays
-    the sheet at twelve frames a second. Like :func:`region` it is an
-    image, and copied once.
-    """
-    columns, rows = read_count("columns", columns, least=1), read_count("rows", rows, least=1)
-    numbers(index=index)
-    if image.width % columns or image.height % rows:
-        raise ValueError(f"{columns} columns and {rows} rows do not divide an image of {image.width} by "
-                         f"{image.height} pixels into whole ones")
-    row, column = divmod(math.floor(index) % (columns * rows), columns)
-    width, height = image.width // columns, image.height // rows
-    return region(image, column * width, row * height, width, height)
-
-
-# A tile as a program reads it, and a part of an image.
-
-
-_AXIS_WAYS = {"no-repeat": 0.0, "repeat": 1.0, "reflect": 2.0, "space": 3.0, "round": 4.0}
-_WAYS = {"repeat-x": (1.0, 0.0), "repeat-y": (0.0, 1.0), **{word: (way, way) for word, way in _AXIS_WAYS.items()}}
-_FITS = {"contain": 1.0, "cover": 2.0}
-
-
-def _tile(drawing: Drawing, size: tuple[float, float]) -> tuple[Shown, tuple, tuple]:
-    """A drawing as a program's input, with its own size and how many units of it are drawn; ``size`` is 0 unsaid."""
-    density = 1.0
-    if isinstance(drawing, Node):
-        # A composition is made at the size it is shown at.
-        natural = size
-        if not (size[0] and size[1]):
-            raise ValueError("a composition has no size of its own: give the tile both sides of its size in units")
-    elif isinstance(drawing, Image) or is_maker(drawing):
-        natural = (float(drawing.width), float(drawing.height))
-        if not isinstance(drawing, Image):
-            # A drawing is made as fine as it is shown, so that one shown larger is not blurred.
-            density = max(shown / own for shown, own in zip(size, natural)) or 1.0
-    else:
-        raise TypeError(f"a tile is a drawing, an image or a composition, not {drawing!r}")
-    shown = tiled(drawing, *natural, density)
-    if isinstance(drawing, Image):
-        # Every pixel an image has is a whole one, so all of them are read.
-        return shown, natural, (1e9, 1e9)
-    return shown, natural, (natural[0] * density, natural[1] * density)
-
-
-#: How many bytes of the images parts were cut from are kept, that of the last image cut aside.
-KEPT = 128 << 20
-#: How many parts of one image are kept.
-PARTS = 1024
-
-#: The images last cut, the latest last, each with the parts of it that were asked for. An image is held here
-#: with its parts, so no other has its identity while they are.
-_sheets: OrderedDict[int, tuple[Image, OrderedDict[tuple[int, int, int, int], Image]]] = OrderedDict()
-
-
-def _cut(image: Image, rectangle: tuple[int, int, int, int]) -> Image:
-    """The pixels of a part of an image, as an image: the same one for the same part while it is kept."""
-    held = _sheets.get(id(image))
-    part = None if held is None else held[1].get(rectangle)
-    if part is None:
-        part = _copied(image, rectangle)
-        held = _sheets.setdefault(id(image), (image, OrderedDict()))
-        held[1][rectangle] = part
-        if len(held[1]) > PARTS:
-            held[1].popitem(last=False)
-    _sheets.move_to_end(id(image))
-    while len(_sheets) > 1 and sum(sheet.width * sheet.height * 4 for sheet, _ in _sheets.values()) > KEPT:
-        _sheets.popitem(last=False)
-    return part
-
-
-def _copied(image: Image, rectangle: tuple[int, int, int, int]) -> Image:
-    if any(edge != int(edge) for edge in rectangle):
-        raise ValueError(f"a region is a rectangle of whole pixels, not {rectangle}")
-    x, y, width, height = (int(edge) for edge in rectangle)
-    if not (x >= 0 and y >= 0 and width > 0 and height > 0 and x + width <= image.width and y + height <= image.height):
-        raise ValueError(f"the region {rectangle} is not inside an image of {image.width} by {image.height} "
-                         f"pixels")
-    pixels, row = memoryview(image.rgba8()), image.width * 4
-    return Image.from_rgba8(width, height, b"".join(
-        pixels[(y + down) * row + x * 4:(y + down) * row + (x + width) * 4] for down in range(height)))
 
 
 # A path as a program reads it.

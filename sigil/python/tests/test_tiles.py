@@ -5,7 +5,7 @@ import sigil
 from sigil import Graphics, fills
 from sigil.compositor import _signature, shader, stack
 from sigil.elements import Tree, box
-from sigil.fills import frame, region, tile
+from sigil.fills import frame, region, sheets, tile
 from sigil.painter import Painter, sources
 
 WIDTH, HEIGHT = 70, 40
@@ -179,19 +179,19 @@ def test_a_sheet_of_frames_is_played_by_the_number_of_the_frame_row_by_row_and_r
 
 def test_the_parts_of_images_no_longer_shown_are_let_go(monkeypatch):
     # An image held here holds its whole picture, so a stream of them is kept to so many bytes.
-    monkeypatch.setattr(fills, "KEPT", 5 * 4 * 16)
-    fills._sheets.clear()
+    monkeypatch.setattr(sheets, "KEPT", 5 * 4 * 16)
+    sheets._sheets.clear()
     for _ in range(20):
         region(sigil.Image.from_rgba8(4, 4, bytes(64)), 0, 0, 2, 2)
-    assert len(fills._sheets) == 5
+    assert len(sheets._sheets) == 5
     # One too large to keep beside others is still cut once for as long as it is the one that is cut.
     large = sigil.Image.from_rgba8(64, 64, bytes(4 * 64 * 64))
     assert region(large, 0, 0, 2, 2) is region(large, 0, 0, 2, 2)
-    assert len(fills._sheets) == 1
-    monkeypatch.setattr(fills, "PARTS", 3)
+    assert len(sheets._sheets) == 1
+    monkeypatch.setattr(sheets, "PARTS", 3)
     for x in range(9):
         region(large, x, 0, 2, 2)
-    assert len(fills._sheets[id(large)][1]) == 3
+    assert len(sheets._sheets[id(large)][1]) == 3
 
 
 def test_a_tile_or_a_region_that_cannot_be_is_refused_by_name():
