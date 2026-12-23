@@ -63,6 +63,37 @@ def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrum
     assert leaned.apply(0, 0) == pytest.approx((glyph.x + down, glyph.y))
 
 
+def test_a_piece_moves_about_the_point_of_its_box_that_it_is_told(instrument):
+    piece = glyphs.split(text.layout("ab cd", size=10, family=instrument), "words")[1]
+    box, glyph = piece.box, piece.glyphs[0]
+    baseline = piece.layout.lines[0].baseline
+
+    def held(origin) -> tuple[float, float]:
+        # Drawn at no size, a glyph is where the origin is.
+        return piece.placed(Move(scale=0), transform_origin=origin)[0].transform.apply(0, 0)
+
+    center = (box.center[0], box.center.y)
+    for origin, point in {
+        "center": center, "50% 50%": center, ("50%", "50%"): center, "left bottom": (box.x, box.y + box.height),
+        "bottom left": (box.x, box.y + box.height), "right": (box.x + box.width, center[1]), "top": (center[0], box.y),
+        "center top": (center[0], box.y), "top center": (center[0], box.y), "25% 3px": (box.x + box.width / 4, box.y + 3),
+        (2, "100%"): (box.x + 2, box.y + box.height), "baseline": (center[0], baseline),
+        "left baseline": (box.x, baseline), "baseline right": (box.x + box.width, baseline),
+    }.items():
+        assert held(origin) == pytest.approx(point), origin
+    squashed = piece.placed(Move((0, 5), scale=(1.3, 0.5)), transform_origin="baseline")[0].transform
+    assert squashed.apply(0, 0)[1] == pytest.approx(glyph.y + 5)
+    for wrong in ("top bottom", "left right", "top 10px", "10px left", "middle", "1em 0", "", "0 0 0"):
+        with pytest.raises((TypeError, ValueError), match="transform_origin"):
+            held(wrong)
+
+
+def test_the_baseline_of_a_column_is_a_place_across_it(instrument):
+    piece = glyphs.split(text.layout("ab", size=10, height=40, family=instrument, writing_mode="vertical-rl"))[1]
+    where = piece.placed(Move(scale=0), transform_origin="baseline")[0].transform.apply(0, 0)
+    assert where == pytest.approx((piece.layout.lines[0].baseline, piece.box.center.y))
+
+
 def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
     first = Move((1, 2), rotate=0.5, scale=2, skew=(0.1, 0), opacity=0.5)
     assert near(first + Move((10, 0), scale=(3, 1), opacity=0.5),
@@ -99,6 +130,8 @@ def test_a_piece_is_drawn_as_the_pen_draws_its_glyphs_and_faded_as_one(instrumen
 
     assert drawn(lambda pen: word.draw(pen, 5, 3)) == drawn(lambda pen: pen.glyphs(layout, word.placed(), 5, 3))
     assert drawn(lambda pen: word.draw(pen, 5, 3, Move(opacity=0.5))) == drawn(apart)
+    assert drawn(lambda pen: word.draw(pen, 5, 3, Move(scale=2), transform_origin="left top")) == drawn(
+        lambda pen: pen.glyphs(layout, word.placed(Move(scale=2), transform_origin="left top"), 5, 3))
     assert drawn(lambda pen: word.draw(pen, 5, 3, Move(opacity=0))) == drawn(lambda pen: None)
 
 

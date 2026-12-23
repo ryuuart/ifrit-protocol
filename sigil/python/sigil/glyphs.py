@@ -1,11 +1,12 @@
-"""The parts of a set text, each drawn moved about its own centre, and the moves type is known for.
+"""The parts of a set text, each drawn moved about a point of its own, and the moves type is known for.
 
 :func:`split` parts a layout into its glyphs, words or lines, and a
 :class:`Piece` is drawn where the layout has it, moved as a :class:`Move`
-says. A move is a value: two at once are added, and a part of one is it
-times a number, so any function of time from :mod:`sigil.motion` drives
-one. ``enter``, ``wave`` and ``jitter`` answer the move a piece makes at a
-time, from its index alone::
+says about its centre, or about another ``transform_origin``. A move is a
+value: two at once are added, and a part of one is it times a number, so
+any function of time from :mod:`sigil.motion` drives one. ``enter``,
+``wave`` and ``jitter`` answer the move a piece makes at a time, from its
+index alone::
 
     for piece in glyphs.split(line):
         piece.draw(canvas, x, y, glyphs.enter(piece.index, time))
@@ -23,6 +24,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, Literal, Sequence
 
+from . import _position as positions
 from . import motion
 from .arrange import Rectangle
 from ._angle import read as read_angle
@@ -38,7 +40,7 @@ __all__ = ["Move", "Piece", "enter", "jitter", "scramble", "split", "wave"]
 
 @dataclass(frozen=True, slots=True)
 class Move:
-    """How far from rest a piece is: carried, turned, scaled and skewed about its own centre, and faded.
+    """How far from rest a piece is: carried, turned, scaled and skewed about a point of its own, and faded.
 
     ``translate``, ``rotate``, ``scale`` and ``opacity`` are CSS's
     properties of those names. ``skew`` leans the piece along x and along
@@ -93,34 +95,74 @@ class Piece:
     count: int
 
     def draw(self, graphics: Graphics, x: float = 0.0, y: float = 0.0, move: Move = Move(), *,
-             paint: object = None) -> None:
-        """Draws the piece, moved, of a layout whose top left corner is at ``(x, y)``, in ``paint`` or the fill."""
+             paint: object = None, transform_origin: str | tuple[float | str, float | str] = "center") -> None:
+        """Draws the piece, moved, of a layout whose top left corner is at ``(x, y)``, in ``paint`` or the fill.
+
+        ``transform_origin`` is the point of the piece's ``box`` that the
+        turn, the scale and the skew hold still, as CSS writes it:
+        ``"left bottom"``, ``"25% 100%"``, ``(0, 12)``, or one side with
+        the other in the middle. ``"baseline"`` is the line the letters
+        stand on, where a squashed letter keeps its foot.
+        """
         opacity = motion.clamp(move.opacity)
         if opacity == 0.0:
             return
-        placed = self.placed(move, paint=paint)
+        placed = self.placed(move, paint=paint, transform_origin=transform_origin)
         if opacity == 1.0:
             graphics.glyphs(self.layout, placed, x, y)
         else:
             with graphics.layer(opacity=opacity):
                 graphics.glyphs(self.layout, placed, x, y)
 
-    def placed(self, move: Move = Move(), *, paint: object = None) -> list[Placed]:
-        """Where the move puts each glyph, for ``graphics.glyphs`` to draw. A placed glyph is not faded."""
+    def placed(self, move: Move = Move(), *, paint: object = None,
+               transform_origin: str | tuple[float | str, float | str] = "center") -> list[Placed]:
+        """Where the move puts each glyph, for ``graphics.glyphs`` to draw. A placed glyph is not faded.
+
+        ``transform_origin`` is read as :meth:`draw` reads it.
+        """
         cosine, sine = math.cos(move.rotate), math.sin(move.rotate)
         wide, high = _pair(move.scale)
         lean_x, lean_y = math.tan(move.skew[0]), math.tan(move.skew[1])
         # The turn, times the scale, times the lean.
         a, b = cosine * wide - sine * high * lean_y, sine * wide + cosine * high * lean_y
         c, d = cosine * wide * lean_x - sine * high, sine * wide * lean_x + cosine * high
-        middle = self.box.center
-        left, top = middle.x + move.translate[0], middle.y + move.translate[1]
+        held_x, held_y = self._held(transform_origin)
+        left, top = held_x + move.translate[0], held_y + move.translate[1]
         placed = []
         for glyph in self.glyphs:
-            across, down = glyph.x - middle.x, glyph.y - middle.y
+            across, down = glyph.x - held_x, glyph.y - held_y
             where = Transform((a, b, c, d, left + a * across + c * down, top + b * across + d * down))
             placed.append(Placed(glyph.run, glyph.index, where, paint))
         return placed
+
+    def _held(self, origin: str | tuple[float | str, float | str]) -> tuple[float, float]:
+        """The point of the layout an origin names."""
+        if origin == "center":
+            middle = self.box.center
+            return middle.x, middle.y
+        across, down = _origin(origin, self.layout.vertical)
+        baseline = self.layout.lines[self.glyphs[0].line].baseline
+        return (baseline if across is None else self.box.x + positions._along(across, self.box.width),
+                baseline if down is None else self.box.y + positions._along(down, self.box.height))
+
+
+@lru_cache(maxsize=256)
+def _origin(written: str | tuple[float | str, float | str], vertical: bool) -> tuple:
+    """An origin as two places in a box, across then down, ``None`` for the one that is the baseline."""
+    across, down = {"left", "right"}, {"top", "bottom"}
+    (across if vertical else down).add("baseline")
+    parts = tuple(written.split()) if isinstance(written, str) else written
+    if len(parts) == 1:
+        parts = ("center", *parts) if parts[0] in down else (*parts, "center")
+    # Two names come in either order; beside a distance a name has to stand in its own place.
+    if len(parts) == 2 and parts[0] in down | {"center"} and parts[1] in across | {"center"}:
+        parts = parts[::-1]
+    if len(parts) != 2 or parts[0] in down or parts[1] in across:
+        raise ValueError(f"'transform_origin' is a place across and then one down, such as 'left bottom', "
+                         f"not {written!r}")
+    read = positions.origin("transform_origin", tuple(0.0 if part == "baseline" else part for part in parts),
+                            relative=False)
+    return tuple(None if part == "baseline" else place for part, place in zip(parts, read))
 
 
 # What says which glyphs go together, in the order the text has them. All
