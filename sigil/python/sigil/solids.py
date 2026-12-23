@@ -1,8 +1,9 @@
-"""Solids from outlines, and meshes from files, each as a :class:`sigil.world.Mesh`.
+"""Solids from outlines and from numbers, and meshes from files, each as a :class:`sigil.world.Mesh`.
 
 :func:`extrude` pushes a path into a solid, :func:`lathe` turns a profile
-round an axis, and :func:`read` reads glTF, OBJ, STL and PLY. What each
-answers is what :func:`sigil.world.shape` places in a scene::
+round an axis, :func:`superellipsoid` is a box as round as it is told to
+be, and :func:`read` reads glTF, OBJ, STL and PLY. What each answers is
+what :func:`sigil.world.shape` places in a scene::
 
     shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), color="gold", rotate=(0, 0.5, 0))
 
@@ -10,9 +11,9 @@ A path is drawn with y running down and a scene has y running up: a solid
 stands the way its path looks, about the same origin, so a path drawn
 round (0, 0) makes a solid that turns about its middle.
 
-:func:`extrude` and :func:`lathe` answer the same mesh for the same
-arguments, so either may be called where a frame is built. A file is read
-again each time it is asked for, so it is read once and kept.
+:func:`extrude`, :func:`lathe` and :func:`superellipsoid` answer the same
+mesh for the same arguments, so each may be called where a frame is built.
+A file is read again each time it is asked for, so it is read once and kept.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from ._numpy import numpy
 from ._angle import read as angle
 from .world import Mesh
 
-__all__ = ["FillRule", "Part", "extrude", "lathe", "read"]
+__all__ = ["FillRule", "Part", "extrude", "lathe", "read", "superellipsoid"]
 
 #: Which parts of a path that crosses or holds itself are inside, in SVG's words.
 FillRule: TypeAlias = Literal["evenodd", "nonzero"]
@@ -109,6 +110,28 @@ def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, star
     else:
         given = tuple((number("profile", radius), number("profile", height)) for radius, height in profile)
     return _lathed(given, segments, start, stop, angle("crease_angle", crease_angle), _tolerance(tolerance))
+
+
+def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, columns: int = 48, rows: int = 32) -> Mesh:
+    """A solid between a ball and a box, reaching ``radii`` from its middle along x, y and z.
+
+    An ``exponent`` of 2 is an ellipsoid, and the higher it is the nearer
+    the solid comes to a box with its edges rounded over; 1 is a solid of
+    eight flat faces. It is drawn in ``columns`` round the y axis and
+    ``rows`` from top to bottom. A texture wraps once round it, its middle
+    toward the viewer and its top at the top.
+    """
+    try:
+        across, up, deep = (number("radii", radius) for radius in radii)
+    except (TypeError, ValueError):
+        raise TypeError(f"'radii' takes three numbers, along x, y and z, not {radii!r}") from None
+    if not min(across, up, deep) > 0.0:
+        raise ValueError(f"'radii' are more than 0, not {radii!r}")
+    exponent = number("exponent", exponent)
+    if exponent < 1.0:
+        raise ValueError(f"'exponent' is at least 1, not {exponent:g}")
+    return _superellipsoid((across, up, deep), exponent, count("columns", columns, least=3),
+                           count("rows", rows, least=2))
 
 
 def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angle: float | str = CREASE) -> Mesh:
@@ -717,6 +740,28 @@ def _lathed(profile: str | tuple[tuple[float, float], ...], segments: int, start
 
     a, b = edge(0, earlier, begins, down[:-1]), edge(1, earlier, begins, down[:-1])
     d, c = edge(0, later, stops, down[1:]), edge(1, later, stops, down[1:])
+    return _made(_halves(a, b, c, d))
+
+
+@lru_cache(maxsize=64)
+def _superellipsoid(radii: tuple[float, float, float], exponent: float, columns: int, rows: int) -> Mesh:
+    down, around = numpy.linspace(0.0, math.pi, rows + 1), numpy.linspace(-math.pi, math.pi, columns + 1)
+
+    def raised(values: numpy.ndarray, power: float) -> numpy.ndarray:
+        # What is nothing but rounding would be something once it is raised to a small power.
+        values = numpy.where(numpy.abs(values) < 1e-12, 0.0, values)
+        return numpy.sign(values) * numpy.abs(values) ** power
+
+    level, height = raised(numpy.sin(down), 2.0 / exponent), raised(numpy.cos(down), 2.0 / exponent)
+    side, front = raised(numpy.sin(around), 2.0 / exponent), raised(numpy.cos(around), 2.0 / exponent)
+    # Where each point is along each radius, from -1 to 1.
+    shares = numpy.stack([level[:, None] * side, numpy.broadcast_to(height[:, None], (rows + 1, columns + 1)),
+                          level[:, None] * front], axis=2)
+    points, facing = shares * radii, _unit(raised(shares, exponent - 1.0) / radii)
+    u, v = numpy.meshgrid(numpy.linspace(0.0, 1.0, columns + 1), numpy.linspace(0.0, 1.0, rows + 1))
+    lanes = (points, facing, numpy.stack([u, v], axis=2))
+    a, b, c, d = (tuple(lane[below:rows + below, right:columns + right] for lane in lanes)
+                  for below, right in ((1, 0), (1, 1), (0, 1), (0, 0)))
     return _made(_halves(a, b, c, d))
 
 

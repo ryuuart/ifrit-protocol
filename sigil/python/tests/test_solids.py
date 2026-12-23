@@ -244,6 +244,35 @@ def test_a_turn_of_few_segments_has_flat_sides():
         < len(solids.lathe(profile, segments=6).measures[0])
 
 
+def test_a_superellipsoid_is_a_ball_an_eight_sided_solid_or_a_box_rounded_over():
+    # Of its three exponents that have a volume in few words: a ball, eight flat faces, and nearly the whole box.
+    for exponent, size in ((2, 4 / 3 * math.pi), (1, 4 / 3), (40, 8)):
+        solid = solids.superellipsoid((2, 3, 5), exponent, columns=96, rows=64)
+        assert volume(solid) == pytest.approx(size * 30, rel=0.01)
+        assert gaps(solid) == 0
+        assert bounds(solid) == pytest.approx([-2, -3, -5, 2, 3, 5])
+        assert lit_from_outside(solid)
+    points, normals, uvs, _ = (numpy.array(lane) for lane in solids.superellipsoid((22, 30, 22), 3).measures)
+    shares = numpy.abs(points / (22, 30, 22))
+    assert (shares ** 3).sum(axis=1) == pytest.approx(1, abs=1e-5)
+    # Every point faces the way the solid grows fastest there, the top and the bottom straight up and down.
+    grows = numpy.sign(points) * shares ** 2 / (22, 30, 22)
+    assert normals == pytest.approx(grows / numpy.linalg.norm(grows, axis=1)[:, None], abs=1e-3)
+    # The middle of a texture is toward the viewer, and its right to the right.
+    middle = points[(numpy.abs(uvs - (0.5, 0.5)) < 1e-6).all(axis=1)]
+    assert middle == pytest.approx(numpy.array([[0, 0, 22]]))
+    assert points[(numpy.abs(uvs - (0.75, 0.5)) < 1e-6).all(axis=1)] == pytest.approx(numpy.array([[22, 0, 0]]))
+    assert solids.superellipsoid([22, 30, 22], 3) is solids.superellipsoid((22, 30, 22), 3.0)
+    for refused, problem, said in (
+        (dict(radii=(1, 1)), TypeError, "three numbers, along x, y and z"),
+        (dict(radii=(1, 0, 1)), ValueError, "'radii' are more than 0"),
+        (dict(radii=(1, 1, 1), exponent=0.5), ValueError, "'exponent' is at least 1"),
+        (dict(radii=(1, 1, 1), columns=2), ValueError, "'columns' is at least 3"),
+    ):
+        with pytest.raises(problem, match=said):
+            solids.superellipsoid(**refused)
+
+
 # -- reading
 
 
