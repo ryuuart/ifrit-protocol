@@ -213,6 +213,30 @@ fn a_drive_reads_what_the_hand_did() {
 }
 
 #[test]
+fn a_speed_is_worked_out_from_when_the_hand_was_where_and_felt_a_little_late() {
+    let line = path("M0 0H100");
+    let brush = Brush {
+        spacing: Spacing::Units(10.0),
+        flow_by: vec![Drive { input: Input::Speed, factors: vec![0.0, 1.0], over: (0.0, 1000.0) }],
+        ..Brush::default()
+    };
+    // The speed at each ten units, the start left out, where a hand at rest covers nothing.
+    let speeds = |seconds: Vec<f64>, at: Vec<f64>| -> Vec<f64> {
+        let stroke = Stroke { seconds, at, ..Stroke::default() };
+        lay(&line, &brush, &stroke).unwrap().opacities.into_iter().map(|flow| f64::from(flow) * 1000.0).collect()
+    };
+    // Ten units in every fiftieth of a second are five hundred a second, once the hand is up to it.
+    let steady = speeds((0..=10).map(|reading| f64::from(reading) * 0.02).collect(), Vec::new());
+    for (reading, speed) in steady.iter().enumerate() {
+        let settled = 500.0 * (1.0 - (-0.02 * (reading + 1) as f64 / 0.04).exp());
+        assert!((speed - settled).abs() < 0.1, "{speed} is not {settled}");
+    }
+    // The same way read at places of its own, two of them at one time, is as fast as it would be without the first.
+    let twice = speeds(vec![0.0, 1.0, 1.0, 2.0], vec![0.0, 40.0, 50.0, 100.0]);
+    assert!((twice[9] - 60.0).abs() < 0.1, "{twice:?}");
+}
+
+#[test]
 fn a_dab_turns_with_the_path_or_stands_and_takes_the_pens_own_turn() {
     use std::f64::consts::{FRAC_PI_2, PI};
     let down = path("M0 0V50");
@@ -264,6 +288,11 @@ fn what_no_stroke_can_be_made_of_is_refused_by_name() {
     assert!(refusal(Brush { flow_by: empty, ..Brush::default() }, plain()).contains("'flow_by'"));
     let uneven = Stroke { pressure: vec![0.1, 0.2], at: vec![0.0, 1.0, 2.0], ..plain() };
     assert!(refusal(Brush::default(), uneven).contains("'pressure'"));
+    let timed = |seconds| Stroke { seconds, ..plain() };
+    assert!(refusal(Brush::default(), timed(vec![1.0])).contains("'seconds'"));
+    assert!(refusal(Brush::default(), timed(vec![1.0, 0.5])).contains("'seconds'"));
+    assert!(refusal(Brush::default(), Stroke { speed: vec![1.0], ..timed(vec![0.0, 1.0]) }).contains("not both"));
+    assert!(refusal(Brush::default(), Stroke { at: vec![0.0, 1.0, 2.0], ..timed(vec![0.0, 1.0]) }).contains("'seconds'"));
     let broken = lay(&path("M0 0H1e999"), &Brush::default(), &plain());
     assert!(broken.is_err());
 }

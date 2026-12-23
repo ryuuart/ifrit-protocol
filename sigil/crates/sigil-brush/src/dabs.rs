@@ -92,6 +92,7 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
     let mut tried = 0;
     for (subpath, rail) in Rail::of(path).iter().enumerate() {
         let length = rail.length();
+        let speeds = stroke.speeds(length);
         let (from, to) = (part.0 * length, part.1 * length);
         let mut distance = 0.0;
         for step in 0.. {
@@ -105,7 +106,7 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
                 bristle: 0,
                 copy: 0,
                 pressure: 0.0,
-                speed: stroke.reading(&stroke.speed, 0.0, distance, length),
+                speed: stroke.reading(&speeds, 0.0, distance, length),
                 tilt: stroke.reading(&stroke.tilt, 0.0, distance, length),
                 azimuth: stroke.reading(&stroke.azimuth, 0.0, distance, length),
                 twist: stroke.reading(&stroke.twist, 0.0, distance, length),

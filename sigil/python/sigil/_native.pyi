@@ -87,8 +87,8 @@ def lay_dabs(path: Path, brush: object, hand: Sequence[Buffer], seed: int,
     floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
     opacity. `brush` is a `sigil.brush.Brush`, read by its attributes, and
     `hand` is what was observed along the path, as buffers of 64-bit floats:
-    the pressure, speed, tilt, azimuth and twist, and the distances they
-    stand at. An empty one was not observed.
+    the pressure, speed, tilt, azimuth, twist and seconds, and the distances
+    they stand at. An empty one was not observed.
     """
 
 def combine_paths(operation: str, paths: Sequence[tuple[Path, bool]]) -> Path:

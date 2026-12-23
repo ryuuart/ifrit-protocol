@@ -22,7 +22,8 @@ changed, or a new one::
 A :class:`Drive` has a setting answer the hand: the pressure, the speed,
 the tilt, how far along the path a dab is, or chance. A path carries none
 of the first three, so a stroke is told them: ``pressure=(0.2, 1, 0.4)``
-stands evenly along the path. Where nothing is said the brush presses as
+stands evenly along the path. ``seconds=`` says when the hand was where,
+and the speed is worked out from it. Where nothing is said the brush presses as
 its own ``pressure`` says, which is what gives a stock stroke its ends.
 
 The same call draws the same stroke. ``seed`` draws another by the same
@@ -73,7 +74,7 @@ class Drive:
     is added.
 
     ``input`` is ``"pressure"``, from 0 to 1; ``"speed"``, in whatever
-    units the stroke says it; ``"tilt"``, from 0 upright to 1 flat;
+    units the stroke says it, or units a second where it is told ``seconds``; ``"tilt"``, from 0 upright to 1 flat;
     ``"azimuth"`` and ``"twist"``, the way the pen leans and how far it is
     turned about its length, in radians; ``"distance"`` along the path in
     its units; ``"progress"`` along it from 0 to 1; ``"bristle"``, a number
@@ -215,8 +216,8 @@ class Dabs(NamedTuple):
 
 
 def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = None, speed: Observed = None,
-         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, at: Observed = None,
-         start: float = 0.0, end: float = 1.0) -> Dabs:
+         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, seconds: Observed = None,
+         at: Observed = None, start: float = 0.0, end: float = 1.0) -> Dabs:
     """Where a brush puts its tip along a path, for a sketch that draws its own thing there.
 
     The arguments are those of :func:`paint`, which draws the brush's tip
@@ -225,7 +226,7 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
     _is_brush(brush)
     numbers(start=start, end=end)
     hand = [_observed("pressure", pressure), _observed("speed", speed), _observed("tilt", tilt),
-            _observed("azimuth", azimuth), _observed("twist", twist), _observed("at", at)]
+            _observed("azimuth", azimuth), _observed("twist", twist), _observed("seconds", seconds), _observed("at", at)]
     seed = read_seed(seed)
     # A whole number and its negative seed Python's chance alike, and its text does not.
     drawn = random.Random(str(seed) if isinstance(seed, int) and seed < 0 else seed).getrandbits(64)
@@ -236,8 +237,8 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
 
 def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None = None, size: float | None = None,
           seed: int | str = 0, pressure: Observed = None, speed: Observed = None, tilt: Observed = None,
-          azimuth: Observed = None, twist: Observed = None, at: Observed = None, start: float = 0.0,
-          end: float = 1.0) -> None:
+          azimuth: Observed = None, twist: Observed = None, seconds: Observed = None, at: Observed = None,
+          start: float = 0.0, end: float = 1.0) -> None:
     """Paints ``path`` with ``brush``, each subpath a stroke of its own.
 
     ``color`` is the pen's stroke colour where it is not given, black
@@ -247,7 +248,10 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
     ``pressure``, ``speed``, ``tilt``, ``azimuth`` and ``twist`` are what
     the hand did, each one number for the whole path or a run of them. A
     run stands evenly along the path, or, where ``at`` gives a distance
-    along it for each, there. ``seed`` is what chance is drawn from.
+    along it for each, there. ``seconds``, when the hand was at each of
+    them, is given in the place of ``speed``, which is worked out from them
+    in the pen's units a second, starting from rest and smoothed over some
+    hundredths of a second. ``seed`` is what chance is drawn from.
     ``start`` and ``end`` are the part to paint, as shares of each subpath,
     and what is painted there is what the whole stroke has there.
 
@@ -262,7 +266,7 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
     if size is not None:
         brush = replace(brush, size=size)
     laid = dabs(path, brush, seed=seed, pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist,
-                at=at, start=start, end=end)
+                seconds=seconds, at=at, start=start, end=end)
     if not len(laid.at):
         return
     colors = numpy.empty((len(laid.at), 4))
