@@ -38,14 +38,6 @@ def remark(words):
     return text(words, classes="caption")
 
 
-def apart(step, **group):
-    """A step of painting laid as a layer of its own, cut to the element's outline."""
-    def painted(graphics, placed):
-        with graphics.layer(clip=placed.outline, **group):
-            step(graphics, placed)
-    return painted
-
-
 def gel(height):
     """A pill of gel: light from under it, a recess and a lit edge, and a highlight across its upper half."""
     tint = partial(mix, TINT, space="srgb")
@@ -62,14 +54,14 @@ def gel(height):
     return box(width=112, height=height, border_radius=height / 2, paint=[
         paint.shadow(Shadow(0, 0.14 * height, 0.22 * height, color=with_alpha(tint("white", 0.15), 0.24))),
         paint.fill(body),
-        apart(paint.fill(glow), blend="screen"),
+        paint.layer(paint.fill(glow), blend="screen", clip=True),
         paint.fill(vignette),
         paint.stroke(with_alpha(tint("black", 0.55), 0.6), alignment="inside"),
         paint.shadow(
             Shadow(-0.36, -0.77, 0.6, 0.885, (0.015, 0.035, 0.09, 0.72), inset=True),
             Shadow(0.36, 0.77, 0.6, 0.885, (0.82, 0.94, 1, 0.85), inset=True),
             Shadow(0, 0.06 * height, 0.12 * height, 0.09 * height, with_alpha(tint("black", 0.64), 0.315), inset=True)),
-        apart(paint.fill(highlight, lens)),
+        paint.layer(paint.fill(highlight, lens), clip=True),
     ])
 
 
