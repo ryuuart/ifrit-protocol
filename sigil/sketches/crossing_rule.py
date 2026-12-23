@@ -1,10 +1,9 @@
 """Who passes over whom, wherever strands cross.
 
 ``paths.crossings`` finds every place two strands cross, and a rule says of
-each which of the two lies on top. A rule here is a function of the
-crossing's place in the order along the strands and of the two strands'
-numbers, the lower first, and answers whether the lower passes over. Three
-subjects are woven by four rules: seven chords of a heptagon, which cross
+each which of the two lies on top: it is a function of a ``Crossing`` that
+answers what the first of its two strands does there, ``"over"`` or
+``"under"``, and ``sigil.paths`` has four ways to make one. Three subjects are woven by four rules: seven chords of a heptagon, which cross
 an odd number of times, so that an alternation leaves a seam; three rings,
 each over the next, which no order of drawing whole strands can show; and
 three waves braided round a plaque. A ring marks the crossing that is
@@ -16,11 +15,11 @@ EDIT THESE FIRST
     swings either side of the plaque's outline, and how often on its way round.
 """
 
-from math import cos, pi, sin, sqrt, tan, tau
+from math import cos, sin, tau
 
 from sigil import Path, kit, paths, shapes, sketch
 from sigil.elements import Tree, rule
-from sigil.geometry import Transform
+from sigil.paths import alternate, pairs, pinned, sequence
 
 CELL = 240
 CASING, CORE = 15, 10
@@ -30,14 +29,8 @@ PLAQUE, CHAMFER = 168, 18
 EDGE, BAND, PIN = "#0d0d0f", "#dbcca8", "#eb5c4d"
 
 
-# The rules.
-
-
-OVER, UNDER = "over", "under"
-ALTERNATE = paths.alternate
-CYCLE = paths.pairs((0, 1), (1, 2), (2, 0))
-sequence, pairs = paths.sequence, paths.pairs
-def pin(decide, place, over): return paths.pinned({place: over}, decide)
+#: Each of three strands over the next, all the way round.
+CYCLE = pairs((0, 1), (1, 2), (2, 0))
 
 
 # The strands.
@@ -69,8 +62,8 @@ def braid():
 # The weave.
 
 
-def woven(strands, rule, casing=CASING, core=CORE, pinned=None):
-    marked = None if pinned is None else paths.crossings(*strands, width=casing, rule=rule)[pinned].point
+def woven(strands, rule, casing=CASING, core=CORE, ringed=None):
+    marked = None if ringed is None else paths.crossings(*strands, width=casing, rule=rule)[ringed].point
 
     def draw(pen):
         pen.stroke_cap("round")
@@ -92,40 +85,40 @@ def sheet():
     return kit.stage(
         kit.section("SEVEN STRANDS · SEVEN CROSSINGS", kit.comparison(
             cell("ALTERNATE", "alternate", "Seven crossings cannot close an alternating cycle; one seam repeats.",
-                 woven(star, ALTERNATE)),
+                 woven(star, alternate)),
             cell("REPEAT A SEQUENCE", 'sequence("over", "over", "under")',
                  "Repeat over, over, under by the crossing ordinal.",
-                 woven(star, sequence(OVER, OVER, UNDER))),
+                 woven(star, sequence("over", "over", "under"))),
             cell("STRAND DOMINANCE", "pairs((i, i + 1), ...)", "Each strand dominates the next around a cycle.",
                  woven(star, around)),
             cell("PIN ONE CROSSING", 'pinned({0: "under"})',
                  "The ring marks the crossing whose decision was overridden.",
-                 woven(star, pin(ALTERNATE, 0, UNDER), pinned=0)),
+                 woven(star, pinned({0: "under"}), ringed=0)),
         ), note="An odd cycle exposes the alternating seam", minor=True),
         kit.section("THREE RINGS · SIX CROSSINGS", kit.comparison(
             cell("ALTERNATE", "alternate", "Alternating six crossing ordinals does not produce a cyclic weave.",
-                 woven(three, ALTERNATE)),
+                 woven(three, alternate)),
             cell("REPEAT A SEQUENCE", 'sequence("over", "under", "under")',
                  "Repeat over, under, under across the six crossings.",
-                 woven(three, sequence(OVER, UNDER, UNDER))),
+                 woven(three, sequence("over", "under", "under"))),
             cell("STRAND DOMINANCE", "pairs((0, 1), (1, 2), (2, 0))", "Every ring passes over one neighbour and under the other.",
                  woven(three, CYCLE)),
             cell("PIN ONE CROSSING", 'pinned({3: "over"}, pairs(...))',
                  "The ring marks the corrected crossing in the cyclic weave.",
-                 woven(three, pin(CYCLE, 3, OVER), pinned=3)),
+                 woven(three, pinned({3: "over"}, CYCLE), ringed=3)),
         ), note="The geometry stays fixed; only the policy changes", minor=True),
         kit.section("THE SAME RULES THROUGH paths.weave", kit.comparison(
             cell("ALTERNATE", "alternate", "Over, under, over round the outline: the ordinary braid.",
-                 woven(plaque, ALTERNATE, 6, 3.5)),
+                 woven(plaque, alternate, 6, 3.5)),
             cell("REPEAT A SEQUENCE", 'sequence("over", "over", "under")',
                  "The same sequence value as above, read along the plaque's knots.",
-                 woven(plaque, sequence(OVER, OVER, UNDER), 6, 3.5)),
+                 woven(plaque, sequence("over", "over", "under"), 6, 3.5)),
             cell("STRAND DOMINANCE", "pairs((0, 1), (1, 2), (2, 0))",
                  "Each strand over the next, all the way round: the cycle a draw order cannot spell.",
                  woven(plaque, CYCLE, 6, 3.5)),
             cell("PIN ONE CROSSING", 'pinned({0: "under"})',
                  "The first knot overridden; the rest still alternate.",
-                 woven(plaque, pin(ALTERNATE, 0, UNDER), 6, 3.5)),
+                 woven(plaque, pinned({0: "under"}), 6, 3.5)),
         ), note="Three waves displaced along one plaque; the weave finds each knot", minor=True),
         title="Who passes over whom?",
         subtitle="Read down to compare topology. Read across to compare the rule that decides each crossing.",
