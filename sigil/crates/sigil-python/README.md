@@ -10,9 +10,11 @@ and the other wrapped classes:
 | Class or function | Wraps |
 | --- | --- |
 | `Path`, `Gradient`, `Picture`, `Image`, `Pattern`, `render_cpu`, `compare_images`, `check_paint` | `sigil-picture` |
+| `combine_paths`, `offset_path`, `path_crossings` | `sigil-path` |
+| `lay_dabs`, `check_brush` | `sigil-brush` |
 | `Fonts`, `Flow`, `Paragraph`, `TextLayout`, `hyphenate` | `sigil-text` |
 | `Page`, `check_declaration` | `sigil-page` |
-| `Boxes` | `sigil-layout` |
+| `Boxes` | `sigil-layout`, with `sigil-elements` for the texts of its leaves |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World`, `Triangles` | `sigil-world` |
 | `Syphon`, `SyphonReader` | `sigil-syphon`, on a Mac: a publication a finished frame's `Texture` is published through, and a reader that keeps another program's newest frame as a `Texture` |
@@ -70,6 +72,11 @@ by the same number while it is readied with an equal scene, at the same
 size, wearing the same images and the same names of surfaces, so a world
 in which nothing moves is rendered once.
 
+`Boxes.set_texts` gives leaves the paragraphs they show, and `Boxes.compute`
+then measures those with no call into Python: it calls the function it is
+handed for the other leaves alone, and answers the boxes it moved and the
+texts it laid out at another length than before.
+
 Images, textures, pictures and worlds are each numbered by a count of
 their own, so the device hands the compositor each number as a `Version`
 that names which of the four it is for. A name that stands for an image
@@ -91,6 +98,11 @@ Nothing an author composes with is defined here. A graphics, an element, a
 scene, a composition, a sketch and a session are Python
 (`python/sigil`), built on these classes. A method that would need a
 model of its own belongs in a primitive or in Python.
+
+What an editor and a type checker know of the module is
+`python/sigil/_native.pyi`, written by hand. A change to a name here, to its
+parameters or to its comment is made there too; a test holds the stub to
+the module's names and to nothing else of them.
 
 Build it into a virtual environment with `maturin develop`, run from the
 workspace root.
