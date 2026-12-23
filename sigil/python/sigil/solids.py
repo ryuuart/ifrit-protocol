@@ -32,16 +32,15 @@ from pathlib import Path as File
 from typing import Any, Literal, TypeAlias
 from urllib.parse import unquote
 
-from ._checked import count, number
+from ._checked import MOST, count, number
 from ._native import Path
 from ._numpy import numpy
 from ._angle import read as angle
+from .paths import FillRule
 from .world import Mesh
 
-__all__ = ["FillRule", "Part", "extrude", "lathe", "read", "superellipsoid"]
+__all__ = ["Part", "extrude", "lathe", "read", "superellipsoid"]
 
-#: Which parts of a path that crosses or holds itself are inside, in SVG's words.
-FillRule: TypeAlias = Literal["evenodd", "nonzero"]
 #: A part of an extrusion.
 Part: TypeAlias = Literal["front", "sides", "back"]
 
@@ -130,8 +129,10 @@ def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, columns: in
     exponent = number("exponent", exponent)
     if exponent < 1.0:
         raise ValueError(f"'exponent' is at least 1, not {exponent:g}")
-    return _superellipsoid((across, up, deep), exponent, count("columns", columns, least=3),
-                           count("rows", rows, least=2))
+    columns, rows = count("columns", columns, least=3), count("rows", rows, least=2)
+    if columns * rows > MOST:
+        raise ValueError(f"'columns' times 'rows' is at most {MOST}, not {columns} times {rows}")
+    return _superellipsoid((across, up, deep), exponent, columns, rows)
 
 
 def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angle: float | str = CREASE) -> Mesh:

@@ -430,3 +430,8 @@ def test_a_mesh_with_no_normals_is_smooth_up_to_the_crease(tmp_path):
     assert numpy.abs(normals - found).max() < 0.02
     flat = solids.read(file, crease_angle=0)
     assert len(flat.measures[0]) > 3 * len(found)
+
+
+def test_a_superellipsoid_of_more_faces_than_one_call_makes_is_refused():
+    with pytest.raises(ValueError, match="'columns' times 'rows' is at most 1000000"):
+        solids.superellipsoid((1, 1, 1), columns=100_000, rows=11)
