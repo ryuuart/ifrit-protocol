@@ -11,8 +11,9 @@ tip at the places it answers.
 - **`lay(path, brush, stroke)`** answers the **`Dabs`** of a stroke as four
   lists, one entry a dab in the order they are laid: where its middle
   stands, how it is turned, how wide and tall it is, and how much it
-  covers. Each subpath is a stroke of its own, and one that goes nowhere is
-  a single dab. The same arguments answer the same dabs.
+  covers. Each subpath is a stroke of its own. One that goes nowhere, or a
+  point that is closed, is a single dab, and a point only moved to is none.
+  The same arguments answer the same dabs.
 - **`Brush`** says how a tip is put down: its `size`, how large a `dab` is
   as a share of that, the `spacing` from one dab to the next as a share of
   the dab, how many `bristles` stand side by side across it, how far a dab
@@ -28,7 +29,8 @@ tip at the places it answers.
   those of the turn are added, in radians.
 - **`Stroke`** says how the hand moved: what was observed along the path,
   standing evenly along it or at distances of its own, the seed, and the
-  part of the path to paint.
+  part to paint, from one share of each subpath to another. A part that ends
+  where it starts, or before, holds nothing and lays nothing.
 
 ## What holds
 
