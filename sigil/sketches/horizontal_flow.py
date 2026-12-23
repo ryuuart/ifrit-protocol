@@ -48,7 +48,7 @@ OPENED = (
     "seal, flourish, or illustrated letter uses exactly the same relationship."
 )
 
-MEDALLION = shapes.contain(shapes.star(10, inner=0.62, waist=0.032), view_box=(-1, -1, 2, 2))
+MEDALLION = shapes.inscribed(shapes.star(10, inner=0.62, waist=0.032))
 SEAL = shapes.star(8, inner=0.58, waist=0.047)
 
 
