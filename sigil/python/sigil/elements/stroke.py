@@ -32,7 +32,7 @@ from sigil.geometry import coefficients
 from . import band, corner, ink
 from . import outline as outlines
 
-__all__ = ["ALIGNMENTS", "LENGTHS", "NAMES", "READ", "Stroke", "declared", "draw", "strokes"]
+__all__ = ["ALIGNMENTS", "LENGTHS", "NAMES", "READ", "Stroke", "declared", "dashes", "draw", "said", "strokes"]
 
 #: The parts of a :class:`Stroke` that are lengths, or lists of them.
 LENGTHS = ("width", "dasharray", "dashoffset", "corners")
@@ -184,10 +184,11 @@ NAMES = frozenset(READ)
 
 def declared(own: dict) -> tuple[Stroke, ...]:
     """The strokes an element declares, each with every part of it said."""
-    return tuple(_said(one, own) for one in own.get("stroke", ()))
+    return tuple(said(one, own) for one in own.get("stroke", ()))
 
 
-def _said(one: Stroke, own: dict) -> Stroke:
+def said(one: Stroke, own: dict) -> Stroke:
+    """A stroke with what it leaves unsaid as the element's ``own`` declarations say it, or as SVG has it unasked."""
     said = object.__new__(Stroke)
     object.__setattr__(said, "paint", one.paint)
     for part, initial in _INITIAL.items():
@@ -241,9 +242,9 @@ class _Line:
 
     def __call__(self, path: _native.Path, width: float) -> None:
         stroke = self.stroke
-        dashes = _capped(stroke.dasharray, stroke.linecap) if any(stroke.dasharray) else None
+        pattern = dashes(stroke)
         if _whole(stroke):
-            self._draw(path, width, dashes, stroke.dashoffset)
+            self._draw(path, width, pattern, stroke.dashoffset)
             return
         contours = [(contour, contour.length()) for contour in path.subpaths()]
         whole = math.fsum(length for _, length in contours)
@@ -265,18 +266,18 @@ class _Line:
             if stroke.corners is not None:
                 within = _both(within, corner.stretches(contour, stroke.corners))
             if within == [(0.0, length)]:
-                self._draw(contour, width, dashes, stroke.dashoffset)
+                self._draw(contour, width, pattern, stroke.dashoffset)
                 continue
-            if dashes is not None:
-                within = [each for part in within for each in _dashed(dashes, stroke.dashoffset, *part)]
+            if pattern is not None:
+                within = [each for part in within for each in _dashed(pattern, stroke.dashoffset, *part)]
             if within:
                 self._draw(contour, width, *_spelled(within, length, contour.is_closed()))
 
-    def _draw(self, path: _native.Path, width: float, dashes, offset: float) -> None:
+    def _draw(self, path: _native.Path, width: float, pattern, offset: float) -> None:
         graphics, stroke = self.graphics, self.stroke
         graphics.picture.stroke(path, graphics._paint_of(self.paint), width, coefficients(graphics.transform),
                                 stroke.linecap, stroke.linejoin, stroke.miterlimit,
-                                None if dashes is None else list(dashes), offset, self.placing)
+                                None if pattern is None else list(pattern), offset, self.placing)
 
 
 def _whole(stroke: Stroke) -> bool:
@@ -284,11 +285,14 @@ def _whole(stroke: Stroke) -> bool:
     return stroke.end - stroke.start >= 1.0 and stroke.corners is None
 
 
-def _capped(dashes: tuple, linecap: str) -> tuple:
-    """A pattern whose dashes of no length are long enough to be drawn with their caps."""
-    if linecap == "butt" or all(dashes[::2]):
-        return dashes
-    return tuple(_DOT if index % 2 == 0 and each == 0.0 else each for index, each in enumerate(dashes))
+def dashes(stroke: Stroke) -> tuple | None:
+    """The dashes and gaps a stroke is drawn in, those of no length long enough to have their caps, or ``None`` for none."""
+    pattern = stroke.dasharray
+    if not any(pattern):
+        return None
+    if stroke.linecap == "butt" or all(pattern[::2]):
+        return pattern
+    return tuple(_DOT if index % 2 == 0 and each == 0.0 else each for index, each in enumerate(pattern))
 
 
 def _both(one: list[tuple[float, float]], other: list[tuple[float, float]]) -> list[tuple[float, float]]:

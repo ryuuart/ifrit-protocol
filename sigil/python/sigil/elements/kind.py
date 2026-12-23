@@ -40,6 +40,7 @@ from sigil.painter import Painter
 from sigil.geometry import Transform
 from . import breaks, clean
 from . import columns as columned
+from . import lettering
 from . import paint as painting
 from . import thread as threads
 from .span import flat
@@ -193,7 +194,8 @@ class _Text(Kind):
         if stretches:
             stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
                               for start, end, stated in stretches)
-        options = {**placed.element.options, **{name: value for name, value in inherited.items() if name in SETTING}}
+        options = {name: value for name, value in placed.element.options.items() if name not in ("move", "by")}
+        options.update((name, value) for name, value in inherited.items() if name in SETTING)
         if "text_box_trim" in placed.own:
             options["text_box_trim"] = placed.own["text_box_trim"]
         for name in ("indent", "paragraph_spacing"):
@@ -409,18 +411,7 @@ class _Text(Kind):
         if shown is not None and shown[0].source is not None:
             # What is shown of another text is in the ink that text was written in.
             placed = shown[0].source
-        # Each shadow is the text again in the shadow's colour, moved and
-        # blurred, beneath the text and beneath the shadows listed before
-        # it. A span's own ink casts the shadow's colour like the rest.
-        for shadow in reversed(placed.inherited.get("text_shadow", ())):
-            where = graphics.transform @ Transform.translate(x + shadow.x, y + shadow.y)
-            if shadow.blur > 0.0:
-                with graphics.layer(blur=shadow.sigma):
-                    set_text._draw(graphics.picture, where, shadow.color, over_spans=True)
-            else:
-                set_text._draw(graphics.picture, where, shadow.color, over_spans=True)
-        # The ink paints what no span states an ink for.
-        set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y), graphics._paint_of(placed.ink))
+        lettering.draw(graphics, placed, set_text, x, y)
 
 
 # What a text keeps in its element's state: the text ready to be set, the
@@ -456,14 +447,16 @@ def _named(name: str, value, names) -> str:
     return value
 
 
-def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode: str, paragraph_spacing) -> dict:
+def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode: str, paragraph_spacing,
+                  move, by: str) -> dict:
     """How a text element is set, read where it is written: each option refused there, naming itself.
 
     ``wrap`` and ``writing_mode`` are among the names text is set by,
     ``max_lines`` is a whole number of lines from zero or ``None``,
     ``ellipsis`` is text or ``None``, ``indent`` is any length,
-    ``hanging`` is ``True`` or ``False``, and ``paragraph_spacing`` is a
-    length from zero. A length in ems or rems is kept as it was written,
+    ``hanging`` is ``True`` or ``False``, ``paragraph_spacing`` is a
+    length from zero, and ``move`` is a function or ``None``, given what
+    ``by`` names. A length in ems or rems is kept as it was written,
     and is units where the text is placed.
     """
     if max_lines is not None:
@@ -475,11 +468,19 @@ def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode:
         raise TypeError(f"'ellipsis' takes the text that ends text not all set, such as '…', not {ellipsis!r}")
     if hanging is not True and hanging is not False:
         raise TypeError(f"'hanging' takes True or False, not {hanging!r}")
+    if move is not None and not callable(move):
+        raise TypeError(f"'move' takes a function that is given each piece of the text and answers how it is drawn, "
+                        f"such as lambda piece: glyphs.enter(piece.index, time), not {move!r}")
+    by = _named("by", by, _PIECES)
+    if move is None and by != "glyphs":
+        raise ValueError(f"'by' says which pieces 'move' is given, and a text with no 'move' is painted whole: "
+                         f"by={by!r} says nothing")
     return {"wrap": _named("wrap", wrap, _WRAPS), "max_lines": max_lines, "ellipsis": ellipsis,
             "indent": _spacing("indent", indent, "a number of units, such as 12"), "hanging": hanging,
             "writing_mode": _named("writing_mode", writing_mode, _WRITING_MODES),
             "paragraph_spacing": _spacing("paragraph_spacing", paragraph_spacing,
-                                          "a number of units from zero, such as 8", least=0.0)}
+                                          "a number of units from zero, such as 8", least=0.0),
+            "move": move, "by": by}
 
 
 def _spacing(name: str, value, takes: str, least: float | None = None) -> float | str:
@@ -498,6 +499,8 @@ def _spacing(name: str, value, takes: str, least: float | None = None) -> float 
 # The names text is set by, as the extension reads them.
 _WRAPS = tuple(_native.Paragraph.WRAPS)
 _WRITING_MODES = tuple(_native.Paragraph.WRITING_MODES)
+# The pieces a text is parted into, as sigil.glyphs.split names them.
+_PIECES = ("glyphs", "words", "lines")
 
 
 def _inks(stretches) -> tuple:

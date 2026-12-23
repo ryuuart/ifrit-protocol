@@ -10,7 +10,7 @@ from typing import NamedTuple
 import numpy
 import pytest
 
-from sigil import Gradient, Graphics, Path, _native
+from sigil import Gradient, Graphics, Path, _native, glyphs
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span,
                             sweep, text, var)
@@ -3216,6 +3216,8 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "letter_spacing": ("wide", "'wide' is not a length for 'letter_spacing'"),
         "word_spacing": ("wide", "'wide' is not a length for 'word_spacing'"),
         "text_shadow": ("soft", "'text_shadow' takes a Shadow"),
+        "text_stroke": ("red", "'text_stroke' takes a width and a colour, such as '2px #000000'"),
+        "paint_order": ("under", "'paint_order' takes 'normal', 'fill' or 'stroke', whichever is painted first"),
         "image_rendering": ("crisp", "'image_rendering' takes"),
         "variables": ("accent", "'variables' takes a dictionary of names and their values"),
         "font_optical_sizing": ("no", "'font_optical_sizing' takes whether a face made for several sizes is set in the "
@@ -3343,6 +3345,130 @@ def test_a_trimmed_text_shares_its_baseline_and_only_a_text_is_trimmed(instrumen
         tree.render(box(text_box_trim="trim-both"))
 
 
+def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_span_in_it_alike(instrument):
+    def inks(**stated):
+        """How much of the picture is of the ink and of the outline, on a tree kept and on a new one."""
+        [shown] = each_shown([box(text("O", span("O", ink="#ff0000"), size=40), **stated)], 80, 60, family=instrument,
+                             ink="#ff0000", fill="#000000")
+        channels = numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(-1, 4).astype(int)
+        return channels[:, 0].sum() // 255, channels[:, 2].sum() // 255
+
+    plain, over = inks(), inks(text_stroke="4px #0000ff")
+    under = inks(text_stroke="4px #0000ff", paint_order="stroke")
+    assert plain[1] == 0 and over[0] < plain[0] == under[0] and over[1] > under[1] > 0
+    # However it is written it is the same line, its ems times the type and its colour the ink where it states none.
+    for written in ("#0000ff 4px", (4, "#0000ff"), ("#0000ff", "4px"), "0.25em #0000ff", (4, (0, 0, 1)),
+                    Stroke("#0000ff", 4), "4px blue", (var("wide"), "#0000ff")):
+        assert inks(text_stroke=written, size=16, variables={"wide": 4}) == over, written
+    assert inks(text_stroke=4)[1] == 0 and inks(text_stroke=4)[0] > plain[0]
+    assert inks(text_stroke="none") == inks(text_stroke="0 blue") == plain
+    assert inks(text_stroke="4px blue", paint_order="stroke fill") == under
+    assert inks(text_stroke=Stroke("#0000ff", 4, linejoin="round", dasharray=(3, 3))) != over
+
+    # A shadow is of the letters with their outline.
+    def cast(**stated):
+        [shown] = each_shown([text("O", size=40, ink="#ff0000", text_shadow=Shadow(40, 0, color="#0000ff"), **stated)],
+                             90, 60, family=instrument, fill="#000000")
+        return numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(60, 90, 4)[:, 42:]
+
+    assert cast()[..., 2].sum() < cast(text_stroke="4px #00ff00")[..., 2].sum()
+    assert cast(text_stroke="4px #00ff00")[..., 1].sum() == 0
+
+    for wrong, sentence in (((1, 2), "takes a width and a colour"), ("1px 2px red", "takes a width and a colour"),
+                            ("-1px red", "takes a width of zero or more"), (linear("red", "blue"), "takes a width"),
+                            (Stroke(linear("red", "blue"), 1), "not laid against a box"),
+                            (Stroke("red", 1, start=0.5), "takes no 'start'")):
+        with pytest.raises((TypeError, ValueError), match=f"^'text_stroke'.*{sentence}"):
+            text("a", text_stroke=wrong)
+
+
+def test_a_text_stroke_takes_time_to_change_as_what_it_is_made_of_does(instrument):
+    tree = Tree(60, 60, family=instrument, size=40)
+    for stroke in ("2px #000000", "6px #ff0000"):
+        tree.render(text("O", key="a", text_stroke=stroke, transition="text_stroke 1s linear"))
+        tree.update(0.0)
+    tree.update(0.5)
+    [shown] = tree.find("a").inherited["text_stroke"]
+    assert (shown.width, shown.paint) == (4.0, pytest.approx((0.5, 0, 0, 1)))
+
+
+def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid_out_as_it_stands_still(instrument):
+    declared = dict(family=instrument, ink="#ffffff")
+    words = ("abc de ", span("fg", ink="#ff0000"))
+
+    def lettered(**stated):
+        return box(text(*words, key="text", size=20, padding=3, width=60, **stated), text("after", key="after"))
+
+    # Pieces that stay are painted as the text is, its shadows and its outline with them.
+    dressed = dict(text_stroke="2px #0000ff", text_shadow=[Shadow(2, 3, 2, color="#00ff00"), Shadow(1, 1)])
+    for stated in ({}, dressed, {**dressed, "paint_order": "stroke"}, dict(ink=Gradient.linear(0, 0, 50, 0, [
+            (0, "#ff0000"), (1, "#0000ff")])), dict(writing_mode="vertical-rl", height=70)):
+        for by in ("glyphs", "words", "lines"):
+            still, moved = each_shown([lettered(**stated), lettered(**stated, move=lambda piece: None, by=by)], 90, 90,
+                                      **declared)
+            shown = [numpy.frombuffer(bytes(one.rgba8()), numpy.uint8).astype(int) for one in (still, moved)]
+            assert numpy.abs(shown[0] - shown[1]).max() <= 2, (stated, by)
+
+    # Each piece is asked for once, in the order of the text, and drawn as sigil.glyphs draws it.
+    asked = []
+
+    def answers(piece):
+        asked.append((piece.index, piece.count))
+        return [glyphs.Move((3, 5), rotate="20deg"), dict(paint="#00ff00", transform_origin="baseline"), None,
+                dict(move=glyphs.Move(opacity=0.5), tint="#ff0000"), glyphs.Move(opacity=0),
+                dict(stroke=("#ff00ff", 2), paint_order="stroke")][piece.index % 6]
+
+    def by_hand(graphics, placed):
+        graphics.translate(*placed.inner[:2])
+        for piece in glyphs.split(placed.text):
+            given = answers(piece)
+            piece.draw(graphics, **(given if isinstance(given, dict) else {} if given is None else {"move": given}))
+
+    shown = [bytes(one.rgba8()) for one in each_shown([lettered(move=answers), lettered(paint=by_hand)], 90, 90, **declared)]
+    assert shown[0] == shown[1]
+    assert asked[:7] == [(index, 7) for index in range(7)]
+
+    # A kept tree lays nothing out for another function, and paints what a new one does.
+    tree = Tree(90, 90, **declared)
+    tree.render(lettered())
+    still = [tree.bounds(key) for key in ("text", "after")]
+    seen, arranged = set(), tree.counts.arranged
+    for frame in range(4):
+        def swings(piece, frame=frame):
+            return glyphs.wave(piece.index, frame / 7, glyphs.Move((0, 9)))
+
+        fresh = Tree(90, 90, **declared)
+        for each_tree in (tree, fresh):
+            each_tree.render(lettered(move=swings))
+        assert pixels(tree) == pixels(fresh)
+        assert [tree.bounds(key) for key in ("text", "after")] == still
+        assert tree.find("text").depends == fresh.find("text").depends
+        assert tree.counts.arranged == arranged
+        seen.add(bytes(pixels(tree).rgba8()))
+        # The same function is taken to answer what it did, and the picture is the one before.
+        tree.render(lettered(move=swings))
+        assert tree.paint() is tree.paint()
+    assert len(seen) == 4
+
+
+def test_what_moves_the_pieces_of_a_text_is_refused_by_name_where_it_is_none(instrument):
+    for given, sentence in ((dict(move=glyphs.Move()), "'move' takes a function that is given each piece of the text"),
+                            (dict(move=len, by="letters"), "'by' takes glyphs, words or lines, not 'letters'"),
+                            (dict(by="words"), "'by' says which pieces 'move' is given")):
+        with pytest.raises((TypeError, ValueError), match=f"^{sentence}"):
+            text("a", **given)
+    with pytest.raises(TypeError, match="'move' is given to text.* itself, not a declaration a rule states"):
+        rule("text", move=len)
+    for answered, sentence in ((3, "a text's 'move' answers a sigil.glyphs.Move"),
+                               (dict(moved=1), "a text's 'move' answers what a piece's draw takes, .* 'moved' is not one"),
+                               (dict(move=(1, 2)), "what a text's 'move' answers has a sigil.glyphs.Move under 'move'"),
+                               (dict(paint_order="under"), "'paint_order' takes")):
+        tree = Tree(20, 20, family=instrument)
+        tree.render(text("a", move=lambda piece: answered))
+        with pytest.raises((TypeError, ValueError), match=f"^{sentence}"):
+            tree.paint()
+
+
 def test_a_line_margin_in_ems_is_times_the_type_that_states_it_as_other_lengths_of_type_are(instrument):
     tree = Tree(200, 400, family=instrument, size=10, line_height=1.0)
     tree.render([box(text("a", key="inherits", size=30), line_margin="1em"),
@@ -3378,7 +3504,7 @@ def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_
         with pytest.raises(TypeError, match=rf"^'{name}' is given to text\(\.\.\.\) where it is described, not set"):
             tree.find("text").set(**{name: 1})
         with pytest.raises(TypeError, match=rf"^in the rule '.x': '{name}' is given to text\(\.\.\.\) itself, "
-                                            rf"not a declaration a rule states: it says how the text is broken"):
+                                            rf"not a declaration a rule states: it says how that one text is set or drawn"):
             rule(".x", **{name: 1})
     assert {placed: placed.element for placed in written} == written
 

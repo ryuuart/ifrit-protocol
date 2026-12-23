@@ -69,7 +69,7 @@ class Rule:
                                 f"not a declaration a rule states: {style._GIVEN[name]}")
             if name in style._TEXT_OPTIONS:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to text(...) itself, "
-                                f"not a declaration a rule states: it says how the text is broken and set")
+                                f"not a declaration a rule states: it says how that one text is set or drawn")
             if value is None:
                 continue
             try:

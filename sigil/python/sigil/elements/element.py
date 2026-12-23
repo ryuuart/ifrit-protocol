@@ -10,9 +10,10 @@ it mounted as saying nothing new, of itself or of anything in it.
 from __future__ import annotations
 
 from types import MappingProxyType, MethodType
-from typing import Callable, Iterable, Iterator
+from typing import Callable, Iterable, Iterator, Literal, Mapping
 
 from sigil.compositor import is_maker
+from sigil.glyphs import Move, Piece
 from . import border, covering, style, transition, variable
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
@@ -429,7 +430,8 @@ def grid(*children, **declared) -> Element:
 
 def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
          indent: float | str = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
-         paragraph_spacing: float | str = 0.0, **declared) -> Element:
+         paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
+         by: Literal["glyphs", "words", "lines"] = "glyphs", **declared) -> Element:
     """Text, set in the type and ink of the element it is in unless it states its own.
 
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
@@ -447,6 +449,25 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     break at the height layout gives it, and is as wide as its columns
     come to: an element that states a ``height`` is how such text is told
     where to break.
+
+    ``move`` paints the text piece by piece. It is a function given each
+    :class:`sigil.glyphs.Piece` of it, and answers the
+    :class:`sigil.glyphs.Move` that one makes from where it is set, a
+    dictionary of what a piece's ``draw`` takes (``move``, ``paint``,
+    ``tint``, ``stroke``, ``paint_order``, ``transform_origin``), or
+    ``None`` for one that is left as it is set::
+
+        text("arriving", move=lambda piece: glyphs.enter(piece.index, time))
+
+    ``by`` says what a piece is: one of the ``"glyphs"``, of the
+    ``"words"`` or of the ``"lines"``, as :func:`sigil.glyphs.split` parts
+    a text. The text is set, measured and laid out as it stands still, and
+    only its painting asks the function; an underline and a strikethrough
+    belong to no piece, and are not painted. A function is told from
+    another by which it is, as a shape's is, so a text that moves is given
+    a new one for each frame, such as a ``lambda`` written where the text
+    is described: the same function, or the same method, is taken to
+    answer what it did, and is not asked again.
     """
     if len(parts) == 1 and parts[0].__class__ is str:
         content = parts[0]
@@ -458,15 +479,17 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0.0
                                     and indent is not False and hanging is False and writing_mode == "horizontal-tb"
-                                    and paragraph_spacing == 0.0 and paragraph_spacing is not False)
+                                    and paragraph_spacing == 0.0 and paragraph_spacing is not False
+                                    and move is None and by == "glyphs")
                else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
-                                                  paragraph_spacing)))
+                                                  paragraph_spacing, move, by)))
     return _described(_new(Element), TEXT, None, content, options, declared)
 
 
 # What a text is set by when its call states nothing of how.
 _TEXT_AS_UNASKED = MappingProxyType({"wrap": "wrap", "max_lines": None, "ellipsis": None, "indent": 0.0,
-                                     "hanging": False, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0})
+                                     "hanging": False, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0,
+                                     "move": None, "by": "glyphs"})
 
 
 def canvas(draw: Callable, **declared) -> Element:

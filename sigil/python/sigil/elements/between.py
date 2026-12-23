@@ -113,7 +113,7 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
         return _together([_distance(*pair) for pair in zip(start, end)])
     if name == "border_radius":
         start, end = _matched(start, end)
-    if name == "stroke":
+    if name in ("stroke", "text_stroke"):
         return _strokes(start, end, inks)
     if name in _COUNTS:
         counted = _numbers(start, end, 1.0)

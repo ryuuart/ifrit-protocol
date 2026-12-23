@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy
 
-from sigil import _native, sketch
+from sigil import _native, glyphs, sketch
 from sigil.elements import (BoxLayout, Layout, Place, Shadow, Tree, box, canvas, image, linear, radial, row, rule,
                             span, text, var)
 from sigil.painter import Painter
@@ -26,6 +26,8 @@ SHEETS = [[rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", in
           [rule(".lit", fill=None, border_color=None), rule(".dim.lit", fill=var("accent"), ink=None)],
           [rule(".dim", variables={"accent": "#e0c040"}, fill="currentcolor"), rule("text", ink=None),
            rule("text.lit", ink="currentcolor")]]
+MOVES = [None, None, lambda piece: glyphs.Move((0, 3 * piece.index % 5), opacity=0.8 if piece.index == 2 else 1.0),
+         lambda piece: dict(move=glyphs.Move(rotate="9deg"), tint="#80ff80") if piece.index % 2 else None]
 WORDS = ["signal steady", "a b c", "hello wide world", span("spanned", ink="#00ff00", size="1.3em"), "WWW iiii x"]
 
 
@@ -62,6 +64,7 @@ class Node:
     declared: dict = field(default_factory=dict)
     shows: object = None
     held: list = field(default_factory=list)
+    move: object = None
 
 
 class Description:
@@ -93,10 +96,11 @@ class Description:
              "blur": [1.5, 3, 6], "rotate": ["90deg", "15deg"], "scale": [0.5, 1.5],
              "translate_x": [3, -40, 12, 0.5, "10px"], "translate_y": [2, -20, 0.37], "ink": INKS, "size": [8, 14, "1.5em", "0.8rem"],
              "text_shadow": [Shadow(1, 1, color="#0000ff"), Shadow(0, 1, 4, color="#ff000080")],
+             "text_stroke": ["1px #00ffff", ("0.1em", var("accent"))], "paint_order": ["stroke"],
              "classes": ["lit", "dim", "lit dim"], "sheet": SHEETS}
     #: The declarations most nodes state none of, since a few would leave little to see or to keep.
     RARE = {"display", "blend", "rotate", "scale", "translate_y", "width", "height", "sheet", "opacity", "blur",
-            "overflow", "overflow_x", "text_shadow", "position", "float", "clear", "wrap_flow"}
+            "overflow", "overflow_x", "text_shadow", "text_stroke", "position", "float", "clear", "wrap_flow"}
 
     #: Box settings that state one side, or one gap, of another among them.
     OVERLAPPING = ["padding", "padding_left", "padding_top", "margin", "margin_left", "margin_bottom", "gap", "row_gap",
@@ -128,7 +132,7 @@ class Description:
             if pick.random() < (0.03 if name in self.rare else 0.25):
                 found.declared[name] = pick.choice(values)
         if kind == "text":
-            found.shows = pick.choice(WORDS)
+            found.shows, found.move = pick.choice(WORDS), pick.choice(MOVES)
         elif kind in ("box", "row"):
             found.declared.setdefault("fill", pick.choice(FILLS))
             found.held = [self.node(depth + 1) for _ in range(pick.randrange(0, 4))]
@@ -140,7 +144,7 @@ class Description:
 
         declared = {"key": node.key, **node.declared}
         if node.kind == "text":
-            return text(node.shows, **declared)
+            return text(node.shows, move=node.move, **declared)
         if node.kind == "canvas":
             return canvas(draw, **declared)
         if node.kind == "image":
@@ -172,7 +176,7 @@ class Description:
             node = pick.choice(listed)
             name = pick.choice(list(self.choices))
             if node.kind == "text" and chance < 0.5:
-                node.shows = pick.choice(WORDS)
+                node.shows, node.move = pick.choice(WORDS), pick.choice(MOVES)
             elif name in node.declared and (chance < 0.6 or name in self.rare):
                 del node.declared[name]
             else:

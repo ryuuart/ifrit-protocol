@@ -24,7 +24,7 @@ from sigil import _length as lengths
 from . import ink
 from .covering import SIDES as _SIDED
 
-__all__ = ["JOINED", "NAMES", "OUTLINE", "SIDES", "STYLES", "WIDTHS", "color", "drawn", "expanded", "offset",
+__all__ = ["DIGITS", "JOINED", "NAMES", "OUTLINE", "SIDES", "STYLES", "WIDTHS", "color", "drawn", "expanded", "offset",
            "outlined", "settled", "style", "width"]
 
 #: The sides of a box, clockwise from the top.
@@ -50,8 +50,8 @@ _WHOLE = {"border": ("border_width", "border_style", "border_color"),
           **{f"border_{side}": (f"border_{side}_width", f"border_{side}_style", f"border_{side}_color")
              for side in SIDES}}
 
-# What the text of a length begins with, and no colour does.
-_DIGITS = frozenset("+-.0123456789")
+#: What the text of a length begins with, and no colour does.
+DIGITS = frozenset("+-.0123456789")
 
 # Every name that takes the place of others.
 _OVER = _WHOLE.keys() | {"border_color", "border_style", "border_width"}
@@ -149,7 +149,7 @@ def _three(name: str, value) -> tuple:
     for each in listed:
         if isinstance(each, str) and each in STYLES:
             part, read = "style", each
-        elif _number(each) or isinstance(each, str) and (each in WIDTHS or each[:1] in _DIGITS):
+        elif _number(each) or isinstance(each, str) and (each in WIDTHS or each[:1] in DIGITS):
             part, read = "width", width(name, each)
         else:
             part, read = "color", each

@@ -56,7 +56,7 @@ from sigil import _native
 from sigil import _position as positions
 from sigil import _travel as travel
 from sigil.text import STYLE as _TEXT_STYLE
-from . import border, covering, effect, ink
+from . import border, covering, effect, ink, lettering
 from . import outline, shadow, stroke, transform, transition, variable
 from .held import held
 from .kept import Kept
@@ -89,10 +89,11 @@ TYPE = frozenset(_TEXT_STYLE) - {"color"}
 SETTING = frozenset({"align", "text_align_last", "text_justify", "text_box_edge"})
 
 #: The declarations text is set by, which an element takes from the one it
-#: is in when it states none: its type, the ink it is painted in, how its
-#: lines are set and the shadows its glyphs cast; how the pixels of images
-#: are shown; and the variables a declaration takes by name.
-INHERITED = TYPE | SETTING | {"ink", "text_shadow", "image_rendering", "variables"}
+#: is in when it states none: its type, the ink it is painted in, the line
+#: round its letters and whether that is over them, how its lines are set and
+#: the shadows its glyphs cast; how the pixels of images are shown; and the
+#: variables a declaration takes by name.
+INHERITED = TYPE | SETTING | frozenset(lettering.READ) | {"ink", "text_shadow", "image_rendering", "variables"}
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.
@@ -110,7 +111,8 @@ _GIVEN = {
 
 # What text(...) takes beside its parts and its declarations: how the text
 # is broken into lines and set, which no rule states.
-_TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing"})
+_TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing",
+                           "move", "by"})
 
 #: What a tree is set in where no element says otherwise.
 ROOT = {"ink": "#000000", "align": "start", "size": 16.0, "variables": variable.NONE}
@@ -346,6 +348,7 @@ READ = {
     "shape": outline.shape,
     "box_shadow": shadow.box_shadows,
     "text_shadow": shadow.text_shadows,
+    **lettering.READ,
     "opacity": _opacity,
     "blend": _blend,
     "blur": _sigma,
@@ -389,8 +392,9 @@ READ = {
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
                        "letter_spacing", "word_spacing", "line_height", "line_margin", "box_shadow", "text_shadow", "outline_width", "outline_offset",
                        "mask_size", "offset_distance", "object_position",
-                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
-_HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
+                       "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners", "text_stroke"})
+_HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS,
+            "text_stroke": stroke.LENGTHS}
 
 
 def _laid_over(name: str, value) -> MappingProxyType:
