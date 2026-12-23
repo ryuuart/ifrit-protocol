@@ -99,23 +99,23 @@ class FrameInputs:
         self.tree.render(kit.stage(
             kit.section("01  SAME MATERIAL, DIFFERENT FRAME", kit.comparison(
                 example("REFERENCE", "content_scale=1",
-                        "One-pixel dividers; the live table supplies twelve heights."),
+                        "Two-unit dividers; the table supplies twelve heights."),
                 example("DENSITY", "content_scale=3",
-                        "Only scale changes. The divider is now one third of a layout unit.", content_scale=3),
+                        "Only content_scale changes. The dividers are a third as wide.", content_scale=3),
                 example("PLACEMENT", "world_x=142",
-                        "Only the world transform changes. Its translation shifts the phase.", world_x=142),
+                        "Only world_x changes. The bars move along; the dividers stay.", world_x=142),
             )),
             kit.section("02  CHANGE ONE PART OF THE MATERIAL", kit.comparison(
                 example("CHANGE THE DATA", "table=RAMP, tint=AMBER",
-                        "The same bar recipe reads a different twelve-value buffer.", table=RAMP, tint=AMBER),
+                        "The same bar body reads a different twelve-value table.", table=RAMP, tint=AMBER),
                 example("CHANGE THE PROGRAM", "body=DOTS",
                         "The original data and tint carry over to a body that draws discs.", body=DOTS),
                 example("LEAVE VALUES UNUSED", "body=FLAT",
-                        "This body reads the tint. The bound table contributes no pixels.", body=FLAT),
+                        "This body reads the tint. The table contributes no pixels.", body=FLAT),
             )),
             title="What changes a shader's output?",
-            subtitle="A twelve-value table and one parameter layout, varied through frame inputs, data bindings "
-                     "and recipe bodies.",
+            subtitle="A twelve-value table and one set of parameters, varied through the frame, the data "
+                     "and the program.",
             footer="The table is held beside the bodies. Its values change and the program that reads them stays.",
             ruled=True,
         ))
