@@ -47,14 +47,14 @@ def tilt(graphics, y, chance):
     lean, toward = 0.15 + 0.85 * SWELL, (HAND - 0.5) * pi
     # A leaning pen touches the paper to the side of where it is held.
     touched = wave(y) + 15.6 * lean[:, None] * np.column_stack([np.cos(toward), np.sin(toward)])
-    tip = Brush(size=24, spacing=5 / 24, scatter=0.02, flow=0.5, roundness=0.18, follow=False, size_by=UNEVEN,
+    tip = Brush(size=24, spacing="5px", scatter=0.02, flow=0.5, roundness=0.18, follow=False, size_by=UNEVEN,
                 flow_by=UNEVEN, roundness_by=Drive("tilt", (1, 2.8)),
                 rotate_by=Drive("azimuth", (-pi / 2, pi / 2), over=(-pi / 2, pi / 2)))
     brush.paint(graphics, shapes.curve(touched), tip, color=RED, tilt=lean, azimuth=toward)
 
 
 def barrel(graphics, y, chance):
-    tip = Brush(size=25, spacing=6 / 25, scatter=0.02, flow=0.52, roundness=0.12, follow=False, size_by=UNEVEN,
+    tip = Brush(size=25, spacing="6px", scatter=0.02, flow=0.52, roundness=0.12, follow=False, size_by=UNEVEN,
                 flow_by=UNEVEN, rotate_by=Drive("twist", (0, 2 * tau), over=(0, 2 * tau)))
     brush.paint(graphics, shapes.curve(wave(y)), tip, color=GREEN, twist=(0, 2 * tau))
 
