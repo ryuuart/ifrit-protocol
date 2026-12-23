@@ -121,18 +121,18 @@ class NoiseShelf:
         self.tree = Tree(*self.context.size, sheet=SHEET)
         self.sheet = kit.stage(
             kit.section("COUNTER AND STATE", kit.comparison(
-                field(counter(INDEX), "HASH / COUNTER", "noise::hash(seed, i)",
-                      "A 64-bit avalanche reduced to a unit float."),
-                field(stream(INDEX), "MIX64 / STREAM", "Mix64Stream(seed).unit()",
+                field(counter(INDEX), "HASH / COUNTER", "counter(index)",
+                      "A 64-bit avalanche, from −1 to 1; below 0 is black."),
+                field(stream(INDEX), "MIX64 / STREAM", "stream(index)",
                       "A stream state initialized from each sample index."),
-                field(pcg(INDEX), "PCG / WORD", "noise::pcgUnit(x)",
-                      "A PCG word, shared by CPU and device operators."),
-                field(xorshift(INDEX), "XORSHIFT / STATE", "xorshiftUnitNext(state)",
+                field(pcg(INDEX), "PCG / WORD", "pcg(index)",
+                      "A PCG word, read by its lowest 24 bits."),
+                field(xorshift(INDEX), "XORSHIFT / STATE", "xorshift(index)",
                       "Two state advances per sample."),
             ), note="Same seed · four pixels per sample · equal windows"),
             row(
                 kit.section("A POSITION INSTEAD", field(
-                    lattice(ACROSS // CELLS, DOWN // CELLS), "LATTICE / POSITION", "lattice(seed, x, y, 0)",
+                    lattice(ACROSS // CELLS, DOWN // CELLS), "LATTICE / POSITION", "lattice(x // 6, y // 6)",
                     "One draw per lattice cell; neighbouring samples share a value."), width=WIDTH),
                 kit.section("A KEY IS A DIFFERENT OUTPUT", kit.well(
                     [row(text(call, width=280), text(f"{key:016x}"), gap=28) for call, key in KEYS.items()],
