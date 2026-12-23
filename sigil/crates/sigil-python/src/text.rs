@@ -6,7 +6,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
-use sigil_text::{Align, Exclusions, Frames, Interval, LineBreak, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
+use sigil_text::{Align, Exclusions, Frames, HangingPunctuation, Interval, LineBreak, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -48,10 +48,10 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 18] = [
+const STYLE: [&str; 19] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
     "variations", "font_optical_sizing", "features", "lang", "line_break", "color", "underline", "strikethrough",
-    "no_line_start", "no_line_end",
+    "no_line_start", "no_line_end", "hanging_punctuation",
 ];
 
 /// How lines are aligned, each by the name Python gives it.
@@ -111,6 +111,7 @@ fn listed(names: &[&str]) -> String {
 struct Whole {
     no_line_start: String,
     no_line_end: String,
+    hanging_punctuation: HangingPunctuation,
 }
 
 impl Whole {
@@ -118,6 +119,15 @@ impl Whole {
         match name {
             "no_line_start" => self.no_line_start = value.extract()?,
             "no_line_end" => self.no_line_end = value.extract()?,
+            "hanging_punctuation" => {
+                let marks: String = value.extract()?;
+                self.hanging_punctuation = HangingPunctuation::parse(&marks).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "'{marks}' does not say which marks hang: use none, or any of first, last, and allow-end or \
+                         force-end, such as 'first allow-end last'"
+                    ))
+                })?;
+            }
             _ => {}
         }
         Ok(())
@@ -153,7 +163,7 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),
             "strikethrough" => partial.strikethrough = Some(value.extract()?),
-            "no_line_start" | "no_line_end" => match &mut whole {
+            "no_line_start" | "no_line_end" | "hanging_punctuation" => match &mut whole {
                 Some(whole) => whole.read(&key, &value)?,
                 None => {
                     return Err(PyValueError::new_err(format!(
@@ -396,6 +406,7 @@ impl Paragraph {
                 width: None,
                 wrap,
                 kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
+                hanging_punctuation: whole.hanging_punctuation,
                 indent,
                 hanging,
                 max_lines,

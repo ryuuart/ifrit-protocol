@@ -33,8 +33,8 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
               "features": '"liga" 0', "lang": "ja", "line_break": "loose",
               "color": "#ff0000", "underline": True, "strikethrough": True,
-              "no_line_start": "a", "no_line_end": "b"}
-    whole = {"no_line_start", "no_line_end"}
+              "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last"}
+    whole = {"no_line_start", "no_line_end", "hanging_punctuation"}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -251,6 +251,25 @@ def test_a_house_keeps_characters_from_the_start_and_the_end_of_a_line(instrumen
     assert starts() == [0, 8]
     assert starts(no_line_start="xc") == [0, 4]
     assert starts(no_line_start="bc") == starts(no_line_end=" ") == [0]
+
+
+def test_marks_hang_past_the_edges_of_the_lines(instrument):
+    # Letters are six wide, a space three and a stop or a bracket four.
+    def lines(content, width, **style):
+        layout = text.layout(content, size=10, width=width, family=instrument, **style)
+        return [(line.start, line.left, line.width) for line in layout.lines]
+
+    assert lines("aaa bbb. ccc", 40) == [(0, 0, 18), (4, 0, 22), (9, 0, 18)]
+    assert lines("aaa bbb. ccc", 40, hanging_punctuation="allow-end") == [(0, 0, 43), (9, 0, 18)]
+    assert lines("aaa.", 40, align="end", hanging_punctuation="allow-end") == [(0, 18, 22)]
+    assert lines("aaa.", 40, align="end", hanging_punctuation="force-end") == [(0, 22, 22)]
+    assert lines("(aaa)", 40, align="end", hanging_punctuation="first last") == [(0, 18, 26)]
+    assert lines("(aaa)", 40, hanging_punctuation="first last") == [(0, -4, 26)]
+    column = text.layout("aaa.", size=10, height=18, align="end", hanging_punctuation="allow-end",
+                         writing_mode="vertical-rl", family=instrument)
+    assert [(line.top, line.bottom) for line in column.lines] == [(0, 22)]
+    with pytest.raises(ValueError, match="'end' does not say which marks hang: use none, or any of first, last"):
+        lines("a", 40, hanging_punctuation="end")
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):

@@ -177,6 +177,7 @@ impl Layout {
                 bottom: line.left + line.width,
                 left: *left,
                 width: line.bottom - line.top,
+                hung: line.hung,
             })
             .collect::<Vec<_>>();
         Layout {

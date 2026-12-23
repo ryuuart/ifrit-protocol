@@ -347,8 +347,18 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``"anywhere"`` a line may break between any two characters.
     ``no_line_start`` and ``no_line_end`` are characters, written one
     after another, that no line may start with and none may end with
-    besides: each takes the character beside it along to its line. They
-    are stated by the whole text and not by a span.
+    besides: each takes the character beside it along to its line.
+
+    ``hanging_punctuation`` is CSS's: the marks that stand past the edges
+    of the lines, so that the letters are what line up, for text set to a
+    ``width`` or a ``height``. ``"none"``, or any of ``"first"``, a
+    bracket or quote that opens the first line, ``"last"``, one that
+    closes the last, and ``"allow-end"`` or ``"force-end"``, a stop or
+    comma at the end of any line, hung where there is no room for it or
+    always. A line's ``left`` and ``width`` take in what hangs.
+
+    The characters kept from a line's edges and the marks that hang are
+    stated by the whole text, and refused in a span.
     """
     if writing_mode != "horizontal-tb":
         if width is not None:

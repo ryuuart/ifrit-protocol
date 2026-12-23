@@ -11,7 +11,7 @@ use parley::{
 };
 use sigil_core::Color;
 
-use crate::over_parley::{Block, Fonts, Layout, Wrap, WritingMode};
+use crate::over_parley::{Block, Fonts, HangingPunctuation, Layout, Wrap, WritingMode};
 use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -257,6 +257,9 @@ pub struct Paragraph {
     /// besides what the rules of line breaking already keep: such a
     /// character takes the one beside it along to its line.
     pub kinsoku: Kinsoku,
+    /// The marks that stand past the edges of the lines of text set to a
+    /// `width`. Text set into a flow hangs none.
+    pub hanging_punctuation: HangingPunctuation,
     /// How far the first line of every paragraph of the text starts in
     /// from the edge. A line break in the text ends a paragraph.
     pub indent: f32,
@@ -290,7 +293,7 @@ impl Paragraph {
     /// however many lines that takes, from the text shaped as `fonts`
     /// keeps it.
     pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
-        if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap) {
+        if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none()) {
             return fonts.shaped(self, |shaped| self.layout_chosen(shaped, width));
         }
         // Only the filling of a flow keeps room between paragraphs.

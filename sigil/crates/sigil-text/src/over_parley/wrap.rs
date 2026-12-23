@@ -9,7 +9,7 @@ use parley::BreakReason;
 
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::shaped::Shaped;
-use crate::over_parley::{Layout, Paragraph, hyphen};
+use crate::over_parley::{HangingEnd, HangingPunctuation, Layout, Paragraph, hanging, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -41,6 +41,12 @@ pub(crate) struct Piece {
     /// hyphen with text to come, that includes the hyphen Parley ends the
     /// line with.
     ending: f32,
+    /// How wide the bracket or quote it starts with is, and the bracket or
+    /// quote, the stop or comma, its marks end with, each zero for none:
+    /// what may hang past the edges of a line.
+    opens: f32,
+    closes: f32,
+    stops: f32,
     /// Whether it ends where a word may break.
     broken: bool,
     /// Whether a line must end after it.
@@ -80,8 +86,15 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str) -> Vec<Piece> {
             let range = line.text_range();
             let metrics = line.metrics();
             let piece = text.get(range.clone()).unwrap_or_default();
-            let marks_end = range.start + piece.trim_end().len();
             let last = line.break_reason() != BreakReason::Regular;
+            let marks = piece.trim_end();
+            let marks_end = range.start + marks.len();
+            let edge = |character: Option<char>, start: usize, hangs: fn(char) -> bool| match character {
+                Some(character) if hangs(character) => joined(start..start + character.len_utf8()),
+                _ => 0.0,
+            };
+            let (first, end) = (marks.chars().next(), marks.chars().next_back());
+            let end_start = marks_end - end.map_or(0, char::len_utf8);
             // 3. Take the joined widths from the first setting by the
             //    piece's bytes, and the ending width from this one.
             Piece {
@@ -89,6 +102,9 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str) -> Vec<Piece> {
                 marks: joined(range.start..marks_end),
                 space: joined(marks_end..range.end),
                 ending: metrics.advance - metrics.hanging_advance,
+                opens: edge(first, range.start, hanging::is_opening),
+                closes: edge(end, end_start, hanging::is_closing),
+                stops: edge(end, end_start, hanging::is_stop),
                 broken: !last && piece.ends_with(hyphen::SOFT_HYPHEN),
                 last,
             }
@@ -111,30 +127,59 @@ fn length(pieces: &[Piece]) -> f32 {
     joined + end.ending
 }
 
-/// How far lines start in from the edge: the first of a paragraph, or
-/// every other.
+/// What stands at the edges of the lines of one paragraph: the room its
+/// indent takes, and the marks that take none because they hang.
 #[derive(Clone, Copy)]
-struct Indent {
-    amount: f32,
-    hanging: bool,
+struct Edges {
+    /// How far lines start in from the edge: the first of the paragraph,
+    /// or with `hanging_indent` every other.
+    indent: f32,
+    hanging_indent: bool,
+    punctuation: HangingPunctuation,
+    /// Whether the paragraph is the text's first, and its last.
+    opens_text: bool,
+    ends_text: bool,
 }
 
-impl Indent {
-    /// The indent of a line that is, or is not, its paragraph's first.
-    fn of(self, first: bool) -> f32 {
-        if first != self.hanging { self.amount } else { 0.0 }
+impl Edges {
+    /// How much of the line of `pieces` from `from` up to `to` hangs before
+    /// it and after it, when lines are `width` wide.
+    fn hung(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> (f32, f32) {
+        let marks = self.punctuation;
+        let before = if marks.first && self.opens_text && from == 0 { pieces[from].opens } else { 0.0 };
+        let last = if marks.last && self.ends_text && to == pieces.len() { pieces[to - 1].closes } else { 0.0 };
+        let after = match marks.end {
+            HangingEnd::Never => 0.0,
+            HangingEnd::Force => pieces[to - 1].stops,
+            HangingEnd::Allow => {
+                let whole = length(&pieces[from..to]) + self.indent_of(from) - before - last;
+                if whole > width + 0.01 { pieces[to - 1].stops } else { 0.0 }
+            }
+        };
+        // No character is both a stop and a bracket, so one of them is zero.
+        (before, last + after)
+    }
+
+    /// The indent of the line that starts with the piece at `from`.
+    fn indent_of(self, from: usize) -> f32 {
+        if (from == 0) != self.hanging_indent { self.indent } else { 0.0 }
+    }
+
+    /// The room that line takes between the edges.
+    fn taken(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> f32 {
+        let (before, after) = self.hung(pieces, from, to, width);
+        length(&pieces[from..to]) + self.indent_of(from) - before - after
     }
 }
 
 /// The lines of one paragraph when each takes all that fits in `width`,
 /// as how many pieces each holds.
-fn greedy(pieces: &[Piece], width: f32, indent: Indent) -> Vec<usize> {
+fn greedy(pieces: &[Piece], width: f32, edges: Edges) -> Vec<usize> {
     let mut lines = Vec::new();
     let mut from = 0;
     while from < pieces.len() {
         let mut to = from + 1;
-        let room = width - indent.of(from == 0);
-        while to < pieces.len() && length(&pieces[from..=to]) <= room + 0.01 {
+        while to < pieces.len() && edges.taken(pieces, from, to + 1, width) <= width + 0.01 {
             to += 1;
         }
         lines.push(to - from);
@@ -145,17 +190,17 @@ fn greedy(pieces: &[Piece], width: f32, indent: Indent) -> Vec<usize> {
 
 /// The narrowest width that still sets the paragraph in as few lines as
 /// `width` does, found to within a hundredth of a unit.
-fn balanced(pieces: &[Piece], width: f32, indent: Indent) -> Vec<usize> {
-    let lines = greedy(pieces, width, indent);
+fn balanced(pieces: &[Piece], width: f32, edges: Edges) -> Vec<usize> {
+    let lines = greedy(pieces, width, edges);
     let (mut narrow, mut wide) = (0.0_f32, width);
     let mut best = lines.clone();
     while wide - narrow > 0.01 {
         let middle = (narrow + wide) / 2.0;
-        let tried = greedy(pieces, middle, indent);
+        let tried = greedy(pieces, middle, edges);
         // A width so narrow that a piece overflows it sets as few lines
         // as any, so the lines must also fit.
         let fits = tried.len() <= lines.len() && spans(&tried).all(|(from, to)| {
-            let long = length(&pieces[from..to]) + indent.of(from == 0);
+            let long = edges.taken(pieces, from, to, middle);
             to - from == 1 && long > width || long <= middle + 0.01
         });
         if fits {
@@ -181,7 +226,7 @@ fn spans(lines: &[usize]) -> impl Iterator<Item = (usize, usize)> + '_ {
 /// the room each line but the last leaves, squared, as what a line costs.
 /// A word broken at a line's end costs as much as a line left `em` short,
 /// and a word alone on the last line as much as a line left empty.
-fn pretty(pieces: &[Piece], width: f32, em: f32, indent: Indent) -> Vec<usize> {
+fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges) -> Vec<usize> {
     let count = pieces.len();
     // best[to] is the least the lines of pieces[..to] can cost, and
     // from[to] where the last of those lines starts.
@@ -191,7 +236,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, indent: Indent) -> Vec<usize> {
     for to in 1..=count {
         for start in (0..to).rev() {
             let line = &pieces[start..to];
-            let room = width - indent.of(start == 0) - length(line);
+            let room = width - edges.taken(pieces, start, to, width);
             if room < -0.01 && line.len() > 1 {
                 break;
             }
@@ -227,23 +272,35 @@ impl Paragraph {
         let (set, pieces) = shaped.measured(&self.text);
         // Measuring may have left no alignment or indent set.
         self.arrange(set);
+        let right_to_left = set.is_rtl();
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(width);
+        // How much of each line hangs past the edges.
+        let mut hung = Vec::new();
+        let mut before = 0;
         for paragraph in pieces.split_inclusive(|piece| piece.last) {
-            let indent = Indent {
-                amount: self.indent,
-                hanging: self.hanging,
+            let edges = Edges {
+                indent: self.indent,
+                hanging_indent: self.hanging,
+                punctuation: self.hanging_punctuation,
+                opens_text: before == 0,
+                ends_text: before + paragraph.len() == pieces.len(),
             };
+            before += paragraph.len();
             let lines = match self.wrap {
-                Wrap::Wrap => greedy(paragraph, width, indent),
-                Wrap::Balance => balanced(paragraph, width, indent),
-                Wrap::Pretty => pretty(paragraph, width, self.style.size, indent),
+                Wrap::Wrap => greedy(paragraph, width, edges),
+                Wrap::Balance => balanced(paragraph, width, edges),
+                Wrap::Pretty => pretty(paragraph, width, self.style.size, edges),
             };
             for (from, to) in spans(&lines) {
                 let line = &paragraph[from..to];
                 let state = breaker.state_mut();
-                state.set_line_x(0.0);
-                state.set_line_max_advance(width);
+                // A line is aligned between edges as far out as its marks
+                // hang, so what is between the text's own is its letters.
+                let (start, end) = edges.hung(paragraph, from, to, width);
+                state.set_line_x(if right_to_left { -end } else { -start });
+                state.set_line_max_advance(width + start + end);
+                hung.push(start + end);
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
                 if characters == 0 || breaker.break_next_with_length(characters).is_none() {
                     break;
@@ -254,6 +311,9 @@ impl Paragraph {
         }
         breaker.finish();
         let mut layout = Layout::read(set, &self.text);
+        for (line, hung) in layout.lines.iter_mut().zip(hung) {
+            line.hung = hung;
+        }
         layout.width = width;
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
         layout

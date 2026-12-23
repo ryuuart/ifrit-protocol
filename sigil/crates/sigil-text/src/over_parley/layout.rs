@@ -21,9 +21,12 @@ pub struct Line {
     /// The top and bottom of the line's box.
     pub top: f32,
     pub bottom: f32,
-    /// Where the line's content starts and how far it runs.
+    /// Where the line's content starts and how far it runs, the marks that
+    /// hang past its edges included.
     pub left: f32,
     pub width: f32,
+    /// How much of `width` hangs past the edges the line was set between.
+    pub(crate) hung: f32,
 }
 
 /// One glyph as an author addresses it: which run it is in and where in
@@ -116,6 +119,7 @@ impl Layout {
                 bottom: metrics.block_max_coord,
                 left: metrics.offset + metrics.inline_min_coord,
                 width: metrics.advance - metrics.hanging_advance,
+                hung: 0.0,
             });
 
             // One shaped run can come out as several glyph runs, split where

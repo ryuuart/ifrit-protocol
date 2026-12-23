@@ -199,7 +199,7 @@ impl Paragraph {
         let mut layout = shortened.whole(fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
-            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width <= widest));
+            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width - line.hung <= widest));
         // Every position is one of the text as it was given: the
         // ellipsis stands at the byte the text was cut at.
         for run in &mut layout.runs {
