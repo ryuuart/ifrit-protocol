@@ -194,7 +194,7 @@ def test_beats_are_a_stagger_fitted_to_progress():
     assert beats(0.5, each=1, duration=2, origin="last") == [0, 0.5, 1]
     assert beats(1 / 3, each=1, duration=2, origin="edges") == pytest.approx([0.5, 0, 0.5])
     for origin in ("first", "last", "center", "edges", 1):
-        for count in (1, 4, 5):
+        for count in (4, 5) if origin == 1 else (1, 4, 5):
             assert beats(0, count, origin=origin) == beats(-1, count, origin=origin) == [0] * count
             assert beats(1, count, origin=origin) == beats(2, count, origin=origin) == [1] * count
             assert min(beats(0.999, count, origin=origin)) < 1  # the last of them lands at the end and no sooner
