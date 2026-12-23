@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import math
 
-from .. import world
-from ..color import Color
-from ..elements.transform import angle
+from sigil import world
+from sigil.color import Color
+from sigil.elements.transform import angle
 
 __all__ = ["three_point"]
 

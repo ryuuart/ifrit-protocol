@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from .. import page as html
-from ..page import Element, column, div, h1, p
+from sigil import page as html
+from sigil.page import Element, column, div, h1, p
 from .look import MONO, PALETTE, SANS, Palette, measures
 
 __all__ = ["STYLESHEET", "page", "stylesheet"]

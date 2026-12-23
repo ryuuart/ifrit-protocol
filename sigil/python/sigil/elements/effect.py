@@ -11,9 +11,9 @@ import functools
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from .. import _native
-from .. import compositor as composition
-from .. import filters
+from sigil import _native
+from sigil import compositor as composition
+from sigil import filters
 from . import fill as fills
 from . import transform
 from .held import held

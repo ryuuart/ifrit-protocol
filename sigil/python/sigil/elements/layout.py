@@ -30,9 +30,9 @@ import math
 import re
 from typing import NamedTuple
 
-from .. import _native
-from .. import text as typesetting
-from .._bound import bind
+from sigil import _native
+from sigil import text as typesetting
+from sigil._bound import bind
 from . import baseline as baselines
 from . import flowing
 from . import length as lengths

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..elements import Element, box
+from sigil.elements import Element, box
 from .pieces import panel, piece, section
 
 __all__ = ["instrument", "thumbnail"]

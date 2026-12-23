@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 
-from .. import _native
+from sigil import _native
 from . import length as lengths
 from . import outline as outlines
 

@@ -13,7 +13,7 @@ import zlib
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Sequence, TypeVar, overload
 
-from .. import _checked
+from sigil import _checked
 from .values import finite
 from .waves import Time
 

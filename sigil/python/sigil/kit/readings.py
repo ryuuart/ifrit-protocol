@@ -16,9 +16,9 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, Iterable, Mapping
 
-from .. import shapes
-from ..elements import Element, box, row, rule, text
-from ..elements.transform import angle as read_angle
+from sigil import shapes
+from sigil.elements import Element, box, row, rule, text
+from sigil.elements.transform import angle as read_angle
 from .pieces import line, piece
 
 __all__ = ["console", "gauge", "legend", "meter", "output", "scrollbar", "timeline"]

@@ -34,8 +34,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .._native import Image
-from ..session import Drawn
+from sigil._native import Image
+from sigil.session import Drawn
 
 __all__ = ["Preview", "WATCHED"]
 

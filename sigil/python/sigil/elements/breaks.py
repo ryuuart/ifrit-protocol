@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from .. import _native
-from ..text import Flow
+from sigil import _native
+from sigil.text import Flow
 
 __all__ = ["Frame", "Keep", "keep", "set_in"]
 

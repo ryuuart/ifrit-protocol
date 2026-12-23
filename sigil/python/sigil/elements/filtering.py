@@ -19,12 +19,12 @@ import math
 from contextlib import ExitStack
 from weakref import WeakKeyDictionary
 
-from .. import _native
-from .. import compositor as composition
-from .. import filters, masks
-from ..draw import Graphics
-from ..geometry import IDENTITY, Transform, coefficients
-from ..painter import Painter
+from sigil import _native
+from sigil import compositor as composition
+from sigil import filters, masks
+from sigil.draw import Graphics
+from sigil.geometry import IDENTITY, Transform, coefficients
+from sigil.painter import Painter
 from . import clean, outline
 from . import fill as fills
 from . import transform

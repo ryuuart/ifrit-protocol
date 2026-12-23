@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from ..draw import Graphics
-from ..elements import Element, paint, row
+from sigil.draw import Graphics
+from sigil.elements import Element, paint, row
 from .pieces import piece
 
 __all__ = ["ticker"]

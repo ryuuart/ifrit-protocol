@@ -58,9 +58,9 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Callable
 
-from .. import _native
-from ..draw import Graphics
-from ..geometry import IDENTITY, coefficients
+from sigil import _native
+from sigil.draw import Graphics
+from sigil.geometry import IDENTITY, coefficients
 from . import clean, edging, effect, filtering, ink
 from . import border as borders
 from . import fill as fills

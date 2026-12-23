@@ -24,9 +24,9 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Iterator
 
-from .. import _native
-from ..draw import Graphics
-from ..geometry import coefficients
+from sigil import _native
+from sigil.draw import Graphics
+from sigil.geometry import coefficients
 from . import band, corner, ink
 from . import fill as fills
 from . import length as lengths

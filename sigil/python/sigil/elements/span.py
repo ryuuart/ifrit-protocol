@@ -22,8 +22,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Set
 from typing import Iterable, Iterator
 
-from .. import color as colors
-from ..text import STYLE
+from sigil import color as colors
+from sigil.text import STYLE
 from . import length as lengths
 from .style import read
 

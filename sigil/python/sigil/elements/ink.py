@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import re
 
-from .. import _native
-from .. import color as colors
-from .. import compositor
+from sigil import _native
+from sigil import color as colors
+from sigil import compositor
 from . import fill as fills
 from . import length as lengths
 

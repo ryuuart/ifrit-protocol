@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .. import _native
-from .. import color as colors
-from ..draw import Graphics
-from ..geometry import coefficients
+from sigil import _native
+from sigil import color as colors
+from sigil.draw import Graphics
+from sigil.geometry import coefficients
 from . import length as lengths
 from .outline import grown, hole, outline, uniform
 

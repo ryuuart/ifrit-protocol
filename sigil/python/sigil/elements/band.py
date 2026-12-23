@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .. import _native
-from ..draw import Graphics
+from sigil import _native
+from sigil.draw import Graphics
 from .outline import Cut, grown, hole, outline
 
 __all__ = ["along", "middle", "outside", "traced"]

@@ -45,9 +45,9 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
-from .. import _native
-from .. import color as colors
-from ..geometry import Transform
+from sigil import _native
+from sigil import color as colors
+from sigil.geometry import Transform
 from . import length as lengths
 from . import transform as transforming
 from .angle import UNITS as ANGLES

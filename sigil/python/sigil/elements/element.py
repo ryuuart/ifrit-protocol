@@ -12,7 +12,7 @@ from __future__ import annotations
 from types import MappingProxyType, MethodType
 from typing import Callable, Iterable, Iterator
 
-from ..compositor import is_maker
+from sigil.compositor import is_maker
 from . import border, style, transition
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options

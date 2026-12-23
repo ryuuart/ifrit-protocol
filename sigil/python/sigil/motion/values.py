@@ -7,8 +7,8 @@ from collections.abc import Iterable
 from numbers import Number
 from typing import Any
 
-from .. import color
-from .._native import parse_duration
+from sigil import color
+from sigil._native import parse_duration
 
 __all__ = ["clamp", "finite", "lerp", "remap", "seconds", "smoothstep"]
 

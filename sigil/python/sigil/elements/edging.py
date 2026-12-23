@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import math
 
-from .. import _native
-from ..draw import Graphics
+from sigil import _native
+from sigil.draw import Graphics
 from . import band
 from .outline import Cut, inset, outline
 

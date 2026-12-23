@@ -31,12 +31,12 @@ from __future__ import annotations
 import math
 import re
 
-from .. import _native
-from .. import compositor as composition
-from .. import text as typesetting
-from ..draw import Graphics
-from ..painter import Painter
-from ..geometry import Transform
+from sigil import _native
+from sigil import compositor as composition
+from sigil import text as typesetting
+from sigil.draw import Graphics
+from sigil.painter import Painter
+from sigil.geometry import Transform
 from . import breaks, clean
 from . import columns as columned
 from . import length as lengths

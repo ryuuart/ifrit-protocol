@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from .. import _native
-from ..session import Drawn, device
+from sigil import _native
+from sigil.session import Drawn, device
 
 __all__ = ["Syphon"]
 

@@ -29,7 +29,7 @@ import re
 from functools import lru_cache
 from typing import Callable, Iterable, NamedTuple
 
-from .. import motion
+from sigil import motion
 from . import border, ink
 from .transform import TRANSFORM
 

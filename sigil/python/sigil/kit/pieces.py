@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from ..elements import Element, box, canvas, row, text
+from sigil.elements import Element, box, canvas, row, text
 
 __all__ = ["comparison", "figure", "line", "panel", "piece", "section", "stage", "title_card", "well"]
 

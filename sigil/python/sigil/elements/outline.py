@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 
-from .. import _native
+from sigil import _native
 
 __all__ = ["Cut", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
@@ -53,7 +53,7 @@ def corner_shape(name: str, value) -> str | float | tuple:
 
 def _shapes():
     # Taken when it is asked for: the module of shapes reads what it is given as elements read theirs.
-    from .. import shapes
+    from sigil import shapes
 
     return shapes
 

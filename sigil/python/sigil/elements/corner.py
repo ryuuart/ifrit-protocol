@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from .. import _native
+from sigil import _native
 
 __all__ = ["TURN", "stretches"]
 

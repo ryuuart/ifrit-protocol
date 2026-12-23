@@ -44,8 +44,8 @@ from collections import defaultdict
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from .. import _native
-from ..text import STYLE as _TEXT_STYLE
+from sigil import _native
+from sigil.text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
 from . import length as lengths
 from . import outline, shadow, stroke, transform, transition, travel

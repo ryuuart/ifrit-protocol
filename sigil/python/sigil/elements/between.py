@@ -27,8 +27,8 @@ import math
 import re
 from typing import Callable
 
-from .. import color as colors
-from .. import filters
+from sigil import color as colors
+from sigil import filters
 from . import length as lengths
 from .effect import Step
 from .ink import CURRENT

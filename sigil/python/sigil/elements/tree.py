@@ -23,12 +23,12 @@ import dataclasses
 from contextlib import suppress
 from typing import Iterator
 
-from .. import _native
-from .. import text as typesetting
-from ..draw import Graphics
-from ..geometry import IDENTITY, Transform
-from ..painter import Painter
-from ..reconcile import pair
+from sigil import _native
+from sigil import text as typesetting
+from sigil.draw import Graphics
+from sigil.geometry import IDENTITY, Transform
+from sigil.painter import Painter
+from sigil.reconcile import pair
 from . import clean
 from . import length as lengths
 from . import outline as outlines

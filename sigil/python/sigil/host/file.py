@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from ..session import Drawn
+from sigil.session import Drawn
 
 __all__ = ["File"]
 

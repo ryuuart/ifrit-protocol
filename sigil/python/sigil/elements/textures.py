@@ -86,8 +86,8 @@ from __future__ import annotations
 
 import math
 
-from .. import _native
-from ..painter import Sized
+from sigil import _native
+from sigil.painter import Sized
 from .part import Part, deepest, whole
 
 __all__: list[str] = []

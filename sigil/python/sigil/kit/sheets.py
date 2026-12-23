@@ -6,7 +6,7 @@ piece looks like is one rule, and a rule after these restyles it.
 
 from __future__ import annotations
 
-from ..elements import Sheet, rule
+from sigil.elements import Sheet, rule
 from .look import MONO, PALETTE, SANS, Palette, measures
 
 __all__ = ["PLAIN_SHEET", "SHEET", "sheet"]

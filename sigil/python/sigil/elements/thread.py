@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 
-from ..text import _Part
+from sigil.text import _Part
 from . import breaks
 from . import columns as columned
 from .kept import Kept
