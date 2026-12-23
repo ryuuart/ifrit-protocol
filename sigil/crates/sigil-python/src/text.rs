@@ -25,10 +25,13 @@ impl Fonts {
     /// The fonts, for as long as one text is being set, or a refusal while
     /// another is.
     fn setting(&self) -> PyResult<std::cell::RefMut<'_, sigil_text::Fonts>> {
-        self.inner
-            .try_borrow_mut()
-            .map_err(|_| PyRuntimeError::new_err("the fonts are setting another text"))
+        self.inner.try_borrow_mut().map_err(|_| busy())
     }
+}
+
+/// The refusal of a text asked for while its fonts are setting another.
+pub(crate) fn busy() -> PyErr {
+    PyRuntimeError::new_err("the fonts are setting another text")
 }
 
 #[pymethods]
@@ -88,7 +91,13 @@ fn read_boxes(text: &str, boxes: Vec<(f32, f32, Bound<'_, PyAny>)>) -> PyResult<
                 return Err(PyValueError::new_err(format!("an inline box is not {width} by {height}")));
             }
             let vertical_align = match align.extract::<f32>() {
-                Ok(distance) => VerticalAlign::Raised(distance),
+                Ok(distance) if distance.is_finite() => VerticalAlign::Raised(distance),
+                Ok(_) => {
+                    return Err(PyValueError::new_err(format!(
+                        "'vertical_align' takes a finite distance above the baseline, not {}",
+                        align.str()?
+                    )));
+                }
                 Err(_) => named(&VERTICAL_ALIGNS, &align.extract::<String>()?, "a way to align a box in its line")?,
             };
             Ok(InlineBox { width, height, vertical_align })

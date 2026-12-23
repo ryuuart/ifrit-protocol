@@ -175,7 +175,9 @@ fn fonts_that_are_setting_another_text_are_refused() {
     let refused =
         page.texts.compute(&mut page.boxes, page.root, Some(200.0), Some(100.0), |_, _, _| (0.0, 0.0)).unwrap_err();
     assert!(refused.message().contains("setting another text"));
+    assert!(page.texts.busy());
     drop(setting);
+    assert!(!page.texts.busy());
     page.boxes.mark(page.leaves[0].into()).unwrap();
     page.lay_out();
     assert_eq!(page.size(0), (12.0, 10.0));

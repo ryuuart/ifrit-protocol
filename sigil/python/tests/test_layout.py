@@ -631,3 +631,26 @@ def test_an_em_in_a_layout_setting_is_times_the_size_come_to_when_a_change_of_si
             tree.render(described(sizes[min(number, len(sizes) - 1)]))
             tree.update(number / 60)
         assert (tree.bounds("held"), tree.find("held").padding) == ((0, 0, 60, 18), (5, 5, 5, 5)), sizes
+
+
+def test_a_layout_asked_for_while_a_text_is_set_says_what_was_raised_in_it_or_that_the_fonts_are_busy(instrument):
+    class Refusing(Kind):
+        name, measured = "refusing", True
+
+        def measure(self, *given):
+            raise KeyError("the sketch's own")
+
+    class Around:
+        """A flow that lays a tree out where it is asked for its next stretch."""
+
+        width = 100.0
+
+        def __init__(self, *children):
+            self.children = children
+
+        def band(self, *given, **named):
+            Tree(100, 100, size=10, family=instrument).measure(box(*self.children))
+
+    for children, raised in (((Element(Refusing()), text("x")), KeyError), ((text("x"),), RuntimeError)):
+        with pytest.raises(raised, match="the sketch's own" if raised is KeyError else "the fonts are setting another"):
+            typesetting.layout("abc def", flow=Around(*children), size=10, family=instrument)

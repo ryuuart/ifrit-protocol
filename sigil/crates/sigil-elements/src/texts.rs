@@ -50,6 +50,12 @@ impl Texts {
         self.held.remove(&content);
     }
 
+    /// Whether the fonts of a text held here are setting another text, so
+    /// that [`Texts::compute`] is refused.
+    pub fn busy(&self) -> bool {
+        self.held.values().any(|held| held.fonts.try_borrow_mut().is_err())
+    }
+
     /// Lays out the box numbered `root`, as its id converts to, in the way
     /// [`Boxes::compute`] does, measuring each leaf a
     /// text is held for and asking `other` only for the rest.

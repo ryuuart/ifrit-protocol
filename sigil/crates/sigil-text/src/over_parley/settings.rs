@@ -197,7 +197,7 @@ impl Paragraph {
             .into_iter()
             .filter_map(|(range, moved)| {
                 let stated = stated_at(&stretches, whole, range.start);
-                (stated.kerning == Kerning::Optical).then(|| (range, stated.letter_spacing + moved))
+                (stated.kerning == Kerning::Optical).then_some((range, stated.letter_spacing + moved))
             })
             .collect()
     }

@@ -1,3 +1,4 @@
+import math
 import sys
 
 import pytest
@@ -327,6 +328,9 @@ def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
         text.layout("\ufffc", inline_boxes=[text.InlineBox(5, 5, "high")])
     with pytest.raises(ValueError, match="an inline box is not -5 by 5"):
         text.layout("\ufffc", inline_boxes=[text.InlineBox(-5, 5)])
+    for distance in (math.inf, math.nan, 1e300):
+        with pytest.raises(ValueError, match="'vertical_align' takes a finite distance above the baseline"):
+            text.layout("\ufffc", inline_boxes=[text.InlineBox(5, 5, distance)])
 
 
 def test_room_is_kept_before_and_after_the_lines(instrument):

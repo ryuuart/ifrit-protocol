@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use sigil_layout::Extent;
 
 use crate::convert::refused;
-use crate::text::{Fonts, Paragraph};
+use crate::text::{Fonts, Paragraph, busy};
 
 /// A box's place after layout: `(x, y, width, height)` of its border box
 /// relative to its parent's, then its padding and its border, each as
@@ -116,7 +116,7 @@ impl Boxes {
             Extent::Least => 0.0,
             Extent::Most => f32::INFINITY,
         };
-        let texts = self
+        let laid_out = self
             .texts
             .compute(&mut self.inner, root, width, height, |content, known, offered| {
                 let Some(measure) = measure.as_ref().filter(|_| raised.is_none()) else {
@@ -129,11 +129,12 @@ impl Boxes {
                     raised = Some(problem);
                     (0.0, 0.0)
                 })
-            })
-            .map_err(refused)?;
+            });
+        // What `measure` raised is told before any refusal: it is the sketch's own.
         if let Some(problem) = raised {
             return Err(problem);
         }
+        let texts = laid_out.map_err(|problem| if self.texts.busy() { busy() } else { refused(problem) })?;
         let changed = self.inner.changed(root.into()).map_err(refused)?;
         let changed =
             changed.into_iter().map(|node| Ok((node.into(), self.placed(node.into())?))).collect::<PyResult<_>>()?;
