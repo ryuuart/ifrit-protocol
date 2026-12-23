@@ -242,3 +242,15 @@ def test_a_fill_that_cannot_be_drawn_is_refused_by_name():
     for made, words in cases:
         with pytest.raises(ValueError, match=words):
             made()
+
+
+def test_a_tile_of_an_image_is_smooth_or_squares_of_its_own_colours(needs_device):
+    image = sigil.Image.from_rgba8(2, 1, bytes([255, 0, 0, 255, 0, 0, 255, 255]))
+    squares = drawn(fills.tile(image, size=(16, 8), image_rendering="pixelated"))
+    assert [tuple(pixel) for pixel in squares[3, :24:8]] == [(255, 0, 0, 255), (0, 0, 255, 255), (255, 0, 0, 255)]
+    assert len({tuple(pixel) for pixel in squares.reshape(-1, 4)}) == 2
+    assert len({tuple(pixel) for pixel in drawn(fills.tile(image, size=(16, 8))).reshape(-1, 4)}) > 2
+    with pytest.raises(ValueError, match="'crisp' is not an image_rendering"):
+        fills.tile(image, image_rendering="crisp")
+    with pytest.raises(TypeError, match="a tile takes an image_rendering for an image"):
+        fills.tile(Graphics(4, 4), image_rendering="pixelated")

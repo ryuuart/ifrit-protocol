@@ -393,7 +393,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var total = vec4<f32>(0.0);
     for (var row = 0.5; row < reads.y; row += 1.0) {
         for (var column = 0.5; column < reads.x; column += 1.0) {
-            total += smoothed(at + (vec2<f32>(column, row) / reads - 0.5) * step, texels);
+            let read = at + (vec2<f32>(column, row) / reads - 0.5) * step;
+            if (params.pixelated > 0.5) { total += texel(floor(read), texels); } else { total += smoothed(read, texels); }
         }
     }
     return total / (reads.x * reads.y) * covered;
@@ -626,7 +627,7 @@ def tile(drawing: Drawing, *,
          | tuple[Way, Way] = "repeat",
          size: Side | Literal["contain", "cover"] | tuple[Side, Side] = None,
          position: str | tuple[float | str, float | str] = (0.0, 0.0),
-         room: tuple[float, float] | None = None) -> Shader:
+         room: tuple[float, float] | None = None, image_rendering: Literal["auto", "pixelated"] = "auto") -> Shader:
     """A drawing or an image over and over, as CSS repeats the image of a background.
 
     ``repeat`` is a word of ``background-repeat``, or two, across then
@@ -636,7 +637,9 @@ def tile(drawing: Drawing, *,
     with the height in proportion, or both, where ``None`` is in
     proportion; unsaid, it is the drawing's own. ``position`` is where the
     first tile lies, such as ``(8, 0)``, ``("50%", 0)`` or ``"center"``;
-    one that moves scrolls the tiles.
+    one that moves scrolls the tiles. ``image_rendering`` is for an image:
+    ``"auto"`` mixes neighbouring pixels where it is laid at another size
+    and ``"pixelated"`` shows the nearest as a square of its colour.
 
     Percentages, ``contain``, ``cover``, ``space`` and ``round`` are of the
     ``room`` there is. Unsaid, it is the rectangle an image is shown in,
@@ -644,6 +647,10 @@ def tile(drawing: Drawing, *,
     room is said by a fill of its size,
     ``fill=lambda width, height: tile(leaf, repeat="round", room=(width, height))``.
     """
+    if image_rendering not in ("auto", "pixelated"):
+        raise ValueError(f"'{image_rendering}' is not an image_rendering: use auto or pixelated")
+    if image_rendering != "auto" and not isinstance(drawing, Image):
+        raise TypeError("a tile takes an image_rendering for an image: a drawing is made as fine as it is shown")
     ways = _WAYS.get(repeat) if isinstance(repeat, str) else tuple(_AXIS_WAYS.get(way) for way in repeat)
     if ways is None or len(ways) != 2 or None in ways:
         raise ValueError(f"{repeat!r} is not how a tile repeats: use one of {', '.join(_WAYS)}, or two of "
@@ -665,7 +672,8 @@ def tile(drawing: Drawing, *,
     offset, place = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in placed))
     return shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
                   follows=tuple(float(side is None and not fit) for side in sides), position=offset,
-                  position_share=place, room=(0.0, 0.0) if room is None else room)
+                  position_share=place, room=(0.0, 0.0) if room is None else room,
+                  pixelated=float(image_rendering == "pixelated"))
 
 
 def region(image: Image, x: int, y: int, width: int, height: int) -> Image:
