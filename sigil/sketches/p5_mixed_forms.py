@@ -3,7 +3,7 @@
 Each frame lays a little of the ground over the frame before, so every
 ball drags a trail. The balls and the line are the pen's, and the card is
 an element beside them that counts the frames. The tree says what type
-and ink the card is set in, and the card says only its sizes.
+the line and the card are set in, and the card says only its sizes.
 
 EDIT THESE FIRST
   COUNT — how many balls drift on the noise field.
@@ -14,7 +14,7 @@ EDIT THESE FIRST
 import numpy as np
 
 from sigil import Gradient, Path, sketch
-from sigil.compositor import previous, shader, solid, stack
+from sigil.compositor import previous, solid, stack
 from sigil.elements import Tree, box, canvas, text
 
 COUNT = 24
@@ -24,16 +24,6 @@ TYPE = {"family": "Helvetica, sans-serif", "size": 26, "letter_spacing": 1.5}
 GROUND = "rgb(12 14 24)"
 # Lit from above and to the left of each ball's middle.
 SHADE = Gradient.radial(-6, -6, 26, [(0, (1.0, 0.85, 0.6)), (1, (0.75, 0.25, 0.35))])
-
-#: The frame before, moved towards the ground by ``amount`` and by one
-#: eight-bit step at the least, so that a trail fades away altogether.
-FADE = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let before = sample(input0, uv);
-    let toward = params.ground - before;
-    return before + sign(toward) * max(abs(toward) * params.amount, min(abs(toward), vec4<f32>(1.0 / 255.0)));
-}
-"""
 
 
 def corner(x, y):
@@ -71,7 +61,6 @@ class P5MixedForms:
         graphics.fill(SHADE)
         graphics.instances(Path.circle(0, 0, 22), places)
         graphics.fill("white")
-        graphics.text_style(**TYPE)
         graphics.text_align("center", "center")
         graphics.text("shaped by weave, drawn by a pen", graphics.width / 2, 60)
 
@@ -83,4 +72,4 @@ class P5MixedForms:
                 position="absolute", left=210, top=360, width=300, height=80, padding=14, gap=4,
                 border_radius=12, fill=(0.16, 0.20, 0.34, 0.92), size=15),
         ])
-        return stack(solid(GROUND), shader(FADE, previous(), ground=GROUND, amount=40 / 255), self.tree)
+        return stack(solid(GROUND), previous().faded(40 / 255, GROUND), self.tree)
