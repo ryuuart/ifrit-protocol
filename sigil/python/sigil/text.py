@@ -325,6 +325,13 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``features`` and ``variations`` are CSS's ``font-feature-settings``
     and ``font-variation-settings`` text, such as ``'"liga" 0, "tnum"'``
     and ``'"wght" 650'``, and a list that cannot be read whole is refused.
+
+    ``font_optical_sizing`` is CSS's property of that name. With
+    ``"auto"``, which it is when it is not stated, a face drawn for
+    several sizes is set in the drawing for the size of the type, a
+    span's for the size of the span; ``variations`` that set the axis
+    ``"opsz"`` choose the drawing instead. ``"none"`` leaves the face at
+    the optical size it has by itself.
     """
     if writing_mode != "horizontal-tb":
         if width is not None:

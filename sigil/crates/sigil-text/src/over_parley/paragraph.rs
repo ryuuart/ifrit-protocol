@@ -6,12 +6,25 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontVariations,
-    FontWeight, FontWidth, IndentOptions, LayoutContext, LineHeight, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontWeight,
+    FontWidth, IndentOptions, LayoutContext, LineHeight, StyleProperty,
 };
 use sigil_core::Color;
 
 use crate::over_parley::{Block, Fonts, Layout, Wrap, WritingMode};
+
+/// Whether a face drawn for several sizes is set in the drawing for the
+/// size of the type. The names are those of the CSS `font-optical-sizing`
+/// property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum OpticalSizing {
+    /// The face's optical size is the size of the type, unless the
+    /// variations set the axis `opsz` themselves.
+    #[default]
+    Auto,
+    /// The face is set at the optical size it has by itself.
+    None,
+}
 
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +49,8 @@ pub struct Style {
     pub word_spacing: f32,
     /// A CSS `font-variation-settings` list, such as `"wght" 520, "opsz" 14`.
     pub variations: String,
+    /// Whether the axis `opsz` follows `size` where `variations` leaves it.
+    pub font_optical_sizing: OpticalSizing,
     /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
     pub features: String,
     pub color: Color,
@@ -55,6 +70,7 @@ impl Default for Style {
             letter_spacing: 0.0,
             word_spacing: 0.0,
             variations: String::new(),
+            font_optical_sizing: OpticalSizing::Auto,
             features: String::new(),
             color: Color::BLACK,
             underline: false,
@@ -81,6 +97,7 @@ impl Style {
             letter_spacing,
             word_spacing,
             variations,
+            font_optical_sizing,
             features,
             color,
             underline,
@@ -106,6 +123,7 @@ pub struct Partial {
     pub letter_spacing: Option<f32>,
     pub word_spacing: Option<f32>,
     pub variations: Option<String>,
+    pub font_optical_sizing: Option<OpticalSizing>,
     pub features: Option<String>,
     pub color: Option<Color>,
     pub underline: Option<bool>,
@@ -260,6 +278,10 @@ impl Paragraph {
             }
             push_partial(&span.style, index, |property| builder.push(property, start..end));
         }
+        self.push_settings(|property, range| match range {
+            None => builder.push_default(property),
+            Some(range) => builder.push(property, range),
+        });
         builder.build(&self.text)
     }
 
@@ -287,6 +309,8 @@ impl Paragraph {
     }
 }
 
+/// Pushes every property of `style` but the settings
+/// [`Paragraph::push_settings`] works out.
 fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
     push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(&style.family))));
     push(StyleProperty::FontSize(style.size));
@@ -296,7 +320,6 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::LineHeight(line_height(style.line_height)));
     push(StyleProperty::LetterSpacing(style.letter_spacing));
     push(StyleProperty::WordSpacing(style.word_spacing));
-    push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(&style.variations))));
     push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
     push(StyleProperty::Brush(Ink { color: style.color, span: None }));
     push(StyleProperty::Underline(style.underline));
@@ -304,7 +327,8 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
 }
 
 /// Pushes what `partial` states, as the span at `index` among the
-/// paragraph's spans states it.
+/// paragraph's spans states it, but the settings
+/// [`Paragraph::push_settings`] works out.
 fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
     if let Some(family) = &partial.family {
         push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(family))));
@@ -329,9 +353,6 @@ fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(Sty
     }
     if let Some(spacing) = partial.word_spacing {
         push(StyleProperty::WordSpacing(spacing));
-    }
-    if let Some(variations) = &partial.variations {
-        push(StyleProperty::FontVariations(FontVariations::Source(Cow::Borrowed(variations))));
     }
     if let Some(features) = &partial.features {
         push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));

@@ -1,0 +1,170 @@
+//! The variation settings each stretch of a text is shaped with: what its
+//! author wrote, and what follows from the rest of its style.
+//!
+//! A span can state a size and another the settings of the text it covers,
+//! so what a stretch is shaped with is known only once every span over it
+//! is laid on. The text is cut where any span that has a say starts or ends,
+//! and each stretch between two cuts is worked out whole.
+
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::ops::Range;
+
+use parley::setting::Tag;
+use parley::{FontVariation, FontVariations, StyleProperty};
+
+use crate::over_parley::paragraph::Ink;
+use crate::over_parley::{OpticalSizing, Paragraph, Partial, Span, Style};
+
+/// The axis of a face that is drawn for the size it is set at.
+const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
+
+/// What of a style its settings are worked out from.
+#[derive(Clone, Copy, PartialEq)]
+struct Stated<'a> {
+    size: f32,
+    variations: &'a str,
+    optical_sizing: OpticalSizing,
+}
+
+impl<'a> Stated<'a> {
+    fn of(style: &'a Style) -> Self {
+        Self {
+            size: style.size,
+            variations: &style.variations,
+            optical_sizing: style.font_optical_sizing,
+        }
+    }
+
+    /// Whether `partial` states any of it.
+    fn is_changed_by(partial: &Partial) -> bool {
+        partial.size.is_some() || partial.variations.is_some() || partial.font_optical_sizing.is_some()
+    }
+
+    fn lay(&mut self, partial: &'a Partial) {
+        self.size = partial.size.unwrap_or(self.size);
+        self.variations = partial.variations.as_deref().unwrap_or(self.variations);
+        self.optical_sizing = partial.font_optical_sizing.unwrap_or(self.optical_sizing);
+    }
+
+    /// The variations written, and the optical size where the author leaves
+    /// it to follow the size of the type. A face with no such axis passes
+    /// over it, and one with a shorter range takes the nearest it has.
+    fn variations(&self) -> Vec<FontVariation> {
+        let mut settings: Vec<FontVariation> =
+            FontVariation::parse_css_list(self.variations).map_while(Result::ok).collect();
+        if self.optical_sizing == OpticalSizing::Auto && !settings.iter().any(|setting| setting.tag == OPTICAL_SIZE) {
+            settings.push(FontVariation::new(OPTICAL_SIZE, self.size));
+        }
+        settings
+    }
+}
+
+/// The stretches of a text over which the spans that have a say are the
+/// same, in order, each with what they come to over `style`. A stretch no
+/// such span covers is left out.
+fn stretches<'a>(style: &'a Style, spans: &'a [Span], length: usize) -> Vec<(Range<usize>, Stated<'a>)> {
+    let covering = |span: &Span| span.range.start.min(length)..span.range.end.min(length);
+    // 1. Where each span with a say starts and ends.
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for (index, span) in spans.iter().enumerate() {
+        let range = covering(span);
+        if Stated::is_changed_by(&span.style) && !range.is_empty() {
+            edges.extend([(range.start, index), (range.end, index)]);
+        }
+    }
+    edges.sort_unstable();
+    // 2. Go from edge to edge with the spans open there, which are laid on
+    //    in the order they are given.
+    let mut open: BTreeSet<usize> = BTreeSet::new();
+    let mut found = Vec::new();
+    let mut from = 0;
+    for (at, index) in edges {
+        if at > from && !open.is_empty() {
+            let mut stated = Stated::of(style);
+            for span in &open {
+                stated.lay(&spans[*span].style);
+            }
+            found.push((from..at, stated));
+        }
+        from = at;
+        if !open.remove(&index) {
+            open.insert(index);
+        }
+    }
+    found
+}
+
+impl Paragraph {
+    /// Hands `push` the settings the whole text is shaped with, over no
+    /// range, and then those of each stretch that spans change them over.
+    pub(crate) fn push_settings(&self, mut push: impl FnMut(StyleProperty<'static, Ink>, Option<Range<usize>>)) {
+        let variations = |stated: &Stated| {
+            StyleProperty::FontVariations(FontVariations::List(Cow::Owned(stated.variations())))
+        };
+        let whole = Stated::of(&self.style);
+        push(variations(&whole), None);
+        for (range, stated) in stretches(&self.style, &self.spans, self.text.len()) {
+            if stated != whole && self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end) {
+                push(variations(&stated), Some(range));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each stretch's range and its variations, as CSS writes them.
+    fn set(paragraph: &Paragraph) -> Vec<(Option<Range<usize>>, String)> {
+        let mut pushed = Vec::new();
+        paragraph.push_settings(|property, range| {
+            if let StyleProperty::FontVariations(FontVariations::List(settings)) = property {
+                let written: Vec<String> =
+                    settings.iter().map(|setting| format!("{} {}", setting.tag, setting.value)).collect();
+                pushed.push((range, written.join(", ")));
+            }
+        });
+        pushed
+    }
+
+    fn paragraph(variations: &str, spans: Vec<(Range<usize>, Partial)>) -> Paragraph {
+        let style = Style { size: 14.0, variations: variations.into(), ..Style::default() };
+        Paragraph {
+            spans: spans.into_iter().map(|(range, style)| Span { range, style }).collect(),
+            ..Paragraph::new("abcdefghij", style)
+        }
+    }
+
+    #[test]
+    fn the_optical_size_is_the_type_size_unless_the_author_sets_it_or_says_none() {
+        assert_eq!(set(&paragraph("", vec![])), [(None, "opsz 14".into())]);
+        assert_eq!(set(&paragraph("\"wght\" 650", vec![])), [(None, "wght 650, opsz 14".into())]);
+        assert_eq!(set(&paragraph("\"opsz\" 28", vec![])), [(None, "opsz 28".into())]);
+        let mut none = paragraph("", vec![]);
+        none.style.font_optical_sizing = OpticalSizing::None;
+        assert_eq!(set(&none), [(None, String::new())]);
+    }
+
+    #[test]
+    fn the_optical_size_of_a_stretch_follows_every_span_over_it() {
+        let size = |size| Partial { size: Some(size), ..Partial::default() };
+        let weight = Partial { variations: Some("\"wght\" 700".into()), ..Partial::default() };
+        let none = Partial { font_optical_sizing: Some(OpticalSizing::None), ..Partial::default() };
+        // The size is one span's and the weight another's where both lie,
+        // and a span that states neither cuts nothing.
+        let italic = Partial { italic: Some(true), ..Partial::default() };
+        let spans = vec![(0..6, size(30.0)), (4..8, weight), (5..6, italic), (8..10, none)];
+        assert_eq!(
+            set(&paragraph("", spans)),
+            [
+                (None, "opsz 14".into()),
+                (Some(0..4), "opsz 30".into()),
+                (Some(4..6), "wght 700, opsz 30".into()),
+                (Some(6..8), "wght 700, opsz 14".into()),
+                (Some(8..10), String::new()),
+            ]
+        );
+    }
+}

@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 import sigil
@@ -28,8 +30,8 @@ def test_a_style_property_that_does_not_exist_is_refused(instrument):
 def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_every_one(instrument):
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
-              "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "features": '"liga" 0',
-              "color": "#ff0000", "underline": True, "strikethrough": True}
+              "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
+              "features": '"liga" 0', "color": "#ff0000", "underline": True, "strikethrough": True}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -43,6 +45,22 @@ def test_settings_that_cannot_be_read_whole_are_refused_and_normal_is_none(instr
     plain = text.layout("ffi", size=10, family=instrument)
     assert len(text.layout("ffi", size=10, family=instrument, features="normal", variations=" ").glyphs) == 1
     assert len(plain.glyphs) == 1
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the interface face with an optical size axis is macOS's")
+def test_the_optical_size_follows_the_size_of_the_type_unless_the_author_says(instrument):
+    def width(size, **style):
+        return text.layout("words set small", size=size, family="system-ui", **style).width
+
+    # The face's smallest drawing is for 17 and its own is for 28.
+    assert width(12) == width(12, variations='"opsz" 17') > width(12, font_optical_sizing="none")
+    assert width(12, variations='"opsz" 28') == width(12, font_optical_sizing="none")
+    # A span is set in the drawing for its own size.
+    spanned = text.layout("ab", size=12, family="system-ui", spans=[(1, 2, {"size": 40})])
+    alone = text.layout("b", size=40, family="system-ui", variations='"opsz" 40')
+    assert spanned.glyphs[1].advance == alone.glyphs[0].advance
+    with pytest.raises(ValueError, match="'on' is not a way to size a face optically: use auto or none"):
+        width(12, font_optical_sizing="on")
 
 
 def _pen(width, height):

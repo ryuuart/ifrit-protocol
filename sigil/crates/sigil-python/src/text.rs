@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Exclusions, Frames, Interval, Partial, Placed, Span, Style, Wrap, WritingMode};
+use sigil_text::{Align, Exclusions, Frames, Interval, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -47,9 +47,9 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 13] = [
+const STYLE: [&str; 14] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
-    "variations", "features", "color", "underline", "strikethrough",
+    "variations", "font_optical_sizing", "features", "color", "underline", "strikethrough",
 ];
 
 /// How lines are aligned, each by the name Python gives it.
@@ -71,6 +71,9 @@ const WRITING_MODES: [(&str, WritingMode); 3] = [
     ("vertical-rl", WritingMode::VerticalRl),
     ("vertical-lr", WritingMode::VerticalLr),
 ];
+
+/// Whether the optical size follows the type size, each by its CSS name.
+const OPTICAL_SIZINGS: [(&str, OpticalSizing); 2] = [("auto", OpticalSizing::Auto), ("none", OpticalSizing::None)];
 
 /// The value `name` stands for in `table`, or a refusal saying what
 /// `table` holds, the last joined by "or".
@@ -106,6 +109,10 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
             "word_spacing" => partial.word_spacing = Some(value.extract()?),
             "variations" => partial.variations = Some(value.extract()?),
+            "font_optical_sizing" => {
+                let name: String = value.extract()?;
+                partial.font_optical_sizing = Some(named(&OPTICAL_SIZINGS, &name, "a way to size a face optically")?);
+            }
             "features" => partial.features = Some(value.extract()?),
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),
