@@ -163,7 +163,7 @@ class Piece:
         pen = graphics if tint is None else _apart(graphics)
         if strokes and paint_order == "stroke":
             self._outline(pen, x, y, move, strokes, transform_origin)
-        pen.glyphs(self.layout, self.placed(move, paint=pen._paint_of(paint), transform_origin=transform_origin), x, y)
+        pen.glyphs(self.layout, self.placed(move, paint=paint, transform_origin=transform_origin), x, y)
         if strokes and paint_order != "stroke":
             self._outline(pen, x, y, move, strokes, transform_origin)
         if tint is not None:
@@ -241,7 +241,12 @@ def _tinted(graphics: Graphics, drawn: Graphics, tint: Color) -> None:
     if drawn.picture.surfaces():
         raise ValueError("'tint' multiplies a colour, a gradient or an image, and not a composition a piece is painted "
                          "with")
-    channels = rgba(tint if isinstance(tint, str) else in_range("'tint'", tint))
+    if isinstance(tint, (tuple, list)) and all(isinstance(part, (int, float)) for part in tint):
+        in_range("'tint'", tint)
+    try:
+        channels = rgba(tint)
+    except (TypeError, ValueError) as problem:
+        raise type(problem)(f"'tint' is a colour, not {tint!r}: {problem}") from None
     graphics.picture.instances(drawn.picture, array("d", (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)),
                                graphics.transform.coefficients, tints=array("f", channels))
 

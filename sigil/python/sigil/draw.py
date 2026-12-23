@@ -840,8 +840,7 @@ class Graphics:
         where = Transform.translate(glyph.x, glyph.y)
         if transform is not None:
             where = where @ transform
-        own = None if paint is None else self._paint_of(paint)
-        self.glyphs(layout, [typesetting.Placed(glyph.run, glyph.index, where, own)], x, y)
+        self.glyphs(layout, [typesetting.Placed(glyph.run, glyph.index, where, paint)], x, y)
 
     def glyphs(self, layout: typesetting.Layout, placed, x: float = 0.0, y: float = 0.0) -> None:
         """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
@@ -849,9 +848,15 @@ class Graphics:
         ``(x, y)`` is where the layout's top left corner would be. A
         placed glyph with no paint of its own takes the current fill.
         Either is laid from the pen's origin, wherever the glyph is put
-        and however it is turned.
+        and however it is turned. The pen's stroke is not drawn: a
+        :class:`sigil.glyphs.Piece` is what outlines a letter.
         """
         first = len(self.picture)
+        placed = [typesetting.Placed(*each) for each in placed]
+        # A composition several letters are painted with is shown once.
+        paints = {id(each.paint): each.paint for each in placed if each.paint is not None}
+        paints = {name: self._paint_of(paint) for name, paint in paints.items()}
+        placed = [each if each.paint is None else each._replace(paint=paints[id(each.paint)]) for each in placed]
         layout._draw_placed(self.picture, placed, self._state.transform @ Transform.translate(x, y),
                             self._paint_of(self._state.fill))
         self.picture.lay_paints(first, coefficients(self._state.transform))

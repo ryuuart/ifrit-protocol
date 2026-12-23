@@ -322,6 +322,9 @@ def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
                  drawn(paint=(1, 0.5, 0), stroke=((0x80 / 255, 0x40 / 255, 0), 3)))
     with pytest.raises(ValueError, match="'tint' takes a colour's numbers from 0 to 1"):
         drawn(tint=(1, 1.07, 1.45))
+    for wrong in ("nocolor", 3, (1, 0), {}):
+        with pytest.raises((ValueError, TypeError), match="'tint' is a colour, not"):
+            drawn(tint=wrong)
     with pytest.raises(ValueError, match="'tint' multiplies a colour, a gradient or an image, and not a composition"):
         drawn(paint=solid("red"), tint=tint)
 
@@ -330,6 +333,14 @@ def test_a_piece_is_painted_with_a_composition_as_the_pen_paints_with_one(instru
     piece, = glyphs.split(text.layout("a", size=30, family=instrument))
     ground, pen = solid("lime"), Graphics(80, 50)
     piece.draw(pen, 5, 3, paint=ground, stroke=(ground, 2))
+    assert [shown[1] for shown in pen._shows] == [ground]
+
+
+def test_glyphs_placed_by_hand_are_painted_with_a_composition_each_may_hold(instrument):
+    layout, ground = text.layout("ab", size=30, family=instrument), solid("lime")
+    placed = [layout.rest(glyph)._replace(paint=ground) for glyph in layout.glyphs]
+    pen = Graphics(80, 50)
+    pen.glyphs(layout, placed, 5, 3)
     assert [shown[1] for shown in pen._shows] == [ground]
 
 
