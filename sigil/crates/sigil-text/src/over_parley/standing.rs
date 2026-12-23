@@ -346,7 +346,9 @@ impl Paragraph {
         // Where whatever is on each column starts down it, which is where the
         // room of what is before that ends.
         let mut starts: Vec<(usize, f32)> = layout.boxes.iter().map(|placed| (placed.line, placed.y)).collect();
-        starts.extend(layout.runs.iter().flat_map(|run| run.starts.iter().map(|start| (run.line, *start))));
+        for run in &layout.runs {
+            starts.extend(run.starts().iter().map(|start| (run.line, *start)));
+        }
         starts.sort_by(|before, after| before.0.cmp(&after.0).then(before.1.total_cmp(&after.1)));
         let next = |line: usize, top: f32| {
             let after = starts.partition_point(|(on, start)| (*on, *start) <= (line, top + 0.01));
@@ -553,12 +555,14 @@ fn leave_joiners_out(run: &mut Run, parts: &Parts) {
         let mut shown = shown.iter();
         values.retain(|_| *shown.next().unwrap_or(&true));
     }
+    let mut starts = run.starts().into_owned();
+    keep(&mut starts, &shown);
+    run.starts = Some(starts);
     keep(&mut run.glyphs.glyphs, &shown);
     keep(&mut run.text, &shown);
     keep(&mut run.clusters, &shown);
     keep(&mut run.words, &shown);
     keep(&mut run.advances, &shown);
-    keep(&mut run.starts, &shown);
 }
 
 /// The room a cell came to have in a column.
@@ -587,9 +591,7 @@ impl Room<'_> {
             for glyph in &mut stood.glyphs.glyphs {
                 (glyph.x, glyph.y) = (line.baseline - (glyph.y - own.baseline), top + glyph.x - own.left);
             }
-            for start in &mut stood.starts {
-                *start += top - own.left;
-            }
+            stood.starts = Some(run.starts().iter().map(|start| start + (top - own.left)).collect());
             if let Some(last) = stood.advances.last_mut() {
                 *last += end - foot;
             }
@@ -606,7 +608,7 @@ impl Room<'_> {
                 glyph.y += baseline - own.baseline;
             }
             stood.advances.fill(end - top);
-            stood.starts.fill(top);
+            stood.starts = Some(vec![top; run.text.len()]);
             Affine::scale_non_uniform(f64::from(narrowed), 1.0)
         };
         if turn != Affine::IDENTITY {

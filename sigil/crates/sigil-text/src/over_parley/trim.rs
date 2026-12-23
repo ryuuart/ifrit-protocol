@@ -51,6 +51,9 @@ impl TextBoxEdge {
     /// The value CSS writes as `text`: auto, text, or a line over, one of
     /// text, cap and ex, and one under, text or alphabetic.
     pub fn parse(text: &str) -> Option<Self> {
+        if text == "auto" {
+            return Some(Self::default());
+        }
         let words: Vec<&str> = text.split_whitespace().collect();
         let (over, under) = match words[..] {
             ["auto" | "text"] => ("text", "text"),

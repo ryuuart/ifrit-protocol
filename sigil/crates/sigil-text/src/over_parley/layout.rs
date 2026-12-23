@@ -1,6 +1,7 @@
 //! What a paragraph is after it is set: its lines, the runs of
 //! positioned glyphs on them, and each glyph as an author addresses it.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::PositionedLayoutItem;
@@ -74,8 +75,9 @@ pub struct Run {
     pub advances: Vec<f32>,
     /// For each glyph, how far along its line the room it advances over
     /// starts: across the line, or down the column. The glyph itself may
-    /// stand off that, as a mark over a letter does.
-    pub(crate) starts: Vec<f32>,
+    /// stand off that, as a mark over a letter does. `None` where each
+    /// glyph's own x is where its room starts, as in most lines across.
+    pub(crate) starts: Option<Vec<f32>>,
     /// The underline and strikethrough bars, when the style asks for them.
     pub decorations: Vec<(Rect, Color)>,
     /// The span that stated the colour the run is in, by its place among
@@ -162,11 +164,11 @@ impl Layout {
                 let style = glyph_run.style();
                 let mut glyphs = Vec::new();
                 let mut advances = Vec::new();
-                let mut starts = Vec::new();
                 // An upright run keeps where each glyph starts along the
                 // line apart from the glyph's offset from that point,
                 // which only means something once the line is a column.
                 let mut upright = run.is_upright().then(Vec::new);
+                let mut stands_off = false;
                 for (glyph, raw) in glyph_run.positioned_glyphs().zip(glyph_run.glyphs()) {
                     match &mut upright {
                         Some(offsets) => {
@@ -177,15 +179,19 @@ impl Layout {
                             });
                             offsets.push((raw.x, raw.y));
                         }
-                        None => glyphs.push(sigil_picture::Glyph {
-                            id: glyph.id,
-                            x: glyph.x,
-                            y: glyph.y,
-                        }),
+                        None => {
+                            glyphs.push(sigil_picture::Glyph {
+                                id: glyph.id,
+                                x: glyph.x,
+                                y: glyph.y,
+                            });
+                            stands_off |= raw.x != 0.0;
+                        }
                     }
                     advances.push(glyph.advance);
-                    starts.push(glyph.x - raw.x);
                 }
+                let starts = stands_off
+                    .then(|| glyphs.iter().zip(glyph_run.glyphs()).map(|(glyph, raw)| glyph.x - raw.x).collect());
 
                 let mut skip = match walked {
                     Some((index, taken)) if index == run.index() => taken,
@@ -315,7 +321,9 @@ impl Layout {
     pub fn rooms(&self) -> Vec<(f32, f32)> {
         self.runs
             .iter()
-            .flat_map(|run| run.starts.iter().zip(&run.advances).map(|(start, advance)| (*start, start + advance)))
+            .flat_map(|run| {
+                run.starts().into_owned().into_iter().zip(&run.advances).map(|(start, advance)| (start, start + advance))
+            })
             .collect()
     }
 
@@ -349,6 +357,16 @@ impl Layout {
             }
         }
         layout
+    }
+}
+
+impl Run {
+    /// Where the room of each glyph starts along its line.
+    pub(crate) fn starts(&self) -> Cow<'_, [f32]> {
+        match &self.starts {
+            Some(starts) => Cow::Borrowed(starts),
+            None => self.glyphs.glyphs.iter().map(|glyph| glyph.x).collect(),
+        }
     }
 }
 
@@ -386,10 +404,12 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     let Some(before) = runs.last_mut() else {
         return;
     };
+    if before.starts.is_some() || end.starts.is_some() {
+        before.starts = Some([before.starts(), end.starts()].concat());
+    }
     before.glyphs.glyphs.extend(end.glyphs.glyphs);
     before.text.extend(end.text);
     before.advances.extend(end.advances);
-    before.starts.extend(end.starts);
     for ((bar, _), (other, _)) in before.decorations.iter_mut().zip(&end.decorations) {
         bar.x1 = other.x1;
     }

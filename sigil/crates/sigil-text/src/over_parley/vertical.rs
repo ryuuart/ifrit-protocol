@@ -111,6 +111,7 @@ impl Layout {
                         .and_then(|character| face.lying(character, glyph.id))
                 })
                 .collect();
+            let starts = run.starts();
             let stands = |index: usize| run.upright.is_some() && lying[index].is_none();
 
             let mut from = 0;
@@ -125,7 +126,7 @@ impl Layout {
                     clusters: run.clusters[from..to].to_vec(),
                     words: run.words[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
-                    starts: run.starts[from..to].to_vec(),
+                    starts: Some(starts[from..to].to_vec()),
                     decorations: Vec::new(),
                     colored_by: run.colored_by,
                     upright: None,

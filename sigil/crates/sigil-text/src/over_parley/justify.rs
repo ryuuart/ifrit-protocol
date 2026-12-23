@@ -92,7 +92,7 @@ impl Layout {
         let (left, right) = (self.lines[line].left, self.lines[line].left + self.lines[line].width);
         let mut units: Vec<(f32, Unit)> = Vec::new();
         for run in self.runs.iter().filter(|run| run.line == line) {
-            for ((start, advance), cluster) in run.starts.iter().zip(&run.advances).zip(&run.clusters) {
+            for ((start, advance), cluster) in run.starts().iter().zip(&run.advances).zip(&run.clusters) {
                 // White space past the end of the line is not among them,
                 // and neither is what takes no room.
                 if *advance > 0.0 && *start >= left - 0.01 && *start < right - 0.01 {
@@ -116,29 +116,31 @@ impl Layout {
             start + gap * before as f32
         };
         for run in self.runs.iter_mut().filter(|run| run.line == line) {
-            let end = run.starts.iter().zip(&run.advances).map(|(start, advance)| start + advance);
+            let mut starts = run.starts().into_owned();
+            let end = starts.iter().zip(&run.advances).map(|(start, advance)| start + advance);
             let end = end.fold(f32::MIN, f32::max);
             let before_end = units.partition_point(|(from, _)| *from < end - 0.001).saturating_sub(1);
             for (bar, _) in &mut run.decorations {
                 bar.x0 += f64::from(moved(bar.x0 as f32));
                 bar.x1 += f64::from(start + gap * (before_end + 1).min(gaps) as f32);
             }
-            for index in 0..run.starts.len() {
+            for index in 0..starts.len() {
                 // A mark goes with its letter, whichever side of the letter
                 // its face has it start from.
                 let place = places.get(&Unit::Cluster(run.clusters[index])).copied();
-                let by = place.map_or_else(|| moved(run.starts[index]), |place| start + gap * place as f32);
+                let by = place.map_or_else(|| moved(starts[index]), |place| start + gap * place as f32);
                 // As letter spacing does, the room counts with the last
                 // glyph that advances of the character it follows.
-                let closes = (index + 1..run.starts.len())
+                let closes = (index + 1..starts.len())
                     .take_while(|next| run.clusters[*next] == run.clusters[index])
                     .all(|next| run.advances[next] <= 0.0);
                 if closes && run.advances[index] > 0.0 && place.is_some_and(|place| place < gaps) {
                     run.advances[index] += gap;
                 }
                 run.glyphs.glyphs[index].x += by;
-                run.starts[index] += by;
+                starts[index] += by;
             }
+            run.starts = Some(starts);
         }
         for placed in self.boxes.iter_mut().filter(|placed| placed.line == line) {
             placed.x += moved(placed.x);
