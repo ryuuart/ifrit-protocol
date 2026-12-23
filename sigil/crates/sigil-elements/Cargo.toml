@@ -1,0 +1,16 @@
+[package]
+name = "sigil-elements"
+description = "What the elements of a tree hold, measured where their boxes are laid out"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+sigil-layout.workspace = true
+sigil-text.workspace = true
+
+[lints]
+workspace = true

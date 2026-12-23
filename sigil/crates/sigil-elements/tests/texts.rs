@@ -1,0 +1,235 @@
+//! A leaf that shows a text is as large as the text, asked of nobody else.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use sigil_elements::{Text, Texts};
+use sigil_layout::{Boxes, Extent};
+use sigil_text::{Fonts, Paragraph, Style, WritingMode};
+
+/// The family whose letters advance 0.6 em and whose space advances 0.3 em.
+const SANS: &str = "Sigil Instrument Sans";
+/// The family of one Han character and one kana, each a whole em, then the
+/// Latin one.
+const HAN: &str = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'";
+
+fn fonts() -> Fonts {
+    let mut fonts = Fonts::new();
+    for family in [SANS, "Sigil Instrument Han Sans"] {
+        assert!(fonts.has(family), "the font '{family}' is not installed: run `python assets/fonts/install.py`");
+    }
+    fonts
+}
+
+/// Text 10 units high, a line 10 units tall.
+fn paragraph(text: &str) -> Paragraph {
+    Paragraph::new(
+        text,
+        Style { family: SANS.to_owned(), size: 10.0, line_height: Some(1.0), ..Style::default() },
+    )
+}
+
+fn columns(text: &str) -> Paragraph {
+    let mut paragraph = paragraph(text);
+    paragraph.style.family = HAN.to_owned();
+    paragraph.writing_mode = WritingMode::VerticalRl;
+    paragraph
+}
+
+/// A surface 200 wide holding one leaf for each number, and the texts of
+/// its leaves.
+struct Page {
+    boxes: Boxes,
+    texts: Texts,
+    fonts: Rc<RefCell<Fonts>>,
+    root: u64,
+    leaves: Vec<u64>,
+}
+
+impl Page {
+    fn new(leaves: usize) -> Self {
+        let mut boxes = Boxes::new();
+        let root = boxes.create();
+        for (name, value) in [("display", "flex"), ("flex-direction", "column"), ("align-items", "start")] {
+            boxes.set(root, name, value).unwrap();
+        }
+        let made: Vec<_> = (0..leaves).map(|_| boxes.create()).collect();
+        boxes.set_children(root, &made).unwrap();
+        for leaf in &made {
+            boxes.set_content(*leaf, Some(u64::from(*leaf))).unwrap();
+        }
+        Self {
+            boxes,
+            texts: Texts::new(),
+            fonts: Rc::new(RefCell::new(fonts())),
+            root: root.into(),
+            leaves: made.into_iter().map(u64::from).collect(),
+        }
+    }
+
+    /// Has the leaf at `index` show `paragraph`, measured anew.
+    fn show(&mut self, index: usize, paragraph: Paragraph) {
+        let content = self.leaves[index];
+        self.texts.hold(content, Arc::new(Mutex::new(Text::new(paragraph))), Rc::clone(&self.fonts));
+        self.boxes.mark(content.into()).unwrap();
+    }
+
+    fn set(&mut self, index: usize, name: &str, value: &str) {
+        self.boxes.set(self.leaves[index].into(), name, value).unwrap();
+    }
+
+    /// Lays the page out with nobody else to ask.
+    fn lay_out(&mut self) -> Vec<(u64, f32)> {
+        self.texts
+            .compute(&mut self.boxes, self.root, Some(200.0), Some(100.0), |content, _, _| {
+                panic!("leaf {content} shows a text")
+            })
+            .unwrap()
+    }
+
+    fn size(&self, index: usize) -> (f32, f32) {
+        let size = self.boxes.layout(self.leaves[index].into()).unwrap().size;
+        (size.width, size.height)
+    }
+}
+
+#[test]
+fn a_leaf_is_as_large_as_its_text_in_the_room_it_has() {
+    let mut page = Page::new(2);
+    page.show(0, paragraph("ab cd"));
+    page.show(1, paragraph("ab cd"));
+    page.set(1, "width", "20.5px");
+    page.lay_out();
+    // Four letters of 6 and a space of 3 on one line; and two lines of two letters.
+    assert_eq!(page.size(0), (27.0, 10.0));
+    assert_eq!(page.size(1).1, 20.0);
+}
+
+#[test]
+fn a_leaf_with_no_text_held_is_the_callers_to_measure_and_may_set_text_in_the_same_fonts() {
+    let mut page = Page::new(2);
+    page.show(0, paragraph("ab"));
+    let (fonts, theirs) = (Rc::clone(&page.fonts), page.leaves[1]);
+    let mut asked = Vec::new();
+    page.texts
+        .compute(&mut page.boxes, page.root, Some(200.0), Some(100.0), |content, _, _| {
+            asked.push(content);
+            let set = paragraph("abc").layout(&mut fonts.borrow_mut());
+            (set.width, 7.0)
+        })
+        .unwrap();
+    assert!(!asked.is_empty() && asked.iter().all(|content| *content == theirs));
+    assert_eq!((page.size(0), page.size(1)), ((12.0, 10.0), (18.0, 7.0)));
+}
+
+#[test]
+fn a_layout_answers_the_extents_it_laid_texts_out_at_once_for_each_change() {
+    let mut page = Page::new(2);
+    page.show(0, paragraph("ab cd"));
+    page.show(1, columns("ab"));
+    page.set(0, "width", "45.5px");
+    page.set(1, "height", "30.25px");
+    let (across, down) = (page.leaves[0], page.leaves[1]);
+    let mut answered = page.lay_out();
+    answered.sort_by(|one, other| one.1.total_cmp(&other.1));
+    // Before the boxes are rounded, along the lines of each.
+    assert_eq!(answered, [(down, 30.25), (across, 45.5)]);
+    assert_eq!(page.lay_out(), []);
+    page.set(0, "width", "46px");
+    assert_eq!(page.lay_out(), [(across, 46.0)]);
+    // Another text at the same extent is another to set there.
+    page.show(0, paragraph("ab ef"));
+    assert_eq!(page.lay_out(), [(across, 46.0)]);
+}
+
+#[test]
+fn a_page_after_edits_is_laid_out_as_a_page_made_so() {
+    let described = [("ab cd", "20.5px"), ("a", "80px"), ("ab cd ab", "31px"), ("ab cd", "20.5px")];
+    let mut kept = Page::new(1);
+    for (text, width) in described {
+        kept.show(0, paragraph(text));
+        kept.set(0, "width", width);
+        kept.lay_out();
+        let mut fresh = Page::new(1);
+        fresh.show(0, paragraph(text));
+        fresh.set(0, "width", width);
+        fresh.lay_out();
+        assert_eq!(kept.size(0), fresh.size(0), "{text} {width}");
+    }
+    // Let go of, the leaf is the caller's again.
+    kept.texts.let_go(kept.leaves[0]);
+    kept.boxes.mark(kept.leaves[0].into()).unwrap();
+    kept.texts
+        .compute(&mut kept.boxes, kept.root, Some(200.0), Some(100.0), |_, known, _| (known.0.unwrap_or(1.0), 3.0))
+        .unwrap();
+    assert_eq!(kept.size(0).1, 3.0);
+}
+
+#[test]
+fn fonts_that_are_setting_another_text_are_refused() {
+    let mut page = Page::new(1);
+    page.show(0, paragraph("ab"));
+    let fonts = Rc::clone(&page.fonts);
+    let setting = fonts.borrow_mut();
+    let refused =
+        page.texts.compute(&mut page.boxes, page.root, Some(200.0), Some(100.0), |_, _, _| (0.0, 0.0)).unwrap_err();
+    assert!(refused.message().contains("setting another text"));
+    drop(setting);
+    page.boxes.mark(page.leaves[0].into()).unwrap();
+    page.lay_out();
+    assert_eq!(page.size(0), (12.0, 10.0));
+}
+
+#[test]
+fn each_question_is_answered_by_the_text_set_at_the_length_it_leaves_a_line() {
+    let fonts = &mut fonts();
+    let (least, most) = (Extent::Least, Extent::Most);
+    let mut across = Text::new(paragraph("ab cd"));
+    let table = [
+        ((None, None), (most, most), (27.0, 10.0)),
+        ((None, None), (least, most), (12.0, 20.0)),
+        ((None, None), (Extent::Within(20.5), most), (12.0, 20.0)),
+        ((Some(20.5), None), (Extent::Within(20.5), most), (20.5, 20.0)),
+        // A height that is decided says nothing of how lines run across.
+        ((None, Some(5.0)), (most, Extent::Within(5.0)), (27.0, 10.0)),
+        ((Some(40.5), Some(5.0)), (Extent::Within(40.5), Extent::Within(5.0)), (40.5, 10.0)),
+    ];
+    for (known, offered, expected) in table {
+        assert_eq!(across.measure(known, offered, fonts), expected, "{known:?} {offered:?}");
+    }
+
+    let mut down = Text::new(columns("中中中"));
+    let table = [
+        ((None, None), (most, most), (10.0, 30.0)),
+        ((None, None), (most, Extent::Within(20.5)), (20.0, 20.0)),
+        ((None, Some(20.5)), (most, Extent::Within(20.5)), (20.0, 20.5)),
+        ((Some(50.0), Some(30.5)), (Extent::Within(50.0), Extent::Within(30.5)), (10.0, 30.5)),
+    ];
+    for (known, offered, expected) in table {
+        assert_eq!(down.measure(known, offered, fonts), expected, "{known:?} {offered:?}");
+    }
+
+    // Letters drawn together until they end before they start take no room.
+    let mut together = paragraph("il");
+    together.style.letter_spacing = -8.0;
+    assert_eq!(Text::new(together).measure((None, None), (most, most), fonts), (0.0, 10.0));
+}
+
+#[test]
+fn a_text_is_set_once_at_each_length_among_the_last_asked_for() {
+    let fonts = &mut fonts();
+    let mut text = Text::new(paragraph("ab cd"));
+    let first = text.set(Some(20.5), fonts);
+    for length in 0..15 {
+        text.set(Some(30.0 + length as f32), fonts);
+    }
+    // Sixteen are kept, and one asked for again is the last to go.
+    assert!(Arc::ptr_eq(&first, &text.set(Some(20.5), fonts)));
+    for length in 0..16 {
+        text.set(Some(60.0 + length as f32), fonts);
+    }
+    let again = text.set(Some(20.5), fonts);
+    assert!(!Arc::ptr_eq(&first, &again));
+    assert_eq!(first, again);
+}
