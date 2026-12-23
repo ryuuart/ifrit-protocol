@@ -396,8 +396,10 @@ impl Paragraph {
     /// that Parley does not justify.
     pub(crate) fn read(&self, set: &parley::Layout<Ink>) -> Layout {
         let mut layout = Layout::read(set, &self.text);
-        if self.text_justify == TextJustify::InterCharacter {
-            self.open_characters(set, &mut layout);
+        match self.text_justify {
+            TextJustify::Auto | TextJustify::InterWord => self.widen_opened(set, &mut layout),
+            TextJustify::InterCharacter => self.open_characters(set, &mut layout),
+            TextJustify::None => {}
         }
         layout
     }

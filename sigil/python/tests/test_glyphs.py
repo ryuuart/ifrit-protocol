@@ -131,6 +131,33 @@ def test_the_baseline_of_a_column_is_a_place_across_it(instrument):
     assert where == pytest.approx((piece.layout.lines[0].baseline, piece.box.center.y))
 
 
+def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
+    def pieces(content, **style):
+        return glyphs.split(text.layout(content, size=10, writing_mode="vertical-rl",
+                                        family=f"'Sigil Instrument Han Sans', '{instrument}'", **style))
+
+    justified = dict(height=100, align="justify", text_align_last="justify", text_justify="inter-character")
+    box = [text.InlineBox(5, 10)]
+    for content, style in (("ab\u4e2d", dict(text_orientation="upright", letter_spacing=4)),
+                           ("12\u4e2d", dict(text_combine_upright="digits 2", letter_spacing=4)),
+                           ("abc", dict(text_orientation="upright", **justified)),
+                           ("\u4e2d\ufffca\u4e2d", dict(inline_boxes=box, letter_spacing=4)),
+                           ("\u4e2d\ufffca\u4e2d", dict(inline_boxes=box, **justified))):
+        for piece in pieces(content, **style):
+            for glyph in piece.glyphs:
+                _, top, _, bottom = piece.layout.outline(glyph).bounds()
+                assert piece.box.y <= glyph.y + top and glyph.y + bottom <= piece.box.y + piece.box.height, (content, style)
+
+
+def test_a_turn_or_a_lean_that_is_no_angle_is_refused_by_name():
+    for name in ("rotate", "skew_x", "skew_y"):
+        for wrong in (math.nan, math.inf, None, True, [1]):
+            with pytest.raises((TypeError, ValueError), match=name):
+                Move(**{name: wrong})
+    with pytest.raises((TypeError, ValueError), match="skew"):
+        Move(skew=(0, math.nan))
+
+
 def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
     first = Move((1, 2), rotate=0.5, scale=2, skew=(0.1, 0), opacity=0.5)
     assert near(first + Move((10, 0), scale=(3, 1), opacity=0.5),

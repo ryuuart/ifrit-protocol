@@ -261,7 +261,10 @@ fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
     };
     match height {
         Some(LineHeight::Multiple(amount) | LineHeight::Length(amount)) if !(amount >= 0.0 && amount.is_finite()) => {
-            Err(PyValueError::new_err(format!("'line_height' is not less than 0, as {} is", value.str()?)))
+            Err(PyValueError::new_err(format!(
+                "'line_height' takes a finite number of 0 or more, not {}",
+                value.str()?
+            )))
         }
         Some(height) => Ok(height),
         None => Err(PyValueError::new_err(format!(
@@ -784,6 +787,12 @@ impl TextLayout {
                 )
             })
             .collect()
+    }
+
+    /// Where the room of each glyph starts and ends along its line, across
+    /// it or down a column, in the order of `glyphs`.
+    fn rooms(&self) -> Vec<(f32, f32)> {
+        self.inner.rooms()
     }
 
     /// Records the whole layout into a picture. With `paint` a run and its

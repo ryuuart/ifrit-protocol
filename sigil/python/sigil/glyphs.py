@@ -64,11 +64,9 @@ class Move:
 
     def __post_init__(self) -> None:
         for name in ("rotate", "skew_x", "skew_y"):
-            if isinstance(angle := getattr(self, name), str):
-                object.__setattr__(self, name, read_angle(name, angle))
+            object.__setattr__(self, name, read_angle(name, getattr(self, name)))
         across, down = self.skew
-        if isinstance(across, str) or isinstance(down, str):
-            object.__setattr__(self, "skew", (read_angle("skew", across), read_angle("skew", down)))
+        object.__setattr__(self, "skew", (read_angle("skew", across), read_angle("skew", down)))
 
     def __add__(self, other: Move) -> Move:
         """Both moves at once: distances and angles add, scales and opacities multiply."""
@@ -289,7 +287,10 @@ def split(layout: Layout, by: Literal["glyphs", "words", "lines"] = "glyphs") ->
     for glyph in layout.glyphs:
         if not layout.text[glyph.character:glyph.character + 1].isspace():
             together.setdefault(_TOGETHER[by](glyph), []).append(glyph)
-    rooms = _rooms(layout) if layout.vertical else {}
+    # A character that stands upright in a column has its origin on its own
+    # baseline, inside its room, so the layout says where each room is.
+    rooms = {(glyph.run, glyph.index): room for glyph, room in zip(layout.glyphs, layout._native.rooms())
+             } if layout.vertical else {}
     pieces, place, word = [], 0, None
     for index, key in enumerate(sorted(together)):
         held = together[key]
@@ -306,32 +307,6 @@ def _box(layout: Layout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], t
         return Rectangle(line.left, top, line.width, max(end for _, end in down) - top)
     left = min(glyph.x for glyph in glyphs)
     return Rectangle(left, line.top, max(glyph.x + glyph.advance for glyph in glyphs) - left, line.bottom - line.top)
-
-
-def _rooms(layout: Layout) -> dict[tuple[int, int], tuple[float, float]]:
-    """Where the room of each glyph of vertical text starts and ends down its column, by its run and index.
-
-    A character that stands upright has its origin on its own baseline,
-    inside its room, so the rooms are found by going down each column.
-    """
-    objects = [place for place, character in enumerate(layout.text) if character == "\ufffc"]
-    boxes = [(objects[box.index], box) for box in layout.inline_boxes]
-    rooms: dict[tuple[int, int], tuple[float, float]] = {}
-    before, start, end = None, 0.0, 0.0
-    for glyph in layout.glyphs:
-        if before is None or glyph.line != before.line:
-            end = layout.lines[glyph.line].top
-        while boxes and boxes[0][0] < glyph.character:
-            _, box = boxes.pop(0)
-            if box.line == glyph.line:
-                end = box.y + box.height
-        together = before is not None and (before.line, before.cluster, before.y) == (glyph.line, glyph.cluster, glyph.y)
-        # Characters set across the column as one share one room.
-        start = start if together else end
-        end = start + glyph.advance
-        rooms[glyph.run, glyph.index] = start, end
-        before = glyph
-    return rooms
 
 
 def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *,

@@ -5,6 +5,8 @@
 //! lines are set to one side, and those a justified text fills are opened
 //! afterwards, evenly between one cluster or box and the next.
 
+use std::collections::HashMap;
+
 use parley::BreakReason;
 
 use crate::over_parley::paragraph::Ink;
@@ -25,7 +27,7 @@ pub enum TextJustify {
 }
 
 /// One thing on a line that room opens beside.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Unit {
     Cluster(usize),
     Box(usize),
@@ -35,12 +37,7 @@ impl Paragraph {
     /// Opens the lines this text justifies between their characters. `set`
     /// is the text `layout` was read from.
     pub(crate) fn open_characters(&self, set: &parley::Layout<Ink>, layout: &mut Layout) {
-        let last_is_justified = self.text_align_last == Some(Align::Justify);
-        for (index, line) in set.lines().enumerate() {
-            let is_last = matches!(line.break_reason(), BreakReason::None | BreakReason::Explicit);
-            if !(if is_last { last_is_justified } else { self.align == Align::Justify }) {
-                continue;
-            }
+        for (index, line) in set.lines().enumerate().filter(|(_, line)| self.justifies(line)) {
             let metrics = line.metrics();
             let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent - layout.lines[index].width;
             if room > 0.0 && room.is_finite() {
@@ -48,6 +45,43 @@ impl Paragraph {
             }
         }
     }
+
+    /// Makes the lines that were justified between their words as wide as
+    /// they were opened to: Parley's advance of a line is without that.
+    pub(crate) fn widen_opened(&self, set: &parley::Layout<Ink>, layout: &mut Layout) {
+        for (index, line) in set.lines().enumerate().filter(|(_, line)| self.justifies(line)) {
+            let metrics = line.metrics();
+            let width = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent;
+            let own = &mut layout.lines[index];
+            if width.is_finite() && width > own.width && opens_between_words(&self.text[line.text_range()], &line) {
+                own.width = width;
+                layout.width = layout.width.max(own.left + width);
+            }
+        }
+    }
+
+    /// Whether a line is one this text has reach both edges.
+    fn justifies(&self, line: &parley::Line<'_, Ink>) -> bool {
+        if ends_a_paragraph(line) { self.text_align_last == Some(Align::Justify) } else { self.align == Align::Justify }
+    }
+}
+
+fn ends_a_paragraph(line: &parley::Line<'_, Ink>) -> bool {
+    matches!(line.break_reason(), BreakReason::None | BreakReason::Explicit)
+}
+
+/// Whether a line that holds `text` has a space to open: one that neither
+/// hangs past the line's end nor is the last thing on it.
+fn opens_between_words(text: &str, line: &parley::Line<'_, Ink>) -> bool {
+    // White space at the end of a paragraph hangs only where it does not fit.
+    let set = if ends_a_paragraph(line) {
+        text.trim_end_matches(['\n', '\r', '\u{2028}', '\u{2029}'])
+    } else {
+        text.trim_end()
+    };
+    let mut before_the_last = set.chars();
+    before_the_last.next_back();
+    before_the_last.any(|character| matches!(character, ' ' | '\u{a0}'))
 }
 
 impl Layout {
@@ -58,45 +92,52 @@ impl Layout {
         let (left, right) = (self.lines[line].left, self.lines[line].left + self.lines[line].width);
         let mut units: Vec<(f32, Unit)> = Vec::new();
         for run in self.runs.iter().filter(|run| run.line == line) {
-            for ((glyph, advance), cluster) in run.glyphs.glyphs.iter().zip(&run.advances).zip(&run.clusters) {
+            for ((start, advance), cluster) in run.starts.iter().zip(&run.advances).zip(&run.clusters) {
                 // White space past the end of the line is not among them,
                 // and neither is what takes no room.
-                if *advance > 0.0 && glyph.x >= left - 0.01 && glyph.x < right - 0.01 {
-                    units.push((glyph.x, Unit::Cluster(*cluster)));
+                if *advance > 0.0 && *start >= left - 0.01 && *start < right - 0.01 {
+                    units.push((*start, Unit::Cluster(*cluster)));
                 }
             }
         }
         units.extend(self.boxes.iter().filter(|placed| placed.line == line).map(|placed| (placed.x, Unit::Box(placed.index))));
-        units.sort_by(|a, b| a.0.total_cmp(&b.0));
+        units.sort_by(|before, after| before.0.total_cmp(&after.0));
         units.dedup_by_key(|(_, unit)| *unit);
         let Some(gaps) = units.len().checked_sub(1).filter(|gaps| *gaps > 0) else {
             return;
         };
         let gap = room / gaps as f32;
         let start = if from_the_right { -room } else { 0.0 };
-        // How far what stands at `x` moves: a gap for each unit before the
-        // one it is in.
+        let places: HashMap<Unit, usize> = units.iter().enumerate().map(|(place, (_, unit))| (*unit, place)).collect();
+        // How far what stands at `x` and is no unit itself moves: as the unit
+        // it is in or after does, a gap for each before that one.
         let moved = |x: f32| {
             let before = units.partition_point(|(from, _)| *from <= x + 0.001).saturating_sub(1);
             start + gap * before as f32
         };
         for run in self.runs.iter_mut().filter(|run| run.line == line) {
-            let end = run.glyphs.glyphs.iter().zip(&run.advances).map(|(glyph, advance)| glyph.x + advance);
+            let end = run.starts.iter().zip(&run.advances).map(|(start, advance)| start + advance);
             let end = end.fold(f32::MIN, f32::max);
             let before_end = units.partition_point(|(from, _)| *from < end - 0.001).saturating_sub(1);
             for (bar, _) in &mut run.decorations {
                 bar.x0 += f64::from(moved(bar.x0 as f32));
                 bar.x1 += f64::from(start + gap * (before_end + 1).min(gaps) as f32);
             }
-            for (index, glyph) in run.glyphs.glyphs.iter_mut().enumerate() {
-                let by = moved(glyph.x);
+            for index in 0..run.starts.len() {
+                // A mark goes with its letter, whichever side of the letter
+                // its face has it start from.
+                let place = places.get(&Unit::Cluster(run.clusters[index])).copied();
+                let by = place.map_or_else(|| moved(run.starts[index]), |place| start + gap * place as f32);
                 // As letter spacing does, the room counts with the last
-                // glyph of the character it follows.
-                let closes = run.clusters.get(index + 1) != Some(&run.clusters[index]);
-                if closes && run.advances[index] > 0.0 && by < start + room - gap / 2.0 {
+                // glyph that advances of the character it follows.
+                let closes = (index + 1..run.starts.len())
+                    .take_while(|next| run.clusters[*next] == run.clusters[index])
+                    .all(|next| run.advances[next] <= 0.0);
+                if closes && run.advances[index] > 0.0 && place.is_some_and(|place| place < gaps) {
                     run.advances[index] += gap;
                 }
-                glyph.x += by;
+                run.glyphs.glyphs[index].x += by;
+                run.starts[index] += by;
             }
         }
         for placed in self.boxes.iter_mut().filter(|placed| placed.line == line) {
@@ -176,6 +217,64 @@ mod tests {
         assert_eq!(lefts, [0.0, 8.0]);
         let none = Paragraph { text_justify: TextJustify::None, ..paragraph("a b ccc", 19.0) };
         assert_eq!(places(&set(&none))[..3], [0.0, 6.0, 9.0]);
+    }
+
+    #[test]
+    fn a_mark_goes_with_its_letter() {
+        for family in [crate::over_parley::testing::SANS, crate::over_parley::testing::HAN_THEN_SANS] {
+            let mut own = Paragraph { text_align_last: Some(Align::Justify), ..paragraph("x\u{301}yx\u{301}y", 80.0) };
+            own.style.family = family.into();
+            let rest = set(&Paragraph { text_justify: TextJustify::None, ..own.clone() });
+            // How far each glyph is from the first of its letter.
+            let offsets = |layout: &Layout| -> Vec<f32> {
+                let glyphs = layout.glyphs();
+                let first = |cluster| glyphs.iter().find(|glyph| glyph.cluster == cluster).map_or(0.0, |glyph| glyph.x);
+                glyphs.iter().map(|glyph| glyph.x - first(glyph.cluster)).collect()
+            };
+            let layout = set(&own);
+            for (opened, at_rest) in offsets(&layout).iter().zip(offsets(&rest)) {
+                assert!((opened - at_rest).abs() < 0.01, "{family}: {opened} and {at_rest}");
+            }
+            assert_eq!(layout.lines[0].width, 80.0);
+        }
+    }
+
+    #[test]
+    fn a_line_that_reads_from_the_right_reaches_both_edges_and_says_where_its_letters_are() {
+        for text_justify in [TextJustify::InterWord, TextJustify::InterCharacter] {
+            let own = Paragraph { text_justify, ..paragraph("\u{200f}aa bb aa bb aa", 34.0) };
+            let layout = set(&own);
+            assert!(layout.lines.len() > 1);
+            for (index, line) in layout.lines[..layout.lines.len() - 1].iter().enumerate() {
+                let glyphs = layout.glyphs();
+                let letters = || glyphs.iter().filter(|glyph| glyph.line == index && !own.text[glyph.text..].starts_with([' ', '\u{200f}']));
+                let from = letters().map(|glyph| glyph.x).fold(f32::MAX, f32::min);
+                let to = letters().map(|glyph| glyph.x + glyph.advance).fold(f32::MIN, f32::max);
+                assert!(from.abs() < 0.01 && (to - 34.0).abs() < 0.01, "{text_justify:?} {from} to {to}");
+                assert!(line.left.abs() < 0.01 && (line.width - 34.0).abs() < 0.01, "{line:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn letters_closer_than_their_face_has_them_make_no_line_wider() {
+        for (align, left) in [(Align::Start, 0.0), (Align::Center, 36.0), (Align::End, 72.0)] {
+            let mut own = Paragraph {
+                align,
+                text_justify: TextJustify::Auto,
+                inline_boxes: vec![InlineBox { width: 8.0, height: 4.0, ..InlineBox::default() }],
+                ..paragraph(&format!("ab{OBJECT}cd"), 99.0)
+            };
+            // Four letters of six and the box, with one less after each.
+            own.style.letter_spacing = -1.0;
+            let layout = set(&own);
+            assert_eq!((layout.lines[0].left, layout.lines[0].width), (left, 27.0), "{align:?}");
+            assert_eq!(layout.width, 27.0);
+            own.text = format!("ab {OBJECT} cd {OBJECT}");
+            own.inline_boxes.push(own.inline_boxes[0]);
+            own.text_align_last = Some(Align::Justify);
+            assert_eq!(set(&own).lines[0].width, 99.0);
+        }
     }
 
     #[test]

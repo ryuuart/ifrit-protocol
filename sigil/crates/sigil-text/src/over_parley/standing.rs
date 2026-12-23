@@ -343,6 +343,15 @@ impl Paragraph {
                 runs.push(run);
             }
         }
+        // Where whatever is on each column starts down it, which is where the
+        // room of what is before that ends.
+        let mut starts: Vec<(usize, f32)> = layout.boxes.iter().map(|placed| (placed.line, placed.y)).collect();
+        starts.extend(layout.runs.iter().flat_map(|run| run.starts.iter().map(|start| (run.line, *start))));
+        starts.sort_by(|before, after| before.0.cmp(&after.0).then(before.1.total_cmp(&after.1)));
+        let next = |line: usize, top: f32| {
+            let after = starts.partition_point(|(on, start)| (*on, *start) <= (line, top + 0.01));
+            starts.get(after).filter(|(on, _)| *on == line).map(|(_, start)| *start)
+        };
         let mut boxes = Vec::new();
         for placed in std::mem::take(&mut layout.boxes) {
             match objects.get(placed.index) {
@@ -351,7 +360,8 @@ impl Paragraph {
                     let line = &mut layout.lines[placed.line];
                     line.ascent = line.ascent.max(own.ascent);
                     line.descent = line.descent.max(own.descent);
-                    let room = Room { cell, own, line, placed };
+                    let end = next(placed.line, placed.y).unwrap_or(line.bottom);
+                    let room = Room { cell, own, line, placed, end };
                     layout.runs.extend(own_runs[*index].iter().map(|run| room.stood(run)));
                 }
                 Some(Object::Box(index)) if *index < self.inline_boxes.len() => {
@@ -548,6 +558,7 @@ fn leave_joiners_out(run: &mut Run, parts: &Parts) {
     keep(&mut run.clusters, &shown);
     keep(&mut run.words, &shown);
     keep(&mut run.advances, &shown);
+    keep(&mut run.starts, &shown);
 }
 
 /// The room a cell came to have in a column.
@@ -558,12 +569,15 @@ struct Room<'a> {
     /// The column it stands in.
     line: &'a crate::over_parley::Line,
     placed: PlacedBox,
+    /// Where the room ends down the column, what spacing and justifying
+    /// leave after the cell included.
+    end: f32,
 }
 
 impl Room<'_> {
     /// A run of the cell in its place in the column.
     fn stood(&self, run: &Run) -> Run {
-        let Self { cell, own, line, placed } = self;
+        let Self { cell, own, line, placed, end } = self;
         let mut stood = run.clone();
         stood.line = placed.line;
         stood.text = vec![cell.range.start; run.text.len()];
@@ -572,6 +586,12 @@ impl Room<'_> {
             // As the letters of a line stood on end.
             for glyph in &mut stood.glyphs.glyphs {
                 (glyph.x, glyph.y) = (line.baseline - (glyph.y - own.baseline), top + glyph.x - own.left);
+            }
+            for start in &mut stood.starts {
+                *start += top - own.left;
+            }
+            if let Some(last) = stood.advances.last_mut() {
+                *last += end - foot;
             }
             Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0])
         } else {
@@ -585,7 +605,8 @@ impl Room<'_> {
                 glyph.x = middle + narrowed * (glyph.x - own.left - own.width / 2.0);
                 glyph.y += baseline - own.baseline;
             }
-            stood.advances.fill(placed.height);
+            stood.advances.fill(end - top);
+            stood.starts.fill(top);
             Affine::scale_non_uniform(f64::from(narrowed), 1.0)
         };
         if turn != Affine::IDENTITY {
@@ -603,7 +624,7 @@ impl Room<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{LineHeight, Style, WritingMode};
+    use crate::over_parley::{Align, LineHeight, Style, WritingMode};
 
     /// Latin letters and digits advance 0.6 em and a Han character a whole
     /// one, in columns twenty thick.
@@ -697,6 +718,31 @@ mod tests {
         // Letter spacing is room after each, and none for what joins them.
         let spaced = set(&paragraph("abc", Style { letter_spacing: 2.0, ..upright }));
         assert!(near(spaced.height, 36.0), "{}", spaced.height);
+    }
+
+    #[test]
+    fn the_room_of_each_glyph_ends_where_what_follows_it_starts() {
+        let upright = Style { text_orientation: TextOrientation::Upright, letter_spacing: 4.0, ..style() };
+        let rooms = |own: &Paragraph| -> Vec<(f32, f32)> {
+            let mut rooms = set(own).rooms();
+            rooms.dedup();
+            rooms
+        };
+        assert_eq!(rooms(&paragraph("ab中", upright)), [(0.0, 14.0), (14.0, 28.0), (28.0, 42.0)]);
+        let combined = Style { letter_spacing: 4.0, ..digits(2) };
+        assert_eq!(rooms(&paragraph("12中", combined)), [(0.0, 14.0), (14.0, 28.0)]);
+        // Three of ten in seventy leave twenty after each but the last, and
+        // so do two of them and a box.
+        let justified = |text: &str| Paragraph {
+            width: Some(70.0),
+            align: Align::Justify,
+            text_align_last: Some(Align::Justify),
+            text_justify: crate::over_parley::TextJustify::InterCharacter,
+            inline_boxes: vec![InlineBox { width: 5.0, height: 10.0, ..InlineBox::default() }],
+            ..paragraph(text, Style { text_orientation: TextOrientation::Upright, ..style() })
+        };
+        assert_eq!(rooms(&justified("abc")), [(0.0, 30.0), (30.0, 60.0), (60.0, 70.0)]);
+        assert_eq!(rooms(&justified("a\u{FFFC}中")), [(0.0, 30.0), (60.0, 70.0)]);
     }
 
     #[test]

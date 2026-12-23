@@ -863,6 +863,11 @@ class TextLayout:
         `(run, index, line, character, cluster, word, x, y, advance)`.
         """
 
+    def rooms(self) -> list[tuple[float, float]]:
+        """Where the room of each glyph starts and ends along its line, across
+        it or down a column, in the order of `glyphs`.
+        """
+
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
              stroke_width: float | None = None, cap: str = "butt", join: str = "miter", miter_limit: float = 4.0,
              dash: Sequence[float] | None = None, dash_offset: float = 0.0, over_spans: bool = False) -> None:

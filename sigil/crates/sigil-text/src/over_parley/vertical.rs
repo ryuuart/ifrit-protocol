@@ -125,6 +125,7 @@ impl Layout {
                     clusters: run.clusters[from..to].to_vec(),
                     words: run.words[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
+                    starts: run.starts[from..to].to_vec(),
                     decorations: Vec::new(),
                     colored_by: run.colored_by,
                     upright: None,
