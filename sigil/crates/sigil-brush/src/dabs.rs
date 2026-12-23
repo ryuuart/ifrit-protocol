@@ -125,7 +125,7 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
                     if lands(brush, &reading) {
                         let place = if brush.jitter > 0.0 {
                             let aside = brush.jitter * (2.0 * reading.draw(Draw::Jitter as u64) - 1.0);
-                            rail.at(distance + aside * advance)
+                            rail.at(beside(distance + aside * advance, length, rail.closed))
                         } else {
                             place
                         };
@@ -140,6 +140,17 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
         }
     }
     Ok(dabs)
+}
+
+/// A distance along a subpath `length` long that jitter may have taken past
+/// its ends: further round one that is closed, and as far back from the end of
+/// another, so that no place gathers what would have landed beyond it.
+fn beside(distance: f64, length: f64, closed: bool) -> f64 {
+    if closed && length > 0.0 {
+        return distance.rem_euclid(length);
+    }
+    let back = if distance < 0.0 { -distance } else { distance };
+    if back > length { (2.0 * length - back).max(0.0) } else { back }
 }
 
 /// Whether a bristle touches the surface here. The draw is one for each

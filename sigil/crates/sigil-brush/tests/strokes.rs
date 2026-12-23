@@ -1,6 +1,6 @@
 //! What a stroke is made of, through the crate's public interface.
 
-use sigil_brush::kurbo::BezPath;
+use sigil_brush::kurbo::{BezPath, Shape};
 use sigil_brush::{Brush, Drive, Input, ScatterOver, Spacing, Stroke, lay};
 
 fn path(data: &str) -> BezPath {
@@ -108,6 +108,20 @@ fn a_jitter_moves_each_dab_along_the_path_by_no_more_than_its_share_of_the_spaci
     let furthest = aside.iter().fold(0.0, |most: f64, aside| most.max(aside.abs()));
     assert!(furthest <= 3.0 + 1e-9 && furthest > 2.8, "{furthest}");
     assert!((aside.iter().sum::<f64>() / aside.len() as f64).abs() < 0.3);
+}
+
+#[test]
+fn what_a_jitter_takes_past_the_end_of_a_path_gathers_nowhere() {
+    let brush = Brush { spacing: Spacing::Units(10.0), jitter: 1.0, count: 200, ..Brush::default() };
+    let circle = sigil_brush::kurbo::Circle::new((0.0, 0.0), 50.0).to_path(1e-6);
+    for (line, ends) in [(path("M0 0H100"), [[0.0, 0.0], [100.0, 0.0]]), (circle, [[50.0, 0.0]; 2])] {
+        let dabs = lay(&line, &brush, &Stroke::default()).unwrap();
+        for end in ends {
+            let there = dabs.positions.iter().filter(|at| (at[0] - end[0]).hypot(at[1] - end[1]) < 1e-3).count();
+            assert!(there < 5, "{there} dabs of {} on {end:?}", dabs.len());
+        }
+        assert!(dabs.positions.iter().all(|at| at[0] < 100.0 + 1e-9));
+    }
 }
 
 #[test]
