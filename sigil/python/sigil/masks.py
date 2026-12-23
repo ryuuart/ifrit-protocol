@@ -23,10 +23,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Literal, TypeAlias
 
+from ._laid import Laid, laid
 from ._native import Gradient, Image, Path, Picture
 from .compositor import Node, is_maker, shader
 from .draw import Graphics
-from .elements.fill import Laid, laid
 
 __all__ = ["Masked", "mask"]
 

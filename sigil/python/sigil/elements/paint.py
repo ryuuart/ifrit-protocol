@@ -58,13 +58,13 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Callable
 
-from sigil import _native
+from sigil import _laid as laying
 from sigil import _length as lengths
+from sigil import _native
 from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, coefficients
 from . import clean, edging, effect, filtering, ink
 from . import border as borders
-from . import fill as fills
 from . import outline as outlines
 from . import shadow as shadows
 from . import stroke as lines
@@ -557,7 +557,7 @@ def _fill(graphics: Graphics, placed, filled, shape) -> None:
     if width <= 0 or height <= 0:
         return
     path = outlines.of(placed, shape)
-    paint, placing = fills.laid(filled, width, height)
+    paint, placing = laying.laid(filled, width, height)
     if placing is None:
         graphics.no_stroke()
         graphics.fill(paint)

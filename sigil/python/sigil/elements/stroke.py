@@ -24,12 +24,12 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Iterator
 
-from sigil import _native
+from sigil import _laid as laying
 from sigil import _length as lengths
+from sigil import _native
 from sigil.draw import Graphics
 from sigil.geometry import coefficients
 from . import band, corner, ink
-from . import fill as fills
 from . import outline as outlines
 
 __all__ = ["ALIGNMENTS", "LENGTHS", "NAMES", "READ", "Stroke", "declared", "draw", "strokes"]
@@ -211,7 +211,7 @@ def draw(graphics: Graphics, placed, listed: tuple[Stroke, ...], shape=None) -> 
     for one in reversed(listed):
         if one.width <= 0.0 or one.end <= one.start:
             continue
-        paint, placing = fills.laid(placed.ink if one.paint == ink.CURRENT else one.paint, width, height)
+        paint, placing = laying.laid(placed.ink if one.paint == ink.CURRENT else one.paint, width, height)
         line = _Line(graphics, one, paint, None if placing is None else coefficients(placing))
         near, far = {"inside": (-one.width, 0.0), "center": (-one.width / 2, one.width / 2),
                      "outside": (0.0, one.width)}[one.alignment]

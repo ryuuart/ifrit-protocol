@@ -11,6 +11,7 @@ import functools
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from sigil import _laid as laying
 from sigil import _native
 from sigil import _position as positions
 from sigil import compositor as composition
@@ -83,7 +84,7 @@ def _mask(name: str, value):
         if value.strip().lower() == "none":
             return None
         value = fills.css(value) or value
-    if (isinstance(value, (fills.Laid, _native.Gradient, _native.Image, composition.Node))
+    if (isinstance(value, (laying.Laid, _native.Gradient, _native.Image, composition.Node))
             or composition.is_maker(value) or callable(value)):
         return value
     raise TypeError(f"'{name}' takes a gradient, an image, a drawing or a composition, not {value!r}")

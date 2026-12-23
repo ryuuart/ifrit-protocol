@@ -49,24 +49,11 @@ from sigil import _angle as angles
 from sigil import _length as lengths
 from sigil import _native
 from sigil import _position as positions
-from sigil import color as colors
+from sigil._laid import Laid
+from sigil._stops import Stops, _along, _from_zero, _once_round, _spanned, _stops
 from sigil.geometry import Transform
 
-__all__ = ["Laid", "Linear", "Radial", "Sweep", "css", "laid", "linear", "radial", "sweep"]
-
-Stops = tuple[tuple[float, object], ...]
-
-
-class _Units(float):
-    """A stop's place that is a length along the gradient's line, in units, and a share of it only once that is laid."""
-
-    __slots__ = ()
-
-    def __eq__(self, other) -> bool:
-        return isinstance(other, _Units) and float(self) == float(other)
-
-    __hash__ = float.__hash__
-
+__all__ = ["Linear", "Radial", "Sweep", "css", "linear", "radial", "sweep"]
 
 #: What lies past a gradient's first and last stops.
 SPREADS = ("pad", "repeat", "reflect")
@@ -84,147 +71,6 @@ SIZES = ("closest-side", "farthest-side", "closest-corner", "farthest-corner")
 SHAPES = ("ellipse", "circle")
 
 
-class Laid:
-    """A fill worked out against the box it fills.
-
-    :meth:`lay` is given the box's width and height and answers what a
-    graphics fills with, and the transform that places that paint in the
-    box when it needs one.
-    """
-
-    def lay(self, width: float, height: float) -> tuple[object, Transform | None]:
-        raise NotImplementedError
-
-
-def _place(value, turning: bool = False) -> float:
-    if isinstance(value, str):
-        text = value.strip()
-        if turning and _is_angle(text):
-            return angles.read("a stop", text) / math.tau
-        if not turning and text.endswith(("px", "pt")):
-            return _Units(lengths.read("a stop", text, relative=False))
-        if text.endswith("%"):
-            try:
-                share = float(text[:-1])
-            except ValueError:
-                pass
-            else:
-                return lengths.ranged("a stop", share, "a place", value) / 100.0
-        raise ValueError(f"'{value}' is not where a stop stands: write a number, 0 to 1 across the gradient, or text "
-                         f"such as '20%' or {"'90deg'" if turning else "'12px'"}")
-    return lengths.number("a stop", value, "a place: a number, 0 to 1 across the gradient, or a percentage")
-
-
-def _color(value):
-    try:
-        colors.rgba(value)
-    except (TypeError, ValueError) as problem:
-        raise TypeError(f"a stop is a colour, or (colour, place), not {value!r}: {problem}") from None
-    return tuple(value) if not isinstance(value, str) else value
-
-
-def _stops(given, turning: bool = False) -> Stops:
-    """Stops as ``(place, colour)`` in the order given, with every place worked out unless one of them is a length."""
-    read = []
-    for stop in given:
-        placed = isinstance(stop, (tuple, list)) and len(stop) == 2
-        read.append((_place(stop[1], turning), _color(stop[0])) if placed else (None, _color(stop)))
-    if len(read) < 2:
-        raise ValueError("a gradient needs at least two stops")
-    return tuple(read) if any(isinstance(place, _Units) for place, _ in read) else _spaced(read)
-
-
-def _along(stops: Stops, length: float) -> Stops:
-    """Stops with every place a share of a line ``length`` units long."""
-    if not any(isinstance(place, _Units) for place, _ in stops):
-        return stops
-    return _spaced([(place / length if isinstance(place, _Units) else place, colour) for place, colour in stops])
-
-
-def _spaced(given) -> Stops:
-    """Stops with a place each: one given none stands evenly between the ones beside it."""
-    read = [list(stop) for stop in given]
-    if read[0][0] is None:
-        read[0][0] = 0.0
-    if read[-1][0] is None:
-        read[-1][0] = 1.0
-    # A stop placed before the one ahead of it stands where that one does.
-    furthest = -math.inf
-    for stop in read:
-        if stop[0] is not None:
-            stop[0] = furthest = max(furthest, stop[0])
-    index = 1
-    while index < len(read):
-        if read[index][0] is None:
-            after = next(later for later in range(index, len(read)) if read[later][0] is not None)
-            before, gap = read[index - 1][0], after - index + 1
-            for unplaced in range(index, after):
-                read[unplaced][0] = before + (read[after][0] - before) * (unplaced - index + 1) / gap
-            index = after
-        index += 1
-    return tuple((place, colour) for place, colour in read)
-
-
-def _spanned(stops: Stops, spread_method: str = "pad") -> tuple[float, float, Stops]:
-    """Where a gradient laid from 0 to 1 must start and end to hold every stop, and the stops laid along that.
-
-    Stops from 0 to 1 are answered as they are, with 0 and 1. One whose
-    stops are spread otherwise than by carrying on starts and ends at the
-    first and last of them.
-    """
-    if spread_method == "pad":
-        low, high = min(0.0, stops[0][0]), max(1.0, stops[-1][0])
-    else:
-        low, high = stops[0][0], stops[-1][0]
-    if low == 0.0 and high == 1.0 or low == high:
-        return (low, high, stops)
-    return (low, high, tuple(((place - low) / (high - low), colour) for place, colour in stops))
-
-
-def _from_zero(stops: Stops) -> Stops:
-    """Stops with those before 0 given up for the colour they make at 0.
-
-    The colour is mixed as a gradient mixes its stops, in sRGB with each
-    colour's channels multiplied by its alpha.
-    """
-    if stops[0][0] >= 0.0:
-        return stops
-    after = next((index for index, (place, _) in enumerate(stops) if place >= 0.0), None)
-    if after is None:
-        return ((0.0, stops[-1][1]), (1.0, stops[-1][1]))
-    (before, first), (beyond, second) = stops[after - 1], stops[after]
-    share = (0.0 - before) / (beyond - before) if beyond > before else 1.0
-    red, green, blue, alpha = (
-        start + (end - start) * share
-        for start, end in zip(_premultiplied(first), _premultiplied(second)))
-    mixed = (red / alpha, green / alpha, blue / alpha, alpha) if alpha > 0.0 else (0.0, 0.0, 0.0, 0.0)
-    return ((0.0, mixed), *stops[after:])
-
-
-def _once_round(stops: Stops, spread_method: str) -> tuple[float, Stops]:
-    """Stops that repeat or reflect as one round from 0: how long it is, and its stops from 0 to 1."""
-    first = stops[0][0]
-    length = stops[-1][0] - first
-    if spread_method == "reflect":
-        stops += tuple((2 * stops[-1][0] - place, colour) for place, colour in reversed(stops))
-        length *= 2.0
-    before = -math.ceil(first / length) * length
-    copies = tuple((place + before + length * turn, colour) for turn in (0, 1) for place, colour in stops)
-    # Cut where the round begins, and in a mirror where it ends.
-    begun = _from_zero(copies)
-    ended = _from_zero(tuple((length - place, colour) for place, colour in reversed(begun)))
-    return length, tuple(((length - place) / length, colour) for place, colour in reversed(ended))
-
-
-def _premultiplied(colour) -> tuple[float, float, float, float]:
-    red, green, blue, alpha = colors.rgba(colour)
-    return (red * alpha, green * alpha, blue * alpha, alpha)
-
-
-def _is_angle(text: str) -> bool:
-    return text.endswith(tuple(angles.UNITS)) and text[:1] in "+-.0123456789"
-
-
 def _toward(value) -> float | str | None:
     """A linear fill's direction when ``value`` is one: an angle, or the corner it runs toward."""
     if isinstance(value, bool):
@@ -239,7 +85,7 @@ def _toward(value) -> float | str | None:
         if len(sides) == 2 and frozenset(sides) in _CORNERS:
             return _CORNERS[frozenset(sides)]
         raise ValueError(f"'{value}' is not a direction: write 'to' and a side or a corner, such as 'to top right'")
-    if _is_angle(text):
+    if angles._is_angle(text):
         return angles.read("linear", text)
     return None
 
@@ -421,7 +267,7 @@ def css(text: str) -> Laid | None:
     try:
         if kind == "linear":
             head = " ".join(parts[0])
-            toward = [head] if parts[0][0] == "to" or _is_angle(head) else ["0rad"] if head == "0" else []
+            toward = [head] if parts[0][0] == "to" or angles._is_angle(head) else ["0rad"] if head == "0" else []
             return linear(*toward, *_listed(parts[len(toward):]), spread_method=spread_method)
         head = parts[0] if _heads(parts[0], kind) else []
         stops = _listed(parts[1:] if head else parts)
@@ -486,16 +332,3 @@ def _listed(parts: list[list[str]]) -> list:
             raise ValueError(f"'{' '.join(words)}' is not a stop: write a colour and one place or two")
         stops += [(colour, "0%" if place == "0" else place) for place in places] or [colour]
     return stops
-
-
-def laid(fill, width: float, height: float) -> tuple[object, Transform | None]:
-    """What a box ``width`` by ``height`` is filled with, and the transform placing that paint when it has one.
-
-    A :class:`Laid` fill is laid against the box and a function is asked
-    for the box's size; anything else is a paint already.
-    """
-    if isinstance(fill, Laid):
-        return fill.lay(width, height)
-    if callable(fill):
-        return (fill(width, height), None)
-    return (fill, None)

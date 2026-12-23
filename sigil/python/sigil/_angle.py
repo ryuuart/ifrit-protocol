@@ -26,3 +26,7 @@ def read(name: str, value) -> float:
         raise ValueError(f"'{value}' is not an angle for '{name}': write a number of radians, "
                          f"or text ending in {', '.join(sorted(UNITS))}")
     return lengths.number(name, value, "a number of radians or CSS angle text")
+
+
+def _is_angle(text: str) -> bool:
+    return text.endswith(tuple(UNITS)) and text[:1] in "+-.0123456789"

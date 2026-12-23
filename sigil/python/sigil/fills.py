@@ -46,9 +46,9 @@ from ._length import read as _units
 from ._native import Image, Path
 from ._position import distance as _length
 from ._position import origin as _point
+from ._stops import _stops as _read_stops
 from .color import Color, rgba
 from .compositor import Node, Shader, Shown, is_maker, shader
-from .elements.fill import _stops as _read_stops
 from .motion.chance import OCTAVES, _key
 
 __all__ = ["checker", "distance", "dots", "frame", "grain", "rays", "region", "rings", "stripes", "tile", "turbulence"]

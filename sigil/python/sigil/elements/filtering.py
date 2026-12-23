@@ -19,6 +19,7 @@ import math
 from contextlib import ExitStack
 from weakref import WeakKeyDictionary
 
+from sigil import _laid as laying
 from sigil import _native
 from sigil import _position as positions
 from sigil import compositor as composition
@@ -27,7 +28,6 @@ from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, Transform, coefficients
 from sigil.painter import Painter
 from . import clean, outline
-from . import fill as fills
 from .effect import Step
 
 __all__ = ["paint"]
@@ -312,7 +312,7 @@ def _lay_mask(graphics: Graphics, placed, by, width: float, height: float,
             return
         laid, placing = by.pattern(), Transform.scale(across / natural[0], down / natural[1])
     else:
-        laid, placing = fills.laid(by, width, height)
+        laid, placing = laying.laid(by, width, height)
     graphics.picture.fill(_native.Path.rect(0.0, 0.0, *(over or (width, height))), graphics._paint_of(laid),
                           coefficients(graphics.transform), False,
                           None if placing is None else coefficients(placing))

@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import re
 
+from sigil import _laid as laying
+from sigil import _length as lengths
 from sigil import _native
 from sigil import color as colors
 from sigil import compositor
-from sigil import _length as lengths
 from . import fill as fills
 
 __all__ = ["CURRENT", "parts", "read"]
@@ -75,9 +76,9 @@ def read(name: str, value):
             raise ValueError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}")
         return colors.in_range(f"'{name}'", numbers)
     if (isinstance(value, (_native.Gradient, _native.Image, _native.Pattern, compositor.Node)) or compositor.is_maker(value)
-            or (name in _LAID and (isinstance(value, fills.Laid) or callable(value)))):
+            or (name in _LAID and (isinstance(value, laying.Laid) or callable(value)))):
         return value
-    if isinstance(value, fills.Laid) or callable(value):
+    if isinstance(value, laying.Laid) or callable(value):
         raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: a fill laid against the box is a fill's or a "
                         f"stroke's alone, since a border and a text's glyphs are not laid against a box")
     raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}")
