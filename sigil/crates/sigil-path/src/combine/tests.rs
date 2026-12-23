@@ -167,3 +167,23 @@ fn tangled_paths_keep_the_sums_areas_have() {
         near(united - shared, excluded, 0.05);
     }
 }
+
+#[test]
+fn a_curve_less_itself_is_nothing_and_what_is_cut_apart_goes_back_together() {
+    let blob = svg("M0 0C40 -30 60 30 100 0C130 40 70 50 100 100C60 70 40 130 0 100Z");
+    for shape in [ellipse(0.0, 0.0, 50.0), ellipse(100.0, 100.0, 50.0), blob] {
+        assert_eq!(filled(Operation::Subtract, &[&shape, &shape]), BezPath::new());
+        assert_eq!(filled(Operation::Exclude, &[&shape, &shape]), BezPath::new());
+        let half = square(-60.0, -260.0, 330.0);
+        let (kept, left) = (filled(Operation::Intersect, &[&shape, &half]), filled(Operation::Subtract, &[&shape, &half]));
+        let whole = filled(Operation::Unite, &[&kept, &left]);
+        assert_eq!(sigil_picture::subpaths(&whole).len(), 1);
+        near(whole.area(), shape.area().abs(), 0.1);
+    }
+    // A thin strip that was drawn is no such remainder, and nor is a small square.
+    let strip = kurbo::Rect::new(0.0, 0.0, 100.0, 0.1).to_path(0.0);
+    near(filled(Operation::Unite, &[&strip]).area(), 10.0, 1e-6);
+    let mut beside = square(0.0, 0.0, 1000.0);
+    beside.extend(square(1010.0, 0.0, 0.02));
+    assert_eq!(sigil_picture::subpaths(&filled(Operation::Unite, &[&beside])).len(), 2);
+}

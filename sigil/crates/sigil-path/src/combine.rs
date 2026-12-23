@@ -170,7 +170,14 @@ fn closed(path: &BezPath) -> BezPath {
 /// for a contour that has closed up to a line.
 fn tidied(contour: &BezPath) -> Vec<PathEl> {
     const POINT: f64 = 8.0 * ACCURACY;
-    if contour.area().abs() <= contour.perimeter(ACCURACY) * POINT {
+    // A curve in one path and the same curve in another are cut at other
+    // places and fitted anew, and stand this far apart for it, which leaves
+    // a contour along them as thin.
+    const APART: f64 = 1e-2;
+    // How many times longer than it is wide such a contour is at the least.
+    const THIN: f64 = 100.0;
+    let (area, perimeter) = (contour.area().abs(), contour.perimeter(ACCURACY));
+    if area <= perimeter * POINT || area <= perimeter * APART && area * 4.0 * THIN <= perimeter * perimeter {
         return Vec::new();
     }
     let mut elements: Vec<PathEl> = Vec::new();
