@@ -38,7 +38,6 @@ CUT_DIAMETER = 210
 ORBIT, ORBIT_SECONDS = 150, 16
 
 PANEL_INK, PANEL_QUIET = "#d9dee8", "#7d8697"
-BLENDS = {"normal": "blend", "destination-out": "remove"}
 MASKS = {"hatch": "field"}
 
 
@@ -46,7 +45,7 @@ def describe(name, shown) -> str:
     """A layer's settings in words: its blend, its opacity where it is seen through, and what masks it."""
     opacity = f"{shown.opacity:.1f}" if shown.opacity < 1 else None
     mask = f"mask {MASKS[name]}" if name in MASKS else None
-    return " · ".join(filter(None, (BLENDS.get(shown.blend, shown.blend), opacity, mask)))
+    return " · ".join(filter(None, (shown.blend, opacity, mask)))
 
 
 def placed(drawing: Graphics, transform: Transform) -> Graphics:
