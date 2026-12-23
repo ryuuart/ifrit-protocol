@@ -27,6 +27,7 @@ mod place;
 mod settings;
 mod shaped;
 mod spacing;
+mod standing;
 #[cfg(test)]
 mod testing;
 mod units;
@@ -43,5 +44,6 @@ pub use spacing::SpacingTrim;
 pub use inline::{InlineBox, OBJECT, PlacedBox, VerticalAlign};
 pub use paragraph::{Align, Kerning, LineBreak, OpticalSizing, Paragraph, Partial, Span, Style};
 pub use place::Placed;
+pub use standing::{TextCombineUpright, TextOrientation};
 pub use vertical::WritingMode;
 pub use wrap::Wrap;

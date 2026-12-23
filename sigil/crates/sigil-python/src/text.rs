@@ -8,8 +8,8 @@ use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
 use sigil_text::{
     Align, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning, LineBreak,
-    OpticalSizing, Partial, Placed, SpacingTrim, Span, Style, VerticalAlign, Wrap, WritingMode,
-    OBJECT,
+    OpticalSizing, Partial, Placed, SpacingTrim, Span, Style, TextCombineUpright, TextOrientation,
+    VerticalAlign, Wrap, WritingMode, OBJECT,
 };
 
 use crate::convert::{affine, color, refused};
@@ -56,10 +56,10 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 22] = [
+const STYLE: [&str; 24] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
     "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break",
-    "color", "underline", "strikethrough",
+    "text_orientation", "text_combine_upright", "color", "underline", "strikethrough",
     "no_line_start", "no_line_end", "hanging_punctuation", "line_margin",
 ];
 
@@ -148,6 +148,13 @@ const LINE_BREAKS: [(&str, LineBreak); 5] = [
     ("normal", LineBreak::Normal),
     ("strict", LineBreak::Strict),
     ("anywhere", LineBreak::Anywhere),
+];
+
+/// How the characters of a column stand, each by its CSS name.
+const TEXT_ORIENTATIONS: [(&str, TextOrientation); 3] = [
+    ("mixed", TextOrientation::Mixed),
+    ("upright", TextOrientation::Upright),
+    ("sideways", TextOrientation::Sideways),
 ];
 
 /// The value `name` stands for in `table`, or a refusal saying what
@@ -244,6 +251,19 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "line_break" => {
                 let name: String = value.extract()?;
                 partial.line_break = Some(named(&LINE_BREAKS, &name, "a strictness of line breaking")?);
+            }
+            "text_orientation" => {
+                let name: String = value.extract()?;
+                partial.text_orientation = Some(named(&TEXT_ORIENTATIONS, &name, "a way characters stand in a column")?);
+            }
+            "text_combine_upright" => {
+                let written: String = value.extract()?;
+                partial.text_combine_upright = Some(TextCombineUpright::parse(&written).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "'{written}' does not say what is set across a column in the room of one character: use none, \
+                         all, or digits and a number from 2 to 4, such as 'digits 2'"
+                    ))
+                })?);
             }
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),

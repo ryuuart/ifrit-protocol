@@ -170,7 +170,7 @@ impl Paragraph {
         }
         // A mark that gives up its blank half is shaped by itself. The
         // feature is ahead of the ones written, which are heeded over it.
-        let half = if self.writing_mode.is_vertical() { HALF_HEIGHT } else { HALF_WIDTH };
+        let half = if self.stands() { HALF_HEIGHT } else { HALF_WIDTH };
         for range in spacing::meeting(&self.text) {
             let stated = stated_at(&stretches, whole, range.start);
             if stated.spacing_trim == SpacingTrim::Normal && spacing::has_blank_half(&self.text[range.clone()], stated.lang) {

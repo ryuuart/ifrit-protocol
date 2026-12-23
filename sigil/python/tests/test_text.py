@@ -34,6 +34,7 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
               "font_kerning": "optical", "features": '"liga" 0',
               "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
+              "text_orientation": "upright", "text_combine_upright": "digits 2",
               "color": "#ff0000", "underline": True, "strikethrough": True,
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3)}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"}
@@ -327,6 +328,44 @@ def test_in_a_column_a_box_stands_on_the_middle_the_characters_do(instrument):
                          inline_boxes=[text.InlineBox(10, 10)])
     (box,), character = layout.inline_boxes, layout.glyphs[0]
     assert box.x + box.width / 2 == character.x + character.advance / 2 == layout.width / 2
+
+
+def _column(content, instrument, **style):
+    """Text in a column twenty thick, whose Han characters are ten and whose Latin letters are six."""
+    return text.layout(content, size=10, line_height=2, writing_mode="vertical-rl",
+                       family=f"'Sigil Instrument Han Sans', '{instrument}'", **style)
+
+
+def test_a_number_is_set_across_a_column_in_the_room_of_one_character(instrument):
+    layout = _column("\u4e2d12\u4e2d", instrument, text_combine_upright="digits 2")
+    assert (layout.width, layout.height) == (20, 30)
+    assert [[glyph.character for glyph in cluster] for cluster in layout.clusters] == [[0], [1, 1], [3]]
+    left, right = layout.clusters[1]
+    assert left.y == right.y and left.x < right.x
+    # A span states it for a word of its own, which is narrowed to that room.
+    spanned = _column("\u4e2dab\u4e2d", instrument, spans=[(1, 3, {"text_combine_upright": "all"})])
+    assert spanned.height == 30
+    assert [round(glyph.x) for glyph in spanned.clusters[1]] == [5, 10]
+    assert _column("\u4e2dab\u4e2d", instrument).height == 32
+
+
+def test_letters_stand_upright_in_a_column_and_characters_lie_where_the_style_says(instrument):
+    upright = _column("ab", instrument, text_orientation="upright")
+    assert [round(glyph.x, 3) for glyph in upright.glyphs] == [7, 7]
+    assert round(upright.glyphs[1].y - upright.glyphs[0].y, 3) == 10
+    across = text.layout("\u4e2db", size=10, line_height=2, family=f"'Sigil Instrument Han Sans', '{instrument}'")
+    sideways = _column("\u4e2db", instrument, text_orientation="sideways")
+    assert [glyph.y for glyph in sideways.glyphs] == [glyph.x for glyph in across.glyphs]
+    # Lines that run across read neither.
+    assert text.layout("a12", size=10, family=instrument, text_orientation="upright",
+                       text_combine_upright="all").glyphs == text.layout("a12", size=10, family=instrument).glyphs
+
+
+def test_a_way_to_stand_in_a_column_css_does_not_name_is_refused():
+    with pytest.raises(ValueError, match="'turned' is not a way characters stand in a column: use mixed, upright or "):
+        text.layout("a", text_orientation="turned")
+    with pytest.raises(ValueError, match="'digits 7' does not say what is set across a column .*: use none, all, or "):
+        text.layout("a", text_combine_upright="digits 7")
 
 
 def test_a_line_says_where_its_faces_reach_whatever_its_height(instrument):

@@ -11,7 +11,11 @@ use parley::{
 };
 use sigil_core::Color;
 
-use crate::over_parley::{Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, Wrap, WritingMode, inline};
+use crate::over_parley::standing::JOINER;
+use crate::over_parley::{
+    Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextCombineUpright, TextOrientation, Wrap,
+    WritingMode, inline,
+};
 use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -115,6 +119,10 @@ pub struct Style {
     pub lang: String,
     /// How strictly the rules of where a line may break are kept.
     pub line_break: LineBreak,
+    /// How the characters of a column stand.
+    pub text_orientation: TextOrientation,
+    /// Which characters of a column are set across it in the room of one.
+    pub text_combine_upright: TextCombineUpright,
     pub color: Color,
     pub underline: bool,
     pub strikethrough: bool,
@@ -138,6 +146,8 @@ impl Default for Style {
             text_spacing_trim: SpacingTrim::Normal,
             lang: String::new(),
             line_break: LineBreak::Auto,
+            text_orientation: TextOrientation::Mixed,
+            text_combine_upright: TextCombineUpright::None,
             color: Color::BLACK,
             underline: false,
             strikethrough: false,
@@ -169,6 +179,8 @@ impl Style {
             text_spacing_trim,
             lang,
             line_break,
+            text_orientation,
+            text_combine_upright,
             color,
             underline,
             strikethrough
@@ -199,6 +211,8 @@ pub struct Partial {
     pub text_spacing_trim: Option<SpacingTrim>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
+    pub text_orientation: Option<TextOrientation>,
+    pub text_combine_upright: Option<TextCombineUpright>,
     pub color: Option<Color>,
     pub underline: Option<bool>,
     pub strikethrough: Option<bool>,
@@ -363,7 +377,7 @@ impl Paragraph {
             moves = self.optical_kerning(&mut measured);
         }
         let mut set = self.shape_moved(context, scratch, &moves);
-        if self.writing_mode.is_vertical() {
+        if self.stands() {
             inline::center_in_column(&mut set, &self.inline_boxes);
         }
         set
@@ -378,16 +392,19 @@ impl Paragraph {
         spacing: &[(Range<usize>, f32)],
     ) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
+        // Parley lets a line break beside any object unless told otherwise,
+        // where a joiner stands too.
         let kept_together = move |between: parley::LineBreakContext| {
-            (kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
+            let joined = between.before == JOINER || between.after == JOINER;
+            (joined || kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
         };
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
-        if !self.kinsoku.is_empty() {
+        if !self.kinsoku.is_empty() || self.text.contains(JOINER) {
             builder.set_line_break_override(Some(&kept_together));
         }
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
-        builder.set_vertical(self.writing_mode.is_vertical());
+        builder.set_vertical(self.stands());
         push_style(&self.style, |property| builder.push_default(property));
         for (index, span) in self.spans.iter().enumerate() {
             let start = span.range.start.min(self.text.len());

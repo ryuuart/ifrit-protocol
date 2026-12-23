@@ -174,6 +174,7 @@ impl Layout {
             .filter_map(|placed| {
                 let (left, _, middle) = *columns.get(placed.line)?;
                 let align = paragraph.inline_boxes.get(placed.index)?.vertical_align;
+                let middle = paragraph.stands().then_some(middle);
                 Some(placed.upend(align, left, middle, self.lines[placed.line].bottom))
             })
             .collect();

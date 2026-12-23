@@ -365,7 +365,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     Japanese are set, or ``"vertical-lr"`` for columns that stack from
     the left. Vertical text breaks its columns at ``height`` and takes no
     ``width``; each character stands upright or lies on its side as
-    Unicode says it does, and :attr:`Layout.lines` are the columns.
+    ``text_orientation`` says, and :attr:`Layout.lines` are the columns.
 
     With a ``flow`` the lines fill the stretches the flow opens, each
     aligned within its own, and ``width`` is not used. A flow is a
@@ -415,6 +415,16 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``no_line_start`` and ``no_line_end`` are characters, written one
     after another, that no line may start with and none may end with
     besides: each takes the character beside it along to its line.
+
+    ``text_orientation`` is how the characters of a column stand, by CSS's
+    names: ``"mixed"``, each as Unicode says it does, ``"upright"``, Latin
+    letters too, one below another, or ``"sideways"``, every one on its
+    side. ``text_combine_upright`` is CSS's too: with ``"all"`` the text it
+    is stated for, a span's most often, is set across the column in the
+    room of one character, and narrowed where it is wider, and with
+    ``"digits 2"``, or 3 or 4, every number of that many digits or fewer.
+    What is set so is one cluster of the layout. Horizontal text takes
+    neither.
 
     ``hanging_punctuation`` is CSS's: the marks that stand past the edges
     of the lines, so that the letters are what line up, for text set to a

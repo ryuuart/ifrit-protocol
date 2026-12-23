@@ -22,7 +22,7 @@ pub struct InlineBox {
 /// Where a box stands against the line it is in. The names are those of the
 /// CSS `vertical-align` property. In a column "up" is to the right, and the
 /// baseline a box is raised from is the column's middle, which its own
-/// middle stands on.
+/// middle stands on, unless the whole text lies on its side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum VerticalAlign {
     /// Its foot this far above the baseline, or below it when negative.
@@ -90,11 +90,12 @@ impl PlacedBox {
     }
 
     /// The box in the column its line becomes, whose left edge is `left`
-    /// and whose middle is `middle`, when the line's bottom is `bottom`.
-    pub(crate) fn upend(self, align: VerticalAlign, left: f32, middle: f32, bottom: f32) -> Self {
+    /// when the line's bottom is `bottom`. A raised box stands on `middle`,
+    /// the column's own, where its text stands upright.
+    pub(crate) fn upend(self, align: VerticalAlign, left: f32, middle: Option<f32>, bottom: f32) -> Self {
         Self {
-            x: match align {
-                VerticalAlign::Raised(distance) => middle + distance - self.height / 2.0,
+            x: match (align, middle) {
+                (VerticalAlign::Raised(distance), Some(middle)) => middle + distance - self.height / 2.0,
                 _ => left + bottom - self.y - self.height,
             },
             y: self.x,
@@ -135,9 +136,9 @@ pub(crate) fn center_in_column(set: &mut parley::Layout<Ink>, boxes: &[InlineBox
         return;
     };
     let middle = (face.ascent - face.descent) / 2.0;
-    let count = set.inline_boxes().len().min(boxes.len());
-    for index in 0..count {
-        if let VerticalAlign::Raised(distance) = boxes[index].vertical_align {
+    let count = set.inline_boxes().len();
+    for (index, object) in boxes.iter().enumerate().take(count) {
+        if let VerticalAlign::Raised(distance) = object.vertical_align {
             set.edit_inline_box(index, |placed| {
                 placed.vertical_align = parley::VerticalAlign::length(middle + distance - placed.height / 2.0);
             });

@@ -24,12 +24,7 @@ impl Paragraph {
     /// Vertical text is set the same way and then stood on end, so
     /// `width` is how long its columns may be.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
-        let layout = self.clamped(fonts, None);
-        if self.writing_mode.is_vertical() {
-            layout.upend(self)
-        } else {
-            layout
-        }
+        if self.writing_mode.is_vertical() { self.columns(fonts) } else { self.clamped(fonts, None) }
     }
 
     /// Shapes the text and sets it into `flow`, one line in every stretch
@@ -68,7 +63,7 @@ impl Paragraph {
         }
     }
 
-    fn clamped(&self, fonts: &mut Fonts, mut flow: Option<&mut dyn Flow>) -> Layout {
+    pub(crate) fn clamped(&self, fonts: &mut Fonts, mut flow: Option<&mut dyn Flow>) -> Layout {
         let mut whole = self.whole(fonts, again(&mut flow));
         let Some(unset) = self.unset_from(&whole) else {
             return whole;
