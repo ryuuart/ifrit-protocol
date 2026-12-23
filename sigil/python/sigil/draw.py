@@ -844,14 +844,15 @@ class Graphics:
                             self._paint_of(self._state.fill))
         self.picture.lay_paints(first, coefficients(self._state.transform))
 
-    def text_along(self, content, path: Path, start: float = 0.0) -> list:
+    def text_along(self, content, path: Path, start: float | str = 0.0, **options) -> list:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
 
         ``content`` is a string, set in the current type, or a layout
-        already set. The baseline lies on the path.
+        already set. The baseline lies on the path. ``start`` and
+        ``options`` are those of :meth:`sigil.text.Layout.along`.
         """
         layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
-        placed = layout.along(path, start)
+        placed = layout.along(path, start, **options)
         self.glyphs(layout, placed)
         return placed
 

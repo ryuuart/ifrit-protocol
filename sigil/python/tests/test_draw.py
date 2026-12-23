@@ -432,3 +432,19 @@ def test_a_paint_runs_through_text_on_the_device_as_on_the_cpu(needs_device, ins
         composed = painter.composition(graphics)
         shown.append(sigil.device().render(composed._native(), sources(painter.surfaces, 1.0), 240, 120).image())
     assert in_the_paint_of(*shown) > 100
+
+
+def test_text_along_a_path_takes_every_word_the_layout_takes_for_it(monkeypatch):
+    asked = []
+
+    def along(self, path, start=0.0, *, side="left"):
+        asked.append((path, start, side))
+        return []
+
+    monkeypatch.setattr(text.Layout, "along", along)
+    pen, path = Graphics(100, 100), Path.line(0, 50, 100, 50)
+    assert pen.text_along("ab", path, "50%", side="right") == []
+    pen.text_along("ab", path)
+    assert asked == [(path, "50%", "right"), (path, 0.0, "left")]
+    with pytest.raises(TypeError, match="sideways"):
+        pen.text_along("ab", path, sideways=True)
