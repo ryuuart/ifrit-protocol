@@ -14,6 +14,7 @@ mod chance;
 mod dabs;
 mod drive;
 mod rail;
+mod reading;
 mod stroke;
 
 pub use kurbo;

@@ -3,9 +3,8 @@ use sigil_core::{Error, Result};
 
 use crate::between::along;
 use crate::brush::Brush;
-use crate::chance::draw;
-use crate::drive::{Drive, Input};
 use crate::rail::Rail;
+use crate::reading::{Draw, Driven, Reading};
 use crate::stroke::Stroke;
 
 /// The most dabs one call lays, landed or not.
@@ -36,76 +35,6 @@ impl Dabs {
 
     pub fn is_empty(&self) -> bool {
         self.positions.is_empty()
-    }
-}
-
-/// What the draws of a dab are for. A drive's own draws come after these.
-#[derive(Clone, Copy)]
-enum Draw {
-    Landing,
-    Phase,
-    Bearing,
-    Reach,
-    Bristle,
-    Drives,
-}
-
-/// The settings that have drives, as the draws of their drives are numbered.
-#[derive(Clone, Copy)]
-enum Driven {
-    Size,
-    Scatter,
-    Density,
-    Flow,
-    Roundness,
-    Rotate,
-}
-
-/// What the drives of a dab read.
-struct Reading {
-    seed: u64,
-    subpath: u64,
-    step: u64,
-    bristle: u64,
-    pressure: f64,
-    speed: f64,
-    tilt: f64,
-    azimuth: f64,
-    twist: f64,
-    distance: f64,
-    progress: f64,
-}
-
-impl Reading {
-    fn draw(&self, purpose: u64, step: u64) -> f64 {
-        draw(self.seed, [purpose, step, self.bristle << 32 | self.subpath])
-    }
-
-    /// What each drive of a setting answers here. `alone` says whether they
-    /// are asked for one dab, with chances of its own, or for the brush as a
-    /// whole, which stands in the middle of every chance.
-    fn answers<'a>(&'a self, driven: Driven, drives: &'a [Drive], alone: bool) -> impl Iterator<Item = f64> + 'a {
-        drives.iter().enumerate().map(move |(index, drive)| {
-            drive.answer(match drive.input {
-                Input::Pressure => self.pressure,
-                Input::Speed => self.speed,
-                Input::Tilt => self.tilt,
-                Input::Azimuth => self.azimuth,
-                Input::Twist => self.twist,
-                Input::Distance => self.distance,
-                Input::Progress => self.progress,
-                Input::Bristle | Input::Random if !alone => {
-                    let (from, to) = drive.over;
-                    (from + to) / 2.0
-                }
-                Input::Bristle => self.draw(Draw::Bristle as u64, 0),
-                Input::Random => self.draw(Draw::Drives as u64 + driven as u64 + 8 * index as u64, self.step),
-            })
-        })
-    }
-
-    fn factor(&self, driven: Driven, drives: &[Drive], alone: bool) -> f64 {
-        self.answers(driven, drives, alone).product::<f64>().max(0.0)
     }
 }
 
