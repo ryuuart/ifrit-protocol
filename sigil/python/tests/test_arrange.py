@@ -178,3 +178,25 @@ def test_a_gap_said_for_columns_or_rows_alone_stands_in_for_the_one_said_for_bot
     held = arrange.cells(0, 0, 100, 100, columns=2, rows=2, gap=10, column_gap=20)
     assert held == [(0, 0, 40, 45), (60, 0, 40, 45), (0, 55, 40, 45), (60, 55, 40, 45)]
     assert arrange.cells(0, 0, 100, 100, columns=2, rows=2, row_gap=10)[3] == (50, 55, 50, 45)
+
+
+def test_points_are_contained_in_a_rectangle_in_their_own_proportions():
+    numpy = pytest.importorskip("numpy")
+    corners = [(0, 0), (4, 0), (4, 2)]
+    assert arrange.contain(corners, 0, 0, 100, 100).tolist() == [[0, 25], [100, 25], [100, 75]]
+    assert arrange.contain(corners, 10, 20, 100, 100, padding=30).tolist() == [[40, 60], [80, 60], [80, 80]]
+    # A cell is a rectangle, and lines keep their rows of four.
+    lines = numpy.array([(0, 0, 4, 0), (4, 0, 4, 2)])
+    fitted = arrange.contain(lines, *arrange.cells(0, 0, 200, 50, columns=2)[1])
+    assert fitted.tolist() == [[100, 0, 200, 0], [200, 0, 200, 50]]
+    # A part lands where it lies in the whole.
+    assert arrange.contain([(2, 1)], 0, 0, 100, 100, of=lines).tolist() == [[50, 50]]
+    # A line with no height fits by its width, and one point is centred.
+    assert arrange.contain([(0, 5), (2, 5)], 0, 0, 10, 10).tolist() == [[0, 5], [10, 5]]
+    assert arrange.contain([(9, 9)], 0, 0, 10, 10).tolist() == [[5, 5]]
+    assert len(arrange.contain(numpy.empty((0, 2)), 0, 0, 10, 10, of=lines)) == 0
+    for refused in (lambda: arrange.contain([(1, 2, 3)], 0, 0, 9, 9),
+                    lambda: arrange.contain(corners, 0, 0, 9, 9, padding=5),
+                    lambda: arrange.contain([(1, math.nan)], 0, 0, 9, 9)):
+        with pytest.raises(ValueError):
+            refused()

@@ -5,7 +5,8 @@ is a point and the angle a thing faces there, and its ``transform`` puts a
 drawing made round the origin at that point, turned to that angle; a
 :class:`Rectangle` is a corner and a size. ``along`` and ``ring`` deal a run of
 placements, ``on_path`` and ``on_ring`` answer one, ``nearest`` the one
-nearest a point, and ``cells`` divides a rectangle.
+nearest a point, ``cells`` divides a rectangle, and ``contain`` moves and
+scales points to fit one.
 
 A run occupies both ends of what it is dealt over, so the first thing
 stands at the start and the last at the end. Where the end is the start
@@ -27,17 +28,21 @@ same places.
 from __future__ import annotations
 
 import math
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from ._angle import read as read_angle
 from ._checked import MOST, numbers
 from ._checked import count as read_count
 from ._native import Path
+from ._numpy import numpy
 from ._position import distance as read_distance
 from ._travel import measured, stands, turn
 from .geometry import Transform
 
-__all__ = ["Placement", "Rectangle", "along", "cells", "nearest", "on_path", "on_ring", "ring"]
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike, NDArray
+
+__all__ = ["Placement", "Rectangle", "along", "cells", "contain", "nearest", "on_path", "on_ring", "ring"]
 
 #: How a thing turns where it stands: ``offset_rotate``'s values.
 OffsetRotate = Literal["auto", "reverse"] | str | float
@@ -226,6 +231,43 @@ def cells(x: float, y: float, width: float, height: float, *, columns: int = 1, 
                          f"the {width} by {height} they divide")
     return [Rectangle(x + (across + column_gap) * column, y + (down + row_gap) * row, across, down)
             for row in range(rows) for column in range(columns)]
+
+
+def contain(points: "ArrayLike", x: float, y: float, width: float, height: float, *, padding: float = 0.0,
+            of: "ArrayLike | None" = None) -> "NDArray":
+    """``points`` moved and scaled alike both ways, centred in a rectangle as large as fits it.
+
+    A row is ``(x, y)``, or several points one after another, such as the
+    ``(x0, y0, x1, y1)`` of a line, and what is answered has the shape that
+    was given. ``padding`` is the room left inside the rectangle all
+    round. ``of`` is the points whose bounds are fitted, ``points`` itself
+    until given, so a part of a drawing lands where it lies in the whole.
+    """
+    numbers(x=x, y=y, width=width, height=height, padding=padding)
+    if min(width, height) < 2 * padding or padding < 0.0:
+        raise ValueError(f"a padding of {padding!r} does not fit inside {width!r} by {height!r}")
+    points = _pairs("points", points)
+    whole = points.reshape(-1, 2) if of is None else _pairs("of", of).reshape(-1, 2)
+    if not len(points):
+        return points.copy()
+    if not len(whole):
+        raise ValueError("'of' takes one point or more")
+    low, high = whole.min(axis=0), whole.max(axis=0)
+    room, extent = numpy.array((width - 2 * padding, height - 2 * padding)), high - low
+    scale = (room[extent > 0.0] / extent[extent > 0.0]).min() if extent.any() else 1.0
+    placed = (points.reshape(-1, 2) - (low + high) / 2) * scale + (x + width / 2, y + height / 2)
+    return placed.reshape(points.shape)
+
+
+def _pairs(name: str, given: "ArrayLike") -> "NDArray":
+    """An array whose rows are points, ``x`` and ``y`` in turn."""
+    points = numpy.asarray(given, float)
+    if points.size == 0:
+        return points
+    if points.ndim < 1 or points.shape[-1] % 2 or not numpy.isfinite(points).all():
+        raise ValueError(f"'{name}' takes rows of finite numbers, x and y in turn, "
+                         f"not an array of the shape {points.shape}")
+    return points
 
 
 def _units(name: str, value: float | str, length: float) -> float:
