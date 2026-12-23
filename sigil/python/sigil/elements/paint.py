@@ -188,7 +188,11 @@ def _piece(placed) -> bool:
 
 
 def _pieces(placed) -> bool:
-    """Whether an element holds pieces and nothing else, and is not known to be painted every time itself."""
+    """Whether an element holds pieces and nothing else, and is not known to be painted every time itself.
+
+    One that holds an element too large for a piece is no such element, so
+    along a deep chain only what is near its end is recorded apart at once.
+    """
     return (placed.element.painters is None and not placed.element.kind.volatile(placed)
             and all(_piece(child) for child in placed.children))
 

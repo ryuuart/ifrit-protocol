@@ -28,6 +28,7 @@ from . import _position as positions
 from . import motion
 from .arrange import Rectangle
 from ._angle import read as read_angle
+from ._checked import number
 from .geometry import Transform
 from .motion.timeline import Origin
 from .motion.values import finite
@@ -287,9 +288,11 @@ def scramble(content: str, time: float, *, each: float | str = "30ms", duration:
         raise ValueError("'characters' is what an unsettled letter is drawn from, and holds none")
     if waiting is not None and len(waiting) != 1:
         raise ValueError(f"'waiting' is the one character a letter is until its turn, not {waiting!r}")
-    soonest, latest = settle if isinstance(settle, tuple) else (settle, settle)
-    finite(time=time, frequency=frequency, settle=soonest)
-    finite(settle=latest)
+    shares = tuple(settle) if isinstance(settle, (tuple, list)) else (settle, settle)
+    if len(shares) != 2:
+        raise ValueError(f"'settle' is a share of the duration or two of them, not {settle!r}")
+    soonest, latest = (number("settle", share, "a share from 0 to 1", least=0.0, most=1.0) for share in shares)
+    finite(time=time, frequency=frequency)
     lasts, step = motion.seconds(duration), motion.seconds(each)
     changes = [not (character.isspace() or unicodedata.combining(character)) for character in content]
     count = sum(changes)

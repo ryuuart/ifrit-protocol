@@ -223,3 +223,9 @@ def test_scrambled_text_settles_from_the_origin_a_stagger_takes():
     assert shown(1.05, "last") == "## ##e"
     assert shown(1.15, "center") == "#b cd#"
     assert shown(1.05, "edges") == "a# ##e"
+
+
+def test_a_share_a_letter_settles_in_is_from_nought_to_one():
+    for wrong in (-1, 3, (0.2, 1.5), (0.1, 0.2, 0.3), []):
+        with pytest.raises(ValueError, match="'settle'"):
+            glyphs.scramble("ab", 0.1, settle=wrong)
