@@ -70,8 +70,7 @@ def each(unit):
     def step(graphics, placed):
         for piece in glyphs.split(placed.text, unit):
             for glyph in piece.glyphs:
-                # A glyph's paint is laid from the glyph's own origin.
-                graphics.glyph(placed.text, glyph, paint=ramp(piece.box.x - glyph.x, piece.box.width))
+                graphics.glyph(placed.text, glyph, paint=ramp(piece.box.x, piece.box.width))
     return step
 
 
