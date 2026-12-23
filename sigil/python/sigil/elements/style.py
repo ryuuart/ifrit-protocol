@@ -342,6 +342,10 @@ class _Nothing(dict):
 NOTHING = _Nothing()
 
 
+#: The classes of values that are neither a maker nor a function and hold none.
+SIMPLE = frozenset({str, int, float, bool})
+
+
 # What declarations were read as: under each name, by the text or the whole
 # number written, the value painting takes and whether it holds an em or a
 # rem. The name and what was written decide a reading alone, and neither
@@ -380,7 +384,7 @@ def read(name: str, value):
     return _reading(name, value)[0] if name in READ else value
 
 
-def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool]:
+def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool, bool]:
     """An element's keyword arguments sorted into layout settings, own and inherited declarations.
 
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
@@ -389,13 +393,13 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     layout. ``typed`` is a layout's settings object, whose stated fields
     are settings too. Own and inherited declarations are read by
     :func:`read` on the way, unless ``reading`` is false because
-    ``given`` was read already, as a rule's declarations are; the last of
-    the four answered is whether one of them, once read, holds an em or a
-    rem.
+    ``given`` was read already, as a rule's declarations are. Answered
+    after the three are whether one of them, once read, holds an em or a
+    rem, and whether every one was given as a value of :data:`SIMPLE`.
     """
     # Each is a dict of its own from the first declaration it holds.
     settings = own = inherited = NOTHING
-    relative = False
+    relative, simple = False, True
     if typed is not None:
         if not dataclasses.is_dataclass(typed) or isinstance(typed, type):
             raise TypeError(f"'layout' takes a layout's settings, such as BoxLayout.Settings(...), not {typed!r}")
@@ -423,6 +427,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 settings = {}
             settings[name] = value
             continue
+        if value.__class__ not in SIMPLE:
+            simple = False
         if name in READ:
             if reading:
                 value, holds = _reading(name, value)
@@ -430,7 +436,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             elif not relative and name in _RELATIVE:
                 relative = _unresolved(name, value)
         declared[name] = value
-    return settings, own, inherited, relative
+    return settings, own, inherited, relative, simple
 
 
 def _unresolved(name: str, value) -> bool:

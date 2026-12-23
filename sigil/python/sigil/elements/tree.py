@@ -71,7 +71,9 @@ class Placed:
         # holds, while what is mounted here is what both describe; else
         # ``None``. Given again, it is known without being compared. It is
         # let go when another is given, or when anything here is described
-        # or stated otherwise.
+        # or stated otherwise. Each part of a tree keeps its own two, given
+        # when it was last gone into and when it was last passed over, so
+        # parts one in another may keep elements of as many descriptions.
         self._given: Element | None = None
         self.parent = parent
         self.children: list[Placed] = []
@@ -418,7 +420,7 @@ class Tree:
             surface = box(description, **self._declared)
             self._rem = self._size
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
-                                         (ROOT, None, self._rem))[0]
+                                         (ROOT, None, self._rem), 0)[0]
             self._watch()
             for placed in self._offsets:
                 if not clean.same(placed._offset, (0.0, 0.0)):
@@ -459,7 +461,8 @@ class Tree:
             raise RuntimeError(f"'{called}' is called from inside {_INSIDE[self._busy]}: a tree is described "
                                f"between its renders, lay-outs and paints, never inside one")
 
-    def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple) -> list[Placed]:
+    def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple,
+                   level: int) -> list[Placed]:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
         ``context`` is what it passes down: the type and ink in force in
@@ -467,13 +470,20 @@ class Tree:
         Only what changed is stated. Each child is brought up to its
         description here and what it holds by :meth:`_describe_children`,
         two calls a level, so that a tree is described as deep as the
-        interpreter's recursion allows.
+        interpreter's recursion allows. ``level`` is how many elements the
+        children are in.
 
         An element no longer described that states an ``ending_style``
         stays among its siblings until it has changed to it. One with a
         key that is described again before then is the same element, and
         turns back from where it is; one without is not looked for.
         """
+        # Comparing an element with all it holds goes through what is in it,
+        # and where it differs each of those is compared in turn. Below the
+        # first levels only those at a level that is a power of two are
+        # compared so, and the ones between are gone into, so what lies deep
+        # is not compared once for every element it is in.
+        whole = level < 5 or not level & (level - 1)
         before_these = old
         if self._moving and any(placed._leaving for placed in old):
             old = ([placed for placed in old if not placed._leaving]
@@ -498,7 +508,7 @@ class Tree:
                 elif not _unchanged(placed._context, context):
                     placed.element = element
                     self._state(placed, before, element, context)
-                elif not placed._altered and _described_as(placed, element):
+                elif not placed._altered and _described_as(placed, element, whole or not element.children):
                     result.append(placed)
                     continue
                 elif before._alike(element):
@@ -509,6 +519,10 @@ class Tree:
                     placed.element = element
                     if placed.own is before.own:
                         placed.own = element.own
+                    elif before._asked != element._asked:
+                        # Its paint is its own over a rule's, or in units or on
+                        # its way, and holds what the one before showed.
+                        self._state(placed, before, element, context)
                     if placed.shows is before.content:
                         placed.shows = element.content
                     if placed._styled is before:
@@ -516,7 +530,7 @@ class Tree:
                 else:
                     placed.element = element
                     self._state(placed, before, element, context)
-            self._describe_children(placed, element)
+            self._describe_children(placed, element, level)
             result.append(placed)
         if self._moving and any(placed._leaving for placed in before_these):
             return self._with_leaving(before_these, result, context)
@@ -603,7 +617,7 @@ class Tree:
             return (ROOT, None, self._rem)
         return (placed.inherited, placed._scope, self._rem)
 
-    def _describe_children(self, placed: Placed, element: Element) -> None:
+    def _describe_children(self, placed: Placed, element: Element, level: int) -> None:
         """Brings what a placed element holds up to its description, under what the element passes down."""
         placed._altered = False
         given, placed._given = placed._given, None
@@ -613,7 +627,7 @@ class Tree:
                 inside._given = held
         if not element.children and not placed.children:
             return
-        children = self._reconcile(placed, placed.children, element.children, self._context_of(placed))
+        children = self._reconcile(placed, placed.children, element.children, self._context_of(placed), level + 1)
         # Placed elements compare by identity, so this says whether any child is another or in another place.
         changed = children != placed.children
         placed.children = children
@@ -1186,16 +1200,19 @@ def _unchanged(before: tuple | None, context: tuple) -> bool:
     return before is not None and before[0] is context[0] and before[1] is context[1] and before[2] == context[2]
 
 
-def _described_as(placed: Placed, element: Element) -> bool:
+def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
     """Whether an element and everything in it is what is mounted here, so that nothing of it need be looked into.
 
     It is where it is the very element described or last given here, or
-    equals it in all it holds. One that cannot be compared is not, and is
-    left to be compared a piece at a time.
+    equals it in all it holds, which is asked only when ``whole`` is true.
+    One that cannot be compared is not, and is left to be compared a piece
+    at a time.
     """
     given = placed._given
     if element is given or element is placed.element:
         return True
+    if not whole:
+        return False
     try:
         # What was last given shares most with what is given next: whatever a sketch keeps and hands over again.
         if element._whole != (placed.element if given is None else given)._whole:

@@ -539,18 +539,21 @@ def test_an_element_set_inside_a_part_given_again_is_brought_back_by_an_equal_de
             assert tree.counts - before == Counts(), (keys, same)
 
 
+@dataclass
+class Lamp:
+    """A maker of one colour, equal to another of the same."""
+
+    shade: str
+    width: float = 10
+    height: float = 10
+
+    def _paint(self, painter):
+        graphics = Graphics(self.width, self.height)
+        graphics.clear(self.shade)
+        return graphics._paint(painter)
+
+
 def test_a_maker_equal_to_the_one_shown_takes_its_place():
-    @dataclass
-    class Lamp:
-        shade: str
-        width: float = 10
-        height: float = 10
-
-        def _paint(self, painter):
-            graphics = Graphics(self.width, self.height)
-            graphics.clear(self.shade)
-            return graphics._paint(painter)
-
     tree = Tree(40, 20)
     lamps = [Lamp("#ff0000"), Lamp("#ff0000")]
     for lamp in lamps:
@@ -559,6 +562,95 @@ def test_a_maker_equal_to_the_one_shown_takes_its_place():
     # The lamp described last is the one shown, as it is whenever it is painted.
     lamps[1].shade, lamps[1].width = "#0000ff", 20
     assert (pixels(tree).pixel(5, 5), tree.bounds("lamp")[2]) == ((0, 0, 255, 255), 20)
+
+
+def test_a_paint_step_or_a_declared_maker_or_function_equal_to_the_one_before_takes_its_place():
+    @dataclass
+    class Clearing:
+        shade: str
+
+        def __call__(self, graphics, *room):
+            graphics.clear(self.shade)
+
+    ways = [(Clearing, "paint", lambda step: step), (Clearing, "paint", lambda step: [step]),
+            (Lamp, "fill", lambda lamp: lamp), (Clearing, "fill", lambda function: function),
+            (Clearing, "filter", lambda function: [function])]
+    # With a rule beneath its own, with an em among them and with a transition, what the element shows is not
+    # the very dict it declares.
+    for makes, name, given in ways:
+        for beside in ({}, dict(classes="lit"), dict(border_radius="0em"), dict(transition="opacity 1s")):
+            tree, made = Tree(20, 20, sheet=[rule(".lit", opacity=1.0)]), [makes("#ff0000"), makes("#ff0000")]
+            for one in made:
+                tree.render(box(box(key="held", **{name: given(one)}, **beside)))
+            placed = tree.find("held")
+            shown = {"paint": lambda: placed.element.painters[0], "fill": lambda: placed.own["fill"],
+                     "filter": lambda: placed.own["filter"][0].function}[name]()
+            assert shown is made[1], (makes.__name__, name, beside)
+
+    # So one that changes after it is described is painted as it is by then.
+    tree, steps = Tree(20, 20), [Clearing("#ff0000"), Clearing("#ff0000")]
+    for step in steps:
+        tree.render(box(box(paint=step, width=10, height=10)))
+    steps[1].shade = "#0000ff"
+    assert pixels(tree).pixel(5, 5) == (0, 0, 255, 255)
+
+
+def test_a_bound_method_or_a_step_that_cannot_change_given_again_is_passed_over_and_no_steps_differ_from_unstated():
+    class Meter:
+        def step(self, graphics, placed):
+            graphics.clear("#ff0000")
+
+        def fill(self, width, height):
+            return "#00ff00"
+
+    @dataclass(frozen=True)
+    class Clearing:
+        shade: str
+
+        def __call__(self, graphics, placed):
+            graphics.clear(self.shade)
+
+    def described():
+        return box(box(paint=meter.step), box(fill=meter.fill), box(paint=Clearing("#0000ff")))
+
+    meter, tree = Meter(), Tree(20, 20)
+    tree.render(described())
+    before = tree.root.children[0].element
+    tree.render(described())
+    assert tree.root.children[0].element is before
+
+    # An element with an empty list of steps paints nothing of its own, and one that states none its fill.
+    tree = Tree(20, 20)
+    for paint, painted in ((None, (255, 0, 0, 255)), ([], (0, 0, 0, 0)), (None, (255, 0, 0, 255))):
+        tree.render(box(box(paint=paint, fill="#ff0000", width=10, height=10)))
+        assert pixels(tree).pixel(5, 5) == painted
+
+
+def test_what_lies_deep_beside_a_change_is_compared_a_few_times_and_not_once_for_every_element_it_is_in():
+    def described(depth, last):
+        element = row(Element(GAUGE, key="deep", level=Level(1)), text(last))
+        for _ in range(depth):
+            element = box(element)
+        return element
+
+    compared = []
+    for depth in (30, 60, 120):
+        tree = Tree(100, 100)
+        tree.render(described(depth, "a"))
+        Level.compared.clear()
+        before = tree.counts
+        tree.render(described(depth, "b"))
+        compared.append(len(Level.compared))
+        assert (tree.counts - before).stated == 1
+    # Twice as deep is one comparison more.
+    assert compared[1] - compared[0] == compared[2] - compared[1] == 1 and compared[0] <= 10
+
+
+def test_a_filter_read_from_text_refuses_to_be_written_into_as_every_element_with_the_text_shares_it():
+    first = box(filter="blur(4px)").own["filter"][0]
+    with pytest.raises(TypeError):
+        first.named["deviation"] = 99
+    assert box(filter="blur(4px)").own["filter"][0].named == {"deviation": 4.0}
 
 
 def test_an_element_whose_kind_is_volatile_is_asked_its_size_in_a_part_that_did_not_change():
@@ -3381,10 +3473,10 @@ def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not
     assert len(scope._matched) == 2 and first._index is not None
     # The same scope, with what it matched, and the sheet built anew is never indexed, whether or not the holder
     # is stated anew with it.
-    for fill in (None, "#ffffff"):
-        again = described().restated(fill=fill)
+    for again, stated in ((described(), 0), (described().restated(fill="#ffffff"), 1)):
+        before = tree.counts
         tree.render(again)
-        assert holder._scope is scope and again.sheet._index is None
+        assert ((tree.counts - before).stated, holder._scope is scope, again.sheet._index) == (stated, True, None)
     assert [child.inherited["ink"] for child in holder.children] == ["#000005", "#000005"]
     # Where no sheet is in force an element is styled by its own keywords, not a copy of them.
     tree = Tree(100, 100)

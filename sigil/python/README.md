@@ -1034,21 +1034,32 @@ order, as children without keys are; keys are equal as a dict's are, so
 element equal to the one mounted in its place, in everything it holds
 too, under the same type, ink, sheets and rem as before, is passed over
 with everything in it: the two are compared as they were written, in one
-step however much they hold. One equal in everything but its children,
-or written otherwise and read the same, is not styled, resolved or told
-to the layout again, and the tree goes on to what it holds. So a
+step however much they hold. Where they differ the tree goes on to each
+element in them, comparing it so in turn in the first levels and below
+those only at the levels that are a power of two, so what lies deep is
+compared a few times and not once for every element it is in. One equal
+in everything but its children, or written otherwise and read the same,
+is not styled, resolved or told to the layout again, and the tree goes
+on to what it holds. So a
 description equal to the last states nothing again, and a sketch that
 keeps an element it built and hands it over each frame pays not even the
 comparison for that part of the tree: for each part it passes over, the
-tree keeps the element last given beside the one mounted. A value that
-cannot be compared, such as an array, differs from every other. What an
-image or a canvas shows is the one last given, so a new maker takes the
-place of an equal one, while a value in a declaration may be kept in
-place of an equal one given later. The tree relies on an element being a
-value: it is never changed after it is made, nor is what it declares,
-and a changed one is a new element. An element stated anew passes down the
-same type it did when what it passes down is equal, so what is in it is
-not stated on its account.
+tree keeps the element last given beside the one mounted. The parts of a
+tree are passed over from different descriptions on, so it may hold
+elements, and the values they declare, of about one earlier description
+for each level it is deep; all are let go with it. A value that
+cannot be compared, such as an array, differs from every other. What is
+asked what it shows whenever it is painted is the one last given, though
+it equals the one before: what an image or a canvas shows, a paint step,
+and a maker or a function that is a declaration's value or in a list
+given as one. Anything else may be kept in place of an equal one given
+later: any other value or key, a step, a maker or a function that can be
+hashed and so does not change, and a maker that is an `ink`, that a
+rule states or that a composition holds. The tree relies on an element
+being a value: it is never changed after it is made, nor is what it
+declares, and a changed one is a new element. An element stated anew
+passes down the same type it did when what it passes down is equal, so
+what is in it is not stated on its account.
 
 A render that raises, whatever raised (the description, a declaration
 refused, the layout or a kind), leaves nothing mounted, and the next
@@ -2878,13 +2889,6 @@ with what is published on the machine now.
   reads the changed values. A test should require that a write to the
   settings fails and that editing the original list leaves the bounds
   and pixels of both trees unchanged.
-- An element that differs from the one mounted has each element in it
-  compared anew, though comparing the two already went through those
-  before the difference. A change under many elements, one in another,
-  so compares what is beneath each of them once for every one it is in.
-  Each element should be compared once a render. A test should count the
-  comparisons of a value declared at the bottom of a chain in which
-  something after it changed, and find one however long the chain.
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
 - A composition shown in a drawing is made at its size in units times

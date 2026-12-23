@@ -8,7 +8,9 @@ are equal.
 from __future__ import annotations
 
 import functools
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from .. import _native
 from .. import compositor as composition
@@ -33,7 +35,11 @@ class Step:
 
     function: object
     given: tuple = ()
-    named: dict = field(default_factory=dict)
+    #: Read only, and a copy of what was given: a filter's text is read once for every element that states it.
+    named: Mapping = field(default_factory=dict)
+
+    def __post_init__(self):
+        object.__setattr__(self, "named", MappingProxyType(dict(self.named)))
 
     def __call__(self, drawing) -> composition.Node:
         made = self.function(drawing, *self.given, **self.named)

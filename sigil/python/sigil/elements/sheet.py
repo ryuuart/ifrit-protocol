@@ -200,7 +200,7 @@ class Matched:
         merged: dict = {}
         for each in rules:
             merged = style.overlaid(merged, each.declared)
-        self.settings, self.own, self.inherited, self.relative = style.declarations(kind, merged, reading=False)
+        self.settings, self.own, self.inherited, self.relative, _ = style.declarations(kind, merged, reading=False)
 
     def styled(self, element):
         """``element`` as if the rules' declarations were written on it beneath its own keywords.
