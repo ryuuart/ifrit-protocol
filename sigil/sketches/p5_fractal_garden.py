@@ -64,12 +64,6 @@ def grow(center, time):
         start, length = np.tile(end, 2), length * SHORTER
 
 
-def strokes(start, end):
-    """One path of separate lines."""
-    ends = np.stack([start.real, start.imag, end.real, end.imag], axis=1)
-    return Path.from_svg("M%.2f %.2fL%.2f %.2f" * len(ends) % tuple(ends.ravel().tolist()))
-
-
 @sketch(size=(900, 900), capture_at=0.05, tags=("Drawing/Generative",))
 class P5FractalGarden:
     def setup(self):
@@ -88,7 +82,7 @@ class P5FractalGarden:
         canvas.stroke_cap("round")
         for generation, (start, end) in enumerate(grow(complex(x, y), time)):
             canvas.stroke_weight(1.35 + 0.52 * (FORKS - generation))
-            canvas.path(strokes(start, end))
+            canvas.path(Path.lines(np.stack([start, end], axis=1).view(float).round(2)))
 
         self.tips.clear()
         self.tips.no_stroke()
