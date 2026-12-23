@@ -31,7 +31,7 @@ from functools import lru_cache
 from typing import Literal, TypeAlias, TypeVar, overload
 
 from ._checked import count as read_count
-from ._checked import MOST, endless, numbers
+from ._checked import MOST, endless, number, numbers
 from ._checked import seed as read_seed
 from ._native import Path
 from ._position import distance as read_distance
@@ -96,7 +96,8 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
     ``corner_radius`` and ``corner_shape`` are one for every corner, or two
     to four clockwise from the top left. Radii too large for the rectangle
     are all scaled down together until they fit; one written
-    ``"min(26px, 45%)"`` leaves some of its side standing instead.
+    ``"min(26px, 45%)"`` leaves some of its side standing instead. One
+    below 0 is refused, as CSS refuses it.
     """
     numbers(x=x, y=y, width=width, height=height)
     right, bottom = x + width, y + height
@@ -140,8 +141,8 @@ def polygon(points: Iterable[Point], *, corner_radius: float = 0.0, corner_shape
     A radius too large for a side is scaled down at every corner alike.
     """
     points = _points(points)
-    corner_radius = endless("corner_radius", corner_radius)
-    if corner_radius <= 0.0:
+    corner_radius = _not_below_zero(endless("corner_radius", corner_radius), corner_radius)
+    if corner_radius == 0.0:
         return Path.polygon(points)
     corners = [point for index, point in enumerate(points) if point != points[index - 1]]
     if len(corners) < 3:
@@ -213,7 +214,7 @@ def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radi
     corners = _around(points * 2, (radius, radius * inner), start, x, y)
     if waist == 0.0:
         return polygon(corners, corner_radius=corner_radius, corner_shape=corner_shape)
-    if corner_radius > 0.0:
+    if _not_below_zero(endless("corner_radius", corner_radius), corner_radius) > 0.0:
         raise ValueError("a star takes a corner_radius or a waist, not both")
     made = Path()
     made.move_to(*corners[0])
@@ -599,16 +600,17 @@ def rounded(shape, distance):
 
     The same length is cut from both sides of a corner whatever its angle,
     and never more than half of either, so a sharp tip keeps its reach
-    where a radius would cut it far down. Curved sides are cut as straight
-    ones are; where two run smoothly into each other there is no corner,
-    and the ends of an open line stay.
+    where a radius would cut it far down. A ``distance`` of 0 leaves the
+    shape as it is, and one below 0 is refused. Curved sides are cut as
+    straight ones are; where two run smoothly into each other there is no
+    corner, and the ends of an open line stay.
 
     A path answers a path, its ``distance`` in the path's own units. A
     function of a box, such as :func:`inset` or what :func:`inscribed`
     answers, gives another, whose ``distance`` is in the element's units
     however large the box is.
     """
-    numbers(distance=distance)
+    distance = number("distance", distance, "a length of 0 or more", least=0.0)
     if isinstance(shape, Path):
         return bend_corners(shape, distance)
     if not callable(shape):
@@ -681,12 +683,32 @@ def _four(name: str, value: Value | Sequence[Value]) -> tuple[Value, Value, Valu
 def _radius(value: float | str, side: float) -> float:
     """A corner's radius along a side, in units."""
     if not isinstance(value, str):
-        return endless("corner_radius", value)
+        return _not_below_zero(endless("corner_radius", value), value)
     text = value.strip()
     if text.startswith("min(") and text.endswith(")"):
-        return min(_radius(part, side) for part in text[4:-1].split(","))
+        return min(_radius(part, side) for part in _listed(text[4:-1]))
     amount, share = read_distance("corner_radius", text, relative=False)
+    _not_below_zero(amount, text)
     return amount * side if share else amount
+
+
+def _not_below_zero(radius: float, written: float | str) -> float:
+    """A corner's radius, or the refusal of one below 0, quoting it as it was ``written``."""
+    if radius < 0.0:
+        raise ValueError(f"'corner_radius' is 0 or more, not {written!r}")
+    return radius
+
+
+def _listed(text: str) -> list[str]:
+    """The parts of CSS text between its commas, a function among them whole with the commas in its brackets."""
+    parts, depth = [""], 0
+    for character in text:
+        depth += (character == "(") - (character == ")")
+        if character == "," and depth == 0:
+            parts.append("")
+        else:
+            parts[-1] += character
+    return parts
 
 
 def _stood_in(width: float, height: float, distance: float | Sequence[float]) -> tuple[float, float, float, float]:

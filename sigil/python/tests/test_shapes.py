@@ -429,3 +429,31 @@ def test_corner_shapes_are_read_alike_by_a_shape_and_by_an_element():
             shapes.xywh(0, 0, 40, 30, corner_radius=8, corner_shape=refused)
         with pytest.raises(ValueError, match="'corner_shape' takes"):
             box(corner_shape=refused)
+
+
+def test_a_corner_is_cut_by_no_less_than_nothing():
+    corners = [(0, 0), (9, 0), (9, 9)]
+    for call in (lambda: shapes.xywh(0, 0, 96, 44, corner_radius=-1),
+                 lambda: shapes.inset(96, 44, corner_radius="-10%"),
+                 lambda: shapes.inset(0, 44, corner_radius="-10%"),
+                 lambda: shapes.inset(96, 44, corner_radius=(4, "-1px")),
+                 lambda: shapes.rect(top=0, right=9, bottom=9, left=0, corner_radius=((1, -1), 0)),
+                 lambda: shapes.inset(96, 44, corner_radius="min(26px, -1px)"),
+                 lambda: shapes.inset(96, 44, corner_radius=-math.inf),
+                 lambda: shapes.polygon(corners, corner_radius=-1),
+                 lambda: shapes.regular_polygon(corner_radius=-1), lambda: shapes.star(corner_radius=-1),
+                 lambda: shapes.star(corner_radius=-1, waist=0.1)):
+        with pytest.raises(ValueError, match="'corner_radius' is 0 or more, not"):
+            call()
+    for shape in (shapes.star(), shapes.inscribed(shapes.star())):
+        with pytest.raises(ValueError, match="'distance' takes a length of 0 or more, and -1 is below 0"):
+            shapes.rounded(shape, -1)
+
+
+def test_the_least_of_several_radii_may_itself_be_one_of_several():
+    cut = partial(shapes.inset, 96, 44)
+    assert cut(corner_radius="min(26px, min(10px, 45%))") == cut(corner_radius=10)
+    assert cut(corner_radius="min(min(26px, 45%), 30px)") == cut(corner_radius="min(26px, 45%)")
+    for refused in ("min(26px, min(10px, 45%)", "min(26px))", "min()", "min(4px), min(5px)"):
+        with pytest.raises(ValueError, match="'corner_radius'"):
+            cut(corner_radius=refused)
