@@ -86,6 +86,13 @@ impl fmt::Display for Transcribed<'_> {
                     Number(f64::from(first.1)),
                     Painted(&run.paint)
                 )?;
+                // Where a variable face stands on its axes, each from -1 to 1, unless it is the drawing it starts from.
+                if run.coords.iter().any(|coord| *coord != 0) {
+                    f.write_str(" coords")?;
+                    for coord in &run.coords {
+                        write!(f, " {}", Number(f64::from(*coord) / 16384.0))?;
+                    }
+                }
                 if run.stroke.is_some() {
                     f.write_str(" stroked")?;
                 }
@@ -363,6 +370,21 @@ mod tests {
 
     fn ink() -> Color {
         Color::parse("#f5d66e").unwrap()
+    }
+
+    #[test]
+    fn a_run_says_where_a_variable_face_stands_on_its_axes() {
+        let font = crate::test_fonts::fonts().remove(0).1;
+        let said = |coords: &[i16]| {
+            let mut picture = Picture::new();
+            picture.glyphs(crate::GlyphRun {
+                coords: coords.to_vec(),
+                ..crate::test_fonts::run(&font, 20.0, Affine::IDENTITY, None)
+            });
+            picture.transcript()
+        };
+        assert_eq!(said(&[0, 0]), said(&[]));
+        assert_eq!(said(&[8192, -16384]), said(&[]).replace("#8bd0bd", "#8bd0bd coords 0.5 -1"));
     }
 
     #[test]
