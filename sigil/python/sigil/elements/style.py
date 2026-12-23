@@ -62,7 +62,8 @@ from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "bound", "declarations", "overlaid", "read", "resolved"]
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "bound", "declarations", "in_units", "overlaid", "read",
+           "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with and how its fills blend, its border's colours and styles, how its corners are rounded or cut, the
@@ -77,12 +78,18 @@ GROUP = frozenset({"opacity", "blend", "blur"}) | effect.EFFECTS
 #: The declarations that paint an element: what every kind this package offers reads.
 PAINT = BOX | GROUP | TRANSFORM
 
+#: The declarations that say how the lines of a whole text are set, each an
+#: argument of that name of :func:`sigil.text.layout`: where they and the last
+#: of them are aligned, where a justified one opens, and what a text's box is
+#: trimmed to.
+SETTING = frozenset({"align", "text_align_last", "text_justify", "text_box_edge"})
+
 #: The declarations text is set by, which an element takes from the one it
 #: is in when it states none: the ink text is painted in, how its lines are
-#: aligned, the shadows its glyphs cast, and every text style property but
+#: set, the shadows its glyphs cast, and every text style property but
 #: its colour, which is the ink; how the pixels of images are shown; and the
 #: variables a declaration takes by name.
-INHERITED = frozenset({"ink", "align", "text_shadow", "image_rendering", "variables"} | (set(_TEXT_STYLE) - {"color"}))
+INHERITED = (SETTING | {"ink", "text_shadow", "image_rendering", "variables"} | set(_TEXT_STYLE)) - {"color"}
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.
@@ -162,11 +169,25 @@ def _size(name: str, value) -> float | str:
     return size
 
 
-def _line_height(name: str, value) -> float | None:
-    """How tall a line is: a multiple of the size, zero or more, or for ``"normal"`` ``None``, as tall as the face asks."""
-    if isinstance(value, str) and value == "normal":
-        return None
-    return lengths.number(name, value, "a multiple of the size, a number such as 1.2, or 'normal'", least=0.0)
+def _line_height(name: str, value) -> float | str:
+    """How tall a line is: a multiple of the size, zero or more, a length, or ``"normal"``, as tall as the face asks.
+
+    A number is a multiple, so a length is text that names its unit, and
+    stays text once it is in units: ``"16.0px"``.
+    """
+    takes = "a multiple of the size, a number such as 1.2, a length as text, such as '22px' or '1.2em', or 'normal'"
+    if not isinstance(value, str):
+        return lengths.number(name, value, takes, least=0.0)
+    text = value.strip()
+    if text == "normal":
+        return text
+    try:
+        # Text with no unit might mean either, so it is refused.
+        height = lengths.read(name, text if text[-1:].isalpha() else "")
+    except ValueError:
+        raise ValueError(f"'{name}' takes {takes}, not {value!r}") from None
+    lengths.ranged(name, lengths.resolved(height, 1.0, 1.0), takes, value, least=0.0)
+    return height if isinstance(height, str) else f"{height!r}px"
 
 
 def _weight(name: str, value) -> float:
@@ -205,7 +226,7 @@ def _truth(name: str, value) -> bool:
     return value
 
 
-# The declarations a text is set by that are text, each with what it says and one of its values.
+# The declarations a text is set by that are words, each with what it says and one of its values.
 _WORDED = {
     "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
     "font_kerning": ("how letters are kerned", "normal"),
@@ -217,6 +238,10 @@ _WORDED = {
     "hanging_punctuation": ("which marks hang past the edges of the lines", "first allow-end last"),
     "text_orientation": ("how the characters of a column stand", "upright"),
     "text_combine_upright": ("what is set across a column in the room of one character", "all"),
+    "text_align_last": ("where the last line of a paragraph sits", "justify"),
+    "text_justify": ("where a justified line opens", "inter-character"),
+    "text_box_trim": ("which ends of a text are cut back to its letters", "trim-both"),
+    "text_box_edge": ("what of the letters a text is cut back to", "cap alphabetic"),
 }
 
 
@@ -226,7 +251,10 @@ def _worded(name: str, value) -> str:
     if not isinstance(value, str):
         raise TypeError(f"'{name}' takes {what} as text, such as '{such}', not {value!r}")
     try:
-        _native.Paragraph("", {name: value})
+        if name in _TEXT_STYLE:
+            _native.Paragraph("", {name: value})
+        else:
+            _native.Paragraph("", {}, **{name: value})
     except ValueError as problem:
         raise ValueError(f"'{name}' takes {what}: {problem}") from None
     return value
@@ -355,7 +383,7 @@ READ = {
 # ones among them that hold values with lengths of their own, each with
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
-                       "letter_spacing", "word_spacing", "line_margin", "box_shadow", "text_shadow", "outline_width", "outline_offset",
+                       "letter_spacing", "word_spacing", "line_height", "line_margin", "box_shadow", "text_shadow", "outline_width", "outline_offset",
                        "mask_size", "offset_distance", "object_position",
                        "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}
@@ -492,8 +520,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 varies = varies or variable.holds(value)
     declares = kind.declares
     for name, value in given.items():
-        # Read already, ``None`` is a value: a ``line_height`` as tall as the face asks.
-        if value is None and reading:
+        if value is None:
             if name in settings:
                 del settings[name]
             continue
@@ -560,7 +587,11 @@ def _unresolved(name: str, value) -> bool:
     return lengths.unresolved(value)
 
 
-def _in_units(name: str, value, em: float, rem: float):
+def in_units(name: str, value, em: float, rem: float):
+    """What a declaration :data:`READ` has read is with every em in it times ``em`` and every rem times ``rem``."""
+    if name == "line_height":
+        # A number is a multiple of the size, so a length keeps its unit.
+        return f"{lengths.resolved(value, em, rem)!r}px" if lengths.unresolved(value) else value
     if name in _HOLDING:
         return tuple(dataclasses.replace(each, **{part: lengths.resolved(getattr(each, part), em, rem)
                                                   for part in _HOLDING[name]})
@@ -574,6 +605,6 @@ def resolved(declared: dict, em: float, rem: float) -> dict:
     The same dictionary when none holds an em or a rem, so declarations
     that state none are never copied.
     """
-    changed = {name: _in_units(name, value, em, rem) for name, value in declared.items()
+    changed = {name: in_units(name, value, em, rem) for name, value in declared.items()
                if name in _RELATIVE and _unresolved(name, value)}
     return {**declared, **changed} if changed else declared

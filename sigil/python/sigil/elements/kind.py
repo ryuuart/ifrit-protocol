@@ -43,7 +43,7 @@ from . import columns as columned
 from . import paint as painting
 from . import thread as threads
 from .span import flat
-from .style import FITS, PAINT
+from .style import FITS, PAINT, SETTING
 
 __all__ = ["BOX", "CANVAS", "FITS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
 
@@ -179,6 +179,7 @@ class _Text(Kind):
 
     name = "text"
     measured = True
+    declares = PAINT | {"text_box_trim"}
 
     def depends(self, placed) -> object:
         inherited = placed.inherited
@@ -189,7 +190,9 @@ class _Text(Kind):
         if stretches:
             stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
                               for start, end, stated in stretches)
-        options = {**placed.element.options, "align": inherited["align"]}
+        options = {**placed.element.options, **{name: value for name, value in inherited.items() if name in SETTING}}
+        if "text_box_trim" in placed.own:
+            options["text_box_trim"] = placed.own["text_box_trim"]
         for name in ("indent", "paragraph_spacing"):
             # An em is times the size of the text's own type.
             options[name] = lengths.resolved(options[name], *placed._sizes)
@@ -327,7 +330,9 @@ class _Text(Kind):
     def leftward(placed) -> bool:
         """Whether every line of the element's text starts at the left of the room it is set in, or the top of a column, however long that room is."""
         align = placed.inherited["align"]
-        return align == "left" or (align == "start" and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
+        last = placed.inherited.get("text_align_last", "auto")
+        aligned = {align, align if last == "auto" else last}
+        return aligned == {"left"} or (aligned <= {"left", "start"} and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
 
     @staticmethod
     def _laid_out(placed, extent: float) -> None:

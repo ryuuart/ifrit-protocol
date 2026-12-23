@@ -65,7 +65,7 @@ _LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "size": 0.0, "line_
           "weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
 _MOST = {"opacity": 1.0, "weight": 1000.0}
 # The settings whose numbers are zero or more.
-_UNSIGNED = re.compile(r"(?:(?:min_|max_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|"
+_UNSIGNED = re.compile(r"(?:(?:min_|max_|line_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|"
                        r"grid_(?:template|auto)_.*)$")
 # The settings that hold numbers with nothing between them: which line of a grid.
 _LINES = re.compile(r"grid_(?:row|column)(?:_start|_end)?$")

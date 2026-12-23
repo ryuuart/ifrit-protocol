@@ -10,10 +10,11 @@ The text is still one paragraph: it breaks into lines, aligns and is
 measured as a whole, and a span changes only how its own characters are
 set and painted.
 
-A span's ``size``, ``letter_spacing`` and ``word_spacing`` are lengths,
-read as an element's are. Its ``size`` in ems is times the size of what
-it is in, the text or the span round it; its spacing in ems is times its
-own size; a rem is times the size of the tree's root. :func:`resolved`
+A span's ``size``, ``letter_spacing``, ``word_spacing`` and
+``line_height`` take lengths, read as an element's are. Its ``size`` in
+ems is times the size of what it is in, the text or the span round it;
+the others in ems are times its own size; a rem is times the size of the
+tree's root. :func:`resolved`
 brings them to units once the tree knows those sizes.
 """
 
@@ -25,7 +26,7 @@ from typing import Iterable, Iterator
 from sigil import color as colors
 from sigil import _length as lengths
 from sigil.text import STYLE
-from .style import read
+from .style import in_units, read
 
 __all__ = ["STATES", "Span", "flat", "resolved", "span", "unresolved"]
 
@@ -38,7 +39,7 @@ _WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line
 STATES = frozenset({"ink"} | (set(STYLE) - _WHOLE - {"color"}))
 
 # What a span states that may be an em or a rem once read.
-_LENGTHS = ("size", "letter_spacing", "word_spacing")
+_LENGTHS = ("size", "letter_spacing", "word_spacing", "line_height")
 
 
 class Span:
@@ -69,15 +70,12 @@ class Span:
                 except (TypeError, ValueError) as problem:
                     raise type(problem)(f"a span's 'ink' takes a colour, not {value!r}: {problem}") from None
         self.style = {name: read(name, value) for name, value in style.items() if value is not None} if style else {}
-        if "line_height" in self.style and self.style["line_height"] is None:
-            raise ValueError("a span's 'line_height' takes a number: 'normal' is what a text or an element round it "
-                             "states, and a span that states none has that of the text it is in")
         # Whether this span, or one inside it, states an em or a rem: a
         # length read as one is kept as the text it was written in.
         unresolved = False
         if self.style:
             for name in _LENGTHS:
-                if isinstance(self.style.get(name), str):
+                if lengths.unresolved(self.style.get(name)):
                     unresolved = True
         for part in self.parts:
             if isinstance(part, Span) and part._unresolved:
@@ -170,17 +168,17 @@ def resolved(content, size: float, rem: float):
 
     ``size`` is the text element's own size and ``rem`` the root's. A
     span's ``size`` in ems is times the size of what it is in, and its
-    spacing in ems times its own size. Content with no em or rem in it is
+    spacing and its ``line_height`` in ems times its own size. Content with no em or rem in it is
     answered as it is.
     """
     if not unresolved(content):
         return content
 
-    def in_units(part: Span, around: float) -> Span:
+    def within(part: Span, around: float) -> Span:
         style = part.style
         own = lengths.resolved(style["size"], around, rem) if "size" in style else around
-        style = {name: own if name == "size" else lengths.resolved(value, own, rem) if name in _LENGTHS else value
+        style = {name: own if name == "size" else in_units(name, value, own, rem) if name in _LENGTHS else value
                  for name, value in style.items()}
-        return Span(*(in_units(piece, own) if isinstance(piece, Span) else piece for piece in part.parts), **style)
+        return Span(*(within(piece, own) if isinstance(piece, Span) else piece for piece in part.parts), **style)
 
-    return in_units(content, size)
+    return within(content, size)

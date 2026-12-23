@@ -2776,17 +2776,58 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
             call()
 
 
-def test_line_height_is_a_multiple_of_the_size_and_refuses_a_length(instrument):
-    tree = Tree(100, 100, family=instrument, size=10, align_items="start")
-    tree.render(text("a", key="a", line_height=2))
-    assert tree.bounds("a")[3] == 20
+def test_line_height_is_a_multiple_of_the_size_of_each_text_or_a_length_for_all_of_them(instrument):
+    tree = Tree(200, 400, family=instrument, size=10, align_items="start")
+    heights = lambda **stated: [tree.bounds(key)[3] for key in ("same", "larger")
+                                if tree.render(box(text("a", key="same"), text("a", key="larger", size=20), **stated))
+                                is None]
+    assert heights(line_height=2) == [20, 40]
+    # A length is inherited as what it came to where it was stated.
+    assert heights(line_height="24px") == heights(line_height="18pt") == heights(line_height="2.4rem") == [24, 24]
+    assert heights(line_height="1.5em") == [15, 15]
+    assert heights(line_height=var("tall"), variables={"tall": "3em"}) == [30, 30]
+    tree.render(text("a", key="own", size=20, line_height="1.5em"))
+    assert tree.bounds("own")[3] == 30
 
-    refused = [lambda: text("a", line_height="24px"), lambda: box(line_height="1.5em"),
-               lambda: text("a", line_height="2"), lambda: span("a", line_height="1rem"),
-               lambda: Tree(10, 10, line_height="12pt")]
-    for call in refused:
-        with pytest.raises(TypeError, match="'line_height' takes a multiple of the size, a number such as 1.2"):
-            call()
+    for value in ("2", "tall", "150%", "1.2 em", ""):
+        for call in (lambda: text("a", line_height=value), lambda: box(line_height=value),
+                     lambda: span("a", line_height=value), lambda: Tree(10, 10, line_height=value)):
+            with pytest.raises(ValueError, match="'line_height' takes a multiple of the size, a number such as 1.2, a len"):
+                call()
+    for value in (-1, "-2px", "-0.5em"):
+        with pytest.raises(ValueError, match="'line_height' takes .*is below 0"):
+            text("a", line_height=value)
+
+
+def test_a_span_states_a_line_height_as_a_text_does_its_ems_times_its_own_size(instrument):
+    tree = Tree(200, 400, family=instrument, size=10, line_height=1.0, align_items="start")
+
+    def height(**stated):
+        tree.render(text("a ", span("b", **stated), key="a"))
+        return tree.bounds("a")[3]
+
+    assert (height(), height(line_height=3), height(line_height="40px")) == (10, 30, 40)
+    assert (height(size=20, line_height="2em"), height(line_height="5rem")) == (40, 50)
+    tree.render(text("a ", span("b", size=20, line_height="normal"), key="a", line_height="12px"))
+    fresh = Tree(200, 400, family=instrument, size=10, align_items="start")
+    fresh.render(text(span("b", size=20), key="a"))
+    assert tree.bounds("a")[3] == fresh.bounds("a")[3] > 12
+
+
+def test_line_height_passes_between_two_lengths_and_jumps_between_a_length_and_a_number(instrument):
+    tree = Tree(200, 400, family=instrument, size=10, align_items="start")
+
+    def halfway(start, end):
+        tree.render(None)
+        for value in (start, end):
+            tree.render(text("a", key="a", line_height=value, transition="line_height 1s linear"))
+            tree.update(0.0)
+        tree.update(0.25)
+        return tree.bounds("a")[3]
+
+    assert halfway("20px", "40px") == 25
+    assert halfway(1, 5) == 20
+    assert halfway("20px", 4) == 40
 
 
 def test_a_normal_line_height_is_the_face_s_own_whatever_it_is_in(instrument):
@@ -2795,8 +2836,6 @@ def test_a_normal_line_height_is_the_face_s_own_whatever_it_is_in(instrument):
     unasked = tree.bounds("a")[3]
     tree.render(box(text("a", key="a", line_height="normal"), line_height=4))
     assert tree.bounds("a")[3] == unasked != 40
-    with pytest.raises(ValueError, match="a span's 'line_height' takes a number"):
-        span("a", line_height="normal")
 
 
 def test_spacing_and_text_shadows_in_ems_are_times_the_size_that_states_them_and_inherited_in_units(instrument):
@@ -3143,7 +3182,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "weight": ("heavy", "'weight' takes a weight"),
         "ink": ("nope", "'ink' takes a colour"),
         "size": ("big", "'big' is not a length for 'size'"),
-        "line_height": ("1.2em", "'line_height' takes a multiple of the size"),
+        "line_height": ("tall", "'line_height' takes a multiple of the size, a number such as 1.2, a length as text"),
         "stretch": ("wide", "'stretch' takes a multiple"),
         "letter_spacing": ("wide", "'wide' is not a length for 'letter_spacing'"),
         "word_spacing": ("wide", "'wide' is not a length for 'word_spacing'"),
@@ -3163,6 +3202,9 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
                                         "'some' does not say which"),
         "line_margin": ((1, -2), "'line_margin' takes a length of zero or more, or two, before every line and after it"),
         "text_orientation": ("up", "'text_orientation' takes how the characters of a column stand: 'up' is not a way"),
+        "text_align_last": ("middle", "'text_align_last' takes where the last line of a paragraph sits: 'middle' is not"),
+        "text_justify": ("letters", "'text_justify' takes where a justified line opens: 'letters' is not a way"),
+        "text_box_edge": ("cap", "'text_box_edge' takes what of the letters a text is cut back to: 'cap' does not say"),
         "text_combine_upright": ("digits 5", "'text_combine_upright' takes what is set across a column in the room of "
                                              "one character: 'digits 5' does not say"),
     }
@@ -3225,6 +3267,50 @@ def test_the_characters_of_a_column_stand_as_the_text_or_a_span_in_it_says_on_a_
     assert seen[0][0] == seen[3][0] != seen[1][0]
     # Two digits in the room of one character leave the column shorter by one.
     assert seen[2][1] < seen[1][1] and seen[2][1] == seen[3][1]
+
+
+def test_how_the_lines_of_a_text_are_set_is_stated_by_it_by_a_rule_or_by_what_it_is_in(instrument):
+    def described(**stated):
+        trim = {name: stated.pop(name) for name in ("text_box_trim",) if name in stated}
+        return [box(text("aa bb aa bb aa bb", key="inherits", **trim), width=60, **stated),
+                box(text("aa bb aa bb aa bb", key="states", **trim, **stated), width=60),
+                box(text("aa bb aa bb aa bb", key="ruled", classes="ruled"), width=60,
+                    sheet=[rule(".ruled", **trim, **stated)])]
+
+    declared = dict(family=instrument, size=10, line_height=2.0)
+    kept, seen = Tree(200, 400, **declared), []
+    for stated in ({}, {"align": "justify"}, {"align": "justify", "text_align_last": "justify"},
+                   {"align": "justify", "text_align_last": "justify", "text_justify": "inter-character"},
+                   {"text_align_last": "end"}, {"text_box_trim": "trim-both"},
+                   {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {}):
+        fresh, asked = Tree(200, 400, **declared), typesetting.layout("aa bb aa bb aa bb", width=60, **declared, **stated)
+        for tree in (kept, fresh):
+            tree.render(described(**stated))
+        for key in ("inherits", "states", "ruled"):
+            assert kept.bounds(key) == fresh.bounds(key)
+            assert kept.bounds(key)[3] == math.ceil(asked.height)
+            shown = TEXT.placed(kept.find(key))[0]
+            assert [glyph.x for glyph in shown.glyphs] == [glyph.x for glyph in asked.glyphs], (key, stated)
+        assert kept.paint().transcript() == fresh.paint().transcript()
+        seen.append((asked.height, *(glyph.x for glyph in asked.glyphs)))
+    assert len(set(seen)) == len(seen) - 1 and seen[0] == seen[-1]
+
+    # A text in a room its lines do not fill has its last line where text_align_last says, in the rounded room too.
+    tree = Tree(100.5, 40, family=instrument, size=10)
+    tree.render(text("a", key="a", text_align_last="right"))
+    line = TEXT.placed(tree.find("a"))[0].lines[0]
+    assert line.left + line.width == pytest.approx(tree.bounds("a")[2])
+
+
+def test_a_trimmed_text_shares_its_baseline_and_only_a_text_is_trimmed(instrument):
+    tree = Tree(200, 100, family=instrument, size=10, line_height=3, flex_direction="row", align_items="baseline")
+    tree.render([text("a", key="whole"), text("a", key="cut", text_box_trim="trim-both", text_box_edge="cap alphabetic")])
+    lines = {key: tree.bounds(key)[1] + TEXT.placed(tree.find(key))[0].baseline for key in ("whole", "cut")}
+    assert lines["whole"] == pytest.approx(lines["cut"], abs=0.5) and tree.bounds("cut")[3] < 10
+    with pytest.raises(ValueError, match="^'text_box_trim' takes which ends of a text are cut back to its letters: 'all'"):
+        text("a", text_box_trim="all")
+    with pytest.raises(TypeError, match="text_box_trim"):
+        tree.render(box(text_box_trim="trim-both"))
 
 
 def test_a_line_margin_in_ems_is_times_the_type_that_states_it_as_other_lengths_of_type_are(instrument):

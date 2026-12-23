@@ -438,7 +438,10 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     the width layout gives it. ``wrap``, ``max_lines``, ``ellipsis``,
     ``indent``, ``hanging``, ``writing_mode`` and ``paragraph_spacing``
     are those of :func:`sigil.text.layout`, and are refused here when
-    that would refuse them.
+    that would refuse them. ``align``, ``text_align_last``,
+    ``text_justify`` and ``text_box_edge`` are its too, stated by the text
+    or by any element it is in, and ``text_box_trim`` by the text, whose
+    box is then as tall as its letters.
 
     Set in a vertical ``writing_mode`` the text stands in columns that
     break at the height layout gives it, and is as wide as its columns
