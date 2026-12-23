@@ -542,3 +542,44 @@ def test_a_text_in_columns_is_set_as_in_a_new_tree_when_its_box_becomes_a_block(
 
     assert (left_showing(instrument, [described("grid"), described("block")], ["text"])
             == left_showing(instrument, [described("block")], ["text"]))
+
+
+def test_a_grid_that_holds_nothing_is_as_tall_as_the_tracks_it_states_whatever_the_tree_held_before():
+    def described(*children):
+        return grid(*children, key="grid", grid_template_rows="20px 10px", gap=7)
+
+    out = box(position="absolute", width=5, height=5)
+    for before, after in [
+        (None, described()),
+        (None, described(out)),
+        ([described(), out], described()),
+        ([described(text("a")), out], described()),
+        (described(text("a")), described()),
+        (described(out), described()),
+        (box(key="grid", height=9), described()),
+    ]:
+        tree = Tree(200, 100)
+        if before is not None:
+            tree.render(before)
+            tree.lay_out()
+        tree.render(after)
+        assert tree.bounds("grid")[3] == 37, before
+    # One that floats beside others is one as well.
+    tree.render(box(box(float="left", width=5, height=5), described(), align_items="start"))
+    assert tree.bounds("grid")[3] == 37
+
+
+@pytest.mark.parametrize("whose", ["its own", "that of the box it is in"])
+def test_an_em_in_a_layout_setting_is_times_the_size_come_to_when_a_change_of_size_is_taken_back(whose):
+    def described(size):
+        own, around = (size, None) if whose == "its own" else (None, size)
+        return box(box(box(width=8, height=8), key="held", size=own, padding="0.5em", width="6em", transition=0.3),
+                   size=around)
+
+    # The size is taken back at the frame after, while what is shown is still what was shown before.
+    for sizes in ([20, 10], [10, 20, 10], [10, 20, 20, 10]):
+        tree = Tree(200, 100, size=10)
+        for number in range(60):
+            tree.render(described(sizes[min(number, len(sizes) - 1)]))
+            tree.update(number / 60)
+        assert (tree.bounds("held"), tree.find("held").padding) == ((0, 0, 60, 18), (5, 5, 5, 5)), sizes

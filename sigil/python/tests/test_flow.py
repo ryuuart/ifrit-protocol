@@ -4,7 +4,7 @@ import pytest
 
 from sigil import Path
 from sigil import text as typesetting
-from sigil.elements import Tree, box, row, rule, span, text
+from sigil.elements import Tree, box, grid, row, rule, span, text
 
 WORDS = "aaa " * 40
 
@@ -406,3 +406,37 @@ def test_an_element_that_no_longer_floats_stands_where_a_new_tree_puts_it(instru
     kept.render(after)
     new.render(after)
     assert kept.bounds("text") == new.bounds("text") == (0, 0, 97, 20)
+
+
+def beside(*children, **declared):
+    """A block that holds a float half a unit past whole ones, and what stands beside it."""
+    return box(box(float="left", width=20.5, height=18.3), *children, **{"key": "beside", "display": "block", **declared})
+
+
+@pytest.mark.parametrize("before, after", [
+    ([beside(text("a", key="text"))], [beside(text("a", key="text", height="100%"))]),
+    ([box(beside(text("tab here", key="text")))], [box(beside(text("tab here", key="text")), align_items="center")]),
+    ([grid(beside(text("a", key="text")), grid_template_columns="1fr auto")],
+     [grid(text("a"), beside(text("a", key="text"), text("a", float="left")), grid_template_columns="1fr auto")]),
+])
+def test_text_beside_a_float_settles_where_it_does_in_a_new_tree(instrument, before, after):
+    kept, new = (Tree(320, 240, family=instrument, size=10, line_height=1.0) for _ in range(2))
+    kept.render(before)
+    kept.lay_out()
+    for tree in (kept, new):
+        tree.render(after)
+    assert [kept.bounds(key) for key in ("text", "beside")] == [new.bounds(key) for key in ("text", "beside")]
+    assert kept.paint().transcript() == new.paint().transcript()
+
+
+def test_a_region_with_nothing_left_to_show_is_as_wide_as_in_a_new_tree_when_the_story_changes(instrument):
+    def described(words):
+        return row(text(flow_from="story", key="first"), text(words, flow_into="story"),
+                   text(flow_from="story", key="second"))
+
+    kept, new = (Tree(320, 240, family=instrument, size=10, line_height=1.0) for _ in range(2))
+    kept.render(described("a"))
+    kept.lay_out()
+    for tree in (kept, new):
+        tree.render(described("a b c d e"))
+    assert [kept.bounds(key) for key in ("first", "second")] == [new.bounds(key) for key in ("first", "second")]

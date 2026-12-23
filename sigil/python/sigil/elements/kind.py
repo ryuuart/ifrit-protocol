@@ -232,15 +232,17 @@ class _Text(Kind):
         self.set(placed, extent)
 
     def set(self, placed, extent: float | None, height: float | None = None) -> typesetting.Layout:
-        """The element's text broken at ``extent``, set once for each extent asked while it is among the last kept.
+        """The element's text broken at ``extent``, set once for each room asked while it is among the last kept.
 
         The extent is how long a line may be: a width, or for vertical
         text a height. ``height`` is the height of the room of text in
-        columns, or ``None`` for as tall as they come to.
+        columns, or ``None`` for as tall as they come to. What the text
+        runs round in the room is told apart too.
         """
         settings = placed.state.setdefault(_SETTINGS, {})
-        asked = extent if height is None else (extent, height)
-        # The extents asked most recently are last: one asked again is taken
+        areas = placed.state.get(threads.AREAS, ())
+        asked = (extent, height, areas) if areas or height is not None else extent
+        # The rooms asked most recently are last: one asked again is taken
         # out and put back, and the first goes once there are too many.
         set_text = settings.pop(asked, None)
         if set_text is None:
@@ -414,7 +416,7 @@ class _Text(Kind):
 
 
 # What a text keeps in its element's state: the text ready to be set, the
-# inks of its spans when it was made, the settings at each extent asked,
+# inks of its spans when it was made, the settings in each room asked,
 # and the extent of the room layout last laid it out in.
 _PARAGRAPH, _INKS, _SETTINGS, _MEASURED = "paragraph", "inks", "settings", "measured"
 

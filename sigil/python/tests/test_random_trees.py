@@ -102,8 +102,12 @@ class Description:
     OVERLAPPING = ["padding", "padding_left", "padding_top", "margin", "margin_left", "margin_bottom", "gap", "row_gap",
                    "column_gap", "inset", "bottom", "border_width", "border_left_width", "border_bottom_width"]
 
-    def __init__(self, seed, layout):
+    #: The declarations of :attr:`RARE` that say what text runs round.
+    FLOWING = {"float", "clear", "wrap_flow"}
+
+    def __init__(self, seed, layout, often=frozenset()):
         self.random, self.layout, self.named = random.Random(seed), layout, 0
+        self.rare = self.RARE - often
         self.choices = {**self.SETTINGS[layout], **self.PAINT}
         self.size = (WIDTH, HEIGHT)
         self.shade = "#ff0000"
@@ -121,7 +125,7 @@ class Description:
         self.named += 1
         found = Node(kind, f"node {self.named}")
         for name, values in self.choices.items():
-            if pick.random() < (0.03 if name in self.RARE else 0.25):
+            if pick.random() < (0.03 if name in self.rare else 0.25):
                 found.declared[name] = pick.choice(values)
         if kind == "text":
             found.shows = pick.choice(WORDS)
@@ -169,7 +173,7 @@ class Description:
             name = pick.choice(list(self.choices))
             if node.kind == "text" and chance < 0.5:
                 node.shows = pick.choice(WORDS)
-            elif name in node.declared and (chance < 0.6 or name in self.RARE):
+            elif name in node.declared and (chance < 0.6 or name in self.rare):
                 del node.declared[name]
             else:
                 node.declared[name] = pick.choice(self.choices[name])
@@ -231,9 +235,9 @@ def pixels(tree):
 
 
 def test_a_tree_after_any_run_of_changes_paints_the_very_pixels_of_a_tree_made_afresh(instrument):
-    for layout in (BoxLayout, Stacked):
+    for layout, often in ((BoxLayout, set()), (BoxLayout, Description.FLOWING), (Stacked, set())):
         for seed in range(6):
-            described = Description(seed, layout)
+            described = Description(seed, layout, often)
             live = described.tree(instrument)
             for number in range(60):
                 described.step(live)

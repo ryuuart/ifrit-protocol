@@ -91,10 +91,15 @@ class _Held:
 
 
 class Floats:
-    """The floats of one tree of boxes. ``lined`` answers whether any of them are lined up by their baselines."""
+    """The floats of one tree of boxes.
 
-    def __init__(self, boxes, lined=lambda: False):
-        self._boxes, self._lined = boxes, lined
+    ``lined`` answers whether any elements are lined up by their
+    baselines, and ``emptied`` the boxes an element that holds nothing is
+    given in place of children.
+    """
+
+    def __init__(self, boxes, lined, emptied):
+        self._boxes, self._lined, self._emptied = boxes, lined, emptied
         self._held: dict[object, _Held] = {}
 
     def __bool__(self) -> bool:
@@ -125,7 +130,8 @@ class Floats:
         self._boxes.set_children(placed.handle, [])
         self.let_go(placed)
         if not _stacks(placed) or not any(side(child) for child in placed.children):
-            self._boxes.set_children(placed.handle, [child.handle for child in placed.children])
+            self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
+                                     or self._emptied(placed))
             return
         gap = _gap(placed.settings)
         held = self._held[placed] = _Held(self._add(0.0))
@@ -178,6 +184,13 @@ class Floats:
         held.given[(box, name)] = value
         self._boxes.set(box, name, value)
         return True
+
+    def begin(self) -> None:
+        """Takes back every length worked out from where the floats stood."""
+        for held in self._held.values():
+            for box, name in held.given:
+                self._boxes.set(box, name, "0px")
+            held.given.clear()
 
     def settle(self, changed: list) -> bool:
         """Puts each float where its run stands, and says whether an added box is to be another size than it had.

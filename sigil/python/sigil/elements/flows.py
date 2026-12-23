@@ -8,6 +8,12 @@ floats, is wrapped round or is continued is laid out once and is never
 walked; in one that has any, what is described is walked when that
 changes, and a text is set again only when an area in its room is another
 or elsewhere.
+
+Where one text ends decides where the next begins, so there may be more
+than one arrangement that every text agrees with, and which of them is
+come to depends on where the search starts. Every layout therefore starts
+from no areas, no height added for a float and no room in any thread, as
+the first one does, and a kept tree comes to what a new one comes to.
 """
 
 from __future__ import annotations
@@ -41,13 +47,13 @@ def _differ(names, before, after) -> bool:
 class Flows:
     """The floats, the elements wrapped round, and the threads of one tree of boxes.
 
-    ``remeasure`` is told of each text to be measured anew, and ``lined``
-    answers whether any elements are lined up by their baselines.
+    ``remeasure`` is told of each text to be measured anew; ``lined`` and
+    ``emptied`` are what the floats ask, as :class:`Floats` has them.
     """
 
-    def __init__(self, boxes, remeasure, lined):
+    def __init__(self, boxes, remeasure, lined, emptied):
         self._remeasure = remeasure
-        self._floats = Floats(boxes, lined)
+        self._floats = Floats(boxes, lined, emptied)
         # The elements that state one of ``_FLOWING``.
         self._flowing: set = set()
         # The elements whose children are to be given to the boxes anew.
@@ -63,6 +69,8 @@ class Flows:
         self._wrapped: list[tuple[object, list]] = []
         # The areas each text was given, and what each standoff was made from.
         self._areas: dict[object, tuple] = {}
+        # Those each text had when the last layout was done, which it is painted with.
+        self._painted: dict[object, tuple] = {}
         self._standoffs: dict[object, tuple] = {}
 
     # -- what is described ------------------------------------------------
@@ -122,6 +130,7 @@ class Flows:
         self._leaving.discard(placed)
         self._left.pop(placed, None)
         self._areas.pop(placed, None)
+        self._painted.pop(placed, None)
         self._standoffs.pop(placed, None)
         self._changed = self._changed or bool(self._flowing or self._threads)
 
@@ -160,6 +169,29 @@ class Flows:
         if self._changed:
             self._gather(root)
             self._changed = False
+        self._begin()
+
+    def _begin(self) -> None:
+        """Takes back what the last layout came to, so that the next starts where that of a new tree does."""
+        for text in self._areas:
+            text.state.pop(AREAS, None)
+            self._remeasure(text)
+        self._areas.clear()
+        self._floats.begin()
+        for thread in self._threads.values():
+            thread.begin()
+            for region in thread.regions:
+                self._remeasure(region)
+
+    def settled(self) -> None:
+        """Has every text painted anew whose room or place in a thread is not the one it was last painted with."""
+        for text in self._areas.keys() | self._painted.keys():
+            if self._areas.get(text) != self._painted.get(text):
+                clean.unclean(text)
+        self._painted = dict(self._areas)
+        for thread in self._threads.values():
+            if thread.moved():
+                self._repaint(thread)
 
     def _gather(self, root) -> None:
         """Walks the tree for the floats, what is wrapped round, and the threads."""
@@ -250,15 +282,12 @@ class Flows:
             else:
                 del self._areas[text]
                 text.state.pop(AREAS, None)
-            self._anew(text)
+            self._remeasure(text)
             again = True
         for thread in self._threads.values():
-            differing = thread.settle()
-            if differing is not None:
-                self._repaint(thread)
-                for region in differing:
-                    self._remeasure(region)
-                    again = True
+            for region in thread.settle():
+                self._remeasure(region)
+                again = True
         return again
 
     def _reach(self, found: dict, text, placed, closed: str) -> None:

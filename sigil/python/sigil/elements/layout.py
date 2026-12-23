@@ -345,7 +345,7 @@ class BoxLayout(Layout):
         self._containing = Containing(self._boxes)
         self._baselines = baselines.Baselines(self._boxes)
         # What text runs round, and on into.
-        self._flows = Flows(self._boxes, self._mark, self._baselines.lining)
+        self._flows = Flows(self._boxes, self._mark, self._baselines.lining, self._containing.emptied)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
         # The CSS text tried and taken, by setting.
@@ -435,6 +435,8 @@ class BoxLayout(Layout):
         for inside in parted:
             if inside is not placed:
                 self._give(inside)
+        if not placed.children and (None if settings is None else settings.display) != placed.settings.display:
+            self.ordered(placed)
         if settings is None or settings.z_index != placed.settings.z_index:
             self._deepened.add(placed)
             moved = True
@@ -530,6 +532,7 @@ class BoxLayout(Layout):
             if not self._flows.settle():
                 break
             changed += self._lay_out(root, width, height)
+        self._flows.settled()
         deepened, self._deepened = self._deepened, set()
         for placed in deepened:
             depth = _depth(placed)

@@ -24,6 +24,10 @@ def _position(placed) -> str:
     return "static" if stated is None else stated.strip().lower()
 
 
+def _is_grid(placed) -> bool:
+    return (placed.settings.display or "").strip().lower() == "grid"
+
+
 def depth(placed) -> int:
     """How many elements a placed element is in."""
     count = 0
@@ -37,8 +41,9 @@ class Containing:
 
     def __init__(self, boxes):
         self._boxes = boxes
-        # A box laid out nowhere, for each element left holding nothing, and
-        # whether any element was ever out of the flow, before which none is.
+        # A box laid out nowhere, for each element that was given one, and
+        # whether any element was ever out of the flow, before which only a
+        # grid that holds nothing is.
         self._nothing: dict[object, int] = {}
         self._used = False
         # Where the boxes put each element that is, or since it was mounted
@@ -62,11 +67,12 @@ class Containing:
             self._used = True
 
     def emptied(self, placed) -> list[int]:
-        """The boxes an element that holds nothing any longer is given in place of its children."""
+        """The boxes an element that holds nothing is given in place of children."""
         # workaround: Taffy goes on placing the boxes out of the flow a box was
         # last measured against, let go or not, once that box has no children
-        # at all, so it is given one that is laid out nowhere.
-        if not self._used or placed.element.kind.measured:
+        # at all, and it lays out a grid with no children as a box with no
+        # tracks. So either is given one that is laid out nowhere.
+        if placed.element.kind.measured or not (self._used or _is_grid(placed)):
             return []
         if placed not in self._nothing:
             nothing = self._nothing[placed] = self._boxes.create()

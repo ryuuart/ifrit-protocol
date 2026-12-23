@@ -74,15 +74,28 @@ class Left:
 class Thread:
     """One flow by name: the text sent into it, and the texts that show it in order."""
 
-    __slots__ = ("source", "regions", "rooms", "_asked")
+    __slots__ = ("source", "regions", "rooms", "_asked", "_painted")
 
     def __init__(self, source, regions: list):
         self.source, self.regions = source, regions
         #: The room of each region as it was last laid out: its width, its
         #: height, the areas out of it and its columns.
-        self.rooms: tuple = ((0.0, 0.0, (), None),) * len(regions)
+        self.rooms: tuple = ()
         # Where the text began in each region whose content was last measured.
         self._asked: dict[int, int | None] = {}
+        self.begin()
+        # The rooms the regions had when the last layout was done.
+        self._painted = self.rooms
+
+    def begin(self) -> None:
+        """Forgets the rooms of the regions, as before they were first laid out."""
+        self.rooms = ((0.0, 0.0, (), None),) * len(self.regions)
+        self._asked.clear()
+
+    def moved(self) -> bool:
+        """Whether the rooms are others than when this was last asked."""
+        before, self._painted = self._painted, self.rooms
+        return before != self.rooms
 
     def _setting(self, index: int, rooms: tuple) -> _Part:
         """What the region ``index`` shows of the text set in ``rooms``, from the corner of that region's room."""
@@ -129,11 +142,8 @@ class Thread:
     def _start(part: _Part) -> int | None:
         return part.lines[0].start if part.lines else None
 
-    def settle(self) -> list | None:
-        """Takes the rooms layout gave the regions, and answers those whose content is to be measured anew.
-
-        ``None`` says every room is as it was.
-        """
+    def settle(self) -> list:
+        """Takes the rooms layout gave the regions, and answers those whose content is to be measured anew."""
         rooms = []
         for region in self.regions:
             width, height = inner(region)
@@ -141,6 +151,6 @@ class Thread:
             rooms.append((width, height, region.state.get(AREAS, ()), columned.of(region, width)))
         rooms = tuple(rooms)
         if rooms == self.rooms:
-            return None
+            return []
         self.rooms = rooms
         return [self.regions[index] for index, start in self._asked.items() if self._start(self.part(index)) != start]
