@@ -36,7 +36,7 @@ from .color import Color
 from .compositor import Blur, Node, Shader, shader, solid, stack
 from ._length import read as _units
 from .masks import Mode
-from .world import NORMALS, Material, Texture, material, texture
+from .world.materials import NORMALS, Material, Texture, material, texture
 
 __all__ = ["amount", "height", "normal", "relief"]
 

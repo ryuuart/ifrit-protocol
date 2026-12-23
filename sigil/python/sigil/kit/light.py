@@ -6,16 +6,17 @@ import math
 from collections.abc import Sequence
 from dataclasses import replace
 
-from sigil import world
 from sigil.color import Color
 from sigil._angle import read as angle
+from sigil.world.lights import Sun, sun
+from sigil.world.view import Camera, camera
 
 __all__ = ["three_point", "turntable"]
 
 
 def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg", *,
                 key: float = 9000.0, fill: float = 3500.0, back: float = 4500.0, color: Color = "white",
-                shadows: bool = False) -> list[world.Sun]:
+                shadows: bool = False) -> list[Sun]:
     """Three suns for a subject at the origin: a key, a fill across from it and a light from behind.
 
     ``azimuth`` is where the key stands around the subject, zero in front
@@ -30,15 +31,15 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
         return (-math.sin(around) * level, -math.sin(raised), -math.cos(around) * level)
 
     return [
-        world.sun(toward_subject(azimuth, elevation), color=color, illuminance=key, shadows=shadows),
-        world.sun(toward_subject(azimuth + math.radians(100.0), elevation * 0.4), color=color, illuminance=fill),
-        world.sun(toward_subject(azimuth + math.radians(200.0), elevation * 1.3), color=color, illuminance=back),
+        sun(toward_subject(azimuth, elevation), color=color, illuminance=key, shadows=shadows),
+        sun(toward_subject(azimuth + math.radians(100.0), elevation * 0.4), color=color, illuminance=fill),
+        sun(toward_subject(azimuth + math.radians(200.0), elevation * 1.3), color=color, illuminance=back),
     ]
 
 
 def turntable(time: float, radius: float = 6.0, height: float = 2.0, *, period: float = 24.0,
               target: Sequence[float] = (0.0, 0.0, 0.0), azimuth: float | str = 0.0,
-              fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0) -> world.Camera:
+              fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0) -> Camera:
     """A camera that goes round ``target`` once every ``period`` seconds, looking at it all the way.
 
     It stands ``radius`` units off to the side of the target and
@@ -55,7 +56,7 @@ def turntable(time: float, radius: float = 6.0, height: float = 2.0, *, period: 
     for name, value in (("time", time), ("height", height)):
         if not math.isfinite(value):
             raise ValueError(f"a turntable's {name} is a finite number, not {value!r}")
-    seen = world.camera(target=target, fov=fov, near=near, far=far)
+    seen = camera(target=target, fov=fov, near=near, far=far)
     x, y, z = seen.target
     around = angle("azimuth", azimuth) + math.tau * (time / period % 1.0)
     return replace(seen, position=(x + radius * math.sin(around), y + height, z + radius * math.cos(around)))

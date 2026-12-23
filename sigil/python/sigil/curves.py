@@ -40,7 +40,9 @@ from ._numpy import numpy
 from .arrange import _SAME, _dealt, _units, _whole_turns
 from ._angle import read as read_angle
 from .solids import _from_zero, _unit
-from .world import Camera, Mesh, Quaternion, Vector, _vector
+from .world.objects import Mesh
+from .world.values import Quaternion, Vector, _vector
+from .world.view import Camera
 
 __all__ = ["Curve", "Frame", "along", "curve", "on_curve", "project", "ribbon", "tube"]
 

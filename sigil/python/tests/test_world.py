@@ -3,14 +3,15 @@ import math
 import pytest
 
 import sigil
-from sigil import Graphics, Session, kit, sketch, world
+from sigil import Graphics, Session, kit, sketch
 from sigil.page import Page, div, image
 from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
 from sigil.world import (
     Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, lumens, material, parametric, relief,
-    scene, sheet, sphere, spot, sun, texture, turn,
+    scene, shape, sheet, sphere, spot, sun, texture, turn,
 )
+from sigil.world import scenes, values
 
 
 def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
@@ -237,7 +238,7 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
 
         def draw(self):
             moved = self.context.clock.time / 1000
-            self.world.render(flat(world.shape(mesh, at=(moved, 0, 0), unlit=True)))
+            self.world.render(flat(shape(mesh, at=(moved, 0, 0), unlit=True)))
             return self.world
 
     session = Session(Shown)
@@ -382,13 +383,13 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
     shown = World(16, 16)
     for tonemap, want in wanted.items():
         shown.render(scene(glowing, camera(orthographic=2.0), ambient=0.0, tonemap=tonemap))
-        got = [world._linear(part / 255) for part in shown.image().pixel(8, 8)[:3]]
+        got = [values._linear(part / 255) for part in shown.image().pixel(8, 8)[:3]]
         assert got == pytest.approx(want, abs=0.012), tonemap
 
     # What is not lit is not brought into range, and neither is the background.
     orange = World(16, 16)
     unlit = sheet(1, 9, at=(0.5, 0, 0), color="#ff9433", unlit=True)
-    for tonemap in world.TONEMAPS:
+    for tonemap in scenes.TONEMAPS:
         orange.render(scene(unlit, camera(orthographic=2.0), background="#339966", tonemap=tonemap, exposure=3))
         image_ = orange.image()
         assert image_.pixel(12, 8) == pytest.approx((255, 148, 51, 255), abs=1), tonemap

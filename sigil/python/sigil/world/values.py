@@ -1,0 +1,106 @@
+"""The vectors, colours and turns a scene is written in, as they are read and as they are named in its description."""
+
+from __future__ import annotations
+
+import math
+from typing import Iterable, Sequence
+
+from sigil import _native
+from sigil.color import in_range
+
+__all__ = ["Quaternion", "Vector", "turn"]
+
+Vector = tuple[float, float, float]
+Quaternion = tuple[float, float, float, float]
+
+
+def _vector(value, what: str) -> Vector:
+    try:
+        x, y, z = (float(part) for part in value)
+    except (TypeError, ValueError):
+        raise TypeError(f"{what} is three numbers, not {value!r}") from None
+    return (x, y, z)
+
+
+def _color(value) -> tuple[float, float, float, float]:
+    """Straight sRGB red, green, blue and alpha from CSS text or numbers."""
+    if isinstance(value, str):
+        return _native.parse_color(value)
+    parts = in_range("a colour", tuple(float(part) for part in value))
+    if len(parts) == 3:
+        return (*parts, 1.0)
+    if len(parts) == 4:
+        return parts
+    raise TypeError(f"a colour is CSS text, or three or four numbers from 0 to 1, not {value!r}")
+
+
+def _hex(color) -> str:
+    red, green, blue, alpha = _color(color)
+    parts = (red, green, blue) if alpha == 1.0 else (red, green, blue, alpha)
+    return "#" + "".join(f"{round(min(max(part, 0.0), 1.0) * 255):02x}" for part in parts)
+
+
+def _linear(encoded: float) -> float:
+    return encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
+
+
+def _numbers(values: Iterable[float]) -> str:
+    return "(" + " ".join(f"{value:.6g}" for value in values) + ")"
+
+
+# -- rotation --------------------------------------------------------------
+
+
+def _about(axis: Vector, angle: float) -> Quaternion:
+    x, y, z = axis
+    length = math.sqrt(x * x + y * y + z * z)
+    if length == 0.0:
+        raise ValueError("a turn is about an axis with a direction")
+    half = math.sin(angle / 2.0) / length
+    return (x * half, y * half, z * half, math.cos(angle / 2.0))
+
+
+def _after(first: Quaternion, then: Quaternion) -> Quaternion:
+    """The turn that is ``first`` followed by ``then``."""
+    ax, ay, az, aw = then
+    bx, by, bz, bw = first
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
+def turn(x: float = 0.0, y: float = 0.0, z: float = 0.0, *, about: Sequence[float] | None = None,
+         angle: float = 0.0) -> Quaternion:
+    """A rotation: turns about the x, the y and then the z axis, or one turn of ``angle`` about an axis.
+
+    A positive turn is anticlockwise seen from the end of its axis, so a
+    positive turn about y carries the right of a sheet away from the
+    viewer and brings its left closer.
+    """
+    if about is not None:
+        return _about(_vector(about, "an axis"), angle)
+    turned = _about((1.0, 0.0, 0.0), x)
+    turned = _after(turned, _about((0.0, 1.0, 0.0), y))
+    return _after(turned, _about((0.0, 0.0, 1.0), z))
+
+
+def _turned(point: Vector, by: Quaternion) -> Vector:
+    """A point carried round by a rotation."""
+    x, y, z, w = by
+    px, py, pz = point
+    # Twice the cross product of the rotation's axis part with the point,
+    # and that again, is all a unit quaternion's turn comes to.
+    tx, ty, tz = 2 * (y * pz - z * py), 2 * (z * px - x * pz), 2 * (x * py - y * px)
+    return (px + w * tx + y * tz - z * ty, py + w * ty + z * tx - x * tz, pz + w * tz + x * ty - y * tx)
+
+
+def _rotation(value) -> Quaternion:
+    parts = tuple(float(part) for part in value)
+    if len(parts) == 3:
+        return turn(*parts)
+    if len(parts) == 4:
+        return parts
+    raise TypeError("a rotation is three turns about x, y and z, or a quaternion of four numbers")

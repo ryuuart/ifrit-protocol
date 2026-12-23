@@ -37,7 +37,7 @@ from ._native import Path
 from ._numpy import numpy
 from ._angle import read as angle
 from .paths import FillRule
-from .world import Mesh
+from .world.objects import Mesh
 
 __all__ = ["Part", "extrude", "lathe", "read", "superellipsoid"]
 
