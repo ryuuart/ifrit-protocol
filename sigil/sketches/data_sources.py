@@ -4,8 +4,7 @@ The rows are read as they stand, summed by country, and narrowed to the
 coast. Each answer is measured against its own largest value, and its
 first row is the lit one. The rows are kept in this file as CSV; both
 queries are SQL over a table filled from them, held in memory by the
-`sqlite3` of Python's standard library. The words on the sheet name the
-file and the two stores each question may be put to; none is opened here.
+`sqlite3` of Python's standard library.
 
 EDIT THESE FIRST
   CITIES — the rows, as a CSV file would hold them.
@@ -17,7 +16,7 @@ import sqlite3
 from contextlib import closing
 
 from sigil import kit, sketch
-from sigil.elements import Tree, box, row, rule, text
+from sigil.elements import Tree, row, rule, text
 
 CITIES = """\
 city,country,population,coastal,founded
@@ -69,12 +68,12 @@ class DataSources:
             store.execute("CREATE TABLE cities (city TEXT, country TEXT, population REAL, coastal TEXT, founded TEXT)")
             store.executemany("INSERT INTO cities VALUES (:city, :country, :population, :coastal, :founded)", cities)
             answers = [
-                ("READ EVERY CITY", "CSV → assets.table", "Directly decoded rows, in file order.",
+                ("READ EVERY CITY", "csv.DictReader(CITIES)", "The rows as they stand, in the order they are written.",
                  [(each["city"], float(each["population"])) for each in cities]),
-                ("TOTAL BY COUNTRY", "SQLite → GROUP BY country",
+                ("TOTAL BY COUNTRY", "sqlite3 · GROUP BY country",
                  "SUM(population), ordered from the largest country total.", store.execute(BY_COUNTRY).fetchall()),
-                ("ONLY COASTAL CITIES", "DuckDB → WHERE coastal",
-                 "The six largest coastal cities selected from the CSV.", store.execute(COASTAL).fetchall()),
+                ("ONLY COASTAL CITIES", "sqlite3 · WHERE coastal",
+                 "The six largest coastal cities selected from the same table.", store.execute(COASTAL).fetchall()),
             ]
         self.tree = Tree(*self.context.size, sheet=SHEET, family="system-ui")
         self.tree.render(kit.stage(
@@ -83,18 +82,18 @@ class DataSources:
                 for title, source, note, rows in answers
             ),
             kit.section(
-                "FILES BESIDE THE SKETCH",
+                "WHERE THE ROWS ARE",
                 row(
-                    text("cities.csv\nTyped text, number and flag columns", width=324),
-                    text("cities.sqlite\nA persistent relational store", width=324),
-                    text("In-memory DuckDB\nQueries the resolved CSV path", width=308),
+                    text("CITIES\nTwelve rows of CSV, written in the sketch", width=324),
+                    text("csv.DictReader\nEach row by the names of its columns", width=324),
+                    text("sqlite3.connect(\":memory:\")\nOne table, asked twice", width=308),
                     classes="readout", gap=32,
                 ),
-                note="ctx.local() resolves both sources", gap=28,
+                note="Nothing is read from a file", gap=28,
             ),
             title="One dataset, three questions",
             subtitle="Read the cities, aggregate their countries, then select the coast. "
-                     "All three answers use the same Table value and bar renderer.",
+                     "All three answers use the same rows and one function that draws bars.",
             footer="Bar lengths are normalized within each result. "
                    "Country totals and individual city populations use different scales.",
             ruled=True,

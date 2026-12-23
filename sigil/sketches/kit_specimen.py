@@ -158,7 +158,7 @@ def sheet(t: float) -> Element:
     second = row(
         specimen(baseline(), 4, "Baseline grid", "Different type sizes land on the same rhythm.", t),
         specimen(jittered(), 5, "Jittered", "A seeded field keeps every specimen inside its cell.", t),
-        specimen(captured_palette("A theme carried in a key", INSET), 6, "Memo + properties",
+        specimen(captured_palette("A theme carried in a key", INSET), 6, "Custom properties",
                  "Its key holds a theme the function sets as properties.", t),
         gap=20,
     )

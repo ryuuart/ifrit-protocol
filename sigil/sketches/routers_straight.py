@@ -51,18 +51,18 @@ def threaded():
 
 
 CROSSINGS = [
-    ("DIRECT", "straight() · gap = 4", "A direct chord joins the same two endpoint rectangles.",
+    ("DIRECT", f'kind="straight" · gap={GAP}', "A direct chord joins the same two endpoint rectangles.",
      route.wire(SOURCE, TARGET, kind="straight", gap=GAP)),
-    ("ORTHOGONAL", "orthogonal(MidX)", "Split the horizontal distance with a vertical run in the middle.",
+    ("ORTHOGONAL", "route.wire(source, target)", "Split the horizontal distance with a vertical run in the middle.",
      route.wire(SOURCE, TARGET, gap=GAP)),
-    ("CURVED", "arc(0.26)", "Bow the chord by 26 per cent of its own length.",
+    ("CURVED", f'kind="arc" · bend={-BEND}', "Bow the chord by 26 per cent of its own length.",
      route.wire(SOURCE, TARGET, kind="arc", bend=-BEND, gap=GAP)),
 ]
 TURNS = [
-    ("ROUND AN L", "orthogonal(HFirst, 12)", "Travel horizontally first; round the corner at the target column.",
+    ("ROUND AN L", f"corner_radius={RADIUS}", "Travel horizontally first; round the corner at the target column.",
      route.wire(SOURCE, TARGET, source_side="right", target_side="top", corner_radius=RADIUS, gap=GAP)),
-    ("CHAMFER AN L", "orthogonal(VFirst, 0, 14)", "Travel vertically first; cut the corner at 45°.", bent()),
-    ("FOLLOW AN ANCHOR RUN", "Along{…, octilinear(8)}",
+    ("CHAMFER AN L", "route.through(points)", "Travel vertically first; cut the corner at 45°.", bent()),
+    ("FOLLOW AN ANCHOR RUN", 'kind="octilinear" · corner_radius=8',
      "A run of stops is followed with a 45° leg and a straight remainder.", threaded()),
 ]
 

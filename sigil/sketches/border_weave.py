@@ -54,18 +54,18 @@ def specimen(label: str, code: str, caption: str, *rules, circular: bool = False
 def sheet():
     return kit.stage(
         kit.section("01  FOLLOW THE SILHOUETTE", kit.comparison(
-            specimen("CONTINUOUS", "width = 1.8 · inset = 7", "A continuous rule follows every chamfer.", rule()),
-            specimen("CORNERS ONLY", "mode = Bracket · arm = 18",
+            specimen("CONTINUOUS", f"stroke_width={WIDTH} · inset={INSET}", "A continuous rule follows every chamfer.", rule()),
+            specimen("CORNERS ONLY", f"stroke_corners={ARM}",
                      "Keep the first and last 18 px around each detected turn.", rule(stroke_corners=ARM)),
-            specimen("BETWEEN CORNERS", "mode = Gapped · arm = 18", "Remove those same corner intervals.",
+            specimen("BETWEEN CORNERS", "stroke_dasharray=(side, turn)", "Remove those same corner intervals.",
                      rule(**gaps())),
-            specimen("TWO RULES", "weightedCorners + border", "Weight the turns, then add a second inset rule.",
+            specimen("TWO RULES", f"Stroke(corners={ARM}) + box", "Weight the turns, then add a second inset rule.",
                      rule(stroke=[Stroke(FIGURE, WIDTH * 3, corners=ARM), Stroke(FIGURE, WIDTH)]),
                      rule(14, stroke="#75b3db", stroke_width=0.9)),
         ), note="The same inset and weight in each mode", minor=True),
         row(
             kit.section("02  A CURVE WITHOUT CORNERS", specimen(
-                "THE CIRCLE COUNTEREXAMPLE", "Bracket · circular outline",
+                "THE CIRCLE COUNTEREXAMPLE", f"stroke_corners={ARM}",
                 "No tangent break means no detected corner, so brackets disappear.",
                 rule(circular=True, stroke_corners=ARM), circular=True), minor=True, width=240),
             kit.section(

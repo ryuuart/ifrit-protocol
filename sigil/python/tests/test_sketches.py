@@ -1,3 +1,8 @@
+import ast
+import importlib
+import pkgutil
+import re
+
 import pytest
 
 import sigil
@@ -36,3 +41,42 @@ def test_a_sketch_draws_its_still(path):
     width, height = session.settings.size
     assert (image.width, image.height) == (width * session.settings.scale, height * session.settings.scale)
     assert any(image.rgba8()), "the still is empty"
+
+
+MODULES = "|".join(module.name for module in pkgutil.iter_modules(sigil.__path__) if not module.name.startswith("_"))
+
+#: What a name of no Python call looks like, and what is said of one.
+FOREIGN = [(r"\w+::\w+", "is no name of Python's"), (r"\b[a-z]+[A-Z]\w*\(", "is no function of this package")]
+
+
+def printed(path):
+    """Every piece of text a sketch holds that is neither a docstring nor a shader, and its line."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    documentation = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in documentation
+                and not re.search(r"\bfn \w+\(", node.value)):
+            yield node.lineno, node.value
+
+
+def is_defined(name: str) -> bool:
+    """Whether a dotted name that starts at a module of the package leads to something."""
+    module, *names = name.removeprefix("sigil.").split(".")
+    found = importlib.import_module(f"sigil.{module}")
+    for each in names:
+        if not hasattr(found, each):
+            return False
+        found = getattr(found, each)
+    return True
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda path: path.stem)
+def test_a_sketch_prints_only_calls_that_exist(path):
+    faults = []
+    for line, words in printed(path):
+        faults += [f"{path.name}:{line}: {name!r} {reason}" for pattern, reason in FOREIGN
+                   for name in re.findall(pattern, words)]
+        faults += [f"{path.name}:{line}: {name!r} leads to nothing"
+                   for name in re.findall(rf"(?<![\w.])(?:sigil\.)?(?:{MODULES})(?:\.[A-Za-z_]\w*)+", words)
+                   if not is_defined(name)]
+    assert not faults, "print the call the sketch makes:\n" + "\n".join(faults)

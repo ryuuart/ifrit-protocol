@@ -104,7 +104,7 @@ class PythonKitPieces:
             ),
             title="Kit pieces.",
             subtitle="The sketch kit's pieces in Python, each a record of keyword properties",
-            footer="sigil.sketch.kit · chart, legend, meter, ticker, scrollbar, console, instrument, panel, titleCard",
+            footer="sigil.kit · legend, meter, gauge, ticker, timeline, scrollbar, console, instrument, panel, title_card",
             ruled=True,
         ))
         return self.tree

@@ -85,8 +85,8 @@ class PythonInstrumentBoard:
                 gap=18),
             envelope(time),
             title="A quiet instrument",
-            subtitle="Three readings reported twice a second through memo / a signal envelope entering on one stagger",
-            footer="memo · keyed wells · kit.meter · stagger",
+            subtitle="Three readings reported twice a second / a signal envelope entering on one stagger",
+            footer="kit.well · kit.meter · motion.stagger · motion.tween",
             ruled=True,
         ))
         return self.tree

@@ -187,24 +187,24 @@ class FlowFields:
 
         self.tree.render(kit.stage(
             kit.section("SAMPLED", kit.comparison(
-                panel(image(self.grid), "GRID SAMPLES", "beginShape(LINES) · one segment a grid point",
+                panel(image(self.grid), "GRID SAMPLES", "graphics.line() · one a grid point",
                       "The field read where a lattice says: even, and blind between its points."),
-                panel(image(self.scattered), "RANDOM SAMPLES", "chance::Stream · five thousand in one draw",
+                panel(image(self.scattered), "RANDOM SAMPLES", "motion.random(index) · five thousand places",
                       "Seeded places, so the feathering is the field's and the picture rerolls only with the seed."),
             ), note="The heading drawn where it is read"),
             kit.section("FOLLOWED", kit.comparison(
                 panel(lambda graphics: streamlines(graphics, self.context.clock.time),
-                      "STREAMLINES", "vertex() walk · material ink, CANVAS",
+                      "STREAMLINES", "graphics.polygon() · stroke(shader(INK, noise))",
                       "Each line keeps stepping along the heading; the ink's noise child and clock move the colour, "
                       "not the paths."),
                 panel(image(self.deposit.picture(), width=WIDTH, height=HEIGHT),
-                      "PARTICLES ON A KEPT CANVAS", "physics::wind(field) · graphics()",
+                      "PARTICLES ON A KEPT CANVAS", "physics.Points.advance() · previous()",
                       "Bundles of particles pushed by the same field, stepped at a fixed rate, each step laid on a "
                       "canvas that is never cleared."),
             ), note="The heading taken as the way to go next"),
             title="One angle field, four readings",
             subtitle="Every panel reads the same noise field over the same rectangle",
-            footer="The field is a core::noise::Field: the value wind() reads, handed to the force unchanged.",
+            footer="The field is one function of the places: the lines are drawn along what it answers, and the particles pushed by it.",
         ))
         # The paper keeps every frame's steps, so a still has to draw the frames before it: it does when the whole
         # frame reads the last one.

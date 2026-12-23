@@ -117,6 +117,6 @@ class BlurFalloff:
             ),
             title="Where does the blur fall?",
             subtitle="One source, four spatial controls",
-            footer="The last result is live: a bound parameter changes the blur without rebuilding the picture.",
+            footer="The last result is live: only the share of the blur changes, and the picture under it is drawn once.",
         ))
         return self.tree

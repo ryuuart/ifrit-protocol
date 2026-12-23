@@ -102,13 +102,13 @@ class AnnotatedMargin:
                 move=lambda word: glyphs.enter(word.index, time, glyphs.Move((0, 14)), each=EACH, duration=LASTS))),
             at(788, TOP, box(
                 text("WORD RANGES", classes="note heading", ink=MARK),
-                text("Each marker follows its word. The range counts UTF-16 units from the start of the passage.",
+                text("Each marker follows its word. The range counts characters from the start of the passage.",
                      classes="note", size=11),
                 box((row(text(index, classes="note range", ink=MARK, width=18),
                          text(f"{start}–{end}", classes="note range", ink=INK), gap=14)
                      for index, (start, end) in enumerate(WORDS, 1)), gap=7),
                 width=250, gap=10)),
-            at(52, HEIGHT - 34, text("a sibling annotation reserves nothing and lags a frame; a reading that must "
-                                     "never lag is part of the text", classes="note", letter_spacing=0.2)),
+            at(52, HEIGHT - 34, text("an annotation reserves nothing; what must make room for itself is set in the "
+                                     "text", classes="note", letter_spacing=0.2)),
         ])
         return self.tree

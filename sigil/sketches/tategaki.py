@@ -26,7 +26,7 @@ MINCHO = "'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', 'Noto Serif CJK JP'"
 SHELL, INDIGO, VERMILION = "#ebe7de", "#7a96ad", "#d84b37"
 
 PASSAGE = (span("縦組み", ink=VERMILION), "の文章は、上から下へ、右から左へと流れる。平成31年12月、組版の器",
-           span("SigilWeave", size="0.86em", ink=INDIGO), "は縦書きに対応した。字は立ち、欧文は寝る。"
+           span("sigil.text", size="0.86em", ink=INDIGO), "は縦書きに対応した。字は立ち、欧文は寝る。"
            "数字は縦中横に組み、二桁のまま読ませる。行は列となり、列は右から左へ積まれてゆく。")
 
 # How wide a number of two digits is, in ems: it is set in the room of one character, and let out to this.
@@ -86,7 +86,7 @@ class Tategaki:
                     gap=34, margin_top=36),
                 label("one paragraph · one writing_mode · three forms", 13, "#8c8780", width=300, margin_top=32),
                 position="absolute", left=64, top=88, gap=10, align_items="flex-start"),
-            label("cluster-unit entrance staggers DOWN the column, columns advance right to left", 13, "#7a7570",
+            label("each letter enters after the one above it, and each column after the one to its right", 13, "#7a7570",
                   position="absolute", left=64, bottom=46),
             width="100%", height="100%"))
         return self.tree
