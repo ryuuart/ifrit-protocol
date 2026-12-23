@@ -254,3 +254,26 @@ def test_a_tile_of_an_image_is_smooth_or_squares_of_its_own_colours(needs_device
         fills.tile(image, image_rendering="crisp")
     with pytest.raises(TypeError, match="a tile takes an image_rendering for an image"):
         fills.tile(Graphics(4, 4), image_rendering="pixelated")
+
+
+def test_a_scale_enlarges_every_length_of_a_fill():
+    for scaled, meant in (
+        (fills.stripes("red", ("blue", 4), size=6, soft=2, angle="30deg", scale=1.5, x=3),
+         fills.stripes("red", ("blue", 6), size=9, soft=3, angle="30deg", x=3)),
+        (fills.rings("red", ("blue", 4), soft=1, scale=0.5, y=3), fills.rings(("red", 4), ("blue", 2), soft=0.5, y=3)),
+        (fills.dots("red", spacing=10, radius=(1, 3), soft=2, jitter=1, scale=2),
+         fills.dots("red", spacing=20, radius=(2, 6), soft=4, jitter=1)),
+    ):
+        assert scaled == meant
+    scaled = fills.distance(STAR, ("red", -2), ("blue", 4), scale=1.5, x=48, y=32)
+    assert dict(scaled.uniforms)["place1"] == 6
+    for wrong in (0, -1):
+        with pytest.raises(ValueError, match=f"'scale' is more than 0, not {wrong}"):
+            fills.stripes("red", "blue", scale=wrong)
+
+
+def test_a_distance_enlarged_is_that_from_the_larger_path(needs_device):
+    star, larger = (shapes.star(5, radius=size) for size in (16, 24))
+    scaled = drawn(fills.distance(star, ("black", -8), ("white", 8), scale=1.5, x=48, y=32))
+    meant = drawn(fills.distance(larger, ("black", -12), ("white", 12), x=48, y=32))
+    assert abs(scaled - meant).max() <= 2

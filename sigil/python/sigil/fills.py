@@ -428,6 +428,13 @@ def _above_zero(name: str, value: float | str) -> float:
     return read
 
 
+def _enlarged(scale: float) -> float:
+    """How many times as large a fill is as its lengths say."""
+    if not number("scale", scale) > 0.0:
+        raise ValueError(f"'scale' is more than 0, not {scale}")
+    return float(scale)
+
+
 def _origin(x: float | str, y: float | str) -> tuple[float, float]:
     return _length_of("x", x), _length_of("y", y)
 
@@ -439,8 +446,8 @@ def _paired(name: str, value: Run | Stop) -> tuple[Color, float | None]:
     return (value, None)
 
 
-def _run_uniforms(name: str, runs: Sequence[Run], size: float | str) -> dict[str, object]:
-    """Each run's colour, and where it ends."""
+def _run_uniforms(name: str, runs: Sequence[Run], size: float | str, scale: float = 1.0) -> dict[str, object]:
+    """Each run's colour, and where it ends when it is ``scale`` times as wide as it says."""
     if not runs:
         raise ValueError(f"{name} takes at least one colour")
     size = _length_of("size", size)
@@ -451,7 +458,7 @@ def _run_uniforms(name: str, runs: Sequence[Run], size: float | str) -> dict[str
         width = size if width is None else width
         if width < 0.0:
             raise ValueError(f"a run of {name} is 0 or more wide, not {width}")
-        end += width
+        end += width * scale
         uniforms[f"color{index}"] = _ink(color)
         uniforms[f"end{index}"] = end
     if not end > 0.0:
@@ -489,23 +496,26 @@ def _seeded(seed: int | str) -> float:
 
 
 def stripes(*runs: Run, size: float | str = 8.0, angle: float | str = "180deg", soft: float | str = 0.0,
-            x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+            scale: float = 1.0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, along a line at ``angle``: down, when it is not said.
 
     A run is a colour ``size`` wide, or ``(colour, width)``. ``soft`` is
-    how wide the blend at each edge is; at 0 the edges are hard.
+    how wide the blend at each edge is; at 0 the edges are hard. ``scale``
+    enlarges the whole, every run and blend, about ``(x, y)``.
     """
-    uniforms = _run_uniforms("stripes", runs, size)
+    scale = _enlarged(scale)
+    uniforms = _run_uniforms("stripes", runs, size, scale)
     turned = _radians("angle", angle)
     return shader(_runs(len(runs), STRIPES), **uniforms, origin=_origin(x, y),
-                  toward=(math.sin(turned), -math.cos(turned)), soft=_reach("soft", soft))
+                  toward=(math.sin(turned), -math.cos(turned)), soft=_reach("soft", soft) * scale)
 
 
-def rings(*runs: Run, size: float | str = 8.0, soft: float | str = 0.0, x: float | str = 0.0,
-          y: float | str = 0.0) -> Shader:
+def rings(*runs: Run, size: float | str = 8.0, soft: float | str = 0.0, scale: float = 1.0,
+          x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, outward from ``(x, y)``; they are said as :func:`stripes`'."""
-    return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size), origin=_origin(x, y),
-                  soft=_reach("soft", soft))
+    scale = _enlarged(scale)
+    return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size, scale), origin=_origin(x, y),
+                  soft=_reach("soft", soft) * scale)
 
 
 def rays(*runs: Run, count: int = 12, start: float | str = 0.0, soft: float = 0.0,
@@ -532,14 +542,15 @@ def checker(first: Color, second: Color, *, size: float | str = 8.0, angle: floa
 
 def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tuple[float | str, float | str] = 2.0,
          jitter: float = 0.0, angle: float | str = 0.0, background: Color = "transparent", soft: float | str = 0.0,
-         seed: int | str = 0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+         seed: int | str = 0, scale: float = 1.0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Round dots, one to each square of a lattice ``spacing`` apart, turned by ``angle``, over a ``background``.
 
     ``jitter`` is how far each may stray from the middle of its square: 0
     is a grid and 1 is a speckle. A ``radius`` of two numbers is the
     smallest and the largest, up to the spacing; each dot takes a radius
     between them, and one of ``colors``, by chance. ``soft`` is how wide
-    the blend at a dot's edge is.
+    the blend at a dot's edge is. ``scale`` enlarges the whole, the
+    lattice and its dots, about ``(x, y)``.
     """
     if not colors:
         raise ValueError("dots takes at least one colour")
@@ -552,6 +563,8 @@ def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tupl
     numbers(jitter=jitter)
     if not 0.0 <= jitter <= 1.0:
         raise ValueError(f"'jitter' is from 0 to 1, not {jitter}")
+    scale = _enlarged(scale)
+    spacing, smallest, largest, soft = (length * scale for length in (spacing, smallest, largest, soft))
     turned = _radians("angle", angle)
     kept = spacing * (1.0 - jitter) >= 2.0 * largest + soft + 2.0
     return shader(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
@@ -604,21 +617,26 @@ def grain(drawing: Color | Drawing, *, amount: float = 0.06, size: float | str =
     return shader(GRAIN_OVER_COLOR, color=_ink(drawing), **options)
 
 
-def distance(path: Path, *stops: Stop, repeat: bool = False, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+def distance(path: Path, *stops: Stop, repeat: bool = False, scale: float = 1.0, x: float | str = 0.0,
+             y: float | str = 0.0) -> Shader:
     """Colours by how far from the outline of ``path`` they stand: soft edges, borders, glows and contours.
 
     A stop is ``(colour, place)`` with the place in units from the
     outline, less than 0 inside it. The first and last colours hold past
     their places, or with ``repeat`` begin again there. A path drawn from
     another point is moved to ``(x, y)``; one left open is a line, and has
-    no inside.
+    no inside. ``scale`` enlarges the whole, the path and the places,
+    about ``(x, y)``.
     """
+    scale = _enlarged(scale)
     uniforms = _stop_uniforms("distance", stops, True)
+    uniforms.update((name, place * scale) for name, place in uniforms.items() if name.startswith("place"))
     outline = _outline(path.to_svg())
     if repeat and uniforms["place0"] == uniforms[f"place{len(stops) - 1}"]:
         raise ValueError("a distance that repeats has its last place past its first")
     return shader(_stops(len(stops), DISTANCE_REPEATING if repeat else DISTANCE_ONCE), outline, **uniforms,
-                  origin=_origin(x, y), corner=outline.maker.corner, extent=outline.maker.extent,
+                  origin=_origin(x, y), corner=tuple(side * scale for side in outline.maker.corner),
+                  extent=tuple(side * scale for side in outline.maker.extent),
                   count=outline.maker.count)
 
 
