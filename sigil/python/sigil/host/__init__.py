@@ -10,3 +10,5 @@ asking for its pixels; :class:`~sigil.host.file.File` writes each frame
 over one image file; :class:`~sigil.host.syphon.Syphon` offers each
 frame to the other programs on a Mac as the texture it is.
 """
+
+__all__ = ["file", "preview", "syphon"]

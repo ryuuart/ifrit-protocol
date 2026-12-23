@@ -1,8 +1,10 @@
 """What the package says of itself to an editor and a type checker."""
 
 import ast
+import importlib
 import inspect
 import pathlib
+import pkgutil
 
 import sigil
 from sigil import _native
@@ -54,3 +56,11 @@ def test_a_class_of_the_native_module_is_a_class_in_its_stub():
 
 def test_the_package_says_that_it_is_typed():
     assert (PACKAGE / "py.typed").is_file(), "a type checker reads the package's annotations only beside py.typed"
+
+
+def test_every_public_module_declares_what_it_offers():
+    names = ["sigil", *(module.name for module in pkgutil.walk_packages(sigil.__path__, "sigil."))]
+    public = [name for name in names if not any(part.startswith("_") for part in name.split("."))]
+    assert "sigil.motion.values" in public
+    silent = [name for name in public if not hasattr(importlib.import_module(name), "__all__")]
+    assert not silent, f"declare __all__ in {silent}, or start the module's name with an underscore"

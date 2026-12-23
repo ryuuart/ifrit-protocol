@@ -20,6 +20,8 @@ from .waves import Time
 if TYPE_CHECKING:
     import numpy
 
+__all__ = ["OCTAVES", "noise", "random", "random_item"]
+
 Item = TypeVar("Item")
 
 #: The most octaves of noise: each past it would be of numbers too large to have a part between them.

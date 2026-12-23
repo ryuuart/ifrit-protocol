@@ -5,6 +5,8 @@ from __future__ import annotations
 from .easing import Easing, ease
 from .values import finite, seconds
 
+__all__ = ["envelope"]
+
 
 def envelope(time: float, duration: float | str | None = None, *, attack: float | str = 0.0, decay: float | str = 0.0,
              sustain: float = 1.0, release: float | str = 0.0, easing: str | Easing = "linear") -> float:

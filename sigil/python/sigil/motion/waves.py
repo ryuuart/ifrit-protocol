@@ -16,6 +16,8 @@ from .values import seconds
 if TYPE_CHECKING:
     import numpy
 
+__all__ = ["Time", "loop", "ping_pong", "sawtooth", "sine", "square", "triangle"]
+
 #: A time, or an array of times, which answers with an array of values.
 Time = TypeVar("Time", float, "numpy.ndarray")
 

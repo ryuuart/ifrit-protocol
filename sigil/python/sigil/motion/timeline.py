@@ -8,6 +8,8 @@ from typing import Any, Callable, Sequence
 from .easing import Easing, ease
 from .values import clamp, finite, lerp, seconds
 
+__all__ = ["keyframes", "spring", "stagger", "tween"]
+
 
 def tween(time: float, start: Any, end: Any, duration: float | str, delay: float | str = 0.0,
           easing: str | Easing = "ease-in-out") -> Any:
