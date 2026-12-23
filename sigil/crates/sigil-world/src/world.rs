@@ -7,6 +7,7 @@ use std::time::Duration;
 use bevy::app::{AppLabel, SubApps, TerminalCtrlCHandlerPlugin};
 use bevy::camera::{Hdr, ManualTextureViewHandle, RenderTarget};
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::cluster::GlobalClusterSettings;
 use bevy::prelude::*;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::error_handler::{RenderErrorHandler, RenderErrorPolicy};
@@ -133,6 +134,12 @@ impl World {
             }));
             app.finish();
             app.cleanup();
+            // workaround: the renderer can find on the device which lights
+            // reach which part of the frame, and then goes by what it read
+            // back from the frames before: lights are left out of the first
+            // frames, and of those after many lights come at once. Found on
+            // the processor, they are found from the frame's own scene.
+            app.world_mut().resource_mut::<GlobalClusterSettings>().gpu_clustering = None;
             let surroundings = Surroundings::new(app.world_mut());
             let mut apps = std::mem::take(app.sub_apps_mut());
             // The renderer readies itself in its first step, and skips that

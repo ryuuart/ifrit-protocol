@@ -628,6 +628,68 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
 }
 
 #[test]
+fn a_light_lights_the_first_frame_a_world_draws() {
+    let Some(opened) = Opened::new() else { return };
+    // Half of white, however far off the light stands.
+    let lumens = |distance: f32| 0.5 * WHITE * PI * 4.0 * PI * distance * distance;
+    let spot = Light::Spot {
+        position: [0.0, 0.0, 5.0],
+        target: [0.0; 3],
+        color: Color::WHITE,
+        intensity: lumens(5.0),
+        range: None,
+        angle: 0.5,
+        shadows: false,
+    };
+    let lamp = |z: f32, range: Option<f32>, share: f32| Light::Point {
+        position: [0.0, 0.0, z],
+        color: Color::WHITE,
+        intensity: lumens(z) * share,
+        range,
+        shadows: false,
+    };
+    for (what, lights) in [
+        ("a spot", vec![spot]),
+        ("a lamp that ends", vec![lamp(1.5, Some(6.2), 1.0)]),
+        ("a lamp with no end", vec![lamp(1.5, None, 1.0)]),
+        // As many lamps, all over the frame, as together give that light.
+        ("forty lamps", (0..40).map(|_| lamp(3.0, None, 1.0 / 40.0)).collect()),
+    ] {
+        let back = Camera { position: [0.0, 0.0, 6.34], fov: 0.61, ..Camera::default() };
+        for camera in [Camera::default(), back, flat().camera] {
+            let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+            let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+            scene.camera = camera;
+            scene.lights = lights.clone();
+            let [shown, ..] = light(pixel(&world.render(&scene).unwrap(), 32, 32));
+            assert!((0.48..0.54).contains(&shown), "{what} shows {shown} from {:?}", scene.camera);
+        }
+    }
+}
+
+#[test]
+fn many_lights_that_come_at_once_all_light_the_frame_they_come_in() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+    scene.camera = Camera::default();
+    for count in [1, 0, 40, 200, 3] {
+        let lamp = |index: usize| Light::Point {
+            position: [(index as f32).cos(), (index as f32).sin(), 3.0],
+            color: Color::WHITE,
+            intensity: 0.5 * WHITE * PI * 4.0 * PI * 9.0 / count as f32,
+            range: None,
+            shadows: false,
+        };
+        scene.lights = (0..count).map(lamp).collect();
+        let kept = world.render(&scene).unwrap();
+        let fresh = opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap();
+        let apart = kept.iter().zip(&fresh).map(|(kept, fresh)| kept.abs_diff(*fresh)).max();
+        assert!(apart <= Some(1), "{count} lamps are {apart:?} from what a new world shows");
+    }
+}
+
+#[test]
 fn exposure_brightens_what_is_lit_and_what_glows_and_nothing_else() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");

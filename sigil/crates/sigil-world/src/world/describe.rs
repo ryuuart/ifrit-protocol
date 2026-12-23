@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{ClearColorConfig, Exposure, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
@@ -101,7 +102,7 @@ impl World {
             let exposure = Exposure {
                 ev100: Exposure::default().ev100 - scene.exposure.log2(),
             };
-            entity.insert((transform, projection, tonemapping, exposure));
+            entity.insert((transform, projection, tonemapping, exposure, lit_parts(camera.far)));
             entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
                 ClearColorConfig::Custom(color(scene.background));
             match scene.bloom {
@@ -283,6 +284,22 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
                 ))
                 .id()
         }
+    }
+}
+
+/// The parts of a view that are each lit by the lights that reach them, as
+/// many as the renderer makes of its own accord. They lie as deep as the
+/// view does, and not as deep as the lights of the frame before reached.
+fn lit_parts(far: f32) -> ClusterConfig {
+    let far = far.min(ENDLESS);
+    ClusterConfig::FixedZ {
+        total: 4096,
+        z_slices: 24,
+        z_config: ClusterZConfig {
+            first_slice_depth: far / 200.0,
+            far_z_mode: ClusterFarZMode::Constant(far),
+        },
+        dynamic_resizing: true,
     }
 }
 
