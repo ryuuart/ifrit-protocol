@@ -69,15 +69,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 SHEET = [
-    kit.SHEET,
-    rule(":root", line_height=1.2),
-    rule(".title", weight=400),
-    rule(".subtitle", size=12),
+    kit.PLAIN_SHEET,
+    rule(".header", gap=8),
+    rule(".title", letter_spacing=-0.4),
     rule(".content", gap=26),
     rule(".section", gap=26),
-    rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
     rule(".comparison", gap=24),
-    rule(".well", border_radius=0, height=182, align_items="stretch"),
+    rule(".well", height=182),
 ]
 
 
