@@ -9,19 +9,30 @@ from conftest import SKETCHES
 FILES = sorted(path for path in SKETCHES.glob("*.py") if not path.name.startswith("_"))
 
 
-def test_every_sketch_in_the_catalogue_draws_its_still(needs_page_engine):
+def missing(problem: RuntimeError) -> str | None:
+    """What this machine lacks that a sketch was refused for, or ``None`` where the fault is not the machine's."""
+    if "page engine" in str(problem) and not sigil.has_page_engine():
+        return "the page engine is not built"
+    if "graphics adapter" in str(problem) and not sigil.has_device():
+        return "this machine has no graphics device"
+    return None
+
+
+def test_the_catalogue_has_sketches():
     assert FILES, "the catalogue is empty"
-    failures = {}
-    for path in FILES:
-        try:
-            session = Session(loader.load(path))
-            frame = session.run_to(session.settings.capture_at)
-            if frame.needs_device and not sigil.has_device():
-                continue
-            image = frame.render()
-            width, height = session.settings.size
-            assert (image.width, image.height) == (width * session.settings.scale, height * session.settings.scale)
-            assert any(image.rgba8()), "the still is empty"
-        except Exception as problem:  # every sketch is tried before any is reported
-            failures[path.name] = f"{type(problem).__name__}: {problem}"
-    assert failures == {}
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda path: path.stem)
+def test_a_sketch_draws_its_still(path):
+    try:
+        session = Session(loader.load(path))
+        image = session.run_to(session.settings.capture_at).render()
+    except RuntimeError as problem:
+        reason = missing(problem)
+        if reason is None:
+            raise
+        # Named here, since a summary of skips puts those of one reason together.
+        pytest.skip(f"{path.name}: {reason}")
+    width, height = session.settings.size
+    assert (image.width, image.height) == (width * session.settings.scale, height * session.settings.scale)
+    assert any(image.rgba8()), "the still is empty"
