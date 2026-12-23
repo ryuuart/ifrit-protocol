@@ -79,17 +79,17 @@ class SurfaceComponents:
         wave = 0.5 + 0.5 * sin(time)
         self.tree.render(kit.stage(
             grid(
-                card("Solid", SLATE, remark("A plain surface prop.")),
-                card("Material", RAMP, remark("The same prop accepts a recipe.")),
+                card("Solid", SLATE, remark("The ground is one flat colour.")),
+                card("Gradient", RAMP, remark("The same setting takes a gradient.")),
                 card("Live fill", (0.08, 0.18 + 0.18 * wave, 0.28 + 0.20 * wave),
-                     remark("The binding updates in place.")),
+                     remark("The colour is worked out every frame.")),
                 card("Gel · fixed size", SLATE, centred(gel(36))),
                 card("Gel · resizing", SLATE, centred(gel(36 if time % 4 < 2 else 80))),
                 grid_template_columns="repeat(3, 1fr)", gap=18,
             ),
             title="Components for VFX",
-            subtitle="Props + children",
-            footer="One card · three paints · responsive styles · a shared grid",
+            subtitle="Settings + children",
+            footer="One card · three grounds · one gel at two heights · a shared grid",
             ruled=True,
         ))
         return self.tree
