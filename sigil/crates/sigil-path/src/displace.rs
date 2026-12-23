@@ -17,6 +17,10 @@ const CORNER: f64 = 1e-3;
 /// How far one line of the arc round a corner turns, at most.
 const ARC: f64 = PI / 32.0;
 
+/// How far a curve turns over a thirty-second of itself, in radians, to be
+/// looked at for a place where it turns back.
+const BEND: f64 = 0.5;
+
 /// How near a point is to the line past it to be left out, and how
 /// accurately lengths are measured, as a share of the length of the path.
 const SAME: f64 = 1e-9;
@@ -34,7 +38,8 @@ const BESIDE: usize = 512;
 /// the left of the way the path goes, which is outward from one that runs
 /// clockwise on a page whose y axis points down.
 ///
-/// At a corner the outer side goes round in an arc about it, and the inner
+/// At a corner, and where a curve turns back on itself in one place, the
+/// outer side goes round in an arc about it, and the inner
 /// ones are cut off where they meet, or at the point of the mitre where the
 /// distance changes so fast that they do not. Where the path bends on the inner side
 /// more tightly than it is moved, it crosses itself.
@@ -54,8 +59,8 @@ pub fn displace(path: &BezPath, across: &[f64]) -> Result<BezPath> {
     let mut measured: Vec<Vec<Piece>> = Vec::new();
     for subpath in &subpaths {
         let mut pieces = Vec::new();
-        for segment in subpath.segments() {
-            let accuracy = size * SAME;
+        let accuracy = size * SAME;
+        for segment in subpath.segments().flat_map(|segment| parted(segment, accuracy)) {
             let piece = Piece { segment, start: length, length: segment.arclen(accuracy), accuracy };
             if piece.length > accuracy {
                 length += piece.length;
@@ -141,11 +146,55 @@ impl Piece {
             (self.start + along, self.segment.eval(share) + sideways)
         };
         let mut points = vec![place(0.0)];
+        let mut last = 0.0;
         for pair in places.windows(2) {
-            points.extend((1..=parts).map(|part| place(pair[0] + (pair[1] - pair[0]) * part as f64 / parts as f64)));
+            for part in 1..=parts {
+                let along = pair[0] + (pair[1] - pair[0]) * part as f64 / parts as f64;
+                if !straight {
+                    self.bend(last, along, &mut |between| points.push(place(between)));
+                }
+                points.push(place(along));
+                last = along;
+            }
         }
         points
     }
+
+    /// Tells the places between two of the segment that it bends too tightly
+    /// from the one to the other to be left without.
+    fn bend(&self, from: f64, to: f64, tell: &mut impl FnMut(f64)) {
+        let way = |along: f64| sigil_picture::heading(self.segment, self.segment.inv_arclen(along, self.accuracy));
+        let middle = f64::midpoint(from, to);
+        if to - from > self.accuracy && least_turn(way(to) - way(from)).abs() > ARC {
+            self.bend(from, middle, tell);
+            tell(middle);
+            self.bend(middle, to, tell);
+        }
+    }
+}
+
+/// A segment as the parts either side of a place no longer than `near` where
+/// it turns back on itself, or whole where there is none.
+fn parted(segment: PathSeg, near: f64) -> Vec<PathSeg> {
+    if matches!(segment, PathSeg::Line(_)) {
+        return vec![segment];
+    }
+    let bent = |(from, to): (f64, f64)| {
+        least_turn(sigil_picture::heading(segment, to) - sigil_picture::heading(segment, from)).abs()
+    };
+    for step in 0..CURVE {
+        let mut place = (step as f64 / CURVE as f64, (step + 1) as f64 / CURVE as f64);
+        while bent(place) > BEND {
+            let middle = f64::midpoint(place.0, place.1);
+            let [start, between, end] = [place.0, middle, place.1].map(|share| segment.eval(share));
+            if (between - start).hypot() + (end - between).hypot() <= near || middle <= place.0 || middle >= place.1 {
+                return vec![segment.subsegment(0.0..place.0), segment.subsegment(place.1..1.0)];
+            }
+            let halves = [(place.0, middle), (middle, place.1)];
+            place = if bent(halves[0]) > bent(halves[1]) { halves[0] } else { halves[1] };
+        }
+    }
+    vec![segment]
 }
 
 /// How far along the path a point is, and where it was moved to.
@@ -175,8 +224,10 @@ fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
     for index in 0..if closed { count } else { count.saturating_sub(1) } {
         let next = (index + 1) % count;
         let (before, after) = (&pieces[sides[index].2], &pieces[sides[next].1]);
-        let turned = turn(before, after);
         let (leaves, enters) = (sway.at(before.start + before.length), sway.at(after.start));
+        // Either side of a path that goes back the way it came is the outer one.
+        let turned = turn(before, after);
+        let turned = if turned.abs() > PI - CORNER { turned.copysign(leaves + enters) } else { turned };
         if (leaves + enters) * turned > 0.0 {
             let (corner, heading) = (after.segment.start(), before.heading(true));
             let lines = (turned.abs() / ARC).ceil();
@@ -211,7 +262,11 @@ fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
 
 /// How far the path turns from one piece into another, clockwise above nought.
 fn turn(before: &Piece, after: &Piece) -> f64 {
-    let turned = after.heading(false) - before.heading(true);
+    least_turn(after.heading(false) - before.heading(true))
+}
+
+/// A turn as the shorter of the two ways round it.
+fn least_turn(turned: f64) -> f64 {
     turned - (turned / (2.0 * PI)).round() * 2.0 * PI
 }
 
@@ -270,7 +325,7 @@ fn on_the_way(from: Point, point: Point, to: Point, near: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use kurbo::Shape;
+    use kurbo::{ParamCurveNearest, Shape};
 
     use super::*;
     use crate::testing::{ellipse, near, square, svg};
@@ -318,6 +373,30 @@ mod tests {
         let mut both = ellipse(0.0, 0.0, 1.0);
         both.extend(svg("M0 0 L10000 0"));
         assert!(corners(&displace(&both, &[1.0]).unwrap()).len() > 100);
+    }
+
+    #[test]
+    fn the_tip_of_a_curve_that_turns_back_is_gone_round_as_a_corner_is() {
+        // A cusp, one that all but is, a curve back along itself, and a line
+        // back along itself, each with its tip, the way it points, and the
+        // sides that go round it.
+        let both = &[20.0, -20.0][..];
+        for (path, tip, ahead, sides) in [
+            ("M80 200 C220 60 80 60 220 200", (150.0, 95.0), -PI / 2.0, both),
+            ("M80 200 C219.5 60 80.5 60 220 200", (150.0, 95.0), -PI / 2.0, &both[..1]),
+            ("M80 200 C220.5 60 79.5 60 220 200", (150.0, 95.0), -PI / 2.0, &both[1..]),
+            ("M0 0 Q100 0 20 0", (500.0 / 9.0, 0.0), 0.0, both),
+            ("M0 0 L60 0 L0 0", (60.0, 0.0), 0.0, both),
+        ] {
+            for &across in sides {
+                let moved = displace(&svg(path), &[across]).unwrap();
+                for step in -8..=8 {
+                    let round = Point::from(tip) + 20.0 * Vec2::from_angle(ahead + f64::from(step) * PI / 18.0);
+                    let gap = moved.segments().map(|line| line.nearest(round, 1e-9).distance_sq.sqrt()).fold(f64::INFINITY, f64::min);
+                    assert!(gap < 0.05, "{gap} from {round:?}, {path} moved {across}");
+                }
+            }
+        }
     }
 
     #[test]
