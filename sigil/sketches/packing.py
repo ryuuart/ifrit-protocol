@@ -16,12 +16,11 @@ EDIT THESE FIRST
 """
 
 from dataclasses import dataclass
-from math import dist, hypot, inf
+from math import dist
 from random import Random
 
 from sigil import Path, kit, shapes, sketch
 from sigil.elements import Tree, rule
-from sigil.motion import clamp
 
 WIDTH, HEIGHT = 560, 400  # each panel's size, in units
 INSET = 12  # how far the walls stand in from the panel
@@ -56,18 +55,6 @@ class Packing:
         self.circles: list[Circle] = []
         self.chance = Random(seed)
 
-    def clearance(self, x, y):
-        """How far a place stands inside the wall, and 0 where it is outside."""
-        inside, nearest = False, inf
-        corners = self.wall.points()
-        for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
-            across, down = x1 - x0, y1 - y0
-            if (y0 > y) != (y1 > y) and x < x0 + (y - y0) / down * across:
-                inside = not inside
-            along = clamp(((x - x0) * across + (y - y0) * down) / (across**2 + down**2), 0, 1)
-            nearest = min(nearest, hypot(x - x0 - along * across, y - y0 - along * down))
-        return nearest if inside else 0
-
     def touches(self, centre, radius, itself=None):
         return any(dist(centre, other.centre) < radius + other.radius + GAP
                    for other in self.circles if other is not itself)
@@ -76,8 +63,8 @@ class Packing:
         left, top, right, bottom = self.wall.bounds()
         for _ in range(BIRTHS):
             centre = self.chance.uniform(left, right), self.chance.uniform(top, bottom)
-            room = self.clearance(*centre) - GAP
-            if room > 2 and not self.touches(centre, 1):
+            room = self.wall.nearest(*centre)[3] - GAP
+            if self.wall.contains(*centre) and room > 2 and not self.touches(centre, 1):
                 self.circles.append(Circle(centre, room, self.chance.choice(PIGMENTS)))
         for circle in self.circles:
             if circle.growing:
