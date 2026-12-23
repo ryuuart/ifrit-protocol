@@ -469,7 +469,9 @@ def fill(paint, shape=None) -> Step:
     """A step that fills the element's outline with ``paint``, which is whatever ``fill`` takes, a list among them.
 
     Given a ``shape`` it fills that in the element's box, whatever the
-    element's own outline is.
+    element's own outline is. A function given for a shape is the same
+    shape for as long as it is the same function, so one written in place
+    is another every time it is described.
     """
     paint = ink.fills("fill", paint)
     if shape is not None:

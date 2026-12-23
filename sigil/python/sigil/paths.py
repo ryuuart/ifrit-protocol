@@ -22,7 +22,9 @@ patch again, in the same strokes::
 
 A stroke laid on a wider one, such as a band on its dark edge, covers the
 ends of the wider one's patch where its own is a little longer, which is
-the patch at a ``width`` a little larger.
+the patch at a ``width`` a little larger. The soft edge of a stroke is
+drawn twice where a patch lies on it, so at one pixel a unit a short
+brighter line can be seen on it at a patch's ends.
 
 Nothing is kept from one call to the next, so what does not move is worked
 out once, in a sketch's ``setup``.

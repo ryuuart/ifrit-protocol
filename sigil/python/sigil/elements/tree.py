@@ -134,11 +134,14 @@ class Placed:
         self._altered = False
         # Whether what it and everything in it record is what they recorded
         # when last painted, and when it is, the recording kept of them, if
-        # any, and the drawing settings it was recorded under.
+        # any, and the drawing settings it was recorded under: ``None``
+        # until it is first painted, and ``()`` once it is painted and no
+        # recording is kept.
         self._clean = False
         self._kept: _native.Picture | None = None
         self._kept_under: tuple | None = None
-        # What a texture of the recording kept is, once a live paint asked.
+        # What a texture of the recording kept is, once a live paint asked,
+        # or a mark that the recording was not painted since it was made.
         self._part = None
         # How the textures of its recordings fared.
         self._past = None

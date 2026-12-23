@@ -20,12 +20,18 @@ The pieces, each a module that stands on its own:
     Easings, springs, keyframes, waves, envelopes and chance as functions of time.
 ``sigil.shapes``
     Stock shapes as paths: CSS's basic shapes, stars, sectors, blobs, arrows, spirals.
+``sigil.paths``
+    Paths made of other paths: united, cut, offset, and woven where they cross.
+``sigil.brush``
+    A path painted as a stroke of a brush: ink, pencil, charcoal, watercolour.
 ``sigil.arrange``
     Where a run of things goes: along a path, round a ring, in the cells of a rectangle.
 ``sigil.route``
     A wire from one box to another or through a run of stops, as a path.
 ``sigil.scales``
     A value of the data carried to a place: linear, log, power, time, band and point, with round ticks.
+``sigil.plot``
+    Data drawn as lines, areas, bars and dots against axes, imported on its own.
 ``sigil.fills``
     Generated fills: stripes, rings, dots, noise, grain, the distance field of a path.
 ``sigil.glyphs``

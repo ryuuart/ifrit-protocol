@@ -24,6 +24,7 @@ import threading
 import warnings
 import weakref
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from . import _native
 from . import compositor as composition
@@ -37,6 +38,9 @@ from .painter import Names, Painter, Staged, sources
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
+
+if TYPE_CHECKING:
+    from ._native import _Source
 
 __all__ = ["Drawn", "Frame", "Session", "device", "has_device"]
 
@@ -59,7 +63,8 @@ class _FewerCollections:
     """
 
     #: More tracked objects than describing some ten thousand elements makes.
-    YOUNG = 50_000
+    #: No round number, so that one set by something else is told from it.
+    YOUNG = 50_021
 
     def __init__(self):
         # Reentrant, because a collection inside a call here can let go of a session that holds this.
@@ -185,7 +190,7 @@ class Frame:
             surfaces[name] = surfaces[name].with_surfaces({part: sized.picture for part, sized in parts.items()})
         return surfaces
 
-    def _sources(self, scale: float) -> dict[str, object]:
+    def _sources(self, scale: float) -> dict[str, _Source]:
         """The surfaces as the device takes them: the parts from their textures where they land as painted."""
         if scale != self._live:
             return sources(self._vectors(), scale)

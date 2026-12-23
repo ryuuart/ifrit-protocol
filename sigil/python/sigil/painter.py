@@ -40,10 +40,13 @@ import bisect
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
 from . import _native
 from . import compositor as composition
+
+if TYPE_CHECKING:
+    from ._native import _Source
 
 __all__ = ["Names", "Painter", "Sized", "Staged", "sources"]
 
@@ -383,7 +386,7 @@ class Staged:
         return self.world._stage(self.lowered, self.wears, scale * self.world.scale)
 
 
-def sources(surfaces: dict[str, object], scale: float) -> dict[str, object]:
+def sources(surfaces: dict[str, object], scale: float) -> dict[str, _Source]:
     """Painted surfaces as the device takes them, for a frame of ``scale`` pixels a unit.
 
     A world goes as its renderer readied with its scene, which the device
