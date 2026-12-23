@@ -41,12 +41,17 @@ tip at the places it answers.
   where it starts, or before, holds nothing and lays nothing.
 - **`ribbon(path, width, width_by, stroke)`** answers the outline of a band
   along a path, as wide as a run of widths says and as the hand drives it.
-  It goes round a corner in an arc, a closed subpath is a ring, and it is
-  filled by the nonzero rule.
+  It goes round a corner in an arc, and so round the tip of a curve that
+  turns back on itself. A closed subpath is a ring, with no hole where the
+  band covers all that it surrounds, and the outline is filled by the nonzero
+  rule.
 - **`hatch(region, Hatch)`** answers lines side by side cut to what a region
   fills, by either rule: at multiples of one spacing from the origin, so
   that two regions hatched alike meet, or by a run of spacings evenly across
-  the region. Every end may stray, by chance.
+  the region. Every end may stray, by chance: by a share of the spacing, or
+  of the region where a run of spacings stands across one that is narrower. A
+  curve of the region is followed to a share of the region's size, so a small
+  one is cut as truly as a large one.
 
 ## What holds
 
@@ -58,6 +63,9 @@ tip at the places it answers.
   seed, the step along the path, the bristle and what it is for, so a part
   of a stroke is exactly what the whole has there. That is what lets a
   stroke be painted a little further each frame.
+- **A jittered dab stays on its path.** One that would stand past an end of an
+  open path lands as far back from it, and one past the end of a closed path
+  goes on round it, so no place gathers them.
 - **A stroke stays within its brush.** The bristles and the dabs in them
   fill the size; scatter reaches past that by at most its share of the
   size, thinning out towards its edge where it is spread over the radius,
