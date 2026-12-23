@@ -191,7 +191,7 @@ impl Headless {
 #[cfg(test)]
 mod tests {
     use kurbo::{Affine, Circle, Rect, Shape, Stroke};
-    use peniko::{Compose, Extend, ImageQuality};
+    use peniko::{Compose, Extend, Fill, ImageQuality};
 
     use super::*;
     use crate::{Filter, Instances, Layer, Op, Paint, compare, cpu};
@@ -394,7 +394,11 @@ mod tests {
         wedge.close_path();
         let corner = Rect::new(1.0, 1.0, 6.0, 6.0);
         let modes = [Compose::SrcOver, Compose::Xor, Compose::DestOut, Compose::Clear, Compose::SrcIn, Compose::DestAtop];
-        for clip in [Circle::new((60.0, 60.0), 58.0).to_path(0.1), wedge] {
+        // The corner stands in the hole the even-odd rule leaves of these.
+        let mut squares = Rect::new(-9.0, -9.0, 119.0, 119.0).to_path(0.1);
+        squares.extend(Rect::new(-5.0, -5.0, 60.0, 60.0).to_path(0.1));
+        let round = Circle::new((60.0, 60.0), 58.0).to_path(0.1);
+        for (clip, clip_rule) in [(round, Fill::NonZero), (wedge, Fill::NonZero), (squares, Fill::EvenOdd)] {
             for compose in modes {
                 for filter in [None, Some(Filter::Blur { sigma: 1.5 })] {
                     for nested in [false, true] {
@@ -406,6 +410,7 @@ mod tests {
                         }
                         picture.push(Layer {
                             clip: Some(clip.clone()),
+                            clip_rule,
                             blend: peniko::BlendMode::new(peniko::Mix::Multiply, compose),
                             filter,
                             ..Layer::default()

@@ -151,9 +151,7 @@ pub(crate) struct Drawn {
 /// is left out with everything in it. Nothing left out could have changed
 /// a pixel inside the rectangle.
 ///
-/// A layer's clip is filled by the non-zero rule, whatever rule the
-/// operation drawn before it filled by, and a layer left open is closed
-/// at the end of the picture.
+/// A layer left open is closed at the end of the picture.
 pub(crate) fn replay(
     picture: &Picture,
     target: &mut impl Target,
@@ -204,14 +202,14 @@ pub(crate) fn replay(
                 let mut mark = None;
                 if let (Some(_), Some(clip), Some(confines)) = (blend, &clip, &confines) {
                     let held = &ops[index..];
-                    mark = clip_mark::clip_mark(clip, placed, held, surface, confines);
+                    mark = clip_mark::clip_mark(clip, layer.clip_rule, placed, held, surface, confines);
                     if mark.is_none() {
                         index += clip_mark::end(held) + 1;
                         continue;
                     }
                 }
                 target.set_transform(placed);
-                target.set_fill_rule(Fill::NonZero);
+                target.set_fill_rule(layer.clip_rule);
                 drawn.filtered_replacing |= layer.filter.is_some() && layer.blend.is_destructive();
                 let opacity = (layer.opacity != 1.0).then_some(layer.opacity);
                 let filter = surround.enter(layer.filter, placed);
@@ -219,11 +217,12 @@ pub(crate) fn replay(
                 target.push_layer(clip.as_deref(), blend, opacity, filter);
                 if let Some(mark) = mark {
                     target.set_transform(Affine::IDENTITY);
+                    target.set_fill_rule(Fill::NonZero);
                     target.set_paint(PaintType::Solid(peniko::Color::TRANSPARENT));
                     target.fill_rect(&mark);
                 }
                 if let Some(confines) = &mut confines {
-                    confines.enter(clip, placed, read);
+                    confines.enter(clip.map(|clip| (clip, layer.clip_rule)), placed, read);
                 }
                 open += 1;
             }

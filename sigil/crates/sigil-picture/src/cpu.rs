@@ -320,27 +320,30 @@ mod tests {
     }
 
     #[test]
-    fn a_layers_clip_is_filled_by_the_non_zero_rule_whatever_was_filled_before_it() {
+    fn a_layers_clip_is_filled_by_the_rule_it_states_whatever_was_filled_before_it() {
         // Two squares one inside the other, wound the same way: the
         // non-zero rule fills the inner one, the even-odd rule leaves it a hole.
         let mut squares = Rect::new(0.0, 0.0, 40.0, 40.0).to_path(0.1);
         squares.extend(Rect::new(10.0, 10.0, 30.0, 30.0).to_path(0.1));
         let ink = Color::parse("#f5d66e").unwrap();
-        let clipped = |before: Option<peniko::Fill>| {
+        let clipped = |clip_rule: peniko::Fill, before: Option<peniko::Fill>| {
             let mut picture = Picture::new();
             if let Some(rule) = before {
                 picture.fill_with(&Rect::new(50.0, 0.0, 60.0, 10.0), rule, ink, Affine::IDENTITY);
             }
             picture.push(Layer {
                 clip: Some(squares.clone()),
+                clip_rule,
                 ..Layer::default()
             });
             picture.fill(&Rect::new(0.0, 0.0, 40.0, 40.0), ink, Affine::IDENTITY);
             picture.pop();
             render(&picture, 64.0, 40.0, &reference()).unwrap().pixel(20, 20)
         };
-        let found = [None, Some(peniko::Fill::NonZero), Some(peniko::Fill::EvenOdd)].map(clipped);
-        assert_eq!(found, [[245, 214, 110, 255]; 3]);
+        for (rule, inner) in [(peniko::Fill::NonZero, [245, 214, 110, 255]), (peniko::Fill::EvenOdd, [0; 4])] {
+            let found = [None, Some(peniko::Fill::NonZero), Some(peniko::Fill::EvenOdd)].map(|before| clipped(rule, before));
+            assert_eq!(found, [inner; 3], "{rule:?}");
+        }
     }
 
     #[test]

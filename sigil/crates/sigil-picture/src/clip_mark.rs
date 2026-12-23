@@ -12,6 +12,7 @@
 use std::borrow::Cow;
 
 use kurbo::{Affine, BezPath, Line, ParamCurve, PathEl, Point, Rect, Shape};
+use peniko::Fill;
 use vello_common::filter::FilterData;
 use vello_common::filter_effects::Filter;
 
@@ -33,7 +34,8 @@ pub(crate) struct Confines<'a> {
 }
 
 struct Open<'a> {
-    clip: Option<Cow<'a, BezPath>>,
+    /// The outline and the rule it is filled by.
+    clip: Option<(Cow<'a, BezPath>, Fill)>,
     placed: Affine,
     /// How far past each side of what the layer shows its filter reads.
     brought: Rect,
@@ -45,7 +47,7 @@ impl<'a> Confines<'a> {
     }
 
     /// Opens a layer with this clip and this filter, under `placed`.
-    pub(crate) fn enter(&mut self, clip: Option<Cow<'a, BezPath>>, placed: Affine, filter: Option<Filter>) {
+    pub(crate) fn enter(&mut self, clip: Option<(Cow<'a, BezPath>, Fill)>, placed: Affine, filter: Option<Filter>) {
         // A shadow cast to the right brings in what lies to the left and
         // nothing from the right, so each side is the rasteriser's own.
         let brought = filter.map_or(Rect::ZERO, |filter| {
@@ -65,7 +67,7 @@ impl<'a> Confines<'a> {
     fn innermost(&self) -> Option<Rect> {
         self.open.iter().try_fold(self.whole, |around, open| {
             let left = match &open.clip {
-                Some(clip) => shown(&(open.placed * clip.as_ref().clone()), around)?,
+                Some((clip, rule)) => shown(&(open.placed * clip.as_ref().clone()), *rule, around)?,
                 None => around,
             };
             let brought = open.brought;
@@ -75,14 +77,23 @@ impl<'a> Confines<'a> {
 }
 
 /// The box around what lies inside both an outline and `around`.
-fn shown(clip: &BezPath, around: Rect) -> Option<Rect> {
+fn shown(clip: &BezPath, rule: Fill, around: Rect) -> Option<Rect> {
     let corners = [(around.x0, around.y0), (around.x1, around.y0), (around.x1, around.y1), (around.x0, around.y1)]
         .into_iter()
         .map(Point::from)
-        .filter(|corner| clip.winding(*corner) != 0);
+        .filter(|corner| holds(clip, rule, *corner));
     let crossed = edges(clip).into_iter().filter_map(|edge| inside(edge, around));
     let points = corners.chain(crossed.flat_map(|edge| [edge.p0, edge.p1]));
     points.map(|point| Rect::from_points(point, point)).reduce(|held, point| held.union(point))
+}
+
+/// Whether an outline filled by `rule` holds a point.
+fn holds(clip: &BezPath, rule: Fill, point: Point) -> bool {
+    let winding = clip.winding(point);
+    match rule {
+        Fill::NonZero => winding != 0,
+        Fill::EvenOdd => winding % 2 != 0,
+    }
 }
 
 fn overlap(one: Rect, other: Rect) -> Rect {
@@ -95,10 +106,17 @@ fn overlap(one: Rect, other: Rect) -> Rect {
 }
 
 /// The mark of a layer that `held` starts with the operations of, a
-/// rectangle in pixels of the target. `clip` stands under `placed` and what
-/// the layer holds under `surface`. `None` where the clip leaves nothing of
+/// rectangle in pixels of the target. `clip` is filled by `rule` and stands
+/// under `placed`, and what the layer holds under `surface`. `None` where the clip leaves nothing of
 /// `confines`.
-pub(crate) fn clip_mark(clip: &BezPath, placed: Affine, held: &[Op], surface: Affine, confines: &Confines<'_>) -> Option<Rect> {
+pub(crate) fn clip_mark(
+    clip: &BezPath,
+    rule: Fill,
+    placed: Affine,
+    held: &[Op],
+    surface: Affine,
+    confines: &Confines<'_>,
+) -> Option<Rect> {
     let confines = confines.innermost()?;
     let ink = Ink::of(&held[..end(held)], &[]).whole();
     let near = ink
@@ -122,7 +140,7 @@ pub(crate) fn clip_mark(clip: &BezPath, placed: Affine, held: &[Op], surface: Af
             }
         }
     }
-    if clip.winding(middle) != 0 {
+    if holds(&clip, rule, middle) {
         return mark(middle);
     }
     nearest.and_then(|(_, at)| mark(at))

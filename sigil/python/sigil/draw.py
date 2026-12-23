@@ -17,7 +17,7 @@ from __future__ import annotations
 import itertools
 import math
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Iterable, Iterator, Sequence
+from typing import TYPE_CHECKING, Iterable, Iterator, Literal, Sequence
 
 from . import _instances as many
 from . import compositor as composition
@@ -62,6 +62,13 @@ def _usable(verb: str, paint):
     elif not isinstance(paint[0], str):
         in_range(f"{verb}()", paint)
     return paint
+
+
+def _even_odd(rule: str) -> bool:
+    """Whether a fill rule is the even-odd one, or a refusal of what is no fill rule."""
+    if rule not in ("nonzero", "evenodd"):
+        raise ValueError(f"'{rule}' is not a fill rule: use nonzero or evenodd")
+    return rule == "evenodd"
 
 
 def _named(given) -> str:
@@ -291,9 +298,7 @@ class Graphics:
 
     def fill_rule(self, rule: str) -> None:
         """Which parts of a self-crossing shape are inside: nonzero or evenodd."""
-        if rule not in ("nonzero", "evenodd"):
-            raise ValueError(f"'{rule}' is not a fill rule: use nonzero or evenodd")
-        self._state.even_odd = rule == "evenodd"
+        self._state.even_odd = _even_odd(rule)
 
     # -- placement -----------------------------------------------------
 
@@ -332,14 +337,17 @@ class Graphics:
 
     @contextmanager
     def layer(self, *, opacity: float = 1.0, blend: str = "normal", blur: float | None = None,
-              shadow: tuple | None = None, clip: Path | None = None) -> Iterator["Graphics"]:
+              shadow: tuple | None = None, clip: Path | None = None,
+              fill_rule: Literal["nonzero", "evenodd"] = "nonzero") -> Iterator["Graphics"]:
         """Draws what is inside the ``with`` apart, then composites it as one.
 
         ``opacity`` fades the group as a whole, so overlapping shapes
         inside it do not show through each other; ``blur`` is a Gaussian
         sigma; ``shadow`` is ``(dx, dy, sigma, colour)``; ``clip`` is a
-        path, in the current placement, outside which nothing is drawn. A
-        layer takes a blur or a shadow, not both.
+        path, in the current placement, outside which nothing is drawn,
+        and ``fill_rule`` says which parts of one that crosses itself are
+        inside, whatever rule the pen fills shapes by. A layer takes a blur
+        or a shadow, not both.
 
         ``blend`` names how the group meets what is beneath it in the
         layer it is drawn in. A CSS mix-blend-mode name mixes their
@@ -354,7 +362,7 @@ class Graphics:
         cut meant for one drawing is made inside a layer that holds that
         drawing alone.
         """
-        self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow)
+        self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow, _even_odd(fill_rule))
         blended, blurred = blend != "normal", self._blurred
         self._layers += 1
         self._blended += blended

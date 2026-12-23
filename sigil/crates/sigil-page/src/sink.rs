@@ -308,6 +308,7 @@ unsafe extern "C" fn push_layer(context: *mut c_void, layer: *const Layer) {
             blend: convert::blend(layer.mix, layer.compose)?,
             opacity: layer.opacity,
             filter: convert::filter(&layer.filter)?,
+            ..picture::Layer::default()
         });
         Ok(())
     });

@@ -181,6 +181,9 @@ impl fmt::Display for Transcribed<'_> {
                 f.write_str("layer")?;
                 if let Some(clip) = &layer.clip {
                     write!(f, " clip {}", Path(clip))?;
+                    if layer.clip_rule == Fill::EvenOdd {
+                        f.write_str(" even-odd")?;
+                    }
                 }
                 if layer.opacity != 1.0 {
                     write!(f, " opacity {}", Number(f64::from(layer.opacity)))?;

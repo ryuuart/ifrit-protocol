@@ -121,6 +121,8 @@ impl Ink {
                 Op::Push(layer) => {
                     let Layer {
                         clip,
+                        // By either rule what is inside lies in the box round the outline.
+                        clip_rule: _,
                         transform,
                         blend,
                         opacity: _,

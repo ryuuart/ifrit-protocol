@@ -623,9 +623,10 @@ class Picture:
 
     def push(self, clip: Path | None = None, transform: _Transform | None = None, opacity: float = 1.0,
              blend: str = "normal", blur: float | None = None,
-             shadow: tuple[float, float, float, _Color] | None = None) -> None:
+             shadow: tuple[float, float, float, _Color] | None = None, even_odd: bool = False) -> None:
         """Opens a layer: what is drawn until the matching `pop` is drawn apart
-        and composited as one. `shadow` is `(dx, dy, sigma, colour)`.
+        and composited as one. `shadow` is `(dx, dy, sigma, colour)`. The
+        clip is filled by the non-zero rule, or with `even_odd` by that one.
         """
 
     def pop(self) -> None: ...

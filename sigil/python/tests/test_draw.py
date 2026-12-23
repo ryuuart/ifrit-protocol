@@ -144,6 +144,29 @@ def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
             pass
 
 
+def test_a_layer_is_clipped_by_the_fill_rule_it_is_given_whatever_the_pen_fills_by():
+    ring = Path.rect(0, 0, 30, 30)
+    ring.extend(Path.rect(10, 10, 10, 10))
+
+    def middle(pen_rule, **options):
+        graphics = Graphics(30, 30)
+        graphics.no_stroke()
+        graphics.fill("#ff0000")
+        graphics.fill_rule(pen_rule)
+        with graphics.layer(clip=ring, **options):
+            graphics.rect(0, 0, 30, 30)
+        image = render_cpu(graphics.finish(), 30, 30)
+        assert image.pixel(5, 5) == (255, 0, 0, 255)
+        return image.pixel(15, 15)
+
+    for pen_rule in ("nonzero", "evenodd"):
+        assert middle(pen_rule) == middle(pen_rule, fill_rule="nonzero") == (255, 0, 0, 255)
+        assert middle(pen_rule, fill_rule="evenodd") == (0, 0, 0, 0)
+    with pytest.raises(ValueError, match="'even-odd' is not a fill rule: use nonzero or evenodd"):
+        with Graphics(4, 4).layer(clip=ring, fill_rule="even-odd"):
+            pass
+
+
 def test_a_layer_fades_a_group_as_one():
     pen = Graphics(40, 40)
     pen.no_stroke()

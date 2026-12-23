@@ -338,6 +338,10 @@ fn blend(name: &str) -> PyResult<BlendMode> {
     Ok(BlendMode::new(mix, Compose::SrcOver))
 }
 
+fn fill_rule(even_odd: bool) -> Fill {
+    if even_odd { Fill::EvenOdd } else { Fill::NonZero }
+}
+
 /// A picture that counts every time it is reached to be changed, so that
 /// whoever saw it at one count knows at the same count that it is as it
 /// was, without reading it again.
@@ -406,7 +410,7 @@ impl Picture {
     ) -> PyResult<()> {
         self.inner.record(Op::Fill {
             shape: path.inner.clone(),
-            rule: if even_odd { Fill::EvenOdd } else { Fill::NonZero },
+            rule: fill_rule(even_odd),
             paint: self::paint(paint)?,
             paint_transform: affine(paint_transform),
             transform: affine(transform),
@@ -608,8 +612,11 @@ impl Picture {
     }
 
     /// Opens a layer: what is drawn until the matching `pop` is drawn apart
-    /// and composited as one. `shadow` is `(dx, dy, sigma, colour)`.
-    #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend="normal", blur=None, shadow=None))]
+    /// and composited as one. `shadow` is `(dx, dy, sigma, colour)`. The
+    /// clip is filled by the non-zero rule, or with `even_odd` by that one.
+    #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend="normal", blur=None, shadow=None,
+                        even_odd=false))]
+    #[allow(clippy::too_many_arguments)]
     fn push(
         &mut self,
         clip: Option<&Path>,
@@ -618,6 +625,7 @@ impl Picture {
         blend: &str,
         blur: Option<f32>,
         shadow: Option<(f32, f32, f32, Bound<'_, PyAny>)>,
+        even_odd: bool,
     ) -> PyResult<()> {
         if !opacity.is_finite() {
             return Err(PyValueError::new_err(format!("'opacity' of a layer is a finite number, not {opacity}")));
@@ -644,6 +652,7 @@ impl Picture {
         };
         self.inner.push(Layer {
             clip: clip.map(|clip| clip.inner.clone()),
+            clip_rule: fill_rule(even_odd),
             transform: affine(transform),
             blend: self::blend(blend)?,
             opacity: opacity.clamp(0.0, 1.0),

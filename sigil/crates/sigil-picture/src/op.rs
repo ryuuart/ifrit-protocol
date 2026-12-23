@@ -92,9 +92,10 @@ pub enum Filter {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     /// The region the layer's content is confined to, in the coordinates
-    /// `transform` maps to the surface, filled by the non-zero rule. `None`
-    /// leaves it unconfined.
+    /// `transform` maps to the surface. `None` leaves it unconfined.
     pub clip: Option<BezPath>,
+    /// Which parts of a clip that crosses itself are inside it.
+    pub clip_rule: Fill,
     pub transform: Affine,
     pub blend: BlendMode,
     /// Multiplies the finished group's alpha; 1 leaves it as drawn.
@@ -106,6 +107,7 @@ impl Default for Layer {
     fn default() -> Self {
         Self {
             clip: None,
+            clip_rule: Fill::NonZero,
             transform: Affine::IDENTITY,
             blend: BlendMode::default(),
             opacity: 1.0,
