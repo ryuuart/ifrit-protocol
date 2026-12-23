@@ -52,12 +52,23 @@ pub(crate) fn number(layout: &mut Layout, text: &str) {
             .collect();
     }
     layout.clusters = starts.len();
-    layout.words = words;
+    // White space alone is of the first word, which it is all there is of.
+    layout.words = words.max(usize::from(!starts.is_empty()));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn white_space_alone_is_the_one_word_its_glyphs_are_of() {
+        use crate::over_parley::{Paragraph, testing};
+        for (text, count) in [("", 0), (" ", 1), ("\t", 1), (" \n ", 1), (" a", 1)] {
+            let layout = Paragraph::new(text, crate::over_parley::Style::default()).layout(&mut testing::fonts());
+            assert_eq!(layout.words, count, "{text:?}");
+            assert!(layout.glyphs().iter().all(|glyph| glyph.word < count), "{text:?}");
+        }
+    }
 
     #[test]
     fn words_are_what_white_space_parts() {
