@@ -330,6 +330,21 @@ def test_an_inscribed_shape_is_laid_by_the_circle_it_is_written_about():
         shapes.inscribed(star, object_fit="none")
 
 
+def test_a_parallelogram_leans_by_one_angle_inside_any_box():
+    def corners(path):
+        return [(round(x, 6), round(y, 6)) for x, y in path.points()]
+
+    shape = shapes.parallelogram("45deg")
+    assert corners(shape(100, 30)) == [(30, 0), (100, 0), (70, 30), (0, 30)]
+    assert corners(shape(60, 50)) == [(50, 0), (60, 0), (10, 50), (0, 50)]
+    assert corners(shapes.parallelogram("-45deg")(100, 30)) == [(0, 0), (70, 0), (100, 30), (30, 30)]
+    # A box too narrow for the lean holds what fits in it.
+    assert shape(20, 50).bounds() == pytest.approx((0, 0, 20, 50))
+    assert shape == shapes.parallelogram(math.radians(45)) != shapes.parallelogram()
+    with pytest.raises(ValueError, match="'lean' is less than a quarter turn"):
+        shapes.parallelogram("90deg")
+
+
 def test_rounded_cuts_the_same_length_from_both_sides_of_every_corner():
     square = Path.rect(0, 0, 100, 60)
     # A quadratic curve about a right angle leaves a sixth of the square of its reach.

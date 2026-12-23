@@ -39,8 +39,8 @@ from ._angle import read as read_angle
 
 __all__ = [
     "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "harmonograph",
-    "inscribed", "inset", "lissajous", "parametric", "polygon", "rect", "regular_polygon", "rose", "rounded", "sector",
-    "spiral", "star", "ticks", "trochoid", "xywh",
+    "inscribed", "inset", "lissajous", "parallelogram", "parametric", "polygon", "rect", "regular_polygon", "rose",
+    "rounded", "sector", "spiral", "star", "ticks", "trochoid", "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -533,6 +533,28 @@ def inscribed(path: Path, *, distance: float | Sequence[float] = 0.0,
 
 def _inscribed(width: float, height: float, path: Path, distance: Sequence[float], object_fit: str) -> Path:
     return _fitted(path, (-1.0, -1.0, 2.0, 2.0), _stood_in(width, height, distance), object_fit)
+
+
+def parallelogram(lean: float | str = "20deg") -> Callable[[float, float], Path]:
+    """An element's ``shape`` whose sides lean by an angle, its corners on the box's top and bottom edges.
+
+    ``lean`` is measured clockwise from upright, so the top edge is shifted
+    to the right, or to the left when negative. The angle is the same in
+    every box, but for one too narrow for it, where the sides reach from
+    corner to corner.
+    """
+    lean = read_angle("lean", lean)
+    if not abs(lean) < math.pi / 2:
+        raise ValueError(f"'lean' is less than a quarter turn either way, not {lean!r} radians")
+    return _Boxed(_leaning, (lean,))
+
+
+def _leaning(width: float, height: float, lean: float) -> Path:
+    numbers(width=width, height=height)
+    shift = min(width, height * math.tan(abs(lean)))
+    if lean < 0.0:
+        return Path.polygon([(0, 0), (width - shift, 0), (width, height), (shift, height)])
+    return Path.polygon([(shift, 0), (width, 0), (width - shift, height), (0, height)])
 
 
 def _fitted(path: Path, view_box: tuple[float, float, float, float], room: tuple[float, float, float, float],
