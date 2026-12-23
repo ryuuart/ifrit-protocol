@@ -3,7 +3,7 @@
 //! comes to, and what it is to a point beside it.
 
 use kurbo::{
-    BezPath, Ellipse, ParamCurve, ParamCurveArclen, ParamCurveDeriv, ParamCurveNearest, PathEl, PathSeg, Point, Shape,
+    BezPath, Ellipse, ParamCurve, ParamCurveArclen, ParamCurveDeriv, ParamCurveExtrema, ParamCurveNearest, PathEl, PathSeg, Point, Shape,
     Vec2,
 };
 use peniko::Fill;
@@ -190,7 +190,7 @@ pub fn contains(path: &BezPath, point: Point, rule: Fill) -> bool {
         if !bounds.inflate(close, close).contains(point) {
             continue;
         }
-        winding += subpath.winding(point);
+        winding += subpath.segments().map(|segment| passes(segment, point)).sum::<i32>();
         on_edge |= subpath
             .segments()
             .any(|segment| segment.nearest(point, close.max(f64::MIN_POSITIVE)).distance_sq <= close * close);
@@ -200,6 +200,49 @@ pub fn contains(path: &BezPath, point: Point, rule: Fill) -> bool {
             Fill::NonZero => winding != 0,
             Fill::EvenOdd => winding % 2 != 0,
         }
+}
+
+/// How many times more `segment` passes upward to the right of `point` than
+/// downward, which over a closed subpath is how often it winds round it.
+///
+/// workaround: kurbo's own winding solves each curve for the height of the
+/// point, and at some heights a cubic it solves so has a root too few.
+fn passes(segment: PathSeg, point: Point) -> i32 {
+    let along = |from: f64, to: f64| {
+        let (mut start, mut end) = (segment.eval(from), segment.eval(to));
+        let upward = start.y <= point.y && point.y < end.y;
+        if !upward && !(end.y <= point.y && point.y < start.y) {
+            return 0;
+        }
+        // Between two extrema the curve goes one way across and one way
+        // down, so half of it at a time is left out until what is left lies
+        // to one side of the point.
+        let (mut from, mut to) = (from, to);
+        while start.x.min(end.x) <= point.x && point.x < start.x.max(end.x) {
+            let half = f64::midpoint(from, to);
+            if half <= from || half >= to {
+                break;
+            }
+            let middle = segment.eval(half);
+            if (middle.y <= point.y) == upward {
+                (from, start) = (half, middle);
+            } else {
+                (to, end) = (half, middle);
+            }
+        }
+        if start.x.max(end.x) <= point.x {
+            return 0;
+        }
+        if upward { 1 } else { -1 }
+    };
+    if let PathSeg::Line(line) = segment {
+        // A line is on one side of the point or the other, whichever its ends say.
+        let (start, end) = (line.p0, line.p1);
+        let side = (end - start).cross(point - start);
+        return i32::from(start.y <= point.y && point.y < end.y && side > 0.0)
+            - i32::from(end.y <= point.y && point.y < start.y && side < 0.0);
+    }
+    segment.extrema_ranges().into_iter().map(|range| along(range.start, range.end)).sum()
 }
 
 /// The place on `path` nearest to `point`, and how far along it that is, as
@@ -341,6 +384,22 @@ mod tests {
         assert!(contains(&open, Point::new(8.0, 4.0), Fill::NonZero) && contains(&open, Point::new(28.0, 4.0), Fill::NonZero));
         assert!(!contains(&open, Point::new(2.0, 8.0), Fill::NonZero) && !contains(&open, Point::new(15.0, 1.0), Fill::NonZero));
         assert!(!contains(&BezPath::new(), Point::ORIGIN, Fill::NonZero));
+    }
+
+    #[test]
+    fn a_point_beside_a_curve_that_loops_or_turns_back_is_inside_as_the_lines_of_it_have_it() {
+        for data in ["M1 1C1 0 8 2 6 7Z", "M0 4C0 0 6 1 5 7Z", "M7 1C2 6 0 8 5 7Z", "M0 0C9 8 0 8 8 0Z", "M3 0Q9 4 0 8Z"] {
+            let shape = path(data);
+            let mut lines = BezPath::new();
+            kurbo::flatten(shape.elements().iter().copied(), 1e-5, |element| lines.push(element));
+            for step in 0..6400 {
+                let at = Point::new(f64::from(step % 80) / 9.0 - 0.05, f64::from(step / 80) / 9.0 + 0.0125);
+                if nearest(&shape, at).unwrap().0.distance(at) < 1e-3 {
+                    continue;
+                }
+                assert_eq!(contains(&shape, at, Fill::NonZero), lines.winding(at) != 0, "{data} {at:?}");
+            }
+        }
     }
 
     #[test]

@@ -159,13 +159,17 @@ impl Image {
         let rgba = match frame.color_type {
             png::ColorType::Rgba => buffer,
             png::ColorType::Rgb => buffer
-                .chunks_exact(3)
-                .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|&[red, green, blue]| [red, green, blue, 255])
                 .collect(),
             png::ColorType::Grayscale => buffer.iter().flat_map(|&v| [v, v, v, 255]).collect(),
             png::ColorType::GrayscaleAlpha => buffer
-                .chunks_exact(2)
-                .flat_map(|va| [va[0], va[0], va[0], va[1]])
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|&[level, alpha]| [level, level, level, alpha])
                 .collect(),
             png::ColorType::Indexed => return Err(refuse(&"its palette was not expanded")),
         };
