@@ -36,7 +36,7 @@ pub mod unicode;
 /// of the engine takes, so a caller needs no other crate to name one.
 pub use icu_locale_core::LanguageIdentifier;
 pub use over_parley::{
-    Align, Along, Block, Distance, Exclusions, Flow, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation,
+    Align, Along, Block, Distance, Exclusions, Flow, FontSmooth, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation,
     InlineBox, Interval, Kerning, Layout, LengthAdjust, Line, LineBreak, LineHeight, OpticalSizing, OBJECT,
     OverEdge, Paragraph, Partial, PlacedBox, Placed, Run, SOFT_HYPHEN, Side, Span, SpacingTrim, Style, TextAnchor,
     TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, UnderEdge, VerticalAlign, Wrap, WritingMode, hyphenate,

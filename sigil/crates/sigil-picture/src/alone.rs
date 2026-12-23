@@ -121,6 +121,7 @@ mod tests {
             transform: Affine::IDENTITY,
             glyph_transform: None,
             stroke: None,
+            antialias: true,
         };
         let square = |side: f64, count: usize| {
             let mut picture = Picture::new();

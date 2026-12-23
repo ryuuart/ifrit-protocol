@@ -214,5 +214,6 @@ pub(crate) fn run(font: &Font, size: f32, transform: Affine, glyph_transform: Op
         transform,
         glyph_transform,
         stroke: None,
+        antialias: true,
     }
 }

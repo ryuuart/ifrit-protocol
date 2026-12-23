@@ -391,6 +391,7 @@ pub(crate) mod tests {
             transform: Affine::IDENTITY,
             glyph_transform: None,
             stroke: None,
+            antialias: true,
         }
     }
 

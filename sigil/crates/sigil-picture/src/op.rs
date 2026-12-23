@@ -145,6 +145,11 @@ pub struct GlyphRun {
     pub glyph_transform: Option<Affine>,
     /// With a stroke the outlines are stroked; without one they are filled.
     pub stroke: Option<Stroke>,
+    /// Whether a pixel an outline covers in part is painted in part. When
+    /// it is not, one at least half covered is painted whole and any other
+    /// not at all, so every edge is made of whole pixels of the target. A
+    /// glyph that is a picture is drawn as it is.
+    pub antialias: bool,
 }
 
 /// One drawing operation. Every operation carries the transform from its own

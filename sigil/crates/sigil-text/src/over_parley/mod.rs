@@ -27,6 +27,7 @@ mod paragraph;
 mod place;
 mod settings;
 mod shaped;
+mod smoothing;
 mod spacing;
 mod standing;
 #[cfg(test)]
@@ -44,6 +45,7 @@ pub use hanging::{HangingEnd, HangingPunctuation};
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
 pub use justify::TextJustify;
 pub use layout::{Glyph, Layout, Line, Run};
+pub use smoothing::FontSmooth;
 pub use spacing::SpacingTrim;
 pub use inline::{InlineBox, OBJECT, PlacedBox, VerticalAlign};
 pub use paragraph::{Align, Kerning, LineBreak, LineHeight, OpticalSizing, Paragraph, Partial, Span, Style};

@@ -814,6 +814,7 @@ mod tests {
             transform: Affine::IDENTITY,
             glyph_transform: None,
             stroke: None,
+            antialias: true,
         };
         let ink = Color::parse("#f5d66e").unwrap();
         let clip = |rect: Rect| Some(rect.to_path(0.1));

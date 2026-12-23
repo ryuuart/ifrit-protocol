@@ -6,6 +6,7 @@ import pytest
 import sigil
 from sigil import Graphics, Picture, text
 from sigil.geometry import coefficients
+from sigil.painter import Painter, sources
 
 
 def test_positions_count_characters_whatever_their_bytes(instrument):
@@ -35,7 +36,7 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
               "font_kerning": "optical", "features": '"liga" 0',
               "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
-              "text_orientation": "upright", "text_combine_upright": "digits 2",
+              "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
               "color": "#ff0000", "underline": True, "strikethrough": True,
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3)}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"}
@@ -477,6 +478,60 @@ def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):
     heading = [[round(value, 4) + 0.0 for value in coefficients(layout.along(down, offset_rotate=turn)[0].transform)[:2]]
                for turn in ("auto", "auto -90deg", 0, "reverse")]
     assert heading == [[0, 1], [1, 0], [1, 0], [0, -1]]
+
+
+def _in_part(image) -> int:
+    """How many pixels of an image are painted in part."""
+    return sum(0 < image.pixel(x, y)[3] < 255 for x in range(image.width) for y in range(image.height))
+
+
+def _lettered(instrument, draw):
+    graphics = sigil.Graphics(90, 60)
+    graphics.no_stroke()
+    graphics.rotate(0.2)
+    graphics.fill("#ff0000")
+    graphics.text_font(instrument, 40)
+    draw(graphics)
+    return graphics
+
+
+def _ways_to_draw(instrument):
+    ring = sigil.Path.circle(45, 20, 22)
+    never = text.layout("ab", size=40, family=instrument, font_smooth="never")
+    return [lambda pen: pen.text("ab", 10.3, 40.4, font_smooth="never"),
+            lambda pen: (pen.text_style(font_smooth="never"), pen.text("ab", 10.3, 40.4)),
+            lambda pen: pen.glyphs(never, [never.rest(glyph) for glyph in never.glyphs], 10.3, 2.4),
+            lambda pen: pen.text_along(never, ring)]
+
+
+def test_letters_that_are_not_smoothed_are_whole_pixels_however_they_are_drawn(instrument):
+    smooth = _lettered(instrument, lambda pen: pen.text("ab", 10.3, 40.4))
+    assert _in_part(sigil.render_cpu(smooth.finish(), 90, 60)) > 50
+    for draw in _ways_to_draw(instrument):
+        picture = _lettered(instrument, draw).finish()
+        assert "not antialiased" in picture.transcript()
+        assert _in_part(sigil.render_cpu(picture, 90, 60)) == 0
+    with pytest.raises(ValueError, match="'always' is not a way to smooth the edges of letters: use auto or never"):
+        text.layout("a", font_smooth="always")
+
+
+def test_a_span_alone_is_not_smoothed_and_keeps_the_colour_of_another(instrument):
+    layout = text.layout("aaaa", size=20, family=instrument,
+                         spans=[(0, 3, {"color": "#ff0000"}), (2, 4, {"font_smooth": "never"})])
+    pen = sigil.Graphics(90, 60)
+    pen.fill("#0000ff")
+    pen.text(layout, 0, 20)
+    said = pen.finish().transcript().splitlines()
+    assert [("#ff0000" in line, "not antialiased" in line) for line in said] == [
+        (True, False), (True, True), (False, True)]
+
+
+def test_letters_that_are_not_smoothed_are_whole_pixels_on_the_device(needs_device, instrument):
+    for draw in _ways_to_draw(instrument):
+        painter = Painter()
+        composed = painter.composition(_lettered(instrument, draw))
+        image = sigil.device().render(composed._native(), sources(painter.surfaces, 1.0), 90, 60).image()
+        assert _in_part(image) == 0
 
 
 def test_a_place_on_a_path_that_is_none_is_refused_by_name(instrument):

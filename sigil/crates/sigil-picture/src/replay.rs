@@ -127,6 +127,10 @@ pub(crate) struct GlyphImage {
     pub(crate) transform: Affine,
 }
 
+/// The least coverage, of 255, that paints a pixel where nothing is
+/// antialiased.
+pub(crate) const HALF_COVERED: u8 = 128;
+
 /// Says once that an operation of this kind was left out for its numbers.
 fn left_out(what: &str) {
     let message = format!("{what} is not drawn: its numbers are not finite, or it is larger or finer than can be drawn");
@@ -632,6 +636,9 @@ macro_rules! impl_target {
                     x: glyph.x,
                     y: glyph.y,
                 });
+                // Every glyph is drawn from its outline, and none kept as
+                // pixels, so what is set here holds for this run alone.
+                self.context.set_aliasing_threshold((!run.antialias).then_some($crate::replay::HALF_COVERED));
                 let mut builder = self
                     .context
                     .glyph_run(self.resources, &run.font)
@@ -645,6 +652,7 @@ macro_rules! impl_target {
                     Some(_) => builder.stroke_glyphs(glyphs),
                     None => builder.fill_glyphs(glyphs),
                 };
+                self.context.set_aliasing_threshold(None);
                 if let Err(problem) = drawn {
                     sigil_core::report_once(
                         "picture",

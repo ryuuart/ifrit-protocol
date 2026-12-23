@@ -7,7 +7,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
 use sigil_text::{
-    Align, Along, Distance, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
+    Align, Along, Distance, Exclusions, FontSmooth, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
     LengthAdjust, LineBreak, LineHeight, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
     TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, VerticalAlign, Wrap, WritingMode, OBJECT,
 };
@@ -56,10 +56,10 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 24] = [
+const STYLE: [&str; 25] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
     "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break",
-    "text_orientation", "text_combine_upright", "color", "underline", "strikethrough",
+    "text_orientation", "text_combine_upright", "font_smooth", "color", "underline", "strikethrough",
     "no_line_start", "no_line_end", "hanging_punctuation", "line_margin",
 ];
 
@@ -172,6 +172,9 @@ const TEXT_ORIENTATIONS: [(&str, TextOrientation); 3] = [
     ("upright", TextOrientation::Upright),
     ("sideways", TextOrientation::Sideways),
 ];
+
+/// Whether the edges of letters are smoothed, each by its CSS name.
+const FONT_SMOOTHS: [(&str, FontSmooth); 2] = [("auto", FontSmooth::Auto), ("never", FontSmooth::Never)];
 
 /// Which part of a text stands at its start on a path, by SVG's names.
 const TEXT_ANCHORS: [(&str, TextAnchor); 3] =
@@ -314,6 +317,10 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
                          all, or digits and a number from 2 to 4, such as 'digits 2'"
                     ))
                 })?);
+            }
+            "font_smooth" => {
+                let name: String = value.extract()?;
+                partial.font_smooth = Some(named(&FONT_SMOOTHS, &name, "a way to smooth the edges of letters")?);
             }
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),

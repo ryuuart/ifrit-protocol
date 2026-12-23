@@ -267,6 +267,7 @@ unsafe extern "C" fn glyphs(context: *mut c_void, run: *const GlyphRun) {
             transform: convert::transform(run.transform),
             glyph_transform: run.has_glyph_transform.then(|| convert::transform(run.glyph_transform)),
             stroke,
+            antialias: true,
         }));
         Ok(())
     });

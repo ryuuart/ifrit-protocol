@@ -107,16 +107,23 @@ impl<'a> Stated<'a> {
     }
 }
 
-/// The stretches of a text over which the spans that have a say are the
-/// same, in order, each with what they come to over `style`. A stretch no
-/// such span covers is left out.
-fn stretches<'a>(style: &'a Style, spans: &'a [Span], length: usize) -> Vec<(Range<usize>, Stated<'a>)> {
+/// The stretches of a text `length` long over which the spans that `has_say`
+/// picks are the same, in order, each with what `lay`, given each of those
+/// spans' place and style in the order the spans are given, makes of
+/// `whole`. A stretch no such span covers is left out.
+pub(super) fn stretches<'a, T: Copy>(
+    spans: &'a [Span],
+    length: usize,
+    whole: T,
+    has_say: impl Fn(&Partial) -> bool,
+    lay: impl Fn(&mut T, usize, &'a Partial),
+) -> Vec<(Range<usize>, T)> {
     let covering = |span: &Span| span.range.start.min(length)..span.range.end.min(length);
     // 1. Where each span with a say starts and ends.
     let mut edges: Vec<(usize, usize)> = Vec::new();
     for (index, span) in spans.iter().enumerate() {
         let range = covering(span);
-        if Stated::is_changed_by(&span.style) && !range.is_empty() {
+        if has_say(&span.style) && !range.is_empty() {
             edges.extend([(range.start, index), (range.end, index)]);
         }
     }
@@ -128,9 +135,9 @@ fn stretches<'a>(style: &'a Style, spans: &'a [Span], length: usize) -> Vec<(Ran
     let mut from = 0;
     for (at, index) in edges {
         if at > from && !open.is_empty() {
-            let mut stated = Stated::of(style);
+            let mut stated = whole;
             for span in &open {
-                stated.lay(&spans[*span].style);
+                lay(&mut stated, *span, &spans[*span].style);
             }
             found.push((from..at, stated));
         }
@@ -149,6 +156,12 @@ fn stated_at<'a>(stretches: &[(Range<usize>, Stated<'a>)], whole: Stated<'a>, by
 }
 
 impl Paragraph {
+    /// The settings of each stretch that spans change them over.
+    fn stated(&self) -> Vec<(Range<usize>, Stated<'_>)> {
+        let whole = Stated::of(&self.style);
+        stretches(&self.spans, self.text.len(), whole, Stated::is_changed_by, |stated, _, partial| stated.lay(partial))
+    }
+
     /// Hands `push` the settings the whole text is shaped with, over no
     /// range, and then those of each stretch that spans change them over.
     pub(crate) fn push_settings(&self, mut push: impl FnMut(StyleProperty<'static, Ink>, Option<Range<usize>>)) {
@@ -161,7 +174,7 @@ impl Paragraph {
         let whole = Stated::of(&self.style);
         push(variations(&whole), None);
         push(features(&whole), None);
-        let stretches = stretches(&self.style, &self.spans, self.text.len());
+        let stretches = self.stated();
         for (range, stated) in &stretches {
             if *stated != whole && self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end) {
                 push(variations(stated), Some(range.clone()));
@@ -192,7 +205,7 @@ impl Paragraph {
     /// the text shaped with none of it.
     pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<(Range<usize>, f32)> {
         let whole = Stated::of(&self.style);
-        let stretches = stretches(&self.style, &self.spans, self.text.len());
+        let stretches = self.stated();
         kerning::even_pairs(shaped, &self.text)
             .into_iter()
             .filter_map(|(range, moved)| {

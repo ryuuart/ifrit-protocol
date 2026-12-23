@@ -34,6 +34,8 @@ mod subpaths;
 mod test_extremes;
 #[cfg(test)]
 mod test_fonts;
+#[cfg(test)]
+mod test_glyph_edges;
 mod tiers;
 mod transcript;
 

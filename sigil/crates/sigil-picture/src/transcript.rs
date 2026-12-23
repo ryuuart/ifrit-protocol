@@ -96,6 +96,9 @@ impl fmt::Display for Transcribed<'_> {
                 if run.stroke.is_some() {
                     f.write_str(" stroked")?;
                 }
+                if !run.antialias {
+                    f.write_str(" not antialiased")?;
+                }
                 write!(f, "{}", Placed(&run.transform))
             }
             Op::BlurredRect {

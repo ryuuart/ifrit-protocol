@@ -135,6 +135,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
         text_combine_upright: _,
+        font_smooth,
         color,
         underline,
         strikethrough,
@@ -143,7 +144,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
-        (lang.as_str(), *line_break, *text_orientation, exact_color(*color), *underline, *strikethrough),
+        (lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color), *underline, *strikethrough),
     )
 }
 
@@ -169,6 +170,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
         text_combine_upright: _,
+        font_smooth,
         color,
         underline,
         strikethrough,
@@ -178,7 +180,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), *italic, stretch.map(f32::to_bits)),
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
-        (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation),
+        (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
         (color.map(exact_color), *underline, *strikethrough),
     )
 }

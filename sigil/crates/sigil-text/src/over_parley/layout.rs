@@ -9,7 +9,7 @@ use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{PlacedBox, hyphen, units};
+use crate::over_parley::{FontSmooth, PlacedBox, hyphen, units};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -246,6 +246,7 @@ impl Layout {
                         transform: Affine::IDENTITY,
                         glyph_transform: slant,
                         stroke: None,
+                        antialias: style.brush.smooth == FontSmooth::Auto,
                     },
                     text,
                     clusters: Vec::new(),
@@ -354,8 +355,8 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
         && before.colored_by == end.colored_by
         && before.upright.is_none()
         && end.upright.is_none()
-        && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke)
-            == (&b.font, b.size, &b.coords, &b.paint, b.transform, b.glyph_transform, &b.stroke)
+        && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke, a.antialias)
+            == (&b.font, b.size, &b.coords, &b.paint, b.transform, b.glyph_transform, &b.stroke, b.antialias)
         && match (a.glyphs.last().zip(before.advances.last()), b.glyphs.first()) {
             (Some((last, advance)), Some(next)) => adjoining(last.x + advance, next.x) && last.y == next.y,
             _ => false,

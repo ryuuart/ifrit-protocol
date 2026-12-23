@@ -125,6 +125,7 @@ pub(crate) fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
         transform,
         glyph_transform,
         stroke,
+        antialias: _,
     } = run;
     let Face::Read {
         head,

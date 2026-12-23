@@ -492,6 +492,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     What is set so is one cluster of the layout. Horizontal text takes
     neither.
 
+    ``font_smooth`` is CSS's: with ``"never"`` the letters are not
+    antialiased, so that every pixel is a letter's or is not and their
+    edges are steps, as on an old screen, and with ``"auto"``, which it is
+    when it is not stated, they are. A line under or through them is drawn
+    the same either way.
+
     ``hanging_punctuation`` is CSS's: the marks that stand past the edges
     of the lines, so that the letters are what line up, for text set to a
     ``width`` or a ``height``. ``"none"``, or any of ``"first"``, a

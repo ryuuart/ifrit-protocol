@@ -13,8 +13,8 @@ use sigil_core::Color;
 
 use crate::over_parley::standing::JOINER;
 use crate::over_parley::{
-    Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim, TextCombineUpright,
-    TextJustify, TextOrientation, Wrap, WritingMode, inline,
+    Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim,
+    TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline,
 };
 use crate::paragraph::Kinsoku;
 
@@ -135,6 +135,8 @@ pub struct Style {
     pub text_orientation: TextOrientation,
     /// Which characters of a column are set across it in the room of one.
     pub text_combine_upright: TextCombineUpright,
+    /// Whether the edges of the letters are smoothed.
+    pub font_smooth: FontSmooth,
     pub color: Color,
     pub underline: bool,
     pub strikethrough: bool,
@@ -160,6 +162,7 @@ impl Default for Style {
             line_break: LineBreak::Auto,
             text_orientation: TextOrientation::Mixed,
             text_combine_upright: TextCombineUpright::None,
+            font_smooth: FontSmooth::Auto,
             color: Color::BLACK,
             underline: false,
             strikethrough: false,
@@ -194,6 +197,7 @@ impl Style {
             line_break,
             text_orientation,
             text_combine_upright,
+            font_smooth,
             color,
             underline,
             strikethrough
@@ -223,6 +227,7 @@ pub struct Partial {
     pub line_break: Option<LineBreak>,
     pub text_orientation: Option<TextOrientation>,
     pub text_combine_upright: Option<TextCombineUpright>,
+    pub font_smooth: Option<FontSmooth>,
     pub color: Option<Color>,
     pub underline: Option<bool>,
     pub strikethrough: Option<bool>,
@@ -262,14 +267,15 @@ impl Partial {
 }
 
 /// What the shaper carries with each stretch of text as its brush: the
-/// colour, and which span stated it, by its place among the paragraph's
-/// spans. A colour the paragraph's own style gave is a different brush
+/// colour, which span stated it, by its place among the paragraph's
+/// spans, and whether its edges are smoothed. A colour the paragraph's own style gave is a different brush
 /// from the same colour stated by a span, and so is the same colour
 /// stated by two spans, so none of them are set as one run.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Ink {
     pub(crate) color: Color,
     pub(crate) span: Option<usize>,
+    pub(crate) smooth: FontSmooth,
 }
 
 /// A stretch of a paragraph's text styled apart from the rest, by byte
@@ -447,12 +453,13 @@ impl Paragraph {
                 );
                 continue;
             }
-            push_partial(&span.style, index, |property| builder.push(property, start..end));
+            push_partial(&span.style, index, self.style.font_smooth, |property| builder.push(property, start..end));
         }
         self.push_settings(|property, range| match range {
             None => builder.push_default(property),
             Some(range) => builder.push(property, range),
         });
+        self.push_smoothing(|ink, range| builder.push(StyleProperty::Brush(ink), range));
         for (range, spacing) in spacing {
             builder.push(StyleProperty::LetterSpacing(*spacing), range.clone());
         }
@@ -507,15 +514,21 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
     push(style.line_break.property());
-    push(StyleProperty::Brush(Ink { color: style.color, span: None }));
+    push(StyleProperty::Brush(Ink { color: style.color, span: None, smooth: style.font_smooth }));
     push(StyleProperty::Underline(style.underline));
     push(StyleProperty::Strikethrough(style.strikethrough));
 }
 
 /// Pushes what `partial` states, as the span at `index` among the
-/// paragraph's spans states it, but the settings
-/// [`Paragraph::push_settings`] works out.
-fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
+/// paragraph's spans states it, in letters smoothed as `smooth` says, but
+/// the settings [`Paragraph::push_settings`] works out and the smoothing
+/// [`Paragraph::push_smoothing`] does.
+fn push_partial<'a>(
+    partial: &'a Partial,
+    index: usize,
+    smooth: FontSmooth,
+    mut push: impl FnMut(StyleProperty<'a, Ink>),
+) {
     if let Some(family) = &partial.family {
         push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(family))));
     }
@@ -547,7 +560,7 @@ fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(Sty
         push(line_break.property());
     }
     if let Some(color) = partial.color {
-        push(StyleProperty::Brush(Ink { color, span: Some(index) }));
+        push(StyleProperty::Brush(Ink { color, span: Some(index), smooth }));
     }
     if let Some(underline) = partial.underline {
         push(StyleProperty::Underline(underline));
