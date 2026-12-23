@@ -79,10 +79,10 @@ SHELF = [
       "regular N-gon inscribed in the box, first vertex up unless rotated"),
      (lambda: star(5, inner=0.42), "N points, inner radius as a ratio"),
      (lambda: star(9, inner=0.62, waist=0.14), "a positive waist engraves the arms; a negative one bulges them"),
-     (lambda: circle(), "the inscribed ellipse — exact conics, not a sampled polyline"),
+     (lambda: circle(), "the inscribed ellipse — four cubic curves, not a sampled polyline"),
      (lambda: partial(inset, distance=10, corner_radius=inf), "pulled inside the box by a stated number of px")],
 
-    [(lambda: sector(inner=0.55), "even-odd, so it fills as a ring"),
+    [(lambda: sector(inner=0.55), "its hole runs the other way round, so it fills as a ring"),
      (lambda: partial(inset, corner_radius=inf, corner_shape=2), "|x|^e + |y|^e = 1 · 4 is the app-icon softness"),
      (lambda: partial(inset, corner_radius=inf, corner_shape=3.58), "large exponents approach the rectangle"),
      (lambda: blob(7, amplitude=0.22, lobes=9), "seeded lobes on a Catmull-Rom loop — chaos you can cache"),
