@@ -16,15 +16,13 @@ from math import ceil
 
 from sigil import kit, sketch
 from sigil.elements import Tree, canvas, rule
-from sigil.text import layout
+from sigil.text import InlineBox, layout
 
 MEASURE = 288
 INK, CHIP, BAND = "#d9dee6", "#e08757", "#263340"
-# The interface face in its cut for small sizes, spaced as the face asks at this one.
-FACE = {"family": "system-ui", "variations": "'opsz' 17"}
-TYPE = {**FACE, "size": 14, "letter_spacing": 0.15}
+TYPE = {"family": "system-ui", "size": 14, "letter_spacing": 0.15}  # Spaced as the interface face asks at this size.
 
-SLOT = "\u00a0"
+SLOT = "\ufffc"
 PLACE = f"Place {SLOT} into the line. It moves with the words and keeps its full width when the paragraph wraps."
 RESERVE = ("The same words occupy the same measure. Reserve room before a line for a reading, "
            "or after it for an annotation.")
@@ -35,7 +33,7 @@ ASCENT, DESCENT = LINE.baseline, LINE.height - LINE.baseline
 
 SHEET = [
     kit.PLAIN_SHEET,
-    rule(":root", **FACE),
+    rule(":root", family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
     rule(".content, .section", gap=26),
@@ -47,17 +45,13 @@ SHEET = [
 ]
 
 
-def opened(words, above, below, spans=()):
-    """The words set in lines that reach ``above`` over their baseline and ``below`` under it."""
-    return layout(words, width=MEASURE, line_height=(above + below) / TYPE["size"], spans=spans, **TYPE)
-
-
 def slotted(width, height, drop):
     """The paragraph with a box in its line, the box's foot ``drop`` below the baseline."""
-    at, above = PLACE.index(SLOT), max(ASCENT, height - drop)
-    # The slot is a space of no size of its own, spaced out to the box's width.
-    setting = opened(PLACE, above, max(DESCENT, drop), [(at, at + 1, {"size": 0, "letter_spacing": width})])
-    slot = next(glyph for glyph in setting.glyphs if glyph.character == at)
+    above, below = max(ASCENT, height - drop), max(DESCENT, drop)
+    # The slot has no height, so that its line opens no further than the others, and the letter spacing ends it.
+    setting = layout(PLACE, width=MEASURE, line_height=(above + below) / TYPE["size"],
+                     inline_boxes=[InlineBox(width - TYPE["letter_spacing"], 0)], **TYPE)
+    [slot] = setting.inline_boxes
 
     def draw(graphics):
         graphics.no_stroke()
@@ -71,13 +65,9 @@ def slotted(width, height, drop):
 
 def reserved(before, after):
     """The paragraph on its tint, with room ``before`` and ``after`` every line; none is left under the last."""
-    setting = opened(RESERVE, ASCENT + before, DESCENT + after)
-
-    def draw(graphics):
-        graphics.fill(INK)
-        graphics.text(setting, 0, ASCENT + before)
-
-    return canvas(draw, width=MEASURE, height=ceil(setting.height - after), fill=BAND)
+    setting = layout(RESERVE, width=MEASURE, line_margin=(before, after), **TYPE)
+    return canvas(lambda graphics: graphics.text(setting, 0, setting.baseline), width=MEASURE,
+                  height=ceil(setting.height), fill=BAND, ink=INK)
 
 
 def object_case(title, note, width, height, drop):
