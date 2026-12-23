@@ -269,12 +269,28 @@ def test_a_box_described_again_with_overlapping_settings_stands_where_a_new_tree
             assert shown(tree, *keys) == shown(fresh, *keys), (told, number)
 
 
-def test_one_side_stands_over_every_side_whatever_changes_beside_it():
-    tree = Tree(120, 80)
-    for stated, left in ((dict(padding=4, padding_left=12), 12), (dict(padding=8, padding_left=12), 12),
-                         (dict(padding=8), 8), (dict(padding_left=12), 12), (dict(padding=4, padding_left=12), 12)):
-        tree.render(box(cell("a"), **stated))
-        assert tree.bounds("a")[0] == left, stated
+@pytest.mark.parametrize("family, one", [(family, one) for family, (_, ones, _) in OVERLAPPING.items() for one in ones])
+def test_one_side_stands_over_every_side_in_a_new_tree_and_after_a_change(family, one):
+    every, ones, described = OVERLAPPING[family]
+
+    def stands(stated):
+        """Where the box in the held one stands, or the last of four in a grid, when each side is as far as it says."""
+        sides = [stated.get(side, stated.get(every, 0)) for side in ones]
+        if family == "gap":
+            row_gap, column_gap = sides
+            return (8 + column_gap, 8 + row_gap, 8, 8)
+        top, right, bottom, left = sides
+        return (left, top, 70 - left - right, 60 - top - bottom)
+
+    frames = [{every: 4, one: 12}, {every: 8, one: 12}, {every: 8}, {every: 8, one: 0}, {every: 4, one: 12}]
+    if family != "border width":
+        # Of a border's widths the one written last decides, and of every other setting one side's, wherever it is.
+        frames.append({one: 9, every: 6})
+    kept, last = Tree(120, 80), "d" if family == "gap" else "a"
+    for stated in frames:
+        for tree in (Tree(120, 80), kept):
+            tree.render(described(**stated))
+            assert tree.bounds(last) == stands(stated), (stated, "kept" if tree is kept else "new")
 
 
 def test_the_surface_keeps_its_size_as_its_overlapping_settings_change():

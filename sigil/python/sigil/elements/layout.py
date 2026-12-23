@@ -259,16 +259,13 @@ _SURFACE = frozenset({
     "margin", "margin_top", "margin_right", "margin_bottom", "margin_left",
 })
 
-# The settings a box is given before the rest of those it states, the lowest
-# number first. One that covers others, as ``padding`` does ``padding_left``,
-# writes the fields they write, and what is written later stands, so it comes
-# before them and one side's stands over every side's. ``column_gap`` and
-# ``bottom`` are the exceptions: ``gap`` and ``inset`` stand over them.
-_FIRST = {
-    "column_gap": 0, "bottom": 0,
-    "inset": 1, "margin": 1, "padding": 1, "border_width": 1, "gap": 1, "overflow": 1, "grid_row": 1, "grid_column": 1,
-}
-_LAST = 2
+# The settings that cover others, as ``padding`` does ``padding_left``. One
+# writes the fields those write, and what is written later stands, so a box
+# is given these before the rest it states and one side's stands over every
+# side's.
+_COVERING = frozenset({
+    "inset", "margin", "padding", "border_width", "gap", "overflow", "grid_row", "grid_column",
+})
 
 # A number in CSS text, standing on its own: not part of a name, such as ``col-2``.
 _NUMBER = re.compile(r"(?<![\w.\-])[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
@@ -465,7 +462,7 @@ class BoxLayout(Layout):
             self._applied[placed.handle] = (placed.settings, dict.fromkeys((*was, *declared)))
             for name in was:
                 self._boxes.reset(placed.handle, name.replace("_", "-"))
-            for name in sorted(declared, key=lambda name: _FIRST.get(name, _LAST)):
+            for name in sorted(declared, key=lambda name: name not in _COVERING):
                 self._boxes.set(placed.handle, name.replace("_", "-"), declared[name])
         self._applied[placed.handle] = (placed.settings, declared)
         return moved
