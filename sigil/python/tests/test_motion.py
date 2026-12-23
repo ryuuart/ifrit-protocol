@@ -43,6 +43,25 @@ def test_a_spring_that_nothing_pulls_goes_as_far_as_its_velocity_carries_it():
             motion.spring(1, 0, 1, **{name: value})
 
 
+def test_a_spring_is_said_by_its_period_and_damping_ratio():
+    pace = math.tau / 0.8
+    for ratio in (0.25, 1, 1.2):
+        for time in (0.1, 0.5, 2):
+            assert motion.spring(time, 0, 0.9, period="800ms", damping_ratio=ratio) == pytest.approx(
+                motion.spring(time, 0, 0.9, stiffness=pace**2, damping=2 * ratio * pace))
+    # With nothing slowing it a swing takes the period, whatever the mass.
+    assert motion.spring(0.8, 0, 1, period=0.8, damping_ratio=0, mass=3) == pytest.approx(0)
+    assert motion.spring(0.4, 0, 1, period=0.8, damping_ratio=0, mass=3) == pytest.approx(2)
+    # A period alone comes to rest without going past.
+    assert motion.spring(0.3, 0, 1, period=0.8) == motion.spring(0.3, 0, 1, period=0.8, damping_ratio=1)
+    assert motion.spring(0.3, 0, 1) == motion.spring(0.3, 0, 1, stiffness=170, damping=26)
+    for both in (dict(stiffness=1, period=1), dict(damping=1, damping_ratio=1)):
+        with pytest.raises(ValueError, match="not both"):
+            motion.spring(1, 0, 1, **both)
+    with pytest.raises(ValueError, match="'period'"):
+        motion.spring(1, 0, 1, period=0)
+
+
 def test_a_move_is_between_two_of_anything_that_has_a_between():
     place = arrange.Placement(0, 10, 1), arrange.Placement(10, 20, 3)
     cases = [

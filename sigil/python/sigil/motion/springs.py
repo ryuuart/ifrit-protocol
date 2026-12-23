@@ -1,16 +1,24 @@
-"""The spring: what is let go away from its rest, and is pulled there and slowed on the way."""
+"""The spring: what is let go away from its rest, and is pulled there and slowed on the way.
+
+How it is pulled and slowed is said in one of two ways: by ``stiffness``
+and ``damping``, or by the ``period`` one swing would take with nothing
+slowing it and the ``damping_ratio``. A ratio under 1 goes past its rest
+and rings, 1 comes to rest soonest without going past, and more creeps.
+"""
 
 from __future__ import annotations
 
 import math
+from typing import Any
 
-from .values import finite
+from .values import finite, seconds
 
 __all__ = ["spring"]
 
 
-def spring(time: float, start: float, end: float, stiffness: float = 170.0, damping: float = 26.0,
-           mass: float = 1.0, velocity: float = 0.0) -> float:
+def spring(time: float, start: float, end: float, stiffness: float | None = None, damping: float | None = None,
+           mass: float = 1.0, velocity: float = 0.0, *, period: float | str | None = None,
+           damping_ratio: float | None = None) -> float:
     """The position at ``time`` of a spring released at ``start`` toward ``end``.
 
     This is the closed form of a damped spring, so it is a pure function of
@@ -18,27 +26,69 @@ def spring(time: float, start: float, end: float, stiffness: float = 170.0, damp
     before. ``velocity`` is the speed it is released with, in units a
     second. With no ``stiffness`` nothing pulls it, and it goes only as
     far as its velocity carries it.
+
+    The stiffness is 170 and the damping 26 unless they are given.
+    ``period`` says the one and ``damping_ratio`` the other instead, and
+    a period with nothing said of damping has a ratio of 1.
     """
-    finite(time=time, stiffness=stiffness, damping=damping, mass=mass, velocity=velocity)
-    if stiffness < 0.0 or mass <= 0.0:
-        name, value = ("mass", mass) if mass <= 0.0 else ("stiffness", stiffness)
-        raise ValueError(f"'{name}' of a spring is more than 0, not {value!r}")
+    finite(time=time, velocity=velocity)
+    stiffness, damping = _tuned(stiffness, damping, mass, period, damping_ratio)
     if time <= 0.0:
         return start
+    return end + _flown(start - end, velocity, time, stiffness, damping, mass)[0]
+
+
+def _tuned(stiffness: float | None, damping: float | None, mass: float, period: float | str | None,
+           damping_ratio: float | None) -> tuple[float, float]:
+    """The stiffness and the damping of a spring, however they were said."""
+    if stiffness is not None and period is not None:
+        raise ValueError("a spring takes a stiffness or a period, not both")
+    if damping is not None and damping_ratio is not None:
+        raise ValueError("a spring takes a damping or a damping_ratio, not both")
+    finite(mass=mass)
+    if mass <= 0.0:
+        raise ValueError(f"'mass' of a spring is more than 0, not {mass!r}")
+    if period is not None:
+        length = seconds(period)
+        if not 0.0 < length < math.inf:
+            raise ValueError(f"'period' of a spring is more than 0 and has an end, not {period!r}")
+        stiffness = mass * (math.tau / length) ** 2
+        if damping is None and damping_ratio is None:
+            damping_ratio = 1.0
+    elif stiffness is None:
+        stiffness = 170.0
+    finite(stiffness=stiffness)
+    if stiffness < 0.0:
+        raise ValueError(f"'stiffness' of a spring is 0 or more, not {stiffness!r}")
+    if damping_ratio is not None:
+        finite(damping_ratio=damping_ratio)
+        damping = 2.0 * damping_ratio * math.sqrt(stiffness * mass)
+    elif damping is None:
+        damping = 26.0
+    finite(damping=damping)
+    return stiffness, damping
+
+
+def _flown(offset: Any, velocity: Any, time: float, stiffness: float, damping: float, mass: float) -> tuple[Any, Any]:
+    """How far from its rest a spring is after ``time``, and how fast it goes, from what the two were."""
     if stiffness == 0.0:
         slowing = damping / mass
-        return start + velocity * (-math.expm1(-slowing * time) / slowing if slowing else time)
-    offset = start - end
+        carried = -math.expm1(-slowing * time) / slowing if slowing else time
+        return offset + velocity * carried, velocity * math.exp(-slowing * time)
     natural = math.sqrt(stiffness / mass)
     ratio = damping / (2.0 * math.sqrt(stiffness * mass))
     if ratio < 1.0:
         damped = natural * math.sqrt(1.0 - ratio * ratio)
-        envelope = math.exp(-ratio * natural * time)
+        fade, along, across = math.exp(-ratio * natural * time), math.cos(damped * time), math.sin(damped * time)
         swing = (velocity + ratio * natural * offset) / damped
-        return end + envelope * (offset * math.cos(damped * time) + swing * math.sin(damped * time))
+        moved = fade * (offset * along + swing * across)
+        return moved, fade * damped * (swing * along - offset * across) - ratio * natural * moved
     if ratio == 1.0:
-        return end + (offset + (velocity + natural * offset) * time) * math.exp(-natural * time)
+        fade, slope = math.exp(-natural * time), velocity + natural * offset
+        return (offset + slope * time) * fade, (velocity - natural * slope * time) * fade
     spread = natural * math.sqrt(ratio * ratio - 1.0)
     fast, slow = -ratio * natural - spread, -ratio * natural + spread
     slow_part = (velocity - fast * offset) / (slow - fast)
-    return end + (offset - slow_part) * math.exp(fast * time) + slow_part * math.exp(slow * time)
+    fast_part = (offset - slow_part) * math.exp(fast * time)
+    slow_part = slow_part * math.exp(slow * time)
+    return fast_part + slow_part, fast * fast_part + slow * slow_part
