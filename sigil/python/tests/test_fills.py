@@ -140,6 +140,9 @@ def test_noise_and_grain_are_drawn_out_along_a_line_at_an_angle(needs_device):
         numpy.testing.assert_allclose(upright[:, :HEIGHT], level[::-1, :HEIGHT].T, atol=2)
     # A number for the grain's size is both of its sides.
     assert fills.grain("gray", size=3) == fills.grain("gray", size=(3, "3px"))
+    for size in ((), (1, 2, 3)):
+        with pytest.raises(TypeError, match="'size' takes a length"):
+            fills.grain("gray", size=size)
     with pytest.raises(ValueError, match="'size' is more than 0"):
         fills.grain("gray", size=(4, 0))
 

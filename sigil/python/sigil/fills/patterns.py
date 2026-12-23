@@ -511,7 +511,7 @@ def grain(drawing: Color | Drawing, *, amount: float = 0.06,
     see-through the grain is too. A ``seed`` that changes with each frame
     makes the grain of film.
     """
-    across, down = size if isinstance(size, (tuple, list)) else (size, size)
+    across, down = size if isinstance(size, (tuple, list)) and len(size) == 2 else (size, size)
     options = dict(amount=number("amount", amount), size=(_above_zero("size", across), _above_zero("size", down)),
                    turn=_turn(angle), seed=_seeded(seed), origin=_origin(x, y))
     if isinstance(drawing, (Node, Image)) or is_maker(drawing):
