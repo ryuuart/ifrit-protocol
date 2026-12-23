@@ -39,7 +39,7 @@ fn ambient_light_shows_a_surface_in_its_own_colour() {
         (grey, Color::WHITE, half, [0.171, 0.21, 0.285]),
         (grey, Color::WHITE, 0.0, [0.0, 0.0, 0.0]),
     ] {
-        let scene = matte(surface, Ambient { color: tint, brightness });
+        let scene = matte(surface, Ambient { color: tint, brightness, ground: None });
         let kept = world.render(&scene).unwrap();
         let got = light(pixel(&kept, 32, 32));
         // A matte surface that is not white mirrors a few parts in a hundred too.
@@ -64,6 +64,7 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
         color: Color::WHITE,
         intensity: lumens(distance),
         range,
+        radius: 0.0,
         shadows: false,
     };
     let spot = |distance: f32, shadows| Light::Spot {
@@ -74,6 +75,7 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
         range: None,
         inner_cone_angle: 0.4,
         outer_cone_angle: 0.5,
+        radius: 0.0,
         shadows,
     };
     for (lamp, lit) in [
@@ -105,6 +107,7 @@ fn a_light_lights_the_first_frame_a_world_draws() {
         range: None,
         inner_cone_angle: 0.4,
         outer_cone_angle: 0.5,
+        radius: 0.0,
         shadows: false,
     };
     let lamp = |z: f32, range: Option<f32>, share: f32| Light::Point {
@@ -112,6 +115,7 @@ fn a_light_lights_the_first_frame_a_world_draws() {
         color: Color::WHITE,
         intensity: lumens(z) * share,
         range,
+        radius: 0.0,
         shadows: false,
     };
     for (what, lights) in [
@@ -145,6 +149,7 @@ fn many_lights_that_come_at_once_all_light_the_frame_they_come_in() {
             color: Color::WHITE,
             intensity: 0.5 * WHITE * PI * 4.0 * PI * 9.0 / count as f32,
             range: None,
+            radius: 0.0,
             shadows: false,
         };
         scene.lights = (0..count).map(lamp).collect();
@@ -173,14 +178,15 @@ fn stood(unit: f32, light: &Light) -> Scene {
         },
         ambient: Ambient { brightness: 0.0, ..Ambient::default() },
         lights: vec![match light.clone() {
-            Light::Point { position, color, intensity, range, shadows } => Light::Point {
+            Light::Point { position, color, intensity, range, radius, shadows } => Light::Point {
                 position: long(position),
                 intensity: intensity * unit * unit,
                 range: range.map(|range| range * unit),
                 color,
+                radius: radius * unit,
                 shadows,
             },
-            Light::Spot { position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, shadows } => Light::Spot {
+            Light::Spot { position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows } => Light::Spot {
                 position: long(position),
                 target: long(target),
                 intensity: intensity * unit * unit,
@@ -188,6 +194,7 @@ fn stood(unit: f32, light: &Light) -> Scene {
                 color,
                 inner_cone_angle,
                 outer_cone_angle,
+                radius: radius * unit,
                 shadows,
             },
             sun => sun,
@@ -218,6 +225,7 @@ fn shadows_are_the_same_whatever_unit_a_scene_is_in() {
         color: Color::WHITE,
         intensity: lumens,
         range: Some(7.0),
+        radius: 0.0,
         shadows,
     };
     let spot = |shadows| Light::Spot {
@@ -228,6 +236,7 @@ fn shadows_are_the_same_whatever_unit_a_scene_is_in() {
         range: None,
         inner_cone_angle: 0.5,
         outer_cone_angle: 0.7,
+        radius: 0.0,
         shadows,
     };
     let lights: [&dyn Fn(bool) -> Light; 3] = [&sun, &lamp, &spot];
@@ -289,6 +298,7 @@ fn a_spots_light_is_whole_in_its_inner_cone_and_gone_outside_its_outer_one() {
             range: None,
             inner_cone_angle,
             outer_cone_angle: 0.2,
+            radius: 0.0,
             shadows: false,
         }];
         let frame = world.render(&scene).unwrap();

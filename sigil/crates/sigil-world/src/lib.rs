@@ -26,5 +26,8 @@ mod world;
 
 pub use instances::{Instances, Place};
 pub use texel::Texel;
-pub use scene::{Alpha, Ambient, Camera, Light, Material, Mesh, Object, Scene, Tonemap};
+pub use scene::{
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Sheen, Tonemap,
+    Transmission,
+};
 pub use world::World;

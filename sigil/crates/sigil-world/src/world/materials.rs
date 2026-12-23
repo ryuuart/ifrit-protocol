@@ -6,7 +6,7 @@ use bevy::camera::Exposure;
 use bevy::prelude::*;
 
 use super::describe::color;
-use super::finish::{Curve, Finish};
+use super::finish::{Finish, finish};
 use super::textures::Worn;
 use crate::scene::{self, Alpha};
 
@@ -36,8 +36,5 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         },
         ..default()
     };
-    Finish {
-        base,
-        extension: Curve { drawn: !material.unlit },
-    }
+    finish(base, material)
 }

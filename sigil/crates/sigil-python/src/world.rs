@@ -306,7 +306,9 @@ fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
         ambient: Ambient {
             color: colored(&ambient, "color")?,
             brightness: field(&ambient, "brightness")?,
+            ground: None,
         },
+        environment: None,
         lights: lights.iter().map(read_light).collect::<PyResult<_>>()?,
         objects: objects.iter().map(read_object).collect::<PyResult<_>>()?,
         exposure: field(from, "exposure")?,
@@ -342,6 +344,7 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             color: colored(from, "color")?,
             intensity: field(from, "intensity")?,
             range: field(from, "range")?,
+            radius: 0.0,
             shadows: field(from, "shadows")?,
         },
         "spot" => Light::Spot {
@@ -352,6 +355,7 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             range: field(from, "range")?,
             inner_cone_angle: field(from, "inner_cone_angle")?,
             outer_cone_angle: field(from, "outer_cone_angle")?,
+            radius: 0.0,
             shadows: field(from, "shadows")?,
         },
         other => {
@@ -459,5 +463,6 @@ fn read_material(from: &Bound<'_, PyDict>) -> PyResult<Material> {
         unlit: field(from, "unlit")?,
         double_sided: field(from, "double_sided")?,
         alpha,
+        ..Material::default()
     })
 }

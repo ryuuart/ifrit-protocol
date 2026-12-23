@@ -36,6 +36,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
             color: tint,
             intensity,
             range,
+            radius: _,
             shadows: casts,
         } => world
             .spawn((
@@ -60,6 +61,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
             range,
             inner_cone_angle,
             outer_cone_angle,
+            radius: _,
             shadows: casts,
         } => {
             let toward = Vec3::from(*target) - Vec3::from(*position);
@@ -81,6 +83,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
                 ))
                 .id()
         }
+        Light::Rect { .. } => world.spawn(Transform::IDENTITY).id(),
     }
 }
 

@@ -48,6 +48,11 @@ pub struct Ambient {
     pub color: Color,
     /// In candela per square metre. A white surface sends all of it back.
     pub brightness: f32,
+    /// With a ground the light is of two colours, as under a sky: `color`
+    /// comes from straight above and this from straight below, and a
+    /// surface is lit by each as far as it faces it, one that faces the
+    /// horizon by half of both.
+    pub ground: Option<Color>,
 }
 
 impl Default for Ambient {
@@ -55,8 +60,32 @@ impl Default for Ambient {
         Self {
             color: Color::WHITE,
             brightness: 80.0,
+            ground: None,
         }
     }
+}
+
+/// The surroundings of a scene as a picture of them, which lights every
+/// surface and is what a smooth one mirrors.
+///
+/// Where a scene has one its [`Ambient`] light is left out: the picture is
+/// all of the surroundings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Environment {
+    /// The name of the texture that is the panorama: everything round a
+    /// point on one sheet twice as wide as it is high, the way round
+    /// running across it and the way up along it (an equirectangular
+    /// panorama). Its middle is what is seen looking along -z, its top
+    /// what is straight above.
+    pub texture: String,
+    /// What white in the panorama stands for, in candela per square metre.
+    pub brightness: f32,
+    /// How far the surroundings are turned about the y axis, in radians,
+    /// anticlockwise seen from above.
+    pub rotation: f32,
+    /// Whether the panorama is seen where no object is, in place of the
+    /// scene's background.
+    pub shown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +107,10 @@ pub enum Light {
         /// Where the light has been brought smoothly to nothing; `None`
         /// leaves it to fall off with the square of the distance alone.
         range: Option<f32>,
+        /// How large the ball is that the light comes from. Its light
+        /// falls on a surface as a point's does, and what a smooth surface
+        /// mirrors of it is that large.
+        radius: f32,
         shadows: bool,
     },
     /// A cone of light from a point toward a target.
@@ -95,7 +128,27 @@ pub enum Light {
         /// How far off its axis the light ends, in radians, less than a
         /// quarter turn.
         outer_cone_angle: f32,
+        /// As a point's.
+        radius: f32,
         shadows: bool,
+    },
+    /// Light from one face of a rectangle, as a window or a soft box
+    /// gives: it wraps round what it lights, and a smooth surface mirrors
+    /// it as a rectangle. It casts no shadows.
+    Rect {
+        /// The middle of the rectangle.
+        position: [f32; 3],
+        /// The point its lit face is turned toward.
+        target: [f32; 3],
+        /// Its size across, which lies level unless it faces straight up
+        /// or down, and its size the other way.
+        width: f32,
+        height: f32,
+        color: Color,
+        /// In lumens.
+        intensity: f32,
+        /// As a point's.
+        range: Option<f32>,
     },
 }
 
@@ -191,12 +244,108 @@ pub struct Material {
     /// The name of the texture, of numbers and not colour, that says
     /// which way the surface faces at every point, as a relief is lit.
     pub normal_texture: Option<String>,
+    /// How strongly a surface that is not metal mirrors what it faces
+    /// head on, as glTF's `KHR_materials_specular` counts it: 1 is what its
+    /// `ior` gives, 0 a surface that mirrors nothing.
+    pub specular: f32,
+    /// The colour of what a surface that is not metal mirrors head on.
+    pub specular_color: Color,
+    /// The index of refraction: how much the material slows light, which
+    /// is how strongly it mirrors head on and how far it bends what is
+    /// seen through it. 1.5 is glass and most plastics, 1.33 water.
+    pub ior: f32,
+    /// A clear layer over the surface, as lacquer or a glaze is.
+    pub clearcoat: Option<Clearcoat>,
+    /// Light let through the surface, as glass or a leaf lets it.
+    pub transmission: Option<Transmission>,
+    /// Shine drawn out along one direction of the surface, as on brushed
+    /// metal.
+    pub anisotropy: Option<Anisotropy>,
+    /// The soft shine of fibres seen along the surface, as on velvet.
+    pub sheen: Option<Sheen>,
     /// An unlit surface shows its colour as it is, whatever the lights, the
     /// exposure and, where there is no bloom, the tonemap.
     pub unlit: bool,
     /// A double sided surface is drawn, and lit, from behind too.
     pub double_sided: bool,
     pub alpha: Alpha,
+}
+
+/// A clear layer over a surface, with a shine of its own on top of what is
+/// under it. The measures are glTF's `KHR_materials_clearcoat`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clearcoat {
+    /// How much of a layer there is, from 0 to 1.
+    pub factor: f32,
+    /// How rough the layer is, apart from the surface under it.
+    pub roughness: f32,
+}
+
+impl Default for Clearcoat {
+    fn default() -> Self {
+        Self {
+            factor: 1.0,
+            roughness: 0.0,
+        }
+    }
+}
+
+/// Light let through a surface. `factor` is glTF's
+/// `KHR_materials_transmission`, `diffuse` its
+/// `KHR_materials_diffuse_transmission`, and the rest its
+/// `KHR_materials_volume`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Transmission {
+    /// How much of the light that is not mirrored goes through and is seen
+    /// through the surface, bent and blurred by its roughness, from 0 to 1.
+    pub factor: f32,
+    /// How much of the light that falls on the back of the surface is
+    /// scattered out of its front, as through paper or a leaf, from 0 to 1.
+    pub diffuse: f32,
+    /// How thick the body under the surface is, in the scene's units; what
+    /// is seen through it is bent by that much glass. 0 is a thin sheet,
+    /// which bends nothing.
+    pub thickness: f32,
+    /// How far light goes through the body before it has taken on
+    /// `attenuation_color`, in the scene's units; infinite for a body that
+    /// colours nothing.
+    pub attenuation_distance: f32,
+    /// The colour white light has after `attenuation_distance` of the body.
+    pub attenuation_color: Color,
+}
+
+impl Default for Transmission {
+    fn default() -> Self {
+        Self {
+            factor: 1.0,
+            diffuse: 0.0,
+            thickness: 0.0,
+            attenuation_distance: f32::INFINITY,
+            attenuation_color: Color::WHITE,
+        }
+    }
+}
+
+/// Shine drawn out along one direction of a surface. The measures are
+/// glTF's `KHR_materials_anisotropy`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Anisotropy {
+    /// How far the shine is drawn out, from 0 to 1.
+    pub strength: f32,
+    /// The direction it is drawn out along, in radians anticlockwise from
+    /// the way the surface's texture runs across it.
+    pub rotation: f32,
+}
+
+/// The soft shine of fibres seen along a surface. The measures are glTF's
+/// `KHR_materials_sheen`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheen {
+    /// The colour of the shine; black is none.
+    pub color: Color,
+    /// How widely the shine spreads from the edge of what is seen, from 0
+    /// to 1.
+    pub roughness: f32,
 }
 
 impl Default for Material {
@@ -210,6 +359,13 @@ impl Default for Material {
             roughness: 0.5,
             surface_texture: None,
             normal_texture: None,
+            specular: 1.0,
+            specular_color: Color::WHITE,
+            ior: 1.5,
+            clearcoat: None,
+            transmission: None,
+            anisotropy: None,
+            sheen: None,
             unlit: false,
             double_sided: false,
             alpha: Alpha::Opaque,
@@ -285,6 +441,9 @@ pub struct Scene {
     /// is see-through there.
     pub background: Color,
     pub ambient: Ambient,
+    /// The surroundings as a picture, which then stand in place of the
+    /// ambient light.
+    pub environment: Option<Environment>,
     pub lights: Vec<Light>,
     pub objects: Vec<Object>,
     /// How many times brighter lit surfaces and the light surfaces give off
@@ -303,6 +462,7 @@ impl Default for Scene {
             camera: Camera::default(),
             background: Color::BLACK,
             ambient: Ambient::default(),
+            environment: None,
             lights: Vec::new(),
             objects: Vec::new(),
             exposure: 1.0,

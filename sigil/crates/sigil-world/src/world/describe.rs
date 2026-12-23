@@ -62,6 +62,14 @@ impl World {
                 check_mesh(&object.mesh, &object.key)?;
             }
         }
+        if let Some(environment) = &scene.environment
+            && !self.textures.contains_key(&environment.texture)
+        {
+            return Err(Error::new(format!(
+                "the scene's environment is the texture '{}', which has been given no pixels",
+                environment.texture
+            )));
+        }
         if !(scene.exposure > 0.0 && scene.exposure.is_finite()) {
             return Err(Error::new(format!("a scene's exposure is more than 0, not {}", scene.exposure)));
         }
@@ -124,7 +132,7 @@ impl World {
             }
         }
 
-        if before.map(|before| &before.ambient) != Some(&scene.ambient) {
+        if before.map(|before| (&before.ambient, &before.environment)) != Some((&scene.ambient, &scene.environment)) {
             let light = self.surroundings.light(&self.queue, &scene.ambient);
             world.entity_mut(self.camera).insert(light);
         }

@@ -27,6 +27,15 @@ pub(super) struct Curve {
     pub(super) drawn: bool,
 }
 
+/// The renderer's material `base` with what a `material` asks for that it
+/// leaves out.
+pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material) -> Finish {
+    Finish {
+        base,
+        extension: Curve { drawn: !material.unlit },
+    }
+}
+
 /// What tells the pipelines of the two apart.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(super) struct Drawn(bool);
