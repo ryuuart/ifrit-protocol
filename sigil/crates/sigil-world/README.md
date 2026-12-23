@@ -10,7 +10,12 @@ else draws there. A caller hands over a **`Scene`**, a plain value, and
 gets the frame back, as bytes or as a texture of that device.
 
 A scene is a `Camera`, an `Ambient` light, `Light`s (directional, point,
-spot) and keyed `Object`s. An object is a `Mesh` (a rectangle, box,
+spot) and keyed `Object`s. The light of a point or a spot falls off with the
+square of the distance and has no end, unless its `range` brings it to
+nothing that far off. The scene's `exposure` is how many times brighter its
+light is seen, before a bloom and before its `Tonemap` brings what is
+brighter than white into range; the background and unlit surfaces keep
+their colours. An object is a `Mesh` (a rectangle, box,
 sphere, cylinder, torus, or `Triangles` given point by point), a
 `Material` and a placement. An object with `Instances` is its one body at
 each of many `Place`s inside its own placement, each in a colour of its
@@ -83,6 +88,12 @@ the objection fell in is refused with the device's words.
   when the world starts, before anything else is drawn for it.
 - Bevy's interrupt handler is off: interrupts belong to the program.
 
+- Ambient light is surroundings of one colour, a cube of one texel a side
+  that every surface mirrors and scatters. Bevy's own ambient light goes
+  through a fit made for what a surface mirrors, which loses more than half
+  of what a pale one scatters, and surroundings come back from a white
+  surface whole.
+
 ## Textures
 
 A texture has every smaller level of itself, and is sampled along the
@@ -110,8 +121,9 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 ## Known limits
 
 - A relief is lit, not displaced: its outline stays flat.
-- There is no image-based lighting: metals show lights and ambient light,
-  not surroundings.
+- There is no image-based lighting: the surroundings are one colour
+  whichever way they are looked at, so metals show lights and that colour
+  and no picture of a place.
 - Shadows use Bevy's default cascades, which are sized for scenes a few
   tens of units across.
 - A frame is rendered whole every time it is asked for. Whether the
