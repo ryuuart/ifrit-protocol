@@ -5,7 +5,7 @@ from functools import partial
 import pytest
 
 import sigil
-from sigil import Graphics, Path, render_cpu, shapes
+from sigil import Graphics, Path, arrange, render_cpu, shapes
 from sigil.elements import Tree, box
 
 #: One of every shape that is a closed outline, at the size it has when nothing is said.
@@ -315,6 +315,51 @@ def test_an_inscribed_shape_is_laid_by_the_circle_it_is_written_about():
     assert circle == shapes.inscribed(shapes.circle(), distance=10) != shapes.inscribed(shapes.circle())
     with pytest.raises(ValueError, match="'object_fit' takes contain, cover or fill"):
         shapes.inscribed(star, object_fit="none")
+
+
+def test_rounded_cuts_the_same_length_from_both_sides_of_every_corner():
+    square = Path.rect(0, 0, 100, 60)
+    # A quadratic curve about a right angle leaves a sixth of the square of its reach.
+    assert shapes.rounded(square, 12).area() == pytest.approx(6000 - 4 * 12 * 12 / 6)
+    # Never more than half a side, however far is asked.
+    assert shapes.rounded(square, 500).area() == pytest.approx(6000 - 4 * 50 * 30 / 6)
+    assert shapes.rounded(square, 0) == square
+    # A sharp tip is cut as far along its sides as a blunt corner is along its own.
+    star = shapes.star(5, inner=0.42, radius=48)
+    sharp = shapes.rounded(star, 8)
+    tip, side = star.points()[0], star.points()[1]
+    x, y = (at + (to - at) * 8 / math.dist(tip, side) for at, to in zip(tip, side))
+    assert arrange.nearest(sharp, x, y)[:2] == pytest.approx((x, y), abs=1e-6)
+    # A function of a box answers one whose distance is the same in every box.
+    plate = shapes.rounded(shapes.inscribed(shapes.regular_polygon(4, start="45deg")), 6)
+    assert plate == shapes.rounded(shapes.inscribed(shapes.regular_polygon(4, start="45deg")), 6)
+    for side in (40, 100):
+        assert plate(side, side).area() == pytest.approx(side * side / 2 - 4 * 6)
+    with pytest.raises(TypeError, match="'shape' takes a path or a function"):
+        shapes.rounded("star", 3)
+
+
+def test_rounded_bends_corners_between_curves_and_leaves_smooth_joins_and_ends():
+    for smooth in (shapes.circle(radius=30), shapes.blob(3, radius=30)):
+        assert shapes.rounded(smooth, 5).area() == pytest.approx(smooth.area(), rel=1e-9)
+        assert len(shapes.rounded(smooth, 5).segments()) == len(smooth.segments())
+    # A star with a waist has curved sides, and gives up a little at its points.
+    waisted = shapes.star(8, inner=0.6, waist=0.08, radius=50)
+    rounded = shapes.rounded(waisted, 6)
+    assert len(rounded.segments()) == 2 * 16 + 2 and 0.95 * waisted.area() < rounded.area() < waisted.area() + 1
+    assert rounded.bounds()[1] > waisted.bounds()[1] + 1
+    line = shapes.rounded(Path.polygon([(0, 0), (40, 0), (40, 40)], closed=False), 10)
+    assert not line.is_closed() and arrange.nearest(line, 40, 0)[:2] == pytest.approx((37.5, 2.5), abs=1e-3)
+    assert line.sample(0)[:2] == (0, 0) and line.sample(line.length())[:2] == (40, 40)
+    # Two half circles that meet at points are bent there, even where they are cut to nothing.
+    lens = Path.from_svg("M0,0 C10,-20 30,-20 40,0 C30,20 10,20 0,0 Z")
+    for distance in (5, 500):
+        left, top, right, bottom = shapes.rounded(lens, distance).bounds()
+        assert (left + right, top + bottom) == pytest.approx((40, 0), abs=1e-6) and left > 0.5
+    # Every subpath is rounded, a hole as its rim is.
+    frame = Path.rect(0, 0, 60, 60)
+    frame.extend(Path.rect(20, 20, 20, 20).reversed())
+    assert shapes.rounded(frame, 6).area() == pytest.approx(3600 - 400)
 
 
 def test_corner_shapes_are_read_alike_by_a_shape_and_by_an_element():
