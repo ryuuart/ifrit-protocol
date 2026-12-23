@@ -32,6 +32,34 @@ def test_images_cross_to_and_from_arrays_pillow_and_files(tmp_path):
         io.image(3.5)
 
 
+def test_an_image_is_encoded_in_a_format_at_a_quality(tmp_path):
+    numpy = pytest.importorskip("numpy")
+    pytest.importorskip("PIL.Image")
+    down, across = numpy.indices((64, 64))
+    pixels = numpy.stack([across * 4, down * 4, (across * down) % 256, numpy.full((64, 64), 255)], axis=2)
+    source = io.image(pixels.astype(numpy.uint8))
+
+    starts = {"png": b"\x89PNG", "jpeg": b"\xff\xd8\xff", "webp": b"RIFF"}
+    for name, start in starts.items():
+        fine, coarse = io.encode(source, name, quality=0.9), io.encode(source, name, quality=0.2)
+        assert fine.startswith(start) and io.image(coarse).width == 64
+        assert fine == coarse if name == "png" else len(coarse) < len(fine)
+        # A file holds what it is encoded as, by the ending of its name.
+        io.save(source, tmp_path / f"still.{name}", quality=0.2)
+        assert (tmp_path / f"still.{name}").read_bytes() == coarse
+    assert io.encode(source) == source.to_png()
+    assert io.image(io.encode(source, "webp", quality=1)) == source != io.image(io.encode(source, "webp", quality=0.99))
+
+    clear = Image.from_rgba8(8, 8, bytes([255, 255, 255, 0]) * 64)
+    assert io.image(io.encode(clear, "jpeg")).pixel(4, 4) == (0, 0, 0, 255)
+    with pytest.raises(ValueError, match="'quality'"):
+        io.encode(source, "jpeg", quality=24)
+    with pytest.raises(ValueError, match="'heic2' is not a format"):
+        io.encode(source, "heic2")
+    with pytest.raises(ValueError, match="ends in its format"):
+        io.save(source, tmp_path / "still")
+
+
 def test_an_image_is_a_paint_and_a_thing_to_draw():
     image = Image.from_rgba8(2, 1, bytes([255, 0, 0, 255, 0, 0, 255, 255]))
     pen = Graphics(8, 4)

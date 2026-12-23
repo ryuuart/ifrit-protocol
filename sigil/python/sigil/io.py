@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import os
 
+from ._length import number
 from ._native import Image
 
-__all__ = ["image", "to_array", "to_pil", "save"]
+__all__ = ["encode", "image", "to_array", "to_pil", "save"]
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -52,7 +53,7 @@ def _pillow():
     try:
         from PIL import Image as pillow
     except ImportError:
-        raise ImportError("this image is not a PNG, and other formats are decoded by Pillow: "
+        raise ImportError("formats other than PNG are read and written by Pillow: "
                           "install it with `pip install pillow`") from None
     return pillow
 
@@ -99,14 +100,46 @@ def to_pil(source: Image):
     return _pillow().frombytes("RGBA", (source.width, source.height), source.rgba8())
 
 
-def save(source: Image, path: str | os.PathLike) -> None:
-    """Writes an image to a file: PNG here, any other format by Pillow, chosen by the file's name."""
-    path = os.fspath(path)
-    if path.lower().endswith(".png"):
-        with open(path, "wb") as file:
-            file.write(source.to_png())
-        return
+def encode(source: Image, format: str = "png", *, quality: float | None = None) -> bytes:
+    """An image as the bytes of a file: ``"png"``, made here, or ``"jpeg"``, ``"webp"`` or another Pillow writes.
+
+    ``quality`` is from 0 to 1, as a web page's canvas takes it, for a
+    format that keeps less than it is given: the lower, the smaller. Left
+    out, the format's own is used; WebP at 1 keeps every pixel, and PNG
+    always does. JPEG holds no alpha, so what shows through is black.
+    """
+    if quality is not None:
+        quality = number("quality", quality, "a number from 0 to 1", least=0.0, most=1.0)
+    name = format.lower()
+    if name == "png":
+        return source.to_png()
+    import io
+
+    pillow = _pillow()
+    pillow.init()
+    if name.upper() not in pillow.SAVE:
+        raise ValueError(f"'{format}' is not a format an image is encoded in: use png, jpeg, webp, "
+                         "or another that Pillow writes")
     picture = to_pil(source)
-    if path.lower().endswith((".jpg", ".jpeg")):
-        picture = picture.convert("RGB")
-    picture.save(path)
+    if name == "jpeg":
+        picture = pillow.alpha_composite(pillow.new("RGBA", picture.size, "black"), picture).convert("RGB")
+    settings = {} if quality is None else {"quality": round(quality * 100)}
+    if name == "webp" and quality == 1.0:
+        settings = {"lossless": True}
+    elif name == "jpeg":
+        settings["optimize"] = True
+    encoded = io.BytesIO()
+    picture.save(encoded, name, **settings)
+    return encoded.getvalue()
+
+
+def save(source: Image, path: str | os.PathLike, *, quality: float | None = None) -> None:
+    """Writes an image to a file, in the format its name ends in, ``.png`` or ``.jpg``, at :func:`encode`'s ``quality``."""
+    path = os.fspath(path)
+    ending = os.path.splitext(path)[1].lower()
+    format = "png" if ending == ".png" else _pillow().registered_extensions().get(ending)
+    if format is None:
+        raise ValueError(f"the name of an image's file ends in its format, such as .png or .jpg, and '{path}' does not")
+    data = encode(source, format, quality=quality)
+    with open(path, "wb") as file:
+        file.write(data)
