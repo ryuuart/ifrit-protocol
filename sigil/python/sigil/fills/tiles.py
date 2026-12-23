@@ -11,7 +11,7 @@ from sigil._position import distance as _length
 from sigil._position import origin as _point
 from sigil.compositor import Node, Shader, Shown, is_maker, shader
 
-from .patterns import _above_zero
+from .patterns import TURNED, _above_zero, _turn
 
 __all__ = ["tile"]
 
@@ -21,7 +21,7 @@ Way: TypeAlias = Literal["repeat", "no-repeat", "space", "round", "reflect"]
 Side: TypeAlias = float | str | None
 
 #: A drawing repeated over the room there is. ``input0`` holds the tile alone, ``extent`` units of it.
-TILE = """
+TILE = TURNED + """
 const ONCE = 0.0; const REPEAT = 1.0; const MIRROR = 2.0; const SPACE = 3.0; const ROUND = 4.0;
 // How large a tile is in the room, before any is rounded.
 fn sized(room: vec2<f32>) -> vec2<f32> {
@@ -76,7 +76,9 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     if (params.follows.x == 1.0 && params.ways.x != ROUND) { size.x = first.x * size.y / first.y; }
     if (params.follows.y == 1.0 && params.ways.y != ROUND) { size.y = first.y * size.x / first.x; }
     let start = params.position + params.position_share * (room - size);
-    let point = uv * whole;
+    // The tiles are turned about their position, where the first one's own point is that share of it.
+    let pivot = params.position + params.position_share * room;
+    let point = turned(uv * whole - pivot) + pivot;
     let across = laid(point.x, room.x, size.x, start.x, params.ways.x);
     let down = laid(point.y, room.y, size.y, start.y, params.ways.y);
     let covered = across.y * down.y;
@@ -103,7 +105,7 @@ def tile(drawing: Drawing, *,
          repeat: Literal["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "reflect"]
          | tuple[Way, Way] = "repeat",
          size: Side | Literal["contain", "cover"] | tuple[Side, Side] = None,
-         position: str | tuple[float | str, float | str] = (0.0, 0.0),
+         position: str | tuple[float | str, float | str] = (0.0, 0.0), angle: float | str = 0.0,
          room: tuple[float, float] | None = None, image_rendering: Literal["auto", "pixelated"] = "auto") -> Shader:
     """A drawing or an image over and over, as CSS repeats the image of a background.
 
@@ -114,7 +116,9 @@ def tile(drawing: Drawing, *,
     with the height in proportion, or both, where ``None`` is in
     proportion; unsaid, it is the drawing's own. ``position`` is where the
     first tile lies, such as ``(8, 0)``, ``("50%", 0)`` or ``"center"``;
-    one that moves scrolls the tiles. ``image_rendering`` is for an image:
+    one that moves scrolls the tiles. ``angle`` turns them all, laid as
+    they are, about that place: the first tile's corner, or its middle
+    where it is placed at the center. ``image_rendering`` is for an image:
     ``"auto"`` mixes neighbouring pixels where it is laid at another size
     and ``"pixelated"`` shows the nearest as a square of its colour.
 
@@ -149,7 +153,7 @@ def tile(drawing: Drawing, *,
     offset, place = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in placed))
     return shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
                   follows=tuple(float(side is None and not fit) for side in sides), position=offset,
-                  position_share=place, room=(0.0, 0.0) if room is None else room,
+                  position_share=place, turn=_turn(angle), room=(0.0, 0.0) if room is None else room,
                   pixelated=float(image_rendering == "pixelated"))
 
 

@@ -93,6 +93,28 @@ def test_a_tile_has_a_size_and_a_position_in_units_or_in_shares_of_the_room(need
     numpy.testing.assert_array_equal(drawn(tile(leaf(), position=(-16, 32))), drawn(tile(leaf())))
 
 
+def test_tiles_are_turned_together_about_their_position(needs_device):
+    def corners(**options):
+        """Where one tile is red, lime and blue: the corner and the size of each, whole pixels alone."""
+        pixels, found = drawn(tile(leaf(), repeat="no-repeat", angle="90deg", **options)), []
+        for color in (RED, LIME, BLUE):
+            rows, columns = numpy.nonzero((abs(pixels - color) <= 1).all(axis=2))
+            found.append((columns.min(), rows.min(), columns.max() + 1 - columns.min(), rows.max() + 1 - rows.min()))
+        return found
+
+    # A quarter turn clockwise takes red at the top left to the top right, about the corner it was laid from.
+    assert corners(position=(40, 10)) == [(32, 10, 8, 8), (32, 18, 8, 8), (24, 10, 8, 16)]
+    # Placed at the center it is turned about its middle, and at the right about its right edge.
+    assert corners(position="center") == [(35, 12, 8, 8), (35, 20, 8, 8), (27, 12, 8, 16)]
+    # At any other angle the tiles are what the pen draws when it is turned.
+    turned, by_hand = drawn(tile(leaf(), position=(20, 8), angle="30deg")), Graphics(WIDTH, HEIGHT)
+    by_hand.translate(20, 8)
+    by_hand.rotate(numpy.pi / 6)
+    by_hand.image(tile(leaf()), -160, -160, 320, 320)
+    assert abs(turned - drawn(by_hand)).mean() < 4
+    assert (turned[..., 3] == 255).all()
+
+
 def test_a_drawing_shown_larger_is_drawn_larger_and_an_image_shown_smaller_is_its_mean(needs_device):
     large = drawn(tile(leaf(), size=32))
     assert tuple(large[3, 15]) == RED and tuple(large[3, 16]) == LIME
@@ -205,6 +227,7 @@ def test_a_tile_or_a_region_that_cannot_be_is_refused_by_name():
         (lambda: tile(sheet, position="middle"), ValueError, "'middle' is not a length for 'position'"),
         (lambda: tile(fills.stripes("red", "blue"), size=8), ValueError, "both sides of its size in units"),
         (lambda: tile(sheet, room=(0, 4)), ValueError, "the room tiles are laid in has a size"),
+        (lambda: tile(sheet, angle="up"), ValueError, "'up' is not an angle for 'angle'"),
         (lambda: tile("leaf"), TypeError, "a drawing, an image or a composition, not 'leaf'"),
         (lambda: region(sheet, 1, 0, 2, 2), ValueError, "not inside an image of 2 by 2 pixels"),
         (lambda: region(sheet, 0, 0, 1.5, 1), ValueError, "a rectangle of whole pixels"),

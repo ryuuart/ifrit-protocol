@@ -35,6 +35,13 @@ fn place(uv: vec2<f32>) -> vec2<f32> { return uv * frame.resolution / frame.scal
 fn half_pixel() -> f32 { return 0.5 / frame.scale; }
 """
 
+#: A point as the axes of a pattern turned clockwise see it; ``turn`` is the cosine and the sine of its angle.
+TURNED = """
+fn turned(point: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(dot(point, params.turn), dot(point, vec2<f32>(-params.turn.y, params.turn.x)));
+}
+"""
+
 #: Three random numbers of 32 bits for three whole numbers.
 CHANCE = """
 fn chance(x: i32, y: i32, z: i32) -> vec3<u32> {
@@ -124,12 +131,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-CHECKER = PLACE + """
+CHECKER = PLACE + TURNED + """
 fn even(t: f32) -> f32 { let pair = floor(t * 0.5); return pair + min(t - 2.0 * pair, 1.0); }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let point = place(uv);
     let reach = half_pixel() / params.size;
-    let across = vec2<f32>(dot(point, params.turn), dot(point, vec2<f32>(-params.turn.y, params.turn.x))) / params.size;
+    let across = turned(place(uv)) / params.size;
     let share = vec2<f32>(even(across.x + reach) - even(across.x - reach),
                           even(across.y + reach) - even(across.y - reach)) / (2.0 * reach);
     return mix(params.second, params.first, share.x * share.y + (1.0 - share.x) * (1.0 - share.y));
@@ -141,15 +147,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def _dots(count: int) -> str:
     """Round dots, one to each cell of a square lattice, each with the colour chance gives it of ``count``."""
     chosen = "".join(f"\n    if (pick >= {index}u) {{ color = params.color{index}; }}" for index in range(1, count))
-    return PLACE + CHANCE + f"""
+    return PLACE + TURNED + CHANCE + f"""
 fn color_of(pick: u32) -> vec4<f32> {{
     var color = params.color0;{chosen}
     return color;
 }}
 fn shade(uv: vec2<f32>) -> vec4<f32> {{
-    let point = place(uv);
-    let across = vec2<f32>(dot(point, params.turn), dot(point, vec2<f32>(-params.turn.y, params.turn.x)))
-        / params.spacing;
+    let across = turned(place(uv)) / params.spacing;
     let cell = vec2<i32>(floor(across));
     // A dot that keeps to its own cell is drawn there alone; any other reaches into the cells beside it.
     let beside = i32(params.beside);
@@ -177,7 +181,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {{
 #: Gradient noise summed over octaves. ``Noise`` is one number, or four that are independent of one another,
 #: each from its own part of the one draw a lattice corner makes. Every gradient turns a whole number of times
 #: as the evolution goes from 0 to 1, so the noise there is the noise at 0.
-TURBULENCE = PLACE + CHANCE + """
+TURBULENCE = PLACE + TURNED + CHANCE + """
 fn corner(cell: vec2<i32>, away: vec2<i32>, inside: vec2<f32>, octave: i32) -> Noise {
     let drawn = chance(cell.x + away.x, cell.y + away.y, i32(params.seed) * 64 + octave);
     let whole = f32((drawn.z >> 16u) & 1u) + 1.0;
@@ -197,7 +201,7 @@ fn noise(point: vec2<f32>, octave: i32) -> Noise {
     return mix(above, below, eased.y);
 }
 fn turbulence(uv: vec2<f32>) -> Noise {
-    var point = place(uv) * params.base_frequency;
+    var point = turned(place(uv)) * params.base_frequency;
     var weight = 1.0;
     var total = Noise();
     for (var octave = 0; octave < i32(params.num_octaves); octave++) {
@@ -233,11 +237,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-GRAIN = PLACE + CHANCE + """
+GRAIN = PLACE + TURNED + CHANCE + """
 fn light(cell: vec2<i32>) -> f32 { return f32(chance(cell.x, cell.y, i32(params.seed)).x >> 8u) / 8388608.0 - 1.0; }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     // Each grain is centred on a cell, so grains a pixel across keep all their light.
-    let point = place(uv) / params.size - 0.5;
+    let point = turned(place(uv)) / params.size - 0.5;
     let cell = vec2<i32>(floor(point));
     let inside = fract(point);
     let eased = inside * inside * (3.0 - 2.0 * inside);
@@ -322,6 +326,12 @@ def _enlarged(scale: float) -> float:
 
 def _origin(x: float | str, y: float | str) -> tuple[float, float]:
     return _length_of("x", x), _length_of("y", y)
+
+
+def _turn(angle: float | str) -> tuple[float, float]:
+    """How far a pattern is turned, as :data:`TURNED` reads it."""
+    turned = _radians("angle", angle)
+    return math.cos(turned), math.sin(turned)
 
 
 def _paired(name: str, value: Run | Stop) -> tuple[Color, float | None]:
@@ -420,9 +430,8 @@ def rays(*runs: Run, count: int = 12, start: float | str = 0.0, soft: float = 0.
 def checker(first: Color, second: Color, *, size: float | str = 8.0, angle: float | str = 0.0,
             x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Squares ``size`` a side in two colours by turns, the first at ``(x, y)``, turned by ``angle``."""
-    turned = _radians("angle", angle)
     return shader(CHECKER, first=_ink(first), second=_ink(second), size=_above_zero("size", size),
-                  origin=_origin(x, y),                  turn=(math.cos(turned), math.sin(turned)))
+                  origin=_origin(x, y), turn=_turn(angle))
 
 
 def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tuple[float | str, float | str] = 2.0,
@@ -450,22 +459,25 @@ def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tupl
         raise ValueError(f"'jitter' is from 0 to 1, not {jitter}")
     scale = _enlarged(scale)
     spacing, smallest, largest, soft = (length * scale for length in (spacing, smallest, largest, soft))
-    turned = _radians("angle", angle)
     kept = spacing * (1.0 - jitter) >= 2.0 * largest + soft + 2.0
     return shader(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
-                  background=_ink(background), origin=_origin(x, y), turn=(math.cos(turned), math.sin(turned)),
+                  background=_ink(background), origin=_origin(x, y), turn=_turn(angle),
                   spacing=spacing, radius=(smallest, largest), jitter=jitter, soft=soft, seed=_seeded(seed),
                   beside=0 if kept else 1)
 
 
 def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turbulence",
                base_frequency: float | tuple[float, float] = 0.02, num_octaves: int = 1,
-               seed: int | str = 0, evolution: float = 0.0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
+               angle: float | str = 0.0, seed: int | str = 0, evolution: float = 0.0, x: float | str = 0.0,
+               y: float | str = 0.0) -> Shader:
     """Noise in the words of SVG's ``feTurbulence``, as the colours of a gradient or, with none, as four channels.
 
     ``base_frequency`` is how many features there are to a unit, one
     number or one across and one down; each octave past the first adds
-    detail twice as fine and half as strong. ``"fractalNoise"`` lies about
+    detail twice as fine and half as strong. ``angle`` turns across and
+    down about ``(x, y)``, so ``base_frequency=(0.01, 0.2), angle="30deg"``
+    is grain drawn out along a line 30 degrees below level.
+    ``"fractalNoise"`` lies about
     0.5 like cloud, and ``"turbulence"`` rises from 0 along its creases
     like marble. A stop is a colour, or ``(colour, place)`` with the place
     the noise it stands at, 0 to 1 or ``"60%"``; two at one place cut the
@@ -484,19 +496,24 @@ def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turb
     if stops:
         program, uniforms = _stops(len(stops), TURBULENCE_COLORS), _stop_uniforms("turbulence", stops, False)
     return shader(program, **uniforms, origin=_origin(x, y), base_frequency=frequency, num_octaves=num_octaves,
+                  turn=_turn(angle),
                   folded=1 if type == "turbulence" else 0, seed=_seeded(seed), evolution=evolution % 1.0)
 
 
-def grain(drawing: Color | Drawing, *, amount: float = 0.06, size: float | str = 1.0, seed: int | str = 0,
+def grain(drawing: Color | Drawing, *, amount: float = 0.06,
+          size: float | str | tuple[float | str, float | str] = 1.0, angle: float | str = 0.0, seed: int | str = 0,
           x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """A ``drawing`` with grain in it: each grain, ``size`` across, lightens or darkens it by ``amount`` at most.
 
+    A ``size`` of two is across and down, and ``angle`` turns them about
+    ``(x, y)``, so ``size=(40, 1.5), angle="10deg"`` is the grain of wood.
     The drawing may be a colour, an image or another fill. Where it is
     see-through the grain is too. A ``seed`` that changes with each frame
     makes the grain of film.
     """
-    options = dict(amount=number("amount", amount), size=_above_zero("size", size), seed=_seeded(seed),
-                   origin=_origin(x, y))
+    across, down = size if isinstance(size, (tuple, list)) else (size, size)
+    options = dict(amount=number("amount", amount), size=(_above_zero("size", across), _above_zero("size", down)),
+                   turn=_turn(angle), seed=_seeded(seed), origin=_origin(x, y))
     if isinstance(drawing, (Node, Image)) or is_maker(drawing):
         return shader(GRAIN_OVER_PICTURE, node(drawing), **options)
     return shader(GRAIN_OVER_COLOR, color=_ink(drawing), **options)

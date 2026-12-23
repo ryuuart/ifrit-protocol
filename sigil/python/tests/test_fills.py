@@ -17,8 +17,8 @@ EVERY = {
     "checker": lambda: fills.checker("gold", "transparent", angle="20deg"),
     "dots": lambda: fills.dots("gold", "white", "tomato", background="navy", radius=(2, 5), jitter=1, seed=3),
     "turbulence": lambda: fills.turbulence(base_frequency=(0.02, 0.05), num_octaves=2, seed=3),
-    "turbulence in colours": lambda: fills.turbulence("navy", ("gold", 0.6), "white", type="fractalNoise"),
-    "grain": lambda: fills.grain("teal", size=6, amount=0.2),
+    "turbulence in colours": lambda: fills.turbulence("navy", ("gold", 0.6), "white", type="fractalNoise", angle=1),
+    "grain": lambda: fills.grain("teal", size=(9, 6), angle="30deg", amount=0.2),
     "grain over a fill": lambda: fills.grain(fills.stripes("gold", "navy"), size=6),
     "distance": lambda: fills.distance(STAR, ("navy", -4), ("gold", -4), ("gold", 0), ("transparent", 12)),
 }
@@ -123,6 +123,25 @@ def test_turbulence_is_the_noise_of_its_seed_and_comes_round_with_its_evolution(
     channels = drawn(fills.turbulence(type="fractalNoise", base_frequency=0.05))
     assert 110 < channels[..., 3].mean() < 145
     assert abs(numpy.corrcoef(channels.reshape(-1, 4).T) - numpy.eye(4)).max() < 0.5
+
+
+def test_noise_and_grain_are_drawn_out_along_a_line_at_an_angle(needs_device):
+    def noise(**laid):
+        return fills.turbulence("black", "white", base_frequency=(0.01, 0.2), type="fractalNoise", **laid)
+
+    def grained(**laid):
+        return fills.grain("gray", amount=0.4, size=(24, 1.5), **laid)
+
+    for made in (noise, grained):
+        level = drawn(made(y=HEIGHT))[..., 0]
+        # It runs across, and with a quarter turn down: what lay along a row lies along a column.
+        assert abs(numpy.diff(level, axis=1)).mean() * 4 < abs(numpy.diff(level, axis=0)).mean(), made
+        upright = drawn(made(angle="90deg"))[..., 0]
+        numpy.testing.assert_allclose(upright[:, :HEIGHT], level[::-1, :HEIGHT].T, atol=2)
+    # A number for the grain's size is both of its sides.
+    assert fills.grain("gray", size=3) == fills.grain("gray", size=(3, "3px"))
+    with pytest.raises(ValueError, match="'size' is more than 0"):
+        fills.grain("gray", size=(4, 0))
 
 
 def test_grain_lightens_and_darkens_its_ground_alike(needs_device):
