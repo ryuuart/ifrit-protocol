@@ -401,10 +401,13 @@ def test_a_line_height_is_a_number_a_length_or_what_the_face_asks(instrument):
     spans = [(0, 1, {"size": 30})]
     assert (height("2em", spans=spans), height(2, spans=spans)) == (26, 60)
     assert height(1, spans=[(0, 1, {"line_height": "40px"})]) == 40
-    for wrong, refusal in (("tall", "'tall' is not a length for 'line_height'"), (-1, "'line_height' is not less than 0, as -1 is"),
-                           ("-2px", "'line_height' is not less than 0"), ("1rem", "a rem is times")):
+    for wrong, refusal in (("tall", "'tall' is not a length for 'line_height'"), (-1, "a finite number of 0 or more, not -1"),
+                           ("-2px", "a finite number of 0 or more"), (math.inf, "a finite number of 0 or more, not inf"),
+                           ("1rem", "a rem is times"), ("1.5", "takes a multiple of the size, .* not '1.5'")):
         with pytest.raises(ValueError, match=refusal):
             height(wrong)
+        with pytest.raises(ValueError, match=refusal):
+            height(1, spans=[(0, 1, {"line_height": wrong})])
 
 
 def test_the_last_line_is_aligned_apart_and_a_word_alone_reaches_both_edges(instrument):
@@ -472,6 +475,30 @@ def test_text_is_brought_to_a_length_of_its_path_by_its_spacing_or_with_its_lett
     assert _feet(layout, level, text_length=36, length_adjust="spacingAndGlyphs") == [(0, 0), (12, 0), (24, 0)]
     widened = coefficients(layout.along(level, text_length=36, length_adjust="spacingAndGlyphs")[0].transform)
     assert (round(widened[0], 4), widened[3]) == (2, 1)
+
+
+def test_text_in_columns_runs_along_no_path(instrument):
+    column = text.layout("abc", size=10, family=instrument, writing_mode="vertical-rl")
+    with pytest.raises(ValueError, match="text set in columns does not run along a path: .* writing_mode='horizontal-tb'"):
+        column.along(Path.line(0, 0, 100, 0))
+
+
+def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
+    line = text.layout("abc", size=10, family=instrument)
+    for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning", "align", "text_align_last",
+                 "text_justify", "text_box_trim", "text_box_edge"):
+        with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
+            text.layout("abc", **{name: 3})
+    for name in ("text_anchor", "side", "length_adjust"):
+        with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
+            line.along(Path.line(0, 0, 100, 0), **{name: 3})
+
+
+def test_white_space_alone_is_one_word():
+    for blank in (" ", "\t", " \n "):
+        layout = text.layout(blank)
+        assert [len(word) for word in layout.words] == [len(layout.glyphs)]
+    assert text.layout("").words == []
 
 
 def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):

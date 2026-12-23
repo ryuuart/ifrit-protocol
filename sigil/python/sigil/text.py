@@ -228,12 +228,13 @@ class Layout:
               offset: float | str = 0.0, text_length: float | str | None = None,
               length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
               offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[Placed]:
-        """Where every glyph goes when the lines run along a path.
+        """Where every glyph goes when the lines run along a path, the first subpath of it.
 
         The first line's baseline lies on the path and later lines run
         beside it. Each glyph is turned to the path where its middle
         lies; one that falls past the end of an open path is left out,
-        and a closed path is gone round again.
+        and a closed path is gone round again, where SVG stops after one
+        round. Text set in columns runs along no path.
 
         ``start`` is how far along the path the text stands, a length or a
         share of the path such as ``"75%"``, and ``text_anchor`` which part
@@ -258,6 +259,9 @@ class Layout:
         path heads, ``"auto -90deg"`` a quarter turn back from that, like
         the spokes of a ring, or an angle such as ``0`` for all alike.
         """
+        if self.vertical:
+            raise ValueError("text set in columns does not run along a path: set it with writing_mode='horizontal-tb'")
+        _worded(text_anchor=text_anchor, side=side, length_adjust=length_adjust)
         length = None if text_length is None else positions.distance("text_length", text_length, relative=False)
         if length is not None and length[0] < 0.0:
             raise ValueError(f"'text_length' takes a length of zero or more, not {text_length!r}")
@@ -298,6 +302,22 @@ class Layout:
 # The size text is set in when none is stated.
 _SIZE = 16.0
 
+# What says by a word how text is set, each with one of its words.
+_WORDS = {
+    "align": "start", "wrap": "balance", "writing_mode": "vertical-rl", "text_align_last": "auto",
+    "text_justify": "inter-word", "text_box_trim": "trim-both", "text_box_edge": "cap alphabetic",
+    "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal", "line_break": "strict",
+    "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
+    "hanging_punctuation": "first", "text_anchor": "middle", "side": "left", "length_adjust": "spacing",
+}
+
+
+def _worded(**given: object) -> None:
+    """Refuses by its name what is said by a word and was given anything but text."""
+    for name, value in given.items():
+        if name in _WORDS and not isinstance(value, str):
+            raise TypeError(f"'{name}' takes a word as text, such as '{_WORDS[name]}', not {value!r}")
+
 
 def _style(properties: dict, around: float | None = None) -> dict:
     """A style's properties as the extension reads them, every length in units.
@@ -310,6 +330,7 @@ def _style(properties: dict, around: float | None = None) -> dict:
         if name not in STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
     style = {name: value for name, value in properties.items() if value is not None}
+    _worded(**style)
     if isinstance(style.get("size"), str):
         style["size"] = _units("size", style["size"], around)
     for name in ("letter_spacing", "word_spacing"):
@@ -317,6 +338,10 @@ def _style(properties: dict, around: float | None = None) -> dict:
             style[name] = _units(name, style[name], style.get("size", _SIZE if around is None else around))
     height = style.get("line_height")
     if isinstance(height, str) and height != "normal":
+        # Text with no unit might mean a multiple or a length.
+        if not height.strip()[-1:].isalpha():
+            raise ValueError(f"'line_height' takes a multiple of the size, a number such as 1.2, a length as text, such as "
+                             f"'22px' or '1.2em', or 'normal', not {height!r}")
         size = style.get("size", _SIZE if around is None else around)
         style["line_height"] = f"{_units('line_height', height, size)!r}px"
     if (margin := style.get("line_margin")) is not None:
@@ -352,6 +377,8 @@ class _Paragraph:
                  paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
                  text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
                  text_box_edge: str = "auto", **style):
+        _worded(align=align, wrap=wrap, writing_mode=writing_mode, text_align_last=text_align_last,
+                text_justify=text_justify, text_box_trim=text_box_trim, text_box_edge=text_box_edge)
         style = _style(style)
         size = style.get("size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
@@ -387,7 +414,9 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``align`` takes. The second is where a justified line opens to reach
     both edges: ``"inter-word"``, which ``"auto"`` is, between its words,
     ``"inter-character"`` between every character and the next, so that a
-    line of one word reaches them too, or ``"none"`` nowhere.
+    line of one word reaches them too, or ``"none"`` nowhere. Chinese and
+    Japanese have no spaces between words, and are justified only by
+    ``"inter-character"``.
 
     ``line_height`` is the distance between baselines, as CSS takes it: a
     number of times the size of the type, a length such as ``"18px"`` or
