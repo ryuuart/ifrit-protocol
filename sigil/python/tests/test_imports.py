@@ -191,7 +191,8 @@ def package(tmp_path):
 
 def test_each_way_an_import_goes_wrong_is_found_and_named(package):
     root = package(
-        __init__="", color="", kit__in____init__="from .look import SANS\n", kit__in__look="from ..color import Color\n",
+        __init__="", color="",
+        kit__in____init__="from .look import SANS\n", kit__in__look="from ..color import Color\n",
         text="def set():\n    from sigil.kit.look import SANS\n", brush="from .paths import Path\n",
         paths="import sigil.brush\n")
     edges = graph(root)
