@@ -193,6 +193,27 @@ def test_every_frame_shown_live_is_within_four_levels_of_one_drawn_by_a_tree_tha
             assert (textured == 0) if vectors else (textured > 0), (name, scale)
 
 
+def test_letters_of_whole_pixels_are_the_same_shown_from_a_texture_as_painted(needs_device, instrument):
+    @sketch(size=(WIDTH, HEIGHT))
+    class Shown:
+        def setup(self):
+            self.tree, self.number = Tree(WIDTH, HEIGHT, family=instrument, size=10, fill="#101820", ink="#ffffff"), 0
+
+        def draw(self):
+            self.number += 1
+            letters = box(text("WWW iiii Ragged x", font_smooth="never", line_height=1.3),
+                          text("and one more line of it", font_smooth="never"), position="absolute", left=2, top=3)
+            self.tree.render([letters, box(position="absolute", left=0, top=80, width=self.number, height=5, fill="red")])
+            return self.tree
+
+    session, seen = Session(Shown), set()
+    for number in range(6):
+        live = session.frame(number / 60).draw("live").image()
+        seen.add(bytes(live.rgba8())[:WIDTH * 70 * 4])
+    assert session.instance.tree.counts.textured > 0
+    assert len(seen) == 1
+
+
 def soft(family, words, size, deviation, left, top, colour, **declared):
     """An element blurred by ``deviation`` units that holds two texts, each of which is a part."""
     return [box(text(words, size=size, ink=colour), text("beneath", size=20, ink="#ff8800"), key="soft",

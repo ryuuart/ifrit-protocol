@@ -142,8 +142,11 @@ pub(crate) struct GlyphImage {
 }
 
 /// The least coverage, of 255, that paints a pixel where nothing is
-/// antialiased.
-pub(crate) const HALF_COVERED: u8 = 128;
+/// antialiased. A little below half: an edge that halves its pixels
+/// exactly, as one of a letter on a grid often does, is worked out a unit to
+/// either side of half by where on the target it stands, and would come and
+/// go as the letter is drawn elsewhere.
+pub(crate) const HALF_COVERED: u8 = 120;
 
 /// Says once that an operation of this kind was left out for its numbers.
 fn left_out(what: &str) {
