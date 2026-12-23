@@ -79,7 +79,7 @@ def case(title, measure, budget, note):
         graphics.fill(INK)
         graphics.text(setting, 0, setting.baseline)
 
-    declared = "no live()" if budget is None else f"budget {budget}"
+    declared = "no budget" if budget is None else f"budget {budget}"
     return (kit.figure(kit.well(draw, height=170), label=title, code=f"{measure} px · {declared}", caption=note),
             kit.output(report))
 
@@ -90,7 +90,7 @@ class LiveSettling:
         passages, reports = zip(
             case("NARROW / LIVE", NARROW, BUDGET, "Return to a width already crossed."),
             case("WIDE / LIVE", WIDE, BUDGET, "The same text, given more measure."),
-            case("WIDE / STATIC", WIDE, None, "The input moves, but live is not declared."),
+            case("WIDE / STATIC", WIDE, None, "The measure moves, but no setting is kept."),
             case("WIDE / ONE CANDIDATE", WIDE, 1, "A budget too small for optimization."),
         )
         self.tree = Tree(*self.context.size, sheet=SHEET)
