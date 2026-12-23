@@ -31,7 +31,7 @@ from ._angle import read as read_angle
 from ._checked import number
 from .geometry import Transform
 from .motion.timeline import Origin
-from .motion.values import finite
+from .motion.values import finite, lasting
 from .text import Glyph, Layout, Placed
 
 if TYPE_CHECKING:
@@ -216,8 +216,10 @@ def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: f
     a ``duration`` of 0 the pieces appear one by one, as typed. ``time``
     is counted from when the first sets out; run it backwards for an exit.
     """
-    finite(index=index, time=time)
-    since, lasts = time - motion.stagger(index, each, count=count, origin=origin), motion.seconds(duration)
+    finite(time=time)
+    fade = number("fade", fade, "a share from 0 to 1", least=0.0, most=1.0)
+    lasts = lasting("duration", duration)
+    since = time - motion.stagger(index, lasting("each", each), count=count, origin=origin)
     progress = motion.clamp(since / lasts) if lasts > 0.0 else float(since >= 0.0)
     if progress == 1.0:
         return Move()
@@ -234,8 +236,8 @@ def wave(index: float, time: float, reach: Move = Move((0.0, 6.0)), *, each: flo
     ``origin`` is where the wave sets out from, with the ``count`` of the
     pieces, as :func:`enter` takes them.
     """
-    finite(index=index, time=time)
-    behind = motion.stagger(index, each, count=count, origin=origin)
+    finite(time=time)
+    behind = motion.stagger(index, lasting("each", each), count=count, origin=origin)
     return reach * motion.sine(time - behind, frequency=frequency, period=period)
 
 
@@ -293,7 +295,7 @@ def scramble(content: str, time: float, *, each: float | str = "30ms", duration:
         raise ValueError(f"'settle' is a share of the duration or two of them, not {settle!r}")
     soonest, latest = (number("settle", share, "a share from 0 to 1", least=0.0, most=1.0) for share in shares)
     finite(time=time, frequency=frequency)
-    lasts, step = motion.seconds(duration), motion.seconds(each)
+    lasts, step = lasting("duration", duration), lasting("each", each)
     changes = [not (character.isspace() or unicodedata.combining(character)) for character in content]
     count = sum(changes)
     turn = math.floor(time * frequency) * len(content)

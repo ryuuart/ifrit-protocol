@@ -229,3 +229,24 @@ def test_a_share_a_letter_settles_in_is_from_nought_to_one():
     for wrong in (-1, 3, (0.2, 1.5), (0.1, 0.2, 0.3), []):
         with pytest.raises(ValueError, match="'settle'"):
             glyphs.scramble("ab", 0.1, settle=wrong)
+
+
+def test_pieces_take_no_less_than_no_time():
+    calls = {"enter": lambda **given: glyphs.enter(1, 0.1, **given),
+             "wave": lambda **given: glyphs.wave(1, 0.1, **given),
+             "scramble": lambda **given: glyphs.scramble("ab", 0.1, **given)}
+    for name, call in calls.items():
+        for option in ("each",) if name == "wave" else ("each", "duration"):
+            for wrong in (-0.1, "-100ms", math.inf):
+                with pytest.raises(ValueError, match=f"'{option}' takes"):
+                    call(**{option: wrong})
+            call(**{option: 0})
+    for wrong in (-0.1, 2, math.nan):
+        with pytest.raises(ValueError, match="'fade' takes"):
+            glyphs.enter(1, 0.1, fade=wrong)
+
+
+def test_a_piece_past_the_count_has_no_turn():
+    for move in (glyphs.enter, glyphs.wave):
+        with pytest.raises(ValueError, match="'index' is from 0 to 2"):
+            move(3, 0.1, count=3, origin="last")
