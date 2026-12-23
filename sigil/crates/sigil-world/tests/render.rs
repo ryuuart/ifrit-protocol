@@ -861,9 +861,11 @@ fn a_suns_shadows_follow_the_scene_as_it_grows_and_shrinks() {
     let mut far = stood(1.0, &sun);
     far.objects[2].translation[2] = -60.0;
     let mut looked = stood(1.0, &sun);
+    let mut shallow = stood(1.0, &sun);
+    shallow.camera.far = 0.0;
     looked.camera.target = looked.camera.position;
     let mut kept = opened.world(160, 120).unwrap();
-    for scene in [stood(1.0, &sun), far, stood(300.0, &sun), looked, stood(1.0, &sun)] {
+    for scene in [stood(1.0, &sun), far, stood(300.0, &sun), looked, shallow, stood(1.0, &sun)] {
         let fresh = opened.world(160, 120).unwrap().render(&scene);
         assert_eq!(kept.render(&scene).ok(), fresh.ok());
     }

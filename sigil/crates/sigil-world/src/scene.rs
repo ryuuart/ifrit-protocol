@@ -19,6 +19,8 @@ pub struct Camera {
     pub up: [f32; 3],
     /// The vertical field of view, in radians.
     pub fov: f32,
+    /// How far off what is nearest and furthest may be to be seen. With a
+    /// perspective what lies past `far` is seen as well.
     pub near: f32,
     pub far: f32,
     /// With a height the camera has no perspective and shows that many

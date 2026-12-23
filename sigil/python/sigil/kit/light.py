@@ -52,6 +52,9 @@ def turntable(time: float, radius: float = 6.0, height: float = 2.0, *, period: 
         raise ValueError(f"a turntable's radius is more than 0 units, not {radius!r}")
     if not math.isfinite(period) or period == 0:
         raise ValueError(f"a turntable's period is a number of seconds that is not 0, not {period!r}")
+    for name, value in (("time", time), ("height", height)):
+        if not math.isfinite(value):
+            raise ValueError(f"a turntable's {name} is a finite number, not {value!r}")
     seen = world.camera(target=target, fov=fov, near=near, far=far)
     x, y, z = seen.target
     around = angle("azimuth", azimuth) + math.tau * (time / period % 1.0)

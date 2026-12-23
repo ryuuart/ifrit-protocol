@@ -69,6 +69,7 @@ impl World {
         if !(scene.exposure > 0.0 && scene.exposure.is_finite()) {
             return Err(Error::new(format!("a scene's exposure is more than 0, not {}", scene.exposure)));
         }
+        check_depth(&scene.camera)?;
         let before = self.described.as_ref();
         let world = self.apps.main.world_mut();
 
@@ -106,7 +107,7 @@ impl World {
             let exposure = Exposure {
                 ev100: Exposure::default().ev100 - scene.exposure.log2(),
             };
-            entity.insert((transform, projection, tonemapping, exposure, lit_parts(camera.far)));
+            entity.insert((transform, projection, tonemapping, exposure));
             entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
                 ClearColorConfig::Custom(color(scene.background));
             // A bloom spreads light that is brighter than white, so the frame
@@ -227,8 +228,19 @@ impl World {
             world.despawn(gone.entity);
         }
         self.objects = kept;
+        let depth = shadows::Depth::of(&scene.camera, self.objects.values());
+        let far = depth.deepest.max(scene.camera.far);
+        let mut camera = world.entity_mut(self.camera);
+        camera.insert(lit_parts(far));
+        // With a perspective this cuts nothing off, and leaves out the lights
+        // whose reach begins beyond it.
+        if let Some(mut projection) = camera.get_mut::<Projection>()
+            && let Projection::Perspective(perspective) = &mut *projection
+        {
+            perspective.far = far;
+        }
         if scene.lights.iter().any(|light| matches!(light, Light::Directional { shadows: true, .. })) {
-            let cascades = shadows::cascades(&scene.camera, self.objects.values());
+            let cascades = depth.cascades();
             for (entity, light) in self.lights.iter().zip(&scene.lights) {
                 if matches!(light, Light::Directional { .. }) {
                     world.entity_mut(*entity).insert(cascades.clone());
@@ -319,7 +331,8 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
 
 /// The parts of a view that are each lit by the lights that reach them, as
 /// many as the renderer makes of its own accord. They lie as deep as the
-/// view does, and not as deep as the lights of the frame before reached.
+/// view and the scene do, and not as deep as the lights of the frame before
+/// reached.
 fn lit_parts(far: f32) -> ClusterConfig {
     let far = far.min(ENDLESS);
     ClusterConfig::FixedZ {
@@ -331,6 +344,22 @@ fn lit_parts(far: f32) -> ClusterConfig {
         },
         dynamic_resizing: true,
     }
+}
+
+/// Refuses a camera whose near and far do not hold a depth between them. One
+/// with no perspective may see what is beside it and behind.
+fn check_depth(camera: &scene::Camera) -> Result<()> {
+    let scene::Camera { near, far, .. } = *camera;
+    if !(far > 0.0 && far.is_finite()) {
+        return Err(Error::new(format!("a camera's far is a finite number of more than 0, not {far}")));
+    }
+    if !(near.is_finite() && (near > 0.0 || camera.orthographic.is_some())) {
+        return Err(Error::new(format!("a camera's near is a finite number of more than 0, not {near}")));
+    }
+    if near >= far {
+        return Err(Error::new(format!("a camera's near is less than its far, and {near} is not less than {far}")));
+    }
+    Ok(())
 }
 
 /// An up direction that is never along `direction`, so that looking along

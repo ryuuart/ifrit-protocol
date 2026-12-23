@@ -132,6 +132,10 @@ def test_turns_and_shapes_are_what_their_words_say():
         kit.turntable(0, 0)
     with pytest.raises(ValueError, match="number of seconds that is not 0, not 0"):
         kit.turntable(0, period=0)
+    with pytest.raises(ValueError, match="a turntable's time is a finite number"):
+        kit.turntable(math.nan)
+    with pytest.raises(ValueError, match="a turntable's height is a finite number"):
+        kit.turntable(0, height=math.inf)
 
     # A camera that faces a height sees exactly that height at its target.
     seen = facing(4.0, fov=math.radians(90))
@@ -279,6 +283,30 @@ def test_a_lamp_reaches_as_far_as_its_range(needs_device):
     assert lamp(range=math.inf) == lamp(range=None)
     with pytest.raises(ValueError, match="a light's range is more than 0, or None"):
         lamp(range=0)
+
+
+def test_a_camera_whose_near_and_far_hold_no_depth_is_refused_by_name():
+    for made in (camera, lambda **given: facing(2, **given), lambda **given: kit.turntable(0, **given)):
+        for far in (0, -1, math.nan, math.inf):
+            with pytest.raises(ValueError, match="a camera's far is a finite number of more than 0"):
+                made(far=far)
+        for near in (0, -1, math.nan):
+            with pytest.raises(ValueError, match="a camera's near is a finite number of more than 0"):
+                made(near=near)
+        with pytest.raises(ValueError, match="a camera's near is less than its far"):
+            made(near=2, far=1)
+    assert camera(near=-5, orthographic=3).near == -5
+
+
+def test_what_lies_past_a_cameras_far_is_lit_as_the_rest_is(needs_device):
+    shown = World(32, 32)
+    for distance in (500, 3000):
+        lamps = [lamp((0, 0, 100), range=400, intensity=lumens(0.4 * WHITE, 100)),
+                 spot((0, 0, 100), outer_cone_angle=0.5, intensity=lumens(0.4 * WHITE, 100))]
+        for one in lamps:
+            seen = camera((0, 0, distance), fov=2 * math.atan(100 / distance))
+            shown.render(scene(sheet(9e4, 9e4, roughness=1.0), one, seen, ambient=0.0, background="#000000", tonemap="none"))
+            assert light(shown.image(), 16, 16) == pytest.approx(0.4, abs=0.03), (distance, one.describe())
 
 
 def test_a_light_is_stated_by_what_it_delivers(needs_device):

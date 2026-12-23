@@ -173,12 +173,30 @@ class Camera:
         return f"camera at {_numbers(self.position)} toward {_numbers(self.target)} {lens}"
 
 
+def _depth(near: float, far: float, orthographic: float | None) -> tuple[float, float]:
+    """A camera's ``near`` and ``far`` as numbers with a depth between them."""
+    near, far = float(near), float(far)
+    if not (math.isfinite(far) and far > 0.0):
+        raise ValueError(f"a camera's far is a finite number of more than 0, not {far!r}")
+    if not (math.isfinite(near) and (near > 0.0 or orthographic is not None)):
+        raise ValueError(f"a camera's near is a finite number of more than 0, not {near!r}")
+    if near >= far:
+        raise ValueError(f"a camera's near is less than its far, and {near!r} is not less than {far!r}")
+    return near, far
+
+
 def camera(position=(0.0, 0.0, 5.0), target=(0.0, 0.0, 0.0), *, up=(0.0, 1.0, 0.0),
            fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0,
            orthographic: float | None = None) -> Camera:
-    """A camera at ``position`` looking at ``target``."""
+    """A camera at ``position`` looking at ``target``.
+
+    What is nearer than ``near`` is not seen, nor with ``orthographic``
+    what is further off than ``far``. With a perspective what lies past
+    ``far`` is seen, lit and shaded as the rest is.
+    """
+    near, far = _depth(near, far, orthographic)
     return Camera(_vector(position, "a camera's position"), _vector(target, "a camera's target"),
-                  _vector(up, "a camera's up"), float(fov), float(near), float(far),
+                  _vector(up, "a camera's up"), float(fov), near, far,
                   None if orthographic is None else float(orthographic))
 
 
@@ -190,9 +208,10 @@ def facing(height: float, *, fov: float = math.radians(35.0), target=(0.0, 0.0, 
     as tall as the frame, so what it wears is seen at the size it was
     drawn until something moves.
     """
+    near, far = _depth(near, far, None)
     x, y, z = _vector(target, "a camera's target")
     distance = (height / 2.0) / math.tan(fov / 2.0)
-    return Camera((x, y, z + distance), (x, y, z), (0.0, 1.0, 0.0), float(fov), float(near), float(far))
+    return Camera((x, y, z + distance), (x, y, z), (0.0, 1.0, 0.0), float(fov), near, far)
 
 
 @dataclass(frozen=True)
