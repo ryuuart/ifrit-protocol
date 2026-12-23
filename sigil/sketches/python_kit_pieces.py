@@ -15,7 +15,7 @@ from math import cos, exp, sin
 
 from sigil import kit, sketch
 from sigil.elements import Tree, box, row, rule, text
-from sigil.kit.plot import area, axis, dots, label, line, plot, rules
+from sigil.plot import area, axis, dots, label, line, plot, rules
 
 COLORS = kit.PALETTE
 TEAL, RUST, GOLD, SLATE = "#356c69", "#bd704c", "#bd994f", "#536b9c"

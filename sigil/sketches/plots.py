@@ -14,7 +14,7 @@ from math import cos, exp
 
 from sigil import kit, motion, scales, sketch
 from sigil.elements import Tree
-from sigil.kit.plot import area, axis, bars, dots, label, line, plot, rules
+from sigil.plot import area, axis, bars, dots, label, line, plot, rules
 
 COLORS = kit.PALETTE
 HEIGHTS = {"Maidenhair": 24, "Staghorn": 45, "Boston": 54, "Rabbit's foot": 29, "Holly": 41, "Autumn": 58, "Royal": 68}

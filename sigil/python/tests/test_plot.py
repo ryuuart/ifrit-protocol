@@ -6,7 +6,7 @@ import pytest
 
 from sigil import Graphics, render_cpu, scales, shapes
 from sigil.elements import Tree, box, rule
-from sigil.kit.plot import area, axis, bars, dots, label, line, paint, plot, rules
+from sigil.plot import area, axis, bars, dots, label, line, paint, plot, rules
 
 
 def fields(*layers, width=400, height=200, **stated):

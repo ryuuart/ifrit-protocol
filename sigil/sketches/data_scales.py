@@ -15,7 +15,7 @@ from bisect import bisect
 
 from sigil import kit, scales, sketch
 from sigil.elements import Tree, rule
-from sigil.kit.plot import bars, dots, label, line, plot, rules
+from sigil.plot import bars, dots, label, line, plot, rules
 
 COLORS = kit.PALETTE
 HUNDRED = scales.linear((0, 100))
