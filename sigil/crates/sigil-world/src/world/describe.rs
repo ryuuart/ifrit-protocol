@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::{ClearColorConfig, Exposure, ScalingMode};
+use bevy::camera::{ClearColorConfig, Exposure, Hdr, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -15,6 +15,7 @@ use sigil_core::{Error, Result};
 
 use super::World;
 use super::bodies::{Bodies, Body};
+use super::finish::{Curve, Finish};
 use super::textures::Worn;
 use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
@@ -27,14 +28,14 @@ pub(super) struct Placed {
     entity: Entity,
     pub(super) described: scene::Object,
     mesh: Handle<Mesh>,
-    material: Handle<StandardMaterial>,
+    material: Handle<Finish>,
     /// The bodies the object is drawn as, where it is drawn at many places.
     bodies: Option<Bodies>,
 }
 
 impl Placed {
     /// Every material the object is drawn in.
-    pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<StandardMaterial>> {
+    pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<Finish>> {
         std::iter::once(&self.material).chain(self.bodies.iter().flat_map(Bodies::materials))
     }
 }
@@ -105,15 +106,20 @@ impl World {
             entity.insert((transform, projection, tonemapping, exposure, lit_parts(camera.far)));
             entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
                 ClearColorConfig::Custom(color(scene.background));
+            // A bloom spreads light that is brighter than white, so the frame
+            // keeps such light until the bloom is over, and the tone curve is
+            // drawn over all of it. With no bloom each surface is brought into
+            // range as it is drawn, and what is not lit keeps its colour.
             match scene.bloom {
                 Some(intensity) => {
-                    entity.insert(Bloom {
+                    let bloom = Bloom {
                         intensity,
                         ..Bloom::NATURAL
-                    });
+                    };
+                    entity.insert((bloom, Hdr));
                 }
                 None => {
-                    entity.remove::<Bloom>();
+                    entity.remove::<(Bloom, Hdr)>();
                 }
             }
         }
@@ -161,7 +167,7 @@ impl World {
                     if placed.described.material != object.material {
                         let material = build_material(&object.material, &self.textures);
                         let _ = world
-                            .resource_mut::<Assets<StandardMaterial>>()
+                            .resource_mut::<Assets<Finish>>()
                             .insert(placed.material.id(), material);
                     }
                     world.entity_mut(placed.entity).insert(transform);
@@ -171,7 +177,7 @@ impl World {
                     let mesh = build_mesh(&object.mesh, object.material.normal_texture.is_some());
                     let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
                     let material = world
-                        .resource_mut::<Assets<StandardMaterial>>()
+                        .resource_mut::<Assets<Finish>>()
                         .add(build_material(&object.material, &self.textures));
                     let entity = if object.instances.is_some() {
                         world.spawn((transform, Visibility::default())).id()
@@ -372,13 +378,13 @@ fn unoriented(mesh: &scene::Mesh) -> Mesh {
     }
 }
 
-pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> StandardMaterial {
+pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> Finish {
     let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
     // The renderer takes the light a surface gives off through the camera's
     // exposure; what it is given is what that leaves as stated at an
     // exposure of one.
     let [red, green, blue] = material.emissive.map(|part| part / Exposure::default().exposure());
-    StandardMaterial {
+    let base = StandardMaterial {
         base_color: color(material.color),
         base_color_texture: texture(&material.texture),
         emissive: LinearRgba::rgb(red, green, blue),
@@ -397,5 +403,9 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
             Alpha::Mask(threshold) => AlphaMode::Mask(threshold),
         },
         ..default()
+    };
+    Finish {
+        base,
+        extension: Curve { drawn: !material.unlit },
     }
 }

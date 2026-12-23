@@ -185,7 +185,8 @@ pub struct Material {
     /// The name of the texture, of numbers and not colour, that says
     /// which way the surface faces at every point, as a relief is lit.
     pub normal_texture: Option<String>,
-    /// An unlit surface shows its colour as it is, whatever the lights.
+    /// An unlit surface shows its colour as it is, whatever the lights, the
+    /// exposure and, where there is no bloom, the tonemap.
     pub unlit: bool,
     /// A double sided surface is drawn, and lit, from behind too.
     pub double_sided: bool,
@@ -245,10 +246,14 @@ pub struct Object {
 }
 
 /// How light brighter than a screen can show is brought into range.
+///
+/// It is light that is brought into range, so unlit surfaces and the
+/// background keep their colours under every one of them. A bloom spreads
+/// what is brighter than white, so with one the whole frame is brought into
+/// range after it, unlit surfaces and all.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tonemap {
-    /// Colours are shown as they are and clipped at white, which keeps an
-    /// unlit texture exactly the colours it was drawn in.
+    /// Colours are shown as they are and clipped at white.
     None,
     /// Each of red, green and blue brought under white on its own, so a
     /// bright colour pales.
@@ -278,7 +283,8 @@ pub struct Scene {
     pub objects: Vec<Object>,
     /// How many times brighter lit surfaces and the light surfaces give off
     /// are seen, before a bloom and the tonemap; more than zero. The
-    /// background and unlit surfaces keep their colours.
+    /// background and unlit surfaces keep their colours, but for a bloom's
+    /// tonemap.
     pub exposure: f32,
     /// How strongly bright light spreads past its edges; `None` for none.
     pub bloom: Option<f32>,

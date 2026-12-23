@@ -689,6 +689,67 @@ fn many_lights_that_come_at_once_all_light_the_frame_they_come_in() {
     }
 }
 
+const TONEMAPS: [Tonemap; 7] = [
+    Tonemap::None,
+    Tonemap::Reinhard,
+    Tonemap::ReinhardLuminance,
+    Tonemap::Aces,
+    Tonemap::AgX,
+    Tonemap::Tony,
+    Tonemap::Neutral,
+];
+
+#[test]
+fn unlit_surfaces_and_the_background_keep_their_colours_under_every_tonemap() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    world.set_texture("orange", 1, 1, vec![255, 148, 51, 255], Texel::Color).unwrap();
+    let (orange, green) = (Color::rgb(1.0, 148.0 / 255.0, 0.2), Color::rgb(0.2, 0.6, 0.4));
+    let square = |key: &str, x: f32, look: Material| Object {
+        translation: [x, 0.0, 0.0],
+        ..object(key, Mesh::Rectangle { width: 0.4, height: 0.4 }, look)
+    };
+    let mut scene = flat();
+    scene.background = green;
+    scene.exposure = 2.0;
+    scene.ambient.brightness = 2.0 * WHITE;
+    let mut colored = square("colored", 0.0, unlit(Color::WHITE));
+    let place = Place { translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+    colored.instances = Some(Instances::new(vec![place], Some(vec![orange])).unwrap());
+    scene.objects = vec![
+        square("worn", -0.6, Material { texture: Some("orange".to_owned()), ..unlit(Color::WHITE) }),
+        colored,
+        square("lit", 0.6, Material { roughness: 1.0, color: Color::rgb(0.5, 0.5, 0.5), ..Material::default() }),
+    ];
+    for tonemap in TONEMAPS {
+        scene.tonemap = tonemap;
+        let frame = world.render(&scene).unwrap();
+        for (x, want) in [(13, [255, 148, 51, 255]), (32, [255, 148, 51, 255]), (22, [51, 153, 102, 255])] {
+            let got = pixel(&frame, x, 32);
+            assert!(got.iter().zip(want).all(|(got, want)| got.abs_diff(want) <= 1), "{tonemap:?} shows {got:?}");
+        }
+        // The grey under light, 0.86 of white after the exposure, is brought into range.
+        let lit = light(pixel(&frame, 51, 32))[0];
+        assert_eq!(lit > 0.84, tonemap == Tonemap::None, "{tonemap:?} shows a lit grey as {lit}");
+    }
+
+    // A bloom and its end leave nothing behind.
+    let plain = world.render(&scene).unwrap();
+    scene.bloom = Some(0.3);
+    let bloomed = world.render(&scene).unwrap();
+    assert_eq!(bloomed, opened_with_orange(&opened).render(&scene).unwrap());
+    assert_ne!(bloomed, plain);
+    scene.bloom = None;
+    assert_eq!(world.render(&scene).unwrap(), plain);
+}
+
+/// A new world holding the texture `orange`.
+fn opened_with_orange(opened: &Opened) -> World {
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    world.set_texture("orange", 1, 1, vec![255, 148, 51, 255], Texel::Color).unwrap();
+    world
+}
+
 #[test]
 fn exposure_brightens_what_is_lit_and_what_glows_and_nothing_else() {
     let Some(opened) = Opened::new() else { return };

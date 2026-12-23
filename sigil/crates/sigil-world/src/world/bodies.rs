@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use super::describe::{build_material, color};
+use super::finish::Finish;
 use super::textures::Worn;
 use crate::scene;
 use crate::{Instances, Place};
@@ -25,7 +26,7 @@ pub(super) struct Bodies {
     entities: Vec<Entity>,
     /// The colour each entity was last given, where it has one of its own.
     shades: Vec<Option<Shade>>,
-    materials: HashMap<Shade, Handle<StandardMaterial>>,
+    materials: HashMap<Shade, Handle<Finish>>,
 }
 
 /// What every body of an object is made with.
@@ -33,20 +34,20 @@ pub(super) struct Body<'a> {
     /// The object's own entity, which the bodies stand under.
     pub(super) object: Entity,
     pub(super) mesh: &'a Handle<Mesh>,
-    pub(super) material: &'a Handle<StandardMaterial>,
+    pub(super) material: &'a Handle<Finish>,
     pub(super) described: &'a scene::Material,
     pub(super) textures: &'a HashMap<String, Worn>,
 }
 
 impl Bodies {
     /// The materials of the colours the bodies have of their own.
-    pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<StandardMaterial>> {
+    pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<Finish>> {
         self.materials.values()
     }
 
     /// Makes the materials again from what the object is now made of.
     pub(super) fn repaint(&mut self, world: &mut bevy::ecs::world::World, body: &Body<'_>) {
-        let mut assets = world.resource_mut::<Assets<StandardMaterial>>();
+        let mut assets = world.resource_mut::<Assets<Finish>>();
         for (shade, handle) in &self.materials {
             let _ = assets.insert(handle.id(), material(*shade, body));
         }
@@ -64,7 +65,7 @@ impl Bodies {
         let shades = |index: usize| shades.as_ref().map(|shades| shades[index]);
         let used: std::collections::HashSet<Shade> = (0..places.len()).filter_map(shades).collect();
         self.materials.retain(|shade, _| used.contains(shade));
-        let mut assets = world.resource_mut::<Assets<StandardMaterial>>();
+        let mut assets = world.resource_mut::<Assets<Finish>>();
         for shade in used {
             self.materials.entry(shade).or_insert_with(|| assets.add(material(shade, body)));
         }
@@ -90,12 +91,11 @@ impl Bodies {
     }
 }
 
-fn material(shade: Shade, body: &Body<'_>) -> StandardMaterial {
+fn material(shade: Shade, body: &Body<'_>) -> Finish {
     let [red, green, blue, alpha] = shade.map(|part| f32::from(part) / 255.0);
-    StandardMaterial {
-        base_color: color(sigil_core::Color::rgba(red, green, blue, alpha)),
-        ..build_material(body.described, body.textures)
-    }
+    let mut finish = build_material(body.described, body.textures);
+    finish.base.base_color = color(sigil_core::Color::rgba(red, green, blue, alpha));
+    finish
 }
 
 fn shade(color: sigil_core::Color) -> Shade {

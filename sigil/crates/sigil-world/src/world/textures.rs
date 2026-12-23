@@ -13,6 +13,7 @@ use bevy::render::texture::GpuImage;
 use sigil_core::{Error, Result};
 
 use super::World;
+use super::finish::Finish;
 use crate::exchange::levels;
 use crate::texel::Texel;
 
@@ -111,7 +112,7 @@ impl World {
                 (worn.width, worn.height, worn.texel, worn.texture) = (width, height, texel, None);
                 // A material shows the texture a name now stands for once
                 // the material itself is seen to have changed.
-                let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
+                let mut materials = world.resource_mut::<Assets<Finish>>();
                 for placed in self.objects.values() {
                     let wears = placed.described.material.textures().any(|worn| worn == name);
                     if !wears {

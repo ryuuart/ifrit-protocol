@@ -420,7 +420,8 @@ class Material:
     #: every point, each part carried from -1..1 into 0..1, with red to
     #: the right of the drawing, green toward its top and blue out of it.
     normal_texture: Texture | None = None
-    #: An unlit surface shows its colour as it is, whatever the lights.
+    #: An unlit surface shows its colour as it is, whatever the lights and
+    #: the scene's exposure and, where the scene has no bloom, its tonemap.
     unlit: bool = False
     #: A double sided surface is drawn, and lit, from behind too.
     double_sided: bool = False
@@ -979,7 +980,8 @@ class Scene:
     #: How strongly bright light spreads past its edges, or ``None`` for none.
     bloom: float | None = None
     #: How light brighter than a screen can show is brought into range.
-    #: ``none`` keeps an unlit texture exactly the colours it was drawn in.
+    #: The background and unlit surfaces keep their colours under every
+    #: tonemap, unless there is a bloom, which the whole frame's follows.
     tonemap: str = "tony"
 
     def _keys(self) -> list[str]:
@@ -1139,7 +1141,10 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
     range: ``tony``, ``aces`` and ``agx`` as film does, ``neutral`` with a
     colour nearly as it is until it nears white, ``reinhard`` red, green
     and blue each on its own and ``reinhard-luminance`` by how bright the
-    colour is, or ``none``, which cuts it off at white.
+    colour is, or ``none``, which cuts it off at white. The background and
+    unlit surfaces keep their colours under each of them. With a ``bloom``,
+    which spreads light brighter than white, the curve is over the whole
+    frame once the light has spread, and they are taken through it too.
     """
     objects: list[Object] = []
     lights: list = []

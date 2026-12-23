@@ -5,7 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use bevy::app::{AppLabel, SubApps, TerminalCtrlCHandlerPlugin};
-use bevy::camera::{Hdr, ManualTextureViewHandle, RenderTarget};
+use bevy::camera::{ManualTextureViewHandle, RenderTarget};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::cluster::GlobalClusterSettings;
 use bevy::prelude::*;
@@ -25,10 +25,12 @@ use crate::scene::{Light, Scene};
 
 mod bodies;
 mod describe;
+mod finish;
 mod surroundings;
 mod textures;
 
 use describe::Placed;
+use finish::Finish;
 use surroundings::Surroundings;
 use textures::{Pixels, Worn};
 
@@ -124,6 +126,7 @@ impl World {
                     // part of.
                     .disable::<TerminalCtrlCHandlerPlugin>(),
             );
+            app.add_plugins(MaterialPlugin::<Finish>::default());
             // The device is shared, so what it objects to may be another
             // library's doing and is no reason to stop rendering worlds:
             // the objection is kept, and the render it fell in refuses
@@ -162,7 +165,6 @@ impl World {
             .spawn((
                 Camera3d::default(),
                 RenderTarget::TextureView(TARGET),
-                Hdr,
                 Tonemapping::TonyMcMapface,
                 Transform::IDENTITY,
             ))
