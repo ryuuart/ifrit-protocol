@@ -126,6 +126,19 @@ def test_what_mirrors_nothing_and_is_black_is_not_seen(needs_device):
     assert shown(kept, sphere(0.9, ior=2, **ball), FRONT).pixel(32, 32)[0] > plain.pixel(32, 32)[0] + 20
 
 
+def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_device):
+    kept = World(SIZE, SIZE)
+    behind = sheet(9, 9, at=(0, 0, -1), color="#ffff00", unlit=True)
+    glass = dict(color="white", roughness=0.0)
+    assert shown(kept, behind, sheet(1, 1, **glass)).pixel(32, 32)[:3] == (0, 0, 0)
+    red, green, blue, _ = shown(kept, behind, sheet(1, 1, transmission=1, **glass)).pixel(32, 32)
+    assert red > 200 and green > 200 and blue < 40
+    # Two units of a body that takes the green out leave the red.
+    body = dict(transmission=1, thickness=2, attenuation_color="#ff0000", attenuation_distance=1)
+    red, green, blue, _ = shown(kept, behind, sheet(1, 1, **body, **glass)).pixel(32, 32)
+    assert red > 200 and green < 40 and blue < 40
+
+
 def test_light_on_the_back_of_a_leaf_comes_out_at_its_front(needs_device):
     kept, back = World(SIZE, SIZE), sun((0, 0, 1), illuminance=WHITE / 2)
     assert shown(kept, sheet(1, 1), back).pixel(32, 32)[:3] == (0, 0, 0)

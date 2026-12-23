@@ -160,8 +160,9 @@ class Material:
     #: How much of the light on the back of the surface is scattered out of
     #: its front, as through paper or a leaf.
     diffuse_transmission: float = 0.0
-    #: How thick the body under the surface is, in the scene's units; 0 is
-    #: a thin sheet, which bends nothing.
+    #: How thick the body under the surface is, in the units of its mesh,
+    #: so that it grows with the object's ``scale``; 0 is a thin sheet,
+    #: which bends and colours nothing.
     thickness: float = 0.0
     #: How far light goes through that body before it has taken on
     #: ``attenuation_color``, in the scene's units.
@@ -290,14 +291,16 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
       own, as rough as ``clearcoat_roughness``: lacquer, a glaze.
     - ``transmission`` lets light through, as glass does, and what is
       behind is seen through the surface, blurred by its ``roughness``.
-      ``thickness`` is how much of the body it goes through, which bends it
-      by the ``ior``, and white light has become ``attenuation_color`` after
-      ``attenuation_distance`` of it. ``diffuse_transmission`` lets the light
+      ``thickness`` is how much of the body it goes through, in the units of
+      the mesh, which bends it by the ``ior``; white light has become
+      ``attenuation_color`` after ``attenuation_distance`` of the body, so a
+      body with no thickness colours nothing. ``diffuse_transmission`` lets the light
       on its back out at its front with nothing seen through it, as paper does.
     - ``anisotropy`` draws the shine out along one direction, as on brushed
       metal: the way the texture runs across the surface, turned
       anticlockwise by ``anisotropy_rotation``, in radians or as CSS text
-      such as ``"45deg"``.
+      such as ``"45deg"``. The texture of a :func:`~sigil.world.sphere`
+      runs round the point that faces the viewer.
     - ``sheen_color`` is the soft shine of fibres seen along the surface, as
       on velvet, spread as widely as ``sheen_roughness`` says.
     - ``specular``, ``specular_color`` and ``ior`` are how strongly and in

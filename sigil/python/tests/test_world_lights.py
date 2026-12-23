@@ -68,11 +68,12 @@ def shown(world, *things, seen_through=camera(orthographic=2.0)):
 
 def test_a_rectangle_of_light_delivers_the_lux_it_is_stated_in(needs_device):
     kept, matte, near = World(33, 33), sheet(9, 9, roughness=1.0), camera((0, 0, 3))
+    flat = camera(orthographic=2.0)
     for distance in (0.5, 4, 40):
-        for width, height in ((2, 1), (0.5, 3)):
+        for width, height, eye in ((2, 1, near), (0.5, 3, near), (2, 1, flat)):
             size = dict(width=width, height=height)
             light = rect_light((0, 0, distance), intensity=lumens(0.4 * WHITE, distance, **size), **size)
-            lit = _linear(shown(kept, matte, light, seen_through=near).pixel(16, 16)[0] / 255)
+            lit = _linear(shown(kept, matte, light, seen_through=eye).pixel(16, 16)[0] / 255)
             assert lit == pytest.approx(0.4, abs=0.03), light.describe()
     # Nothing behind it is lit, and a range ends it.
     full = dict(intensity=lumens(WHITE, 4, width=1, height=1))
