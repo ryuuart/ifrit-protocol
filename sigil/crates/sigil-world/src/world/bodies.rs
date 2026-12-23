@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use super::describe::color;
+use super::describe::{color, shade_from_behind};
 use super::materials::build_material;
 use super::finish::Finish;
 use super::textures::Worn;
@@ -52,6 +52,9 @@ impl Bodies {
         for (shade, handle) in &self.materials {
             let _ = assets.insert(handle.id(), material(*shade, body));
         }
+        for entity in &self.entities {
+            shade_from_behind(world, *entity, body.described);
+        }
     }
 
     /// Makes the bodies stand where `instances` says, in its colours.
@@ -76,7 +79,9 @@ impl Bodies {
             let worn = || MeshMaterial3d(shade.map_or(body.material, |shade| &self.materials[&shade]).clone());
             let Some(entity) = self.entities.get(index) else {
                 let bundle = (Mesh3d(body.mesh.clone()), worn(), standing(place), ChildOf(body.object));
-                self.entities.push(world.spawn(bundle).id());
+                let entity = world.spawn(bundle).id();
+                shade_from_behind(world, entity, body.described);
+                self.entities.push(entity);
                 self.shades.push(shade);
                 continue;
             };

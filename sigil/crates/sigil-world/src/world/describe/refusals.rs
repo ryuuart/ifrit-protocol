@@ -2,7 +2,7 @@
 
 use sigil_core::{Error, Result};
 
-use crate::scene;
+use crate::scene::{self, Light};
 
 /// Refuses a camera whose near and far do not hold a depth between them. One
 /// with no perspective may see what is beside it and behind.
@@ -46,4 +46,75 @@ pub(super) fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// Refuses a material whose layers are measured in what measures nothing.
+pub(super) fn check_material(material: &scene::Material, key: &str) -> Result<()> {
+    let shares = [
+        ("specular", Some(material.specular)),
+        ("clearcoat's factor", material.clearcoat.map(|clearcoat| clearcoat.factor)),
+        ("clearcoat's roughness", material.clearcoat.map(|clearcoat| clearcoat.roughness)),
+        ("transmission's factor", material.transmission.as_ref().map(|transmission| transmission.factor)),
+        ("transmission's diffuse", material.transmission.as_ref().map(|transmission| transmission.diffuse)),
+        ("anisotropy's strength", material.anisotropy.map(|anisotropy| anisotropy.strength)),
+        ("sheen's roughness", material.sheen.map(|sheen| sheen.roughness)),
+    ];
+    for (what, share) in shares {
+        if let Some(share) = share.filter(|share| !(0.0..=1.0).contains(share)) {
+            return Err(Error::new(format!("the object '{key}' has a {what} of {share}: it is a number from 0 to 1")));
+        }
+    }
+    let scene::Material { ior, .. } = *material;
+    if !(ior >= 1.0 && ior.is_finite()) {
+        return Err(Error::new(format!(
+            "the object '{key}' has an ior of {ior}: it is a finite number of at least 1, which is air's"
+        )));
+    }
+    if let Some(scene::Anisotropy { rotation, .. }) = material.anisotropy
+        && !rotation.is_finite()
+    {
+        return Err(Error::new(format!(
+            "the object '{key}' has an anisotropy's rotation of {rotation}: it is a finite number of radians"
+        )));
+    }
+    if let Some(scene::Transmission { thickness, attenuation_distance, .. }) = material.transmission {
+        if !(thickness >= 0.0 && thickness.is_finite()) {
+            return Err(Error::new(format!(
+                "the object '{key}' has a transmission's thickness of {thickness}: it is a finite number of 0 or more"
+            )));
+        }
+        if attenuation_distance.is_nan() || attenuation_distance <= 0.0 {
+            return Err(Error::new(format!(
+                "the object '{key}' has a transmission's attenuation distance of {attenuation_distance}: it is more \
+                 than 0, and infinite where the body colours nothing"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a light, the `place`th of its scene, whose own size is none.
+pub(super) fn check_light(light: &Light, place: usize) -> Result<()> {
+    match *light {
+        Light::Directional { .. } => Ok(()),
+        Light::Point { radius, .. } | Light::Spot { radius, .. } => {
+            if radius >= 0.0 && radius.is_finite() {
+                return Ok(());
+            }
+            Err(Error::new(format!(
+                "light {place} of the scene has a radius of {radius}: it is a finite number of 0 or more"
+            )))
+        }
+        Light::Rect { width, height, .. } => {
+            for (what, size) in [("width", width), ("height", height)] {
+                if !(size > 0.0 && size.is_finite()) {
+                    return Err(Error::new(format!(
+                        "light {place} of the scene is a rectangle with a {what} of {size}: it is a finite number of \
+                         more than 0"
+                    )));
+                }
+            }
+            Ok(())
+        }
+    }
 }

@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{ClearColorConfig, Exposure, Hdr, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::TransmittedShadowReceiver;
 use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use sigil_core::{Error, Result};
@@ -17,13 +18,13 @@ use super::World;
 use super::bodies::{Bodies, Body};
 use super::finish::Finish;
 use super::lights::{ENDLESS, spawn_light};
-use super::materials::build_material;
+use super::materials::{build_material, oriented, turned};
 use super::shadows;
 use crate::scene::{self, Light, Scene, Tonemap};
 
 mod refusals;
 
-use refusals::{check_depth, check_mesh};
+use refusals::{check_depth, check_light, check_material, check_mesh};
 
 pub(super) struct Placed {
     entity: Entity,
@@ -61,6 +62,7 @@ impl World {
                     )));
                 }
             }
+            check_material(&object.material, &object.key)?;
             // A mesh the object was placed with was checked when it was.
             if self.objects.get(&object.key).is_none_or(|placed| placed.described.mesh != object.mesh) {
                 check_mesh(&object.mesh, &object.key)?;
@@ -78,6 +80,9 @@ impl World {
             return Err(Error::new(format!("a scene's exposure is more than 0, not {}", scene.exposure)));
         }
         check_depth(&scene.camera)?;
+        for (index, light) in scene.lights.iter().enumerate() {
+            check_light(light, index + 1)?;
+        }
         let before = self.described.as_ref();
         let world = self.apps.main.world_mut();
 
@@ -169,11 +174,11 @@ impl World {
             };
             let mut placed = match before {
                 Some(placed) => {
-                    let relief = object.material.normal_texture.is_some();
                     if placed.described.mesh != object.mesh
-                        || placed.described.material.normal_texture.is_some() != relief
+                        || oriented(&placed.described.material) != oriented(&object.material)
+                        || turned(&placed.described.material) != turned(&object.material)
                     {
-                        let mesh = build_mesh(&object.mesh, relief);
+                        let mesh = build_mesh(&object.mesh, &object.material);
                         let _ = world.resource_mut::<Assets<Mesh>>().insert(placed.mesh.id(), mesh);
                     }
                     if placed.described.material != object.material {
@@ -183,10 +188,13 @@ impl World {
                             .insert(placed.material.id(), material);
                     }
                     world.entity_mut(placed.entity).insert(transform);
+                    if placed.bodies.is_none() {
+                        shade_from_behind(world, placed.entity, &object.material);
+                    }
                     placed
                 }
                 None => {
-                    let mesh = build_mesh(&object.mesh, object.material.normal_texture.is_some());
+                    let mesh = build_mesh(&object.mesh, &object.material);
                     let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
                     let material = world
                         .resource_mut::<Assets<Finish>>()
@@ -194,9 +202,10 @@ impl World {
                     let entity = if object.instances.is_some() {
                         world.spawn((transform, Visibility::default())).id()
                     } else {
-                        world
-                            .spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform))
-                            .id()
+                        let body = (Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform);
+                        let entity = world.spawn(body).id();
+                        shade_from_behind(world, entity, &object.material);
+                        entity
                     };
                     Placed {
                         entity,
@@ -260,6 +269,20 @@ impl World {
     }
 }
 
+/// Has the light that comes through a body from behind blocked by what
+/// stands in its way, where the body's material lets such light through.
+pub(super) fn shade_from_behind(world: &mut bevy::ecs::world::World, body: Entity, material: &scene::Material) {
+    let through = material.transmission.as_ref().is_some_and(|transmission| transmission.diffuse > 0.0);
+    let mut body = world.entity_mut(body);
+    if through != body.contains::<TransmittedShadowReceiver>() {
+        if through {
+            body.insert(TransmittedShadowReceiver);
+        } else {
+            body.remove::<TransmittedShadowReceiver>();
+        }
+    }
+}
+
 pub(super) fn color(color: sigil_core::Color) -> Color {
     Color::srgba(color.r, color.g, color.b, color.a)
 }
@@ -281,18 +304,35 @@ fn lit_parts(far: f32) -> ClusterConfig {
     }
 }
 
-/// The mesh the renderer draws. A surface in relief needs to know which
-/// way its texture runs across it at every point, which is worked out
-/// here from the mesh's texture coordinates.
-fn build_mesh(mesh: &scene::Mesh, relief: bool) -> Mesh {
+/// The mesh the renderer draws. A surface in relief, and one whose shine is
+/// drawn out along it, need to know which way its texture runs across it at
+/// every point, which is worked out here from the mesh's texture coordinates.
+fn build_mesh(mesh: &scene::Mesh, material: &scene::Material) -> Mesh {
     let built = unoriented(mesh);
-    if !relief {
+    if !oriented(material) {
         return built;
     }
     // A mesh whose texture coordinates give no direction is drawn smooth.
-    match built.clone().with_generated_tangents() {
-        Ok(oriented) => oriented,
-        Err(_) => built,
+    let Ok(mut oriented) = built.clone().with_generated_tangents() else { return built };
+    if turned(material) {
+        lay_down(&mut oriented);
+    }
+    oriented
+}
+
+/// Gives every point whose texture runs across the surface no way at all a
+/// way along the surface: a shine is drawn out along one, whichever it is.
+fn lay_down(mesh: &mut Mesh) {
+    let Some(VertexAttributeValues::Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else { return };
+    let normals = normals.clone();
+    let Some(VertexAttributeValues::Float32x4(tangents)) = mesh.attribute_mut(Mesh::ATTRIBUTE_TANGENT) else { return };
+    for (tangent, normal) in tangents.iter_mut().zip(normals) {
+        let normal = Vec3::from(normal).normalize_or(Vec3::Z);
+        let [x, y, z, side] = *tangent;
+        if Vec3::new(x, y, z).cross(normal).length_squared() < 1.0e-6 {
+            let [x, y, z] = normal.any_orthonormal_vector().to_array();
+            *tangent = [x, y, z, if side < 0.0 { -1.0 } else { 1.0 }];
+        }
     }
 }
 
