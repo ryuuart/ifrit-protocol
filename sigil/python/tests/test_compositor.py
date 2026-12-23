@@ -559,3 +559,21 @@ def test_a_source_of_another_kind_under_the_same_name_is_read_afresh(needs_devic
     ran = subprocess.run([sys.executable, "-c", SWITCHED], capture_output=True, text=True, timeout=120)
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout.splitlines() == ["{((255, 0, 0, 255), (0, 0, 255, 255))}", "True"]
+
+
+def test_a_layers_opacity_is_held_between_its_ends_and_a_blur_that_cannot_be_is_refused():
+    from sigil.elements import paint
+
+    def grouped(**stated):
+        with Graphics(4, 4).layer(**stated) as graphics:
+            graphics.rect(0, 0, 4, 4)
+        return graphics.finish().transcript()
+
+    assert grouped(opacity=1.5) == grouped(opacity=1) and grouped(opacity=-1) == grouped(opacity=0)
+    assert layer(solid("red"), opacity=1.5).opacity == 1 and layer(solid("red"), opacity=-1).opacity == 0
+    for make in (grouped, paint.layer, lambda **stated: layer(solid("red"), **stated)):
+        with pytest.raises(ValueError, match="'opacity'"):
+            make(opacity=float("nan"))
+        for blur in (-3, float("nan"), float("inf")):
+            with pytest.raises(ValueError, match="blur"):
+                make(blur=blur)

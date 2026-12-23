@@ -79,7 +79,7 @@ class Node:
 
     def blurred(self, sigma: float) -> "Blur":
         """This node under a Gaussian blur of ``sigma`` units."""
-        return Blur(self, float(sigma))
+        return Blur(self, number("sigma", sigma, "a blur of 0 or more", least=0.0))
 
     def faded(self, amount: float, toward: Color = "transparent") -> "Shader":
         """This node moved ``amount`` of the way to the colour ``toward``: 0 leaves it, and 1 is the colour.
@@ -436,8 +436,8 @@ def layer(shown, *, opacity: float = 1.0, blend: str = "normal", transform: Tran
         raise ValueError(f"'{blend}' is not a layer blend: use one of {', '.join(BLENDS)}")
     node = _node(shown)
     if blur is not None:
-        node = node.blurred(blur)
-    return Layer(node, float(opacity), blend, IDENTITY if transform is None else transform)
+        node = node.blurred(number("blur", blur, "a blur of 0 or more", least=0.0))
+    return Layer(node, min(1.0, max(0.0, number("opacity", opacity))), blend, IDENTITY if transform is None else transform)
 
 
 def stack(*layers) -> Stack:

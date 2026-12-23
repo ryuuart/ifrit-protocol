@@ -1017,6 +1017,14 @@ impl Picture {
         blur: Option<f32>,
         shadow: Option<(f32, f32, f32, Bound<'_, PyAny>)>,
     ) -> PyResult<()> {
+        if !opacity.is_finite() {
+            return Err(PyValueError::new_err(format!("'opacity' of a layer is a finite number, not {opacity}")));
+        }
+        let sigma = blur.or(shadow.as_ref().map(|shadow| shadow.2)).unwrap_or(0.0);
+        if !(sigma.is_finite() && sigma >= 0.0) {
+            let name = if blur.is_some() { "blur" } else { "shadow" };
+            return Err(PyValueError::new_err(format!("'{name}' of a layer is a blur of 0 or more, not {sigma}")));
+        }
         let filter = match (blur, shadow) {
             (Some(_), Some(_)) => {
                 return Err(PyValueError::new_err(
@@ -1036,7 +1044,7 @@ impl Picture {
             clip: clip.map(|clip| clip.inner.clone()),
             transform: affine(transform),
             blend: self::blend(blend)?,
-            opacity,
+            opacity: opacity.clamp(0.0, 1.0),
             filter,
         });
         Ok(())
