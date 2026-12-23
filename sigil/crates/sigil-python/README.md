@@ -10,8 +10,8 @@ and the other wrapped classes:
 | Class or function | Wraps |
 | --- | --- |
 | `Path`, `Gradient`, `Picture`, `Image`, `Pattern`, `render_cpu`, `compare_images`, `check_paint` | `sigil-picture` |
-| `combine_paths`, `offset_path`, `path_crossings` | `sigil-path` |
-| `lay_dabs`, `check_brush` | `sigil-brush` |
+| `combine_paths`, `offset_path`, `displace_path`, `path_crossings` | `sigil-path` |
+| `lay_dabs`, `check_brush`, `ribbon_path`, `hatch_path` | `sigil-brush` |
 | `Fonts`, `Flow`, `Paragraph`, `TextLayout`, `hyphenate` | `sigil-text` |
 | `Page`, `check_declaration` | `sigil-page` |
 | `Boxes` | `sigil-layout`, with `sigil-elements` for the texts of its leaves |
