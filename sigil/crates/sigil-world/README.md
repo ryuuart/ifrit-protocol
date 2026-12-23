@@ -12,10 +12,12 @@ gets the frame back, as bytes or as a texture of that device.
 A scene is a `Camera`, an `Ambient` light, `Light`s (directional, point,
 spot) and keyed `Object`s. The light of a point or a spot falls off with the
 square of the distance and has no end, unless its `range` brings it to
-nothing that far off. The scene's `exposure` is how many times brighter its
+nothing that far off. A spot's is whole within its inner cone and falls to
+nothing at its outer one, each half as wide as its cone. The scene's
+`exposure` is how many times brighter its
 light is seen, before a bloom and before its `Tonemap` brings what is
 brighter than white into range; the background and unlit surfaces keep
-their colours. An object is a `Mesh` (a rectangle, box,
+their colours, but under a bloom. An object is a `Mesh` (a rectangle, box,
 sphere, cylinder, torus, or `Triangles` given point by point), a
 `Material` and a placement. An object with `Instances` is its one body at
 each of many `Place`s inside its own placement, each in a colour of its
@@ -87,7 +89,18 @@ the objection fell in is refused with the device's words.
   if the device has objected to anything before it; the step is taken
   when the world starts, before anything else is drawn for it.
 - Bevy's interrupt handler is off: interrupts belong to the program.
-
+- Which lights reach which part of a frame is found on the processor, from
+  the scene of that frame. Bevy can find it on the device from what it read
+  back of the frames before, which leaves lights out of the first frames and
+  of those after many lights come at once.
+- Bevy brings a frame with no bloom into range in the shader of each
+  surface, an unlit one with the rest. Objects wear Bevy's material with one
+  part more, which takes what is unlit out of that. A frame with a bloom is
+  brought into range whole, once the light has spread.
+- What keeps a surface from shading itself is counted in texels of the
+  shadow map and not in a length, and the maps of a sun reach as deep as the
+  scene does, the first as deep as what the camera looks at. So a scene
+  comes out the same whatever unit its lengths are in.
 - Ambient light is surroundings of one colour, a cube of one texel a side
   that every surface mirrors and scatters. Bevy's own ambient light goes
   through a fit made for what a surface mirrors, which loses more than half
@@ -127,6 +140,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those
   as near as what the camera looks at.
+- A map of a sun's shadows is a whole number of units wide at the least, so
+  in a scene well under a unit across those shadows are soft. They were
+  meant to be the same in every unit. A test should assert that a sun's
+  shadow in a scene a hundredth of the size has as sharp an edge.
+- Under a bloom unlit surfaces and the background go through the tonemap
+  with the rest of the frame.
 - A frame is rendered whole every time it is asked for. Whether the
   scene or what it wears changed is for the caller to know, and not to
   ask.
