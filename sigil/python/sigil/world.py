@@ -222,7 +222,7 @@ def _range(distance: float | None) -> float | None:
         return None
     if not distance > 0:
         raise ValueError(f"a light's range is more than 0, or None for a light with no end, not {distance!r}")
-    return float(distance)
+    return None if math.isinf(distance) else float(distance)
 
 
 @dataclass(frozen=True)

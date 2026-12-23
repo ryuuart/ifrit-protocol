@@ -263,6 +263,7 @@ def test_a_lamp_reaches_as_far_as_its_range(needs_device):
     assert light(shown.image(), 16, 16) == 0
     assert spot(range=9).describe().endswith("lumens reaching 9 within 30deg")
     assert "reaching" not in spot().describe()
+    assert lamp(range=math.inf) == lamp(range=None)
     with pytest.raises(ValueError, match="a light's range is more than 0, or None"):
         lamp(range=0)
 
