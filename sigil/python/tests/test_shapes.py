@@ -236,6 +236,24 @@ def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
     assert (alpha[20 * 40 + 20], alpha[20 * 40 + 5], alpha[0]) == (0, 255, 0)
 
 
+def test_an_inscribed_shape_is_laid_by_the_circle_it_is_written_about():
+    star = shapes.star(5)
+    left, top, right, bottom = star.bounds()
+    laid = shapes.inscribed(star)
+    assert laid(200, 100).bounds() == pytest.approx((100 + left * 50, 0, 100 + right * 50, 50 + bottom * 50))
+    assert shapes.inscribed(star, object_fit="fill")(200, 100).bounds() == pytest.approx(
+        (100 + left * 100, 0, 100 + right * 100, 50 + bottom * 50))
+    assert shapes.inscribed(star, object_fit="cover")(200, 100).bounds() == pytest.approx(
+        (100 + left * 100, -50, 100 + right * 100, 50 + bottom * 100))
+    # Stood in by units, whatever the size of the box.
+    circle = shapes.inscribed(shapes.circle(), distance=10)
+    assert circle(96, 96).bounds() == pytest.approx((10, 10, 86, 86))
+    assert circle(44, 44).bounds() == pytest.approx((10, 10, 34, 34))
+    assert circle == shapes.inscribed(shapes.circle(), distance=10) != shapes.inscribed(shapes.circle())
+    with pytest.raises(ValueError, match="'object_fit' takes contain, cover or fill"):
+        shapes.inscribed(star, object_fit="none")
+
+
 def test_corner_shapes_are_read_alike_by_a_shape_and_by_an_element():
     for shape in ("bevel", 0.5, "bevel square", ("bevel", "square"), "round bevel notch", ["scoop", 0, "round", "square"]):
         drawn = shapes.xywh(0, 0, 40, 30, corner_radius=8, corner_shape=shape)

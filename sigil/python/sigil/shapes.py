@@ -35,8 +35,8 @@ from ._native import Path
 from ._angle import read as read_angle
 
 __all__ = [
-    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "polygon", "rect",
-    "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
+    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inscribed", "inset", "polygon",
+    "rect", "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -114,16 +114,7 @@ def inset(width: float, height: float, distance: float | Sequence[float] = 0.0, 
     ``distance`` is one for every side, or two to four clockwise from the
     top. Distances that meet inside the box are scaled down until they touch.
     """
-    numbers(width=width, height=height)
-    top, right, bottom, left = _four("distance", distance)
-    for side in (top, right, bottom, left):
-        numbers(distance=side)
-    if left + right > width:
-        left, right = left * width / (left + right), right * width / (left + right)
-    if top + bottom > height:
-        top, bottom = top * height / (top + bottom), bottom * height / (top + bottom)
-    return xywh(left, top, width - left - right, height - top - bottom, corner_radius=corner_radius,
-                corner_shape=corner_shape)
+    return xywh(*_stood_in(width, height, distance), corner_radius=corner_radius, corner_shape=corner_shape)
 
 
 def polygon(points: Iterable[Point], *, corner_radius: float = 0.0, corner_shape: CornerShape = "round") -> Path:
@@ -368,36 +359,70 @@ def ticks(count: int = 12, *, inner: float = 0.9, start: float | str = UP, stop:
     return made
 
 
-# A path held to its proportions in an element.
+# Shapes that are functions of an element's box.
 
 
 @dataclass(frozen=True)
-class _Contained:
-    """A path fitted into a box whole; equal to another that fits the same path the same way."""
+class _Boxed:
+    """A shape written for a box; equal to another that is made the same way of the same values."""
 
-    path: Path
-    view_box: tuple[float, float, float, float] | None
+    make: Callable[..., Path]
+    values: tuple
 
     def __call__(self, width: float, height: float) -> Path:
-        if self.view_box is None:
-            left, top, right, bottom = self.path.bounds()
-            across, down = right - left, bottom - top
-        else:
-            left, top, across, down = self.view_box
-        scales = [room / extent for room, extent in ((width, across), (height, down)) if extent > 0.0]
-        scale = min(scales) if scales else 1.0
-        return self.path.transformed([scale, 0.0, 0.0, scale, (width - across * scale) / 2 - left * scale,
-                                      (height - down * scale) / 2 - top * scale])
+        return self.make(width, height, *self.values)
 
 
 def contain(path: Path, *, view_box: tuple[float, float, float, float] | None = None) -> Callable[[float, float], Path]:
     """``path`` as an element's ``shape`` that keeps its proportions, centred in the box as large as fits it.
 
     What is fitted is the path's own bounds, or the ``view_box`` given as
-    SVG gives it, ``(x, y, width, height)``: ``(-1, -1, 2, 2)`` keeps a
-    shape's circle in the box, whichever part of the circle it draws.
+    SVG gives it, ``(x, y, width, height)``.
     """
-    return _Contained(path, view_box)
+    return _Boxed(_contained, (path, view_box))
+
+
+def _contained(width: float, height: float, path: Path, view_box: tuple[float, float, float, float] | None) -> Path:
+    if view_box is None:
+        left, top, right, bottom = path.bounds()
+        view_box = left, top, right - left, bottom - top
+    return _fitted(path, view_box, (0.0, 0.0, width, height), "contain")
+
+
+def inscribed(path: Path, *, distance: float | Sequence[float] = 0.0,
+              object_fit: Literal["contain", "cover", "fill"] = "contain") -> Callable[[float, float], Path]:
+    """``path`` as an element's ``shape`` laid by the circle it is written about, not by its own bounds.
+
+    The circle of radius 1 about the origin is centred in the box and
+    touches its nearer sides, whichever part of it the path draws, so a
+    star or an arc keeps its place on it. ``object_fit`` is CSS's:
+    ``"cover"`` has the circle reach the further sides, and ``"fill"``
+    stretches it to touch all four. ``distance`` stands it in from the
+    sides as :func:`inset` does.
+    """
+    if object_fit not in ("contain", "cover", "fill"):
+        raise ValueError(f"'object_fit' takes contain, cover or fill, not {object_fit!r}")
+    sides = _four("distance", distance)
+    for side in sides:
+        numbers(distance=side)
+    return _Boxed(_inscribed, (path, sides, object_fit))
+
+
+def _inscribed(width: float, height: float, path: Path, distance: Sequence[float], object_fit: str) -> Path:
+    return _fitted(path, (-1.0, -1.0, 2.0, 2.0), _stood_in(width, height, distance), object_fit)
+
+
+def _fitted(path: Path, view_box: tuple[float, float, float, float], room: tuple[float, float, float, float],
+            object_fit: str) -> Path:
+    """``path`` moved and scaled as ``view_box`` is to lie centred in ``room``, both ``(x, y, width, height)``."""
+    left, top, across, down = view_box
+    scales = [side / extent if extent > 0.0 else None for side, extent in ((room[2], across), (room[3], down))]
+    if object_fit != "fill":
+        known = [scale for scale in scales if scale is not None]
+        scales = [(max if object_fit == "cover" else min)(known) if known else 1.0] * 2
+    wide, tall = (1.0 if scale is None else scale for scale in scales)
+    return path.transformed([wide, 0.0, 0.0, tall, room[0] + (room[2] - across * wide) / 2 - left * wide,
+                             room[1] + (room[3] - down * tall) / 2 - top * tall])
 
 
 # What the shapes are made with.
@@ -419,6 +444,19 @@ def _four(name: str, value: Value | Sequence[Value]) -> tuple[Value, Value, Valu
     if not 2 <= len(value) <= 4:
         raise ValueError(f"'{name}' is one value or two to four of them, not {len(value)}")
     return tuple(value[index if index < len(value) else index - 2] for index in range(4))
+
+
+def _stood_in(width: float, height: float, distance: float | Sequence[float]) -> tuple[float, float, float, float]:
+    """A box stood in from its sides, as ``(x, y, width, height)``; distances that meet inside it only touch."""
+    numbers(width=width, height=height)
+    top, right, bottom, left = _four("distance", distance)
+    for side in (top, right, bottom, left):
+        numbers(distance=side)
+    if left + right > width:
+        left, right = left * width / (left + right), right * width / (left + right)
+    if top + bottom > height:
+        top, bottom = top * height / (top + bottom), bottom * height / (top + bottom)
+    return left, top, width - left - right, height - top - bottom
 
 
 def _on(angle: float, radius: float, x: float, y: float) -> Point:
