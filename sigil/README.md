@@ -512,6 +512,8 @@ a page or a world holds it and returns it.
 | `data_scales.py` | eleven scales, each drawn as the curve it makes of its domain |
 | `data_sources.py` | one table of cities asked three questions, as bars |
 | `python_instrument_board.py` | three readings and an envelope of bars that enter on a stagger |
+| `surface_layers.py` | eight balls in one painted room, each wearing one layer past a plain surface: a clear coat, glass, paper, brushed metal, velvet, a shine of its own colour |
+| `area_lights.py` | four scenes, each over the words that light it: a rectangle, a lamp that is a ball beside one that is a point, a sky over a ground, a panorama |
 | `shadow_play.py` | bodies on a floor under a spot and a lamp, casting shadows |
 | `paint_boxes.py` | which box a paint is stretched over: an element, its subtree, each glyph, the canvas |
 | `text_wrap.py` | one passage set by four ways of wrapping and four of justifying |
