@@ -134,7 +134,7 @@ well, 163.
 | Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element; CSS's own in `sigil.page` |
 | Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge` | 11 | `sigil.masks.mask(drawing, by)`, with CSS's `mode` of `alpha` or `luminance` and `invert`; an edge is a gradient given as the mask, a wipe when its stops move. By alpha it is vectors and needs no graphics device of itself; by luminance it is drawn on one. An element declares one with `mask_image` |
 | Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, `sigil.shapes.curve` through the points and `sigil.arrange.along` it; in space, `sigil.curves.curve`, `curves.along` and `curves.on_curve` for frames that do not flip, `curves.tube` and `curves.ribbon` swept along it, and the path a camera sees. Not said: an outline of the sketch's own swept along a curve |
-| Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | `sigil.paths`: `unite`, `intersect`, `subtract`, `exclude` and `offset`, each a `Path`, and `crossings`, which says which line goes over and the stretch to draw again on top. Not said: a crossing of lines that share a stretch |
+| Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | `sigil.paths`: `unite`, `intersect`, `subtract`, `exclude` and `offset`, each a `Path`, and `crossings`, which says which line goes over and the stretch to draw again on top. |
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit`, `Tree.find` |
 | Messages from outside | `data::connect`, `Connection`, `Message` | 8 | `sigil.feed.Feed`, opened on a `udp:`, `tcp:`, `ws:`, `wss:` or `file:` address: the newest message, every one since the last read, and whether it is open; JSON, text, bytes, Open Sound Control or a function of the bytes. It listens and calls out; sending back, serving a WebSocket, MIDI and shared memory are a Python library of the sketch's choosing |
 | Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.solids`: `extrude` pushes a path into a solid with its holes kept and its edges bevelled, `lathe` turns a profile, `superellipsoid` is a box rounded over, `read` reads glTF, `.obj`, `.stl` and `.ply`; each answers a `sigil.world.Mesh`. Not said: writing a mesh out, Alembic and `.geo`, and a page projected down an extrusion's walls |
@@ -465,3 +465,15 @@ host, Grimoire.
 | `decay_step.py` | `decay_step` |
 | `noise_shelf.py` | `noise_shelf` |
 | `cascade.py` | `cascade` |
+| `brush_dynamics.py` | `brush_dynamics` |
+| `crossing_rule.py` | `crossing_rule` |
+| `text_on_path.py` | `text_on_path` |
+| `tategaki.py` | `tategaki` |
+| `paragraph_sheet.py` | `paragraph_sheet` |
+| `annotated_margin.py` | `annotated_margin` |
+| `elastic_type.py` | `elastic_type` |
+| `karaoke_wipe.py` | `karaoke_wipe` |
+| `zellige.py` | `zellige` |
+| `penrose_paving.py` | `penrose_paving` |
+| `lantern_room.py` | `lantern_room` |
+| `material_atlas.py` | `material_atlas` |
