@@ -23,9 +23,7 @@ EDIT THESE FIRST
   MAGNIFICATION — how far the compared place is enlarged.
 """
 
-from math import cos, pi, sin, tau
-
-import numpy
+from math import atan2, tau
 
 from sigil import Graphics, io, kit, motion, render_cpu, shapes, sketch
 from sigil.elements import Tree, image, rule
@@ -39,7 +37,8 @@ CROP = 26, 20
 MAGNIFICATION = 8
 FACE = "'Iowan Old Style', Georgia, 'Times New Roman', serif"
 
-START, CENTER, END = 0, 0.5, 1  # the share of a run that stands at its place on the path
+# Every advance stretched by as much, until the run is as long as its path.
+SPACED = dict(text_length="100%", length_adjust="spacingAndGlyphs")
 
 CIRCLE = shapes.inscribed(shapes.circle(), object_fit="fill")
 ARC = shapes.inscribed(shapes.sector(start="200deg", stop="540deg", inner=1))
@@ -55,41 +54,28 @@ SHEET = [
 ]
 
 
-def run(graphics, words, path, *, at=0.0, align=START, offset=0.0, size=LABEL, flip=False, radial=False, fit=None,
-        ladder=True):
-    """Words set on a path in the pen's fill, the ``align`` share of the run standing ``at`` a share of the path.
+def run(graphics, words, path, *, size=LABEL, fitted=False, ladder=True, **along):
+    """Words set ``along`` a path in the pen's fill, their type ``fitted`` to its length where that is asked for.
 
     ``ladder`` turns each glyph to the nearest of a set of angles, more of
-    them the larger the type.
+    them the larger the type. However far apart the letters are brought,
+    each stays as wide as it is set.
     """
-    length = path.length()
-
-    def set_at(size):
+    setting = layout(words, family=FACE, size=size)
+    if fitted:
+        size *= path.length() / setting.width
         setting = layout(words, family=FACE, size=size)
-        return setting, setting.glyphs[-1].x + setting.glyphs[-1].advance
-
-    setting, width = set_at(size)
-    if fit == "size":
-        size *= length / width
-        setting, width = set_at(size)
-    stretch = length / width if fit == "spacing" else 1
-    if flip:
-        path, at, align = path.reversed(), 1 - at, 1 - align
     steps = motion.clamp(round(size * 16), 64, 2048)
+    middles = {(glyph.run, glyph.index): glyph.advance / 2 for glyph in setting.glyphs}
     placed = []
-    for glyph in setting.glyphs:
-        distance = at * length + stretch * (glyph.x + glyph.advance / 2 - align * width)
-        if path.is_closed():
-            distance %= length
-        elif not 0 <= distance <= length:
-            continue
-        x, y, angle = path.sample(distance)
-        turn = angle - pi / 2 if radial else angle
+    for place in setting.along(path, **along):
+        across, down, *_ = place.transform.coefficients
+        turn = atan2(down, across)
         if ladder:
             turn = round(turn * steps / tau) * tau / steps
-        placed.append(setting.rest(glyph)._replace(
-            transform=Transform.translate(x + offset * sin(angle), y - offset * cos(angle)) @ Transform.rotate(turn)
-            @ Transform.translate(-glyph.advance / 2, 0)))
+        middle = middles[place.run, place.index]
+        placed.append(place._replace(transform=Transform.translate(*place.transform.apply(middle, 0))
+                                     @ Transform.rotate(turn) @ Transform.translate(-middle, 0)))
     graphics.glyphs(setting, placed)
 
 
@@ -112,8 +98,8 @@ def display(ladder):
     def draw(graphics):
         graphics.translate(14, 14)
         graphics.fill(kit.PALETTE.figure)
-        run(graphics, "Ravello", CIRCLE(CELL - 28, PICTURE - 28), at=0.75, align=CENTER, offset=-45, size=DISPLAY,
-            ladder=ladder)
+        run(graphics, "Ravello", CIRCLE(CELL - 28, PICTURE - 28), start="75%", text_anchor="middle", offset=-45,
+            size=DISPLAY, ladder=ladder)
 
     return kit.well(draw)
 
@@ -124,21 +110,21 @@ def letter(ladder):
     graphics = Graphics(width, height)
     graphics.translate(4, 114)
     graphics.fill("white")
-    run(graphics, "R", CIRCLE(width - 8, height - 8), at=0.78, align=CENTER, offset=-140, size=DETAIL, ladder=ladder)
+    run(graphics, "R", CIRCLE(width - 8, height - 8), start="78%", text_anchor="middle", offset=-140, size=DETAIL,
+        ladder=ladder)
     return io.to_array(render_cpu(graphics.finish(), width, height))
 
 
 def compared():
     """What the two settings of the letter come to, and each one's pixels round the place they part most."""
     drawings = letter(True), letter(False)
-    apart = abs(drawings[0][..., 3].astype(int) - drawings[1][..., 3])
-    down, across = numpy.unravel_index(apart.argmax(), apart.shape)
-    left = motion.clamp(int(across) - CROP[0] // 2, 0, RASTER[0] - CROP[0])
-    top = motion.clamp(int(down) - CROP[1] // 2, 0, RASTER[1] - CROP[1])
+    apart = io.difference(*drawings, channels="a")
+    left = motion.clamp(apart.x - CROP[0] // 2, 0, RASTER[0] - CROP[0])
+    top = motion.clamp(apart.y - CROP[1] // 2, 0, RASTER[1] - CROP[1])
     wells = [kit.well(image(io.image(drawing[top:top + CROP[1], left:left + CROP[0]]), image_rendering="pixelated",
                             width=CROP[0] * MAGNIFICATION, height=CROP[1] * MAGNIFICATION), place="center")
              for drawing in drawings]
-    return f"{numpy.count_nonzero(apart)} pixels differ · widest gap {apart.max()} of 255", *wells
+    return f"{apart.differing} pixels differ · widest gap {apart.widest} of 255", *wells
 
 
 @sketch(size=(1100, 1560), capture_at=0.05, tags=("Typography/Lettering",))
@@ -149,39 +135,41 @@ class TextOnPath:
         parted, snapped, exact = compared()
         self.tree.render(kit.stage(
             kit.section("01  WHERE ALONG IT", kit.comparison(
-                cell("START", "at 0.75 · Align::Start", "The run begins at the fraction.", begins, at=0.75),
-                cell("CENTRE", "at 0.75 · Align::Center", "The run straddles it.", begins, at=0.75, align=CENTER),
-                cell("END", "at 0.75 · Align::End", "The run finishes at it.", begins, at=0.75, align=END),
-                cell("WRAPPED", "at 1.6 · Align::Center", "A closed path wraps the fraction: 1.6 is 0.6.",
-                     "ROUND AND ROUND", at=1.6, align=CENTER),
-            ), note="at = 0.75 on a closed ring · what align pins there"),
+                cell("START", "75% · text_anchor = start", "The run begins at the fraction.", begins, start="75%"),
+                cell("CENTRE", "75% · text_anchor = middle", "The run straddles it.", begins, start="75%",
+                     text_anchor="middle"),
+                cell("END", "75% · text_anchor = end", "The run finishes at it.", begins, start="75%",
+                     text_anchor="end"),
+                cell("WRAPPED", "160% · text_anchor = middle", "A closed path wraps the fraction: 1.6 is 0.6.",
+                     "ROUND AND ROUND", start="160%", text_anchor="middle"),
+            ), note="start = 75% on a closed ring · what text_anchor pins there"),
             kit.section("02  OFF THE BASELINE", kit.comparison(
                 cell("OUTWARD", "offset = 12", "Positive is left of travel: outside a clockwise ring.",
-                     "RIDING OUTSIDE", at=0.75, align=CENTER, offset=12),
-                cell("AS ENGRAVED", "at 0.25 · autoFlip off",
+                     "RIDING OUTSIDE", start="75%", text_anchor="middle", offset=12),
+                cell("AS ENGRAVED", "25% · side = left",
                      "Glyph-up points outward everywhere, so the lower half reads inverted.",
-                     under, at=0.25, align=CENTER),
-                cell("FLIPPED", "at 0.25 · autoFlip = true",
+                     under, start="25%", text_anchor="middle"),
+                cell("FLIPPED", "25% · side = auto",
                      "The lower half turned to read right way up, as signage sets it.",
-                     under, at=0.25, align=CENTER, flip=True),
-                cell("ALONG THE RADIUS", "orient = Radial",
+                     under, start="25%", text_anchor="middle", side="auto"),
+                cell("ALONG THE RADIUS", "offset_rotate = auto -90deg",
                      "Each glyph stands like a spoke, the way a compass rose is lettered.",
-                     "NORTH · EAST · SOUTH · WEST · ", radial=True, fit="spacing"),
+                     "NORTH · EAST · SOUTH · WEST · ", offset_rotate="auto -90deg", **SPACED),
             ), note="Offset · the lower half, as engraved and flipped · the radius"),
             kit.section("03  OPEN PATHS AND FIT", kit.comparison(
-                cell("AN OPEN ARC", "arc(200°, 340°) · Start",
+                cell("AN OPEN ARC", "sector · 200deg to 540deg",
                      "Walked from its own start; glyphs past the end are dropped.", "OVER THE ARCH OF THE DOOR", ARC),
-                cell("A SPIRAL", "spiral(3.2) · at 0.42", "Every turn is one coordinate; the run winds in.",
-                     "a tight spiral carries its whole run", SPIRAL, at=0.42, align=CENTER),
-                cell("FITTED BY SIZE", "fit = Size", "The type grows until the run closes on its own seam.",
-                     whole, fit="size"),
-                cell("FITTED BY SPACING", "fit = Spacing",
-                     "The size holds; every advance stretches to close the ring.", whole, fit="spacing"),
+                cell("A SPIRAL", "spiral(3.2) · start = 42%", "Every turn is one coordinate; the run winds in.",
+                     "a tight spiral carries its whole run", SPIRAL, start="42%", text_anchor="middle"),
+                cell("FITTED BY SIZE", "size × length / width", "The type grows until the run closes on its own seam.",
+                     whole, fitted=True),
+                cell("FITTED BY SPACING", "text_length = 100%",
+                     "The size holds; every advance stretches to close the ring.", whole, **SPACED),
             ), note="An arc and a spiral walked end to end · a run fitted to a ring"),
             kit.section("04  EXACT TANGENT", kit.comparison(
-                kit.figure(display(True), label="SNAPPED", code="64 px · exactTangent = false",
-                           caption="The default: each turn on the rotation ladder."),
-                kit.figure(display(False), label="EXACT", code="64 px · exactTangent = true",
+                kit.figure(display(True), label="SNAPPED", code="64 px · ladder = True",
+                           caption="Each turn on the nearest rung of the ladder."),
+                kit.figure(display(False), label="EXACT", code="64 px · ladder = False",
                            caption="The same letters on continuous tangents."),
                 kit.figure(snapped, label="SNAPPED, ENLARGED", code="260 px · where they part most",
                            caption="The edge where the two differ most, eight times."),
