@@ -810,7 +810,7 @@ mod tests {
             coords: Vec::new(),
             glyphs: (0..6).map(|index| crate::Glyph { id: 40 + index, x: x + 12.0 * index as f32, y }).collect(),
             paint: Paint::Solid(Color::WHITE),
-            paint_transform: Affine::IDENTITY,
+            paint_transform: None,
             transform: Affine::IDENTITY,
             glyph_transform: None,
             stroke: None,

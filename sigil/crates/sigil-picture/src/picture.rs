@@ -287,17 +287,21 @@ impl Picture {
     /// is, and so does a mark of many places.
     pub fn lay_paints(&mut self, first: usize, origin: Affine) {
         for op in self.ops.iter_mut().skip(first) {
-            let (paint, paint_transform, transform) = match op {
-                Op::Fill { paint, paint_transform, transform, .. } | Op::Stroke { paint, paint_transform, transform, .. } => {
-                    (paint, paint_transform, transform)
-                }
-                Op::Glyphs(run) => (&mut run.paint, &mut run.paint_transform, &mut run.transform),
-                _ => continue,
-            };
             // What an operation can ink is the same however its paint lies,
             // so nothing that was worked out of the picture is let go.
-            if !matches!(paint, Paint::Solid(_)) && transform.determinant() != 0.0 {
-                *paint_transform = transform.inverse() * origin;
+            let laid = |paint: &Paint, transform: &Affine| {
+                (!matches!(paint, Paint::Solid(_)) && transform.determinant() != 0.0).then(|| transform.inverse() * origin)
+            };
+            match op {
+                Op::Fill { paint, paint_transform, transform, .. } | Op::Stroke { paint, paint_transform, transform, .. } => {
+                    *paint_transform = laid(paint, transform).unwrap_or(*paint_transform);
+                }
+                Op::Glyphs(run) => {
+                    if let Some(laid) = laid(&run.paint, &run.transform) {
+                        run.paint_transform = (laid != Affine::IDENTITY).then(|| Box::new(laid));
+                    }
+                }
+                _ => {}
             }
         }
     }

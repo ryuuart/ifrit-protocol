@@ -137,8 +137,10 @@ pub struct GlyphRun {
     pub glyphs: Vec<Glyph>,
     pub paint: Paint,
     /// Maps the paint's own coordinates to the run's, one gradient or image
-    /// for all its glyphs. The identity lays it from the run's origin.
-    pub paint_transform: Affine,
+    /// for all its glyphs. `None` lays it from the run's origin. It is boxed
+    /// because few runs have one, and every operation of a picture takes
+    /// the room of the largest.
+    pub paint_transform: Option<Box<Affine>>,
     pub transform: Affine,
     /// Applied to each glyph's outline about its own origin before it is
     /// placed, which is how a face with no italic is slanted.

@@ -453,7 +453,7 @@ fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, repainted: Repain
     ) else {
         return;
     };
-    target.set_paint_transform(run.paint_transform * laid);
+    target.set_paint_transform(run.paint_transform.as_deref().map_or(laid, |placing| *placing * laid));
     target.set_transform(placed);
     target.set_fill_rule(Fill::NonZero);
     target.set_paint(paint);

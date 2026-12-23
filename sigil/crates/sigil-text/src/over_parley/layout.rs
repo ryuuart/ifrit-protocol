@@ -249,7 +249,7 @@ impl Layout {
                         coords: run.normalized_coords().iter().map(|coord| coord.to_bits()).collect(),
                         glyphs,
                         paint: Paint::Solid(style.brush.color),
-                        paint_transform: Affine::IDENTITY,
+                        paint_transform: None,
                         transform: Affine::IDENTITY,
                         glyph_transform: slant,
                         stroke: None,

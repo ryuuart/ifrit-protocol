@@ -387,7 +387,7 @@ pub(crate) mod tests {
             coords: coords.to_vec(),
             glyphs,
             paint: Paint::Solid(colour("#f5d66e")),
-            paint_transform: Affine::IDENTITY,
+            paint_transform: None,
             transform: Affine::IDENTITY,
             glyph_transform: None,
             stroke: None,
