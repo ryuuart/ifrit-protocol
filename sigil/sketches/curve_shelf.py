@@ -71,13 +71,13 @@ class CurveShelf:
         self.tree = Tree(*self.context.size, sheet=SHEET)
         self.sheet = kit.stage(
             kit.section("01  COUPLE OSCILLATORS", kit.comparison(
-                cell("SUM TWO ORBITS", 'parametric("epicycle", f)',
-                     "the KEYED escape hatch — your callable, comparable by name",
+                cell("SUM TWO ORBITS", "rect(0.62, t) + rect(0.34, 7 * t)",
+                     "a small orbit carried round a large one, seven turns to its one",
                      traced(lambda t: rect(0.62, t) + rect(0.34, 7 * t))),
                 cell("FREQUENCY 3 : 2", "lissajous(3, 2, 90)", "x = sin(a·t + δ), y = sin(b·t)", lissajous(3, 2, 90)),
                 cell("FREQUENCY 5 : 4", "lissajous(5, 4, 45)", "the ratio picks the family, δ the phase",
                      lissajous(5, 4, 45)),
-                cell("ADD DAMPING", "harmonograph(3,2,0,.06,5)",
+                cell("ADD DAMPING", "harmonograph(3, 2, 0.06, 5, 9)",
                      "amplitudes DECAY, so a real pendulum figure spirals in",
                      harmonograph(3, 2, damping=0.06, precession=5, turns=9), inset=32),
             ), note="Frequency and phase describe the path"),
@@ -88,18 +88,18 @@ class CurveShelf:
                          rose(4)),
                 ), width=500),
                 kit.section("03  GROW THE RADIUS", kit.comparison(
-                    cell("EVEN SPACING", "spiral(4)", "Archimedean — even spacing: a clock spring",
+                    cell("EVEN SPACING", "spiral(4, start=0)", "Archimedean — even spacing: a clock spring",
                          spiral(4, start=0)),
-                    cell("CONSTANT ANGLE", "spiral(4, true, 0.34)", "logarithmic — a constant angle: a nautilus",
+                    cell("CONSTANT ANGLE", "…, growth=exp(0.34 * tau)", "logarithmic — a constant angle: a nautilus",
                          spiral(4, start=0, growth=exp(0.34 * tau))),
                 ), width=500),
                 gap=20,
             ),
             row(
                 kit.section("04  ROLL A CIRCLE", kit.comparison(
-                    cell("OUTSIDE", "trochoid(5, 3, 5, false, 3)",
+                    cell("OUTSIDE", "trochoid(5, 3, 5, 3)",
                          "an EPItrochoid: the rolling circle runs outside the fixed one", trochoid(5, 3, 5, turns=3)),
-                    cell("INSIDE", "trochoid(5, 3, 5, true, 3)",
+                    cell("INSIDE", "trochoid(5, 3, 5, 3, inside=True)",
                          "…and the same three numbers with it running inside", trochoid(5, 3, 5, turns=3, inside=True)),
                 ), width=500),
                 kit.section(
@@ -114,7 +114,7 @@ class CurveShelf:
             ),
             title="A small atlas of curves",
             subtitle="Ten constructions, grouped by the rule that makes them.",
-            footer="The same stroke and the same display extent keep the differences in geometry visible.",
+            footer="The same stroke and the same unit frame keep the differences in geometry visible.",
             ruled=True,
         )
 
