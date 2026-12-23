@@ -2856,6 +2856,19 @@ with what is published on the machine now.
 
 ## Known limits
 
+- A box described again can shift when a shorthand and a property of
+  one side write the same field. Changing `padding` from 4 to 8 with
+  `padding_left=12` moves the child to 8. Taking back `padding_left`
+  then moves it to 0. The layout applies only the names that changed.
+  A test should compare the bounds and pixels with a fresh tree after
+  each edit, with the child at 12 and then 8. The same check belongs
+  on margins, insets and the two gaps.
+- An element refuses assignment to its attributes, but a sketch can
+  still write into `element.settings` or change a list it supplied as
+  padding. A tree skips the same element given again while a fresh tree
+  reads the changed values. A test should require that a write to the
+  settings fails and that editing the original list leaves the bounds
+  and pixels of both trees unchanged.
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
 - A composition shown in a drawing is made at its size in units times

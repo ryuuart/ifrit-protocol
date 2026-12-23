@@ -88,3 +88,18 @@ model of its own belongs in a primitive or in Python.
 
 Build it into a virtual environment with `maturin develop`, run from the
 workspace root.
+
+## Known limits
+
+- `Device.forget` drops the compositor's history for a stream but leaves
+  that stream's pictures in `Device.seen`. Their Python references can
+  survive until enough more frames are drawn to age them out. A test
+  should forget one of two streams and find its picture references
+  released immediately, with the other stream's pictures and any
+  finished frame the caller still holds intact.
+- An uploaded image and a texture supplied by a caller get their
+  versions from independent counters. A change of source under one name
+  can therefore give a retained reader the same version for different
+  pixels. A test should give the two sources equal local numbers and
+  different colours, switch between them under a retained composition
+  and require the second colour on the next frame.
