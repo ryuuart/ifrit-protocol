@@ -45,33 +45,40 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 153 |
-| nothing is absent, and something is by hand | 28 |
-| something is absent | 35 |
+| every word is said | 159 |
+| nothing is absent, and something is by hand | 33 |
+| something is absent | 24 |
 
-Of the 35, one thing is absent for 33 and two for 2. Point operators, which
-are set aside, are counted in none of these: 16 sketches reach for them, 11
-of those with every other word said and 5 with something absent.
+Of the 24, one thing is absent for 15, two for 6 and three for 3. Point
+operators, which are set aside, are counted in none of these: 16 sketches
+reach for them, 11 of those with every other word said, 2 with something by
+hand and 3 with something absent.
 
 ## What is absent
 
 "Alone" is the sketches for which the row is the only thing absent.
-Surfaces and lights lead: 21 sketches reach for them, and they are all that is
-absent for 20. For 22 of the 35 everything absent is in the scene: its
-surfaces and lights, its materials, the textures another library holds. For
-7 it is in the 2D picture: annotations of a text, vertical text round a
-shape, an element turned in depth.
+What a scene's surroundings and a surface's layers still lack leads: 8
+sketches dial the matte and the mirrored light of an environment apart, and
+6 put a drawing on a layer of a surface. For 11 of the 24 everything absent
+is in the scene: its surroundings and lights, the layers of its surfaces,
+its materials, the textures another library holds. For 7 it is in the 2D
+picture: annotations of a text, vertical text round a shape, an element
+turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
-| Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 20 | `sun`, `lamp`, `spot`; colour, metal and roughness |
+| The matte and the mirrored light of an environment dialled apart | an environment's `diffuse` and `specular` | 8 | 1 | `environment(brightness=)` turns both together |
+| A drawing on a layer of a surface: a clear coat only where it says, a coat's own normals, brushing that follows an outline, several finishes on one page | `clearcoat` given a map, `clearcoatNormal`, `brushed`, finishes laid over one page | 6 | 0 | `clearcoat`, `anisotropy` and `sheen_color` are one amount over a whole material; a drawing says its colour, roughness, metal, relief and glow |
 | Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 4 | none |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a sheet in a world wears |
+| A thin film's colours, and glass that splits colours | `iridescence`, `iridescenceIor`, `iridescenceThickness`, `dispersion` | 3 | 0 | `specular_color` tints what a surface mirrors with one colour; `ior` bends every colour alike |
+| A light with an area that casts a shadow, or is round | `rectLight` with `castShadow`, `diskLight` | 2 | 1 | `rect_light` casts none; a `lamp` or a `spot` with a `radius` casts the shadow of a point |
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
 | A texture another library holds on the device, taken as it is | `deviceImage`, `importNative` | 2 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture comes in; nothing in Python makes one from a decoder's or another engine's |
 | Video | `media::Video` | 2 | 1 | none |
 | Substance materials | `substance::` | 1 | 1 | none |
 | Vertical text set round a shape | `contentFlowAround` on a vertical text | 1 | 1 | text set across flows round a float or a shape; a vertical text stands in a box |
+| A body that casts no shadow under a light that casts them | `castShadow(false)` | 1 | 0 | `shadows` is a light's: every body in its way casts one, a see-through one too |
 | Compute passes on the device | `diligent::runtime` | 1 | 1 | a fragment program over a frame, and the last frame fed back |
 
 ## What is set aside
@@ -90,19 +97,22 @@ counted as lacking it.
 | --- | --- | ---: | --- |
 | Generated fills past the stock ones: a halftone that swells along a ramp, cellular noise, a stipple, a woven cloth | `halftoneRamp`, `stipple`, `cellular`, `clothTile` | 11 | a `shader` of the sketch's own |
 | Washes that bleed past the outline they fill, and lines bent by a field of directions | `fillBleed`, `bleed` and `field` of a brush engine | 5 | under a `sigil.brush.fill`, many faint copies of the outline, its points moved by chance, multiplied in one layer; a bent line is a path stepped through `motion.noise` |
+| The surroundings as a picture the sketch makes: a studio of soft boxes, a sky with a ground, six faces, two mixed, one shown blurred; ambient light beside them | `kit::environmentMap`, `EnvironmentMap::baked`, `fromFaces`, `fromCubeMap`, `withGround`, `crossfade`, `blur`; `hemisphereLight` beside an environment | 12 | a page, a pen or a `shader` paints the panorama `environment` takes, with what the ambient light would add painted into it; two are mixed in the picture; a blurred one is shown on a large `unlit` ball round the scene; a 2D program mirrors the same picture |
 | Messages sent back, a WebSocket served, MIDI, Art-Net and shared memory | `Connection::send`, `reply`, `ws://:`, `midi:`, `artnet:`, `shm:` | 5 | a Python library of the sketch's choosing |
 | Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 5 | the text set again for each glyph or each change; a `shader` handed the boxes `sigil.glyphs.split` answers |
 | Edges of a box stroked with its corners left open | `edges` | 3 | a paint step that strokes the four lines |
 | Outlines roughened, zigzagged, puckered or twirled | `Roughen`, `Zigzag`, `PuckerBloat`, `Twirl` | 3 | `sigil.paths.displace` moves an outline sideways by a function of the way along it, a sine for a zigzag or `motion.noise` for a roughened edge; puckered and twirled, the points of `Path.points` moved by a function of the sketch's own, and a path made of them |
+| A light seen as a panel | `kit::visibleLight` | 3 | an `unlit` sheet of the light's size and colour where the light stands |
+| Surfaces that add their light: flames with a soft foot, a pane that only adds its reflection, heat haze | `PlusLighter`, `depthFade`, `depthWrite`, `distortion` | 3 | the flames in a second world over black, the bodies before them `unlit` and black, laid over the first with `blend="add"`; a pane or a haze is a sheet with `transmission=1` and no thickness, a haze with a `normal_texture` of noise |
 | Points scattered inside a region by chance or evenly | `path::sample`, `path::distribution` | 2 | points drawn by chance over the bounds and kept where `Path.contains` says they are inside, and for even ones where no point kept before is too near |
 | A motif repeated along an outline, with a piece of its own at each corner | `brush::Pattern`, `CornerArt` | 1 | `sigil.arrange.along` the outline and a drawing put at each place by the pen; the corners from `Path.points` |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element |
 
-Of the 181 sketches for which nothing is absent, 153 have every word. With
-generated fills past the stock ones said there are 159; with effects that
-reach inside a glyph as well, 164; with messages sent back and served as
-well, 169; and with washes that bleed and lines bent by a field as well,
-174.
+Of the 192 sketches for which nothing is absent, 159 have every word. With
+generated fills past the stock ones said there are 165; with effects that
+reach inside a glyph as well, 170; with messages sent back and served as
+well, 175; and with washes that bleed and lines bent by a field as well,
+180.
 
 ## What is said
 
@@ -136,6 +146,7 @@ well, 169; and with washes that bleed and lines bent by a field as well,
 | Stretches of a text in their own type and ink | `span`, `weave::rich` | 17 | `span` |
 | Stock effects on the glyphs of a text | `textFx` | 17 | `sigil.glyphs`: `split` a layout into its glyphs, words or lines, each piece drawn moved, turned, scaled, skewed and faded about its own centre, or another `transform_origin`, by a `Move`, tinted, outlined and told which word it is in; `enter`, `wave` and `jitter` answer a move for a piece's turn and the time, from any end, the middle or both edges, by a step, a total or a list of cues, and `scramble` a text that settles. In a tree, `text(..., move=, by=)` |
 | One shape at many places from arrays | `instancing::`, `mesh::Cloud`, `points::` | 16 | `graphics.instances(mark, at, rotate=, scale=, fill=, stroke=, opacity=, blend=, stroke_scaling=)` and `graphics.lines(ends)` on the pen, `sigil.world.instances(body, at, rotate=, scale=, color=)` in a world, each one operation; `tint=` multiplies whatever paints a mark. Not said: a stroke weight for each line, a material or texture for each body |
+| Surfaces and lights past the plain ones: a clear coat, glass and the colour of its body, light through paper, a shine drawn out one way, velvet, a shine of its own colour; a rectangle of light, a lamp that is a ball, a sky over a ground, an environment that lights a scene, is mirrored in it and is seen behind it | `clearcoat`, `clearcoatRoughness`, `transmission`, `ior`, `thickness`, `attenuationColor`, `attenuationDistance`, `anisotropy`, `anisotropyRotation`, `sheenColor`, `sheenRoughness`, `specular`, `specularColor`; `rectLight`, `sphereLight`, `hemisphereLight`; an environment's `intensity`, `rotation` and `shown` | 14 | `sigil.world`: `material(clearcoat=, clearcoat_roughness=, transmission=, diffuse_transmission=, thickness=, ior=, attenuation_color=, attenuation_distance=, anisotropy=, anisotropy_rotation=, sheen_color=, sheen_roughness=, specular=, specular_color=)`, in glTF's measures; `rect_light`, and `radius` on a `lamp` or a `spot`; `scene(ambient_ground=)`; `environment(panorama, brightness=, rotation=)` given to `scene(environment=)` and, to be seen, as its `background` |
 | An image fitted to its box | `Fit` | 15 | `fit` on an `image` |
 | Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | `sigil.fills.tile(drawing)` in CSS's words for a background: `repeat` each way, `space`, `round` and one reflected, `size`, `position` and an `angle` for all of them; `sigil.fills.region(image, x, y, width, height)` cuts one picture out of a sheet; `image_rendering="pixelated"` keeps an image's pixels square |
 | Text along a path | `textOnPath` | 13 | the pen's `text_along` and `Layout.along`, in SVG's words: `text_anchor`, `side`, `offset`, `text_length` with `length_adjust`, and `offset_rotate` for how each letter is turned; in a tree, inside a `canvas` |
@@ -366,14 +377,14 @@ what is set aside is told beside them and counts for neither.
 | `stroke_atlas` |  | fills past the stock ones, open corners, motifs along an outline |  |
 | `mawarikomi` | vertical text round shapes |  |  |
 | `metroid_scan_visor` | depth |  |  |
-| `soft_boxes` | surfaces and lights |  |  |
-| `surface_lobes` | surfaces and lights |  |  |
+| `soft_boxes` | shadows of area lights | lights seen |  |
+| `surface_lobes` | thin films, environment dials, layer maps | painted surroundings |  |
 | `ocio_view` | OCIO |  |  |
 | `ruby_kenten` | annotations |  |  |
 | `warichu_placeholder` | annotations |  |  |
 | `pop_operators` |  |  | points |
 | `video_compose` | video |  |  |
-| `slang_portable` | surfaces and lights |  |  |
+| `slang_portable` |  |  |  |
 | `deformed_cloud` |  |  | points |
 | `import_native` | device textures |  |  |
 | `mesh_attributes` |  |  | points |
@@ -381,35 +392,35 @@ what is set aside is told beside them and counts for neither.
 | `mesh_codecs` |  |  | points |
 | `first_light` |  |  | points |
 | `glow_trail` |  |  | points |
-| `python_flipbook_fire` | surfaces and lights |  |  |
+| `python_flipbook_fire` |  | light that adds |  |
 | `dart_flight` |  |  | points |
 | `yarn_marquee` |  |  | points |
 | `mesh_generators` |  |  | points |
 | `scene_surfaces` |  |  | points |
 | `card_flip` | depth |  |  |
 | `substance_swatches` | Substance |  |  |
-| `material_children` | surfaces and lights |  |  |
-| `environment_maps` | surfaces and lights |  |  |
-| `severance_macrodata` | surfaces and lights |  |  |
-| `lain_navi` | surfaces and lights |  |  |
+| `material_children` |  |  |  |
+| `environment_maps` | environment dials | painted surroundings |  |
+| `severance_macrodata` |  |  |  |
+| `lain_navi` |  |  |  |
 | `bullets_dropcap` | annotations |  |  |
 | `daemon_console` | OCIO |  |  |
 | `kumiko_asanoha` | annotations |  |  |
-| `cosmati` | surfaces and lights |  |  |
-| `python_plaque` | surfaces and lights |  |  |
-| `python_mixed_materials` | surfaces and lights |  |  |
-| `carved_marks` | surfaces and lights |  |  |
-| `painted_fields` | surfaces and lights |  |  |
-| `chaucer_astrolabe` | surfaces and lights |  |  |
-| `surface_lab` | surfaces and lights | fills past the stock ones |  |
-| `ceramic_glaze` | surfaces and lights | scattered points |  |
+| `cosmati` |  |  |  |
+| `python_plaque` |  | painted surroundings |  |
+| `python_mixed_materials` | thin films, layer maps | painted surroundings |  |
+| `carved_marks` | environment dials, layer maps | painted surroundings |  |
+| `painted_fields` | environment dials, layer maps | painted surroundings, lights seen |  |
+| `chaucer_astrolabe` |  |  |  |
+| `surface_lab` |  | fills past the stock ones, painted surroundings |  |
+| `ceramic_glaze` | shadows of area lights, environment dials, layer maps | scattered points, painted surroundings |  |
 | `sticker_collection` | device textures, video |  |  |
-| `metal_instrument` | depth, surfaces and lights |  |  |
-| `glass_forms` | surfaces and lights |  | points |
+| `metal_instrument` | depth, environment dials | painted surroundings |  |
+| `glass_forms` | thin films, environment dials, shadowless bodies | painted surroundings, light that adds | points |
 | `compute_variant` | compute |  | points |
-| `flipbook_fire` | surfaces and lights |  | points |
-| `metal_linework` | surfaces and lights |  | points |
-| `shapeworks_lab` | surfaces and lights | bent outlines | points |
+| `flipbook_fire` |  | light that adds | points |
+| `metal_linework` | environment dials, layer maps | painted surroundings, lights seen | points |
+| `shapeworks_lab` |  | bent outlines, painted surroundings | points |
 
 ## Written here
 
