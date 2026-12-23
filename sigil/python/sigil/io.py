@@ -139,7 +139,9 @@ def encode(source: Image, format: str = "png", *, quality: float | None = None) 
     """
     if quality is not None:
         quality = number("quality", quality, "a number from 0 to 1", least=0.0, most=1.0)
-    name = format.lower()
+    if not isinstance(format, str):
+        raise TypeError(f"'format' takes the name of a format, such as 'png', not {format!r}")
+    name = {"jpg": "jpeg"}.get(format.lower(), format.lower())
     if name == "png":
         return source.to_png()
     import io
@@ -154,7 +156,8 @@ def encode(source: Image, format: str = "png", *, quality: float | None = None) 
         picture = pillow.alpha_composite(pillow.new("RGBA", picture.size, "black"), picture).convert("RGB")
     settings = {} if quality is None else {"quality": round(quality * 100)}
     if name == "webp" and quality == 1.0:
-        settings = {"lossless": True}
+        # The colour under what is wholly transparent is a pixel's as well.
+        settings = {"lossless": True, "exact": True}
     elif name == "jpeg":
         settings["optimize"] = True
     encoded = io.BytesIO()

@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import pytest
 
 from sigil import Graphics, Image, io, render_cpu
@@ -132,3 +134,13 @@ def test_an_images_pixels_are_read_from_any_buffer_of_bytes_and_encoding_one_let
         sys.setswitchinterval(interval)
         counter.join()
     assert during > 0
+
+
+def test_a_format_is_named_as_a_file_ends_too_and_a_lossless_webp_keeps_what_does_not_show():
+    source = Image.from_rgba8(2, 1, bytes([200, 100, 50, 0, 1, 2, 3, 255]))
+    assert io.encode(source, "jpg") == io.encode(source, "jpeg")
+    with pytest.raises(TypeError, match="'format' takes the name of a format"):
+        io.encode(source, 3)
+    pillow = pytest.importorskip("PIL.Image")
+    decoded = pillow.open(BytesIO(io.encode(source, "webp", quality=1)))
+    assert decoded.convert("RGBA").tobytes() == source.rgba8()
