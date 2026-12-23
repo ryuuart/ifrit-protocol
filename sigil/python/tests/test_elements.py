@@ -1,5 +1,6 @@
 import math
 import re
+from collections import ChainMap, UserDict
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import partial
@@ -3383,6 +3384,13 @@ def _with_a_list_to_edit():
     starting.update(padding=room, fill="#ff0000")
     way("a starting style", dict(padding=8, transition="all 1s", starting_style=starting),
         lambda: (room.__setitem__(1, 20), starting.update(fill="#0000ff")))
+    outline = Path.rect(0, 0, 20, 30)
+    way("a path", dict(shape=outline, fill="#ff0000"), lambda: outline.extend(Path.rect(20, 0, 20, 30)))
+    kinds = {"a dictionary": dict, "a chain of dictionaries": ChainMap, "a dictionary of a class of its own": UserDict}
+    for kind, made in kinds.items():
+        accents = made({"accent": "#ff0000"})
+        way(f"variables in {kind}", dict(variables=accents, fill=var("accent")),
+            lambda accents=accents: accents.__setitem__("accent", "#0000ff"))
     return ways
 
 
@@ -3492,6 +3500,8 @@ def test_what_is_held_of_a_value_is_tuples_all_the_way_down_and_everything_else_
         deep[1][1]["b"] = 3
     remade = held(Pair([1], 2))
     assert remade == Pair((1,), 2) and type(remade) is Pair
+    drawn = Path.circle(4, 4, 3)
+    assert held(drawn) == drawn and held(drawn) is not drawn
 
 
 def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refuses_what_it_does():

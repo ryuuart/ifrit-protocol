@@ -3,16 +3,19 @@
 A list a sketch hands an element is still the sketch's to edit, and an
 element that read it again would say something else than the tree that
 mounted it was told. So what is given in a list is taken out of it as the
-element is made. Anything that is not a list, a tuple or a dictionary is
-one thing the sketch made, such as an image, a path, a maker or a function,
-and is held as it is, never copied.
+element is made, and a path, which is drawn on in place, is held as a copy.
+Anything else is one thing the sketch made, such as an image, a maker or a
+function, and is held as it is, never copied.
 """
 
 from __future__ import annotations
 
 import copy
 import dataclasses
+from collections.abc import Mapping
 from types import MappingProxyType
+
+from sigil import _native
 
 __all__ = ["held", "typed"]
 
@@ -21,9 +24,9 @@ _PLAIN = frozenset({str, int, float, bool, type(None)})
 
 
 def held(value):
-    """``value`` with every list in it a tuple, and every dictionary a copy that is read only, however deep.
+    """``value`` with every list in it a tuple, every mapping a copy that is read only and every path a copy, however deep.
 
-    A tuple with neither in it is answered as it is, and so is any other value.
+    A tuple with none in it is answered as it is, and so is any other value.
     """
     if value.__class__ in _PLAIN:
         return value
@@ -35,7 +38,11 @@ def held(value):
         return getattr(value, "_make", tuple)(parts)
     if isinstance(value, list):
         return tuple([held(part) for part in value])
-    if isinstance(value, (dict, MappingProxyType)):
+    if isinstance(value, _native.Path):
+        path = _native.Path()
+        path.extend(value)
+        return path
+    if isinstance(value, Mapping):
         return MappingProxyType({name: held(part) for name, part in value.items()})
     return value
 
