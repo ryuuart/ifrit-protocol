@@ -69,12 +69,6 @@ vertical text round a shape, an element turned in depth.
 | Substance materials | `substance::` | 1 | 1 | none |
 | Vertical text set round a shape | `contentFlowAround` on a vertical text | 1 | 1 | text set across flows round a float or a shape; a vertical text stands in a box |
 
-Brushes and points lead: 24 sketches reach for each, and it is all that
-is absent for 15 and for 16 of them. For 30 of the 72 everything absent
-is in the scene: its surfaces and lights, its points, the textures
-another library holds. For 25 it is in the 2D picture: brushes,
-operations on paths, annotations of a text, an element turned in depth.
-
 ## What is reached by hand
 
 | What the catalogue's sketches draw | Their words | Sketches | How a sketch gets there |
