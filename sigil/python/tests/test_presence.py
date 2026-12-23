@@ -251,6 +251,48 @@ def test_nothing_is_stated_or_painted_again_once_nothing_changes():
     assert (after.stated, after.arranged) == (before.stated, before.arranged)
 
 
+def test_what_changes_and_what_leaves_go_on_in_a_part_described_again_as_it_was():
+    def described(opacity, held):
+        return box(box(box(key="a", opacity=opacity, transition="opacity 1s linear"),
+                       held and box(key="b", opacity=1, transition="opacity 1s linear", ending_style=dict(opacity=0)),
+                       key="inner"), key="outer")
+
+    for kept in (None, described(1.0, False)):
+        tree = Tree(100, 100)
+        shown(tree, described(0.0, True), 0.0)
+        shown(tree, described(1.0, False), 1.0)
+        leaving = tree.find("inner").children[1]
+        before = tree.counts
+        for at in (0.25, 0.5):
+            shown(tree, kept or described(1.0, False), 1.0 + at)
+            assert (own(tree, "opacity"), leaving.leaving, leaving.own["opacity"]) == (at, True, 1.0 - at)
+        assert (tree.counts - before).stated == 0
+        # Described again before it has gone it turns back, and what it left with is not taken for what it has.
+        shown(tree, described(1.0, True), 1.5)
+        shown(tree, described(1.0, True), 3.0)
+        assert tree.find("b") is leaving and leaving.own["opacity"] == 1
+        shown(tree, kept or described(1.0, False), 4.0)
+        shown(tree, kept or described(1.0, False), 5.0)
+        assert [child.key for child in tree.find("inner").children] == ["a"]
+
+
+def test_what_was_given_beside_an_element_that_leaves_is_each_known_as_what_it_was_given_to():
+    red, blue = box(fill="#ff0000"), box(fill="#0000ff")
+
+    def described(leaves, *held):
+        return box(leaves and box(key="b", opacity=1, transition="opacity 1s", ending_style=dict(opacity=0)), *held,
+                   key="inner")
+
+    tree = Tree(100, 100)
+    tree.render(described(True, box(fill="#ff0000"), box(fill="#0000ff")))
+    tree.render(described(False, box(fill="#ff0000"), box(fill="#0000ff")))
+    tree.render(described(False, red, blue))
+    # Neither has a key, so the one left is the first of the two, and is blue.
+    tree.render(described(False, blue))
+    assert [(child.leaving, child.own.get("fill")) for child in tree.find("inner").children] == [
+        (True, None), (False, "#0000ff")]
+
+
 def test_a_sketch_shows_its_transitions_on_its_own_clock():
     @sketch(size=(40, 40))
     class Fading:

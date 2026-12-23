@@ -383,8 +383,9 @@ listed here.
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
   adapter does.
-- `sigil.elements` keeps its tree, resolves styles, compares two
-  descriptions and steps transitions in Python, one element at a time.
+- `sigil.elements` keeps its tree, resolves styles, goes through what
+  differs between two descriptions and steps transitions in Python, one
+  element at a time.
   The rule puts that work in a Rust crate that Python hands a whole
   description. `sigil.solids` triangulates, `sigil.physics` steps its
   links, `sigil.glyphs` visits each glyph and `sigil.shapes` builds long

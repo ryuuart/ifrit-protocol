@@ -6,8 +6,8 @@ what differs: a child with a key is the same child wherever it moves, one
 without is the next of its kind, and what is no longer described is let
 go, at once or when it has changed to what it states for its leaving. An
 element is a value, so one equal to the element mounted, under what the
-element it is in passed down before, is not stated again, and the very
-element mounted, given again, is passed over with everything in it. What
+element it is in passed down before, is passed over with everything in
+it, and one equal in all but what it holds is not stated again. What
 an element states takes time to change, the tree changes as it is told the
 time, which is the time of each frame it is painted in. It decides nothing
 else. Where each element stands it asks of its
@@ -58,14 +58,21 @@ class Placed:
     key, changes this one and makes no other.
     """
 
-    __slots__ = ("element", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
+    __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
                  "_located", "_released", "_changing", "_leaving", "_pinned", "__weakref__")
 
     def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
-        #: The description this was last given.
+        #: The description this was last given, or an earlier one that equals
+        #: it in all it holds.
         self.element = element
+        # The description last given that equals ``element`` in all it
+        # holds, while what is mounted here is what both describe; else
+        # ``None``. Given again, it is known without being compared. It is
+        # let go when another is given, or when anything here is described
+        # or stated otherwise.
+        self._given: Element | None = None
         self.parent = parent
         self.children: list[Placed] = []
         self._offset = (0.0, 0.0)
@@ -388,9 +395,9 @@ class Tree:
         """Makes what is mounted match a description, changing only what differs.
 
         An element equal to the one mounted where it falls, under the same
-        type, ink, sheets and rem as before, is not stated again, and the
-        very element mounted, given again, is passed over with everything
-        in it. Every offset set since the last render is set back.
+        type, ink, sheets and rem as before, is passed over with
+        everything in it, and one equal in all but what it holds is not
+        stated again. Every offset set since the last render is set back.
 
         An element of a measured kind that says it is volatile, such as an
         image of a maker, is asked what the size of its content depends on
@@ -491,7 +498,7 @@ class Tree:
                 elif not _unchanged(placed._context, context):
                     placed.element = element
                     self._state(placed, before, element, context)
-                elif element is before and not placed._altered:
+                elif not placed._altered and _described_as(placed, element):
                     result.append(placed)
                     continue
                 elif before._alike(element):
@@ -576,9 +583,10 @@ class Tree:
             self._stale = True
             raise
         # What is mounted in the elements it is in is no longer what their descriptions say.
+        placed._given = None
         above = placed.parent
         while above is not None and not above._altered:
-            above._altered = True
+            above._altered, above._given = True, None
             above = above.parent
 
     def _state_inside(self, placed: Placed) -> None:
@@ -598,6 +606,11 @@ class Tree:
     def _describe_children(self, placed: Placed, element: Element) -> None:
         """Brings what a placed element holds up to its description, under what the element passes down."""
         placed._altered = False
+        given, placed._given = placed._given, None
+        if given is not None:
+            # What was last given equals what is mounted, so what it held was given to each of those in it.
+            for inside, held in zip((inside for inside in placed.children if not inside._leaving), given.children):
+                inside._given = held
         if not element.children and not placed.children:
             return
         children = self._reconcile(placed, placed.children, element.children, self._context_of(placed))
@@ -1171,6 +1184,26 @@ def _unchanged(before: tuple | None, context: tuple) -> bool:
     keeps while they are equal, and the rem is equal.
     """
     return before is not None and before[0] is context[0] and before[1] is context[1] and before[2] == context[2]
+
+
+def _described_as(placed: Placed, element: Element) -> bool:
+    """Whether an element and everything in it is what is mounted here, so that nothing of it need be looked into.
+
+    It is where it is the very element described or last given here, or
+    equals it in all it holds. One that cannot be compared is not, and is
+    left to be compared a piece at a time.
+    """
+    given = placed._given
+    if element is given or element is placed.element:
+        return True
+    try:
+        # What was last given shares most with what is given next: whatever a sketch keeps and hands over again.
+        if element._whole != (placed.element if given is None else given)._whole:
+            return False
+    except Exception:
+        return False
+    placed._given = element
+    return True
 
 
 def _equal(one: dict, other: dict) -> bool:

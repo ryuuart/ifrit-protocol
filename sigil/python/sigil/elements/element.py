@@ -4,13 +4,12 @@ An element is a value. It holds what was declared and nothing that was
 computed, so two built from the same arguments are equal, and a function
 from data to an element is all a component is. It is not changed after
 it is made, and refuses to be: a tree takes an element equal to the one
-it mounted as saying nothing new, and the very element it mounted, given
-again, as saying nothing new of anything in it either.
+it mounted as saying nothing new, of itself or of anything in it.
 """
 
 from __future__ import annotations
 
-from types import MappingProxyType
+from types import MappingProxyType, MethodType
 from typing import Callable, Iterable, Iterator
 
 from . import border, style, transition
@@ -65,7 +64,7 @@ class Element:
     """
 
     __slots__ = ("kind", "children", "key", "classes", "sheet", "settings", "own", "inherited", "content",
-                 "options", "painters", "declared", "_typed", "_unresolved")
+                 "options", "painters", "declared", "_typed", "_unresolved", "_whole")
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Callable | Iterable[Callable] | None = None,
@@ -93,7 +92,7 @@ class Element:
         sheet = declared.pop("sheet", self.sheet)
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
                            content=self.content if content is None else content, layout=self._typed,
-                           classes=classes, sheet=sheet,
+                           classes=classes, sheet=sheet, options=self.options,
                            **border.overlaid(self.declared, transition.expanded(border.expanded(declared))))
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
@@ -179,6 +178,12 @@ class _Made(Element):
 # An element is made empty by this, so that a maker's keywords are gathered in one dict and not in a second.
 _new = object.__new__
 
+# The classes of content that a whole compares as values: what each shows is
+# in the value. What any other shows, such as a maker or a function, is
+# asked of it whenever it is painted, so one that equals another as it is
+# described may show otherwise later, and is told apart by which it is.
+_COMPARED = frozenset({str, Span, MethodType, type(None)})
+
 # What a maker gives an element itself, which its keywords seldom name.
 _HELD = frozenset({"self", "kind", "children", "content", "options"})
 # Those, and the declarations that state others or say something of them.
@@ -260,6 +265,16 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         # The one empty dict stands for every group, so an element that declares nothing makes none.
         element.declared = element.settings = element.own = element.inherited = style.NOTHING
         element._unresolved = isinstance(content, Span) and content._unresolved
+    # Everything the element states, as it was written, and the same of each
+    # of its children. Two elements whose wholes are equal are alike, as
+    # ``_alike`` has it of the same parts, and so is all they hold; and
+    # wholes are compared by the interpreter alone, each part by identity
+    # before equality, so a child that is the same element is not looked
+    # into. Content told apart by ``id`` is held by the element for as long
+    # as the whole is.
+    element._whole = (kind, key, content if content.__class__ in _COMPARED else id(content), element.classes,
+                      element.sheet, element.options, element.declared, layout, element.painters,
+                      [child._whole for child in children] if children else None)
     # Made: from here on it refuses to change.
     element.__class__ = _Made
     return element

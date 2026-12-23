@@ -388,6 +388,209 @@ def test_the_very_element_mounted_given_again_is_passed_over_with_everything_in_
     assert (body.element is held.children[1], body.shows, body.ink) == (True, "body", "#000000")
 
 
+class Level:
+    """A value of a declaration that says what it was compared with, and refuses to be when ``number`` is ``None``."""
+
+    compared = []
+
+    def __init__(self, number):
+        self.number = number
+
+    def __eq__(self, other):
+        Level.compared.append((self.number, other.number))
+        if self.number is None or other.number is None:
+            raise ValueError("no answer")
+        return self.number == other.number
+
+
+class Gauge(Kind):
+    """An element that shows a level."""
+
+    name = "gauge"
+    declares = PAINT | {"level"}
+
+
+GAUGE = Gauge()
+
+
+def test_a_part_described_again_as_it_is_mounted_is_not_gone_through(monkeypatch):
+    compared = []
+    alike = Element._alike
+    monkeypatch.setattr(Element, "_alike", lambda one, other: compared.append(one.key) or alike(one, other))
+
+    def described(titles={}):
+        return [box(cards(titles), key="cards"), box(cards(), key="others")]
+
+    tree = Tree(400, 400, sheet=CARDS)
+    tree.render(described())
+    before = tree.counts
+    tree.render(described())
+    assert (compared, tree.counts - before) == ([], Counts())
+
+    # Only what holds the text that changed is, down to the text itself: the surface, the box, the row and the card.
+    tree.render(described({"b": "Changed"}))
+    assert (compared, tree.counts - before) == ([None, "cards", None, "b", None], Counts(stated=1))
+    assert tree.find("b").children[0].text.text == "Changed"
+
+
+def test_whatever_one_thing_an_element_deep_in_a_description_states_otherwise_is_shown(instrument):
+    def step(graphics, placed):
+        graphics.clear("#00ff00")
+
+    draw, other = (lambda graphics: graphics.clear("#ff0000")), (lambda graphics: graphics.clear("#0000ff"))
+    sheet = [rule(".lit", fill="#ffff00")]
+    changes = [
+        (lambda: box(width=20, height=8, fill="#ff0000"), lambda: box(width=20, height=8, fill="#0000ff")),
+        (lambda: box("a"), lambda: row("a")),
+        (lambda: box("a", "b"), lambda: box("a")),
+        (lambda: box("a"), lambda: box("a", "b")),
+        (lambda: box(), lambda: box("a")),
+        (lambda: box(box("a"), "b"), lambda: box(box("a", "b"))),
+        (lambda: text("aa bb", width=20), lambda: text("aa bb", width=20, max_lines=1)),
+        (lambda: text("aa"), lambda: text("a", span("a", ink="#ff0000"))),
+        (lambda: canvas(draw, height=8), lambda: canvas(other, height=8)),
+        (lambda: box(height=8), lambda: box(height=8, paint=step)),
+        (lambda: box(height=8), lambda: box(height=8, classes="lit")),
+        (lambda: box(height=8, classes="lit"), lambda: box(height=8, classes="lit", sheet=[rule(".lit", fill="#00f")])),
+        (lambda: box(height=8, classes="lit"), lambda: box(height=8, classes="lit", fill=None)),
+        (lambda: box(fill="#ff0000", layout=BoxLayout.Settings(height=4)),
+         lambda: box(fill="#ff0000", layout=BoxLayout.Settings(height=8))),
+    ]
+
+    def made():
+        return Tree(60, 40, family=instrument, size=10, ink="#ffffff", sheet=sheet)
+
+    for number, (first, second) in enumerate(changes):
+        tree, afresh = made(), made()
+        for description in (first(), first(), second()):
+            tree.render(box(box(description, key="inner"), "beside", key="outer"))
+            painted = pixels(tree)
+        afresh.render(box(box(second(), key="inner"), "beside", key="outer"))
+        assert painted == pixels(afresh), number
+    # Another key is another element.
+    tree.render(box(box(key="one")))
+    one = tree.find("one")
+    tree.render(box(box(key="two")))
+    assert tree.find("one") is None and tree.find("two") is not one
+
+
+def test_a_value_that_cannot_be_compared_differs_and_leaves_what_is_beside_it_as_it_is():
+    arrays = (lambda: Element(GAUGE, key="odd", level=numpy.arange(3)), lambda: Element(GAUGE, key="odd", content=numpy.arange(3)),
+              lambda: Element(GAUGE, key="odd", level=Level(None)))
+    for number, odd in enumerate(arrays):
+        tree = Tree(400, 200, sheet=CARDS)
+        tree.render(box(odd(), cards()))
+        for _ in range(2):
+            before = tree.counts
+            again = odd()
+            tree.render(box(again, cards()))
+            # Stated again as it is not known to be the same, and nothing else is.
+            assert (tree.counts - before, tree.find("odd").element is again) == (Counts(stated=1), True), number
+
+
+def test_an_element_kept_and_given_again_is_known_with_nothing_of_it_compared_whatever_was_mounted_before_it():
+    def held(number=1):
+        return box(box(Element(GAUGE, level=Level(number)), key="holder"), key="held")
+
+    tree = Tree(100, 100)
+    tree.render([held(), text("0")])
+    kept = held()
+    Level.compared.clear()
+    # Equal to what is mounted and not the same, it is compared once.
+    tree.render([kept, text("0")])
+    assert Level.compared == [(1, 1)]
+    for number in range(3):
+        Level.compared.clear()
+        before = tree.counts
+        tree.render([kept, text(f"{number}")])
+        tree.render([kept, text(f"{number}")])
+        assert (Level.compared, (tree.counts - before).stated) == ([], 0 if number == 0 else 1)
+    # So is another given beside a change, from the next time on; and one that differs takes its place.
+    again = held()
+    tree.render([again, text("other")])
+    Level.compared.clear()
+    tree.render([again, text("another")])
+    assert Level.compared == []
+    tree.render([held(2), text("another")])
+    assert tree.find("holder").children[0].own["level"].number == 2
+    # What was given before is no longer what is mounted.
+    tree.render([again, text("another")])
+    assert tree.find("holder").children[0].own["level"].number == 1
+
+
+def test_an_element_set_inside_a_part_given_again_is_brought_back_by_an_equal_description_and_by_the_same():
+    def described():
+        return box(box(text("a", key="leaf"), box(key="beside"), key="card", fill="#101820"), key="outer")
+
+    for keys in (["leaf"], ["card"], ["outer"], ["leaf", "outer"], ["card", "leaf"]):
+        for same in (True, False):
+            tree = Tree(100, 100)
+            tree.render(described())
+            given = described()
+            tree.render(given)
+            for key in keys:
+                tree.find(key).set(fill="#ff0000")
+            before = tree.counts
+            tree.render(given if same else described())
+            assert (tree.counts - before).stated == len(keys), (keys, same)
+            assert [tree.find(key).own.get("fill") for key in ("outer", "card", "leaf")] == [None, "#101820", None]
+            before = tree.counts
+            tree.render(given if same else described())
+            assert tree.counts - before == Counts(), (keys, same)
+
+
+def test_a_maker_equal_to_the_one_shown_takes_its_place():
+    @dataclass
+    class Lamp:
+        shade: str
+        width: float = 10
+        height: float = 10
+
+        def _paint(self, painter):
+            graphics = Graphics(self.width, self.height)
+            graphics.clear(self.shade)
+            return graphics._paint(painter)
+
+    tree = Tree(40, 20)
+    lamps = [Lamp("#ff0000"), Lamp("#ff0000")]
+    for lamp in lamps:
+        tree.render(box(row(image(lamp, key="lamp")), key="outer"))
+        assert pixels(tree).pixel(5, 5) == (255, 0, 0, 255)
+    # The lamp described last is the one shown, as it is whenever it is painted.
+    lamps[1].shade, lamps[1].width = "#0000ff", 20
+    assert (pixels(tree).pixel(5, 5), tree.bounds("lamp")[2]) == ((0, 0, 255, 255), 20)
+
+
+def test_an_element_whose_kind_is_volatile_is_asked_its_size_in_a_part_that_did_not_change():
+    class Growing(Kind):
+        name = "growing"
+        measured = True
+        size = 10.0
+
+        def depends(self, placed):
+            return self.size
+
+        def volatile(self, placed):
+            return True
+
+        def measure(self, placed, known_width, known_height, width, height):
+            return (placed.depends, placed.depends)
+
+    growing = Growing()
+
+    def described():
+        return box(row(Element(growing, key="grown")), key="outer")
+
+    tree = Tree(100, 100)
+    tree.render(described())
+    kept = described()
+    for size, description in ((20.0, kept), (30.0, kept), (40.0, described())):
+        growing.size = size
+        before = tree.counts
+        tree.render(description)
+        assert (tree.bounds("grown")[2:], tree.counts - before) == ((size, size), Counts(arranged=1))
+
+
 def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_new_value():
     def described(size=10, sheet=None):
         return [box(text("a", key="inside", letter_spacing="0.5em"), key="outer", size=size, sheet=sheet),
@@ -3176,9 +3379,12 @@ def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not
     scope, first = holder._scope, holder.element.sheet
     # The holder, and the two texts, which are one kind with the same classes.
     assert len(scope._matched) == 2 and first._index is not None
-    tree.render(described())
-    # The same scope, with what it matched, and the sheet built anew is never indexed.
-    assert holder._scope is scope and holder.element.sheet._index is None
+    # The same scope, with what it matched, and the sheet built anew is never indexed, whether or not the holder
+    # is stated anew with it.
+    for fill in (None, "#ffffff"):
+        again = described().restated(fill=fill)
+        tree.render(again)
+        assert holder._scope is scope and again.sheet._index is None
     assert [child.inherited["ink"] for child in holder.children] == ["#000005", "#000005"]
     # Where no sheet is in force an element is styled by its own keywords, not a copy of them.
     tree = Tree(100, 100)

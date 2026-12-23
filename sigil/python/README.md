@@ -1031,15 +1031,22 @@ wherever it moves, one without is the next of its kind in order.
 Siblings of one kind given an equal key are matched among themselves in
 order, as children without keys are; keys are equal as a dict's are, so
 `1`, `1.0` and `True` are one key. An
-element equal to the one mounted in its place, in everything but its
-children, under the same type, ink, sheets and rem as before, is not
-styled, resolved or told to the layout again, and the tree goes on to
-what it holds; the very element mounted, given again, is passed over
-with everything in it. So a description equal to the last states
-nothing again, and a sketch that keeps an element it built and hands it
-over each frame pays nothing for that part of the tree. The tree relies
-on an element being a value: it is never changed after it is made, and
-a changed one is a new element. An element stated anew passes down the
+element equal to the one mounted in its place, in everything it holds
+too, under the same type, ink, sheets and rem as before, is passed over
+with everything in it: the two are compared as they were written, in one
+step however much they hold. One equal in everything but its children,
+or written otherwise and read the same, is not styled, resolved or told
+to the layout again, and the tree goes on to what it holds. So a
+description equal to the last states nothing again, and a sketch that
+keeps an element it built and hands it over each frame pays not even the
+comparison for that part of the tree: for each part it passes over, the
+tree keeps the element last given beside the one mounted. A value that
+cannot be compared, such as an array, differs from every other. What an
+image or a canvas shows is the one last given, so a new maker takes the
+place of an equal one, while a value in a declaration may be kept in
+place of an equal one given later. The tree relies on an element being a
+value: it is never changed after it is made, nor is what it declares,
+and a changed one is a new element. An element stated anew passes down the
 same type it did when what it passes down is equal, so what is in it is
 not stated on its account.
 
@@ -2871,6 +2878,13 @@ with what is published on the machine now.
   reads the changed values. A test should require that a write to the
   settings fails and that editing the original list leaves the bounds
   and pixels of both trees unchanged.
+- An element that differs from the one mounted has each element in it
+  compared anew, though comparing the two already went through those
+  before the difference. A change under many elements, one in another,
+  so compares what is beneath each of them once for every one it is in.
+  Each element should be compared once a render. A test should count the
+  comparisons of a value declared at the bottom of a chain in which
+  something after it changed, and find one however long the chain.
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
 - A composition shown in a drawing is made at its size in units times
