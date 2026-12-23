@@ -7,7 +7,7 @@ import numpy
 
 from sigil import _native, sketch
 from sigil.elements import (BoxLayout, Layout, Place, Shadow, Tree, box, canvas, image, linear, radial, row, rule,
-                            span, text)
+                            span, text, var)
 from sigil.painter import Painter
 from sigil.session import Frame, Session
 
@@ -15,10 +15,17 @@ WIDTH, HEIGHT = 320, 240
 
 IMAGE = _native.Image.from_rgba8(4, 4, bytes(index * 37 % 256 for index in range(64)))
 FILLS = ["#203040", "#80202099", "#2080201a", "#c0c0f033", "#ffcc0080", linear("#ff0000", "#0000ff80"),
-         radial("#ffffff33", "#000000")]
-INKS = ["#e0e0e0", "#10101080", "#ff8800"]
+         radial("#ffffff33", "#000000"), "currentcolor", [linear("#ff000080", "#0000ff00"), "#40a060"],
+         ["#ffffff20", "currentcolor", radial("#ffffff", "#00000000")], var("accent"), var("accent", "#808080"),
+         [linear("#00000080", "#ffffff00"), var("accent", "currentcolor")]]
+INKS = ["#e0e0e0", "#10101080", "#ff8800", "currentcolor", var("accent"), var("word", "#ff00ff")]
+VARIABLES = [{"accent": "#40c0a0"}, {"accent": "#c04080", "gutter": 6}, {"accent": None, "gutter": "0.5em"},
+             {"accent": var("word", "#2060c0"), "word": "#f0e060"}, {"word": var("accent"), "faded": 0.6}, {}]
 SHEETS = [[rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", ink="#e0e0e0")],
-          [rule(".lit", fill="#a0506080", size="1.2em"), rule(".dim", opacity=0.5)]]
+          [rule(".lit", fill="#a0506080", size="1.2em"), rule(".dim", opacity=0.5)],
+          [rule(".lit", fill=None, border_color=None), rule(".dim.lit", fill=var("accent"), ink=None)],
+          [rule(".dim", variables={"accent": "#e0c040"}, fill="currentcolor"), rule("text", ink=None),
+           rule("text.lit", ink="currentcolor")]]
 WORDS = ["signal steady", "a b c", "hello wide world", span("spanned", ink="#00ff00", size="1.3em"), "WWW iiii x"]
 
 
@@ -63,27 +70,37 @@ class Description:
     #: The settings a node may state under each layout, with the values each takes.
     SETTINGS = {
         BoxLayout: {"width": [30, 64, 90, 120.5, "50%", 200], "height": [16, 48, 64, 80.25, "4em"],
-                    "padding": [0, 3, (1, 5), "0.2em"], "padding_left": [0, 7, "0.4em"], "margin": [0, 2, (3, -4)],
-                    "margin_left": [-30, -6, 3], "gap": [2, 4.5], "row_gap": [0, 6], "flex_grow": [1],
+                    "padding": [0, 3, (1, 5), "0.2em", var("gutter"), (var("gutter", 2), 4)],
+                    "padding_left": [0, 7, "0.4em", var("gutter")], "padding_top": [0, 5], "margin": [0, 2, (3, -4)],
+                    "margin_left": [-30, -6, 3], "margin_bottom": [-3, 5], "gap": [2, 4.5, var("gutter")],
+                    "row_gap": [0, 6], "column_gap": [0, 8], "inset": [4, (0, 10)], "bottom": [0, 9], "flex_grow": [1],
                     "flex_shrink": [0], "align_items": ["start", "center", "baseline"], "position": ["absolute"], "float": ["left", "right"],
-                    "clear": ["both"], "wrap_flow": ["both", "start"], "border_width": [1, 2, (1, 2, 3, 0)]},
-        Stacked: {"tall": [12, 40, 60, 90.5]},
+                    "clear": ["both"], "wrap_flow": ["both", "start"], "border_width": [1, 2, (1, 2, 3, 0)],
+                    "border_left_width": [0, 4], "border_bottom_width": [3, "0.3em"],
+                    "border_left_style": ["none", "double"],
+                    "overflow_x": ["hidden", "clip", "visible"]},
+        # A side of the style "none" states a width, which this layout does not take.
+        Stacked: {"tall": [12, 40, 60, 90.5], "border_left_style": ["dotted", "double"]},
     }
     PAINT = {"overflow": ["hidden"], "display": ["none"], "z_index": [1, -1, 2], "fill": FILLS,
-             "border_color": ["#808080", "#ffff0080"], "border_radius": [3, "0.5em", (2, 4)],
+             "fill_blend": ["multiply", ["screen", "normal"], "difference, multiply"], "variables": VARIABLES,
+             "border_color": ["#808080", "#ffff0080", "currentcolor", ("#ff0000", "#00ff00"), var("accent")],
+             "border_left_color": ["#00ffff", var("word")], "border_style": ["solid", "dashed solid"],
+             "border_radius": [3, "0.5em", (2, 4)],
              "box_shadow": [Shadow(2, 2, 3, color="#000000aa"), Shadow(0, 4, 12, color="#00000066"),
                             Shadow(0, 0, 2, 1, "#ff0000", inset=True)],
-             "opacity": [0, 0.5, 0.77, 1], "blend": ["multiply", "screen", "destination-out"], "blur": [1.5, 3, 6],
-             "rotate": ["90deg", "15deg"], "scale": [0.5, 1.5], "translate_x": [3, -40, 12, 0.5, "10px"],
-             "translate_y": [2, -20, 0.37], "ink": INKS, "size": [8, 14, "1.5em", "0.8rem"],
+             "opacity": [0, 0.5, 0.77, 1, var("faded")], "blend": ["multiply", "screen", "destination-out"],
+             "blur": [1.5, 3, 6], "rotate": ["90deg", "15deg"], "scale": [0.5, 1.5],
+             "translate_x": [3, -40, 12, 0.5, "10px"], "translate_y": [2, -20, 0.37], "ink": INKS, "size": [8, 14, "1.5em", "0.8rem"],
              "text_shadow": [Shadow(1, 1, color="#0000ff"), Shadow(0, 1, 4, color="#ff000080")],
              "classes": ["lit", "dim", "lit dim"], "sheet": SHEETS}
     #: The declarations most nodes state none of, since a few would leave little to see or to keep.
     RARE = {"display", "blend", "rotate", "scale", "translate_y", "width", "height", "sheet", "opacity", "blur",
-            "overflow", "text_shadow", "position", "float", "clear", "wrap_flow"}
+            "overflow", "overflow_x", "text_shadow", "position", "float", "clear", "wrap_flow"}
 
     #: Box settings that state one side, or one gap, of another among them.
-    OVERLAPPING = ["padding", "padding_left", "margin", "margin_left", "gap", "row_gap"]
+    OVERLAPPING = ["padding", "padding_left", "padding_top", "margin", "margin_left", "margin_bottom", "gap", "row_gap",
+                   "column_gap", "inset", "bottom", "border_width", "border_left_width", "border_bottom_width"]
 
     def __init__(self, seed, layout):
         self.random, self.layout, self.named = random.Random(seed), layout, 0
@@ -173,7 +190,8 @@ class Description:
             # Most changes are to one element for a while, beside which the others stand still.
             key = self.restless if chance < 0.7 else self.key()
             if chance < 0.8:
-                stated = self.restated(["fill", "ink", "opacity", "border_color", "translate_x"])
+                stated = self.restated(["fill", "ink", "opacity", "border_color", "border_left_color", "fill_blend",
+                                        "variables", "translate_x"], None)
                 if self.layout is BoxLayout and pick.random() < 0.3:
                     stated = self.restated(self.OVERLAPPING, None)
                 action = lambda tree: tree.find(key).set(**stated)
