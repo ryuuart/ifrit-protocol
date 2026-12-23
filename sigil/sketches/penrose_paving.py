@@ -19,7 +19,7 @@ import math
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, motion, sketch
+from sigil import Gradient, Graphics, Path, motion, shapes, sketch
 from sigil.color import with_alpha
 from sigil.compositor import layer, shader, stack
 from sigil.elements import Shadow, Tree, box, rule, text
@@ -128,12 +128,9 @@ def inset(corners, thin, distance):
     return middle + (corners - middle) * (1 - distance / inradius)
 
 
-def polygons(rows):
-    """Many closed polygons, a row of corners each, as one path."""
-    whole = Path()
-    for row in rows:
-        whole.extend(Path.polygon(list(zip(row.real, row.imag))))
-    return whole
+def pairs(places):
+    """Places as rows of x and y, which is how the pen takes them."""
+    return np.stack([places.real, places.imag], -1)
 
 
 # What is laid, each a drawing made once.
@@ -152,7 +149,7 @@ def paving(fat, thin, light):
         bed = motion.random(np.arange(len(corners)), 0, len(beds), seed=seed).astype(int)
         for index, (lit, shade, grain) in enumerate(beds):
             graphics.fill(shader(STONE, lit=lit, shade=shade, angle=math.radians(grain), seed=index * 7 + seed, **cut))
-            graphics.path(polygons(face[bed == index]))
+            graphics.path(Path.polygons(pairs(face[bed == index])))
         after = np.roll(face, -1, 1)
         normal = -1j * (after - face) / np.abs(after - face)
         normal *= np.sign((normal * np.conj((face + after) / 2 - face.mean(1, keepdims=True))).real)
@@ -166,10 +163,10 @@ def paving(fat, thin, light):
         facing = (np.exp(1j * math.pi / 5 * way) * toward.conjugate()).real
         lit = max(math.sqrt(0.5) * (facing * math.cos(elevation) + math.sin(elevation)), 0) / math.sin(elevation) - 1
         graphics.fill(with_alpha(SUNLIGHT, min(lit * 0.32, 0.8)) if lit > 0 else with_alpha(SHADE, -lit * 0.6))
-        graphics.path(polygons(chamfers[ways == way]))
+        graphics.path(Path.polygons(pairs(chamfers[ways == way])))
         if facing < 0:  # the joint behind a side turned from the sun lies in the sett's shadow
             graphics.fill(with_alpha(SHADE, -facing * 0.75))
-            graphics.path(polygons(joints[ways == way]))
+            graphics.path(Path.polygons(pairs(joints[ways == way])))
     with graphics.layer(blend="multiply"):
         graphics.fill(Gradient.radial(*pool, 1500, list(zip((0, 0.4, 0.8, 1), colors))))
         graphics.rect(0, 0, WIDTH, HEIGHT)
@@ -182,7 +179,7 @@ def chalk(fat, thin):
     graphics.no_fill()
     graphics.stroke("rgb(244 241 232 / 0.9)")
     graphics.stroke_weight(1.6)
-    graphics.path(polygons(np.concatenate([fat, thin])))
+    graphics.path(Path.polygons(pairs(np.concatenate([fat, thin]))))
     return graphics
 
 
@@ -202,11 +199,11 @@ def rules(fat, thin):
         graphics.stroke(color)
         with graphics.layer(shadow=(0, 0, 2.5, color)):
             for corners, radius in zip((fat, thin), radii):
-                for sett in corners:
-                    apex, far = sett[[0, 2]] - sett[corner]
-                    start = np.angle(apex)
-                    graphics.arc(sett[corner].real, sett[corner].imag, 2 * radius, 2 * radius,
-                                 start, start + np.angle(far / apex))
+                at = corners[:, corner]
+                apex, far = corners[:, 0] - at, corners[:, 2] - at
+                swept = np.angle(far / apex)  # one angle for all of them, either way round
+                graphics.instances(shapes.sector(stop=abs(swept[0]), inner=1, radius=radius), pairs(at),
+                                   rotate=np.angle(apex) + np.minimum(swept, 0))
     return graphics
 
 
