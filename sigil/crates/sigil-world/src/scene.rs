@@ -250,12 +250,20 @@ pub enum Tonemap {
     /// Colours are shown as they are and clipped at white, which keeps an
     /// unlit texture exactly the colours it was drawn in.
     None,
+    /// Each of red, green and blue brought under white on its own, so a
+    /// bright colour pales.
     Reinhard,
+    /// How bright a colour is brought under white, its hue and its
+    /// saturation kept.
+    ReinhardLuminance,
     Aces,
     AgX,
     /// A neutral film-like curve that keeps hues as they brighten.
     #[default]
     Tony,
+    /// The Khronos group's neutral curve: colours nearly as they are until
+    /// they near white, and paler past it.
+    Neutral,
 }
 
 /// Everything a render shows.

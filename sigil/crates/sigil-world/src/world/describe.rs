@@ -90,9 +90,11 @@ impl World {
             let tonemapping = match scene.tonemap {
                 Tonemap::None => Tonemapping::None,
                 Tonemap::Reinhard => Tonemapping::Reinhard,
+                Tonemap::ReinhardLuminance => Tonemapping::ReinhardLuminance,
                 Tonemap::Aces => Tonemapping::AcesFitted,
                 Tonemap::AgX => Tonemapping::AgX,
                 Tonemap::Tony => Tonemapping::TonyMcMapface,
+                Tonemap::Neutral => Tonemapping::KhronosPbrNeutral,
             };
             let mut entity = world.entity_mut(self.camera);
             // The renderer counts exposure in stops, each half the light.

@@ -45,7 +45,10 @@ __all__ = [
 Vector = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
 
-TONEMAPS = ("none", "reinhard", "aces", "agx", "tony")
+#: How light brighter than a screen can show may be brought into range. ``reinhard`` takes red, green and blue each on
+#: its own, which pales a bright colour, and ``reinhard-luminance`` how bright the colour is, which keeps its hue;
+#: ``neutral`` is the Khronos group's curve, which leaves a colour nearly as it is until it nears white.
+TONEMAPS = ("none", "reinhard", "reinhard-luminance", "aces", "agx", "tony", "neutral")
 
 
 def _vector(value, what: str) -> Vector:
@@ -1120,6 +1123,12 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
     ``exposure`` is how many times brighter the light in the scene is
     seen: 0.5 is half of it, which leaves room for what would be brighter
     than white. The background and unlit surfaces keep their colours.
+
+    ``tonemap`` is the curve that brings light brighter than white into
+    range: ``tony``, ``aces`` and ``agx`` as film does, ``neutral`` with a
+    colour nearly as it is until it nears white, ``reinhard`` red, green
+    and blue each on its own and ``reinhard-luminance`` by how bright the
+    colour is, or ``none``, which cuts it off at white.
     """
     objects: list[Object] = []
     lights: list = []

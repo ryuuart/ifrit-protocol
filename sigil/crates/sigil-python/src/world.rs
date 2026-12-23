@@ -314,12 +314,14 @@ fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
         tonemap: match tonemap.as_str() {
             "none" => Tonemap::None,
             "reinhard" => Tonemap::Reinhard,
+            "reinhard-luminance" => Tonemap::ReinhardLuminance,
             "aces" => Tonemap::Aces,
             "agx" => Tonemap::AgX,
             "tony" => Tonemap::Tony,
+            "neutral" => Tonemap::Neutral,
             other => {
                 return Err(PyValueError::new_err(format!(
-                    "'{other}' is not a tonemap: use none, reinhard, aces, agx or tony"
+                    "'{other}' is not a tonemap: use none, reinhard, reinhard-luminance, aces, agx, tony or neutral"
                 )));
             }
         },

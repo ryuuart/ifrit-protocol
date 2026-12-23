@@ -291,6 +291,28 @@ def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
             scene(exposure=refused)
 
 
+def test_a_tonemap_brings_bright_light_into_range(needs_device):
+    # A surface that gives off this much and is lit by nothing shows it as it is, but for the curve.
+    given = (1.2, 0.5, 0.125)
+    glowing = sheet(9, 9, color="black", emissive=[1.055 * (part / 2) ** (1 / 2.4) - 0.055 for part in given],
+                    emissive_strength=2, roughness=1.0)
+    luminance = 0.2126 * given[0] + 0.7152 * given[1] + 0.0722 * given[2]
+    # The neutral curve lets a little go from every colour, brings the brightest part under white and pales the rest.
+    peak, pressed = given[0] - 0.04, 1 - 0.24 ** 2 / (given[0] - 0.04 + 0.24 - 0.76)
+    pale = 1 - 1 / (0.15 * (peak - pressed) + 1)
+    wanted = {
+        "none": (1.0, 0.5, 0.125),
+        "reinhard": [part / (1 + part) for part in given],
+        "reinhard-luminance": [part / (1 + luminance) for part in given],
+        "neutral": [(part - 0.04) * pressed / peak * (1 - pale) + pressed * pale for part in given],
+    }
+    shown = World(16, 16)
+    for tonemap, want in wanted.items():
+        shown.render(scene(glowing, camera(orthographic=2.0), ambient=0.0, tonemap=tonemap))
+        got = [world._linear(part / 255) for part in shown.image().pixel(8, 8)[:3]]
+        assert got == pytest.approx(want, abs=0.012), tonemap
+
+
 def test_a_surface_is_lit_as_its_drawings_say(needs_device):
     # A drawing of heights: a white square raised from black ground.
     raised = Graphics(64, 64)
