@@ -16,7 +16,10 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            │
            ├─ sigil-picture     a drawing as a value; CPU and GPU rasterisers
            ├─ sigil-text        fonts and text set into positioned glyphs
+           ├─ sigil-path        paths united, cut and offset, and where they cross
+           ├─ sigil-brush       the dabs a natural-media brush lays along a path
            ├─ sigil-layout      boxes laid out by Taffy: styles in, rectangles out
+           ├─ sigil-elements    the texts of a tree's boxes, measured where the boxes are laid out
            ├─ sigil-page        a CSS document painted into a picture
            │     └─ sigil-page-interface ─ the page engine, a library
            │                                built apart (engines/blitz)
@@ -374,10 +377,11 @@ listed here.
   declarations change over time by a transition, and an element enters
   from and leaves to styles of its own. Their style rules are matched by
   kind, class and `:root` alone: no selector names where an element
-  stands among others, and a rule has no custom properties. Text holds
+  stands among others. Text holds
   no element among its spans; an image a box is filled with is not
   fitted to the box; an element moved by layout is not carried to its
-  new place; and an element has no brush strokes. A shape is painted and
+  new place; and an element is stroked with a brush only by a step of the
+  sketch's own. A shape is painted and
   cut to, not laid out or hit: those read the box.
 - `sigil-text`'s own engine, the modules beside the Parley adapter that
   no caller reaches yet, keeps a registry of faces made from font files'
@@ -387,7 +391,9 @@ listed here.
   differs between two descriptions and steps transitions in Python, one
   element at a time.
   The rule puts that work in a Rust crate that Python hands a whole
-  description. `sigil.solids` triangulates, `sigil.physics` steps its
+  description. A text is measured in `sigil-elements`, with no call into
+  Python, but for one that runs round something, stands in columns, goes on
+  through a flow or is lined up by its baseline. `sigil.solids` triangulates, `sigil.physics` steps its
   links, `sigil.glyphs` visits each glyph and `sigil.shapes` builds long
   outlines in Python loops too.
 - Every crate returns `sigil_core::Error`, one struct that carries a
@@ -398,17 +404,10 @@ listed here.
 - `sigil-compositor`, `sigil-world` and `sigil-syphon` take and return
   `wgpu` types and do not re-export `wgpu`. The functions the page engine
   calls back in `sigil-page` are `unsafe` and state no `# Safety`.
-- In the Python package, modules below `sigil.elements` (`sigil.shapes`,
-  `sigil.arrange`, `sigil.fills` and others) import it for what a length
-  and an angle are, which belong below them all; `sigil.elements` and
-  each of `sigil.filters`, `sigil.masks`, `sigil.shapes` and `sigil.text`
-  import one another, some inside a function; many imports climb with two
-  dots.
-- The modules of `sigil.motion`, and `sigil.host`, declare no `__all__`.
-  `sigil/__init__.py` holds two functions and sets the page engine's
+- `sigil/__init__.py` holds two functions and sets the page engine's
   directory when it is imported. Many public functions are not fully
-  annotated, and the package ships no `py.typed` and no stub for
-  `sigil._native`.
+  annotated, and `python/tests/test_typing.py` holds the stub of
+  `sigil._native` to the names of the module and not to their parameters.
 - Neither `cargo fmt` nor `ruff format` is applied to this tree, and the
   repository's `ruff.toml` is written for the C++ tree's package.
 - `python/sigil/elements/tree.py`, `world.py`, `solids.py`,
@@ -445,6 +444,7 @@ a page or a world holds it and returns it.
 | Sketch | What it shows |
 | --- | --- |
 | `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
+| `hello_cards.py` | three cards, a wave the pen draws every frame and a number that counts, on one page |
 | `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
 | `guest.py` | whatever another program publishes through Syphon, fitted in the frame, and a line of text while nothing is published |
@@ -486,7 +486,7 @@ a page or a world holds it and returns it.
 | `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
 | `curves_in_space.py` | a curve through points in space as a tube, with bodies set along it by its frames |
 | `routers_straight.py` | six wires joining the same two boxes: a chord, an elbow, an arc and runs through stops |
-| `python_kit_pieces.py` | instruments built from the kit: a chart, a legend, meters, a ticker, a console, a panel |
+| `python_kit_pieces.py` | instruments built from the kit: a plot, a legend, meters, a ticker, a console, a panel |
 | `flocking.py` | three flocks, each led by one of separation, alignment and cohesion |
 | `noise_sheet.py` | noise against chance: a curve, a map and a walk |
 | `sdf_star.py` | one distance field of a star dressed as a glow, a shadow and a border |
@@ -513,6 +513,31 @@ a page or a world holds it and returns it.
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
 | `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
+| `brushes.py` | the ten stock brushes of `sigil.brush` along one line, and a brush told the hand's pressure and speed, given a tip and a paper |
+| `path_operations.py` | a star and a circle under each operation of `sigil.paths`, edges moved out and in, and lines woven over and under |
+| `cascade.py` | what is inherited: an ink that eases, variables a nearer element states again, a canvas in the type around it |
+| `surface_components.py` | one card on five grounds and contents, a pill of gel among them, its glow and highlight laid by `paint.layer` |
+| `paint_shelf.py` | a gradient whose focus is off its centre, a sweep between two angles, and a raster of the sketch's own repeated |
+| `pattern_sequence.py` | one striped sett as four patterns, moved, turned, enlarged and crossed with itself |
+| `noise_shelf.py` | five integer mixers written in the sketch, each shown as a field in two colours |
+| `shape_tour.py` | the stock shapes and every way of cutting their corners, each over the call that made it |
+| `curve_shelf.py` | ten parametric curves, among them roses, spirals and trochoids, each the shape of an element |
+| `python_layer_stack.py` | a stack of compositor layers, one of which erases what is beneath it and one masks |
+| `frame_inputs.py` | one table of twelve values as six shader pictures |
+| `encode_write.py` | one picture put through PNG, WebP and JPEG and back, over the bytes each took |
+| `cjk_rules.py` | Japanese lines under a house prohibition, hung punctuation, trimmed brackets and tight setting |
+| `optical_kerning.py` | one headline kerned by its face's table and by its letters' outlines |
+| `rich_slot_reserve.py` | a box standing in a line of text, and paragraphs with room kept about their lines |
+| `horizontal_flow.py` | lines that part round a star, and a paragraph opened by a large initial |
+| `python_text_fx.py` | a title that decodes, a word that flashes, a tint that sings along a line, letters that drop and squash, and a rolling wave |
+| `live_settling.py` | one passage at the end of four swells of its measure, over a count of the settings each kept and made again |
+| `decay_step.py` | a held clock, a step count, a decay and three springs, plotted over three seconds |
+| `set_stagger.py` | two rows of slabs dropping onto a lit floor, one from the left and one from both edges |
+| `l_systems.py` | a curve that fills its panel and a branching tree, each a word rewritten by a rule and walked by a turtle |
+| `packing.py` | circles grown until they touch one another or the wall, which is any path |
+| `p5_hello.py` | a ball that drags a trail over a ground that is never cleared |
+| `p5_mixed_forms.py` | balls adrift on a noise field over a fading trail, with type and a card |
+| `p5_fractal_garden.py` | six trunks that fork seven times round one centre, breathing |
 
 ## What stands where the C++ tree's libraries stood
 
