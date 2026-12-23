@@ -1,0 +1,174 @@
+"""Paths united, cut, offset, and woven over and under where they cross.
+
+The first row is a star and a circle under each operation, what they were
+drawn faintly behind what is kept. The second moves an edge: one outline
+at even distances in and out, a star's corners opened by each join, the
+same star by the other fill rule, and letters of square cells united into
+one outline and grown. The last row is woven: a knot that crosses itself,
+three rings that link, and a star of seven sides, each drawn once and then
+drawn again for a short stretch wherever it passes over. Nothing moves.
+
+EDIT THESE FIRST
+  BODY, CUTTER — the two shapes of the first row.
+  STEP — how far apart the outlines of the first offset are.
+  BAND, EDGED — how wide the woven bands are, and with their dark edges.
+"""
+
+from math import cos, sin, tau
+
+from sigil import Path, kit, paths, sketch
+from sigil.elements import Tree, box, canvas, grid, text
+from sigil.shapes import circle, inset, polygon, star
+
+PALETTE = kit.PALETTE
+WIDTH, HEIGHT, TALL = 268, 168, 264
+
+BODY = star(5, inner=0.44, radius=74, x=118, y=88)
+CUTTER = circle(radius=46, x=162, y=104)
+STEP, BAND, EDGED = 12, 15, 23
+
+CELLS = ["###.#.###.#.#..", "#...#.#...#.#..", "###.#.#.#.#.#..", "..#.#.#.#.#.#..", "###.#.###.#.###"]
+
+
+# The first two rows.
+
+
+def operation(kept: Path):
+    def draw(pen):
+        pen.no_stroke()
+        pen.fill(PALETTE.figure)
+        pen.path(kept)
+        pen.no_fill()
+        pen.stroke(PALETTE.ash + "90")
+        pen.path(BODY)
+        pen.path(CUTTER)
+    return draw
+
+
+def rings(pen):
+    """One outline at even steps, the one it was made from drawn heavier."""
+    outline = inset(100, 72, corner_radius=26, corner_shape=(-1, 1)).transformed((1, 0, 0, 1, 84, 52))
+    pen.no_fill()
+    for step in range(-2, 4):
+        pen.stroke(PALETTE.warm if step == 0 else PALETTE.cool)
+        pen.stroke_weight(3 if step == 0 else 1.4)
+        pen.path(paths.offset(outline, step * STEP, join="round"))
+
+
+def joins(pen):
+    """The same corners opened three ways."""
+    pen.no_stroke()
+    for x, join in ((54, "miter"), (145, "round"), (222, "bevel")):
+        shape = star(5, inner=0.5, radius=24, x=x, y=88)
+        pen.fill(PALETTE.rose + "70")
+        pen.path(paths.offset(shape, 11, join=join, miter_limit=8))
+        pen.fill(PALETTE.figure)
+        pen.path(shape)
+
+
+def ruled(pen):
+    """A star drawn in one line, moved inward by each rule."""
+    pen.no_stroke()
+    for x, rule in ((72, "nonzero"), (196, "evenodd")):
+        points = [(x + 60 * sin(turn * tau * 2 / 5), 90 - 60 * cos(turn * tau * 2 / 5)) for turn in range(5)]
+        pen.fill(PALETTE.cool)
+        pen.path(paths.offset(polygon(points), -3, fill_rule=rule))
+
+
+def letters(pen):
+    """Square cells made one outline, and that outline grown behind them."""
+    cells = [Path.rect(29 + 14 * column, 55 + 14 * line, 14, 14)
+             for line, marks in enumerate(CELLS) for column, mark in enumerate(marks) if mark == "#"]
+    word = paths.unite(*cells)
+    pen.no_stroke()
+    pen.fill(PALETTE.sky + "60")
+    pen.path(paths.offset(word, 6, join="round"))
+    pen.fill(PALETTE.figure)
+    pen.path(word)
+
+
+# The last row.
+
+
+def woven(*strands: Path, colors):
+    """Each strand as a band between dark edges, then the upper one of each crossing again over a short stretch."""
+    # The color's stretch is the longer by a little, so that it covers both ends of the edges' and leaves no seam.
+    stretches = [(edges.over.patch, band.over.patch, band.over.path) for edges, band in
+                 zip(paths.crossings(*strands, width=EDGED), paths.crossings(*strands, width=EDGED + 3))]
+
+    def draw(pen):
+        pen.no_fill()
+        for edges, band, index in [(strand, strand, index) for index, strand in enumerate(strands)] + stretches:
+            pen.stroke(PALETTE.cell)
+            pen.stroke_weight(EDGED)
+            pen.path(edges)
+            pen.stroke(colors[index])
+            pen.stroke_weight(BAND)
+            pen.path(band)
+    return draw
+
+
+def knot(x: float, y: float, size: float) -> Path:
+    """A trefoil, as the curves through points of it."""
+    count = 24
+
+    def place(step):
+        turn = step * tau / count
+        return x + size * (sin(turn) + 2 * sin(2 * turn)), y - size * (cos(turn) - 2 * cos(2 * turn))
+
+    made = Path()
+    made.move_to(*place(0))
+    for step in range(count):
+        before, here, there, after = (place(step + offset) for offset in (-1, 0, 1, 2))
+        made.curve_to(*(h + (t - b) / 6 for b, h, t in zip(before, here, there)),
+                      *(t - (a - h) / 6 for h, t, a in zip(here, there, after)), *there)
+    made.close()
+    return made
+
+
+def heptagram(x: float, y: float, radius: float) -> Path:
+    return polygon([(x + radius * sin(turn * tau * 2 / 7), y - radius * cos(turn * tau * 2 / 7)) for turn in range(7)])
+
+
+THIRDS = [(182 + 40 * sin(turn * tau / 3), 140 - 40 * cos(turn * tau / 3)) for turn in range(3)]
+
+FIRST = [
+    ("paths.unite(star, circle)", operation(paths.unite(BODY, CUTTER))),
+    ("paths.intersect(star, circle)", operation(paths.intersect(BODY, CUTTER))),
+    ("paths.subtract(star, circle)", operation(paths.subtract(BODY, CUTTER))),
+    ("paths.exclude(star, circle)", operation(paths.exclude(BODY, CUTTER))),
+    (f"paths.offset(outline, {STEP} * step)", rings),
+    ('join="miter" · "round" · "bevel"', joins),
+    ('fill_rule="nonzero" · "evenodd"', ruled),
+    ("paths.offset(paths.unite(*cells), 6)", letters),
+]
+
+LAST = [
+    ("paths.crossings(knot, width=…)", woven(knot(182, 120, 37), colors=[PALETTE.warm])),
+    ("paths.crossings(*rings, width=…)",
+     woven(*(circle(radius=66, x=x, y=y) for x, y in THIRDS), colors=[PALETTE.cool, PALETTE.rose, PALETTE.sky])),
+    ("paths.crossings(heptagram, width=…)", woven(heptagram(182, 134, 112), colors=[PALETTE.figure])),
+]
+
+
+def cell(label: str, draw, width: float, height: float):
+    return box(canvas(draw, width=width, height=height),
+               text(label, size=11, ink=PALETTE.ash, family=kit.MONO, align="center"),
+               padding=(0, 0, 12), align_items="center", fill=PALETTE.cell, border_radius=8)
+
+
+@sketch(size=(1180, 800))
+class PathOperations:
+    def setup(self):
+        self.tree = Tree(*self.context.size, padding=24, gap=14, fill=PALETTE.ground, ink=PALETTE.ink,
+                         family=kit.SANS)
+        self.tree.render([
+            text("Paths out of paths", size=18, weight=600),
+            grid([cell(label, draw, WIDTH, HEIGHT) for label, draw in FIRST],
+                 grid_template_columns="repeat(4, 1fr)", gap=12),
+            grid([cell(label, draw, 364, TALL) for label, draw in LAST],
+                 grid_template_columns="repeat(3, 1fr)", gap=12),
+        ])
+
+    def draw(self):
+        return self.tree
