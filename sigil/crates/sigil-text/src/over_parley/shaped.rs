@@ -115,6 +115,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         variations,
         font_optical_sizing,
         features,
+        lang,
         line_break,
         color,
         underline,
@@ -123,7 +124,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (line_height.map(f32::to_bits), letter_spacing.to_bits(), word_spacing.to_bits()),
-        (variations.as_str(), *font_optical_sizing, features.as_str(), *line_break, exact_color(*color), *underline, *strikethrough),
+        (variations.as_str(), *font_optical_sizing, features.as_str(), lang.as_str(), *line_break, exact_color(*color), *underline, *strikethrough),
     )
 }
 
@@ -141,6 +142,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         variations,
         font_optical_sizing,
         features,
+        lang,
         line_break,
         color,
         underline,
@@ -151,7 +153,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), *italic, stretch.map(f32::to_bits)),
         (line_height.map(f32::to_bits), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, features.as_deref()),
-        (*line_break, color.map(exact_color), *underline, *strikethrough),
+        (lang.as_deref(), *line_break, color.map(exact_color), *underline, *strikethrough),
     )
 }
 

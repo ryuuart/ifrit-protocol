@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontWeight,
-    FontWidth, IndentOptions, LayoutContext, LineHeight, StyleProperty,
+    FontWidth, IndentOptions, Language, LayoutContext, LineHeight, StyleProperty,
 };
 use sigil_core::Color;
 
@@ -81,6 +81,13 @@ pub struct Style {
     pub font_optical_sizing: OpticalSizing,
     /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
     pub features: String,
+    /// The language the text is in, as a BCP 47 tag such as `ja` or
+    /// `zh-Hant`, and empty where it is not known. A face draws a character
+    /// as the language does where it knows how, a character the family
+    /// lacks is looked for in the language's own faces, and Chinese and
+    /// Japanese lines break by their own rules where `line_break` is not
+    /// the strictest.
+    pub lang: String,
     /// How strictly the rules of where a line may break are kept.
     pub line_break: LineBreak,
     pub color: Color,
@@ -102,6 +109,7 @@ impl Default for Style {
             variations: String::new(),
             font_optical_sizing: OpticalSizing::Auto,
             features: String::new(),
+            lang: String::new(),
             line_break: LineBreak::Auto,
             color: Color::BLACK,
             underline: false,
@@ -130,6 +138,7 @@ impl Style {
             variations,
             font_optical_sizing,
             features,
+            lang,
             line_break,
             color,
             underline,
@@ -157,6 +166,7 @@ pub struct Partial {
     pub variations: Option<String>,
     pub font_optical_sizing: Option<OpticalSizing>,
     pub features: Option<String>,
+    pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
     pub color: Option<Color>,
     pub underline: Option<bool>,
@@ -164,8 +174,8 @@ pub struct Partial {
 }
 
 impl Partial {
-    /// Why Parley cannot read the features or the variations this states,
-    /// or `None` when it reads all of each. Parley sets a list as far as
+    /// Why Parley cannot read the features, the variations or the language
+    /// this states, or `None` when it reads all of each. Parley sets a list as far as
     /// the first setting it cannot read and drops the rest, so a list it
     /// cannot read whole is refused here before it is set. `normal` and
     /// nothing at all are no settings, and are read.
@@ -186,6 +196,11 @@ impl Partial {
             return Some(format!(
                 "'{text}' is not a list of variation settings as CSS writes them, such as '\"wght\" 650': {problem}"
             ));
+        }
+        if let Some(lang) = self.lang.as_deref().filter(|lang| !lang.is_empty())
+            && Language::parse(lang).is_err()
+        {
+            return Some(format!("'{lang}' is not the tag of a language, such as 'ja', 'en-GB' or 'zh-Hant'"));
         }
         None
     }
@@ -354,6 +369,7 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::LetterSpacing(style.letter_spacing));
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
+    push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
     push(style.line_break.property());
     push(StyleProperty::Brush(Ink { color: style.color, span: None }));
     push(StyleProperty::Underline(style.underline));
@@ -390,6 +406,9 @@ fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(Sty
     }
     if let Some(features) = &partial.features {
         push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
+    }
+    if let Some(lang) = &partial.lang {
+        push(StyleProperty::Locale(Language::parse(lang).ok()));
     }
     if let Some(line_break) = partial.line_break {
         push(line_break.property());
@@ -545,6 +564,36 @@ mod tests {
         for free in [LineBreak::Normal, LineBreak::Loose, LineBreak::Anywhere] {
             assert_eq!(starts(free), [0, 2], "{free:?}");
         }
+    }
+
+    #[test]
+    fn a_japanese_line_starts_with_a_wave_dash_where_another_does_not() {
+        // Two characters fit in a line, and the dash is the third.
+        let starts = |lang: &str| {
+            let style = Style {
+                family: crate::over_parley::testing::HAN.to_owned(),
+                size: 10.0,
+                lang: lang.to_owned(),
+                line_break: LineBreak::Normal,
+                ..Style::default()
+            };
+            let paragraph = Paragraph { width: Some(20.0), ..Paragraph::new("中中\u{301C}中", style) };
+            let layout = paragraph.layout(&mut fonts());
+            layout.lines.iter().map(|line| line.text.start / 3).collect::<Vec<_>>()
+        };
+        assert_eq!(starts("ja"), [0, 2]);
+        assert_eq!(starts("zh-Hant-TW"), [0, 2]);
+        assert_eq!(starts("en"), [0, 1, 3]);
+        assert_eq!(starts(""), [0, 1, 3]);
+    }
+
+    #[test]
+    fn a_language_that_is_not_a_tag_is_named() {
+        let partial = |lang: &str| Partial { lang: Some(lang.to_owned()), ..Partial::default() };
+        for lang in ["", "ja", "en-GB", "zh-Hant"] {
+            assert_eq!(partial(lang).unread(), None, "{lang}");
+        }
+        assert!(partial("Japanese, please").unread().is_some_and(|problem| problem.starts_with("'Japanese, please' is not the tag")));
     }
 
     #[test]

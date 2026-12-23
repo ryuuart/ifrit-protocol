@@ -47,9 +47,9 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 15] = [
+const STYLE: [&str; 16] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
-    "variations", "font_optical_sizing", "features", "line_break", "color", "underline", "strikethrough",
+    "variations", "font_optical_sizing", "features", "lang", "line_break", "color", "underline", "strikethrough",
 ];
 
 /// How lines are aligned, each by the name Python gives it.
@@ -123,6 +123,7 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
                 partial.font_optical_sizing = Some(named(&OPTICAL_SIZINGS, &name, "a way to size a face optically")?);
             }
             "features" => partial.features = Some(value.extract()?),
+            "lang" => partial.lang = Some(value.extract()?),
             "line_break" => {
                 let name: String = value.extract()?;
                 partial.line_break = Some(named(&LINE_BREAKS, &name, "a strictness of line breaking")?);

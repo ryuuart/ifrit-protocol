@@ -31,7 +31,7 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
-              "features": '"liga" 0', "line_break": "loose", "color": "#ff0000", "underline": True, "strikethrough": True}
+              "features": '"liga" 0', "lang": "ja", "line_break": "loose", "color": "#ff0000", "underline": True, "strikethrough": True}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -221,6 +221,19 @@ def test_line_break_says_how_strictly_the_rules_of_breaking_are_kept():
     assert starts(spans=[(1, 3, {"line_break": "anywhere"})]) == [0, 2]
     with pytest.raises(ValueError, match="'tight' is not a strictness of line breaking: use auto, loose, normal, "):
         starts(line_break="tight")
+
+
+def test_the_language_of_a_text_chooses_the_rules_its_lines_break_by():
+    # Two characters fit in a line, and the wave dash is the third.
+    def starts(**style):
+        layout = text.layout("\u4e2d\u4e2d\u301c\u4e2d", size=10, width=20, family="Sigil Instrument Han Sans",
+                             line_break="normal", **style)
+        return [line.start for line in layout.lines]
+
+    assert starts() == starts(lang="en") == [0, 1, 3]
+    assert starts(lang="ja") == starts(spans=[(1, 3, {"lang": "ja"})]) == [0, 2]
+    with pytest.raises(ValueError, match="'Japanese please' is not the tag of a language, such as 'ja'"):
+        starts(lang="Japanese please")
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):

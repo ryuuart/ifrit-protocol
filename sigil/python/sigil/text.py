@@ -333,6 +333,13 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``"opsz"`` choose the drawing instead. ``"none"`` leaves the face at
     the optical size it has by itself.
 
+    ``lang`` is the language the text is in, as HTML's attribute of that
+    name writes it: a tag such as ``"ja"``, ``"en-GB"`` or ``"zh-Hant"``.
+    A face that draws a character differently for a language draws it so,
+    a character the family lacks is looked for in the language's own
+    faces, and Chinese and Japanese lines break by their own rules where
+    ``line_break`` is ``"normal"`` or ``"loose"``.
+
     ``line_break`` is CSS's too: how strictly the rules of where a line
     may break are kept. ``"strict"``, which ``"auto"`` is here, keeps a
     small kana and the prolonged sound mark from starting a line,
