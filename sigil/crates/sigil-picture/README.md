@@ -6,8 +6,11 @@ pixels.
 A **`Picture`** is a list of operations (`Op`): fills, strokes, glyph
 runs, images, surfaces, and layers pushed and popped. It has no size and
 no resolution. It compares with `==`, and `transcript()` prints it as text a
-person can read and a test can compare. Everything that draws ends as a
-picture: a graphics' strokes, a typeset paragraph, a painted page.
+person can read and a test can compare. The line of a glyph run says
+`coords` and where on each axis its variable face stands, from -1 to 1,
+where that is not the face's default, so two weights or two optical sizes
+read apart. Everything that draws ends as a picture: a graphics' strokes, a
+typeset paragraph, a painted page.
 
 Geometry and brushes are `kurbo`'s and `peniko`'s, re-exported, so a
 caller spells one vocabulary. A `Layer` groups what is drawn inside it
@@ -177,7 +180,8 @@ one asks the same questions of it: `subpaths` takes it apart, `is_closed`
 says whether every subpath is, `points` answers the corners of the
 straight lines that stand for its curves within a tolerance, `length` its
 length, `sample` the place a distance along it and the heading there,
-`contains` whether a point is in the area it fills by either rule, and
+`contains` whether a point is in the area it fills by either rule, as the
+executors fill it beside a curve that loops or turns back too, and
 `nearest` the place on it nearest a point and how far along that is.
 A segment that goes nowhere has no heading of its own, and the heading is
 that of the nearest that does; `heading` answers the same for one segment
