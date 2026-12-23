@@ -28,8 +28,10 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from numbers import Real
 from typing import Any, Literal, NamedTuple, TypeAlias
 
+from sigil._checked import count, number
 from sigil._native import Path
 from sigil.color import rgba, with_alpha
 from sigil.scales import Band, Format, Scale
@@ -442,6 +444,16 @@ def _curve(name: str) -> str:
     return name
 
 
+def _sized(name: str, value: float) -> float:
+    """How wide, round or far across a mark is: a number of 0 or more."""
+    return number(name, value, "a number of 0 or more", least=0.0)
+
+
+def _radius(value: Any) -> float | None:
+    """A dot's radius as its record has it, ``None`` where there is none, or no number to draw one by."""
+    return None if value is None or isinstance(value, Real) and not math.isfinite(value) else _sized("radius", value)
+
+
 def _dashes(pattern: Sequence[float] | None) -> tuple | None:
     return None if pattern is None else tuple(pattern)
 
@@ -451,8 +463,8 @@ def line(data: Iterable | Callable, *, x: Channel | None = None, y: Channel | No
          samples: int = 240) -> Layer:
     """A line through data in the order it is given, or along a function of x."""
     given = callable(data)
-    return _Line(None if given else _coordinates(data, x, y, None), data if given else None, samples, _curve(curve),
-                 None, stroke, stroke_width, _dashes(stroke_dasharray))
+    return _Line(None if given else _coordinates(data, x, y, None), data if given else None,
+                 count("samples", samples, least=1), _curve(curve), None, stroke, _sized("stroke_width", stroke_width), _dashes(stroke_dasharray))
 
 
 def area(data: Iterable | Callable, *, x: Channel | None = None, y: Channel | None = None, base: Any = None,
@@ -464,8 +476,8 @@ def area(data: Iterable | Callable, *, x: Channel | None = None, y: Channel | No
     the end of the y domain nearest 0.
     """
     given = callable(data)
-    return _Area(None if given else _coordinates(data, x, y, base), data if given else None, samples, _curve(curve),
-                 base if given else None, fill)
+    return _Area(None if given else _coordinates(data, x, y, base), data if given else None,
+                 count("samples", samples, least=1), _curve(curve), base if given else None, fill)
 
 
 def bars(data: Iterable, *, x: Channel | None = None, y: Channel | None = None, base: Any = None, fill: Any = None,
@@ -479,7 +491,8 @@ def bars(data: Iterable, *, x: Channel | None = None, y: Channel | None = None, 
     function of the record that answers one.
     """
     return _Bars(tuple((along, value, _each(base, record), _each(fill, record))
-                       for along, value, record in _pairs(data, x, y)), width, corner_radius)
+                       for along, value, record in _pairs(data, x, y)), None if width is None else _sized("width", width),
+                 _sized("corner_radius", corner_radius))
 
 
 def dots(data: Iterable, *, x: Channel | None = None, y: Channel | None = None, radius: float | Channel = 3.0,
@@ -493,9 +506,12 @@ def dots(data: Iterable, *, x: Channel | None = None, y: Channel | None = None, 
     made round the origin with a radius of 1, as :mod:`sigil.shapes` makes
     its shapes.
     """
-    return _Dots(tuple((along, value, float(radius) if isinstance(radius, (int, float)) else _read(radius, record, 0),
-                        _each(fill, record)) for along, value, record in _pairs(data, x, y)),
-                 stroke, stroke_width, symbol)
+    every = _sized("radius", radius) if isinstance(radius, (Real, type(None))) else None
+    # A dot with no radius has no place, so it is left out as one with no value is.
+    read = [(along, value, _radius(_read(radius, record, 0)) if every is None else every, record)
+            for along, value, record in _pairs(data, x, y)]
+    return _Dots(tuple((along, None if across is None else value, across or 0.0, _each(fill, record))
+                       for along, value, across, record in read), stroke, _sized("stroke_width", stroke_width), symbol)
 
 
 def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float = 1.0,
@@ -504,7 +520,7 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
     def listed(values: Any) -> tuple:
         return tuple(values) if isinstance(values, Iterable) and not isinstance(values, str) else (values,)
 
-    return _Rules(listed(x), listed(y), stroke, stroke_width, _dashes(stroke_dasharray))
+    return _Rules(listed(x), listed(y), stroke, _sized("stroke_width", stroke_width), _dashes(stroke_dasharray))
 
 
 def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: str = "center",

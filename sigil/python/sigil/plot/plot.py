@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import datetime
 import itertools
+import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from numbers import Real
 from typing import Any
 
 from sigil import scales
@@ -111,7 +113,7 @@ def _scale(name: str, given: Any) -> Scale:
 
 def _found(name: str, layers: Sequence[Layer], x: Scale | None, y: Scale | None) -> Scale:
     """The scale that shows everything the layers hold along x or y."""
-    values = [value for layer in layers for value in layer.values(name, x, y) if value is not None and value == value]
+    values = [value for layer in layers for value in layer.values(name, x, y) if value is not None and not (isinstance(value, Real) and not math.isfinite(value))]
     if not values:
         return scales.linear()
     if any(isinstance(value, str) for value in values) or any(layer.names(name, x, y) for layer in layers):

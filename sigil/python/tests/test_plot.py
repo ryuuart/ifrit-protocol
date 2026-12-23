@@ -1,6 +1,7 @@
 """A plot: where its layers draw, what its scales are found to be, the room its axes take, and when it is painted anew."""
 
 import datetime
+import math
 import subprocess
 import sys
 
@@ -232,3 +233,35 @@ def test_dots_take_a_symbol_and_every_layer_draws_on_a_graphics_with_no_tree():
     left, top, right, bottom = graphics.finish().ink_bounds()
     # What a picture answers of its ink is a little more than the ink.
     assert 0 <= left < 40 and 170 < right < 210 and 0 <= top < 40 and 70 < bottom < 110
+
+
+def test_a_datum_that_is_no_finite_number_leaves_a_gap_and_does_not_stretch_the_plot():
+    def places(*layers):
+        seen = []
+        paint(Graphics(100, 60), *layers, lambda graphics, field: seen.append((field.y.domain, field.x.domain)))
+        return seen
+
+    assert places(line([1, math.inf, 3])) == places(line([1, None, 3]))
+    assert places(dots([1, -math.inf, 3])) == places(dots([1, None, 3]))
+    shown = [dots([(0, 1, 2), (1, 2, radius), (2, 3, 2)], radius=lambda record: record[2]) for radius in
+             (math.nan, None, 2)]
+    assert shown[0] == shown[1] != shown[2]
+
+
+def test_what_no_mark_can_be_drawn_by_is_refused_by_name():
+    for make in (lambda **stated: line([1, 2], **stated), lambda **stated: dots([1, 2], **stated),
+                 lambda **stated: rules(y=1, **stated)):
+        for width in (-1, math.nan):
+            with pytest.raises(ValueError, match="'stroke_width'"):
+                make(stroke_width=width)
+    for name in ("width", "corner_radius"):
+        with pytest.raises(ValueError, match=f"'{name}'"):
+            bars([1, 2], **{name: -5})
+    for radius in (-1, math.nan, lambda record: -1):
+        with pytest.raises(ValueError, match="'radius'"):
+            dots([1, 2], radius=radius)
+    for make in (line, area):
+        with pytest.raises(ValueError, match="'samples' is at least 1"):
+            make(math.sin, samples=0)
+        with pytest.raises(TypeError, match="'samples' takes a whole number"):
+            make(math.sin, samples=2.5)
