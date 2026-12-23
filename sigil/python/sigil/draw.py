@@ -61,6 +61,11 @@ def _usable(verb: str, paint):
     return paint
 
 
+def _named(given) -> str:
+    """What a refusal calls ``given``: a composition by its kind, as its programs would run on for pages."""
+    return f"a composition ({type(given).__name__})" if isinstance(given, composition.Node) else repr(given)
+
+
 class _State:
     """The paint, type and placement a graphics draws with.
 
@@ -491,7 +496,7 @@ class Graphics:
         units.
         """
         if not isinstance(image, Image) and (source is not None or image_rendering != "auto"):
-            raise TypeError(f"image() takes a source and an image_rendering for an Image, not for {image!r}")
+            raise TypeError(f"image() takes a source and an image_rendering for an Image, not for {_named(image)}")
         if composition.is_maker(image):
             width = image.width if width is None else width
             height = image.height if height is None else height
@@ -595,7 +600,7 @@ class Graphics:
                     raise ValueError("instances() takes a fill and a stroke for a shape; an image is coloured by its tint")
                 alone.image(mark, -mark.width / 2, -mark.height / 2)
             else:
-                raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {mark!r}")
+                raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {_named(mark)}")
             picture = alone.picture
         if isinstance(mark, (Graphics, Picture)) and picture.surfaces():
             raise ValueError("a graphics or a picture drawn at many places shows no composition and is painted with none")

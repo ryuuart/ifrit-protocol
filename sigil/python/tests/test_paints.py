@@ -122,3 +122,14 @@ def test_an_image_has_a_pixel_at_least():
     for width, height in ((0, 0), (0, 4), (4, 0)):
         with pytest.raises(ValueError, match=f"an image {width} by {height} has no pixels"):
             Image.from_rgba8(width, height, b"")
+
+
+def test_a_composition_that_is_refused_is_named_by_its_kind_and_not_by_its_program():
+    from sigil import fills
+
+    pen, noise = Graphics(10, 10), fills.turbulence("red", "blue")
+    for refused in (lambda: pen.image(noise, 0, 0, 4, 4, image_rendering="pixelated"),
+                    lambda: pen.instances(noise, [(1, 1)])):
+        with pytest.raises(TypeError, match=r"not (for )?a composition \(Shader\)$") as refusal:
+            refused()
+        assert "fn " not in str(refusal.value)
