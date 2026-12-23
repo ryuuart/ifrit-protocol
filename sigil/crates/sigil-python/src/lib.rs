@@ -24,7 +24,7 @@ mod world;
 #[pymodule]
 mod _native {
     #[pymodule_export]
-    use crate::brush::{check_brush, lay_dabs};
+    use crate::brush::{check_brush, hatch_path, lay_dabs, ribbon_path};
     #[pymodule_export]
     use crate::convert::{parse_color, parse_duration, set_reporter};
     #[pymodule_export]

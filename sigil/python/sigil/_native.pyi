@@ -91,6 +91,20 @@ def lay_dabs(path: Path, brush: object, hand: Sequence[Buffer], seed: int,
     they stand at. An empty one was not observed.
     """
 
+def hatch_path(region: Path, spacing: Sequence[float], angle: float, jitter: float, seed: int, even_odd: bool) -> Path:
+    """Lines side by side cut to what `region` fills, each a subpath: `spacing`
+    apart, or standing across the region by several of them, running at
+    `angle` radians, with each end moved aside by as much as `jitter` of the
+    spacing.
+    """
+
+def ribbon_path(path: Path, width: Sequence[float], width_by: Sequence[object], hand: Sequence[Buffer],
+                part: tuple[float, float]) -> Path:
+    """The outline of a band along `path`, `width` wide, or as wide along it as
+    several of them say, times what each of `width_by` answers. `hand` is
+    what was observed along the path, as `lay_dabs` takes it.
+    """
+
 def combine_paths(operation: str, paths: Sequence[tuple[Path, bool]]) -> Path:
     """The path round what `operation` keeps of the areas `paths` fill, each
     read by the even-odd rule where the flag beside it says so.

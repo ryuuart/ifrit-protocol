@@ -6,7 +6,7 @@ use sigil_core::{Error, Result};
 use crate::between::along;
 use crate::brush::{Brush, ScatterOver, Spacing};
 use crate::rail::Rail;
-use crate::reading::{Draw, Driven, Reading};
+use crate::reading::{Draw, Driven, Reading, share};
 use crate::stroke::Stroke;
 
 /// The most dabs one call lays, landed or not.
@@ -99,22 +99,8 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
             if distance > to {
                 break;
             }
-            let mut reading = Reading {
-                seed: stroke.seed,
-                subpath: subpath as u64,
-                step,
-                bristle: 0,
-                copy: 0,
-                pressure: 0.0,
-                speed: stroke.reading(&speeds, 0.0, distance, length),
-                tilt: stroke.reading(&stroke.tilt, 0.0, distance, length),
-                azimuth: stroke.reading(&stroke.azimuth, 0.0, distance, length),
-                twist: stroke.reading(&stroke.twist, 0.0, distance, length),
-                distance,
-                progress: if length > 0.0 { distance / length } else { 0.0 },
-            };
-            let own = along(&brush.pressure, reading.progress);
-            reading.pressure = stroke.reading(&stroke.pressure, own, distance, length);
+            let mut reading = Reading::of(stroke, &speeds, along(&brush.pressure, share(distance, length)), distance, length);
+            (reading.subpath, reading.step) = (subpath as u64, step);
             let pressed = reading.factor(Driven::Size, &brush.size_by, false);
             let width = brush.size * pressed;
 

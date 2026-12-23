@@ -210,6 +210,85 @@ def test_a_brush_is_a_value():
     assert not painted(Path()).any()
 
 
+REGION = Path.from_svg("M40 20H160V80H40Z")
+
+
+def test_a_hatching_is_lines_a_brush_paints_inside_a_region():
+    upright = brush.hatch(Path.from_svg("M35 20H165V80H35Z"), 10, angle="90deg")
+    assert [round(line.bounds()[0], 6) for line in upright.subpaths()] == [*range(160, 39, -10)]
+    alpha = painted(brush.hatch(REGION, 20, angle=0), Brush(size=4))[..., 3]
+    # Lines at the multiples of twenty that are inside, of which the last lies on the edge.
+    assert alpha[40, 60] == alpha[60, 60] == 255 and not alpha[50].any()
+    holed = Path.from_svg("M40 20H160V80H40Z M80 30H120V70H80Z")
+    assert painted(brush.hatch(holed, 20, angle=0), Brush(size=4))[40, 100, 3] == 255
+    assert painted(brush.hatch(holed, 20, angle=0, fill_rule="evenodd"), Brush(size=4))[40, 100, 3] == 0
+    assert brush.hatch(REGION, jitter=0.2, seed="a") == brush.hatch(REGION, jitter=0.2, seed="a")
+    assert brush.hatch(REGION, jitter=0.2, seed="a") != brush.hatch(REGION, jitter=0.2, seed="b")
+    widening = [line.bounds()[1] for line in brush.hatch(REGION, (5, 15), angle=0).subpaths()]
+    assert widening[0] == 22.5 and (np.diff(widening, 2) > 0).all() and 5 < widening[1] - widening[0] < 7
+
+    for said in [{"spacing": 0}, {"spacing": ()}, {"angle": "45"}, {"jitter": -1}, {"spacing": 1e-6}]:
+        with pytest.raises(ValueError, match=f"'{next(iter(said))}'"):
+            brush.hatch(REGION, **said)
+    with pytest.raises(ValueError, match="nonzero or evenodd"):
+        brush.hatch(REGION, fill_rule="odd")
+
+
+def test_a_ribbon_is_a_path_as_wide_as_the_hand_says():
+    assert brush.ribbon(LINE, 20).bounds() == (40, 40, 160, 60)
+    assert brush.ribbon(LINE, 20, width_by=Drive("pressure"), pressure=0.5).bounds() == (40, 45, 160, 55)
+    leaf = brush.ribbon(LINE, (0, 20, 0))
+    assert leaf.contains(100, 41) and not leaf.contains(45, 45) and leaf.contains(41, 50)
+    assert brush.ribbon(LINE, (0, 20, 0), at=(0, 5, 120)).contains(45, 41)
+    assert brush.ribbon(LINE, 20, end=0.5).bounds() == (40, 40, 100, 60)
+    with pytest.raises(ValueError, match="'width_by' reads neither"):
+        brush.ribbon(LINE, 20, width_by=Drive("random"))
+    with pytest.raises(TypeError, match="'width_by' is a Drive"):
+        brush.ribbon(LINE, 20, width_by=0.5)
+    with pytest.raises(ValueError, match="'width'"):
+        brush.ribbon(LINE, -2)
+
+
+@pytest.mark.parametrize("name", STOCK)
+def test_a_fill_covers_its_region_and_nothing_outside_it(name):
+    graphics = Graphics(200, 100)
+    brush.fill(graphics, REGION, getattr(brush, name), color="black")
+    alpha = covered(graphics)[..., 3]
+    inside = alpha[20:80, 40:160]
+    assert alpha.astype(int).sum() == inside.astype(int).sum()
+    # Every part of the region is reached.
+    assert (inside.reshape(6, 10, 12, 10).max(axis=(1, 3)) > 0).all()
+
+
+def test_a_fill_gathers_at_its_edge_and_its_strokes_move_with_it():
+    def filled(region=REGION, **said):
+        graphics = Graphics(200, 100)
+        graphics.stroke("black")
+        brush.fill(graphics, region, Brush(size=20, opacity=0.4), **said)
+        return covered(graphics)[..., 3].astype(int)
+
+    plain, gathered = filled(), filled(edge=0.5)
+    assert plain[50, 100] == gathered[50, 100] == 102
+    assert plain[50, 42] == 102 and gathered[50, 42] == pytest.approx(255 * (1 - 0.6 * 0.8), abs=1)
+    assert filled(Path.from_svg("M50 50H51V51H50Z")).any()
+    for refused in (-0.1, 1.5):
+        with pytest.raises(ValueError, match="'edge'"):
+            filled(edge=refused)
+    with pytest.raises(TypeError, match="'brush' takes a Brush"):
+        brush.fill(Graphics(9, 9), REGION, None)
+    graphics = Graphics(9, 9)
+    graphics.no_stroke()
+    with pytest.raises(ValueError, match="give fill\\(\\) a color"):
+        brush.fill(graphics, REGION, brush.ink)
+
+    def drawn(aside):
+        graphics = Graphics(200, 100)
+        brush.fill(graphics, REGION.transformed((1, 0, 0, 1, aside, 0)), brush.charcoal, color="black")
+        return covered(graphics)[..., 3]
+
+    assert (drawn(0)[:, 40:160] == drawn(16)[:, 56:176]).mean() > 0.99
+
+
 def test_what_is_no_brush_or_no_paper_is_refused_with_nothing_drawn():
     graphics = Graphics(200, 100)
     for refused in (None, "ink", brush):

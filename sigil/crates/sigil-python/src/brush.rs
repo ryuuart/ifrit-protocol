@@ -1,7 +1,7 @@
 use pyo3::buffer::PyBuffer;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
-use sigil_brush::{Drive, Input, ScatterOver, Spacing, Stroke};
+use sigil_brush::{Drive, Hatch, Input, ScatterOver, Spacing, Stroke};
 
 use crate::convert::refused;
 use crate::outline::Path;
@@ -149,4 +149,43 @@ pub(crate) fn lay_dabs<'py>(
         bytes(py, dabs.scales.into_iter().flatten()),
         bytes(py, dabs.opacities.into_iter().map(f64::from)),
     ))
+}
+
+/// Lines side by side cut to what `region` fills, each a subpath: `spacing`
+/// apart, or standing across the region by several of them, running at
+/// `angle` radians, with each end moved aside by as much as `jitter` of the
+/// spacing.
+#[pyfunction]
+pub(crate) fn hatch_path(
+    py: Python<'_>,
+    region: PyRef<'_, Path>,
+    spacing: Vec<f64>,
+    angle: f64,
+    jitter: f64,
+    seed: u64,
+    even_odd: bool,
+) -> PyResult<Path> {
+    let region = &region.inner;
+    let lines = Hatch { spacing, angle, jitter, seed, even_odd };
+    let inner = py.detach(|| sigil_brush::hatch(region, &lines)).map_err(refused)?;
+    Ok(Path { inner })
+}
+
+/// The outline of a band along `path`, `width` wide, or as wide along it as
+/// several of them say, times what each of `width_by` answers. `hand` is
+/// what was observed along the path, as `lay_dabs` takes it.
+#[pyfunction]
+pub(crate) fn ribbon_path(
+    py: Python<'_>,
+    path: PyRef<'_, Path>,
+    width: Vec<f64>,
+    width_by: Vec<Driven>,
+    hand: Hand,
+    part: (f64, f64),
+) -> PyResult<Path> {
+    let stroke = stroke(py, hand, 0, part)?;
+    let width_by = drives(width_by)?;
+    let path = &path.inner;
+    let inner = py.detach(|| sigil_brush::ribbon(path, &width, &width_by, &stroke)).map_err(refused)?;
+    Ok(Path { inner })
 }

@@ -1,12 +1,13 @@
 """Natural-media brushes: a path painted by a tip put down many times along it.
 
 :func:`paint` paints a path with a brush, in the pen's stroke colour or
-one it is given::
+one it is given, and :func:`fill` covers a region with one::
 
     from sigil import brush
 
     brush.paint(graphics, path, brush.charcoal)
     brush.paint(graphics, path, brush.ink, size=24, color="crimson")
+    brush.fill(graphics, leaf, brush.watercolor, color="seagreen", edge=0.6)
 
 A :class:`Brush` is a value. The stock ones are ``pencil``, ``ink``,
 ``nib``, ``marker``, ``charcoal``, ``pastel``, ``crayon``, ``dry_brush``,
@@ -26,6 +27,13 @@ stands evenly along the path. ``seconds=`` says when the hand was where,
 and the speed is worked out from it. Where nothing is said the brush presses as
 its own ``pressure`` says, which is what gives a stock stroke its ends.
 
+Two paths are made for a brush or beside one. :func:`hatch` answers lines
+cut to a region, each a stroke, and :func:`ribbon` the outline of a band
+whose width follows the hand, to be filled with any paint::
+
+    brush.paint(graphics, brush.hatch(leaf, 12, angle="30deg"), brush.pencil)
+    graphics.path(brush.ribbon(line, (0, 40, 0)))
+
 The same call draws the same stroke. ``seed`` draws another by the same
 brush, and ``end`` paints the stroke as far as it has come, so one can be
 written while it is watched.
@@ -43,17 +51,18 @@ from ._angle import read as read_angle
 from ._checked import count, number, numbers
 from ._checked import seed as read_seed
 from ._length import read as read_length
-from ._native import Gradient, Image, Path, check_brush, lay_dabs
+from ._native import Gradient, Image, Path, check_brush, hatch_path, lay_dabs, ribbon_path
 from ._numpy import numpy
 from .color import Color, rgba
 from .draw import Graphics
+from .paths import FillRule
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
 __all__ = [
-    "Brush", "Dabs", "Drive", "charcoal", "crayon", "dabs", "dry_brush", "ink", "marker", "nib", "paint", "pastel",
-    "pencil", "spray", "watercolor",
+    "Brush", "Dabs", "Drive", "charcoal", "crayon", "dabs", "dry_brush", "fill", "hatch", "ink", "marker", "nib",
+    "paint", "pastel", "pencil", "ribbon", "spray", "watercolor",
 ]
 
 #: What a drive reads at each dab.
@@ -184,11 +193,7 @@ class Brush:
         object.__setattr__(self, "pressure", _run("pressure", self.pressure))
         for name in ("size_by", "dab_by", "spacing_by", "offset_by", "scatter_by", "density_by", "flow_by",
                      "roundness_by", "rotate_by"):
-            given = getattr(self, name)
-            drives = given if isinstance(given, (list, tuple)) else (given,)
-            if not all(isinstance(drive, Drive) for drive in drives):
-                raise TypeError(f"'{name}' of a brush is a Drive or several, not {given!r}")
-            object.__setattr__(self, name, tuple(drives))
+            object.__setattr__(self, name, _drives(name, getattr(self, name)))
         check_brush(self)
 
     @property
@@ -225,13 +230,9 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
     """
     _is_brush(brush)
     numbers(start=start, end=end)
-    hand = [_observed("pressure", pressure), _observed("speed", speed), _observed("tilt", tilt),
-            _observed("azimuth", azimuth), _observed("twist", twist), _observed("seconds", seconds), _observed("at", at)]
-    seed = read_seed(seed)
-    # A whole number and its negative seed Python's chance alike, and its text does not.
-    drawn = random.Random(str(seed) if isinstance(seed, int) and seed < 0 else seed).getrandbits(64)
+    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, seconds=seconds, at=at)
     places, turns, sizes, opacities = (numpy.frombuffer(bytearray(laid)) for laid in
-                                       lay_dabs(path, brush, hand, drawn, (start, end)))
+                                       lay_dabs(path, brush, hand, _chance(seed), (start, end)))
     return Dabs(places.reshape(-1, 2), turns, sizes.reshape(-1, 2), opacities)
 
 
@@ -257,24 +258,67 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
 
     However many dabs a stroke has, they are one operation of the picture.
     """
+    brush, colored = _loaded("paint", graphics, brush, color, size)
+    laid = dabs(path, brush, seed=seed, pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist,
+                seconds=seconds, at=at, start=start, end=end)
+    _lay_on(graphics, brush, laid, colored)
+
+
+def fill(graphics: Graphics, region: Path, brush: Brush, *, color: Color | None = None, size: float | None = None,
+         seed: int | str = 0, angle: float | str = "45deg", edge: float = 0.0) -> None:
+    """Covers what ``region`` fills with ``brush``, laid in strokes side by side and cut off at its outline.
+
+    The strokes run at ``angle``, close enough together that they overlap,
+    pressed evenly; ``color``, ``size`` and ``seed`` are as :func:`paint`
+    takes them. ``edge``, from 0 to 1, is how much the colour gathers along
+    the inside of the outline, as a wash dries darker there: a second,
+    narrower stroke of the brush that faint. A region that moves keeps its
+    strokes. It is read by the nonzero rule.
+
+    For lines that stand apart, paint a :func:`hatch`.
+    """
+    brush, colored = _loaded("fill", graphics, brush, color, size)
+    if not 0.0 <= number("edge", edge) <= 1.0:
+        raise ValueError(f"'edge' is from 0 to 1, not {edge}")
+    apart = brush.size * _OVERLAP
+    # Two spacings that are alike stand from the region's own edge, and so move with it.
+    strokes = hatch(region, (apart, apart), angle=angle, jitter=0.25, seed=seed)
+    _lay_on(graphics, brush, dabs(strokes, brush, seed=seed, pressure=1.0), colored, clip=region)
+    if edge:
+        rim = replace(brush, size=brush.size * _RIM, opacity=brush.opacity * edge)
+        _lay_on(graphics, rim, dabs(region, rim, seed=seed, pressure=1.0), colored, clip=region)
+
+
+#: How far one stroke of a fill is from the next, as a share of the brush's size.
+_OVERLAP = 0.7
+
+#: How wide the stroke is that gathers at the edge of a fill, half of it inside, as a share of the brush's size.
+_RIM = 0.4
+
+
+def _loaded(verb: str, graphics: Graphics, brush: Brush, color: Color | None,
+            size: float | None) -> tuple[Brush, tuple[float, float, float, float]]:
+    """The brush at the size it is asked for, and the colour it paints in, the pen's stroke where none is given."""
     _is_brush(brush)
     if color is None:
         color = graphics._state.stroke
         if not isinstance(color, (str, tuple, list)):
-            raise ValueError(f"a brush paints in a colour, and the pen's stroke is {color!r}: give paint() a color")
-    red, green, blue, alpha = rgba(color)
-    if size is not None:
-        brush = replace(brush, size=size)
-    laid = dabs(path, brush, seed=seed, pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist,
-                seconds=seconds, at=at, start=start, end=end)
+            raise ValueError(f"a brush paints in a colour, and the pen's stroke is {color!r}: give {verb}() a color")
+    return brush if size is None else replace(brush, size=size), rgba(color)
+
+
+def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, float, float, float],
+            clip: Path | None = None) -> None:
+    """Puts a brush's tip at every dab in one colour, and the whole of them on the surface as the brush says."""
     if not len(laid.at):
         return
+    red, green, blue, alpha = color
     colors = numpy.empty((len(laid.at), 4))
     colors[:] = red, green, blue, 1
     colors[:, 3] = laid.opacity
 
     opacity = alpha * brush.opacity
-    if opacity == 1.0 and brush.blend == "normal" and brush.paper is None:
+    if opacity == 1.0 and brush.blend == "normal" and brush.paper is None and clip is None:
         _put(graphics, brush, laid, colors)
         return
     if brush.paper is not None:
@@ -282,7 +326,7 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
         tried = Graphics(1, 1)
         tried.fill(brush.paper)
         tried.rect(0, 0, 1, 1)
-    with graphics.layer(opacity=opacity, blend=brush.blend):
+    with graphics.layer(opacity=opacity, blend=brush.blend, clip=clip):
         _put(graphics, brush, laid, colors)
         if brush.paper is not None:
             reach = laid.scale.max()
@@ -292,6 +336,44 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
                 graphics.no_stroke()
                 graphics.fill(brush.paper)
                 graphics.rect(left, top, right - left, bottom - top)
+
+
+def hatch(region: Path, spacing: float | Sequence[float] = 8.0, *, angle: float | str = "45deg", jitter: float = 0.0,
+          seed: int | str = 0, fill_rule: FillRule = "nonzero") -> Path:
+    """Lines side by side cut to what ``region`` fills, each a stroke of its own for :func:`paint`.
+
+    ``spacing`` is how far one line is from the next. One number stands
+    them at multiples of it from the origin, so regions hatched alike meet
+    and one that moves passes over its lines; several stand evenly across
+    the region, for lines that crowd towards one side of it.
+
+    ``angle`` is the way the lines run, in radians or CSS's text.
+    ``jitter`` moves each end of a line aside by as much as that share of
+    the spacing, by the chance of ``seed``.
+    """
+    if fill_rule not in ("nonzero", "evenodd"):
+        raise ValueError(f"'{fill_rule}' is not a fill rule: use nonzero or evenodd")
+    return hatch_path(region, _run("spacing", spacing), read_angle("angle", angle), number("jitter", jitter),
+                      _chance(seed), fill_rule == "evenodd")
+
+
+def ribbon(path: Path, width: float | Sequence[float], *, width_by: Drives = (), pressure: Observed = None,
+           speed: Observed = None, tilt: Observed = None, azimuth: Observed = None, twist: Observed = None,
+           seconds: Observed = None, at: Observed = None, start: float = 0.0, end: float = 1.0) -> Path:
+    """The outline of a band along ``path``, a path to be filled with any paint, stroked or clipped to.
+
+    ``width`` is how wide the band is, one number for all of it or a run of
+    them that stands along the path as a ``pressure`` does, so
+    ``(0, 20, 0)`` swells in the middle and comes to a point at both ends.
+    ``width_by`` drives it by what the hand did, which is said as
+    :func:`paint` takes it.
+
+    The band goes round a corner in an arc, and along a closed subpath it is
+    a ring. Where it lies over itself it is filled once, by the nonzero rule.
+    """
+    numbers(start=start, end=end)
+    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, seconds=seconds, at=at)
+    return ribbon_path(path, _run("width", width), _drives("width_by", width_by), hand, (start, end))
 
 
 def _is_brush(brush: object) -> None:
@@ -343,6 +425,27 @@ def _centred(tip: Path) -> Path:
         raise ValueError("the 'tip' of a brush is a path that covers something")
     scale = 1 / longer
     return tip.transformed((scale, 0, 0, scale, -scale * (left + right) / 2, -scale * (top + bottom) / 2))
+
+
+def _drives(name: str, value: object) -> tuple[Drive, ...]:
+    """One drive or several, as a tuple of them."""
+    drives = tuple(value) if isinstance(value, (list, tuple)) else (value,)
+    if not all(isinstance(drive, Drive) for drive in drives):
+        raise TypeError(f"'{name}' is a Drive or several, not {value!r}")
+    return drives
+
+
+def _chance(seed: object) -> int:
+    """The number the crate draws from, for what a sketch gives as a seed."""
+    seed = read_seed(seed)
+    # A whole number and its negative seed Python's chance alike, and its text does not.
+    return random.Random(str(seed) if isinstance(seed, int) and seed < 0 else seed).getrandbits(64)
+
+
+def _hand(**observed: object) -> list[NDArray]:
+    """What was observed along a path, each a run of numbers, in the order the crate takes them."""
+    return [_observed(name, observed[name])
+            for name in ("pressure", "speed", "tilt", "azimuth", "twist", "seconds", "at")]
 
 
 def _run(name: str, value: object) -> tuple[float, ...]:

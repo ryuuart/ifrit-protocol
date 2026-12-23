@@ -5,11 +5,17 @@ use kurbo::{BezPath, ParamCurve, ParamCurveDeriv, PathEl, PathSeg, Point, Vec2};
 /// The fewest and the most places a curve is measured at.
 const STEPS: (f64, f64) = (8.0, 1024.0);
 
+/// One measured place of a path.
 #[derive(Clone, Copy, Debug)]
-struct Station {
-    distance: f64,
-    point: Point,
-    heading: f64,
+pub(crate) struct Station {
+    pub(crate) distance: f64,
+    pub(crate) point: Point,
+    pub(crate) heading: f64,
+}
+
+/// How far it is from one heading to another, the shorter way round.
+pub(crate) fn turn(from: f64, to: f64) -> f64 {
+    (to - from + PI).rem_euclid(TAU) - PI
 }
 
 /// One subpath measured by distance: where it is and which way it runs at
@@ -22,12 +28,24 @@ struct Station {
 #[derive(Debug)]
 pub(crate) struct Rail {
     stations: Vec<Station>,
+    /// Whether it ends where it starts, by closing.
+    pub(crate) closed: bool,
 }
 
 impl Rail {
     /// A rail for each subpath that has a segment, or that is a point and
     /// closed, which is a line that goes nowhere.
     pub(crate) fn of(path: &BezPath) -> Vec<Self> {
+        Self::measured(path, 2.0)
+    }
+
+    /// The same, measured closely enough that its stations joined by
+    /// straight lines read as the curve.
+    pub(crate) fn fine(path: &BezPath) -> Vec<Self> {
+        Self::measured(path, 6.0)
+    }
+
+    fn measured(path: &BezPath, fineness: f64) -> Vec<Self> {
         let elements = path.elements();
         let starts: Vec<usize> =
             (0..elements.len()).filter(|index| matches!(elements[*index], PathEl::MoveTo(_))).collect();
@@ -37,14 +55,17 @@ impl Rail {
             .zip(ends)
             .filter_map(|(start, end)| match elements[*start..end] {
                 [PathEl::MoveTo(point), PathEl::ClosePath] => {
-                    Some(Self { stations: vec![Station { distance: 0.0, point, heading: 0.0 }] })
+                    Some(Self { stations: vec![Station { distance: 0.0, point, heading: 0.0 }], closed: true })
                 }
-                ref elements => Self::through(kurbo::segments(elements.iter().copied())),
+                ref elements => {
+                    let closed = matches!(elements.last(), Some(PathEl::ClosePath));
+                    Self::through(kurbo::segments(elements.iter().copied()), fineness, closed)
+                }
             })
             .collect()
     }
 
-    fn through(segments: impl Iterator<Item = PathSeg>) -> Option<Self> {
+    fn through(segments: impl Iterator<Item = PathSeg>, fineness: f64, closed: bool) -> Option<Self> {
         let mut stations: Vec<Station> = Vec::new();
         for segment in segments {
             let reach = match segment {
@@ -57,7 +78,7 @@ impl Rail {
             // The gap between an arc and its chord goes by the square of the
             // chord, so steps by the root of the length keep it alike for
             // curves of every size.
-            let steps = if reach > 0.0 { (2.0 * reach.sqrt()).ceil().clamp(STEPS.0, STEPS.1) as usize } else { 1 };
+            let steps = if reach > 0.0 { (fineness * reach.sqrt()).ceil().clamp(STEPS.0, STEPS.1) as usize } else { 1 };
             let mut last = segment.start();
             let mut distance = stations.last().map_or(0.0, |station| station.distance);
             for step in 0..=steps {
@@ -69,7 +90,7 @@ impl Rail {
                 stations.push(Station { distance, point, heading });
             }
         }
-        (!stations.is_empty()).then_some(Self { stations })
+        (!stations.is_empty()).then_some(Self { stations, closed })
     }
 
     pub(crate) fn length(&self) -> f64 {
@@ -87,8 +108,19 @@ impl Rail {
             return (before.point, before.heading);
         };
         let share = (distance - before.distance) / (next.distance - before.distance);
-        let turn = (next.heading - before.heading + PI).rem_euclid(TAU) - PI;
-        (before.point.lerp(next.point, share), before.heading + turn * share)
+        (before.point.lerp(next.point, share), before.heading + turn(before.heading, next.heading) * share)
+    }
+
+    /// Every station from one distance to another, and one at each of the two.
+    pub(crate) fn between(&self, from: f64, to: f64) -> Vec<Station> {
+        let at = |distance| {
+            let (point, heading) = self.at(distance);
+            Station { distance, point, heading }
+        };
+        // A stretch that ends in a corner ends the way it came to it.
+        let end = self.stations.iter().find(|station| station.distance == to).copied().unwrap_or_else(|| at(to));
+        let within = self.stations.iter().filter(|station| station.distance > from && station.distance < to);
+        [at(from)].into_iter().chain(within.copied()).chain([end]).collect()
     }
 }
 

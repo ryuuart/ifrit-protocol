@@ -64,13 +64,7 @@ impl Stroke {
             if !values.iter().all(|value| value.is_finite()) {
                 return Err(Error::new(format!("'{name}' of a stroke holds a number that is not finite")));
             }
-            if !self.at.is_empty() && values.len() > 1 && values.len() != self.at.len() {
-                return Err(Error::new(format!(
-                    "'{name}' of a stroke holds {} numbers where 'at' holds {} distances",
-                    values.len(),
-                    self.at.len()
-                )));
-            }
+            self.fits(name, values)?;
         }
         if !self.at.iter().all(|distance| distance.is_finite()) || !self.at.is_sorted() {
             return Err(Error::new("'at' of a stroke is finite distances along the path, none before the last"));
@@ -85,6 +79,18 @@ impl Stroke {
         }
         if !(self.part.0.is_finite() && self.part.1.is_finite()) {
             return Err(Error::new("the part of a path a stroke paints runs between two finite shares of it"));
+        }
+        Ok(())
+    }
+
+    /// Refuses a run that has not a number for each distance it is told to stand at.
+    pub(crate) fn fits(&self, name: &str, values: &[f64]) -> Result<()> {
+        if !self.at.is_empty() && values.len() > 1 && values.len() != self.at.len() {
+            return Err(Error::new(format!(
+                "'{name}' of a stroke holds {} numbers where 'at' holds {} distances",
+                values.len(),
+                self.at.len()
+            )));
         }
         Ok(())
     }

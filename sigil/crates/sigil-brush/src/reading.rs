@@ -1,5 +1,6 @@
 use crate::chance::draw;
 use crate::drive::{Drive, Input};
+use crate::stroke::Stroke;
 
 /// What the draws of a dab are for. A drive's own draws are numbered from
 /// `Drives` on, without an end, so what comes after it stands far past any
@@ -47,7 +48,32 @@ pub(crate) struct Reading {
     pub(crate) progress: f64,
 }
 
+/// How far along a path of a length a distance is, from 0 to 1.
+pub(crate) fn share(distance: f64, length: f64) -> f64 {
+    if length > 0.0 { distance / length } else { 0.0 }
+}
+
 impl Reading {
+    /// What the hand did a distance along a path of a length, for its first
+    /// dab. `speeds` are the stroke's own there, and `pressure` stands where
+    /// it says none.
+    pub(crate) fn of(stroke: &Stroke, speeds: &[f64], pressure: f64, distance: f64, length: f64) -> Self {
+        Self {
+            seed: stroke.seed,
+            subpath: 0,
+            step: 0,
+            bristle: 0,
+            copy: 0,
+            pressure: stroke.reading(&stroke.pressure, pressure, distance, length),
+            speed: stroke.reading(speeds, 0.0, distance, length),
+            tilt: stroke.reading(&stroke.tilt, 0.0, distance, length),
+            azimuth: stroke.reading(&stroke.azimuth, 0.0, distance, length),
+            twist: stroke.reading(&stroke.twist, 0.0, distance, length),
+            distance,
+            progress: share(distance, length),
+        }
+    }
+
     /// A draw for one dab.
     pub(crate) fn draw(&self, purpose: u64) -> f64 {
         self.drawn(self.copy << 32 | purpose, self.step)
