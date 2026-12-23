@@ -243,8 +243,6 @@ def image(source, **properties) -> Element:
             graphics.image(source, 0, 0, graphics.width, graphics.height)
     elif callable(getattr(source, "_paint", None)):
         def draw(graphics: Graphics) -> None:
-            from .painter import Painter
-
             shown = Painter.current().content(source)
             if not isinstance(shown, _native.Picture):
                 graphics.image(shown, 0, 0, graphics.width, graphics.height)
@@ -523,8 +521,6 @@ class Page:
 
     def picture(self, tree=None, seconds: float = 0.0) -> _native.Picture:
         """Renders a description if one is given, and paints the page at ``seconds``."""
-        from .painter import Painter
-
         if tree is not None:
             self.render(tree)
         return Painter(seconds).content(self)

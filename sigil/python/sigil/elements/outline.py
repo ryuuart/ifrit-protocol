@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 
-from sigil import _native
+from sigil import _native, shapes
 
 __all__ = ["Cut", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
@@ -47,15 +47,8 @@ class Cut(tuple):
 
 def corner_shape(name: str, value) -> str | float | tuple:
     """The shape of an element's corners: one for all of them, or two to four clockwise from the top left."""
-    four = _shapes()._four(name, _shapes().corner_shapes(name, value))
+    four = shapes._four(name, shapes.corner_shapes(name, value))
     return four[0] if four.count(four[0]) == 4 else four
-
-
-def _shapes():
-    # Taken when it is asked for: the module of shapes reads what it is given as elements read theirs.
-    from sigil import shapes
-
-    return shapes
 
 
 def fitted(path: _native.Path, width: float, height: float) -> _native.Path:
@@ -97,7 +90,7 @@ def hole(path: _native.Path) -> _native.Path:
 def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _native.Path:
     """A rectangle as a path, its corners rounded by one radius or four from the top left, or cut by a :class:`Cut`."""
     if isinstance(radius, Cut):
-        return _shapes().xywh(x, y, width, height, corner_radius=radius, corner_shape=radius.shapes)
+        return shapes.xywh(x, y, width, height, corner_radius=radius, corner_shape=radius.shapes)
     if isinstance(radius, tuple):
         if any(corner != 0.0 and corner != (0.0, 0.0) for corner in radius):
             return _native.Path.rounded_rect(x, y, width, height, radius)
@@ -173,8 +166,8 @@ def _gives(shape) -> float:
     A round corner gives up all of it. One cut flatter gives up less, and
     one cut squarer more, by where the corner crosses its diagonal.
     """
-    curvature = _shapes()._curvature(shape)
-    if abs(curvature) >= _shapes().SHARP:
+    curvature = shapes._curvature(shape)
+    if abs(curvature) >= shapes.SHARP:
         return 0.0 if curvature < 0.0 else 1.0
     crosses = 0.5 ** (2.0 ** -abs(curvature))
     if curvature < 0.0:

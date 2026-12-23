@@ -28,6 +28,7 @@ import sys
 from dataclasses import dataclass
 
 from . import loader
+from .session import Session
 from .sketch import Sketch
 
 __all__ = ["Entry", "directory", "entries", "find", "keep", "load", "name_of", "new", "path", "save"]
@@ -226,8 +227,6 @@ def _summary(file: str) -> str:
 
 def _still(sketch: Sketch) -> bytes | None:
     """A PNG of the sketch at its capture time, or ``None`` when this machine or the sketch cannot draw one."""
-    from .session import Session
-
     session = Session(sketch)
     try:
         return session.render().to_png()
