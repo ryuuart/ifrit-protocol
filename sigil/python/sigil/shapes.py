@@ -35,8 +35,8 @@ from ._native import Path
 from ._angle import read as read_angle
 
 __all__ = [
-    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inscribed", "inset", "polygon",
-    "rect", "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
+    "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inscribed", "inset", "parametric",
+    "polygon", "rect", "regular_polygon", "sector", "spiral", "star", "ticks", "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -340,6 +340,20 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
     return made
 
 
+def parametric(at: Callable[[float], Point], *, start: float = 0.0, stop: float = math.tau,
+               samples: int = 720) -> Path:
+    """The line traced by ``at``, which answers the point ``(x, y)`` for a number that goes from ``start`` to ``stop``.
+
+    It is drawn straight between ``samples`` points at equal steps and the
+    one it starts from, and is closed when it ends where it began.
+    """
+    numbers(start=start, stop=stop)
+    samples = read_count("samples", samples, least=1)
+    points = _points(at(start + (stop - start) * index / samples) for index in range(samples + 1))
+    closed = samples > 2 and _meets(points)
+    return Path.polygon(points[:-1] if closed else points, closed)
+
+
 def ticks(count: int = 12, *, inner: float = 0.9, start: float | str = UP, stop: float | str | None = None,
           radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
     """``count`` lines to stroke, at equal angles, each from ``inner`` of the radius out to all of it.
@@ -435,6 +449,12 @@ def _points(points: Iterable[Point]) -> list[Point]:
         if not (math.isfinite(x) and math.isfinite(y)):
             raise ValueError(f"'points' takes finite numbers, not {(x, y)!r}")
     return points
+
+
+def _meets(points: Sequence[Point]) -> bool:
+    """Whether a run of points ends where it began, give or take what working them out loses."""
+    reach = max(max(abs(x), abs(y)) for x, y in points)
+    return math.dist(points[0], points[-1]) <= reach * 1e-9
 
 
 def _four(name: str, value: Value | Sequence[Value]) -> tuple[Value, Value, Value, Value]:

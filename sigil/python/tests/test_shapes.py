@@ -182,6 +182,17 @@ def test_a_spiral_opens_evenly_or_by_its_growth():
     assert other.sample(other.length())[0] == pytest.approx(-1)
 
 
+def test_a_parametric_line_goes_through_what_its_function_answers():
+    line = shapes.parametric(lambda t: (t, t * t), start=-1, stop=1, samples=4)
+    assert line.points() == [(-1, 1), (-0.5, 0.25), (0, 0), (0.5, 0.25), (1, 1)] and not line.is_closed()
+    # One that comes back to its start is closed there, and says the point once.
+    ring = shapes.parametric(lambda t: (5 + math.cos(t), math.sin(t)), samples=100)
+    assert ring.is_closed() and len(ring.points()) == 100
+    assert ring.area() == pytest.approx(math.pi, rel=1e-2)
+    with pytest.raises(ValueError, match="'points' takes finite numbers"):
+        shapes.parametric(lambda t: (t, math.inf))
+
+
 def test_ticks_go_once_round_or_stand_on_both_ends():
     def ends(path):
         return [tuple(float(number) for number in part.split("L")[1].split(","))
