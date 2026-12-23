@@ -51,7 +51,8 @@ A box here has no meaning. What it shows, how its style was arrived at,
 what inherits and how it is painted belong to whoever built the tree; the
 Python package's `sigil.elements` is one such builder. The crate measures
 nothing itself: text is measured by the caller's function, which is how
-it stays apart from `sigil-text`.
+it stays apart from `sigil-text`. For the trees of `sigil.elements` that
+caller is `sigil-elements`, which knows both.
 
 ## Known limits
 
