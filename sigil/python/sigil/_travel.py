@@ -6,8 +6,8 @@ import math
 import re
 from functools import lru_cache
 
-from sigil import _native
-from sigil import _angle as angles
+from . import _angle as angles
+from . import _native
 
 __all__ = ["measured", "path", "stands", "turn"]
 

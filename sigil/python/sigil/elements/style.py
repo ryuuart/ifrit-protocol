@@ -48,9 +48,10 @@ from sigil import _angle as angles
 from sigil import _length as lengths
 from sigil import _native
 from sigil import _position as positions
+from sigil import _travel as travel
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
-from . import outline, shadow, stroke, transform, transition, travel
+from . import outline, shadow, stroke, transform, transition
 from .held import held
 from .kept import Kept
 from .transform import TRANSFORM

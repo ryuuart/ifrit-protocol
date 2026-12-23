@@ -34,7 +34,7 @@ from ._checked import MOST, numbers
 from ._checked import count as read_count
 from ._native import Path
 from ._position import distance as read_distance
-from .elements.travel import measured, stands, turn
+from ._travel import measured, stands, turn
 from .geometry import Transform
 
 __all__ = ["Placement", "Rectangle", "along", "cells", "nearest", "on_path", "on_ring", "ring"]

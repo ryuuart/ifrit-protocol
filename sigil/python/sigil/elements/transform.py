@@ -40,8 +40,8 @@ from __future__ import annotations
 
 from sigil import _length as lengths
 from sigil import _position as positions
+from sigil import _travel as travel
 from sigil.geometry import IDENTITY, Transform
-from . import travel
 
 __all__ = ["TRANSFORM", "factor", "matrix", "turn"]
 
