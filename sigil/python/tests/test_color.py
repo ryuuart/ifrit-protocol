@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from sigil import Graphics, color, compositor, world
+from sigil import Graphics, color, compositor, render_cpu, world
 from sigil.elements import Shadow, box, linear, span, text
 
 CLAY = (230, 212, 173)
@@ -47,3 +47,45 @@ def test_what_arithmetic_leaves_past_an_end_is_that_end():
         for amount in (-0.4, 1.4):
             mixed = color.mix("rgb(255 0 0 / 50%)", "blue", amount, space)
             assert color.rgba(mixed) == mixed
+
+
+# How one colour blends with another: the names CSS gives, and the sum.
+MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
+         "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add")
+
+
+def test_a_colour_blended_with_another_is_what_a_layer_of_the_one_over_the_other_shows():
+    def painted(under, over, mode):
+        pen = Graphics(4, 4)
+        pen.no_stroke()
+        pen.fill(under)
+        pen.rect(0, 0, 4, 4)
+        with pen.layer(blend=mode):
+            pen.fill(over)
+            pen.rect(0, 0, 4, 4)
+        return render_cpu(pen.finish(), 4, 4).pixel(2, 2)
+
+    pairs = [("#5ce08a", "#ffd27a"), ("#336699", "#cc3366"), ("#e0e4ea", "#2030c0"), ("#181c20", "#f0d020"),
+             ("#808080", "#c04010"), ("#5ce08a", "#ffd27a80"), ("#336699c0", "#cc3366c0")]
+    for under, over in pairs:
+        for mode in MODES:
+            blended = [part * 255 for part in color.blend(under, over, mode)]
+            assert blended == pytest.approx(painted(under, over, mode), abs=1.5), (under, over, mode)
+
+
+def test_a_colour_blends_by_the_names_css_has_and_in_a_part_by_its_alpha():
+    ink, flash = "#336699", "#ffcc00"
+    assert color.blend(ink, flash, "multiply") == pytest.approx((0.2, 0.32, 0, 1))
+    assert color.blend(ink, flash, "screen") == pytest.approx((1, 0.88, 0.6, 1))
+    assert color.blend(ink, flash) == color.rgba(flash)
+    half = color.blend(ink, color.with_alpha(flash, 0.5), "screen")
+    assert half == pytest.approx(color.mix(ink, color.blend(ink, flash, "screen"), 0.5, "srgb"))
+    # The ends, where a channel would be divided by nothing.
+    for mode in MODES:
+        for pair in (("black", "white"), ("white", "black"), ("black", "black"), ("white", "white")):
+            assert all(0 <= part <= 1 for part in color.blend(*pair, mode))
+        assert color.blend("transparent", "transparent", mode) == (0, 0, 0, 0)
+        assert color.blend("transparent", flash, mode) == pytest.approx(color.rgba(flash))
+        assert color.blend(ink, "transparent", mode) == pytest.approx(color.rgba(ink))
+    with pytest.raises(ValueError, match="'dodge' is not how one colour blends with another: use one of normal, mult"):
+        color.blend(ink, flash, "dodge")

@@ -3,19 +3,19 @@
 A colour anywhere in this package is CSS colour text (``"#efb87e"``,
 ``"rebeccapurple"``, ``"oklch(70% 0.1 200)"``) or three or four numbers
 from 0 to 1: red, green, blue and an alpha that is not premultiplied. The
-functions here turn either into numbers, mix them, and write them back as
-text a style property takes. A number past either end is refused, since a
+functions here turn either into numbers, mix them, blend one with another
+and write them back as text a style property takes. A number past either end is refused, since a
 colour written from 0 to 255 would be white: ``"rgb(230 212 173)"`` is how
 CSS writes one.
 """
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Literal, Sequence, get_args
 
 from ._native import parse_color
 
-__all__ = ["Color", "rgba", "with_alpha", "mix", "css"]
+__all__ = ["Color", "rgba", "with_alpha", "mix", "blend", "css"]
 
 Color = str | Sequence[float]
 
@@ -104,6 +104,116 @@ def mix(start: Color, end: Color, amount: float, space: str = "oklab") -> tuple[
         raise ValueError(f"'{space}' is not a space colours mix in: use oklab or srgb")
     lab = (a + (b - a) * amount for a, b in zip(_to_oklab(*first[:3]), _to_oklab(*second[:3])))
     return (*_from_oklab(*lab), alpha)
+
+
+def _hard_light(under: float, over: float) -> float:
+    return 2.0 * under * over if over <= 0.5 else under + (2.0 * over - 1.0) * (1.0 - under)
+
+
+def _color_dodge(under: float, over: float) -> float:
+    if under == 0.0:
+        return 0.0
+    return min(under / (1.0 - over), 1.0) if over < 1.0 else 1.0
+
+
+def _color_burn(under: float, over: float) -> float:
+    if under == 1.0:
+        return 1.0
+    return 1.0 - min((1.0 - under) / over, 1.0) if over > 0.0 else 0.0
+
+
+def _soft_light(under: float, over: float) -> float:
+    if over <= 0.5:
+        return under - (1.0 - 2.0 * over) * under * (1.0 - under)
+    raised = ((16.0 * under - 12.0) * under + 4.0) * under if under <= 0.25 else under ** 0.5
+    return under + (2.0 * over - 1.0) * (raised - under)
+
+
+# What a channel comes to, by the backdrop's and the source's.
+_BY_CHANNEL = {
+    "normal": lambda under, over: over,
+    "multiply": lambda under, over: under * over,
+    "screen": lambda under, over: under + over - under * over,
+    "overlay": lambda under, over: _hard_light(over, under),
+    "darken": min,
+    "lighten": max,
+    "color-dodge": _color_dodge,
+    "color-burn": _color_burn,
+    "hard-light": _hard_light,
+    "soft-light": _soft_light,
+    "difference": lambda under, over: abs(under - over),
+    "exclusion": lambda under, over: under + over - 2.0 * under * over,
+}
+
+
+def _luminosity(channels: Sequence[float]) -> float:
+    return 0.3 * channels[0] + 0.59 * channels[1] + 0.11 * channels[2]
+
+
+def _spread(channels: Sequence[float]) -> float:
+    return max(channels) - min(channels)
+
+
+def _saturated(channels: Sequence[float], spread: float) -> list[float]:
+    """The channels with their least at 0 and their greatest at ``spread``."""
+    least, own = min(channels), _spread(channels)
+    return [(channel - least) * spread / own if own else 0.0 for channel in channels]
+
+
+def _lit(channels: Sequence[float], luminosity: float) -> list[float]:
+    """The channels at another luminosity, those that leave the range drawn in toward it."""
+    carried = luminosity - _luminosity(channels)
+    moved = [channel + carried for channel in channels]
+    least, greatest = min(moved), max(moved)
+    if least < 0.0:
+        moved = [luminosity + (channel - luminosity) * luminosity / (luminosity - least) for channel in moved]
+    if greatest > 1.0:
+        moved = [luminosity + (channel - luminosity) * (1.0 - luminosity) / (greatest - luminosity)
+                 for channel in moved]
+    return moved
+
+
+# What all three channels come to, where each depends on the others.
+_BY_COLOR = {
+    "hue": lambda under, over: _lit(_saturated(over, _spread(under)), _luminosity(under)),
+    "saturation": lambda under, over: _lit(_saturated(under, _spread(over)), _luminosity(under)),
+    "color": lambda under, over: _lit(over, _luminosity(under)),
+    "luminosity": lambda under, over: _lit(under, _luminosity(over)),
+}
+
+_Mode = Literal["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn",
+                "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add"]
+
+
+def blend(backdrop: Color, source: Color, mode: _Mode = "normal") -> tuple[float, float, float, float]:
+    """The colour that ``source`` painted over ``backdrop`` shows, the two blended by ``mode``.
+
+    The modes are those of CSS's ``mix-blend-mode``, and ``"add"``, which
+    sums the two, as a layer of a graphics takes them. As there, the
+    encoded channels are what is blended, and the alpha of ``source`` is
+    how much of it there is: ``blend(ink, with_alpha(flash, 0.5), "screen")``
+    is an opaque ink half way to ``flash`` screened onto it.
+    """
+    (*under, held), (*over, opacity) = rgba(backdrop), rgba(source)
+    if mode == "add":
+        alpha = min(held + opacity, 1.0)
+        painted = [one * held + other * opacity for one, other in zip(under, over)]
+    else:
+        if mode in _BY_CHANNEL:
+            met = map(_BY_CHANNEL[mode], under, over)
+        elif mode in _BY_COLOR:
+            met = _BY_COLOR[mode](under, over)
+        else:
+            raise ValueError(f"'{mode}' is not how one colour blends with another: use one of "
+                             f"{', '.join(get_args(_Mode))}")
+        alpha = opacity + held * (1.0 - opacity)
+        # The source is blended only as far as there is a backdrop to blend with.
+        painted = [opacity * (other + (blended - other) * held) + (1.0 - opacity) * held * one
+                   for one, other, blended in zip(under, over, met)]
+    if alpha == 0.0:
+        return (0.0, 0.0, 0.0, 0.0)
+    red, green, blue = (min(max(channel / alpha, 0.0), 1.0) for channel in painted)
+    return (red, green, blue, alpha)
 
 
 def css(color: Color) -> str:
