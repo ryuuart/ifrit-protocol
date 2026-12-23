@@ -154,7 +154,10 @@ def _turn(index: float, count: int | None, origin: Origin | float) -> float:
     if origin == "first":
         return index
     if not isinstance(origin, str):
-        finite(origin=origin)
+        origin = _checked.number("origin", origin)
+        if origin % 1 or origin < 0 or count is not None and origin > count - 1:
+            items = "0 or more" if count is None else f"0 to {count - 1} where the 'count' is {count}"
+            raise ValueError(f"'origin' is the index of an item, a whole number from {items}, not {origin:g}")
         return abs(index - origin)
     if origin not in ("last", "center", "edges"):
         raise ValueError(f"'origin' is first, last, center, edges or the index of an item, not {origin!r}")

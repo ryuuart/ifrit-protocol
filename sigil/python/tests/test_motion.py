@@ -130,6 +130,10 @@ def test_a_stagger_sets_out_from_its_origin_and_each_item_waits_for_its_neighbou
         motion.stagger(1, 1, origin="edges")
     with pytest.raises(ValueError, match="'origin'"):
         motion.stagger(1, 1, count=4, origin="middle")
+    # From an item that is not there none would begin at the start.
+    for origin, count in ((4, 4), (-1, 4), (1.5, 4), (-1, None), (0.5, None)):
+        with pytest.raises(ValueError, match="'origin' is the index of an item, a whole number from 0"):
+            motion.stagger(1, 1, count=count, origin=origin)
 
 
 def test_a_stagger_is_stated_by_the_time_all_its_items_spread_over():
