@@ -150,6 +150,46 @@ def test_noise_wanders_without_a_jump_and_stays_in_its_range():
     assert motion.noise(1.3, seed=1) != motion.noise(1.3, seed=2)
 
 
+def test_noise_at_a_place_is_smooth_every_way_and_stays_in_its_range():
+    places = [(x / 7, y / 7) for x in range(-140, 140) for y in range(-70, 70)]
+    values = [motion.noise(place, 10, 20, octaves=2) for place in places]
+    assert 10 <= min(values) < 12.5 and 17.5 < max(values) <= 20
+    for step in ((1e-4, 0, 0), (0, 1e-4, 0), (0, 0, 1e-4)):
+        for place in ((-0.3, 1.99995, 4.2), (2.99995, -7.5, 0.99995)):
+            moved = tuple(a + b for a, b in zip(place, step))
+            assert motion.noise(moved) == pytest.approx(motion.noise(place), abs=1e-3)
+    # The two coordinates are not one another's, and one alone is a place on the line.
+    assert motion.noise((1.3, 2.6)) != motion.noise((2.6, 1.3))
+    assert motion.noise((1.3,), octaves=3) == motion.noise(1.3, octaves=3)
+    assert motion.noise((1.3, 2.6), frequency=2) == motion.noise((2.6, 5.2))
+    with pytest.raises(ValueError, match="'time'"):
+        motion.noise((1.0, math.nan))
+    with pytest.raises(ValueError, match="'time' is a number or a tuple of coordinates"):
+        motion.noise(())
+
+
+def test_a_place_of_a_grid_draws_by_chance_as_an_index_does():
+    draws = [motion.random((column, row), seed=4) for column in range(-40, 40) for row in range(-40, 40)]
+    assert len(set(draws)) == 6400 and sum(draws) / 6400 == pytest.approx(0.5, abs=0.02)
+    assert motion.random((3,)) == motion.random(3)
+    assert motion.random_item((3, 4), "abc") == motion.random_item((3, 4), "abc")
+
+
+def test_arrays_of_coordinates_answer_as_each_place_does():
+    numpy = pytest.importorskip("numpy")
+    across, down = numpy.linspace(-3, 3, 13), numpy.linspace(-2, 9, 7)[:, None]
+    column, row = numpy.arange(-6, 7), numpy.arange(-3, 4)[:, None]
+    with numpy.errstate(all="raise"):
+        field = motion.noise((across, down, 0.7), 2, 5, frequency=3, octaves=3)
+        cells = motion.random((column, row, -2), 1, 6, step=1)
+    assert field.shape == cells.shape == (7, 13)
+    for y in range(7):
+        for x in range(13):
+            place = float(across[x]), float(down[y, 0]), 0.7
+            assert field[y, x] == pytest.approx(motion.noise(place, 2, 5, frequency=3, octaves=3))
+            assert cells[y, x] == motion.random((int(column[x]), int(row[y, 0]), -2), 1, 6, step=1)
+
+
 def test_an_array_of_times_answers_as_each_time_does():
     numpy = pytest.importorskip("numpy")
     times = numpy.linspace(-3, 3, 41)

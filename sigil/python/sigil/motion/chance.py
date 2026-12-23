@@ -2,7 +2,9 @@
 
 A ``seed`` is a number or a word. Two draws at one index that should not
 follow each other take seeds of their own: ``random(index, seed="x")``
-and ``random(index, seed="y")``.
+and ``random(index, seed="y")``. What is asked about is one number, or a
+place: a tuple of coordinates, such as ``(column, row)`` or
+``(x, y, time)``. Each may be an array, and the answer is then an array.
 """
 
 from __future__ import annotations
@@ -46,13 +48,35 @@ def _key(use: str, seed: int | str) -> int:
     return _scrambled((number * _STRIDE + zlib.crc32(use.encode())) & _WORD)
 
 
-def _unit(index: Any, key: int) -> Any:
-    """A number from 0 up to 1 for a whole number, or for each in an array of them."""
+def _folded(index: Any, bits: Any) -> Any:
+    """The bits drawn by a whole number, or by each in an array of them, after ``bits``."""
     if getattr(index, "ndim", 0):
-        index = index.astype("int64").astype("uint64")
+        index = index.astype("int64").astype("uint64") * _STRIDE
     else:
-        index = operator.index(index)
-    return (_scrambled((index * _STRIDE + key) & _WORD) >> 11) * 2.0**-53
+        index = operator.index(index) * _STRIDE & _WORD
+    return _scrambled((index + bits) & _WORD)
+
+
+def _fraction(bits: Any) -> Any:
+    """Sixty-four bits as a number from 0 up to 1."""
+    return (bits >> 11) * 2.0**-53
+
+
+def _unit(index: Any, key: int) -> Any:
+    """A number from 0 up to 1 for a whole number or a place of them, or for each in arrays of them."""
+    bits = key
+    for part in _coordinates("index", index):
+        bits = _folded(part, bits)
+    return _fraction(bits)
+
+
+def _coordinates(name: str, place: Any) -> tuple[Any, ...]:
+    """The coordinates of a place, one number being a place on a line."""
+    if not isinstance(place, tuple):
+        return (place,)
+    if not place:
+        raise ValueError(f"'{name}' is a number or a tuple of coordinates, not an empty one")
+    return place
 
 
 @overload
@@ -64,11 +88,18 @@ def random(index: numpy.ndarray, *, step: float | None = None, seed: int | str =
 @overload
 def random(index: numpy.ndarray, low: float, high: float, *, step: float | None = None,
            seed: int | str = 0) -> numpy.ndarray: ...
+@overload
+def random(index: tuple[int, ...], low: float = ..., high: float = ..., *, step: float | None = None,
+           seed: int | str = 0) -> float: ...
+@overload
+def random(index: tuple[int | numpy.ndarray, ...], low: float = ..., high: float = ..., *, step: float | None = None,
+           seed: int | str = 0) -> numpy.ndarray: ...
 def random(index: Any, low: float | None = None, high: float | None = None, *, step: float | None = None,
            seed: int | str = 0) -> Any:
     """The number that chance gives ``index``, from ``low`` to ``high`` or from 0 to 1, by a ``step`` when it is said.
 
-    ``random(index, 1, 6, step=1)`` is a die, both ends among its faces.
+    ``random(index, 1, 6, step=1)`` is a die, both ends among its faces,
+    and ``random((column, row))`` is a draw for a cell of a grid.
     The index comes first: it is what makes one draw another. Beside
     Python's own module of this name it is written ``motion.random``.
     """
@@ -87,37 +118,64 @@ def random(index: Any, low: float | None = None, high: float | None = None, *, s
     return low + step * (drawn * count // 1)
 
 
-def random_item(index: int, items: Sequence[Item], *, seed: int | str = 0) -> Item:
+def random_item(index: int | tuple[int, ...], items: Sequence[Item], *, seed: int | str = 0) -> Item:
     """The one of ``items`` that chance gives ``index``, each as likely as another."""
     if not items:
         raise ValueError("random_item needs at least one item")
     return items[int(_unit(index, _key("random_item", seed)) * len(items))]
 
 
+@overload
 def noise(time: Time, low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0, seed: int | str = 0,
-          octaves: int = 1, falloff: float = 0.5) -> Time:
+          octaves: int = 1, falloff: float = 0.5) -> Time: ...
+@overload
+def noise(time: tuple[float, ...], low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0,
+          seed: int | str = 0, octaves: int = 1, falloff: float = 0.5) -> float: ...
+@overload
+def noise(time: tuple[float | numpy.ndarray, ...], low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0,
+          seed: int | str = 0, octaves: int = 1, falloff: float = 0.5) -> numpy.ndarray: ...
+def noise(time: Any, low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0, seed: int | str = 0,
+          octaves: int = 1, falloff: float = 0.5) -> Any:
     """A smooth wander between ``low`` and ``high``, making for a new value ``frequency`` times a second.
+
+    A tuple is a place, and the wander is smooth every way from it:
+    ``noise((x, y))`` is a still field, making for a new value
+    ``frequency`` times a unit, and ``noise((x, y, time))`` one that
+    changes. Coordinates that are arrays are met as NumPy meets them, a
+    row with a column being every place of a grid.
 
     Each octave past the first adds a tremble twice as quick and
     ``falloff`` as strong, and leaves the range as it is.
     """
     if not 1 <= octaves <= OCTAVES:
         raise ValueError(f"'octaves' is a whole number from 1 to {OCTAVES}, not {octaves!r}")
-    finite(time=time, frequency=frequency, falloff=falloff)
-    position = time * frequency
+    finite(frequency=frequency, falloff=falloff)
+    place = _coordinates("time", time)
+    for part in place:
+        finite(time=part)
+    place = [part * frequency for part in place]
     total, weight, weights = 0.0, 1.0, 0.0
     for octave in range(octaves):
-        cell = position // 1.0
-        across = position - cell
-        if not getattr(cell, "ndim", 0):
-            cell = int(cell)
-        key = _key(f"noise {octave}", seed)
-        start, end = _unit(cell, key), _unit(cell + 1, key)
-        # The rate and its own rate are both zero at each value, so the
-        # wander has no corner where it sets off for the next.
-        eased = across * across * across * (across * (across * 6.0 - 15.0) + 10.0)
-        total = total + weight * (start + (end - start) * eased)
+        total = total + weight * _smoothed([_cell(part) for part in place], _key(f"noise {octave}", seed))
         weights += weight
         weight *= falloff
-        position = position * 2.0
+        place = [part * 2.0 for part in place]
     return low + (high - low) * total / weights
+
+
+def _cell(position: Any) -> tuple[Any, Any]:
+    """The whole number at or before a position, and how much of the way to the next one's value it has gone."""
+    cell = position // 1.0
+    across = position - cell
+    # The rate and its own rate are both zero at each value, so the
+    # wander has no corner where it sets off for the next.
+    eased = across * across * across * (across * (across * 6.0 - 15.0) + 10.0)
+    return cell if getattr(cell, "ndim", 0) else int(cell), eased
+
+
+def _smoothed(cells: list[tuple[Any, Any]], bits: Any) -> Any:
+    """Between the values drawn at every corner of the cell a place is in, one coordinate after another."""
+    (cell, eased), *rest = cells
+    start, end = _folded(cell, bits), _folded(cell + 1, bits)
+    start, end = (_smoothed(rest, start), _smoothed(rest, end)) if rest else (_fraction(start), _fraction(end))
+    return start + (end - start) * eased
