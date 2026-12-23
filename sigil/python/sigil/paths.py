@@ -91,7 +91,8 @@ def offset(path: Path, distance: float, *, join: Literal["miter", "round", "beve
 
     ``join`` and ``miter_limit`` say how the edge goes round a corner it
     opens, as they do for a stroke. An area no wider than twice the
-    distance is gone when it is moved inward.
+    distance is gone when it is moved inward. The time it takes grows with
+    the corners: an outline of several thousand takes longer than a frame.
     """
     numbers(distance=distance, miter_limit=miter_limit)
     [(path, even_odd)] = _ruled((path,), fill_rule)
@@ -107,8 +108,14 @@ def crossings(*paths: Path, width: float) -> list[Crossing]:
 
     ``width`` is that of the widest stroke the paths are drawn with. A
     patch is long enough to cover a stroke so wide, and stops half way to
-    the crossing before or after. Paths that touch without passing, end on
-    one another or run along each other do not cross there.
+    the crossing before or after.
+
+    Paths cross where one goes over to the other side of the other, and
+    there once, at a corner as anywhere else. Two that share a stretch cross
+    once, somewhere along it, if they part on the other side from the one
+    they met on. Paths that touch and turn back, part on the side they met
+    on or end on one another do not cross. So two closed paths cross an even
+    number of times. Where three pass through one place, each pair crosses.
     """
     numbers(width=width)
     return [Crossing(point, Pass(*over), Pass(*under)) for point, over, under in path_crossings(paths, width)]

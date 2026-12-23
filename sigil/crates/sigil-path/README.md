@@ -12,11 +12,15 @@ It also keeps to itself the library that finds where outlines meet,
   `Exclude`. Each path is read by the fill rule given beside it. In the
   result no two subpaths cross and a hole runs against what holds it, so
   it fills the same by either rule. Curves stay curves, and lines that go
-  on in one direction become one.
+  on in one direction become one. A subpath that surrounds next to nothing
+  for the size of the paths is left out, and two that share a whole edge
+  become one.
 - **`offset`** moves the edge of a filled path outward, or inward by a
   distance less than nought, with a stroke's words for the corners it
   opens. The area is united with the band a stroke of twice the distance
-  covers, or has the band taken off it.
+  covers, or has the band taken off it. The band of a long outline is made
+  a few edges at a time and united with its neighbours, so the time grows
+  about as the corners do and not as their square.
 - **`crossings`** finds every place where strands pass one another, a
   strand being one subpath of one of the paths. Each **`Crossing`** is a
   point and two of **`Pass`**: which path, how far along it, and the patch,
@@ -24,12 +28,26 @@ It also keeps to itself the library that finds where outlines meet,
   there. `over` and `under` are dealt so that each strand goes over and
   under in turn. A caller with another rule draws the other pass's patch.
 
+Strands cross where one goes from one side of the other to the other side,
+and there once: at a corner of either, and somewhere along a stretch they
+share if they part on the other side from the one they met on. Strands that
+touch and turn back, part on the side they met on, or end on one another do
+not cross. So two closed strands cross an even number of times. `crossings`
+comes to this by moving each point by a hair, a different way for each, so
+that nothing meets at a corner or runs along anything else, and then taking
+out each pair of crossings with nothing between. What it answers is where
+the lines cross as they were given.
+
 linesweeper loses area beside a cubic that bends one way and then the
 other, so each is cut where its bend turns before it is handed over. Such
-a curve comes back in two parts.
+a curve comes back in two parts. It also panics on a few paths where one
+edge ends at the very height two others cross at. Those are turned a little
+and tried again, and the panic's message is still written to the standard
+error. If that fails too, the call is refused.
 
 What a caller can cause is a `sigil_core::Error` that names it: a
-coordinate that is not finite, a width of nought.
+coordinate that is not finite, a width of nought, paths so many of whose
+edges meet in one place that they cannot be told apart.
 
 ## Boundary
 
@@ -44,8 +62,18 @@ or how anything is drawn.
   offset, as a fill closes it. Lines alone cover nothing and vanish.
 - A result may stand from the paths it was made of by about a thousand
   millionth of the farthest coordinate, and an offset edge by about a
-  hundred thousandth of the size of the area.
-- Strands that run along each other for a stretch do not cross there, even
-  if they part on the other side from the one they met on.
+  hundred thousandth of the size of the area. Two edges that share both ends
+  and lie within about a hundred thousandth of the farthest coordinate of
+  each other are taken for one.
+- `offset` of an outline of several thousand corners takes longer than a
+  frame lasts, which is work for a sketch's `setup` and not for each frame.
+- A curve is followed to a hundred thousandth of its length. Two curves that
+  pass and pass back nearer than that only touch.
+- Where many strands run along one line, or several double back along a
+  stretch that others share, two that only touch may still be answered as
+  two crossings in one place. Each strand goes over and under in turn all
+  the same.
+- Along a stretch two strands share, where in it they cross is not chosen
+  for its looks.
 - Where three strands cross at one point each pair is a crossing of its
   own, and the patches of the three lie over one another.

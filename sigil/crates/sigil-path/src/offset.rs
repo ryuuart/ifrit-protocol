@@ -1,4 +1,4 @@
-use kurbo::{BezPath, Cap, Join, ParamCurve, ParamCurveNearest, Point, Shape, Stroke, StrokeOpts, Vec2};
+use kurbo::{BezPath, Cap, Join, ParamCurve, ParamCurveNearest, PathSeg, Point, Rect, Shape, Stroke, StrokeOpts, Vec2};
 use peniko::Fill;
 use sigil_core::{Error, Result};
 
@@ -7,6 +7,15 @@ use crate::combine::{Operation, combine};
 /// How far the moved edge may stand from where it should, as a share of the
 /// size of the area and the distance it is moved.
 const ACCURACY: f64 = 1e-5;
+
+/// How many edges of a long outline are stroked together.
+const STRETCH: usize = 8;
+
+/// How many edges an outline has at the most to be stroked whole.
+const FEW: usize = 64;
+
+/// How many bands are united at once.
+const TOGETHER: usize = 4;
 
 /// The path round the area `path` fills by the rule `fill`, its edge moved
 /// `distance` outward, or inward where that is less than nought.
@@ -38,10 +47,45 @@ pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miter_limit
     let stroke = Stroke::new(2.0 * distance.abs()).with_caps(Cap::Butt).with_join(join).with_miter_limit(miter_limit);
     let bounds = area.bounding_box();
     let accuracy = (bounds.width().max(bounds.height()) + distance.abs()) * ACCURACY;
-    let band = kurbo::stroke(&area, &stroke, &StrokeOpts::default(), accuracy);
-    let band = without_false_holes(&combine(Operation::Unite, &[(&band, Fill::NonZero)])?, &area, distance.abs());
+    let mut bands = Vec::new();
+    for stretch in stretches(&area) {
+        let band = kurbo::stroke(&stretch, &stroke, &StrokeOpts::default(), accuracy);
+        bands.push(combine(Operation::Unite, &[(&band, Fill::NonZero)])?);
+    }
+    // The band of an outline of many corners crosses itself at each corner
+    // as often as it has others within the distance. United a few at a time
+    // with their neighbours, its stretches lose those crossings while there
+    // are few of them.
+    while bands.len() > 1 {
+        let united = bands.chunks(TOGETHER).map(|bands| {
+            let bands: Vec<_> = bands.iter().map(|band| (band, Fill::NonZero)).collect();
+            combine(Operation::Unite, &bands)
+        });
+        bands = united.collect::<Result<_>>()?;
+    }
+    let band = without_false_holes(&bands.pop().unwrap_or_default(), &area, distance.abs());
     let operation = if distance > 0.0 { Operation::Unite } else { Operation::Subtract };
     combine(operation, &[(&area, Fill::NonZero), (&band, Fill::NonZero)])
+}
+
+/// The outline of `area` in stretches of a few edges. Each goes on over the
+/// first edge of the one after it, so that the corner between them is a
+/// corner of one and neither end shows. An outline of [`FEW`] edges stays
+/// whole.
+fn stretches(area: &BezPath) -> Vec<BezPath> {
+    let mut stretches = Vec::new();
+    for outline in sigil_picture::subpaths(area) {
+        let edges: Vec<PathSeg> = outline.segments().collect();
+        if edges.len() <= FEW {
+            stretches.push(outline);
+            continue;
+        }
+        for first in (0..edges.len()).step_by(STRETCH) {
+            let last = (first + STRETCH).min(edges.len());
+            stretches.push(BezPath::from_path_segments((first..=last).map(|edge| edges[edge % edges.len()])));
+        }
+    }
+    stretches
 }
 
 /// The places within `distance` of the edge of `area`, from the `band` a
@@ -52,13 +96,13 @@ pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miter_limit
 /// winds round a place what another part of it adds. Where nothing is left
 /// the band has a hole that the stroke covers all the same.
 fn without_false_holes(band: &BezPath, area: &BezPath, distance: f64) -> BezPath {
+    let edges: Vec<(Rect, PathSeg)> = area.segments().map(|edge| (edge.bounding_box(), edge)).collect();
     let mut whole = BezPath::new();
     for contour in sigil_picture::subpaths(band) {
         let covered = || {
             let place = inside(&contour)?;
-            Some(area.segments().any(|edge| {
+            Some(edges.iter().any(|(bounds, edge)| {
                 // No nearer than the box round it is, which is quicker to ask.
-                let bounds = edge.bounding_box();
                 let apart = Vec2::new(
                     (bounds.x0 - place.x).max(place.x - bounds.x1).max(0.0),
                     (bounds.y0 - place.y).max(place.y - bounds.y1).max(0.0),
@@ -180,6 +224,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A star of `teeth` points, whose inner corners are a share as far out.
+    fn toothed(teeth: usize, share: f64) -> BezPath {
+        let mut star = BezPath::new();
+        for step in 0..2 * teeth {
+            let radius = if step % 2 == 0 { 100.0 } else { 100.0 * share };
+            let point = Point::ORIGIN + Vec2::from_angle(PI * step as f64 / teeth as f64) * radius;
+            if step == 0 { star.move_to(point) } else { star.line_to(point) }
+        }
+        star.close_path();
+        star
+    }
+
+    #[test]
+    fn an_outline_of_many_edges_moves_as_one_of_few_does() {
+        // Curves and lines, corners that open and corners that close.
+        let petals: Vec<BezPath> = (0..30)
+            .map(|petal| (Vec2::from_angle(f64::from(petal) * PI / 15.0) * 80.0).to_point())
+            .map(|center| ellipse(center.x, center.y, 12.0))
+            .collect();
+        let petals: Vec<_> = petals.iter().map(|petal| (petal, Fill::NonZero)).collect();
+        let flower = combine(Operation::Unite, &petals).unwrap();
+        for shape in [flower, toothed(40, 0.8)] {
+            let edges: Vec<PathSeg> = combine(Operation::Unite, &[(&shape, Fill::NonZero)]).unwrap().segments().collect();
+            assert!(edges.len() > FEW);
+            for distance in [3.0, -3.0, 25.0] {
+                let moved = moved(&shape, distance, Join::Round);
+                assert!(!moved.is_empty());
+                for segment in moved.segments() {
+                    for step in 0..8 {
+                        let place = segment.eval(f64::from(step) / 8.0);
+                        let apart = edges.iter().map(|edge| edge.nearest(place, 1e-6).distance_sq);
+                        near(apart.fold(f64::INFINITY, f64::min).sqrt(), distance.abs(), 0.02);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn four_times_the_corners_take_no_more_than_a_few_times_as_long() {
+        let shortest = |teeth: usize| {
+            let star = toothed(teeth, 0.9);
+            let taken = (0..3).map(|_| {
+                let start = std::time::Instant::now();
+                assert_eq!(sigil_picture::subpaths(&moved(&star, 1.0, Join::Miter)).len(), 1);
+                start.elapsed().as_secs_f64()
+            });
+            taken.fold(f64::INFINITY, f64::min)
+        };
+        let (few, many) = (shortest(500), shortest(2000));
+        assert!(many < few * 10.0, "{few} s for 1000 corners and {many} s for 4000");
     }
 
     #[test]
