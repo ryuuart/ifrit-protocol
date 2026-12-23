@@ -15,13 +15,15 @@ from __future__ import annotations
 import io
 import os
 from collections.abc import Sequence
+from typing import NamedTuple
 
 from . import _stops as stops
+from ._checked import count
 from ._length import number
 from ._native import Image
 from .color import Color
 
-__all__ = ["encode", "image", "to_array", "to_pil", "save"]
+__all__ = ["Difference", "difference", "encode", "image", "to_array", "to_pil", "save"]
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -129,6 +131,45 @@ def to_array(source: Image):
 def to_pil(source: Image):
     """An image as a Pillow image in RGBA."""
     return _pillow().frombytes("RGBA", (source.width, source.height), source.rgba8())
+
+
+class Difference(NamedTuple):
+    """How far apart two pictures are, as :func:`difference` finds them."""
+
+    #: How many pixels differ.
+    differing: int
+    #: The widest difference in one channel of one pixel, from 0 to 255.
+    widest: int
+    #: How far across and how far down the first pixel that differs by so much is, or ``None`` where none differs.
+    x: int | None
+    y: int | None
+
+
+def difference(reference, candidate, *, channels: str = "rgba", tolerance: int = 0) -> Difference:
+    """How many pixels of two pictures differ, by how much at the widest, and where that is.
+
+    Each is anything :func:`image` reads, such as a file beside what was
+    just rendered, and both are one size. ``channels`` are those that are
+    compared: ``"a"`` looks at the alpha alone, and ``"rgb"`` leaves it
+    out. A pixel counts as different where one of them is further apart
+    than ``tolerance``, from 0 to 255. Colours are compared as they are
+    stored, before their alpha is counted in, so one that hardly shows
+    counts as much as another.
+    """
+    numpy = _numpy()
+    if not isinstance(channels, str) or not channels or not set(channels) <= set("rgba"):
+        raise ValueError(f"'channels' takes the letters of those to compare, any of 'rgba', not {channels!r}")
+    tolerance = count("tolerance", tolerance, most=255)
+    reference, candidate = image(reference), image(candidate)
+    if (reference.width, reference.height) != (candidate.width, candidate.height):
+        raise ValueError(f"two pictures are compared at one size, and the reference is {reference.width} by "
+                         f"{reference.height} pixels and the candidate {candidate.width} by {candidate.height}")
+    compared = ["rgba".index(channel) for channel in channels]
+    one, other = (to_array(each)[:, :, compared] for each in (reference, candidate))
+    apart = (numpy.maximum(one, other) - numpy.minimum(one, other)).max(axis=2)
+    y, x = numpy.unravel_index(apart.argmax(), apart.shape)
+    widest, place = int(apart[y, x]), (int(x), int(y))
+    return Difference(int(numpy.count_nonzero(apart > tolerance)), widest, *(place if widest else (None, None)))
 
 
 def encode(source: Image, format: str = "png", *, quality: float | None = None) -> bytes:

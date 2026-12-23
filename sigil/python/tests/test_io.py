@@ -82,6 +82,35 @@ def test_an_image_is_encoded_in_a_format_at_a_quality(tmp_path):
         io.save(source, tmp_path / "still")
 
 
+def test_a_difference_is_how_many_pixels_differ_by_how_much_and_where_the_most(tmp_path):
+    numpy = pytest.importorskip("numpy")
+    reference = numpy.full((4, 5, 4), 200, numpy.uint8)
+    candidate = reference.copy()
+    candidate[1, 3] = (200, 190, 203, 200)
+    candidate[2, 0, 3] = 255
+    candidate[3, 4, 3] = 145
+    one, other = io.image(reference), io.image(candidate)
+    # Down and then across: of two as wide apart, the first.
+    assert io.difference(one, other) == io.difference(other, one) == (3, 55, 0, 2)
+    assert io.difference(one, other, channels="rgb") == (1, 10, 3, 1)
+    assert io.difference(one, other, channels="b") == (1, 3, 3, 1)
+    assert io.difference(one, other, tolerance=10) == (2, 55, 0, 2)
+    # What is within the tolerance is told and not counted, and where nothing differs there is no place.
+    assert io.difference(one, other, tolerance=55) == (0, 55, 0, 2)
+    assert io.difference(one, one) == io.Difference(0, 0, None, None)
+    # A picture is compared with a file or an array as it is with an image.
+    io.save(one, tmp_path / "still.png")
+    assert io.difference(tmp_path / "still.png", candidate).differing == 3
+    with pytest.raises(ValueError, match="the reference is 5 by 4 pixels and the candidate 4 by 4"):
+        io.difference(one, candidate[:, :4])
+    for channels in ("rgbx", "", 3):
+        with pytest.raises(ValueError, match="'channels' takes the letters"):
+            io.difference(one, other, channels=channels)
+    for tolerance in (-1, 256):
+        with pytest.raises(ValueError, match="'tolerance' is at"):
+            io.difference(one, other, tolerance=tolerance)
+
+
 def test_an_image_is_a_paint_and_a_thing_to_draw():
     image = Image.from_rgba8(2, 1, bytes([255, 0, 0, 255, 0, 0, 255, 255]))
     pen = Graphics(8, 4)
