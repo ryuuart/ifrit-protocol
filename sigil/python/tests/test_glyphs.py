@@ -3,13 +3,14 @@ import math
 import pytest
 
 from sigil import Graphics, glyphs, text
+from sigil.geometry import Transform
 from sigil.glyphs import Move
 
 
 def near(move: Move, other: Move) -> bool:
     def numbers(which: Move) -> list[float]:
         scale = which.scale if isinstance(which.scale, tuple) else (which.scale, which.scale)
-        return [*which.translate, which.rotate, *scale, *which.skew, which.opacity]
+        return [*which.translate, which.rotate, *scale, *which.skew, which.opacity, which.skew_x, which.skew_y]
 
     return numbers(move) == pytest.approx(numbers(other), abs=1e-6)
 
@@ -121,6 +122,27 @@ def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
                 Move((11, 2), rotate=0.5, scale=(6, 2), skew=(0.1, 0), opacity=0.25))
     assert near(first * 0.5, Move((0.5, 1), rotate=0.25, scale=1.5, skew=(0.05, 0), opacity=0.75))
     assert near(first * 0, Move()) and near(first * 1, first)
+
+
+def test_a_move_leans_as_css_composes_its_shears(instrument):
+    piece = glyphs.split(text.layout("a", size=10, family=instrument))[0]
+    middle, glyph = piece.box.center, piece.glyphs[0]
+
+    def about(shape: Transform) -> tuple:
+        about = Transform.translate(middle.x, middle.y) @ shape @ Transform.translate(-middle.x, -middle.y)
+        return pytest.approx((about @ Transform.translate(glyph.x, glyph.y)).coefficients)
+
+    chain = Transform.skew(0.3, 0) @ Transform.skew(0, 0.2)
+    turned = Transform.rotate(0.5) @ Transform.scale(2, 0.5)
+    for move, shape in ((Move(skew=(0.3, 0.2)), Transform.skew(0.3, 0.2)), (Move(skew_x=0.3, skew_y=0.2), chain),
+                        (Move(rotate=0.5, scale=(2, 0.5), skew_x=0.3, skew_y=0.2), turned @ chain),
+                        (Move(skew=(0.1, 0.4), skew_x=0.3, skew_y=0.2), Transform.skew(0.1, 0.4) @ chain)):
+        assert piece.placed(move)[0].transform.coefficients == about(shape), move
+    leaning = Move(skew_x="90deg", skew_y=0.2)
+    assert near(leaning * 0.5 + Move(skew_x=1), Move(skew_x=math.pi / 4 + 1, skew_y=0.1))
+    assert 0 < abs(glyphs.jitter(1, 0.3, Move(skew_x=0.2)).skew_x) <= 0.2
+    with pytest.raises(ValueError, match="'skew_x'"):
+        Move(skew_x="much")
 
 
 def test_an_angle_of_a_move_may_be_text_and_no_part_of_a_move_is_more_than_opaque():

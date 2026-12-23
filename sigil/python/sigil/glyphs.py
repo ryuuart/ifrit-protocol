@@ -45,9 +45,12 @@ class Move:
     """How far from rest a piece is: carried, turned, scaled and skewed about a point of its own, and faded.
 
     ``translate``, ``rotate``, ``scale`` and ``opacity`` are CSS's
-    properties of those names. ``skew`` leans the piece along x and along
-    y, inside the other three. An angle is a number of radians, or CSS's
-    text for one such as ``"-8deg"``, which the move keeps as radians.
+    properties of those names. The leans are inside the other three:
+    ``skew`` is CSS's ``skew()``, along x and along y both at once, and
+    ``skew_x`` and ``skew_y`` are its ``skewX()`` and ``skewY()`` one after
+    the other, as an element takes them, which with both also widens the
+    piece. An angle is a number of radians, or CSS's text for one such as
+    ``"-8deg"``, which the move keeps as radians.
     """
 
     translate: tuple[float, float] = (0.0, 0.0)
@@ -55,10 +58,13 @@ class Move:
     scale: float | tuple[float, float] = 1.0
     skew: tuple[float | str, float | str] = (0.0, 0.0)
     opacity: float = 1.0
+    skew_x: float | str = 0.0
+    skew_y: float | str = 0.0
 
     def __post_init__(self) -> None:
-        if isinstance(self.rotate, str):
-            object.__setattr__(self, "rotate", read_angle("rotate", self.rotate))
+        for name in ("rotate", "skew_x", "skew_y"):
+            if isinstance(angle := getattr(self, name), str):
+                object.__setattr__(self, name, read_angle(name, angle))
         across, down = self.skew
         if isinstance(across, str) or isinstance(down, str):
             object.__setattr__(self, "skew", (read_angle("skew", across), read_angle("skew", down)))
@@ -69,14 +75,30 @@ class Move:
         (wide, high), (other_wide, other_high) = _pair(self.scale), _pair(other.scale)
         return Move((across + other.translate[0], down + other.translate[1]), self.rotate + other.rotate,
                     (wide * other_wide, high * other_high),
-                    (lean_x + other.skew[0], lean_y + other.skew[1]), self.opacity * other.opacity)
+                    (lean_x + other.skew[0], lean_y + other.skew[1]), self.opacity * other.opacity,
+                    self.skew_x + other.skew_x, self.skew_y + other.skew_y)
 
     def __mul__(self, amount: float) -> Move:
         """This much of the move: none of it at 0, all of it at 1, the opposite way at -1, and never more than opaque."""
         wide, high = _pair(self.scale)
         return Move((self.translate[0] * amount, self.translate[1] * amount), self.rotate * amount,
                     (1.0 + (wide - 1.0) * amount, 1.0 + (high - 1.0) * amount),
-                    (self.skew[0] * amount, self.skew[1] * amount), motion.clamp(1.0 + (self.opacity - 1.0) * amount))
+                    (self.skew[0] * amount, self.skew[1] * amount), motion.clamp(1.0 + (self.opacity - 1.0) * amount),
+                    self.skew_x * amount, self.skew_y * amount)
+
+
+def _turned(move: Move) -> tuple[float, float, float, float]:
+    """The turn of a move, times its scale, times its leans, as the first four coefficients of a transform."""
+    cosine, sine = math.cos(move.rotate), math.sin(move.rotate)
+    wide, high = _pair(move.scale)
+    lean_x, lean_y = math.tan(move.skew[0]), math.tan(move.skew[1])
+    across_x, across_y, down_x, down_y = 1.0, lean_y, lean_x, 1.0
+    if move.skew_x or move.skew_y:
+        then_x, then_y = math.tan(move.skew_x), math.tan(move.skew_y)
+        down_x, down_y = down_x + across_x * then_x, down_y + across_y * then_x
+        across_x, across_y = across_x + down_x * then_y, across_y + down_y * then_y
+    return (cosine * wide * across_x - sine * high * across_y, sine * wide * across_x + cosine * high * across_y,
+            cosine * wide * down_x - sine * high * down_y, sine * wide * down_x + cosine * high * down_y)
 
 
 def _pair(scale: float | tuple[float, float]) -> tuple[float, float]:
@@ -122,12 +144,7 @@ class Piece:
 
         ``transform_origin`` is read as :meth:`draw` reads it.
         """
-        cosine, sine = math.cos(move.rotate), math.sin(move.rotate)
-        wide, high = _pair(move.scale)
-        lean_x, lean_y = math.tan(move.skew[0]), math.tan(move.skew[1])
-        # The turn, times the scale, times the lean.
-        a, b = cosine * wide - sine * high * lean_y, sine * wide + cosine * high * lean_y
-        c, d = cosine * wide * lean_x - sine * high, sine * wide * lean_x + cosine * high
+        a, b, c, d = _turned(move)
         held_x, held_y = self._held(transform_origin)
         left, top = held_x + move.translate[0], held_y + move.translate[1]
         placed = []
@@ -309,7 +326,8 @@ def jitter(index: int, time: float, reach: Move = Move((2.0, 2.0), rotate=0.06),
     return Move((across and across * drawn("across"), down and down * drawn("down")),
                 reach.rotate and reach.rotate * drawn("rotate"), scale,
                 (lean_x and lean_x * drawn("lean x"), lean_y and lean_y * drawn("lean y")),
-                1.0 + (reach.opacity - 1.0) * drawn("opacity", 0.0) if reach.opacity != 1.0 else 1.0)
+                1.0 + (reach.opacity - 1.0) * drawn("opacity", 0.0) if reach.opacity != 1.0 else 1.0,
+                reach.skew_x and reach.skew_x * drawn("skew x"), reach.skew_y and reach.skew_y * drawn("skew y"))
 
 
 def scramble(content: str, time: float, *, each: float | str | Sequence[float | str] | None = None,
