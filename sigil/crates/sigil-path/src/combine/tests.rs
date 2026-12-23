@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use super::*;
-use crate::testing::{ellipse, near, square, svg};
+use crate::testing::{Scatter, ellipse, near, square, svg};
 
 const EVERY: [Operation; 4] = [Operation::Unite, Operation::Intersect, Operation::Subtract, Operation::Exclude];
 
@@ -132,18 +132,6 @@ fn a_curve_that_bends_both_ways_fills_what_its_lines_fill() {
     near(filled(Operation::Unite, &[&curved]).area(), filled(Operation::Unite, &[&lines]).area(), 0.05);
 }
 
-/// Numbers that look like chance and are the same every run.
-struct Scatter(u64);
-
-impl Scatter {
-    fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        // Whole numbers among them, so that edges and corners meet exactly.
-        let number = (self.0 >> 40) % 10_000;
-        if self.0 >> 63 == 0 { (number / 1000) as f64 * 10.0 } else { number as f64 / 100.0 }
-    }
-}
-
 #[test]
 fn tangled_paths_keep_the_sums_areas_have() {
     let mut scatter = Scatter(7);
@@ -186,4 +174,30 @@ fn a_curve_less_itself_is_nothing_and_what_is_cut_apart_goes_back_together() {
     let mut beside = square(0.0, 0.0, 1000.0);
     beside.extend(square(1010.0, 0.0, 0.02));
     assert_eq!(sigil_picture::subpaths(&filled(Operation::Unite, &[&beside])).len(), 2);
+}
+
+#[test]
+fn two_circles_cut_and_put_together_leave_no_crumb() {
+    let mut scatter = Scatter(5);
+    for round in 0..500 {
+        let mut circle = || ellipse(scatter.next() / 2.0, scatter.next() / 2.0, 10.0 + 0.3 * scatter.next());
+        let (one, other) = (circle(), circle());
+        let (cut, shared) = (filled(Operation::Subtract, &[&one, &other]), filled(Operation::Intersect, &[&one, &other]));
+        let whole = filled(Operation::Unite, &[&cut, &shared]);
+        assert_eq!(sigil_picture::subpaths(&whole).len(), 1, "round {round}: {}", written(&whole));
+        near(whole.area(), one.area(), 0.02);
+        assert_eq!(filled(Operation::Intersect, &[&cut, &other]), BezPath::new(), "round {round}");
+        assert_eq!(filled(Operation::Subtract, &[&shared, &other]), BezPath::new(), "round {round}");
+    }
+}
+
+#[test]
+fn a_ring_cut_across_and_put_together_has_its_hole() {
+    let ring = filled(Operation::Subtract, &[&ellipse(0.0, 0.0, 50.0), &ellipse(0.0, 0.0, 30.0)]);
+    let half = ellipse(40.0, 10.0, 35.0);
+    let (kept, left) = (filled(Operation::Intersect, &[&ring, &half]), filled(Operation::Subtract, &[&ring, &half]));
+    let whole = filled(Operation::Unite, &[&kept, &left]);
+    let areas: Vec<f64> = sigil_picture::subpaths(&whole).iter().map(Shape::area).collect();
+    assert_eq!(areas.len(), 2, "{areas:?}");
+    near(whole.area(), ring.area(), 0.05);
 }

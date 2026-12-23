@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::ops::{Add, AddAssign};
+use std::panic::catch_unwind;
 
 use kurbo::{Affine, BezPath, CubicBez, ParamCurve, PathEl, PathSeg, Point, Shape, Vec2};
 use linesweeper::topology::{Topology, WindingNumber};
@@ -86,16 +88,21 @@ const REACH: i32 = 10;
 /// farthest coordinate is near two to the power of [`REACH`].
 const ACCURACY: f64 = 1e-6;
 
+/// How far paths are turned, in radians, to be tried a second time.
+const TURN: f64 = 0.3;
+
 /// The path round what `operation` keeps of the areas `paths` fill, each
 /// path read by the fill rule beside it. A subpath left open is closed by a
 /// straight line, as a fill closes it.
 ///
-/// Curves stay curves. No two subpaths of the result cross, and a hole runs
-/// against the subpath that holds it, so either fill rule fills the same
-/// area. A path with nothing in it fills nothing, and where nothing is kept
-/// the result is a path with nothing in it.
+/// Curves stay curves, and a subpath that surrounds next to nothing for the
+/// size of the paths is left out. No two subpaths of the result cross, and
+/// a hole runs against the subpath that holds it, so either fill rule fills
+/// the same area. A path with nothing in it fills nothing, and where nothing
+/// is kept the result is a path with nothing in it.
 ///
-/// Refuses a path with a coordinate that is not finite.
+/// Refuses a path with a coordinate that is not finite, and paths so many of
+/// whose edges meet in one place that they cannot be told apart.
 pub fn combine(operation: Operation, paths: &[(&BezPath, Fill)]) -> Result<BezPath> {
     let reach = paths.iter().try_fold(0.0_f64, |reach, (path, _)| {
         check_finite(path)?;
@@ -109,19 +116,33 @@ pub fn combine(operation: Operation, paths: &[(&BezPath, Fill)]) -> Result<BezPa
     // operation leaves alone comes back as it was given.
     let scale = 2.0_f64.powi((REACH - reach.log2().ceil() as i32).clamp(-1000, 1000));
     let scaled: Vec<BezPath> = paths.iter().map(|(path, _)| closed(&(Affine::scale(scale) * *path))).collect();
-    let topology = Topology::<Windings>::from_paths(scaled.iter().enumerate().map(|(index, path)| (path, index)), ACCURACY)
-        .map_err(|problem| Error::new(format!("the paths could not be combined: {problem}")))?;
-    let contours = topology.contours(|windings| {
+    let keeps = |windings: &Windings| {
         operation.keeps(paths.len(), |index| match paths[index].1 {
             Fill::NonZero => windings.of(index) != 0,
             Fill::EvenOdd => windings.of(index) % 2 != 0,
         })
+    };
+    // workaround: linesweeper panics on a few paths where one edge ends at
+    // the very height two others cross at. Turned a little, they no longer do.
+    let result = catch_unwind(|| kept(&scaled, keeps)).or_else(|_| {
+        let turned: Vec<BezPath> = scaled.iter().map(|path| Affine::rotate(TURN) * path.clone()).collect();
+        catch_unwind(|| Ok(Affine::rotate(-TURN) * kept(&turned, keeps)?))
     });
-    let mut result = BezPath::new();
-    for contour in contours.contours() {
-        result.extend(tidied(&contour.path));
-    }
+    let result = result.map_err(|_| Error::new("the paths could not be combined: too many of their edges meet in one place"))??;
     Ok(Affine::scale(scale.recip()) * result)
+}
+
+/// The contours round the places in the closed `paths` that `keeps` says of
+/// the times each path winds round them, tidied.
+fn kept(paths: &[BezPath], keeps: impl Fn(&Windings) -> bool) -> Result<BezPath> {
+    let topology = Topology::<Windings>::from_paths(paths.iter().enumerate().map(|(index, path)| (path, index)), ACCURACY)
+        .map_err(|problem| Error::new(format!("the paths could not be combined: {problem}")))?;
+    let contours = topology.contours(keeps);
+    let mut result = BezPath::new();
+    for contour in joined(contours.contours().map(|contour| &contour.path)) {
+        result.extend(tidied(&contour));
+    }
+    Ok(result)
 }
 
 /// Refuses a path with a coordinate that is not finite.
@@ -164,19 +185,110 @@ fn closed(path: &BezPath) -> BezPath {
     result
 }
 
+/// How near two places are to be one point.
+const POINT: f64 = 8.0 * ACCURACY;
+
+/// How far apart two results may stand along a curve both keep the edge of,
+/// each having cut it in other places and fitted it anew.
+const APART: f64 = 1e-2;
+
+/// How many times longer than it is wide a remainder between two such
+/// curves is at the least.
+const THIN: f64 = 100.0;
+
+/// The closed `contours` as they are once what lies between two edges that
+/// are one is no gap: where an edge of one goes back along an edge of
+/// another, both are left out and the two contours become one.
+///
+/// workaround: linesweeper takes two curves with the same ends for one only
+/// where their control points agree to its accuracy, and leaves two areas
+/// side by side where a curve was fitted anew a little further off.
+fn joined<'a>(contours: impl Iterator<Item = &'a BezPath>) -> Vec<BezPath> {
+    let mut edges: Vec<PathSeg> = Vec::new();
+    let (mut after, mut before): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    for contour in contours {
+        let first = edges.len();
+        edges.extend(contour.segments());
+        let count = edges.len() - first;
+        after.extend((0..count).map(|edge| first + (edge + 1) % count));
+        before.extend((0..count).map(|edge| first + (edge + count - 1) % count));
+    }
+    let mut places = Places::default();
+    let ends: Vec<[usize; 2]> = edges.iter().map(|edge| [edge.start(), edge.end()].map(|end| places.of(end))).collect();
+    let mut left_out = vec![false; edges.len()];
+    let mut going: HashMap<_, Vec<usize>> = HashMap::new();
+    for edge in 0..edges.len() {
+        let [start, end] = ends[edge];
+        let curve = edges[edge].to_cubic();
+        let near = APART.min((curve.p3 - curve.p0).hypot() / THIN);
+        let back = going.get_mut(&[end, start]).and_then(|candidates| {
+            let back = candidates.iter().position(|&other| {
+                let other = edges[other].to_cubic();
+                (curve.p1 - other.p2).hypot() <= near && (curve.p2 - other.p1).hypot() <= near
+            })?;
+            Some(candidates.swap_remove(back))
+        });
+        let Some(back) = back else {
+            going.entry([start, end]).or_default().push(edge);
+            continue;
+        };
+        (left_out[edge], left_out[back]) = (true, true);
+        let [(came, goes), (back_came, back_goes)] = [edge, back].map(|edge| (before[edge], after[edge]));
+        (after[came], before[back_goes]) = (back_goes, came);
+        (after[back_came], before[goes]) = (goes, back_came);
+    }
+    let mut joined = Vec::new();
+    for first in 0..edges.len() {
+        if left_out[first] {
+            continue;
+        }
+        let mut contour = BezPath::new();
+        contour.move_to(edges[first].start());
+        let mut edge = first;
+        while !left_out[edge] {
+            left_out[edge] = true;
+            contour.push(edges[edge].as_path_el());
+            edge = after[edge];
+        }
+        contour.close_path();
+        joined.push(contour);
+    }
+    joined
+}
+
+/// Numbers for places, where two no further apart than a point is wide are
+/// one.
+#[derive(Default)]
+struct Places {
+    seen: Vec<Point>,
+    /// The places in each square of a grid as wide as a point.
+    squares: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Places {
+    fn of(&mut self, point: Point) -> usize {
+        let (column, row) = ((point.x / POINT).floor() as i64, (point.y / POINT).floor() as i64);
+        let around = (-1..=1).flat_map(|across| (-1..=1).map(move |down| (column + across, row + down)));
+        let seen = around.filter_map(|square| self.squares.get(&square)).flatten().copied();
+        let nearest = seen.map(|place| (place, (self.seen[place] - point).hypot())).min_by(|one, other| one.1.total_cmp(&other.1));
+        if let Some((place, _)) = nearest.filter(|(_, apart)| *apart <= POINT) {
+            return place;
+        }
+        self.seen.push(point);
+        self.squares.entry((column, row)).or_default().push(self.seen.len() - 1);
+        self.seen.len() - 1
+    }
+}
+
 /// One closed contour with no more in it than its shape needs: lines that
 /// go on in one direction made one, lines too short to tell from a point
 /// left out, and no line drawn back to the start that closing draws. Empty
 /// for a contour that has closed up to a line.
 fn tidied(contour: &BezPath) -> Vec<PathEl> {
-    const POINT: f64 = 8.0 * ACCURACY;
-    // A curve in one path and the same curve in another are cut at other
-    // places and fitted anew, and stand this far apart for it, which leaves
-    // a contour along them as thin.
-    const APART: f64 = 1e-2;
-    // How many times longer than it is wide such a contour is at the least.
-    const THIN: f64 = 100.0;
-    let (area, perimeter) = (contour.area().abs(), contour.perimeter(ACCURACY));
+    // The area is taken from beside the contour. From far off it is the
+    // difference of large numbers, and a contour of none has some.
+    let near = Affine::translate(-contour.control_box().center().to_vec2()) * contour;
+    let (area, perimeter) = (near.area().abs(), near.perimeter(ACCURACY));
     if area <= perimeter * POINT || area <= perimeter * APART && area * 4.0 * THIN <= perimeter * perimeter {
         return Vec::new();
     }
