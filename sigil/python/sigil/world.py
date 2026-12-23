@@ -38,7 +38,7 @@ from .painter import Painter, Staged, sources
 
 __all__ = [
     "Mesh", "Object", "Scene", "bent", "box", "camera", "cylinder", "dodecahedron", "facing", "group",
-    "instances", "lamp", "lathe", "material", "parametric", "polyhedron", "relief", "scene", "shape",
+    "instances", "lamp", "lathe", "lumens", "material", "parametric", "polyhedron", "relief", "scene", "shape",
     "sheet", "sphere", "spot", "sun", "texture", "torus", "turn", "World",
 ]
 
@@ -284,6 +284,20 @@ def lamp(position=(0.0, 2.0, 2.0), *, color="white", intensity: float = 1_000_00
     With a ``range`` it is brought smoothly to nothing that far off.
     """
     return Lamp(_vector(position, "a lamp's position"), color, float(intensity), _range(range), shadows)
+
+
+def lumens(illuminance: float, distance: float) -> float:
+    """The ``intensity`` with which a lamp or a spot delivers ``illuminance`` lux ``distance`` units away.
+
+    A light is then stated by what it does to its subject, in the unit a
+    sun is, wherever it stands: ``lamp(place, intensity=lumens(5000, 4))``
+    lights what is four units off as a sun of 5000 lux does. The width of
+    a spot's cone changes neither.
+    """
+    if not distance > 0:
+        raise ValueError(f"a light delivers its light more than 0 units away, not {distance!r}")
+    # A lamp's lumens go out over a whole ball, and a spot's are counted as if they did.
+    return float(illuminance) * 4.0 * math.pi * float(distance) ** 2
 
 
 def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",

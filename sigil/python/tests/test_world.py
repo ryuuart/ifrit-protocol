@@ -8,7 +8,7 @@ from sigil.page import Page, div, image
 from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
 from sigil.world import (
-    Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, material, parametric, relief,
+    Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, lumens, material, parametric, relief,
     scene, sheet, sphere, spot, sun, texture, turn,
 )
 
@@ -259,6 +259,24 @@ def test_a_lamp_reaches_as_far_as_its_range(needs_device):
     assert "reaching" not in spot().describe()
     with pytest.raises(ValueError, match="a light's range is more than 0, or None"):
         lamp(range=0)
+
+
+def test_a_light_is_stated_by_what_it_delivers(needs_device):
+    shown = World(32, 32)
+
+    def lit(light_):
+        shown.render(matte(light_))
+        return light(shown.image(), 16, 16)
+
+    # A sun, a lamp and a spot of one illuminance light a surface alike, however far off the last two stand.
+    steady = lit(sun((0, 0, -1), illuminance=0.4 * WHITE))
+    assert steady == pytest.approx(0.4, abs=0.03)
+    for distance in (4, 400):
+        assert lit(lamp((0, 0, distance), intensity=lumens(0.4 * WHITE, distance))) == pytest.approx(steady, abs=0.01)
+        narrow = spot((0, 0, distance), angle=0.2, intensity=lumens(0.4 * WHITE, distance))
+        assert lit(narrow) == pytest.approx(steady, abs=0.01)
+    with pytest.raises(ValueError, match="more than 0 units away, not 0"):
+        lumens(100, 0)
 
 
 def test_a_surface_is_lit_as_its_drawings_say(needs_device):
