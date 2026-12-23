@@ -144,3 +144,13 @@ def test_a_format_is_named_as_a_file_ends_too_and_a_lossless_webp_keeps_what_doe
     pillow = pytest.importorskip("PIL.Image")
     decoded = pillow.open(BytesIO(io.encode(source, "webp", quality=1)))
     assert decoded.convert("RGBA").tobytes() == source.rgba8()
+
+
+def test_a_format_is_named_as_a_canvas_names_it_too():
+    pytest.importorskip("PIL.Image")
+    source = Image.from_rgba8(2, 1, bytes([200, 100, 50, 255, 1, 2, 3, 255]))
+    for name in ("png", "jpeg", "webp"):
+        expected = io.encode(source, name)
+        assert io.encode(source, f"image/{name}") == io.encode(source, f"IMAGE/{name.upper()}") == expected
+    with pytest.raises(ValueError, match="'image/heic2' is not a format"):
+        io.encode(source, "image/heic2")

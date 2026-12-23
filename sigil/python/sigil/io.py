@@ -12,6 +12,7 @@ functions that name them.
 
 from __future__ import annotations
 
+import io
 import os
 from collections.abc import Sequence
 
@@ -23,6 +24,9 @@ from .color import Color
 __all__ = ["encode", "image", "to_array", "to_pil", "save"]
 
 _PNG = b"\x89PNG\r\n\x1a\n"
+
+#: What a format may be called beside its own name: the end of a file's name, and the media types a canvas encodes to.
+_FORMATS = {"jpg": "jpeg", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp"}
 
 
 def image(source, *, colors: Sequence[Color | tuple[Color, float | str]] | None = None) -> Image:
@@ -50,8 +54,6 @@ def image(source, *, colors: Sequence[Color | tuple[Color, float | str]] | None 
         data = bytes(source)
         if data.startswith(_PNG):
             return Image.from_png(data)
-        import io
-
         return _from_pil(_pillow().open(io.BytesIO(data)))
     if hasattr(source, "__array_interface__") or hasattr(source, "__array__"):
         return _from_array(source)
@@ -132,6 +134,9 @@ def to_pil(source: Image):
 def encode(source: Image, format: str = "png", *, quality: float | None = None) -> bytes:
     """An image as the bytes of a file: ``"png"``, made here, or ``"jpeg"``, ``"webp"`` or another Pillow writes.
 
+    Those three may be written as a web page's canvas names them too, such
+    as ``"image/jpeg"``.
+
     ``quality`` is from 0 to 1, as a web page's canvas takes it, for a
     format that keeps less than it is given: the lower, the smaller. Left
     out, the format's own is used; WebP at 1 keeps every pixel, and PNG
@@ -141,11 +146,9 @@ def encode(source: Image, format: str = "png", *, quality: float | None = None) 
         quality = number("quality", quality, "a number from 0 to 1", least=0.0, most=1.0)
     if not isinstance(format, str):
         raise TypeError(f"'format' takes the name of a format, such as 'png', not {format!r}")
-    name = {"jpg": "jpeg"}.get(format.lower(), format.lower())
+    name = _FORMATS.get(format.lower(), format.lower())
     if name == "png":
         return source.to_png()
-    import io
-
     pillow = _pillow()
     pillow.init()
     if name.upper() not in pillow.SAVE:
