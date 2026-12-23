@@ -102,8 +102,8 @@ class RichSlotReserve:
             title="Making room in running text",
             subtitle="A 288 px measure at 14 px · the orange object moves inside the line; "
                      "the blue band belongs to every line",
-            footer="Slots match this text leaf's keyed children. "
-                   "The measurements below come from the laid-out paragraphs.",
+            footer="Each slot is an InlineBox in the text's layout. "
+                   "The depths stated come from the laid-out paragraphs.",
             ruled=True,
         ))
 
