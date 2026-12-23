@@ -40,6 +40,7 @@ from . import border, style, transition
 from .held import held
 from .kept import Kept
 from .selector import Compound, parsed
+from .variable import holds
 
 __all__ = ["Matched", "Rule", "Scope", "Sheet", "rule", "within"]
 
@@ -195,15 +196,16 @@ class Matched:
     ``rules`` are weakest first. ``settings``, ``own`` and ``inherited``
     are their declarations merged in that order and sorted by the kind as
     an element's are; ``relative`` is whether one of the own or inherited
-    holds an em or a rem.
+    holds an em or a rem, and ``varies`` whether one of any states or
+    takes a variable.
     """
 
-    __slots__ = ("rules", "settings", "own", "inherited", "relative")
+    __slots__ = ("rules", "settings", "own", "inherited", "relative", "varies")
 
     def __init__(self, rules: tuple[Rule, ...], kind):
         self.rules = rules
         if not rules:
-            self.settings, self.own, self.inherited, self.relative = {}, {}, {}, False
+            self.settings, self.own, self.inherited, self.relative, self.varies = {}, {}, {}, False, False
             return
         merged: dict = {}
         for each in rules:
@@ -211,7 +213,8 @@ class Matched:
                 for taken in border.taken_back(name):
                     merged.pop(taken, None)
             merged = style.overlaid(merged, each.declared)
-        self.settings, self.own, self.inherited, self.relative, _ = style.declarations(kind, merged, reading=False)
+        self.settings, self.own, self.inherited, self.relative, _, self.varies = style.declarations(
+            kind, merged, reading=False)
 
     def styled(self, element):
         """``element`` as if the rules' declarations were written on it beneath its own keywords.
@@ -223,14 +226,15 @@ class Matched:
             return element
         settings = border.overlaid(self.settings, element._settings)
         own = style.overlaid(self.own, element._own)
-        inherited = {**self.inherited, **element._inherited}
+        inherited = style.overlaid(self.inherited, element._inherited)
         for name, value in element._declared.items():
             if value is None:
                 for each in border.taken_back(name):
                     settings.pop(each, None)
                     own.pop(each, None)
                 inherited.pop(name, None)
-        return element._stated(border.settled(settings, own), own, inherited, self.relative)
+        return element._stated(border.settled(settings, own), own, inherited, self.relative,
+                               self.varies or element._varies)
 
     def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
         """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""
@@ -239,6 +243,8 @@ class Matched:
             decided = {name: value for name, value in each.declared.items()
                        if name in self.settings and name not in taken}
             taken |= decided.keys()
+            # What takes a variable is no setting until it is bound.
+            decided = {name: value for name, value in decided.items() if not holds(value)}
             if decided:
                 yield each, decided
 

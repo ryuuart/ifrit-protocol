@@ -1,0 +1,120 @@
+"""Variables: values an element names for whatever is in it, CSS's custom properties.
+
+An element or a rule states ``variables``, a dictionary of names and
+values, and a declaration of that element or of anything in it takes one
+by :func:`var` wherever it takes a value::
+
+    box(row(box(width=12, height=12, fill=var("accent")), text("Signal", ink=var("accent"))),
+        variables=dict(accent="#61d9cc", gutter=12), padding=var("gutter"))
+
+As in CSS a variable is inherited, one stated nearer stands over the same
+name stated further out, and its value is read where it is taken: a length
+in ems is times the size of the type there. A value may take other
+variables itself, those of the element that states it, and one that comes
+round to itself has none. Where the name has no value the ``fallback`` is
+taken, and with none either the declaration is as if it were taken back.
+A part of a list may be a variable as the whole value may.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Callable
+
+from .held import held
+
+__all__ = ["NONE", "UNSET", "Var", "bound", "holds", "in_force", "stated", "var"]
+
+#: The variables in force where no element states any.
+NONE: Mapping = MappingProxyType({})
+
+#: What a value comes to that takes a variable with no value and no fallback.
+UNSET = object()
+
+# A name as CSS writes one after its two hyphens, or as Python writes one.
+_NAME = re.compile(r"[^\W\d][\w-]*")
+
+
+@dataclass(frozen=True)
+class Var:
+    """The value of a variable where it is taken, or ``fallback`` where it has none."""
+
+    name: str
+    fallback: object = None
+
+    def __post_init__(self):
+        _named("var", self.name)
+        object.__setattr__(self, "fallback", held(self.fallback))
+
+
+def var(name: str, fallback=None) -> Var:
+    """The value of the variable ``name`` where a declaration takes it, or ``fallback`` where no element states one.
+
+    It is written where a declaration's value is, or a part of a list
+    that is one: ``fill=var("accent", "#58a6ff")``, ``padding=(var("gutter"), 8)``.
+    The fallback may be a variable too.
+    """
+    return Var(name, fallback)
+
+
+def _named(what: str, name) -> str:
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise ValueError(f"'{what}' takes the name of a variable as text, without CSS's two hyphens, such as 'accent', "
+                         f"not {name!r}")
+    return name
+
+
+def stated(name: str, value) -> Mapping:
+    """What ``variables`` was given: names and their values, ``None`` for one that has none here."""
+    if not isinstance(value, Mapping):
+        raise TypeError(f"'{name}' takes a dictionary of names and their values, such as dict(accent='#58a6ff'), "
+                        f"not {value!r}")
+    for each in value:
+        _named(name, each)
+    return held(dict(value))
+
+
+def holds(value) -> bool:
+    """Whether a value takes a variable, itself or in a list or a dictionary in it."""
+    if value.__class__ is Var:
+        return True
+    if isinstance(value, tuple):
+        return any(holds(part) for part in value)
+    return value.__class__ is MappingProxyType and any(holds(part) for part in value.values())
+
+
+def bound(value, find: Callable[[str], object]):
+    """``value`` with each variable in it the value ``find`` answers for its name, or :data:`UNSET`."""
+    if value.__class__ is Var:
+        found = find(value.name)
+        if found is not None:
+            return found
+        return UNSET if value.fallback is None else bound(value.fallback, find)
+    if isinstance(value, tuple) and holds(value):
+        parts = tuple(bound(part, find) for part in value)
+        return UNSET if any(part is UNSET for part in parts) else parts
+    return value
+
+
+def in_force(around: Mapping, own: Mapping) -> Mapping:
+    """The variables in force in an element that states ``own`` where ``around`` are: each value with no variable in it."""
+    found: dict = {}
+    circular: set[str] = set()
+
+    def follow(name: str, through: tuple[str, ...]):
+        if name not in own:
+            return around.get(name)
+        if name in through:
+            circular.update(through[through.index(name):])
+            return None
+        if name not in found:
+            value = bound(own[name], lambda taken: follow(taken, (*through, name)))
+            found[name] = None if value is UNSET or name in circular else value
+        return found[name]
+
+    for name in own:
+        follow(name, ())
+    return MappingProxyType({name: value for name, value in {**around, **found}.items() if value is not None})

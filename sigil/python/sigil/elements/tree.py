@@ -326,7 +326,7 @@ class Tree:
         surface = box(**declared)
         matched = (sheets.UNMATCHED if surface.sheet is None
                    else sheets.Scope(None, surface.sheet, None).matched(surface.kind, surface.classes, True))
-        styled = matched.styled(surface)
+        styled = matched.styled(surface)._bound(ROOT["variables"])
         *_, self._size, _ = _resolved(styled, ROOT, None)
         _read(self.layout, surface, styled, matched, (self._size, self._size))
         # The sheet as read, so every description is given the same one.
@@ -643,7 +643,7 @@ class Tree:
             self._by_key, self._stale = None, True
 
     def _styling(self, placed: Placed, element: Element) -> tuple:
-        """The sheets in force at an element, the rules that match it, and it as they and it state it.
+        """The sheets in force at an element, the rules that match it, and it as they and it state it, every variable bound.
 
         Where no sheet is in force the element is answered as it is. What
         the element matched when it was last stated it matches again while
@@ -664,12 +664,11 @@ class Tree:
             matched = scope.matched(element.kind, element.classes, element.sheet is not None)
         return scope, matched, self._ending(placed, matched.styled(element))
 
-    @staticmethod
-    def _ending(placed: Placed, styled: Element) -> Element:
-        """An element as it states itself, with its ``ending_style`` over that while it is leaving."""
-        if not placed._leaving:
-            return styled
-        return styled._overlaid({**placed._pinned, **styled._own.get("ending_style", {})})
+    def _ending(self, placed: Placed, styled: Element) -> Element:
+        """An element as it states itself, with its ``ending_style`` over that while it is leaving, each variable bound."""
+        if placed._leaving:
+            styled = styled._overlaid({**placed._pinned, **styled._own.get("ending_style", {})})
+        return styled._bound(self._context_of(placed.parent)[0]["variables"]) if styled._varies else styled
 
     def _resolution(self, placed: Placed, element: Element, inherited: dict) -> tuple:
         """An element's type, own paint and content as the tree places them, every length in units, and its sizes.

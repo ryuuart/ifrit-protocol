@@ -49,6 +49,12 @@ and everything in it. ::
     Tree(480, 180, sheet=[rule(":root", family="Inter", size="16pt"), rule(".title", size=32)])
     text("Signal", classes="title")
 
+A value many declarations share is a variable, CSS's custom property: an
+element or a rule states ``variables``, and :func:`var` takes one wherever
+a declaration takes a value, in that element or in anything in it. ::
+
+    box(text("Signal", ink=var("accent")), variables=dict(accent="#61d9cc"))
+
 A declaration may take time to change, as CSS has it: a ``transition``
 moves what it names on the clock of the frames a tree is painted in, a
 ``starting_style`` is what an element enters from, and an
@@ -73,9 +79,10 @@ from .sheet import Rule, Sheet, rule
 from .span import Span, span
 from .stroke import Stroke
 from .style import INHERITED, PAINT
+from .variable import var
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
     "Placed", "Rule", "Shadow", "Sheet", "Span", "Stroke", "box", "canvas", "column", "each", "grid", "image",
-    "linear", "paint", "radial", "row", "rule", "span", "sweep", "text",
+    "linear", "paint", "radial", "row", "rule", "span", "sweep", "text", "var",
 ]

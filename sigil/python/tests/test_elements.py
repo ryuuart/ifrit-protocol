@@ -10,7 +10,8 @@ import pytest
 
 from sigil import Gradient, Graphics, Path, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
-                            Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
+                            Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span,
+                            sweep, text, var)
 from sigil.elements.fill import Linear
 from sigil.filters import drop_shadow, glow
 from sigil.elements.span import STATES as SPAN_STATES, flat
@@ -3130,6 +3131,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "word_spacing": ("wide", "'wide' is not a length for 'word_spacing'"),
         "text_shadow": ("soft", "'text_shadow' takes a Shadow"),
         "image_rendering": ("crisp", "'image_rendering' takes"),
+        "variables": ("accent", "'variables' takes a dictionary of names and their values"),
     }
     assert wrong.keys() == style.INHERITED
     for name, (value, sentence) in wrong.items():
@@ -3612,6 +3614,99 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
     placed = tree.find("it")
     assert (placed.ink, placed.inherited["size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
     assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
+
+
+def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
+    def found(*held, key="it", **declared):
+        tree = Tree(100, 100, **declared)
+        tree.render(list(held))
+        return tree.find(key)
+
+    def swatch(**declared):
+        return box(key="it", **{"fill": var("accent", "#808080"), **declared})
+
+    warm, cool = dict(accent="#ff8000"), dict(accent="#0080ff")
+    assert found(swatch()).own["fill"] == "#808080"
+    assert found(box(box(swatch())), variables=warm).own["fill"] == "#ff8000"
+    assert found(box(swatch(), variables=cool), variables=warm).own["fill"] == "#0080ff"
+    assert found(swatch(variables=cool), variables=warm).own["fill"] == "#0080ff"
+    # Others stated further out are still in force, and None has the name take no value here.
+    both = found(box(swatch(width=var("wide")), variables=cool), variables=dict(warm, wide=30))
+    assert (both.own["fill"], both.bounds[2]) == ("#0080ff", 30)
+    assert found(box(swatch(), variables=dict(accent=None)), variables=warm).own["fill"] == "#808080"
+    # With neither a value nor a fallback it is as if taken back, from a rule too.
+    assert "fill" not in found(swatch(fill=var("accent"), classes="lit"), sheet=[rule(".lit", fill="#fff")]).own
+
+    # Wherever a value is written, of every group, and in a list; read where it is taken, so an em is times the type there.
+    placed = found(box(key="it", padding=(var("gutter"), 8), fill=[var("accent"), "#000"], ink=var("accent"),
+                       border=(2, "solid", var("accent")), box_shadow=var("lift"), size=var("size"), height=10,
+                       border_radius=var("gutter")),
+                   size=10, variables=dict(warm, gutter="1em", size="2em", lift=[Shadow(0, 1, 2)]))
+    assert placed.padding == (20, 8, 20, 8) and placed.inherited["size"] == 20 and placed.own["border_radius"] == 20
+    assert (placed.own["fill"], placed.ink, placed.own["border_color"], placed.own["box_shadow"]) == (
+        ("#ff8000", "#000"), "#ff8000", "#ff8000", (Shadow(0, 1, 2),))
+    # Not drawn, a side has no width, though what says so is a variable.
+    assert found(box(key="it", border_width=4, border_style=var("edge")), variables=dict(edge="none")).border == (0,) * 4
+
+    # A variable may take others of its own element, and one that comes round to itself has no value.
+    taken = dict(accent=var("warm"), warm="#ff8000", one=var("other", "#111"), other=var("one", "#222"), alone=var("far"))
+    fills = [found(swatch(fill=var(name, "#333"), variables=taken), variables=dict(far="#444")).own["fill"]
+             for name in ("accent", "one", "other", "alone")]
+    assert fills == ["#ff8000", "#333", "#333", "#444"]
+    assert found(swatch(fill=var("no", var("accent"))), variables=warm).own["fill"] == "#ff8000"
+    # What an element paints itself reads those in force where it stands.
+    assert dict(found(swatch(), variables=warm).inherited["variables"]) == warm
+
+    # A rule states them and takes them, name over name; what reads wrong is refused naming the declaration.
+    sheet = [rule(".card", variables=dict(warm, gutter=4)), rule("box.card", variables=cool, padding=var("gutter"))]
+    card = found(swatch(classes="card"), sheet=sheet)
+    assert (card.own["fill"], card.padding) == ("#0080ff", (4,) * 4)
+    with pytest.raises(ValueError, match="'fill' takes a colour"):
+        found(swatch(), variables=dict(accent="nothing"))
+    with pytest.raises(ValueError, match="'nothing' is not a value of 'padding'"):
+        found(swatch(padding=var("gutter")), variables=dict(gutter="nothing"), sheet=[rule("box", width=var("wide", 3))])
+    for wrong in (lambda: var("--accent"), lambda: var(3), lambda: box(variables={"a b": 1})):
+        with pytest.raises(ValueError, match="takes the name of a variable"):
+            wrong()
+    assert box(fill=var("a")) == box(fill=var("a")) != box(fill=var("a", "red"))
+
+
+def test_a_variable_stated_otherwise_reaches_whatever_takes_it_on_a_kept_tree(instrument):
+    def described(accent="#ff8000", gutter=4, inner=None, **declared):
+        return box(box(text("ab", ink=var("accent"), size=8), box(width=8, height=8, fill=var("accent", "#808080")),
+                       padding=var("gutter"), key="held", variables=inner),
+                   variables=dict(accent=accent, gutter=gutter), family=instrument, **declared)
+
+    each_shown([described(), described("#0080ff"), described("#0080ff", 9), described("#0080ff", 9, dict(accent="#0f0")),
+                described("#111", 9, dict(accent="#0f0")), described("#111", 9), described(None, None),
+                described(classes="card"), described()], sheet=[rule(".card", fill=var("accent"))])
+
+    tree = Tree(40, 20)
+    tree.render(described())
+    held, before = tree.find("held"), tree.counts
+    tree.render(described())
+    assert tree.counts - before == Counts()
+    tree.root.children[0].set(variables=dict(accent="#0080ff", gutter=6))
+    assert held.padding == (6,) * 4 and held.children[1].own["fill"] == held.children[0].ink == "#0080ff"
+
+    # A declaration that takes one changes over time as if it were written there, and so do its first and its last state.
+    def moving(accent, *, there=True):
+        return box(box(key="it", fill=var("accent"), transition="1s linear", width=10, height=10,
+                       starting_style=dict(fill=var("dim")), ending_style=dict(fill=var("dim"))) if there else None,
+                   variables=dict(accent=accent, dim="#000000"))
+
+    tree = Tree(40, 20)
+    seen = []
+    for now, description in ((0, moving("#ffffff")), (0.5, None), (1, None), (1, moving("#ff0000")), (1.5, None),
+                             (2, None), (2, moving("#ff0000", there=False)), (2.5, None)):
+        if description is not None:
+            tree.render(description)
+            tree.update(now)
+        else:
+            tree.update(now)
+            seen.append(tree.root.children[0].children[0].own["fill"])
+    assert seen == [pytest.approx((0.5, 0.5, 0.5, 1)), "#ffffff", pytest.approx((1, 0.5, 0.5, 1)), "#ff0000",
+                    pytest.approx((0.5, 0, 0, 1))]
 
 
 def test_among_matching_rules_the_more_specific_wins_then_the_nearer_sheet_then_the_later():

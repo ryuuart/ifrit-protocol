@@ -13,7 +13,7 @@ from types import MappingProxyType, MethodType
 from typing import Callable, Iterable, Iterator
 
 from sigil.compositor import is_maker
-from . import border, style, transition
+from . import border, style, transition, variable
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
@@ -70,7 +70,7 @@ class Element:
     """
 
     __slots__ = ("kind", "children", "key", "classes", "sheet", "content", "options", "painters",
-                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_asked", "_whole")
+                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole")
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Callable | Iterable[Callable] | None = None,
@@ -131,22 +131,40 @@ class Element:
         object.__setattr__(restated, "options", self.options)
         return restated
 
-    def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool) -> "Element":
+    def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool, varies: bool = False) -> "Element":
         """This element with its declarations as given, such as with the rules that match it beneath its own."""
         stated = object.__new__(Element)
         for name in Element.__slots__:
             setattr(stated, name, getattr(self, name))
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._unresolved = self._unresolved or relative
+        stated._varies = varies
         stated.__class__ = _Made
         return stated
 
+    def _bound(self, around) -> "Element":
+        """This element with the value of each variable its declarations take, itself where they take none.
+
+        ``around`` are the variables in force in the element it is in, and
+        those it states itself stand over them.
+        """
+        if not self._varies:
+            return self
+        inherited = self._inherited
+        if "variables" in inherited:
+            around = variable.in_force(around, inherited["variables"])
+            inherited = {**inherited, "variables": around}
+        inherited, typed = style.bound(inherited, around.get)
+        own, painted = style.bound(self._own, around.get)
+        return self._stated(border.settled(style.bound(self._settings, around.get)[0], own), own, inherited,
+                            typed or painted)
+
     def _overlaid(self, given: dict) -> "Element":
         """This element with declarations already read, such as its ``ending_style``, laid over what it states."""
-        settings, own, inherited, relative, _ = style.declarations(self.kind, given, reading=False)
+        settings, own, inherited, relative, _, varies = style.declarations(self.kind, given, reading=False)
         own = border.overlaid(self._own, own)
         return self._stated(border.settled(border.overlaid(self._settings, settings), own), own,
-                            {**self._inherited, **inherited}, relative)
+                            {**self._inherited, **inherited}, relative, self._varies or varies)
 
     def _alike(self, other: "Element") -> bool:
         """Whether ``other`` states what this element does, whatever children each holds.
@@ -286,7 +304,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # its own paint and its type; and whether its own paint, its type or
     # a span of what it shows holds an em or a rem, which the tree brings
     # to units where it places the element. Its layout settings are the
-    # layout's to read, with the sizes the tree hands it.
+    # layout's to read, with the sizes the tree hands it. What takes a
+    # variable is bound to its value there too.
     # What tells apart the makers and functions among the declarations.
     asked = None
     if declared or layout is not None:
@@ -294,7 +313,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
             declared = transition.expanded(border.expanded(declared))
         # Every declaration as it was written, one that states three named by the three.
         element._declared = declared
-        settings, own, inherited, relative, simple = style.declarations(kind, declared, layout)
+        settings, own, inherited, relative, simple, element._varies = style.declarations(kind, declared, layout)
         if not simple:
             asked = _live(declared) or None
         # A layout given as an object may state one side's border beside every side's.
@@ -305,7 +324,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     else:
         # The one empty dict stands for every group, so an element that declares nothing makes none.
         element._declared = element._settings = element._own = element._inherited = style.NOTHING
-        element._unresolved = isinstance(content, Span) and content._unresolved
+        element._unresolved, element._varies = isinstance(content, Span) and content._unresolved, False
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as

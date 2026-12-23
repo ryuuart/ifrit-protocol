@@ -9,7 +9,8 @@ four groups, and the set decides which step reads it:
   (:data:`~sigil.elements.transform.TRANSFORM`). A kind of element may
   read others of its own beside them.
 - :data:`INHERITED` declarations are the type and ink text is set in, and
-  how the pixels of images are shown. An element that does not state one has the value of the element it is in.
+  how the pixels of images are shown, and the variables other declarations
+  take. An element that does not state one has the value of the element it is in.
 - :data:`~sigil.elements.transition.NAMES` say how the others change:
   which take time to, and what the element starts from and ends as. An
   element of any kind may state them.
@@ -35,6 +36,11 @@ A length is read by :mod:`sigil._length`: a point becomes units
 where it is written, and an em or a rem is kept as it was written, since
 the sizes it is times are known only where the element is placed. There
 :func:`resolved` brings the declarations that hold one to units.
+
+A value that takes a variable of :mod:`sigil.elements.variable` is kept as
+it was written too, unread, since what the variable is is known only where
+the element is placed. There :func:`bound` puts its value in its place and
+has the declaration read.
 """
 
 from __future__ import annotations
@@ -51,12 +57,12 @@ from sigil import _position as positions
 from sigil import _travel as travel
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
-from . import outline, shadow, stroke, transform, transition
+from . import outline, shadow, stroke, transform, transition, variable
 from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "declarations", "overlaid", "read", "resolved"]
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "bound", "declarations", "overlaid", "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with and how its fills blend, its border's colours and styles, how its corners are rounded or cut, the
@@ -74,8 +80,9 @@ PAINT = BOX | GROUP | TRANSFORM
 #: The declarations text is set by, which an element takes from the one it
 #: is in when it states none: the ink text is painted in, how its lines are
 #: aligned, the shadows its glyphs cast, and every text style property but
-#: its colour, which is the ink; and how the pixels of images are shown.
-INHERITED = frozenset({"ink", "align", "text_shadow", "image_rendering"} | (set(_TEXT_STYLE) - {"color"}))
+#: its colour, which is the ink; how the pixels of images are shown; and the
+#: variables a declaration takes by name.
+INHERITED = frozenset({"ink", "align", "text_shadow", "image_rendering", "variables"} | (set(_TEXT_STYLE) - {"color"}))
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.
@@ -96,7 +103,7 @@ _GIVEN = {
 _TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing"})
 
 #: What a tree is set in where no element says otherwise.
-ROOT = {"ink": "#000000", "align": "start", "size": 16.0}
+ROOT = {"ink": "#000000", "align": "start", "size": 16.0, "variables": variable.NONE}
 
 
 def _radii(name: str, value) -> float | str | tuple:
@@ -297,6 +304,7 @@ READ = {
     "fit": _fit,
     "object_position": fill.position,
     "image_rendering": _rendering,
+    "variables": variable.stated,
 }
 
 # The declarations whose values may hold an em or a rem once read, and the
@@ -319,7 +327,7 @@ def _laid_over(name: str, value) -> MappingProxyType:
         # An element may leave otherwise than it changes while it is there.
         stated_now = transition.expanded(stated_now)
     for each, stated in stated_now.items():
-        if (each in _GIVEN or each in _TEXT_OPTIONS or each == "transition" or each in ("starting_style", "ending_style")
+        if (each in _GIVEN or each in _TEXT_OPTIONS or each in ("transition", "variables", *_MOMENTS)
                 or name == "starting_style" and each in transition.NAMES):
             raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
         if stated is not None:
@@ -327,13 +335,21 @@ def _laid_over(name: str, value) -> MappingProxyType:
     return MappingProxyType(given)
 
 
+# The declarations an element states for a moment of its own.
+_MOMENTS = ("starting_style", "ending_style")
+
+# The declarations read as they are where a variable is taken inside them: each part of them is read apart.
+_PARTED = frozenset({"variables", *_MOMENTS})
+
 READ.update(transition.READ, starting_style=_laid_over, ending_style=_laid_over)
 
 
 def overlaid(under: dict, over: dict) -> dict:
     """The declarations ``over`` stated on top of ``under``, and so the ones each states for an element's start or end."""
     merged = border.overlaid(under, over)
-    for name in ("starting_style", "ending_style"):
+    if "variables" in under and "variables" in over:
+        merged["variables"] = MappingProxyType({**under["variables"], **over["variables"]})
+    for name in _MOMENTS:
         if name in under and name in over:
             merged[name] = MappingProxyType(border.overlaid(under[name], over[name]))
     return merged
@@ -392,12 +408,15 @@ def read(name: str, value):
     """One declaration's value as painting takes it.
 
     A name :data:`READ` has a reader for is read by it, and refused there
-    when its value cannot be; any other value is answered as written.
+    when its value cannot be; any other value is answered as written, and
+    so is one that takes a variable, which is read once it is bound.
     """
+    if value.__class__ not in SIMPLE and name not in _PARTED and variable.holds(value):
+        return value
     return _reading(name, value)[0] if name in READ else value
 
 
-def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool, bool]:
+def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool, bool, bool]:
     """An element's keyword arguments sorted into layout settings, own and inherited declarations.
 
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
@@ -409,12 +428,13 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     declarations are read by :func:`read` on the way, unless ``reading``
     is false because ``given`` was held and read already, as a rule's
     declarations are. Answered after the three are whether one of them,
-    once read, holds an em or a rem, and whether every one was given as a
-    value of :data:`SIMPLE`.
+    once read, holds an em or a rem, whether every one was given as a
+    value of :data:`SIMPLE`, and whether one states variables or takes
+    one, so that :func:`bound` has something to do.
     """
     # Each is a dict of its own from the first declaration it holds.
     settings = own = inherited = NOTHING
-    relative, simple = False, True
+    relative, simple, varies = False, True, False
     if typed is not None:
         for field in dataclasses.fields(typed):
             value = getattr(typed, field.name)
@@ -422,6 +442,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 if settings is NOTHING:
                     settings = {}
                 settings[field.name] = value
+                varies = varies or variable.holds(value)
     declares = kind.declares
     for name, value in given.items():
         # Read already, ``None`` is a value: a ``line_height`` as tall as the face asks.
@@ -440,14 +461,21 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
         else:
             if settings is NOTHING:
                 settings = {}
-            if value.__class__ not in SIMPLE and reading:
-                given[name] = value = held(value)
+            if value.__class__ not in SIMPLE:
+                if reading:
+                    given[name] = value = held(value)
+                varies = varies or variable.holds(value)
             settings[name] = value
             continue
         if value.__class__ not in SIMPLE:
             simple = False
             if reading:
                 given[name] = value = held(value)
+            if name == "variables" or variable.holds(value):
+                varies = True
+                if name not in _PARTED:
+                    declared[name] = value
+                    continue
         if name in READ:
             if reading:
                 value, holds = _reading(name, value)
@@ -455,7 +483,27 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             elif not relative and name in _RELATIVE:
                 relative = _unresolved(name, value)
         declared[name] = value
-    return settings, own, inherited, relative, simple
+    return settings, own, inherited, relative, simple, varies
+
+
+def bound(declared: dict, find) -> tuple[dict, bool]:
+    """Declarations with each variable they take the value ``find`` answers for its name, read as painting takes them.
+
+    One that takes a variable with no value and no fallback is left out,
+    as CSS has it. Answered after them is whether one holds an em or a rem.
+    """
+    settled, relative = {}, False
+    for name, value in declared.items():
+        if name in _MOMENTS:
+            value = MappingProxyType(bound(value, find)[0])
+        elif name != "variables" and value.__class__ not in SIMPLE and variable.holds(value):
+            value = variable.bound(value, find)
+            if value is variable.UNSET:
+                continue
+            value = read(name, value)
+        settled[name] = value
+        relative = relative or name in _RELATIVE and _unresolved(name, value)
+    return settled, relative
 
 
 def _unresolved(name: str, value) -> bool:
