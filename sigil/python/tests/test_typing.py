@@ -47,6 +47,26 @@ def test_the_stub_of_the_native_module_names_what_the_built_module_has():
     )
 
 
+def test_the_stub_of_the_native_module_says_of_each_name_what_the_built_module_does():
+    stub = ast.parse((PACKAGE / "_native.pyi").read_text(encoding="utf-8"))
+    otherwise = []
+
+    def compare(statement, built, name):
+        said, written = (" ".join((text or "").split()) for text in (built.__doc__, ast.get_docstring(statement)))
+        if said and said != written:
+            otherwise.append(name)
+
+    for statement in stub.body:
+        built = getattr(_native, getattr(statement, "name", ""), None)
+        if built is None:
+            continue
+        compare(statement, built, statement.name)
+        for member in statement.body if isinstance(statement, ast.ClassDef) else ():
+            if isinstance(member, ast.FunctionDef) and not member.name.startswith("__") and hasattr(built, member.name):
+                compare(member, getattr(built, member.name), f"{statement.name}.{member.name}")
+    assert not otherwise, f"python/sigil/_native.pyi says something else than the built extension of {otherwise}"
+
+
 def test_a_class_of_the_native_module_is_a_class_in_its_stub():
     stub = ast.parse((PACKAGE / "_native.pyi").read_text(encoding="utf-8"))
     stubbed = {statement.name for statement in stub.body if isinstance(statement, ast.ClassDef)}

@@ -78,6 +78,34 @@ def render_cpu(picture: Picture, width: float, height: float, scale: float = 1.0
     without it the machine's vector instructions and cores are used.
     """
 
+def check_brush(brush: object) -> None:
+    """Refuses a brush no dab can be laid by, naming the setting."""
+
+def lay_dabs(path: Path, brush: object, hand: Sequence[Buffer], seed: int,
+             part: tuple[float, float]) -> tuple[bytes, bytes, bytes, bytes]:
+    """The dabs `brush` lays along `path`, each list as the bytes of 64-bit
+    floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
+    opacity. `brush` is any object with the settings as attributes, and
+    `hand` is what was observed along the path, as buffers of 64-bit floats:
+    the pressure, speed, tilt, azimuth and twist, and the distances they
+    stand at. An empty one was not observed.
+    """
+
+def combine_paths(operation: str, paths: Sequence[tuple[Path, bool]]) -> Path:
+    """The path round what `operation` keeps of the areas `paths` fill, each
+    read by the even-odd rule where the flag beside it says so.
+    """
+
+def offset_path(path: Path, distance: float, even_odd: bool, join: str, miter_limit: float) -> Path:
+    """The path round the area `path` fills, its edge moved outward by `distance`."""
+
+def path_crossings(
+    paths: Sequence[Path], width: float,
+) -> list[tuple[tuple[float, float], tuple[int, float, Path], tuple[int, float, Path]]]:
+    """Every place `paths` cross: the point, the pass that goes over and the
+    one that goes under.
+    """
+
 def hyphenate(text: str, language: str = "en-us") -> str:
     """`text` with a soft hyphen wherever the rules of `language` let a word
     break.
@@ -206,8 +234,8 @@ class Texture:
 
 @final
 class Boxes:
-    """A tree of boxes laid out by Taffy. Boxes are the numbers the tree hands
-    out.
+    """A tree of boxes laid out by Taffy, and the texts in them. Boxes are the
+    numbers the tree hands out.
     """
     def __new__(cls) -> Boxes: ...
     def __len__(self) -> int: ...
@@ -223,6 +251,13 @@ class Boxes:
     def set_content(self, node: int, content: int | None = None) -> None:
         """Names the content `measure` is asked about for a box, or takes it back."""
 
+    def set_texts(self, texts: Sequence[tuple[int, Paragraph | None]], fonts: Fonts) -> None:
+        """Has each content that is given a paragraph measured as that text,
+        set in `fonts`, with no call of `measure`; one given `None` is
+        `measure`'s to answer again. The boxes keep the sizes they were
+        told until they are marked.
+        """
+
     def mark(self, node: int) -> None:
         """Says that what a box's content measures has changed."""
 
@@ -232,23 +267,27 @@ class Boxes:
         width: float | None = None,
         height: float | None = None,
         measure: Callable[[int, float | None, float | None, float, float], tuple[float, float]] | None = None,
-    ) -> list[tuple[int, tuple[_Four, _Four, _Four]]]:
+    ) -> tuple[list[tuple[int, tuple[_Four, _Four, _Four]]], list[tuple[int, float]]]:
         """Lays out `root` and everything under it, and answers every box in it
         whose place is not the one the last answer gave it, or that no
-        answer gave one, as `(box, place)`, a box before what it holds.
+        answer gave one, as `(box, place)`, a box before what it holds; and
+        beside them every content whose text was laid out in lines of
+        another length than the last answer said, as `(content, length)`,
+        the length being the width of the room it was laid out in, or for
+        vertical text the height, before the leaf's edges are rounded.
 
         `measure(content, known_width, known_height, width, height)` returns
-        the `(width, height)` of a leaf's content. A known length is one
-        already decided for the content, inside the leaf's padding and
-        border, or `None`; the room along an axis is a length, zero for the
-        least the content can take, or infinity for all it wants. The last
-        call for a leaf a layout lays out knows both lengths: the room the
+        the `(width, height)` of the content of a leaf that was given no
+        text. A known length is one already decided for the content, inside
+        the leaf's padding and border, or `None`; the room along an axis is
+        a length, zero for the least the content can take, or infinity for
+        all it wants. The last call for a leaf a layout lays out knows both lengths: the room the
         content is laid out in, before the leaf's edges are rounded.
         When `measure` raises, nothing is answered, and the next answer holds
         what this layout changed too. Every content Taffy asks about after
         that is given no size, and Taffy keeps that until its box is marked,
-        so a caller marks the boxes whose content is measured before it
-        lays them out again.
+        so a caller marks the boxes whose content is measured, and gives
+        their texts again, before it lays them out again.
         """
 
     def placed(self, node: int) -> tuple[_Four, _Four, _Four]:
@@ -694,7 +733,7 @@ class Flow:
 
 @final
 class Fonts:
-    """The fonts installed on this machine."""
+    """The fonts installed on this machine. They set one text at a time."""
     def __new__(cls) -> Fonts: ...
     def families(self) -> list[str]:
         """Every family name the machine has, sorted."""
@@ -733,7 +772,8 @@ class Paragraph:
         the text breaks, or with a `flow` into the stretches the flow opens,
         where `width` is not used. For vertical text `width` is how long a
         column may be. The text is shaped once in `fonts`, however many
-        widths it is set at.
+        widths it is set at, and is not set again at one of the last widths
+        it was set at.
         """
 
 @final
