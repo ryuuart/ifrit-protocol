@@ -5,7 +5,7 @@ each letter in and then squashes it, and a wave that never stops rolling.
 EDIT THESE FIRST
   CYCLE — seconds before each one-shot effect plays again.
   FLASH, PHOSPHOR, SUNG, ACCENT — the colours the letters pass through.
-  FLARE, SQUASH — what a letter does over its own beat, by the beat's seconds.
+  FLARE, SQUASH — what a letter does over its own beat, by shares of the beat.
 """
 
 from math import ceil, tau
@@ -29,25 +29,17 @@ CYCLE = 4.0
 CIPHER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=<>"
 
 # How opaque a letter is, how far it is lifted and how much of the flash is on it.
-FLARE = motion.keyframes([(0, (0, 0, 1)), (0.27, (1, -6, 1)), (0.9, (1, 0, 0))], "quad-out")
+FLARE = motion.keyframes([(0, (0, 0, 1)), (0.3, (1, -6, 1)), (1, (1, 0, 0))], "quad-out")
 # How wide and how high a letter is and how much of the accent is on it, once it has dropped.
 SQUASH = motion.keyframes([(0.5, (1, 1, 0)), (0.5 + 0.5 / 3, (1.3, 0.7, 1)), (0.5 + 1 / 3, (0.9, 1.12, 0)),
                            (1, (1, 1, 0))], "quad-in-out")
 
 
-def multiply(one: str, other: str) -> tuple[float, ...]:
-    return tuple(a * b for a, b in zip(color.rgba(one), color.rgba(other)))
-
-
-def screen(one: str, other: str) -> tuple[float, ...]:
-    return tuple(1 - (1 - a) * (1 - b) for a, b in zip(color.rgba(one), color.rgba(other)))
-
-
-def since(time: float, piece: Piece, opens: float, closes: float, each: float, duration: float) -> float:
-    """Seconds into a piece's beat. The beats, ``each`` after the one before,
+def through(time: float, piece: Piece, opens: float, closes: float, each: float, duration: float) -> float:
+    """How far a piece is through its beat. The beats, ``each`` after the one before,
     all play between two shares of the cycle, however long they last."""
-    played = motion.clamp((time / CYCLE % 1 - opens) / (closes - opens))
-    return played * (duration + each * (piece.count - 1)) - each * piece.index
+    played = motion.remap(time / CYCLE % 1, opens, closes, 0, 1)
+    return motion.beat(played, piece.index, piece.count, each=each, duration=duration)
 
 
 def lettering(content: str, draw, by: str = "glyphs", **style) -> Element:
@@ -62,48 +54,45 @@ def lettering(content: str, draw, by: str = "glyphs", **style) -> Element:
 
 def title(time: float) -> Element:
     def draw(graphics, piece):
-        beat = since(time, piece, 0, 0.55, 0.06, 0.7) / 0.7
+        beat = through(time, piece, 0, 0.55, 0.06, 0.7)
         if beat <= 0:
             return
         letter = piece.layout.text[piece.glyphs[0].character]
         if beat < motion.random(piece.index, 0.35, 0.95, seed="settles"):
             letter = motion.random_item(int(beat * 16) * piece.count + piece.index, CIPHER)
-        graphics.fill(INK)
         graphics.text(typeset.layout(letter, size=64, family=MONO), piece.box.x, piece.glyphs[0].y)
     return lettering("SIGIL DECODES", draw, size=64, family=MONO, letter_spacing=6)
 
 
 def flash(time: float) -> Element:
     def draw(graphics, piece):
-        opacity, lift, glow = FLARE(since(time, piece, 0.1, 0.75, 0.08, 0.9))
+        opacity, lift, glow = FLARE(through(time, piece, 0.1, 0.75, 0.08, 0.9))
         piece.draw(graphics, move=Move((0, lift), opacity=opacity),
-                   paint=color.mix(PHOSPHOR, screen(PHOSPHOR, FLASH), glow, "srgb"))
+                   paint=color.blend(PHOSPHOR, color.with_alpha(FLASH, glow), "screen"))
     return lettering("PHOSPHOR", draw, size=72, family=MONO, letter_spacing=4)
 
 
 def sung(time: float) -> Element:
     def draw(graphics, piece):
-        lit = motion.smoothstep(0, 0.5, since(time, piece, 0.05, 0.8, 0.35, 0.5))
+        lit = motion.smoothstep(0, 1, through(time, piece, 0.05, 0.8, 0.35, 0.5))
         piece.draw(graphics, paint=color.mix(PALE, SUNG, lit, "srgb"))
     return lettering("every word catches its colour", draw, "words", size=30)
 
 
 def sequence(time: float) -> Element:
     def draw(graphics, piece):
-        beat = since(time, piece, 0, 0.7, 0.07, 1)
+        beat = through(time, piece, 0, 0.7, 0.07, 1)
         wide, high, accent = SQUASH(beat)
-        # The squash is about the baseline, so the letter's foot stays down.
-        foot = (1 - high) * (piece.glyphs[0].y - piece.box.center.y)
         drop = glyphs.enter(0, beat, Move((0, 36)), duration=0.5)
-        piece.draw(graphics, move=drop + Move((0, foot), scale=(wide, high)),
-                   paint=color.mix(INK, multiply(INK, ACCENT), accent, "srgb"))
+        piece.draw(graphics, move=drop + Move(scale=(wide, high)), transform_origin="baseline",
+                   paint=color.blend(INK, color.with_alpha(ACCENT, accent), "multiply"))
     return lettering("FIRST, THEN", draw, size=52, family=MONO)
 
 
 def wave(time: float) -> Element:
     def draw(graphics, piece):
         swing = glyphs.wave(piece.index, time, Move((0, 0.14 * 40)), each=0.45 / tau * 1.6, period=1.6)
-        piece.draw(graphics, move=swing, paint=INK)
+        piece.draw(graphics, move=swing)
     return lettering("the wave keeps rolling", draw, size=40)
 
 
@@ -115,7 +104,7 @@ def panel(caption: str, content: Element) -> Element:
 @sketch(size=(1280, 720), capture_at=1.2)
 class TextEffects:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=(36, 48), gap=20, fill=GROUND)
+        self.tree = Tree(*self.context.size, padding=(36, 48), gap=20, fill=GROUND, ink=INK)
 
     def draw(self):
         time = self.context.clock.time
