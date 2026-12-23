@@ -3,7 +3,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, fills, shapes
-from sigil.compositor import _signature, shader, stack
+from sigil.compositor import _signature, stack
 from sigil.painter import Painter, sources
 
 WIDTH, HEIGHT = 96, 64

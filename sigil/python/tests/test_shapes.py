@@ -207,14 +207,14 @@ def test_a_spiral_opens_evenly_or_by_its_growth():
 
 
 def test_a_parametric_line_goes_through_what_its_function_answers():
-    line = shapes.parametric(lambda t: (t, t * t), start=-1, stop=1, samples=4)
+    line = shapes.parametric(lambda across: (across, across * across), start=-1, stop=1, samples=4)
     assert line.points() == [(-1, 1), (-0.5, 0.25), (0, 0), (0.5, 0.25), (1, 1)] and not line.is_closed()
     # One that comes back to its start is closed there, and says the point once.
-    ring = shapes.parametric(lambda t: (5 + math.cos(t), math.sin(t)), samples=100)
+    ring = shapes.parametric(lambda angle: (5 + math.cos(angle), math.sin(angle)), samples=100)
     assert ring.is_closed() and len(ring.points()) == 100
     assert ring.area() == pytest.approx(math.pi, rel=1e-2)
     with pytest.raises(ValueError, match="'points' takes finite numbers"):
-        shapes.parametric(lambda t: (t, math.inf))
+        shapes.parametric(lambda across: (across, math.inf))
 
 
 def beside(path, at, stop):
