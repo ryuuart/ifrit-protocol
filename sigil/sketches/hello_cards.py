@@ -72,7 +72,7 @@ class Hello:
                 kit.figure(kit.well(text(25 * int(time), size=64), text("and counting", classes="eyebrow")),
                            label="A value that changes.", caption="Update only when data changes.", width=240),
                 gap=24),
-            title="Hello, Grimoire.",
+            title="Hello, Sigil.",
             subtitle="Start with a shape. Give it a rhythm. Make it your own.",
             footer="Open hello_cards.py  ·  change a colour or a word  ·  save to reload",
         ))
