@@ -41,6 +41,8 @@ impl Paragraph {
     /// flow had room for all of it.
     fn fill(&self, set: &mut parley::Layout<Ink>, flow: &mut dyn Flow) -> bool {
         let widest = flow.width();
+        // A line stands in its band below the room kept before it.
+        let (before, after) = self.line_margin;
         // A band is asked for before the line that will stand in it has
         // been broken, so its height is a guess: the height of the line
         // before, and the em for the first. A line that comes out taller
@@ -54,7 +56,7 @@ impl Paragraph {
             let mut height = pitch;
             let mut retried = 0;
             loop {
-                let Some(stretches) = flow.band(top, height) else {
+                let Some(stretches) = flow.band(top, before + height) else {
                     breaker.finish();
                     return false;
                 };
@@ -74,7 +76,7 @@ impl Paragraph {
                     let state = breaker.state_mut();
                     state.set_line_x(stretch.start);
                     state.set_line_max_advance(length);
-                    state.set_line_y(f64::from(flow.page_top(top)));
+                    state.set_line_y(f64::from(flow.page_top(top) + before));
                     let broken = loop {
                         match breaker.break_next() {
                             Some(YieldData::LineBreak(line)) => break Some(line),
@@ -106,7 +108,7 @@ impl Paragraph {
                         breaker.finish();
                         return false;
                     }
-                    top += height;
+                    top += before + height;
                     continue 'bands;
                 }
                 if tallest > height + 0.01 && retried < 3 {
@@ -117,7 +119,7 @@ impl Paragraph {
                 }
                 empty = 0;
                 pitch = tallest;
-                top += tallest;
+                top += before + tallest + after;
                 if ended {
                     top += self.paragraph_spacing;
                 }
@@ -133,7 +135,7 @@ impl Paragraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use crate::over_parley::{Align, Block, Exclusions, Fonts, Paragraph, Style};
+    use crate::over_parley::{Align, Block, Exclusions, Fonts, Paragraph, Style, Wrap};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
@@ -199,6 +201,30 @@ mod tests {
         flow.exclude(&Rect::new(20.0, 0.0, 60.0, 10.0).to_path(0.1), 0.0);
         let layout = paragraph.layout_in(&mut fonts(), &mut flow);
         assert_eq!((layout.lines[0].left, layout.lines[0].top), (0.0, 10.0));
+    }
+
+    #[test]
+    fn room_is_kept_before_every_line_and_after_every_line_but_the_last() {
+        let set = |line_margin, wrap| {
+            let text = Paragraph { width: Some(40.0), wrap, line_margin, ..Paragraph::new("aaa bbb ccc", ten()) };
+            let layout = text.layout(&mut fonts());
+            let tops: Vec<(f32, f32)> = layout.lines.iter().map(|line| (line.top, line.bottom)).collect();
+            (tops, layout.height)
+        };
+        for wrap in [Wrap::Wrap, Wrap::Pretty] {
+            assert_eq!(set((4.0, 0.0), wrap), (vec![(4.0, 14.0), (18.0, 28.0)], 28.0), "{wrap:?}");
+            assert_eq!(set((0.0, 4.0), wrap), (vec![(0.0, 10.0), (14.0, 24.0)], 24.0), "{wrap:?}");
+        }
+    }
+
+    #[test]
+    fn the_room_before_a_line_is_kept_clear_of_what_a_flow_cuts_out() {
+        // The shape ends within the first line's room, above the line itself.
+        let text = Paragraph { line_margin: (8.0, 0.0), ..Paragraph::new("aaa", ten()) };
+        let mut flow = Exclusions::new(40.0, None);
+        flow.exclude(&Rect::new(0.0, 0.0, 20.0, 6.0).to_path(0.1), 0.0);
+        let layout = text.layout_in(&mut fonts(), &mut flow);
+        assert_eq!((layout.lines[0].left, layout.lines[0].top), (20.0, 8.0));
     }
 
     #[test]

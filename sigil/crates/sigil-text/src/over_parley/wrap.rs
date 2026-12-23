@@ -300,11 +300,15 @@ impl Paragraph {
                 let (start, end) = edges.hung(paragraph, from, to, width);
                 state.set_line_x(if right_to_left { -end } else { -start });
                 state.set_line_max_advance(width + start + end);
+                let top = state.line_y() + f64::from(self.line_margin.0);
+                state.set_line_y(top);
                 hung.push(start + end);
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
                 if characters == 0 || breaker.break_next_with_length(characters).is_none() {
                     break;
                 }
+                let below = breaker.state().line_y() + f64::from(self.line_margin.1);
+                breaker.state_mut().set_line_y(below);
             }
             let below = breaker.state().line_y() + f64::from(self.paragraph_spacing);
             breaker.state_mut().set_line_y(below);

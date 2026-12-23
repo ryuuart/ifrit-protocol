@@ -138,7 +138,8 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (line_height.map(f32::to_bits), letter_spacing.to_bits(), word_spacing.to_bits()),
-        (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim, lang.as_str(), *line_break, exact_color(*color), *underline, *strikethrough),
+        (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
+        (lang.as_str(), *line_break, exact_color(*color), *underline, *strikethrough),
     )
 }
 

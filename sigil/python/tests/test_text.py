@@ -34,8 +34,8 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "font_kerning": "optical", "features": '"liga" 0',
               "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
               "color": "#ff0000", "underline": True, "strikethrough": True,
-              "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last"}
-    whole = {"no_line_start", "no_line_end", "hanging_punctuation"}
+              "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3)}
+    whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -327,6 +327,19 @@ def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
         text.layout("\ufffc", inline_boxes=[text.InlineBox(5, 5, "high")])
     with pytest.raises(ValueError, match="an inline box is not -5 by 5"):
         text.layout("\ufffc", inline_boxes=[text.InlineBox(-5, 5)])
+
+
+def test_room_is_kept_before_and_after_the_lines(instrument):
+    def lines(**style):
+        layout = text.layout("aaa bbb ccc", size=10, line_height=1, width=40, family=instrument, **style)
+        return [(line.top, line.bottom) for line in layout.lines], layout.height
+
+    assert lines() == ([(0, 10), (10, 20)], 20)
+    assert lines(line_margin=(4, 0)) == lines(line_margin=("0.4em", 0)) == ([(4, 14), (18, 28)], 28)
+    assert lines(line_margin=(0, 4)) == ([(0, 10), (14, 24)], 24)
+    assert lines(line_margin=2) == ([(2, 12), (16, 26)], 26)
+    with pytest.raises(ValueError, match="the room before and after every line is not less than 0"):
+        lines(line_margin=-1)
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):

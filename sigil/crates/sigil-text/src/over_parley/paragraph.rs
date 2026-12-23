@@ -299,6 +299,10 @@ pub struct Paragraph {
     /// Whether the indent is taken by every line but a paragraph's first
     /// instead, which is what a bullet or a number hangs into.
     pub hanging: bool,
+    /// The room kept clear before every line, and after every line that
+    /// another follows, besides what the line takes: for notes, readings or
+    /// marks an author sets there. It is no part of a line's box.
+    pub line_margin: (f32, f32),
     /// The room left between one paragraph of the text and the next,
     /// besides what their lines take.
     pub paragraph_spacing: f32,
@@ -329,8 +333,8 @@ impl Paragraph {
         if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none()) {
             return fonts.shaped(self, |shaped| self.layout_chosen(shaped, width));
         }
-        // Only the filling of a flow keeps room between paragraphs.
-        if self.paragraph_spacing != 0.0 {
+        // Only the filling of a flow keeps room between lines and paragraphs.
+        if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) {
             let mut column = Block {
                 width: self.width.unwrap_or(f32::MAX),
                 height: None,

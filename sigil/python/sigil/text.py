@@ -24,7 +24,8 @@ from . import _native
 from ._native import Flow, Path, hyphenate
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "Layout", "Line", "Glyph", "InlineBox", "Placed", "PlacedBox", "layout", "hyphenate", "families", "installed"]
+__all__ = ["Flow", "Layout", "Line", "Glyph", "InlineBox", "Placed", "PlacedBox", "layout", "hyphenate",
+           "families", "installed"]
 
 #: The properties a text style holds, as the extension reads them.
 STYLE: tuple[str, ...] = tuple(_native.Paragraph.STYLE)
@@ -262,6 +263,10 @@ def _style(properties: dict, around: float | None = None) -> dict:
     for name in ("letter_spacing", "word_spacing"):
         if isinstance(style.get(name), str):
             style[name] = _units(name, style[name], style.get("size", _SIZE if around is None else around))
+    if (margin := style.get("line_margin")) is not None:
+        before, after = margin if isinstance(margin, (tuple, list)) else (margin, margin)
+        size = style.get("size", _SIZE if around is None else around)
+        style["line_margin"] = (_units("line_margin", before, size), _units("line_margin", after, size))
     return style
 
 
@@ -407,8 +412,14 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     comma at the end of any line, hung where there is no room for it or
     always. A line's ``left`` and ``width`` take in what hangs.
 
-    The characters kept from a line's edges and the marks that hang are
-    stated by the whole text, and refused in a span.
+    ``line_margin`` is room kept clear before every line, and after every
+    line that another follows, for readings, notes or marks drawn there:
+    ``(before, after)``, or one length for both. A line's ``top`` and
+    ``bottom`` leave it out.
+
+    The characters kept from a line's edges, the marks that hang and the
+    room about the lines are stated by the whole text, and refused in a
+    span.
     """
     if writing_mode != "horizontal-tb":
         if width is not None:

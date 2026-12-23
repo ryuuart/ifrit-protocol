@@ -6,7 +6,11 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
-use sigil_text::{Align, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning, LineBreak, OBJECT, OpticalSizing, Partial, Placed, Span, SpacingTrim, Style, VerticalAlign, Wrap, WritingMode};
+use sigil_text::{
+    Align, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning, LineBreak,
+    OpticalSizing, Partial, Placed, SpacingTrim, Span, Style, VerticalAlign, Wrap, WritingMode,
+    OBJECT,
+};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -48,10 +52,11 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 21] = [
+const STYLE: [&str; 22] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
-    "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break", "color", "underline", "strikethrough",
-    "no_line_start", "no_line_end", "hanging_punctuation",
+    "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break",
+    "color", "underline", "strikethrough",
+    "no_line_start", "no_line_end", "hanging_punctuation", "line_margin",
 ];
 
 /// Where a box stands against its line, each by its CSS name.
@@ -161,6 +166,7 @@ struct Whole {
     no_line_start: String,
     no_line_end: String,
     hanging_punctuation: HangingPunctuation,
+    line_margin: (f32, f32),
 }
 
 impl Whole {
@@ -168,6 +174,18 @@ impl Whole {
         match name {
             "no_line_start" => self.no_line_start = value.extract()?,
             "no_line_end" => self.no_line_end = value.extract()?,
+            "line_margin" => {
+                let (before, after) = match value.extract::<f32>() {
+                    Ok(both) => (both, both),
+                    Err(_) => value.extract()?,
+                };
+                if !(before >= 0.0 && after >= 0.0 && before.is_finite() && after.is_finite()) {
+                    return Err(PyValueError::new_err(format!(
+                        "the room before and after every line is not less than 0: ({before}, {after})"
+                    )));
+                }
+                self.line_margin = (before, after);
+            }
             "hanging_punctuation" => {
                 let marks: String = value.extract()?;
                 self.hanging_punctuation = HangingPunctuation::parse(&marks).ok_or_else(|| {
@@ -220,7 +238,7 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),
             "strikethrough" => partial.strikethrough = Some(value.extract()?),
-            "no_line_start" | "no_line_end" | "hanging_punctuation" => match &mut whole {
+            "no_line_start" | "no_line_end" | "hanging_punctuation" | "line_margin" => match &mut whole {
                 Some(whole) => whole.read(&key, &value)?,
                 None => {
                     return Err(PyValueError::new_err(format!(
@@ -469,6 +487,7 @@ impl Paragraph {
                 inline_boxes: read_boxes(text, inline_boxes)?,
                 kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
                 hanging_punctuation: whole.hanging_punctuation,
+                line_margin: whole.line_margin,
                 indent,
                 hanging,
                 max_lines,
