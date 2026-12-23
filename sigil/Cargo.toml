@@ -13,6 +13,7 @@ repository = "https://github.com/ryuuart/ifrit-protocol"
 sigil-core = { path = "crates/sigil-core" }
 sigil-brush = { path = "crates/sigil-brush" }
 sigil-picture = { path = "crates/sigil-picture" }
+sigil-path = { path = "crates/sigil-path" }
 sigil-text = { path = "crates/sigil-text" }
 sigil-layout = { path = "crates/sigil-layout" }
 sigil-elements = { path = "crates/sigil-elements" }
@@ -27,6 +28,8 @@ sigil-syphon = { path = "crates/sigil-syphon" }
 color = "0.3.3"
 kurbo = "0.13.1"
 peniko = "0.6.1"
+# Boolean operations on kurbo's own paths, a curve kept a curve.
+linesweeper = "0.5.0"
 vello_common = "0.5.0"
 vello_cpu = { version = "0.5.0", features = ["f32_pipeline"] }
 vello_gpu = "0.5.0"

@@ -1,0 +1,169 @@
+use std::f64::consts::PI;
+
+use super::*;
+use crate::testing::{ellipse, near, square, svg};
+
+const EVERY: [Operation; 4] = [Operation::Unite, Operation::Intersect, Operation::Subtract, Operation::Exclude];
+
+fn filled(operation: Operation, paths: &[&BezPath]) -> BezPath {
+    let paths: Vec<_> = paths.iter().map(|path| (*path, Fill::NonZero)).collect();
+    combine(operation, &paths).unwrap()
+}
+
+fn written(path: &BezPath) -> String {
+    path.to_svg()
+}
+
+#[test]
+fn two_squares_keep_what_each_operation_says() {
+    let (one, other) = (square(0.0, 0.0, 10.0), square(5.0, 5.0, 10.0));
+    for (operation, area) in EVERY.into_iter().zip([175.0, 25.0, 75.0, 150.0]) {
+        near(filled(operation, &[&one, &other]).area(), area, 1e-6);
+    }
+    near(filled(Operation::Subtract, &[&other, &one]).area(), 75.0, 1e-6);
+}
+
+#[test]
+fn more_than_two_paths_are_combined_at_once() {
+    let paths = [square(0.0, 0.0, 10.0), square(4.0, 0.0, 10.0), square(8.0, 0.0, 10.0)];
+    let paths: Vec<&BezPath> = paths.iter().collect();
+    for (operation, area) in EVERY.into_iter().zip([180.0, 20.0, 40.0, 100.0]) {
+        near(filled(operation, &paths).area(), area, 1e-6);
+    }
+}
+
+#[test]
+fn circles_overlap_in_a_lens_whose_edge_is_still_curves() {
+    let (one, other) = (ellipse(0.0, 0.0, 50.0), ellipse(50.0, 0.0, 50.0));
+    let lens = 2500.0 * (2.0 * PI / 3.0 - 3.0_f64.sqrt() / 2.0);
+    let result = filled(Operation::Intersect, &[&one, &other]);
+    near(result.area(), lens, 0.5);
+    assert!(result.elements().iter().all(|element| !matches!(element, PathEl::LineTo(_))), "{}", written(&result));
+    assert!(result.elements().len() < 12);
+    let circle = one.area();
+    near(filled(Operation::Unite, &[&one, &other]).area(), 2.0 * circle - lens, 0.5);
+}
+
+#[test]
+fn a_path_with_nothing_in_it_fills_nothing() {
+    let (none, square) = (BezPath::new(), square(1.0, 1.0, 2.0));
+    for (operation, area) in EVERY.into_iter().zip([4.0, 0.0, 4.0, 4.0]) {
+        near(filled(operation, &[&square, &none]).area(), area, 1e-9);
+        assert_eq!(filled(operation, &[&none, &none]), BezPath::new());
+        assert_eq!(filled(operation, &[]), BezPath::new());
+        // A point and a line drawn there and back have no area either.
+        assert_eq!(filled(operation, &[&svg("M3 3 Z"), &svg("M0 0 L9 0")]), BezPath::new());
+    }
+    assert_eq!(filled(Operation::Subtract, &[&none, &square]), BezPath::new());
+}
+
+#[test]
+fn each_path_is_read_by_its_own_fill_rule() {
+    let star = svg("M50 0 L79 91 L2 35 L98 35 L21 91 Z");
+    let all = square(0.0, 0.0, 100.0);
+    let area = |star_rule, rule| {
+        combine(Operation::Intersect, &[(&star, star_rule), (&all, rule)]).unwrap().area()
+    };
+    let (whole, arms) = (area(Fill::NonZero, Fill::EvenOdd), area(Fill::EvenOdd, Fill::NonZero));
+    // The middle, a pentagon, is what the two readings differ by.
+    let middle = svg("M38.84615 35 L61.15385 35 L68.08678 56.75507 L50 69.90909 L31.91322 56.75507 Z").area().abs();
+    near(whole - arms, middle, 1e-2);
+}
+
+#[test]
+fn paths_run_against_each_other_are_united_all_the_same() {
+    let (one, other) = (square(0.0, 0.0, 10.0), square(5.0, 0.0, 10.0).reverse_subpaths());
+    near(filled(Operation::Unite, &[&one, &other]).area(), 150.0, 1e-6);
+}
+
+#[test]
+fn a_hole_runs_against_what_holds_it() {
+    let result = filled(Operation::Subtract, &[&square(0.0, 0.0, 30.0), &square(10.0, 10.0, 10.0)]);
+    let areas: Vec<f64> = sigil_picture::subpaths(&result).iter().map(Shape::area).collect();
+    assert_eq!(areas, [900.0, -100.0]);
+}
+
+#[test]
+fn cells_side_by_side_become_one_outline_with_no_corner_along_an_edge() {
+    let cells: Vec<BezPath> = (0..3).map(|cell| square(f64::from(cell), 0.0, 1.0)).collect();
+    let row = filled(Operation::Unite, &cells.iter().collect::<Vec<_>>());
+    assert_eq!(row.elements().len(), 5, "{}", written(&row));
+    assert_eq!(row.bounding_box(), kurbo::Rect::new(0.0, 0.0, 3.0, 1.0));
+}
+
+#[test]
+fn an_open_subpath_is_closed_as_a_fill_closes_it() {
+    near(filled(Operation::Unite, &[&svg("M0 0 L10 0 L10 10")]).area(), 50.0, 1e-9);
+}
+
+#[test]
+fn the_size_of_the_paths_does_not_matter() {
+    for size in [1e-200, 1e-6, 1.0, 1e9, 1e100] {
+        let (one, other) = (square(0.0, 0.0, size), square(size / 2.0, 0.0, size));
+        let result = filled(Operation::Intersect, &[&one, &other]);
+        let bounds = result.bounding_box();
+        near(bounds.width() / size, 0.5, 1e-8);
+        near(bounds.height() / size, 1.0, 1e-8);
+    }
+}
+
+#[test]
+fn a_path_combined_with_itself_is_itself_or_nothing() {
+    let star = svg("M50 0 L79 91 L2 35 L98 35 L21 91 Z");
+    let whole = filled(Operation::Unite, &[&star]).area();
+    near(filled(Operation::Unite, &[&star, &star]).area(), whole, 1e-3);
+    near(filled(Operation::Intersect, &[&star, &star]).area(), whole, 1e-3);
+    assert_eq!(filled(Operation::Subtract, &[&star, &star]), BezPath::new());
+    assert_eq!(filled(Operation::Exclude, &[&star, &star]), BezPath::new());
+}
+
+#[test]
+fn a_coordinate_that_is_not_finite_is_refused() {
+    let mut path = square(0.0, 0.0, 1.0);
+    path.line_to((f64::NAN, 0.0));
+    assert!(combine(Operation::Unite, &[(&path, Fill::NonZero)]).unwrap_err().message().contains("finite"));
+}
+
+#[test]
+fn a_curve_that_bends_both_ways_fills_what_its_lines_fill() {
+    let curved = svg("M98.97 90 C88.06 40 39.31 20 10 90 C50.69 80 40 94.2 81.84 20 Z");
+    let mut lines = BezPath::new();
+    kurbo::flatten(curved.elements().iter().copied(), 1e-4, |element| lines.push(element));
+    near(filled(Operation::Unite, &[&curved]).area(), filled(Operation::Unite, &[&lines]).area(), 0.05);
+}
+
+/// Numbers that look like chance and are the same every run.
+struct Scatter(u64);
+
+impl Scatter {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        // Whole numbers among them, so that edges and corners meet exactly.
+        let number = (self.0 >> 40) % 10_000;
+        if self.0 >> 63 == 0 { (number / 1000) as f64 * 10.0 } else { number as f64 / 100.0 }
+    }
+}
+
+#[test]
+fn tangled_paths_keep_the_sums_areas_have() {
+    let mut scatter = Scatter(7);
+    for round in 0..400 {
+        let mut tangle = |curved: bool| {
+            let mut path = BezPath::new();
+            path.move_to((scatter.next(), scatter.next()));
+            for _ in 0..6 {
+                let mut point = || Point::new(scatter.next(), scatter.next());
+                if curved { path.curve_to(point(), point(), point()) } else { path.line_to(point()) }
+            }
+            path.close_path();
+            path
+        };
+        let (one, other) = (tangle(round % 2 == 0), tangle(round % 4 < 2));
+        let area = |operation| filled(operation, &[&one, &other]).area();
+        let alone = |path| filled(Operation::Unite, &[path]).area();
+        let [united, shared, cut, excluded] = EVERY.map(area);
+        near(united + shared, alone(&one) + alone(&other), 0.05);
+        near(cut + shared, alone(&one), 0.05);
+        near(united - shared, excluded, 0.05);
+    }
+}

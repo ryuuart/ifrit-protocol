@@ -1,0 +1,18 @@
+[package]
+name = "sigil-path"
+description = "Paths united, cut, offset, and crossed over and under"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sigil-core.workspace = true
+sigil-picture.workspace = true
+kurbo.workspace = true
+linesweeper.workspace = true
+peniko.workspace = true
+
+[lints]
+workspace = true
