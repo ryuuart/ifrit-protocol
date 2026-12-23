@@ -17,6 +17,11 @@ use super::bodies::{Bodies, Body};
 use super::textures::Worn;
 use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
+/// How far a light with no range of its own is told to reach. The renderer
+/// takes some light off all the way to where it ends, which this is far
+/// enough away for no scene to show.
+const ENDLESS: f32 = 1.0e7;
+
 pub(super) struct Placed {
     entity: Entity,
     pub(super) described: scene::Object,
@@ -237,7 +242,7 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
                 PointLight {
                     color: color(*tint),
                     intensity: *intensity,
-                    range: *range,
+                    range: range.unwrap_or(ENDLESS),
                     shadow_maps_enabled: *shadows,
                     ..default()
                 },
@@ -259,7 +264,7 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
                     SpotLight {
                         color: color(*tint),
                         intensity: *intensity,
-                        range: *range,
+                        range: range.unwrap_or(ENDLESS),
                         outer_angle: *angle,
                         inner_angle: *angle * 0.8,
                         shadow_maps_enabled: *shadows,

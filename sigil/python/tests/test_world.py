@@ -9,7 +9,7 @@ from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
 from sigil.world import (
     Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, material, parametric, relief,
-    scene, sheet, sphere, sun, texture, turn,
+    scene, sheet, sphere, spot, sun, texture, turn,
 )
 
 
@@ -29,7 +29,7 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
         "scene background #102030, ambient #ffffff 80, tonemap aces, bloom 0.2",
         "camera at (0 1 8) toward (0 0 0) fov 30deg",
         "sun along (0 -1 0) #ffffff 10000 lux",
-        "lamp at (1 2 3) #ffffff 1e+06 lumens reaching 20",
+        "lamp at (1 2 3) #ffffff 1e+06 lumens",
         "object card: rectangle 4 by 3 at (0 0 0)",
         "  #ffffff, wearing graphics 40 by 30, metallic 0 roughness 0.5",
         "object #1: sphere 1 at (2 0 0)",
@@ -231,6 +231,34 @@ def test_light_falls_on_a_world(needs_device):
     shown.render(lit)
     image = shown.image()
     assert image.pixel(12, 32)[0] > image.pixel(52, 32)[0] + 60
+
+
+def light(image, x, y):
+    """A grey pixel of an image as light."""
+    part = image.pixel(x, y)[0] / 255
+    return part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+
+
+#: The light in lux under which a white matte surface shows white.
+WHITE = 998 * math.pi
+
+
+def matte(*lights, **settings):
+    """A white matte sheet that fills the frame, under the lights and nothing else."""
+    return flat(sheet(9, 9, roughness=1.0), *lights, **{"ambient": 0.0, "background": "#000000", **settings})
+
+
+def test_a_lamp_reaches_as_far_as_its_range(needs_device):
+    shown = World(32, 32)
+    far = dict(intensity=0.5 * WHITE * 4 * math.pi * 300 ** 2)
+    shown.render(matte(lamp((0, 0, 300), **far)))
+    assert light(shown.image(), 16, 16) == pytest.approx(0.5, abs=0.03)
+    shown.render(matte(lamp((0, 0, 300), range=200, **far)))
+    assert light(shown.image(), 16, 16) == 0
+    assert spot(range=9).describe().endswith("lumens reaching 9 within 30deg")
+    assert "reaching" not in spot().describe()
+    with pytest.raises(ValueError, match="a light's range is more than 0, or None"):
+        lamp(range=0)
 
 
 def test_a_surface_is_lit_as_its_drawings_say(needs_device):

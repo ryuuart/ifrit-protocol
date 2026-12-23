@@ -3,6 +3,8 @@
 //! Every case here needs a graphics device. Setting `SIGIL_NO_GPU` skips
 //! them on a machine that has none; without it a missing device fails.
 
+use std::f32::consts::PI;
+
 use sigil_core::Color;
 use sigil_world::{Alpha, Ambient, Camera, Instances, Light, Material, Mesh, Object, Place, Scene, Texel, Tonemap, World};
 
@@ -583,5 +585,44 @@ fn ambient_light_shows_a_surface_in_its_own_colour() {
         );
         // What a world has rendered before leaves nothing behind.
         assert_eq!(kept, opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap());
+    }
+}
+
+#[test]
+fn a_light_with_no_range_falls_off_with_distance_alone() {
+    let Some(opened) = Opened::new() else { return };
+    // Lumens go out over a whole ball, and a matte surface sends one part
+    // in pi of the light it is given each way.
+    let shown = 0.5;
+    let lumens = |distance: f32| shown * WHITE * PI * 4.0 * PI * distance * distance;
+    let point = |distance: f32, range| Light::Point {
+        position: [0.0, 0.0, distance],
+        color: Color::WHITE,
+        intensity: lumens(distance),
+        range,
+        shadows: false,
+    };
+    let spot = |distance: f32, shadows| Light::Spot {
+        position: [0.0, 0.0, distance],
+        target: [0.0; 3],
+        color: Color::WHITE,
+        intensity: lumens(distance),
+        range: None,
+        angle: 0.5,
+        shadows,
+    };
+    for (lamp, lit) in [
+        (point(3.0, None), true),
+        (point(2000.0, None), true),
+        (point(2000.0, Some(20.0)), false),
+        (spot(3.0, false), true),
+        (spot(2000.0, true), true),
+    ] {
+        let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+        let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+        scene.lights.push(lamp.clone());
+        let [got, ..] = light(pixel(&world.render(&scene).unwrap(), 32, 32));
+        let want = if lit { shown } else { 0.0 };
+        assert!((want - 0.01..=want + 0.04).contains(&got), "{lamp:?} shows {got}, not {want}");
     }
 }

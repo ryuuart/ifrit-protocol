@@ -73,8 +73,9 @@ pub enum Light {
         color: Color,
         /// In lumens.
         intensity: f32,
-        /// How far the light reaches.
-        range: f32,
+        /// Where the light has been brought smoothly to nothing; `None`
+        /// leaves it to fall off with the square of the distance alone.
+        range: Option<f32>,
         shadows: bool,
     },
     /// A cone of light from a point toward a target.
@@ -84,7 +85,8 @@ pub enum Light {
         color: Color,
         /// In lumens.
         intensity: f32,
-        range: f32,
+        /// As a point's.
+        range: Option<f32>,
         /// The half angle of the cone, in radians.
         angle: f32,
         shadows: bool,

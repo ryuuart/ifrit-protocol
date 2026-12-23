@@ -210,6 +210,18 @@ class Sun:
                 + (" casting shadows" if self.shadows else ""))
 
 
+def _reach(distance: float | None) -> str:
+    return "" if distance is None else f" reaching {distance:g}"
+
+
+def _range(distance: float | None) -> float | None:
+    if distance is None:
+        return None
+    if not distance > 0:
+        raise ValueError(f"a light's range is more than 0, or None for a light with no end, not {distance!r}")
+    return float(distance)
+
+
 @dataclass(frozen=True)
 class Lamp:
     """Light from a point in every direction."""
@@ -218,8 +230,10 @@ class Lamp:
     color: object = "white"
     #: In lumens.
     intensity: float = 1_000_000.0
-    #: How far the light reaches.
-    range: float = 20.0
+    #: How far off the light has been brought smoothly to nothing, or
+    #: ``None`` for a light that falls off with the square of the distance
+    #: and has no end.
+    range: float | None = None
     shadows: bool = False
 
     def _lower(self) -> dict:
@@ -227,8 +241,8 @@ class Lamp:
                 "intensity": self.intensity, "range": self.range, "shadows": self.shadows}
 
     def describe(self) -> str:
-        return (f"lamp at {_numbers(self.position)} {_hex(self.color)} {self.intensity:g} lumens "
-                f"reaching {self.range:g}" + (" casting shadows" if self.shadows else ""))
+        return (f"lamp at {_numbers(self.position)} {_hex(self.color)} {self.intensity:g} lumens"
+                + _reach(self.range) + (" casting shadows" if self.shadows else ""))
 
 
 @dataclass(frozen=True)
@@ -240,7 +254,8 @@ class Spot:
     color: object = "white"
     #: In lumens.
     intensity: float = 1_000_000.0
-    range: float = 20.0
+    #: How far off the light has been brought to nothing, as a lamp's.
+    range: float | None = None
     #: The half angle of the cone.
     angle: float = math.radians(30.0)
     shadows: bool = False
@@ -252,7 +267,7 @@ class Spot:
 
     def describe(self) -> str:
         return (f"spot at {_numbers(self.position)} toward {_numbers(self.target)} {_hex(self.color)} "
-                f"{self.intensity:g} lumens reaching {self.range:g} within {math.degrees(self.angle):.6g}deg"
+                f"{self.intensity:g} lumens{_reach(self.range)} within {math.degrees(self.angle):.6g}deg"
                 + (" casting shadows" if self.shadows else ""))
 
 
@@ -263,17 +278,20 @@ def sun(direction=(-1.0, -1.0, -1.0), *, color="white", illuminance: float = 10_
 
 
 def lamp(position=(0.0, 2.0, 2.0), *, color="white", intensity: float = 1_000_000.0,
-         range: float = 20.0, shadows: bool = False) -> Lamp:
-    """A lamp at ``position``."""
-    return Lamp(_vector(position, "a lamp's position"), color, float(intensity), float(range), shadows)
+         range: float | None = None, shadows: bool = False) -> Lamp:
+    """A lamp at ``position``, whose light falls off with the square of the distance.
+
+    With a ``range`` it is brought smoothly to nothing that far off.
+    """
+    return Lamp(_vector(position, "a lamp's position"), color, float(intensity), _range(range), shadows)
 
 
 def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",
-         intensity: float = 1_000_000.0, range: float = 20.0, angle: float = math.radians(30.0),
+         intensity: float = 1_000_000.0, range: float | None = None, angle: float = math.radians(30.0),
          shadows: bool = False) -> Spot:
-    """A spotlight at ``position`` aimed at ``target``."""
+    """A spotlight at ``position`` aimed at ``target``; ``range`` is as a lamp's."""
     return Spot(_vector(position, "a spot's position"), _vector(target, "a spot's target"), color,
-                float(intensity), float(range), float(angle), shadows)
+                float(intensity), _range(range), float(angle), shadows)
 
 
 # -- textures and materials ------------------------------------------------
