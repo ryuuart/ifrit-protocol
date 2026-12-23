@@ -1,9 +1,9 @@
 """A picture built from layers: gilt rings, squashed words, and a disc that erases what is beneath it as it circles.
 
 A hatching between the words and the disc shows only inside the words.
-Each layer is a drawing made once in `setup`, with how it meets the layers
+Each layer is a drawing made once in `setup`. `update` moves two placements
+and `draw` stacks the four, bottom to top, saying how each meets the layers
 beneath it: a blend, an opacity, a placement and the layer that masks it.
-`update` moves two placements and `draw` lays the four down, bottom to top.
 The panel at the left reads each layer's settings back, top first.
 
 EDIT THESE FIRST
@@ -13,10 +13,10 @@ EDIT THESE FIRST
   ORBIT — how far from the centre the erasing disc circles.
 """
 
-from dataclasses import dataclass
 from math import cos, pi, radians, sin
 
 from sigil import Gradient, Graphics, sketch
+from sigil.compositor import layer, solid, stack
 from sigil.geometry import IDENTITY, Transform
 
 WIDTH, HEIGHT = 1200, 800
@@ -39,38 +39,22 @@ ORBIT, ORBIT_SECONDS = 150, 16
 
 PANEL_INK, PANEL_QUIET = "#d9dee8", "#7d8697"
 BLENDS = {"normal": "blend", "destination-out": "remove"}
+MASKS = {"hatch": "field"}
 
 
-@dataclass
-class Layer:
-    """A drawing and how it meets what is beneath it, shown only where the layer that masks it has ink."""
+def describe(name, shown) -> str:
+    """A layer's settings in words: its blend, its opacity where it is seen through, and what masks it."""
+    opacity = f"{shown.opacity:.1f}" if shown.opacity < 1 else None
+    mask = f"mask {MASKS[name]}" if name in MASKS else None
+    return " · ".join(filter(None, (BLENDS.get(shown.blend, shown.blend), opacity, mask)))
 
-    name: str
-    drawing: Graphics
-    blend: str = "normal"
-    opacity: float = 1.0
-    transform: Transform = IDENTITY
-    mask: "Layer | None" = None
 
-    def show(self, canvas: Graphics) -> None:
-        with canvas.layer(blend=self.blend, opacity=self.opacity):
-            self.place(canvas)
-            if self.mask is not None:
-                with canvas.layer(blend="destination-in"):
-                    self.mask.place(canvas)
-
-    def place(self, canvas: Graphics) -> None:
-        with canvas.state():
-            canvas.apply(self.transform)
-            canvas.draw(self.drawing)
-
-    def describe(self) -> str:
-        parts = [BLENDS.get(self.blend, self.blend)]
-        if self.opacity < 1:
-            parts.append(f"{self.opacity:.1f}")
-        if self.mask is not None:
-            parts.append(f"mask {self.mask.name}")
-        return " · ".join(parts)
+def placed(drawing: Graphics, transform: Transform) -> Graphics:
+    """A drawing made again where the transform puts it, so its edges stay as sharp as they were drawn."""
+    pen = Graphics(WIDTH, HEIGHT)
+    pen.apply(transform)
+    pen.draw(drawing)
+    return pen
 
 
 def draw_rings() -> Graphics:
@@ -123,31 +107,32 @@ def draw_cut() -> Graphics:
 @sketch(size=(WIDTH, HEIGHT), capture_at=2.5)
 class PythonLayerStack:
     def setup(self):
-        field = Layer("field", draw_field(), blend="screen", opacity=0.8,
-                      transform=Transform.scale(*SQUASH, about=CENTER))
-        self.hatch = Layer("hatch", draw_hatching(), mask=field)
-        self.cut = Layer("cut", draw_cut(), blend="destination-out")
-        self.layers = [Layer("rings", draw_rings()), field, self.hatch, self.cut]
+        self.rings, self.hatching, self.disc = draw_rings(), draw_hatching(), draw_cut()
+        self.field = placed(draw_field(), Transform.scale(*SQUASH, about=CENTER))
+        self.slide = self.circling = IDENTITY
 
     def update(self):
         time = self.context.clock.time
         turn = 2 * pi * time / ORBIT_SECONDS
-        self.cut.transform = Transform.translate(ORBIT * cos(turn), ORBIT * sin(turn))
-        self.hatch.transform = Transform.translate(time * HATCH_SPEED % HATCH_SPACING, 0)
+        self.slide = Transform.translate(time * HATCH_SPEED % HATCH_SPACING, 0)
+        self.circling = Transform.translate(ORBIT * cos(turn), ORBIT * sin(turn))
 
     def draw(self):
-        canvas = self.context.canvas
-        canvas.clear(GROUND)
-        with canvas.layer():
-            for layer in self.layers:
-                layer.show(canvas)
+        layers = {
+            "rings": layer(self.rings),
+            "field": layer(self.field, blend="screen", opacity=0.8),
+            "hatch": layer(stack(placed(self.hatching, self.slide), layer(self.field, blend="destination-in"))),
+            "cut": layer(placed(self.disc, self.circling), blend="destination-out"),
+        }
 
-        canvas.text_font("Menlo", 13)
-        canvas.fill(PANEL_QUIET)
-        canvas.text("LAYERS, TOP FIRST", 48, 620)
-        for row, layer in enumerate(reversed(self.layers)):
+        panel = self.context.canvas
+        panel.text_font("Menlo", 13)
+        panel.fill(PANEL_QUIET)
+        panel.text("LAYERS, TOP FIRST", 48, 620)
+        for row, (name, shown) in enumerate(reversed(layers.items())):
             baseline = 650 + row * 24
-            canvas.fill(PANEL_INK)
-            canvas.text(layer.name, 48, baseline)
-            canvas.fill(PANEL_QUIET)
-            canvas.text(layer.describe(), 120, baseline)
+            panel.fill(PANEL_INK)
+            panel.text(name, 48, baseline)
+            panel.fill(PANEL_QUIET)
+            panel.text(describe(name, shown), 120, baseline)
+        return stack(solid(GROUND), stack(*layers.values()), panel)
