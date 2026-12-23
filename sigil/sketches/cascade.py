@@ -75,7 +75,7 @@ def card(ink):
 
 
 def reading():
-    values = {"Base type": "14 px", "Figure class": "48 px", "Parent ink": "warm → cool", "Transition": "900 ms",
+    values = {"Base type": "14 px", "Number class": "48 px", "Parent ink": "warm → cool", "Transition": "900 ms",
               "Gutter property": "12 px", "Relative type": "21 px"}
     lines = [part for name, value in values.items()
              for part in (box(height=1, fill=kit.PALETTE.rule), kit.output({name: value}))]
@@ -102,9 +102,9 @@ def nesting():
                    align_items="center", variables=stated)
 
     return kit.well(
-        line("No binding: the component's default"),
-        line("An outer property reaches through four boxes", accent=TEAL),
-        line("An inner property shadows the outer value", accent=WARM),
+        line("No property set: var() gives its fallback"),
+        line("A property set on the row reaches the swatch", accent=TEAL),
+        line("The next row sets the same property for itself", accent=WARM),
         height=152, padding=20, gap=10, size=14, ink=PALE)
 
 
@@ -141,15 +141,16 @@ class Cascade:
                 kit.figure(adoption(), label="THE TREE CARRIES THE INK", code="Build first, adopt later",
                            caption="The words take their new parent's ink, and the swatch the figure color its new "
                                    "parent sets."),
-                kit.figure(nesting(), label="THE NEAREST PROPERTY WINS", code="Element::var",
+                kit.figure(nesting(), label="THE NEAREST PROPERTY WINS", code='var("accent", UNBOUND)',
                            caption="A property set above reaches every box under it; one set nearer shadows it."),
             ),
             kit.comparison(
                 kit.figure(canvas(scopes, height=HEIGHT, fill=PANEL, size=14, ink=TEAL),
-                           label="DRAW AGAIN", code="compose::pen",
+                           label="DRAW AGAIN", code="canvas(scopes)",
                            caption="Fresh shapes inherit the node's type and ink; the final dot shows the restored "
                                    "scope."),
-                kit.figure(image(self.trail(), height=HEIGHT), label="KEEP THE PIXELS", code="compose::graphics",
+                kit.figure(image(self.trail(), height=HEIGHT), label="KEEP THE PIXELS",
+                           code="image(stack(previous(), ...))",
                            caption="A translucent ground leaves a trail. This same retained surface survives the "
                                    "card's color update."),
             ),
