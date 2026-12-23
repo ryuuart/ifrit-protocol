@@ -1,25 +1,34 @@
+use std::rc::Rc;
+use std::sync::Arc;
+
 use pyo3::prelude::*;
 use sigil_layout::Extent;
 
 use crate::convert::refused;
+use crate::text::{Fonts, Paragraph};
 
 /// A box's place after layout: `(x, y, width, height)` of its border box
 /// relative to its parent's, then its padding and its border, each as
 /// `(top, right, bottom, left)`.
 type Placed = ((f32, f32, f32, f32), (f32, f32, f32, f32), (f32, f32, f32, f32));
 
-/// A tree of boxes laid out by Taffy. Boxes are the numbers the tree hands
-/// out.
+/// What a layout answers: each box whose place is another, and each text
+/// laid out in lines of another length, with that length.
+type LaidOut = (Vec<(u64, Placed)>, Vec<(u64, f32)>);
+
+/// A tree of boxes laid out by Taffy, and the texts in them. Boxes are the
+/// numbers the tree hands out.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct Boxes {
     inner: sigil_layout::Boxes,
+    texts: sigil_elements::Texts,
 }
 
 #[pymethods]
 impl Boxes {
     #[new]
     fn new() -> Self {
-        Self { inner: sigil_layout::Boxes::new() }
+        Self { inner: sigil_layout::Boxes::new(), texts: sigil_elements::Texts::new() }
     }
 
     fn __len__(&self) -> usize {
@@ -55,6 +64,19 @@ impl Boxes {
         self.inner.set_content(node.into(), content).map_err(refused)
     }
 
+    /// Has each content that is given a paragraph measured as that text,
+    /// set in `fonts`, with no call of `measure`; one given `None` is
+    /// `measure`'s to answer again. The boxes keep the sizes they were
+    /// told until they are marked.
+    fn set_texts(&mut self, texts: Vec<(u64, Option<PyRef<'_, Paragraph>>)>, fonts: &Fonts) {
+        for (content, paragraph) in texts {
+            match paragraph {
+                Some(paragraph) => self.texts.hold(content, Arc::clone(&paragraph.inner), Rc::clone(&fonts.inner)),
+                None => self.texts.let_go(content),
+            }
+        }
+    }
+
     /// Says that what a box's content measures has changed.
     fn mark(&mut self, node: u64) -> PyResult<()> {
         self.inner.mark(node.into()).map_err(refused)
@@ -62,20 +84,24 @@ impl Boxes {
 
     /// Lays out `root` and everything under it, and answers every box in it
     /// whose place is not the one the last answer gave it, or that no
-    /// answer gave one, as `(box, place)`, a box before what it holds.
+    /// answer gave one, as `(box, place)`, a box before what it holds; and
+    /// beside them every content whose text was laid out in lines of
+    /// another length than the last answer said, as `(content, length)`,
+    /// the length being the width of the room it was laid out in, or for
+    /// vertical text the height, before the leaf's edges are rounded.
     ///
     /// `measure(content, known_width, known_height, width, height)` returns
-    /// the `(width, height)` of a leaf's content. A known length is one
-    /// already decided for the content, inside the leaf's padding and
-    /// border, or `None`; the room along an axis is a length, zero for the
-    /// least the content can take, or infinity for all it wants. The last
-    /// call for a leaf a layout lays out knows both lengths: the room the
+    /// the `(width, height)` of the content of a leaf that was given no
+    /// text. A known length is one already decided for the content, inside
+    /// the leaf's padding and border, or `None`; the room along an axis is
+    /// a length, zero for the least the content can take, or infinity for
+    /// all it wants. The last call for a leaf a layout lays out knows both lengths: the room the
     /// content is laid out in, before the leaf's edges are rounded.
     /// When `measure` raises, nothing is answered, and the next answer holds
     /// what this layout changed too. Every content Taffy asks about after
     /// that is given no size, and Taffy keeps that until its box is marked,
-    /// so a caller marks the boxes whose content is measured before it
-    /// lays them out again.
+    /// so a caller marks the boxes whose content is measured, and gives
+    /// their texts again, before it lays them out again.
     #[pyo3(signature = (root, width=None, height=None, measure=None))]
     fn compute(
         &mut self,
@@ -83,15 +109,16 @@ impl Boxes {
         width: Option<f32>,
         height: Option<f32>,
         measure: Option<Bound<'_, PyAny>>,
-    ) -> PyResult<Vec<(u64, Placed)>> {
+    ) -> PyResult<LaidOut> {
         let mut raised: Option<PyErr> = None;
         let room = |extent: Extent| match extent {
             Extent::Within(length) => length,
             Extent::Least => 0.0,
             Extent::Most => f32::INFINITY,
         };
-        self.inner
-            .compute(root.into(), width, height, |content, known, offered| {
+        let texts = self
+            .texts
+            .compute(&mut self.inner, root, width, height, |content, known, offered| {
                 let Some(measure) = measure.as_ref().filter(|_| raised.is_none()) else {
                     return (0.0, 0.0);
                 };
@@ -108,7 +135,9 @@ impl Boxes {
             return Err(problem);
         }
         let changed = self.inner.changed(root.into()).map_err(refused)?;
-        changed.into_iter().map(|node| Ok((node.into(), self.placed(node.into())?))).collect()
+        let changed =
+            changed.into_iter().map(|node| Ok((node.into(), self.placed(node.into())?))).collect::<PyResult<_>>()?;
+        Ok((changed, texts))
     }
 
     /// Where the last layout put a box.

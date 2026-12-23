@@ -212,6 +212,25 @@ class _Text(Kind):
             state[_INKS] = _inks(stretches)
         return state[_PARAGRAPH]
 
+    def alone(self, placed) -> _native.Paragraph | None:
+        """The element's text where its size is that of the text set by itself, which the boxes measure with no call here.
+
+        ``None`` for one that shows a flow or sends its text into one,
+        runs round something in its room or is set in columns:
+        :meth:`measure` says what size that is.
+        """
+        settings = placed.settings
+        if (threads.of(placed) is not None or placed.state.get(threads.AREAS)
+                or any(getattr(settings, name, None) is not None
+                       for name in ("flow_into", "column_count", "column_width"))):
+            return None
+        return self.paragraph(placed)._native
+
+    def laid_out(self, placed, extent: float) -> None:
+        """Takes the length the boxes laid a line of the element's text out in, and the text as they set it there."""
+        self._laid_out(placed, extent)
+        self.set(placed, extent)
+
     def set(self, placed, extent: float | None, height: float | None = None) -> typesetting.Layout:
         """The element's text broken at ``extent``, set once for each extent asked while it is among the last kept.
 

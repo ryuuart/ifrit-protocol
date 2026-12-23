@@ -31,6 +31,7 @@ import re
 from typing import NamedTuple
 
 from .. import _native
+from .. import text as typesetting
 from .._bound import bind
 from . import baseline as baselines
 from . import flowing
@@ -38,6 +39,7 @@ from . import length as lengths
 from .containing import Containing
 from .flows import Flows
 from .kept import Kept
+from .kind import TEXT
 from .style import INHERITED, ROOT
 
 __all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout", "Place"]
@@ -338,6 +340,9 @@ class BoxLayout(Layout):
         # The elements whose z_index was stated anew since the last arrange,
         # which the boxes know nothing of.
         self._deepened: set = set()
+        # The texts to be given to the boxes anew before they are next laid
+        # out, by handle, with None for one that was let go.
+        self._texts: dict[int, object] = {}
         # What the elements out of the flow are measured against, and the
         # contents lined up by their baselines.
         self._containing = Containing(self._boxes)
@@ -427,6 +432,8 @@ class BoxLayout(Layout):
             return flows
         self._containing.stated(placed, None if settings is None else settings.position, placed.settings.position)
         parted = self._baselines.stated(placed)
+        for inside in parted:
+            self._retext(inside)
         moved = self._give(placed)
         for inside in parted:
             if inside is not placed:
@@ -474,12 +481,33 @@ class BoxLayout(Layout):
 
     def _mark(self, placed) -> None:
         """Has the boxes ask the size of an element's content anew."""
+        self._retext(placed)
         if self._baselines.fit(placed):
             self._give(placed)
         for box in self._baselines.boxes(placed):
             self._boxes.mark(box)
 
+    def _retext(self, placed) -> None:
+        """Has an element that shows a text give it to the boxes anew, as it is when they are next laid out."""
+        if placed.element.kind is TEXT:
+            self._texts[placed.handle] = placed
+
+    def _give_texts(self) -> None:
+        """Gives the boxes the texts that changed.
+
+        The boxes measure an element's text themselves, but for one that
+        is more than its text set by itself and one parted at its
+        baseline, which :meth:`_measure` answers for.
+        """
+        if self._texts:
+            self._boxes.set_texts(
+                [(handle, None if placed is None or self._baselines.boxes(placed) != (handle,) else TEXT.alone(placed))
+                 for handle, placed in self._texts.items()], typesetting._fonts())
+            self._texts.clear()
+
     def released(self, placed) -> None:
+        if placed.element.kind is TEXT:
+            self._texts[placed.handle] = None
         del self._placed[placed.handle]
         self._applied.pop(placed.handle, None)
         self._deepened.discard(placed)
@@ -525,7 +553,8 @@ class BoxLayout(Layout):
 
     def _computed(self, root, width: float, height: float) -> list:
         try:
-            answered = self._boxes.compute(root.handle, width, height, self._measure)
+            self._give_texts()
+            answered, texts = self._boxes.compute(root.handle, width, height, self._measure)
         except BaseException:
             # The content measured after a measure raised is given no size,
             # and Taffy keeps that: every content is measured anew next time.
@@ -533,6 +562,8 @@ class BoxLayout(Layout):
                 if placed.element.kind.measured:
                     self.remeasure(placed)
             raise
+        for handle, extent in texts:
+            TEXT.laid_out(self._placed[handle], extent)
         changed = []
         for handle, (box, padding, border) in answered:
             placed = self._placed.get(handle)
@@ -545,7 +576,7 @@ class BoxLayout(Layout):
         return changed
 
     def _measure(self, handle: int, known_width, known_height, width: float, height: float) -> tuple[float, float]:
-        """The size of the content a box is asked for: an element's, or the part of one on one side of its baseline."""
+        """The size of a content the boxes hold no text for: an element's, or the part of one on one side of its baseline."""
         placed = self._placed.get(handle)
         if placed is not None:
             return self._measured(placed, known_width, known_height, width, height)

@@ -4,7 +4,8 @@ import pytest
 
 from sigil import render_cpu
 from sigil import text as typesetting
-from sigil.elements import Element, Kind, Span, Tree, box, grid, row, text
+from sigil.elements import Element, Kind, Span, Tree, box, grid, row, span, text
+from sigil.elements.kind import TEXT
 from sigil.elements.length import rewritten
 
 
@@ -350,3 +351,142 @@ def test_a_change_refused_part_way_leaves_the_box_as_it_was_described():
                 fresh.render(described(**stated))
                 assert shown(tree, "held", "a") == shown(fresh, "held", "a"), (changed, accepted, stated)
         assert accepted > 1 and not refused
+
+
+HAN = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'"
+WORDS = "signal steady and strong\nab cd ef"
+
+
+def every_room(declared, words=WORDS):
+    """Texts in a column, in a row that squeezes them, and in boxes no whole number of units wide."""
+    return [text(words, key="column", **declared),
+            row(text(words, key="squeezed", **declared), text("beside it", key="beside", flex_shrink=0), width=130.3),
+            box(text(words, key="narrow", **declared), width=61.7, height=70.4, padding=1.3),
+            box(text(words, key="least", **declared), width="min-content", align_items="start")]
+
+
+SET = [{}, {"wrap": "balance"}, {"wrap": "pretty", "align": "justify"}, {"align": "end"}, {"align": "center", "indent": 7.5},
+       {"indent": 9, "hanging": True, "paragraph_spacing": 4.5}, {"max_lines": 2}, {"max_lines": 2, "ellipsis": "."},
+       {"writing_mode": "vertical-rl"}, {"writing_mode": "vertical-lr", "height": 40.5}, {"size": 13.7, "line_height": 1.13},
+       {"letter_spacing": -8}, {"width": 45.5}, {"display": "none"}, {"column_count": 2, "column_gap": 6}]
+
+
+def seen(tree):
+    """Where every text stands, the lines it is set in, and what the tree paints."""
+    picture = tree.paint().transcript()
+    texts = [tree.find(key) for key in ("column", "squeezed", "beside", "narrow", "least")]
+    return [placed.bounds for placed in texts], [placed.text.lines for placed in texts], picture
+
+
+def test_a_text_the_boxes_measure_is_as_large_and_painted_as_the_kind_would_have_it(monkeypatch):
+    described = [every_room(declared, words) for declared in SET
+                 for words in (WORDS, span("signal ", span("wide", size="1.6em", ink="#ff0000"), " and strong"), "")]
+    page = dict(family=HAN, size=10, line_height=1.0)
+    kept, by_boxes = Tree(300, 200, **page), []
+    for each in described:
+        fresh = Tree(300, 200, **page)
+        fresh.render(each)
+        kept.render(each)
+        by_boxes.append(seen(fresh))
+        # What a tree keeps of the texts before is not in what it shows.
+        assert seen(kept) == by_boxes[-1]
+    # With no text given to the boxes, the kind is asked for every one.
+    monkeypatch.setattr(type(TEXT), "alone", lambda kind, placed: None)
+    for each, expected in zip(described, by_boxes):
+        tree = Tree(300, 200, **page)
+        tree.render(each)
+        assert seen(tree) == expected
+
+
+def test_a_frame_that_changes_texts_asks_python_for_the_size_of_none_of_them(instrument, monkeypatch):
+    class Meter(Kind):
+        name = "meter"
+        measured = True
+
+        def depends(self, placed):
+            return placed.element.key
+
+        def measure(self, placed, known_width, known_height, width, height):
+            asked.append(self.name)
+            # What a kind sets while it is measured is set in the fonts the texts beside it are.
+            return (typesetting.layout("abc", family=instrument, size=10).width, 5)
+
+    asked, kind = [], Meter()
+    measure = type(TEXT).measure
+    monkeypatch.setattr(type(TEXT), "measure", lambda *given: (asked.append("text"), measure(*given))[1])
+    tree = Tree(300, 200, family=instrument, size=10, line_height=1.0, align_items="start")
+    for frame in range(3):
+        asked.clear()
+        tree.render([box(text(f"card {'a' * frame}{index}", key=index), width=50.5) for index in range(20)]
+                    + [text("ab" * (frame + 1), key="loose"), Element(kind, key=f"meter {frame}")])
+        tree.paint()
+        assert asked and set(asked) == {"meter"}, frame
+        assert tree.bounds("loose")[2:] == (12 * (frame + 1), 10)
+        assert tree.bounds(f"meter {frame}")[2:] == (18, 5)
+
+
+def test_a_text_goes_between_the_boxes_and_the_kind_as_what_it_is_set_in_changes(instrument):
+    words = "aa bb cc dd ee ff"
+
+    def described(floats=False, lined=False, flows=False, columns=None, width=45.5):
+        return [box(*([box(float="left", width=20, height=10)] if floats else []),
+                    text(words, key="t", column_count=columns), display="block", width=width),
+                row(text("ab cd", key="lined", width=width), text("ef", key="tall", size=20),
+                    align_items="baseline" if lined else "start"),
+                text(words, key="source", width=width, flow_into="story" if flows else None),
+                text(key="region", width=width, flow_from="story" if flows else None)]
+
+    def stands(tree):
+        picture = tree.paint().transcript()
+        keys = ("t", "lined", "tall", "region")
+        return bounds(tree, *keys), [tree.find(key).text.lines for key in keys], picture
+
+    kept = Tree(300, 300, family=instrument, size=10, line_height=1.0)
+    for change in ({}, {"floats": True}, {}, {"lined": True}, {"lined": True, "width": 30.5}, {"width": 30.5}, {},
+                   {"flows": True}, {}, {"columns": 2}, {"columns": 2, "lined": True}, {}):
+        kept.render(described(**change))
+        fresh = Tree(300, 300, family=instrument, size=10, line_height=1.0)
+        fresh.render(described(**change))
+        assert stands(kept) == stands(fresh), change
+
+
+def test_a_layout_that_raised_measures_every_text_anew(instrument):
+    class Failing(Kind):
+        name = "failing"
+        measured = True
+
+        def depends(self, placed):
+            return placed.element.key
+
+        def measure(self, placed, known_width, known_height, width, height):
+            if placed.element.key == "bad":
+                raise RuntimeError("no size")
+            return (5, 5)
+
+    kind = Failing()
+    described = lambda key, words: [text(words, key="before"), Element(kind, key=key), text(words, key="after")]
+    tree = Tree(300, 200, family=instrument, size=10, line_height=1.0, align_items="start")
+    tree.render(described("good", "ab"))
+    tree.paint()
+    tree.render(described("bad", "ab cd"))
+    with pytest.raises(RuntimeError, match="no size"):
+        tree.lay_out()
+    tree.render(described("good", "ab cd"))
+    assert bounds(tree, "before", "after") == [(0, 0, 27, 10), (0, 15, 27, 10)]
+    fresh = Tree(300, 200, family=instrument, size=10, line_height=1.0, align_items="start")
+    fresh.render(described("good", "ab cd"))
+    assert tree.paint().transcript() == fresh.paint().transcript()
+
+
+def test_the_boxes_keep_no_text_of_an_element_let_go(instrument):
+    import gc
+    import weakref
+
+    tree = Tree(300, 200, family=instrument, size=10)
+    tree.render([text("ab", key="kept"), text("cd", key="gone")])
+    tree.paint()
+    gone = weakref.ref(tree.find("gone"))
+    tree.render([text("ab", key="kept")])
+    tree.paint()
+    gc.collect()
+    assert gone() is None and not tree.layout._texts

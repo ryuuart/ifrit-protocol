@@ -21,6 +21,7 @@ sigil-core.workspace = true
 sigil-picture = { workspace = true, features = ["gpu"] }
 sigil-text.workspace = true
 sigil-layout.workspace = true
+sigil-elements = { path = "../sigil-elements" }
 sigil-page.workspace = true
 sigil-compositor.workspace = true
 sigil-world.workspace = true

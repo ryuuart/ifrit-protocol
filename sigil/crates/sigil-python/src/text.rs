@@ -1,6 +1,8 @@
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::{Align, Exclusions, Frames, Interval, Partial, Placed, Span, Style, Wrap, WritingMode};
@@ -8,10 +10,20 @@ use sigil_text::{Align, Exclusions, Frames, Interval, Partial, Placed, Span, Sty
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
 
-/// The fonts installed on this machine.
+/// The fonts installed on this machine. They set one text at a time.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct Fonts {
-    pub(crate) inner: sigil_text::Fonts,
+    pub(crate) inner: Rc<RefCell<sigil_text::Fonts>>,
+}
+
+impl Fonts {
+    /// The fonts, for as long as one text is being set, or a refusal while
+    /// another is.
+    fn setting(&self) -> PyResult<std::cell::RefMut<'_, sigil_text::Fonts>> {
+        self.inner
+            .try_borrow_mut()
+            .map_err(|_| PyRuntimeError::new_err("the fonts are setting another text"))
+    }
 }
 
 #[pymethods]
@@ -19,18 +31,18 @@ impl Fonts {
     #[new]
     fn new() -> Self {
         Self {
-            inner: sigil_text::Fonts::new(),
+            inner: Rc::new(RefCell::new(sigil_text::Fonts::new())),
         }
     }
 
     /// Every family name the machine has, sorted.
-    fn families(&mut self) -> Vec<String> {
-        self.inner.families()
+    fn families(&self) -> PyResult<Vec<String>> {
+        Ok(self.setting()?.families())
     }
 
     /// Whether a family of exactly this name is installed.
-    fn has(&mut self, family: &str) -> bool {
-        self.inner.has(family)
+    fn has(&self, family: &str) -> PyResult<bool> {
+        Ok(self.setting()?.has(family))
     }
 }
 
@@ -276,7 +288,9 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// the next.
 #[pyclass(module = "sigil._native")]
 pub(crate) struct Paragraph {
-    inner: sigil_text::Paragraph,
+    /// The text with the settings lately made of it, which the boxes that
+    /// measure it make and find there too.
+    pub(crate) inner: Arc<Mutex<sigil_elements::Text>>,
     /// For each byte a character starts at, which character it is.
     characters: Arc<[usize]>,
 }
@@ -321,7 +335,7 @@ impl Paragraph {
             characters[*start] = character;
         }
         Ok(Self {
-            inner: sigil_text::Paragraph {
+            inner: Arc::new(Mutex::new(sigil_elements::Text::new(sigil_text::Paragraph {
                 text: text.to_owned(),
                 style: Style::default().with(&read_style(style)?),
                 spans: read,
@@ -334,7 +348,7 @@ impl Paragraph {
                 ellipsis,
                 writing_mode,
                 paragraph_spacing,
-            },
+            }))),
             characters: characters.into(),
         })
     }
@@ -371,15 +385,17 @@ impl Paragraph {
     /// the text breaks, or with a `flow` into the stretches the flow opens,
     /// where `width` is not used. For vertical text `width` is how long a
     /// column may be. The text is shaped once in `fonts`, however many
-    /// widths it is set at.
+    /// widths it is set at, and is not set again at one of the last widths
+    /// it was set at.
     #[pyo3(signature = (fonts, width=None, flow=None))]
-    fn layout(&mut self, fonts: &mut Fonts, width: Option<f32>, flow: Option<&Bound<'_, PyAny>>) -> PyResult<TextLayout> {
-        self.inner.width = width;
-        let paragraph = &self.inner;
+    fn layout(&self, fonts: &Fonts, width: Option<f32>, flow: Option<&Bound<'_, PyAny>>) -> PyResult<TextLayout> {
+        let mut fonts = fonts.setting()?;
+        // A text whose setting panicked is whole, and is used as it is.
+        let mut text = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let inner = match flow {
-            None => paragraph.layout(&mut fonts.inner),
-            Some(flow) => match flow.cast::<Flow>() {
-                Ok(column) => paragraph.layout_in(&mut fonts.inner, column.borrow_mut().flow()),
+            None => text.set(width, &mut fonts),
+            Some(flow) => Arc::new(match flow.cast::<Flow>() {
+                Ok(column) => text.paragraph().layout_in(&mut fonts, column.borrow_mut().flow()),
                 Err(_) => {
                     let mut authored = Authored {
                         flow: flow.clone(),
@@ -387,13 +403,13 @@ impl Paragraph {
                         places: flow.hasattr("page_top")?,
                         raised: None,
                     };
-                    let layout = paragraph.layout_in(&mut fonts.inner, &mut authored);
+                    let layout = text.paragraph().layout_in(&mut fonts, &mut authored);
                     if let Some(raised) = authored.raised {
                         return Err(raised);
                     }
                     layout
                 }
-            },
+            }),
         };
         Ok(TextLayout {
             inner,
@@ -405,7 +421,7 @@ impl Paragraph {
 /// Text after setting.
 #[pyclass(module = "sigil._native", frozen)]
 pub(crate) struct TextLayout {
-    inner: sigil_text::Layout,
+    inner: Arc<sigil_text::Layout>,
     /// For each byte a character starts at, which character it is.
     characters: Arc<[usize]>,
 }
@@ -537,7 +553,7 @@ impl TextLayout {
     fn with_span_colors(&self, colors: Vec<Option<Bound<'_, PyAny>>>) -> PyResult<TextLayout> {
         let colors = colors.iter().map(|value| value.as_ref().map(color).transpose()).collect::<PyResult<Vec<_>>>()?;
         Ok(TextLayout {
-            inner: self.inner.with_span_colors(&colors),
+            inner: Arc::new(self.inner.with_span_colors(&colors)),
             characters: Arc::clone(&self.characters),
         })
     }
