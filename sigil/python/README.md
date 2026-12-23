@@ -2876,13 +2876,15 @@ with what is published on the machine now.
 
 ## Known limits
 
-- A box described again can shift when a shorthand and a property of
-  one side write the same field. Changing `padding` from 4 to 8 with
-  `padding_left=12` moves the child to 8. Taking back `padding_left`
-  then moves it to 0. The layout applies only the names that changed.
-  A test should compare the bounds and pixels with a fresh tree after
-  each edit, with the child at 12 and then 8. The same check belongs
-  on margins, insets and the two gaps.
+- `gap` stands over `column_gap`, and `inset` over `bottom`, where an
+  element states both, though `row_gap`, `top`, `right`, `left` and one
+  side's `padding`, `margin` and border width stand over the setting for
+  every side, as was evidently meant of all of them. A `BoxLayout` gives
+  a box those two before the setting that covers them. A test should
+  assert that `gap=4, column_gap=12` parts two columns by 12, and that
+  `inset=4, bottom=12` ends an element out of the flow 12 above the foot
+  of its containing block. Until then state `row_gap` and `column_gap`,
+  or the four sides.
 - An element refuses assignment to its attributes, but a sketch can
   still write into the `element.settings` of one that states any, or
   change a list it supplied as padding. A tree skips the same element given again while a fresh tree

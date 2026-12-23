@@ -257,6 +257,17 @@ _SURFACE = frozenset({
     "margin", "margin_top", "margin_right", "margin_bottom", "margin_left",
 })
 
+# The settings a box is given before the rest of those it states, the lowest
+# number first. One that covers others, as ``padding`` does ``padding_left``,
+# writes the fields they write, and what is written later stands, so it comes
+# before them and one side's stands over every side's. ``column_gap`` and
+# ``bottom`` are the exceptions: ``gap`` and ``inset`` stand over them.
+_FIRST = {
+    "column_gap": 0, "bottom": 0,
+    "inset": 1, "margin": 1, "padding": 1, "border_width": 1, "gap": 1, "overflow": 1, "grid_row": 1, "grid_column": 1,
+}
+_LAST = 2
+
 # A number in CSS text, standing on its own: not part of a name, such as ``col-2``.
 _NUMBER = re.compile(r"(?<![\w.\-])[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 # One length in px, as a number is written for the layout.
@@ -312,7 +323,8 @@ class BoxLayout(Layout):
     """CSS's boxes: flex containers, grids and blocks, laid out by Taffy.
 
     Its settings are CSS's box properties, :class:`BoxSettings`. It keeps
-    one Taffy box an element, changing only what a description changed.
+    one Taffy box an element, and gives a box its style anew only when
+    what the element states of it changed.
     """
 
     Settings = BoxSettings
@@ -408,7 +420,7 @@ class BoxLayout(Layout):
             self._boxes.set_content(placed.handle, placed.handle)
 
     def stated(self, placed, before) -> bool:
-        """Gives the element's box what its settings changed; ``False`` when they are the ones it already applied."""
+        """Gives the element's box what its settings state; ``False`` when that is what it was last given."""
         settings, was = self._applied.get(placed.handle, (None, {}))
         flows = self._flows.stated(placed, settings)
         if settings is placed.settings:
@@ -425,7 +437,13 @@ class BoxLayout(Layout):
         return moved or flows or bool(parted)
 
     def _give(self, placed) -> bool:
-        """Gives an element's box what differs from what it was last given, and says whether anything did."""
+        """Gives an element's box what it states, where that is not what it was last given, and says whether it was.
+
+        Settings overlap, as ``padding`` and ``padding_left`` do, so what one
+        that changed or went leaves in the box depends on the others. The
+        box is therefore put back to a new one's style and given all it
+        states in the order any box is, and is what a new one would be.
+        """
         was = self._applied.get(placed.handle, (None, {}))[1]
         declared = {name: value for name, value in vars(placed.settings).items()
                     if value is not None and name not in _OWN}
@@ -433,14 +451,15 @@ class BoxLayout(Layout):
             # The surface is the tree's size at its corner: what would size or place it otherwise is not applied.
             declared = {name: value for name, value in declared.items() if name not in _SURFACE}
         declared = self._baselines.declared(placed, declared)
-        moved = False
-        for name in was.keys() - declared.keys():
-            self._boxes.reset(placed.handle, name.replace("_", "-"))
-            moved = True
-        for name, value in declared.items():
-            if was.get(name) != value:
-                self._boxes.set(placed.handle, name.replace("_", "-"), value)
-                moved = True
+        moved = declared != was
+        if moved:
+            # Until it holds everything, the box is known to have been given these names and no values, which
+            # equals nothing an element states, so a box left part way is given its style anew whatever is next.
+            self._applied[placed.handle] = (placed.settings, dict.fromkeys((*was, *declared)))
+            for name in was:
+                self._boxes.reset(placed.handle, name.replace("_", "-"))
+            for name in sorted(declared, key=lambda name: _FIRST.get(name, _LAST)):
+                self._boxes.set(placed.handle, name.replace("_", "-"), declared[name])
         self._applied[placed.handle] = (placed.settings, declared)
         return moved
 

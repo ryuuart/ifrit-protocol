@@ -63,7 +63,8 @@ class Description:
     #: The settings a node may state under each layout, with the values each takes.
     SETTINGS = {
         BoxLayout: {"width": [30, 64, 90, 120.5, "50%", 200], "height": [16, 48, 64, 80.25, "4em"],
-                    "padding": [0, 3, (1, 5), "0.2em"], "margin_left": [-30, -6, 3], "gap": [2, 4.5], "flex_grow": [1],
+                    "padding": [0, 3, (1, 5), "0.2em"], "padding_left": [0, 7, "0.4em"], "margin": [0, 2, (3, -4)],
+                    "margin_left": [-30, -6, 3], "gap": [2, 4.5], "row_gap": [0, 6], "flex_grow": [1],
                     "flex_shrink": [0], "align_items": ["start", "center", "baseline"], "position": ["absolute"], "float": ["left", "right"],
                     "clear": ["both"], "wrap_flow": ["both", "start"], "border_width": [1, 2, (1, 2, 3, 0)]},
         Stacked: {"tall": [12, 40, 60, 90.5]},
@@ -80,6 +81,9 @@ class Description:
     #: The declarations most nodes state none of, since a few would leave little to see or to keep.
     RARE = {"display", "blend", "rotate", "scale", "translate_y", "width", "height", "sheet", "opacity", "blur",
             "overflow", "text_shadow", "position", "float", "clear", "wrap_flow"}
+
+    #: Box settings that state one side, or one gap, of another among them.
+    OVERLAPPING = ["padding", "padding_left", "margin", "margin_left", "gap", "row_gap"]
 
     def __init__(self, seed, layout):
         self.random, self.layout, self.named = random.Random(seed), layout, 0
@@ -169,8 +173,9 @@ class Description:
             # Most changes are to one element for a while, beside which the others stand still.
             key = self.restless if chance < 0.7 else self.key()
             if chance < 0.8:
-                name = pick.choice(["fill", "ink", "opacity", "border_color", "translate_x"])
-                stated = {name: pick.choice(self.choices[name])}
+                stated = self.restated(["fill", "ink", "opacity", "border_color", "translate_x"])
+                if self.layout is BoxLayout and pick.random() < 0.3:
+                    stated = self.restated(self.OVERLAPPING, None)
                 action = lambda tree: tree.find(key).set(**stated)
             else:
                 moved = pick.choice([(3, 2), (0, 0), (-20, 8), (0.5, 0)])
@@ -182,6 +187,11 @@ class Description:
             tree.resize(*self.size)
         elif chance < 0.95:
             self.shade = pick.choice(["#ff0000", "#0000ff"])
+
+    def restated(self, names, *others):
+        """One of some settings with one of its values, or of ``others``."""
+        name = self.random.choice(names)
+        return {name: self.random.choice([*self.choices[name], *others])}
 
     def tree(self, family):
         """A new tree, given the description and everything done since."""

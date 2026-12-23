@@ -2,6 +2,7 @@
 
 import pytest
 
+from sigil import render_cpu
 from sigil import text as typesetting
 from sigil.elements import Element, Kind, Span, Tree, box, grid, row, text
 from sigil.elements.length import rewritten
@@ -216,3 +217,136 @@ def test_the_lengths_a_text_is_set_by_are_written_as_any_length_is():
     for wrong in ("far", "-1em"):
         with pytest.raises(ValueError, match="'paragraph_spacing' takes a number of units from zero, such as 8, or text"):
             text("a", paragraph_spacing=wrong)
+
+
+def shown(tree, *keys):
+    """Where some elements stand, and the tree's exact pixels as the reference rasteriser draws them."""
+    return bounds(tree, *keys), bytes(render_cpu(tree.paint(), int(tree.width), int(tree.height), 1.0, None, True).rgba8())
+
+
+def cell(key, **declared):
+    return box(**{"key": key, "width": 8, "height": 8, "fill": "#c04030", **declared})
+
+
+# For each family of settings that overlap: one that states several sides, the others that state one of them each,
+# and what is described with some of them.
+OVERLAPPING = {
+    "padding": ("padding", ("padding_top", "padding_right", "padding_bottom", "padding_left"),
+                lambda **stated: box(cell("a", width="100%", height="100%"), key="held", fill="#304050", width=70,
+                                     height=60, **stated)),
+    "margin": ("margin", ("margin_top", "margin_right", "margin_bottom", "margin_left"),
+               lambda **stated: row(cell("a", width=None, height=None, flex_grow=1, **stated), key="held",
+                                    fill="#304050", width=70, height=60)),
+    "inset": ("inset", ("top", "right", "bottom", "left"),
+              lambda **stated: box(cell("a", width=None, height=None, position="absolute", **stated), key="held",
+                                   fill="#304050", width=70, height=60, position="relative")),
+    "gap": ("gap", ("row_gap", "column_gap"),
+            lambda **stated: grid(cell("a"), cell("b"), cell("c"), cell("d"), key="held", fill="#304050", **stated,
+                                  grid_template_columns="8px 8px", justify_content="start", align_content="start")),
+    "border width": ("border_width",
+                     ("border_top_width", "border_right_width", "border_bottom_width", "border_left_width"),
+                     lambda **stated: box(cell("a", width="100%", height="100%"), key="held", fill="#304050", width=70,
+                                          height=60, border_color="#e0e0e0", **stated)),
+}
+
+
+@pytest.mark.parametrize("family, one", [(family, one) for family, (_, ones, _) in OVERLAPPING.items() for one in ones])
+def test_a_box_described_again_with_overlapping_settings_stands_where_a_new_tree_puts_it(family, one):
+    every, _, described = OVERLAPPING[family]
+    for told, frames in {
+        "every side's changes beside one side's, which goes": [{every: 4, one: 12}, {every: 8, one: 12}, {every: 8}],
+        "one side's comes first, and every side's comes and goes": [{one: 12}, {every: 4, one: 12}, {one: 12}, {}],
+        "one side's comes, changes and stays alone": [{every: 4}, {every: 4, one: 12}, {every: 4, one: 16}, {one: 16}],
+        "both change at once, and both go": [{every: 4, one: 12}, {every: 6, one: 9}, {}, {one: 5}],
+    }.items():
+        tree = Tree(120, 80)
+        for number, stated in enumerate(frames):
+            tree.render(described(**stated))
+            fresh = Tree(120, 80)
+            fresh.render(described(**stated))
+            keys = ("held", "a", "d") if family == "gap" else ("held", "a")
+            assert shown(tree, *keys) == shown(fresh, *keys), (told, number)
+
+
+def test_one_side_stands_over_every_side_whatever_changes_beside_it():
+    tree = Tree(120, 80)
+    for stated, left in ((dict(padding=4, padding_left=12), 12), (dict(padding=8, padding_left=12), 12),
+                         (dict(padding=8), 8), (dict(padding_left=12), 12), (dict(padding=4, padding_left=12), 12)):
+        tree.render(box(cell("a"), **stated))
+        assert tree.bounds("a")[0] == left, stated
+
+
+def test_the_surface_keeps_its_size_as_its_overlapping_settings_change():
+    def described():
+        tree = Tree(120, 80)
+        tree.render(cell("a", width="100%", height="100%"))
+        return tree
+
+    tree, all_stated = described(), {}
+    for stated in (dict(padding=4, padding_left=12), dict(padding=8), dict(padding_left=None), dict(margin=5, width=9)):
+        tree.root.set(**stated)
+        all_stated.update(stated)
+        fresh = described()
+        fresh.root.set(**all_stated)
+        assert shown(tree, "a") == shown(fresh, "a"), stated
+        assert tree.root.bounds == (0, 0, 120, 80)
+
+
+def test_a_box_stated_as_it_was_is_not_laid_out_again():
+    tree = Tree(120, 80)
+    for number, (every, one) in enumerate(((4, 12), (4, 12), ("4px", "12px"), (4.0, 12.0))):
+        before = tree.counts
+        tree.render(box(cell("a"), padding=every, padding_left=one, gap=3))
+        tree.lay_out()
+        assert (tree.counts - before).arranged == (number == 0), (every, one)
+    assert tree.bounds("a") == (12, 4, 8, 8)
+
+
+def test_a_change_refused_part_way_leaves_the_box_as_it_was_described():
+    class Refusing:
+        """The boxes of a layout, which refuse one of the calls that change a style."""
+
+        def __init__(self, boxes, accepted):
+            self.boxes, self.accepted = boxes, accepted
+
+        def __getattr__(self, name):
+            return getattr(self.boxes, name)
+
+        def change(self, change, *given):
+            self.accepted -= 1
+            if self.accepted == -1:
+                raise ValueError("refused")
+            change(*given)
+
+        def set(self, *given):
+            self.change(self.boxes.set, *given)
+
+        def reset(self, *given):
+            self.change(self.boxes.reset, *given)
+
+    def described(**stated):
+        return box(cell("a"), key="held", **stated)
+
+    first, later = dict(padding=4, padding_left=12, gap=2), dict(padding=8, padding_top=3)
+    for changed in (dict(padding=8, padding_left=None, margin=5), dict(padding=None, padding_left=None, gap=None)):
+        for accepted in range(20):
+            tree = Tree(120, 80)
+            tree.render(described(**first))
+            tree.lay_out()
+            boxes = tree.layout._boxes
+            tree.layout._boxes = Refusing(boxes, accepted)
+            try:
+                tree.find("held").set(**changed)
+            except ValueError:
+                refused = True
+            else:
+                refused = False
+            tree.layout._boxes = boxes
+            if not refused:
+                break
+            for stated in (first, later):
+                tree.render(described(**stated))
+                fresh = Tree(120, 80)
+                fresh.render(described(**stated))
+                assert shown(tree, "held", "a") == shown(fresh, "held", "a"), (changed, accepted, stated)
+        assert accepted > 1 and not refused
