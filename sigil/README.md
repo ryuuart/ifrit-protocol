@@ -407,7 +407,12 @@ listed here.
 - `sigil/__init__.py` holds two functions and sets the page engine's
   directory when it is imported. Many public functions are not fully
   annotated, and `python/tests/test_typing.py` holds the stub of
-  `sigil._native` to the names of the module and not to their parameters.
+  `sigil._native` to the names of the module and to what it says of each,
+  and not to their parameters.
+- `python/tests/test_imports.py` reads the `import` statements of a module
+  and does not see an import made through `importlib.import_module`. It was
+  meant to hold every import to the order of the layers. A test should
+  assert that a module which imports a higher one that way is named.
 - Neither `cargo fmt` nor `ruff format` is applied to this tree, and the
   repository's `ruff.toml` is written for the C++ tree's package.
 - `python/sigil/elements/tree.py`, `world.py`, `solids.py`,
@@ -538,6 +543,33 @@ a page or a world holds it and returns it.
 | `p5_hello.py` | a ball that drags a trail over a ground that is never cleared |
 | `p5_mixed_forms.py` | balls adrift on a noise field over a fading trail, with type and a card |
 | `p5_fractal_garden.py` | six trunks that fork seven times round one centre, breathing |
+| `brush_dynamics.py` | one wave drawn four times, by the pressure, the tilt, the barrel turn and the speed of a stylus |
+| `crossing_rule.py` | a star of chords, three rings and a braided plaque, each woven by four rules of who passes over |
+| `text_on_path.py` | type on a ring, an arc and a spiral: placed, set off, flipped, stood along the radius and fitted, and a ladder of angles against the exact tangent |
+| `tategaki.py` | a Japanese paragraph in columns, upright characters, Latin on its side and two-digit numbers set across, settling a character at a time |
+| `paragraph_sheet.py` | seven controls over a block of text: leading, room between blocks, indents, justification, tab stops, where a frame seats its lines, upright columns |
+| `annotated_margin.py` | numbers, notes, a rule and meters placed beside a text from the type as it was laid out |
+| `elastic_type.py` | two elastic moves run letter by letter and on the whole word, over plots of their keyframes |
+| `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
+| `zellige.py` | three courses of glazed eight-fold tiling, each built from one contact angle and laid again every few seconds |
+| `penrose_paving.py` | a Penrose paving cut generation by generation in limestone and slate, under a sun that crosses, with its matching rules over it |
+| `lantern_room.py` | pale bodies on a dark plinth under four coloured lanterns, a spot overhead and a faint sun |
+| `material_atlas.py` | one sheet of eight wedges cut into runs by position and by the JSON of two sprite tools, and a run that goes round past its end |
+
+Some of them say what is not so. Each is to be put right in the sketch:
+
+- `flow_fields.py`, `paragraph_sheet.py`, `text_on_path.py` and
+  `crossing_rule.py` print names in the form `physics::wind`, which nothing
+  in this package has. A caption that names code was meant to name the call
+  the sketch makes. A test should assert that no text a sketch shows, its
+  docstrings and its shaders apart, holds two names joined by `::`.
+- `horizontal_flow.py` says that its line "becomes whole", and its passage
+  ends beside the star. It was meant to run on beneath. A test should assert
+  that the last line of the passage starts below the star's foot and spans
+  the whole measure.
+- `frame_inputs.py` calls its divider a third of a unit wide in a comment,
+  and draws one of two thirds, a pixel of the finer surface to each side of
+  the line. The comment is what is wrong, and no test reads it.
 
 ## What stands where the C++ tree's libraries stood
 
