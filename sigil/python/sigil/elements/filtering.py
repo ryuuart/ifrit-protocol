@@ -30,12 +30,21 @@ from sigil.painter import Painter
 from . import clean, outline
 from .effect import Step
 
-__all__ = ["paint"]
+__all__ = ["composes", "paint"]
 
 # What stands for each element's painting, and for what is beneath it, in
 # the compositions its filters make: one drawing from frame to frame, so
 # that each stays the surface it was.
 _stand_ins: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def composes(own) -> bool:
+    """Whether an element's filter or mask is a composition the device makes, from what the element states.
+
+    What holds such an element is painted every time.
+    """
+    return (own.get("mask_image") is not None and own.get("mask_mode", "alpha") == "luminance"
+            or _layers(own.get("filter", ())) is None)
 
 
 def paint(graphics: Graphics, placed, record) -> None:
@@ -48,7 +57,7 @@ def paint(graphics: Graphics, placed, record) -> None:
     _, _, width, height = placed.bounds
     luminance = by is not None and own.get("mask_mode", "alpha") == "luminance"
     # What a composition is made of is read as finely as the composition is made.
-    composed = luminance or _layers(steps) is None
+    composed = composes(own)
     painted = _alone(graphics, placed, record,
                      graphics._read * (_density(graphics, width, height) if composed else 1.0))
     if by is None:

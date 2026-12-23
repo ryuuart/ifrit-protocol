@@ -175,14 +175,18 @@ def _piece(placed) -> bool:
 
     One known to be painted every time may not, nor one that filters its
     backdrop, which reads what is painted beneath it from the picture it
-    is recorded into.
+    is recorded into. Nor may one a filter or a mask makes a composition
+    of: what holds it is painted every time, and the composition covers no
+    more than shows on the surface. Recorded apart it could not tell where
+    that ends, and would cover another room in the first paint than in
+    every later one.
     """
     within = [placed]
     # The list grows as it is walked, by what each element in it holds.
     for one in within:
         within.extend(one.children)
         if (len(within) > _PIECE or one.element.painters is not None or "backdrop_filter" in one.own
-                or one.element.kind.volatile(one)):
+                or one.element.kind.volatile(one) or filtering.composes(one.own)):
             return False
     return True
 

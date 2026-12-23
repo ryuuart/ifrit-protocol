@@ -376,6 +376,20 @@ def test_a_backdrop_filter_filters_in_the_first_frame_that_shows_it(needs_device
     assert tuple(shown) == (239, 231, 223, 255)
 
 
+def test_a_filter_covers_the_same_room_in_a_trees_first_drawing_as_in_every_later_one(needs_device, instrument):
+    # What casts the shadow stands at the surface's edge, past which the room ends, and the shadow's blur is
+    # worked out on tiles that begin where the room does.
+    def shadowed(**declared):
+        cast = row(text("hello"), filter="drop-shadow(2px 2px 2px #000)")
+        return tree(text("hello"), row(row(cast, **declared), size=11),
+                    fill="#101820", ink="#e0e0e0", family=instrument)
+
+    made = shadowed(filter="saturate(1)")
+    first, *later = [pixels(made, "device") for _ in range(3)]
+    assert alike(later[0], first, 0) and alike(later[1], first, 0)
+    assert alike(first, pixels(shadowed()), 1)
+
+
 def test_a_blur_is_the_same_blur_however_it_is_written():
     plain = tree(badge(filter="blur(2px)"))
     for written in (functools.partial(filters.blur, deviation=2), functools.partial(filters.blur, deviation=2.0),
