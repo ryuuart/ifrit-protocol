@@ -23,8 +23,8 @@ from __future__ import annotations
 from . import ink
 from . import length as lengths
 
-__all__ = ["NAMES", "OUTLINE", "SIDES", "STYLES", "WIDTHS", "color", "drawn", "expanded", "offset", "outlined",
-           "overlaid", "settled", "style", "taken_back", "width"]
+__all__ = ["JOINED", "NAMES", "OUTLINE", "SIDES", "STYLES", "WIDTHS", "color", "drawn", "expanded", "offset",
+           "outlined", "overlaid", "settled", "style", "taken_back", "width"]
 
 #: The sides of a box, clockwise from the top.
 SIDES = ("top", "right", "bottom", "left")
@@ -60,6 +60,15 @@ _DIGITS = frozenset("+-.0123456789")
 # Every name that takes the place of others.
 _OVER = _SIDED.keys() | _WHOLE.keys()
 _EVERY_STYLE = frozenset({"border_style", *_STYLED})
+_ONE_WIDTH = frozenset(_WIDE)
+
+# What :func:`expanded` has something to do for: the names that state three,
+# and one side's, whose place a name for every side may take.
+_EXPANDED = frozenset(_WHOLE) | {*_COLORS, *_STYLED, *_WIDE}
+
+#: The names that say something of one another. Declarations with none of
+#: them are answered as they are by :func:`expanded` and :func:`settled`.
+JOINED = _EXPANDED | _EVERY_STYLE
 
 
 # -- reading ------------------------------------------------------------
@@ -162,7 +171,7 @@ def expanded(declared: dict) -> dict:
 
     The same dictionary where none does either.
     """
-    if _OVER.isdisjoint(declared):
+    if _EXPANDED.isdisjoint(declared) or _OVER.isdisjoint(declared):
         return declared
     stated: dict = {}
     for name, value in declared.items():
@@ -217,7 +226,7 @@ def settled(settings: dict, own: dict) -> dict:
     style is ``"none"`` has none. The same dictionary where the settings
     say no such thing.
     """
-    sided = "border_width" in settings and any(side in settings for side in _WIDE)
+    sided = "border_width" in settings and not _ONE_WIDTH.isdisjoint(settings)
     styles = _sides(own, "border_style") if own and not _EVERY_STYLE.isdisjoint(own) else ()
     if not sided and "none" not in styles:
         return settings

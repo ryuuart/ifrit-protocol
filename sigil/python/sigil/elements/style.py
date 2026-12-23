@@ -27,7 +27,9 @@ not one, a blend no layer has, a number that is not finite, a size below
 zero, a family or a font's settings that are not text, a truth that is
 not ``True`` or ``False``, or an alignment lines do not have.
 Every number is read by :func:`sigil.elements.length.number`, so it is
-anything Python counts as one but a truth value.
+anything Python counts as one but a truth value. Text and whole numbers
+written again, as a frame's are in the next, are read once while they
+are kept.
 
 A length is read by :mod:`sigil.elements.length`: a point becomes units
 where it is written, and an em or a rem is kept as it was written, since
@@ -38,6 +40,7 @@ the sizes it is times are known only where the element is placed. There
 from __future__ import annotations
 
 import dataclasses
+from collections import defaultdict
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -176,17 +179,12 @@ def _text(name: str, value) -> str:
             "CSS's settings as text, such as '\"wght\" 650'" if name == "variations"
             else "CSS's settings as text, such as '\"tnum\", \"liga\" 0'")
         raise TypeError(f"'{name}' takes {what}, not {value!r}")
-    if name != "family" and _SETTINGS[(name, value)] is None:
+    if name != "family":
         try:
             _native.Paragraph("", {name: value})
         except ValueError as problem:
             raise ValueError(f"'{name}' takes CSS's settings as text: {problem}") from None
-        _SETTINGS.put((name, value), True)
     return value
-
-
-# Feature and variation settings read, kept so that text written again is not read again.
-_SETTINGS = Kept(1024)
 
 
 def _truth(name: str, value) -> bool:
@@ -204,10 +202,6 @@ def _align(name: str, value) -> str:
     if not isinstance(value, str) or value not in _ALIGNS:
         raise ValueError(f"'{name}' takes one of {', '.join(_ALIGNS)}, not {value!r}")
     return value
-
-
-# The names a layer has taken as blends: the binding holds the one list of them.
-_BLENDS: set[str] = set()
 
 
 #: How an image's source is fitted to the room its element has, by the names of CSS ``object-fit``.
@@ -233,13 +227,11 @@ def _rendering(name: str, value) -> str:
 def _blend(name: str, value) -> str:
     if not isinstance(value, str):
         raise TypeError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}")
-    if value not in _BLENDS:
-        try:
-            _native.Picture().push(blend=value)
-        except ValueError as problem:
-            raise ValueError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}: "
-                             f"{problem}") from None
-        _BLENDS.add(value)
+    try:
+        # A layer takes the names there are: the binding holds the one list of them.
+        _native.Picture().push(blend=value)
+    except ValueError as problem:
+        raise ValueError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}: {problem}") from None
     return value
 
 
@@ -334,13 +326,58 @@ def overlaid(under: dict, over: dict) -> dict:
     return merged
 
 
+class _Nothing(dict):
+    """A dict that holds nothing and refuses to be given anything, so that any number may share it."""
+
+    __slots__ = ()
+
+    def _refuse(self, *given, **named):
+        raise TypeError("what an element states is read, never written: describe another element, or restate a "
+                        "mounted one with placed.set")
+
+    __setitem__ = __ior__ = setdefault = update = _refuse
+
+
+#: What is held of a group of declarations none of which is stated.
+NOTHING = _Nothing()
+
+
+# What declarations were read as: under each name, by the text or the whole
+# number written, the value painting takes and whether it holds an em or a
+# rem. The name and what was written decide a reading alone, and neither
+# changes, so an entry is never stale. It stays while it is asked for
+# within the bound its name has, for as long as the program runs. A value
+# that is refused is not kept, so it is refused again wherever it is
+# written.
+_READINGS: defaultdict[str, Kept] = defaultdict(lambda: Kept(16384))
+
+
+def _reading(name: str, value) -> tuple[object, bool]:
+    """What a declaration :data:`READ` has a reader for reads as, and whether that holds an em or a rem.
+
+    Text and whole numbers are read once while they are kept. Nothing else
+    is kept: a truth value and a fraction equal whole numbers and are not
+    read as they are, and other values may change or not be hashed.
+    """
+    if value.__class__ is not str and value.__class__ is not int:
+        read = READ[name](name, value)
+        return read, name in _RELATIVE and _unresolved(name, read)
+    kept = _READINGS[name]
+    found = kept[value]
+    if found is None:
+        read = READ[name](name, value)
+        found = (read, name in _RELATIVE and _unresolved(name, read))
+        kept.put(value, found)
+    return found
+
+
 def read(name: str, value):
     """One declaration's value as painting takes it.
 
     A name :data:`READ` has a reader for is read by it, and refused there
     when its value cannot be; any other value is answered as written.
     """
-    return READ[name](name, value) if name in READ else value
+    return _reading(name, value)[0] if name in READ else value
 
 
 def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool]:
@@ -356,9 +393,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     the four answered is whether one of them, once read, holds an em or a
     rem.
     """
-    settings: dict = {}
-    own: dict = {}
-    inherited: dict = {}
+    # Each is a dict of its own from the first declaration it holds.
+    settings = own = inherited = NOTHING
     relative = False
     if typed is not None:
         if not dataclasses.is_dataclass(typed) or isinstance(typed, type):
@@ -366,20 +402,32 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
         for field in dataclasses.fields(typed):
             value = getattr(typed, field.name)
             if value is not None:
+                if settings is NOTHING:
+                    settings = {}
                 settings[field.name] = value
+    declares = kind.declares
     for name, value in given.items():
         if value is None:
             settings.pop(name, None)
             continue
-        declared = (own if name in kind.declares or name in transition.NAMES else inherited if name in INHERITED
-                    else None)
-        if declared is None:
+        if name in declares or name in transition.NAMES:
+            if own is NOTHING:
+                own = {}
+            declared = own
+        elif name in INHERITED:
+            if inherited is NOTHING:
+                inherited = {}
+            declared = inherited
+        else:
+            if settings is NOTHING:
+                settings = {}
             settings[name] = value
             continue
         if name in READ:
             if reading:
-                value = READ[name](name, value)
-            if not relative and name in _RELATIVE:
+                value, holds = _reading(name, value)
+                relative = relative or holds
+            elif not relative and name in _RELATIVE:
                 relative = _unresolved(name, value)
         declared[name] = value
     return settings, own, inherited, relative

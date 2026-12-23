@@ -694,9 +694,11 @@ sheets are in force, up to a bound, so classes made from data each
 frame do not grow it without end. Past a bound, what has not been asked
 for longest is let go: whatever a frame asks for again is kept as long
 as it is less than half the bound, which is 16384 texts of each sort
-and 1024 sets of classes. The same holds of the colour text an element
-is given, read where it is written, and of the CSS text the box layout
-tries before it gives it to a box. A sheet built anew each frame
+and 1024 sets of classes. The same holds of the text and the whole
+numbers an element or a span states its paint and its type by, each read
+where it is written and kept under the name of its declaration, and of
+the CSS text the box layout tries before it gives it to a box. What is
+refused is not kept, and is refused again wherever it is written. A sheet built anew each frame
 but equal to the last is not indexed again. What a mounted element
 matched is kept with it too, while the sheets in force, its kind, its
 classes and whether it holds a sheet are the same, so stating it again
@@ -2864,8 +2866,8 @@ with what is published on the machine now.
   each edit, with the child at 12 and then 8. The same check belongs
   on margins, insets and the two gaps.
 - An element refuses assignment to its attributes, but a sketch can
-  still write into `element.settings` or change a list it supplied as
-  padding. A tree skips the same element given again while a fresh tree
+  still write into the `element.settings` of one that states any, or
+  change a list it supplied as padding. A tree skips the same element given again while a fresh tree
   reads the changed values. A test should require that a write to the
   settings fails and that editing the original list leaves the bounds
   and pixels of both trees unchanged.

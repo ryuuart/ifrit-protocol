@@ -2754,6 +2754,59 @@ def test_what_is_read_where_it_is_written_is_read_once_while_each_frame_asks_for
             assert (len(read), len(tried)) == (0, 0), frame
 
 
+def test_a_declaration_written_again_reads_as_it_did_and_a_number_never_as_another_that_equals_it(monkeypatch):
+    written = {"size": ["1.25em", "12pt", 16], "weight": [700], "fill": ["#ff0000", "linear-gradient(red, blue)"],
+               "border_color": ["red blue", "currentcolor"], "rotate": ["45deg", 1], "line_height": ["normal", 2],
+               "translate_x": ["50%", "1em", 4], "opacity": [1, 0], "blend": ["multiply"], "mask_image": ["none"]}
+    pairs = [(name, value) for name, values in written.items() for value in values]
+    read = []
+    for name, reader in list(style.READ.items()):
+        monkeypatch.setitem(style.READ, name, lambda name, value, reader=reader: read.append(name) or reader(name, value))
+    # Nothing is kept from what other tests wrote.
+    monkeypatch.setattr(style, "_READINGS", type(style._READINGS)(style._READINGS.default_factory))
+    first = [box(**{name: value}) for name, value in pairs]
+    assert len(read) == len(pairs)
+    again = [box(**{name: value}) for name, value in pairs]
+    assert len(read) == len(pairs)
+    for before, after in zip(first, again):
+        assert ((before.own, before.inherited, before._unresolved)
+                == (after.own, after.inherited, after._unresolved)), before.declared
+    # A truth value equals a whole number and is no number, whichever is written first and however often.
+    for _ in range(2):
+        assert box(opacity=1).own == {"opacity": 1.0}
+        with pytest.raises(TypeError, match="^'opacity' takes a number, not True$"):
+            box(opacity=True)
+        with pytest.raises(ValueError, match="^'bogus' is not a length for 'size'"):
+            text("a", size="bogus")
+    # Text made anew for every element does not grow what is kept without end.
+    kept = style._READINGS["letter_spacing"]
+    for index in range(kept.bound + 10):
+        box(letter_spacing=f"{index}px")
+    assert len(kept) <= kept.bound and box(letter_spacing="3px").inherited == {"letter_spacing": 3.0}
+
+
+def test_what_an_element_does_not_state_is_empty_and_takes_nothing_that_would_show_in_another():
+    plain = box(text("a"), key="plain", classes="card")
+    assert (plain.settings, plain.own, plain.inherited, plain.declared) == ({}, {}, {}, {})
+    for held in (plain.settings, plain.own, plain.inherited, plain.declared):
+        for write in (lambda: held.update(width=1), lambda: held.setdefault("width", 1),
+                      lambda: held.__setitem__("width", 1), lambda: held.__ior__({"width": 1})):
+            with pytest.raises(TypeError, match="read, never written"):
+                write()
+    assert box().settings == {} and box() == Element(box().kind)
+
+
+def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refuses_what_it_does():
+    drawn = canvas(lambda graphics: None, children=[None, "a"], options={"b": 1}, key="c", width=3)
+    assert ([child.content for child in drawn.children], drawn.options, drawn.key, drawn.settings) == (
+        ["a"], {"b": 1}, "c", {"width": 3})
+    assert box("a", content="b").content == "b"
+    for make in (lambda: box(children=[]), lambda: row(kind=1), lambda: text("a", content="b"),
+                 lambda: image("a.png", content="b")):
+        with pytest.raises(TypeError, match="got multiple values for"):
+            make()
+
+
 def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
     title = rule(".title", size="12pt", ink="#ff0000", padding=8, fill=None)
     assert isinstance(title, Rule) and title.selector == ".title"

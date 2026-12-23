@@ -70,49 +70,9 @@ class Element:
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Callable | Iterable[Callable] | None = None,
                  content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
-        self.kind = kind
-        if children.__class__ is tuple:
-            self.children = tuple(_flatten(children)) if children else ()
-        else:
-            # Children given as one value, a list or a string among them, are that one child.
-            self.children = tuple(_flatten((children,)))
-        if key is not None:
-            try:
-                hash(key)
-            except TypeError:
-                raise TypeError(f"'key' takes a value a dict can hold as a key, such as a number or text, "
-                                f"not {key!r}") from None
-        self.key = key
-        #: The class names the element carries, as a set.
-        self.classes = _NO_CLASSES if classes is None else class_names(classes)
-        #: The sheet given to the element, or ``None``.
-        self.sheet = None if sheet is None else Sheet.of(sheet)
-        #: The steps that paint the element, or ``None`` for the usual ones.
-        self.painters = None if paint is None else _steps(paint)
-        self.content = content
-        # Options given read only are held as they are; others are copied.
-        self.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
-                        else dict(options))
-        declared = transition.expanded(border.expanded(declared))
-        #: Every declaration as it was written, one that states three named by the three.
-        self.declared = declared
-        self._typed = layout
-        # What the element states for the layout that places it, as written,
-        # its own paint and its type; and whether its own paint, its type or
-        # a span of what it shows holds an em or a rem, which the tree brings
-        # to units where it places the element. Its layout settings are the
-        # layout's to read, with the sizes the tree hands it.
-        if declared or layout is not None:
-            settings, self.own, self.inherited, relative = style.declarations(kind, declared, layout)
-            self.settings = border.settled(settings, self.own)
-            self._unresolved = relative or (isinstance(content, Span) and content._unresolved)
-        else:
-            self.settings = {}
-            self.own = {}
-            self.inherited = {}
-            self._unresolved = isinstance(content, Span) and content._unresolved
-        # Made: from here on it refuses to change.
-        self.__class__ = _Made
+        # Children given as one value, a list or a string among them, are that one child.
+        _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
+                   key, paint, layout, classes, sheet)
 
     def restated(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and ``None`` taking one back.
@@ -216,6 +176,95 @@ class _Made(Element):
                              f"describe another, or restate a mounted one with placed.set")
 
 
+# An element is made empty by this, so that a maker's keywords are gathered in one dict and not in a second.
+_new = object.__new__
+
+# What a maker gives an element itself, which its keywords seldom name.
+_HELD = frozenset({"self", "kind", "children", "content", "options"})
+# Those, and the declarations that state others or say something of them.
+_ASIDE = _HELD | border.JOINED | {"transition"}
+
+
+def _described(element: Element, kind: Kind, children: tuple | None, content, options, declared: dict,
+               key=None, paint=None, layout=None, classes=None, sheet=None) -> Element:
+    """Fills in ``element``, made and still empty, from what it was given, and answers it as it stays.
+
+    ``children`` is what was given, not yet opened. ``declared`` is the
+    dict the keywords were gathered in for this one element, and becomes
+    the element's; a maker leaves the key, the classes and the rest of
+    what is no declaration in it, to be taken out here. A maker gives
+    ``None`` for ``children``, ``content`` and ``options`` where it says
+    nothing of them, and its keywords may then name them.
+    """
+    if declared:
+        if "key" in declared:
+            key = declared.pop("key")
+        if "classes" in declared:
+            classes = declared.pop("classes")
+        if "paint" in declared:
+            paint = declared.pop("paint")
+        if "layout" in declared:
+            layout = declared.pop("layout")
+        if "sheet" in declared:
+            sheet = declared.pop("sheet")
+    # Whether every keyword left is a declaration that says nothing of another.
+    plain = not declared or _ASIDE.isdisjoint(declared)
+    if not plain and not _HELD.isdisjoint(declared):
+        given = {name: value for name, value in (("content", content), ("options", options)) if value is not None}
+        # Said twice, by the maker and by a keyword, a name is refused as Python refuses it of any call.
+        return Element(kind, *(() if children is None else (children,)), key=key, paint=paint, layout=layout,
+                       classes=classes, sheet=sheet, **given, **declared)
+    element.kind = kind
+    # Children that are all elements are held in the tuple they were given in.
+    if children:
+        for child in children:
+            if child.__class__ is not _Made:
+                gathered: list = []
+                _gather(children, gathered)
+                children = tuple(gathered)
+                break
+    element.children = children or ()
+    if key is not None:
+        try:
+            hash(key)
+        except TypeError:
+            raise TypeError(f"'key' takes a value a dict can hold as a key, such as a number or text, "
+                            f"not {key!r}") from None
+    element.key = key
+    # The class names the element carries, as a set.
+    element.classes = _NO_CLASSES if classes is None else class_names(classes)
+    # The sheet given to the element, or ``None``.
+    element.sheet = None if sheet is None else Sheet.of(sheet)
+    # The steps that paint the element, or ``None`` for the usual ones.
+    element.painters = None if paint is None else _steps(paint)
+    element.content = content
+    # Options given read only are held as they are; others are copied.
+    element.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
+                       else dict(options))
+    element._typed = layout
+    # What the element states for the layout that places it, as written,
+    # its own paint and its type; and whether its own paint, its type or
+    # a span of what it shows holds an em or a rem, which the tree brings
+    # to units where it places the element. Its layout settings are the
+    # layout's to read, with the sizes the tree hands it.
+    if declared or layout is not None:
+        if not plain:
+            declared = transition.expanded(border.expanded(declared))
+        # Every declaration as it was written, one that states three named by the three.
+        element.declared = declared
+        settings, element.own, element.inherited, relative = style.declarations(kind, declared, layout)
+        # A layout given as an object may state one side's border beside every side's.
+        element.settings = settings if plain and layout is None else border.settled(settings, element.own)
+        element._unresolved = relative or (isinstance(content, Span) and content._unresolved)
+    else:
+        # The one empty dict stands for every group, so an element that declares nothing makes none.
+        element.declared = element.settings = element.own = element.inherited = style.NOTHING
+        element._unresolved = isinstance(content, Span) and content._unresolved
+    # Made: from here on it refuses to change.
+    element.__class__ = _Made
+    return element
+
+
 def _taken(element: Element) -> set[str]:
     """The names an element takes back with ``None``, which take them back from the rules that match it too."""
     return {name for name, value in element.declared.items() if value is None}
@@ -232,26 +281,27 @@ def _steps(paint) -> tuple[Callable, ...] | None:
     return steps
 
 
-def _flatten(children) -> Iterator[Element]:
-    """Children as given: lists and generators opened, ``None``, ``True`` and ``False`` dropped, text made a text."""
+def _gather(children, gathered: list) -> None:
+    """Adds children as given to ``gathered``: lists and generators opened, ``None``, ``True`` and ``False`` dropped,
+    text made a text."""
     for child in children:
-        if isinstance(child, Element):
-            yield child
+        if child.__class__ is _Made:
+            gathered.append(child)
         elif child is None or child is True or child is False:
             continue
         elif isinstance(child, (str, int, float, Span)):
-            yield text(child)
+            gathered.append(text(child))
         elif isinstance(child, _UNORDERED):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
         elif isinstance(child, Iterable):
-            yield from _flatten(child)
+            _gather(child, gathered)
         else:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
 
 
 def box(*children, **declared) -> Element:
     """A box whose children stack downward."""
-    return Element(BOX, children, **declared)
+    return _described(_new(Element), BOX, children, None, None, declared)
 
 
 #: A box whose children stack downward, named for what it does.
@@ -260,12 +310,12 @@ column = box
 
 def row(*children, **declared) -> Element:
     """A box whose children run across."""
-    return Element(ROW, children, **declared)
+    return _described(_new(Element), ROW, children, None, None, declared)
 
 
 def grid(*children, **declared) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
-    return Element(GRID, children, **declared)
+    return _described(_new(Element), GRID, children, None, None, declared)
 
 
 def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
@@ -294,12 +344,12 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
         # Text no span sets apart is its string, however many parts it was written in.
         content = spanned if stretches else string
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
-    options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0
+    options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0.0
                                     and indent is not False and hanging is False and writing_mode == "horizontal-tb"
-                                    and paragraph_spacing == 0 and paragraph_spacing is not False)
+                                    and paragraph_spacing == 0.0 and paragraph_spacing is not False)
                else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
                                                   paragraph_spacing)))
-    return Element(TEXT, content=content, options=options, **declared)
+    return _described(_new(Element), TEXT, None, content, options, declared)
 
 
 # What a text is set by when its call states nothing of how.
@@ -311,7 +361,7 @@ def canvas(draw: Callable, **declared) -> Element:
     """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content."""
     if not callable(draw):
         raise TypeError("canvas takes a function of a graphics")
-    return Element(CANVAS, content=draw, **declared)
+    return _described(_new(Element), CANVAS, None, draw, None, declared)
 
 
 def image(source, **declared) -> Element:
@@ -320,7 +370,7 @@ def image(source, **declared) -> Element:
     With no size declared the element is as large as the source: an
     image's pixels, or the ``width`` and ``height`` a maker has.
     """
-    return Element(IMAGE, content=source, **declared)
+    return _described(_new(Element), IMAGE, None, source, None, declared)
 
 
 def each(items: Iterable, component: Callable) -> list[Element]:

@@ -21,15 +21,11 @@ from .. import color as colors
 from .. import compositor
 from . import fill as fills
 from . import length as lengths
-from .kept import Kept
 
 __all__ = ["CURRENT", "parts", "read"]
 
 #: The colour that is the element's own ink, as CSS writes it.
 CURRENT = "currentcolor"
-
-# Colours read as text, kept so that text written again is not read again.
-_COLOURS = Kept(16384)
 
 # The declarations whose paint may be laid against the box.
 _LAID = frozenset({"fill", "stroke"})
@@ -57,18 +53,16 @@ def _takes(name: str) -> str:
 def read(name: str, value):
     """The colour or the paint ``value`` states for the declaration ``name``, as painting takes it."""
     if isinstance(value, str):
-        if _COLOURS[value] is None:
-            if name in _CURRENT and value.strip().lower() == CURRENT:
-                return CURRENT
-            if name in _LAID and "gradient(" in value:
-                gradient = fills.css(value)
-                if gradient is not None:
-                    return gradient
-            try:
-                colors.rgba(value)
-            except (TypeError, ValueError):
-                raise ValueError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}") from None
-            _COLOURS.put(value, True)
+        if name in _CURRENT and value.strip().lower() == CURRENT:
+            return CURRENT
+        if name in _LAID and "gradient(" in value:
+            gradient = fills.css(value)
+            if gradient is not None:
+                return gradient
+        try:
+            colors.rgba(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}") from None
         return value
     if isinstance(value, (tuple, list)):
         try:
