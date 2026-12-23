@@ -95,6 +95,12 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert normals[0] == pytest.approx((1, 0, 0)) and uvs[0] == (0.0, 1.0) and len(indices) == 4 * 6
     positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh.measures
     assert all(normal == pytest.approx((0, 0, 1)) for normal in normals)
+    # Where a side of the sheet is drawn together to a point, as at a ball's
+    # poles, the surface still faces away from its middle there.
+    ball = parametric(lambda u, v: (math.sin(math.pi * v) * math.sin(math.tau * u), math.cos(math.pi * v),
+                                    math.sin(math.pi * v) * math.cos(math.tau * u)), columns=8, rows=4)
+    positions, normals, _, _ = ball.mesh.measures
+    assert all(normal == pytest.approx(point, abs=1e-2) for point, normal in zip(positions, normals))
     positions, normals, _, indices = dodecahedron(1.0).mesh.measures
     assert len(positions) == 12 * 5 and len(indices) == 12 * 3 * 3
     assert all(math.hypot(*point) == pytest.approx(1.0) for point in positions)

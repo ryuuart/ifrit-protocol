@@ -876,17 +876,28 @@ def parametric(point: Callable[[float, float], Sequence[float]], *, columns: int
     that closes on itself shows no seam.
     """
     step = 1e-4
+
+    def across(u: float, v: float) -> Vector | None:
+        """The way the surface faces, or ``None`` where u or v moves along it no distance."""
+        right, left = point(u + step, v), point(u - step, v)
+        under, above = point(u, v + step), point(u, v - step)
+        along = (right[0] - left[0], right[1] - left[1], right[2] - left[2])
+        down = (under[0] - above[0], under[1] - above[1], under[2] - above[2])
+        facing = _cross(down, along)
+        length = math.hypot(*facing)
+        if length <= 1e-9 * (math.hypot(*along) ** 2 + math.hypot(*down) ** 2):
+            return None
+        return (facing[0] / length, facing[1] / length, facing[2] / length)
+
     points, normals = [], []
     for row in range(rows + 1):
         line, facing_line = [], []
         for column in range(columns + 1):
             u, v = column / columns, row / rows
             line.append(_vector(point(u, v), "a point of a surface"))
-            right, left = point(u + step, v), point(u - step, v)
-            under, above = point(u, v + step), point(u, v - step)
-            along = (right[0] - left[0], right[1] - left[1], right[2] - left[2])
-            down = (under[0] - above[0], under[1] - above[1], under[2] - above[2])
-            facing_line.append(_unit(*_cross(down, along)))
+            # A side drawn together to a point, as a ball's pole is, faces as the surface does just inside it.
+            faces = across(u, v) or across(u + (0.5 - u) * 1e-3, v + (0.5 - v) * 1e-3)
+            facing_line.append(faces or (0.0, 0.0, 1.0))
         points.append(line)
         normals.append(facing_line)
     return shape(Mesh.grid(points, normals), **placed)
