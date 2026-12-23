@@ -29,19 +29,15 @@ SHEET = [
     rule(".subtitle", size=12),
     rule(".footer", margin_top=32),
     rule(".card", flex_grow=1, height=150, padding=24, gap=10, border_radius=18, ink=DARK),
+    rule(".eyebrow", ink="currentcolor"),
     rule(".figure", gap=12),
     rule(".label", size=20, letter_spacing=0),
     rule(".well", height=174, border_radius=18, gap=8),
 ]
 
 
-def eyebrow(words):
-    """A small spaced line in the ink of whatever it stands in, not the one the kit gives it."""
-    return text(words, classes="eyebrow", ink=None)
-
-
 def card(step, title, note, colour, **declared):
-    return box(eyebrow(step), text(title, size=28), text(note), classes="card", fill=colour, **declared)
+    return box(text(step, classes="eyebrow"), text(title, size=28), text(note), classes="card", fill=colour, **declared)
 
 
 def wave(time):
@@ -73,7 +69,7 @@ class Hello:
             row(
                 kit.figure(kit.well(wave(time), fill=DARK), label="A line with a little life.",
                            caption="Draw every frame with the pen.", flex_grow=1),
-                kit.figure(kit.well(text(25 * int(time), size=64), eyebrow("and counting")),
+                kit.figure(kit.well(text(25 * int(time), size=64), text("and counting", classes="eyebrow")),
                            label="A value that changes.", caption="Update only when data changes.", width=240),
                 gap=24),
             title="Hello, Grimoire.",
