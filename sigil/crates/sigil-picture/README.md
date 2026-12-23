@@ -155,14 +155,20 @@ operations of the mark once and a transform for each place, and may hold a
 colour for each, for what the mark fills, what it strokes or both. It
 draws what the mark's operations would under each place's transform in
 turn, so its pixels are those of the marks drawn one by one, in one
-operation whatever their number. `with_opacities` fades the images a mark
+operation whatever their number. `with_blend` has each mark meet what is
+beneath it, those before it among that, as a layer of that blend round it
+alone would; marks that share no pixel are laid down together, so a scatter
+of them takes a few layers and not one each. A blend that changes what is
+beneath where the mark is not is refused. `with_opacities` fades the images a mark
 shows, place by place, `with_tints` multiplies all that a mark paints by a colour, and
 `with_even_strokes` has a place move a stroke's
 outline and leave its width as it is, which is how lines of any length
 are one mark. The lists are shared: a picture appended
-to another copies none of them. A mark holds no layer and shows no
-surface, which `Instances::new` refuses, and a device leaves out the
-places its target does not show.
+to another copies none of them. A mark may be filled or stroked with a
+surface, which stays where the whole operation is placed, so that each mark
+is a window onto the one texture. It holds no layer and shows no surface as
+an operation of its own, which `Instances::new` refuses, and a device leaves
+out the places its target does not show.
 
 ## Outlines
 
@@ -170,12 +176,19 @@ What reads an outline rather than draws it is here too, so whoever holds
 one asks the same questions of it: `subpaths` takes it apart, `is_closed`
 says whether every subpath is, `points` answers the corners of the
 straight lines that stand for its curves within a tolerance, `length` its
-length, and `sample` the place a distance along it and the heading there.
+length, `sample` the place a distance along it and the heading there,
+`contains` whether a point is in the area it fills by either rule, and
+`nearest` the place on it nearest a point and how far along that is.
 A segment that goes nowhere has no heading of its own, and the heading is
 that of the nearest that does; `heading` answers the same for one segment
 where a control point lies on its end. `points` says no point of a closed
 subpath twice, though rounding part its end from its beginning; `joined`
 moves such an end onto the beginning, and `ellipse` is an ellipse closed so.
+
+`sweep` makes a gradient round a point from any angle to any other, either
+way round, which the executors do not draw from the two angles as they are:
+one that starts before nought, ends past a whole turn or runs backwards is
+written as a whole turn that they do.
 
 ## Images
 
@@ -212,6 +225,15 @@ image libraries hand pixels in.
 - A glyph run the rasteriser cannot draw is skipped and reported once,
   and so is one larger than ten million pixels to the em and one in a
   font that cannot be read or has no `head` table to say its measures.
+- A gradient that carries its end colours on, with two stops at one end of
+  it, shows the inner of the two beyond that end where it is evidently
+  meant to show the outer: with `(0, red)`, `(1, lime)` and `(1, blue)`
+  from x = 10 to x = 20, all past 20 is lime and should be blue, and two
+  stops at 0 do the like before 10. A test should assert the outer colour a
+  little beyond either end, on both executors. Until then stand the inner
+  stop a little within the end, as at 0.9999.
+- A sweep that repeats or reflects is handed to the executors as it is
+  given, so one that runs backwards shows its first colour alone.
 - A surface is at most 65,408 pixels a side on the CPU, and as large as
   the device's largest texture on the device. A larger one is refused.
 - A blur whose deviation is more than 2,048 pixels of the target is drawn
