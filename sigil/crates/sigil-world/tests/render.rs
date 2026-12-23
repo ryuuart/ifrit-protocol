@@ -4,7 +4,7 @@
 //! them on a machine that has none; without it a missing device fails.
 
 use sigil_core::Color;
-use sigil_world::{Alpha, Camera, Instances, Light, Material, Mesh, Object, Place, Scene, Texel, Tonemap, World};
+use sigil_world::{Alpha, Ambient, Camera, Instances, Light, Material, Mesh, Object, Place, Scene, Texel, Tonemap, World};
 
 const SIZE: u32 = 64;
 
@@ -168,7 +168,7 @@ fn near(got: [u8; 4], want: [u8; 4]) -> bool {
     got.iter().zip(want).all(|(got, want)| got.abs_diff(want) <= 6)
 }
 
-/// All of the cases share one world, since a process opens the renderer once.
+/// All of the cases share one world, so one that left something behind would show in the next.
 #[test]
 fn a_world_renders_what_a_scene_describes() {
     let Some(opened) = Opened::new() else { return };
@@ -531,4 +531,57 @@ fn a_world_renders_what_a_scene_describes() {
     let other = opened.texture(8, 8).create_view(&wgpu::TextureViewDescriptor::default());
     let refused = world.render_into(&scene, &other).unwrap_err().to_string();
     assert!(refused.contains("32 by 16 pixels cannot render into a texture of 8 by 8"), "{refused}");
+}
+
+/// The light that brings a white matte surface to white: what the frame
+/// shows of a brightness is that brightness over this.
+const WHITE: f32 = 998.0;
+
+/// A matte sheet that fills the frame, under nothing but ambient light.
+fn matte(color: Color, ambient: Ambient) -> Scene {
+    let mut scene = flat();
+    scene.ambient = ambient;
+    let look = Material {
+        color,
+        roughness: 1.0,
+        ..Material::default()
+    };
+    scene.objects.push(object("sheet", Mesh::Rectangle { width: 9.0, height: 9.0 }, look));
+    scene
+}
+
+/// A pixel's red, green and blue as light.
+fn light([red, green, blue, _]: [u8; 4]) -> [f32; 3] {
+    [red, green, blue].map(|part| {
+        let part = f32::from(part) / 255.0;
+        if part <= 0.04045 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
+    })
+}
+
+#[test]
+fn ambient_light_shows_a_surface_in_its_own_colour() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let grey = Color::rgb(0.62, 0.68, 0.78);
+    let warm = Color::rgb(1.0, 0.5, 0.25);
+    let (half, full) = (0.5 * WHITE, WHITE);
+    // The surface, the light, and what of the light comes back.
+    for (surface, tint, brightness, shown) in [
+        (Color::WHITE, Color::WHITE, half, [0.5, 0.5, 0.5]),
+        // A colour of light that changes is seen in the frame it changes in.
+        (Color::WHITE, warm, full, [1.0, 0.214, 0.051]),
+        (grey, Color::WHITE, half, [0.171, 0.21, 0.285]),
+        (grey, Color::WHITE, 0.0, [0.0, 0.0, 0.0]),
+    ] {
+        let scene = matte(surface, Ambient { color: tint, brightness });
+        let kept = world.render(&scene).unwrap();
+        let got = light(pixel(&kept, 32, 32));
+        // A matte surface that is not white mirrors a few parts in a hundred too.
+        assert!(
+            got.iter().zip(shown).all(|(got, want)| (want - 0.01..=want + 0.04).contains(got)),
+            "{surface:?} under {brightness} of {tint:?} shows {got:?}, not {shown:?}"
+        );
+        // What a world has rendered before leaves nothing behind.
+        assert_eq!(kept, opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap());
+    }
 }

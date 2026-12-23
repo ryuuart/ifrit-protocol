@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{ClearColorConfig, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::GlobalAmbientLight;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
@@ -105,11 +104,8 @@ impl World {
         }
 
         if before.map(|before| &before.ambient) != Some(&scene.ambient) {
-            world.insert_resource(GlobalAmbientLight {
-                color: color(scene.ambient.color),
-                brightness: scene.ambient.brightness,
-                ..default()
-            });
+            let light = self.surroundings.light(&self.queue, &scene.ambient);
+            world.entity_mut(self.camera).insert(light);
         }
 
         if self.lit != scene.lights {

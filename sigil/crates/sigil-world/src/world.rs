@@ -24,9 +24,11 @@ use crate::scene::{Light, Scene};
 
 mod bodies;
 mod describe;
+mod surroundings;
 mod textures;
 
 use describe::Placed;
+use surroundings::Surroundings;
 use textures::{Pixels, Worn};
 
 /// How many times a frame is rendered again while the renderer is still
@@ -60,6 +62,7 @@ pub struct World {
     /// The passes textures come in and a frame goes out by.
     exchange: Exchange,
     camera: Entity,
+    surroundings: Surroundings,
     textures: HashMap<String, Worn>,
     /// What each texture is to be filled with when the world next renders.
     waiting: HashMap<String, Pixels>,
@@ -130,18 +133,20 @@ impl World {
             }));
             app.finish();
             app.cleanup();
+            let surroundings = Surroundings::new(app.world_mut());
             let mut apps = std::mem::take(app.sub_apps_mut());
             // The renderer readies itself in its first step, and skips that
             // for good if the device objects to anything before it. Nothing
             // else has drawn on the device for this world yet, so the step
             // is taken here.
             apps.update();
-            apps
+            (apps, surroundings)
         }));
-        let Ok(mut apps) = started else {
+        let Ok((mut apps, mut surroundings)) = started else {
             return Err(Error::new("the renderer of worlds could not start on the graphics device it was handed"));
         };
 
+        surroundings.made(&apps)?;
         let world = apps.main.world_mut();
         let target = target_texture(&device, width, height);
         aim(world, target.create_view(&wgpu::TextureViewDescriptor::default()), width, height);
@@ -164,6 +169,7 @@ impl World {
             target,
             exchange,
             camera,
+            surroundings,
             textures: HashMap::new(),
             waiting: HashMap::new(),
             objects: HashMap::new(),

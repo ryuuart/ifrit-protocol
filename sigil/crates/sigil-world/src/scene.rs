@@ -44,6 +44,7 @@ impl Default for Camera {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ambient {
     pub color: Color,
+    /// In candela per square metre. A white surface sends all of it back.
     pub brightness: f32,
 }
 
