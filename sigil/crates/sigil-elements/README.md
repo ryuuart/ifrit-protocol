@@ -19,7 +19,10 @@ it is understood and tested by itself.
   the boxes out, measures those leaves from their texts, and calls the
   caller's function only for the leaves it holds nothing for. It answers
   which texts were laid out in lines of another length than before, and
-  that length, which is what a caller paints them set at.
+  that length, which is what a caller paints them set at. Fonts set one
+  text at a time, and `compute` is refused while those of a text it holds
+  are setting another; `busy` says whether they are, so that a caller can
+  tell that refusal from any other.
 
 A length layout has decided is answered as it is; any other is rounded
 up to a whole unit, so that a box on the surface's grid is never smaller
@@ -42,8 +45,9 @@ described in Python; or painting.
   round other elements, goes on from one element into another, stands in
   several columns or is lined up by its baseline is measured by the
   caller.
-- `compute` lends out one text at a time, so fonts that are in the middle
-  of setting another text when a layout is asked for are refused.
+- A `compute` refused for its fonts has already laid the boxes out, with the
+  texts in those fonts given no size, and the boxes keep that until those
+  leaves are marked.
 
 Its tests set text in the instrument fonts, which
 `python assets/fonts/install.py` installs.
