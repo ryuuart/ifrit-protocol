@@ -44,9 +44,10 @@ from collections import defaultdict
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from sigil import _native
 from sigil import _angle as angles
 from sigil import _length as lengths
+from sigil import _native
+from sigil import _position as positions
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
 from . import outline, shadow, stroke, transform, transition, travel
@@ -258,17 +259,17 @@ READ = {
     "blend": _blend,
     "blur": _sigma,
     **effect.READ,
-    "translate_x": transform.distance,
-    "translate_y": transform.distance,
+    "translate_x": positions.distance,
+    "translate_y": positions.distance,
     "rotate": angles.read,
     "skew_x": angles.read,
     "skew_y": angles.read,
     "scale": transform.factor,
     "scale_x": transform.factor,
     "scale_y": transform.factor,
-    "transform_origin": transform.origin,
+    "transform_origin": positions.origin,
     "offset_path": travel.path,
-    "offset_distance": transform.distance,
+    "offset_distance": positions.distance,
     "offset_rotate": transform.turn,
     "size": _size,
     "letter_spacing": lengths.read,

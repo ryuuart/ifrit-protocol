@@ -39,19 +39,17 @@ from __future__ import annotations
 
 
 from sigil import _length as lengths
+from sigil import _position as positions
 from sigil.geometry import IDENTITY, Transform
 from . import travel
 
-__all__ = ["TRANSFORM", "distance", "factor", "matrix", "origin", "turn"]
+__all__ = ["TRANSFORM", "factor", "matrix", "turn"]
 
 #: The declarations that place what an element paints away from its rectangle.
 TRANSFORM = frozenset({
     "translate_x", "translate_y", "rotate", "scale", "scale_x", "scale_y", "skew_x", "skew_y", "transform_origin",
     "offset_path", "offset_distance", "offset_rotate",
 })
-
-# The sides of a box as percentages of it.
-_SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100.0}
 
 # A length here is ``(amount, share)``: units when ``share`` is false, and
 # that fraction of the element's own extent when it is true. An amount
@@ -65,50 +63,6 @@ _WITH_THE_PATH = (True, 0.0)
 def factor(name: str, value) -> float:
     """A scale: 1 leaves the element the size layout gave it."""
     return lengths.number(name, value)
-
-
-def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, bool]:
-    """A length along an axis, or ``"50%"`` of the element's own extent.
-
-    The length is read as every length is, so an em or a rem stays text
-    until the tree brings it to units; ``relative`` false refuses one.
-    What this answers is taken back as it is: ``(amount, share)``, a
-    length when ``share`` is false and that fraction of the element's own
-    extent when it is true, so a placed element's ``own`` can be declared
-    again.
-    """
-    if isinstance(value, str) and value.strip().endswith("%"):
-        try:
-            share = float(value.strip()[:-1])
-        except ValueError:
-            raise ValueError(f"'{value}' is not a percentage for '{name}': write a number before the '%'") from None
-        return (lengths.ranged(name, share, "a percentage", value) / 100.0, True)
-    if isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], bool):
-        amount, share = value
-        if share:
-            return (lengths.number(name, amount, "a fraction of the element's extent"), True)
-        return distance(name, amount, relative=relative)
-    try:
-        return (lengths.read(name, value, relative=relative), False)
-    except ValueError as problem:
-        raise ValueError(f"{problem}, or a percentage such as '50%'") from None
-
-
-def origin(name: str, value, *, relative: bool = True) -> tuple[tuple[float | str, bool], tuple[float | str, bool]]:
-    """The point a turn holds still: two parts, across then down, each read as :func:`distance` reads it."""
-    parts = value.split() if isinstance(value, str) else value
-    if not isinstance(parts, (tuple, list)) or len(parts) != 2:
-        raise TypeError(f"'{name}' takes two parts, across then down, such as ('0%', '100%') or 'left bottom', "
-                        f"not {value!r}")
-    return tuple(distance(name, f"{_SIDES[part]}%" if part in _SIDES else part, relative=relative)
-                 for part in parts)
-
-
-def _along(length: tuple[float, bool] | None, extent: float) -> float:
-    if length is None:
-        return 0.0
-    amount, share = length
-    return amount * extent if share else amount
 
 
 def turn(name: str, value) -> tuple[bool, float]:
@@ -129,7 +83,7 @@ def matrix(own: dict, width: float, height: float, left: float = 0.0, top: float
     if own.keys().isdisjoint(TRANSFORM):
         return None
     result = IDENTITY
-    across, down = _along(own.get("translate_x"), width), _along(own.get("translate_y"), height)
+    across, down = positions._along(own.get("translate_x"), width), positions._along(own.get("translate_y"), height)
     if across or down:
         result = Transform.translate(across, down)
     turned = own.get("rotate", 0.0)
@@ -139,7 +93,7 @@ def matrix(own: dict, width: float, height: float, left: float = 0.0, top: float
     along = own.get("offset_path")
     if turned or along is not None or scale_x != 1.0 or scale_y != 1.0 or lean_x or lean_y:
         pivot_x, pivot_y = own.get("transform_origin", _CENTRE)
-        pivot = (_along(pivot_x, width), _along(pivot_y, height))
+        pivot = (positions._along(pivot_x, width), positions._along(pivot_y, height))
         about = IDENTITY
         if turned:
             about = about @ Transform.rotate(turned)
@@ -147,7 +101,7 @@ def matrix(own: dict, width: float, height: float, left: float = 0.0, top: float
             about = about @ Transform.scale(scale_x, scale_y)
         if along is not None:
             length, closed = travel.measured(along)
-            distance = _along(own.get("offset_distance"), length)
+            distance = positions._along(own.get("offset_distance"), length)
             x, y, facing = travel.stands(along, distance % length if closed else distance,
                                          *own.get("offset_rotate", _WITH_THE_PATH))
             about = about @ Transform.translate(x - left - pivot[0], y - top - pivot[1]) @ Transform.rotate(facing)

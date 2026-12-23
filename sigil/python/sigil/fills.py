@@ -37,18 +37,18 @@ from collections.abc import Sequence
 from functools import lru_cache
 from typing import Literal, TypeAlias
 
+from ._angle import read as _radians
 from ._checked import count as read_count
 from ._checked import number, numbers
 from ._checked import seed as read_seed
 from ._drawn import Drawing, node, tiled
+from ._length import read as _units
 from ._native import Image, Path
+from ._position import distance as _length
+from ._position import origin as _point
 from .color import Color, rgba
 from .compositor import Node, Shader, Shown, is_maker, shader
 from .elements.fill import _stops as _read_stops
-from ._length import read as _units
-from ._angle import read as _radians
-from .elements.transform import distance as _length
-from .elements.transform import origin as _point
 from .motion.chance import OCTAVES, _key
 
 __all__ = ["checker", "distance", "dots", "frame", "grain", "rays", "region", "rings", "stripes", "tile", "turbulence"]

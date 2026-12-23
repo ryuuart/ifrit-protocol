@@ -20,6 +20,7 @@ from contextlib import ExitStack
 from weakref import WeakKeyDictionary
 
 from sigil import _native
+from sigil import _position as positions
 from sigil import compositor as composition
 from sigil import filters, masks
 from sigil.draw import Graphics
@@ -27,7 +28,6 @@ from sigil.geometry import IDENTITY, Transform, coefficients
 from sigil.painter import Painter
 from . import clean, outline
 from . import fill as fills
-from . import transform
 from .effect import Step
 
 __all__ = ["paint"]
@@ -325,8 +325,8 @@ def _sized(size, natural: tuple[float, float], width: float, height: float) -> t
     if size in ("cover", "contain"):
         scale = (max if size == "cover" else min)(width / natural[0], height / natural[1])
         return natural[0] * scale, natural[1] * scale
-    across = None if size[0] is None else transform._along(size[0], width)
-    down = None if size[1] is None else transform._along(size[1], height)
+    across = None if size[0] is None else positions._along(size[0], width)
+    down = None if size[1] is None else positions._along(size[1], height)
     if across is None and down is None:
         return natural
     if across is None:

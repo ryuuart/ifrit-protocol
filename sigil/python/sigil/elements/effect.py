@@ -12,10 +12,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from sigil import _native
+from sigil import _position as positions
 from sigil import compositor as composition
 from sigil import filters
 from . import fill as fills
-from . import transform
 from .held import held
 
 __all__ = ["EFFECTS", "READ", "STATED", "Step"]
@@ -102,7 +102,7 @@ def _mask_size(name: str, value):
         return parts[0]
     if not 1 <= len(parts) <= 2:
         raise ValueError(f"'{name}' takes auto, cover, contain, or a width and a height, not {value!r}")
-    read = tuple(None if part is None or part == "auto" else transform.distance(name, part) for part in parts)
+    read = tuple(None if part is None or part == "auto" else positions.distance(name, part) for part in parts)
     if any(part is not None and not isinstance(part[0], str) and part[0] < 0.0 for part in read):
         raise ValueError(f"'{name}' takes sizes of zero or more, not {value!r}")
     return read if len(read) == 2 else (read[0], None)

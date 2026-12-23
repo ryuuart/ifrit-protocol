@@ -29,11 +29,11 @@ from __future__ import annotations
 import math
 from typing import Literal, NamedTuple
 
+from ._angle import read as read_angle
 from ._checked import MOST, numbers
 from ._checked import count as read_count
 from ._native import Path
-from ._angle import read as read_angle
-from .elements.transform import distance as read_distance
+from ._position import distance as read_distance
 from .elements.travel import measured, stands, turn
 from .geometry import Transform
 

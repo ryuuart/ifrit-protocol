@@ -45,12 +45,12 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
-from sigil import _native
-from sigil import color as colors
-from sigil import _length as lengths
 from sigil import _angle as angles
+from sigil import _length as lengths
+from sigil import _native
+from sigil import _position as positions
+from sigil import color as colors
 from sigil.geometry import Transform
-from . import transform as transforming
 
 __all__ = ["Laid", "Linear", "Radial", "Sweep", "css", "laid", "linear", "radial", "sweep"]
 
@@ -283,7 +283,7 @@ class Radial(Laid):
     spread_method: str = "pad"
 
     def lay(self, width, height):
-        x, y = transforming._along(self.at[0], width), transforming._along(self.at[1], height)
+        x, y = positions._along(self.at[0], width), positions._along(self.at[1], height)
         sides = (abs(x), abs(width - x)), (abs(y), abs(height - y))
         nearest = self.size.startswith("closest")
         choose = min if nearest else max
@@ -325,7 +325,7 @@ class Sweep(Laid):
     spread_method: str = "pad"
 
     def lay(self, width, height):
-        x, y = transforming._along(self.at[0], width), transforming._along(self.at[1], height)
+        x, y = positions._along(self.at[0], width), positions._along(self.at[1], height)
         # A gradient's own angles start pointing right and do not wrap past
         # a whole turn, so the colours are laid from there and the paint is
         # turned to where they start.
@@ -393,7 +393,7 @@ def sweep(*stops, start=0.0, at="center", spread_method: str = "pad") -> Sweep:
 
 def _point(value) -> tuple:
     # A fill is laid against the box alone, with no type to take an em or a rem from.
-    return transforming.origin("at", "center center" if value == "center" else value, relative=False)
+    return positions.origin("at", "center center" if value == "center" else value, relative=False)
 
 
 # A gradient as CSS writes one, the parts between its commas, and the parts of one of those: brackets are kept whole.
@@ -474,7 +474,7 @@ def position(name: str, value) -> tuple:
     words = value.split() if isinstance(value, str) else value
     if isinstance(words, (tuple, list)) and words and all(isinstance(word, str) for word in words):
         words = _position(list(words))
-    return transforming.origin(name, words)
+    return positions.origin(name, words)
 
 
 def _listed(parts: list[list[str]]) -> list:
