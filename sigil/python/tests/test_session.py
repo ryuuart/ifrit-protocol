@@ -214,6 +214,40 @@ def test_each_session_feeds_back_its_own_frames(needs_device):
         assert [still.pixel(int(x * (scale or 1)), 5) for x in (5, 15, 25, 35)] == [(255, 0, 0, 255)] * 4
 
 
+def test_a_still_has_the_history_of_a_composition_shown_inside_a_maker(needs_device):
+    from sigil.elements import Tree, image
+
+    def make(show):
+        @sketch(size=(40, 40), fps=10, capture_at=0.3)
+        class Within:
+            def setup(self):
+                self.dot = Graphics(40, 40)
+
+            def draw(self):
+                self.dot.clear()
+                self.dot.no_stroke()
+                self.dot.fill("#ff0000")
+                self.dot.rect(self.context.clock.time * 100, 0, 10, 40)
+                return show(self, stack(solid("#000000"), previous(), self.dot))
+
+        return Session(Within)
+
+    def on_the_canvas(sketch, trail):
+        sketch.context.canvas.image(trail, 0, 0, 40, 40)
+
+    def in_a_tree(sketch, trail):
+        sketch.tree = getattr(sketch, "tree", None) or Tree(40, 40)
+        sketch.tree.render(image(trail, width=40, height=40))
+        return sketch.tree
+
+    for show in (on_the_canvas, in_a_tree):
+        session = make(show)
+        assert session.frame(0.0).feeds_back
+        still = make(show).render()
+        assert [still.pixel(x, 20) for x in (5, 15, 25, 35)] == [(255, 0, 0, 255)] * 4
+    assert not make(lambda sketch, trail: sketch.dot).frame(0.0).feeds_back
+
+
 def test_a_frame_faded_into_the_next_arrives_at_the_colour_it_fades_toward(needs_device):
     def make(ground, ink, *toward, amount=0.05):
         @sketch(size=(20, 10), fps=10)

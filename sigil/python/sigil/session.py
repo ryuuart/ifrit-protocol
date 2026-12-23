@@ -171,6 +171,11 @@ class Frame:
         return (self.composition.needs_device or bool(self.worlds()) or bool(self.composed())
                 or bool(self.textures()))
 
+    @property
+    def feeds_back(self) -> bool:
+        """Whether the frame reads the one before it, itself or in a composition that a maker in it shows."""
+        return self.composition.feeds_back or any(shown.node.feeds_back for shown in self.composed().values())
+
     def _vectors(self) -> dict[str, object]:
         """The surfaces, each that shows parts from textures showing them from their pictures instead."""
         if not self._parts:
@@ -447,10 +452,11 @@ class Session:
         every frame on the way is drawn as a live one would be, so the
         still does not depend on how fast a machine is, and a page's
         transitions start when its tree changed. Nothing is rasterised on
-        the way, except for a composition that reads the frame before it,
-        whose every frame is drawn on the device so the last one finds its
-        history there. No frame on the way is painted live, so a still of a
-        session that was shown live is the still of one that never was.
+        the way, except where a frame reads the one before it, itself or in
+        something it shows: such a frame is drawn on the device, so the
+        last one finds its history there. No frame on the way is painted
+        live, so a still of a session that was shown live is the still of
+        one that never was.
         """
         clock = self.context.clock
         step = 1.0 / self.settings.fps
@@ -466,7 +472,7 @@ class Session:
             times.append(time)
         frame = None
         for moment in times:
-            if frame is not None and frame.composition.feeds_back:
+            if frame is not None and frame.feeds_back:
                 frame.feed(scale)
             frame = self._frame(moment, None, scale)
         return frame
