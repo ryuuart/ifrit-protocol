@@ -112,9 +112,13 @@ class Baselines:
         self._lining.discard(placed)
         self._let_go(placed)
 
+    def parts(self, placed) -> tuple[int, ...]:
+        """The two boxes an element's parted content is given as, or none where it is whole."""
+        return self._parts.get(placed, ())
+
     def boxes(self, placed) -> tuple[int, ...]:
         """The boxes an element's content is measured for: its two parts, or its own."""
-        return self._parts.get(placed) or (placed.handle,)
+        return self.parts(placed) or (placed.handle,)
 
     def whose(self, box: int):
         """The element whose content a box is a part of, and whether it is the part below its baseline."""

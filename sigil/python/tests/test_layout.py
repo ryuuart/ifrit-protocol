@@ -196,6 +196,27 @@ def test_baseline_alignment_is_taken_up_and_given_back_as_the_description_change
     assert len(tree.layout._boxes) == 2
 
 
+def test_a_text_lined_up_by_its_baseline_keeps_it_when_its_display_changes():
+    def described(display=None, size=40, words="big"):
+        stated = {} if display is None else {"display": display}
+        return row(text("small", key="small", size=10), text(words, key="big", size=size, **stated), align_items="baseline",
+                   key="row")
+
+    def itself(words, display):
+        return text(words, key="big", display=display, align_items="baseline")
+
+    for steps in ([described(), described("none"), described(), described(size=20)],
+                  [described("block"), described("block", 20), described("grid", 20, "one\ntwo"), described("grid", 20)],
+                  *([itself("one\ntwo\nthree", display), itself("one", display)] for display in ("grid", "flex", "block"))):
+        tree = Tree(300, 200, size=10)
+        for step in steps:
+            tree.render(step)
+            fresh = Tree(300, 200, size=10)
+            fresh.render(step)
+            keys = [key for key in ("small", "big", "row") if fresh.find(key) is not None]
+            assert bounds(tree, *keys) == bounds(fresh, *keys)
+
+
 def test_the_lengths_a_text_is_set_by_are_written_as_any_length_is():
     words = "One two\nthree four"
     written = dict(indent="1.5em", paragraph_spacing="6pt", letter_spacing="0.1em", word_spacing="2px")

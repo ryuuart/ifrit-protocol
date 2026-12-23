@@ -338,7 +338,7 @@ class BoxLayout(Layout):
         self._containing = Containing(self._boxes)
         self._baselines = baselines.Baselines(self._boxes)
         # What text runs round, and on into.
-        self._flows = Flows(self._boxes, self._mark, self._baselines.lining, self._containing.emptied)
+        self._flows = Flows(self._boxes, self._mark, self._baselines.lining, self._emptied)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
         # The CSS text tried and taken, by setting.
@@ -466,8 +466,11 @@ class BoxLayout(Layout):
 
     def ordered(self, placed) -> None:
         if not self._flows.ordered(placed):
-            self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
-                                 or self._containing.emptied(placed))
+            self._boxes.set_children(placed.handle, [child.handle for child in placed.children] or self._emptied(placed))
+
+    def _emptied(self, placed) -> list[int]:
+        """The boxes in the box of an element with no children: the two parts of a parted content, or what stands for none."""
+        return list(self._baselines.parts(placed)) or self._containing.emptied(placed)
 
     def remeasure(self, placed) -> None:
         self._flows.remeasured(placed)
