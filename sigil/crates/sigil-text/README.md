@@ -31,8 +31,11 @@ and where each line may go.
   not, while decorations stay smooth.
 - A **`Layout`** is the result: `Line`s with their baselines, and how far
   their faces reach above and below them; `Run`s the picture records as
-  glyph runs; and `glyphs()`, each glyph's position, advance, cluster and
-  word.
+  glyph runs; `glyphs()`, each glyph's position, advance, cluster and
+  word; and `rooms()`, where along its line the room of each starts and ends,
+  the spacing and what justifying adds after it included. A line's `left`
+  and `width` are those of its letters, whichever way it reads: white space
+  that hangs off its end is in neither.
 
 `Layout::draw` records the whole layout into a picture under a transform.
 Each run is in the colour its style gave it, and `Run::colored_by` says
@@ -89,7 +92,8 @@ moves a word or a letter by asking for the glyphs that share a number.
 The numbers come from the text and not from where glyphs landed: a word
 keeps its number however the lines break and whichever way its script
 reads. A word is a stretch of text with no white space in it, and white
-space counts with the word before it. `Layout::clusters` and
+space counts with the word before it. White space alone is one word.
+`Layout::clusters` and
 `Layout::words` are how many there are.
 
 ## Glyphs placed by the caller
@@ -107,7 +111,12 @@ how, in the words of SVG's text on a path: where along the curve the text
 stands and which part of it stands there (`TextAnchor`), the `Side` of the
 curve, how far off it the baseline is, the length each line is brought to
 and whether its gaps or its letters give way (`LengthAdjust`), and whether
-the glyphs turn with the curve and by what angle besides.
+the glyphs turn with the curve and by what angle besides. The start is that
+of the letters, however the layout has its lines aligned or indented. The
+curve is the first subpath of the path. A closed one is gone round again by
+text longer than it, where SVG stops after one round. The lines are those of
+text set across: a column runs down the page and not along a curve, and
+`sigil.text` refuses one.
 
 ## Outlines
 
@@ -216,7 +225,10 @@ paragraph, which in justified text stands at the start unless it is stated.
 A justified line opens between its words, which is Parley's, or with
 `TextJustify::InterCharacter` between one cluster or box and the next, which
 is done here once the lines are broken; `TextJustify::None` opens none. A
-line's `width` takes in what justifying it opened.
+mark stays with its letter, and a line read from the right reaches both edges
+as one read from the left does. A line's `width` takes in what justifying it
+opened. Chinese and Japanese have no spaces between words, so only
+`InterCharacter` justifies them.
 
 A `LineHeight` is a multiple of the size, a length or `Normal`, what the
 face asks for. What it leaves over the letters is half above them and half
@@ -320,11 +332,12 @@ crate's `src/over_parley/installed.rs`.
   not some of each within bounds. It narrows no gap and changes no glyph.
 - Justifying between characters parts the letters of a script that joins
   them, such as Arabic, and draws no longer join.
-- A gap that justifying opens after a character with a combining mark is in
-  the advance of neither glyph, so the advances of a line's glyphs do not
-  add up to where the next begins, as they were meant to. A test should
-  assert that they do, for `\u4e8c\u3099` before another character in a line
-  justified between characters.
+- Vertical text with two emoji beside one another and a right-to-left letter
+  before or after them panics in the fork of Parley this workspace pins, in
+  its `shape/shaped_text.rs`, and Python sees a `PanicException`. It was meant
+  to be laid out. A test should assert that
+  `text.layout("\U0001F642\U0001F642\u0629", writing_mode="vertical-lr")`
+  answers a layout with its glyphs, and so with `\u05dd` before the two.
 - A line may break between an inline box and a closing mark after it, where
   a word would keep the mark. A word joiner (U+2060) between the two holds
   them together.
