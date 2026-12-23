@@ -15,8 +15,7 @@ EDIT THESE FIRST
 
 import numpy
 
-from sigil import Image, kit, sketch
-from sigil.color import rgba
+from sigil import io, kit, sketch
 from sigil.elements import Tree, image, row, rule, text
 
 SEED = 20260903
@@ -111,10 +110,7 @@ KEYS = {
 
 def field(values, label, code, caption):
     """A sample a value, each a square of the figure colour as bright as the value is."""
-    rows, columns = values.shape
-    pixels = numpy.rint(values.clip(0, 1)[..., None] * rgba(kit.PALETTE.figure) * 255).astype("uint8")
-    pixels[..., 3] = 255
-    shown = image(Image.from_rgba8(columns, rows, pixels.tobytes()), width=WIDTH, height=HEIGHT,
+    shown = image(io.image(values, colors=("black", kit.PALETTE.figure)), width=WIDTH, height=HEIGHT,
                   image_rendering="pixelated")
     return kit.figure(kit.well(shown), label=label, code=code, caption=caption)
 
