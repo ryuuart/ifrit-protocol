@@ -1,5 +1,5 @@
-//! The variation settings each stretch of a text is shaped with: what its
-//! author wrote, and what follows from the rest of its style.
+//! The variation and feature settings each stretch of a text is shaped
+//! with: what its author wrote, and what follows from the rest of its style.
 //!
 //! A span can state a size and another the settings of the text it covers,
 //! so what a stretch is shaped with is known only once every span over it
@@ -11,13 +11,20 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use parley::setting::Tag;
-use parley::{FontVariation, FontVariations, StyleProperty};
+use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProperty};
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{OpticalSizing, Paragraph, Partial, Span, Style};
+use crate::over_parley::{Kerning, OpticalSizing, Paragraph, Partial, Span, Style, kerning};
 
 /// The axis of a face that is drawn for the size it is set at.
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
+
+/// The features a face adjusts pairs of letters by, across and down a column.
+const KERNING: [Tag; 2] = [Tag::new(b"kern"), Tag::new(b"vkrn")];
+
+/// The features that join letters into one where they need not be, which
+/// letters given room of their own are set without.
+const OPTIONAL_LIGATURES: [Tag; 2] = [Tag::new(b"liga"), Tag::new(b"clig")];
 
 /// What of a style its settings are worked out from.
 #[derive(Clone, Copy, PartialEq)]
@@ -25,6 +32,9 @@ struct Stated<'a> {
     size: f32,
     variations: &'a str,
     optical_sizing: OpticalSizing,
+    features: &'a str,
+    kerning: Kerning,
+    letter_spacing: f32,
 }
 
 impl<'a> Stated<'a> {
@@ -33,18 +43,29 @@ impl<'a> Stated<'a> {
             size: style.size,
             variations: &style.variations,
             optical_sizing: style.font_optical_sizing,
+            features: &style.features,
+            kerning: style.font_kerning,
+            letter_spacing: style.letter_spacing,
         }
     }
 
     /// Whether `partial` states any of it.
     fn is_changed_by(partial: &Partial) -> bool {
-        partial.size.is_some() || partial.variations.is_some() || partial.font_optical_sizing.is_some()
+        partial.size.is_some()
+            || partial.variations.is_some()
+            || partial.font_optical_sizing.is_some()
+            || partial.features.is_some()
+            || partial.font_kerning.is_some()
+            || partial.letter_spacing.is_some()
     }
 
     fn lay(&mut self, partial: &'a Partial) {
         self.size = partial.size.unwrap_or(self.size);
         self.variations = partial.variations.as_deref().unwrap_or(self.variations);
         self.optical_sizing = partial.font_optical_sizing.unwrap_or(self.optical_sizing);
+        self.features = partial.features.as_deref().unwrap_or(self.features);
+        self.kerning = partial.font_kerning.unwrap_or(self.kerning);
+        self.letter_spacing = partial.letter_spacing.unwrap_or(self.letter_spacing);
     }
 
     /// The variations written, and the optical size where the author leaves
@@ -56,6 +77,19 @@ impl<'a> Stated<'a> {
         if self.optical_sizing == OpticalSizing::Auto && !settings.iter().any(|setting| setting.tag == OPTICAL_SIZE) {
             settings.push(FontVariation::new(OPTICAL_SIZE, self.size));
         }
+        settings
+    }
+
+    /// The features the kerning asks for, and after them the ones written,
+    /// since of two settings of one feature the later is heeded.
+    fn features(&self) -> Vec<FontFeature> {
+        let off = |tag: &Tag| FontFeature::new(*tag, 0);
+        let mut settings: Vec<FontFeature> = match self.kerning {
+            Kerning::Auto | Kerning::Normal => Vec::new(),
+            Kerning::None => KERNING.iter().map(off).collect(),
+            Kerning::Optical => KERNING.iter().chain(&OPTIONAL_LIGATURES).map(off).collect(),
+        };
+        settings.extend(FontFeature::parse_css_list(self.features).map_while(Result::ok));
         settings
     }
 }
@@ -102,13 +136,43 @@ impl Paragraph {
         let variations = |stated: &Stated| {
             StyleProperty::FontVariations(FontVariations::List(Cow::Owned(stated.variations())))
         };
+        let features = |stated: &Stated| {
+            StyleProperty::FontFeatures(FontFeatures::List(Cow::Owned(stated.features())))
+        };
         let whole = Stated::of(&self.style);
         push(variations(&whole), None);
+        push(features(&whole), None);
         for (range, stated) in stretches(&self.style, &self.spans, self.text.len()) {
             if stated != whole && self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end) {
-                push(variations(&stated), Some(range));
+                push(variations(&stated), Some(range.clone()));
+                push(features(&stated), Some(range));
             }
         }
+    }
+
+    /// Whether any of the text is kerned by its outlines.
+    pub(crate) fn has_optical_kerning(&self) -> bool {
+        let optical = |kerning: Option<Kerning>| kerning == Some(Kerning::Optical);
+        optical(Some(self.style.font_kerning)) || self.spans.iter().any(|span| optical(span.style.font_kerning))
+    }
+
+    /// The letter spacing that brings the pairs kerned by their outlines
+    /// together, their own included, by the bytes each is over. `shaped` is
+    /// the text shaped with none of it.
+    pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<(Range<usize>, f32)> {
+        let whole = Stated::of(&self.style);
+        let stretches = stretches(&self.style, &self.spans, self.text.len());
+        let stated = |byte: usize| {
+            let at = stretches.partition_point(|(range, _)| range.end <= byte);
+            stretches.get(at).filter(|(range, _)| range.contains(&byte)).map_or(whole, |(_, stated)| *stated)
+        };
+        kerning::even_pairs(shaped, &self.text)
+            .into_iter()
+            .filter_map(|(range, moved)| {
+                let stated = stated(range.start);
+                (stated.kerning == Kerning::Optical).then(|| (range, stated.letter_spacing + moved))
+            })
+            .collect()
     }
 }
 

@@ -36,6 +36,6 @@ pub mod unicode;
 /// of the engine takes, so a caller needs no other crate to name one.
 pub use icu_locale_core::LanguageIdentifier;
 pub use over_parley::{
-    Align, Block, Exclusions, Flow, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation, Interval, Layout, Line, LineBreak,
+    Align, Block, Exclusions, Flow, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation, Interval, Kerning, Layout, Line, LineBreak,
     OpticalSizing, Paragraph, Partial, Placed, Run, SOFT_HYPHEN, Span, Style, Wrap, WritingMode, hyphenate,
 };

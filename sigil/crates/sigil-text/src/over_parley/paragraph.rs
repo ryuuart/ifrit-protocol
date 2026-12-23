@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontFeatures, FontStyle, FontWeight,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight,
     FontWidth, IndentOptions, Language, LayoutContext, LineHeight, StyleProperty,
 };
 use sigil_core::Color;
@@ -25,6 +25,23 @@ pub enum OpticalSizing {
     Auto,
     /// The face is set at the optical size it has by itself.
     None,
+}
+
+/// How the room between two letters is adjusted. `Auto`, `Normal` and
+/// `None` are the values of the CSS `font-kerning` property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Kerning {
+    /// By the face's own table of pairs.
+    #[default]
+    Auto,
+    /// By the face's own table of pairs.
+    Normal,
+    /// Not at all: every letter keeps its own advance.
+    None,
+    /// By the outlines of the letters: each pair in a word stands as far
+    /// apart as two of the face's own `n` do. The face's table and its
+    /// optional ligatures are off.
+    Optical,
 }
 
 /// How strictly the rules of where a line may break are kept. The names
@@ -80,6 +97,9 @@ pub struct Style {
     pub variations: String,
     /// Whether the axis `opsz` follows `size` where `variations` leaves it.
     pub font_optical_sizing: OpticalSizing,
+    /// How the room between two letters is adjusted. `features` that set
+    /// the tag `kern` are heeded over it.
+    pub font_kerning: Kerning,
     /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
     pub features: String,
     /// The language the text is in, as a BCP 47 tag such as `ja` or
@@ -109,6 +129,7 @@ impl Default for Style {
             word_spacing: 0.0,
             variations: String::new(),
             font_optical_sizing: OpticalSizing::Auto,
+            font_kerning: Kerning::Auto,
             features: String::new(),
             lang: String::new(),
             line_break: LineBreak::Auto,
@@ -138,6 +159,7 @@ impl Style {
             word_spacing,
             variations,
             font_optical_sizing,
+            font_kerning,
             features,
             lang,
             line_break,
@@ -166,6 +188,7 @@ pub struct Partial {
     pub word_spacing: Option<f32>,
     pub variations: Option<String>,
     pub font_optical_sizing: Option<OpticalSizing>,
+    pub font_kerning: Option<Kerning>,
     pub features: Option<String>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
@@ -317,6 +340,25 @@ impl Paragraph {
     /// The text shaped and styled, with no lines yet and nothing set on it
     /// that is not read while shaping: what a kept text holds.
     pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
+        if !self.has_optical_kerning() {
+            return self.shape_moved(context, scratch, &[]);
+        }
+        // Letters kerned by their outlines are shaped once with nothing
+        // between them to be measured, and again with the room each pair is
+        // given.
+        let mut measured = self.shape_moved(context, scratch, &[(0..self.text.len(), 0.0)]);
+        let moves = self.optical_kerning(&mut measured);
+        self.shape_moved(context, scratch, &moves)
+    }
+
+    /// The text shaped with the letter spacing of each range in `spacing`
+    /// in place of its own.
+    fn shape_moved(
+        &self,
+        context: &mut FontContext,
+        scratch: &mut LayoutContext<Ink>,
+        spacing: &[(Range<usize>, f32)],
+    ) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
         let kept_together = move |between: parley::LineBreakContext| {
             (kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
@@ -345,6 +387,9 @@ impl Paragraph {
             None => builder.push_default(property),
             Some(range) => builder.push(property, range),
         });
+        for (range, spacing) in spacing {
+            builder.push(StyleProperty::LetterSpacing(*spacing), range.clone());
+        }
         builder.build(&self.text)
     }
 
@@ -383,7 +428,6 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::LineHeight(line_height(style.line_height)));
     push(StyleProperty::LetterSpacing(style.letter_spacing));
     push(StyleProperty::WordSpacing(style.word_spacing));
-    push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
     push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
     push(style.line_break.property());
     push(StyleProperty::Brush(Ink { color: style.color, span: None }));
@@ -418,9 +462,6 @@ fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(Sty
     }
     if let Some(spacing) = partial.word_spacing {
         push(StyleProperty::WordSpacing(spacing));
-    }
-    if let Some(features) = &partial.features {
-        push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
     }
     if let Some(lang) = &partial.lang {
         push(StyleProperty::Locale(Language::parse(lang).ok()));

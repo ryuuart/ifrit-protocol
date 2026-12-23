@@ -42,6 +42,14 @@ impl OutlinePen for Downward {
     }
 }
 
+/// A glyph as its face draws it at `size` and `coords`, about its origin.
+pub(crate) fn drawn(font: &FontRef<'_>, glyph: u32, size: f32, coords: &[NormalizedCoord]) -> Option<BezPath> {
+    let mut pen = Downward(BezPath::new());
+    let settings = DrawSettings::unhinted(Size::new(size), LocationRef::new(coords));
+    font.outline_glyphs().get(GlyphId::new(glyph))?.draw(settings, &mut pen).ok()?;
+    Some(pen.0)
+}
+
 impl Run {
     /// The outline of this run's glyph `index` with the glyph's origin at
     /// (0, 0), or `None` when the run has no such glyph or the face holds
@@ -49,13 +57,9 @@ impl Run {
     pub fn outline(&self, index: usize) -> Option<BezPath> {
         let glyph = self.glyphs.glyphs.get(index)?;
         let font = FontRef::from_index(self.glyphs.font.data.as_ref(), self.glyphs.font.index).ok()?;
-        let outline = font.outline_glyphs().get(GlyphId::new(glyph.id))?;
         let coords: Vec<NormalizedCoord> =
             self.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect();
-        let mut pen = Downward(BezPath::new());
-        let settings = DrawSettings::unhinted(Size::new(self.glyphs.size), LocationRef::new(&coords));
-        outline.draw(settings, &mut pen).ok()?;
-        let mut path = pen.0;
+        let mut path = drawn(&font, glyph.id, self.glyphs.size, &coords)?;
         if let Some(slant) = self.glyphs.glyph_transform {
             path.apply_affine(slant);
         }

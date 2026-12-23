@@ -31,7 +31,7 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
-              "features": '"liga" 0', "lang": "ja", "line_break": "loose",
+              "font_kerning": "optical", "features": '"liga" 0', "lang": "ja", "line_break": "loose",
               "color": "#ff0000", "underline": True, "strikethrough": True,
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last"}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation"}
@@ -270,6 +270,20 @@ def test_marks_hang_past_the_edges_of_the_lines(instrument):
     assert [(line.top, line.bottom) for line in column.lines] == [(0, 22)]
     with pytest.raises(ValueError, match="'end' does not say which marks hang: use none, or any of first, last"):
         lines("a", 40, hanging_punctuation="end")
+
+
+def test_letters_are_kerned_by_their_outlines_where_the_author_asks():
+    # Letters advance sixty; between the diagonals of A and V is 0.34 of an em and between two n 0.16.
+    def places(content, **style):
+        layout = text.layout(content, size=100, family="Sigil Instrument Optical", **style)
+        return [round(glyph.x, 1) for glyph in layout.glyphs]
+
+    assert places("AVnn") == places("AVnn", font_kerning="none") == [0, 60, 120, 180]
+    assert places("AV", font_kerning="optical") == [0, 42]
+    assert places("nn", font_kerning="optical") == [0, 60]
+    assert places("AVAV", spans=[(2, 4, {"font_kerning": "optical"})]) == [0, 60, 120, 162]
+    with pytest.raises(ValueError, match="'tight' is not a way to kern text: use auto, normal, none or optical"):
+        places("AV", font_kerning="tight")
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):

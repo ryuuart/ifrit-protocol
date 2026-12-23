@@ -333,6 +333,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``"opsz"`` choose the drawing instead. ``"none"`` leaves the face at
     the optical size it has by itself.
 
+    ``font_kerning`` is how the room between two letters is adjusted:
+    ``"auto"`` and ``"normal"`` by the face's own table of pairs,
+    ``"none"`` not at all, as CSS has them, and ``"optical"`` by the
+    letters' outlines, so that each pair in a word stands as far apart as
+    two of the face's own ``n`` do.
+
     ``lang`` is the language the text is in, as HTML's attribute of that
     name writes it: a tag such as ``"ja"``, ``"en-GB"`` or ``"zh-Hant"``.
     A face that draws a character differently for a language draws it so,
