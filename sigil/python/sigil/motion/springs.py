@@ -4,16 +4,21 @@ How it is pulled and slowed is said in one of two ways: by ``stiffness``
 and ``damping``, or by the ``period`` one swing would take with nothing
 slowing it and the ``damping_ratio``. A ratio under 1 goes past its rest
 and rings, 1 comes to rest soonest without going past, and more creeps.
+
+``spring`` is where one let go at time 0 is at a time. A ``Spring`` is one
+sent somewhere else while it still moves: a value that is kept, and
+stepped on.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import KW_ONLY, dataclass, replace
 from typing import Any
 
 from .values import finite, seconds
 
-__all__ = ["spring"]
+__all__ = ["Spring", "spring"]
 
 
 def spring(time: float, start: float, end: float, stiffness: float | None = None, damping: float | None = None,
@@ -36,6 +41,43 @@ def spring(time: float, start: float, end: float, stiffness: float | None = None
     if time <= 0.0:
         return start
     return end + _flown(start - end, velocity, time, stiffness, damping, mass)[0]
+
+
+@dataclass(frozen=True, slots=True)
+class Spring:
+    """Where a spring is and how fast it goes, for a target that moves::
+
+        self.place = motion.Spring(0, period="800ms", damping_ratio=0.6)   # in setup
+        self.place = self.place.step(target, self.context.clock.delta)     # in update
+
+    ``value`` is a number or an array, and ``velocity`` is in units a
+    second. The spring is pulled and slowed as :func:`spring` has it.
+    """
+
+    value: Any = 0.0
+    velocity: Any = 0.0
+    _: KW_ONLY
+    stiffness: float | None = None
+    damping: float | None = None
+    mass: float = 1.0
+    period: float | str | None = None
+    damping_ratio: float | None = None
+
+    def __post_init__(self) -> None:
+        finite(value=self.value, velocity=self.velocity)
+        _tuned(self.stiffness, self.damping, self.mass, self.period, self.damping_ratio)
+
+    def step(self, target: Any, elapsed: float) -> Spring:
+        """The spring ``elapsed`` seconds later, pulled toward ``target`` and keeping the velocity it had.
+
+        One long step lands where many short ones do.
+        """
+        finite(target=target, elapsed=elapsed)
+        if elapsed <= 0.0:
+            return self
+        tuning = _tuned(self.stiffness, self.damping, self.mass, self.period, self.damping_ratio)
+        offset, velocity = _flown(self.value - target, self.velocity, elapsed, *tuning, self.mass)
+        return replace(self, value=target + offset, velocity=velocity)
 
 
 def _tuned(stiffness: float | None, damping: float | None, mass: float, period: float | str | None,

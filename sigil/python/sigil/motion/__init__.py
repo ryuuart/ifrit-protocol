@@ -11,19 +11,20 @@ Moves are ``tween``, ``spring`` and ``keyframes``, shaped by an easing, and
 ``sine``, ``square``, ``sawtooth`` and ``triangle`` repeat; ``envelope``
 rises when something begins and falls when it is let go; ``random``,
 ``random_item`` and ``noise`` are chance that answers the same each time
-it is asked.
+it is asked. A ``Spring`` is the one thing a sketch keeps from frame to
+frame, for a target that moves while the spring does.
 """
 
 from .chance import noise, random, random_item
 from .easing import EASINGS, Easing, cubic_bezier, ease, linear, steps
 from .envelopes import envelope
-from .springs import spring
+from .springs import Spring, spring
 from .timeline import beat, keyframes, stagger, tween
 from .values import clamp, lerp, remap, seconds, smoothstep
 from .waves import loop, ping_pong, sawtooth, sine, square, triangle
 
 __all__ = [
-    "EASINGS", "Easing", "beat", "clamp", "cubic_bezier", "ease", "envelope", "keyframes", "lerp", "linear", "loop",
-    "noise", "ping_pong", "random", "random_item", "remap", "sawtooth", "seconds", "sine", "smoothstep",
+    "EASINGS", "Easing", "Spring", "beat", "clamp", "cubic_bezier", "ease", "envelope", "keyframes", "lerp", "linear",
+    "loop", "noise", "ping_pong", "random", "random_item", "remap", "sawtooth", "seconds", "sine", "smoothstep",
     "spring", "square", "stagger", "steps", "triangle", "tween",
 ]

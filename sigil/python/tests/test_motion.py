@@ -62,6 +62,31 @@ def test_a_spring_is_said_by_its_period_and_damping_ratio():
         motion.spring(1, 0, 1, period=0)
 
 
+def test_a_spring_kept_is_where_the_function_of_time_has_it_however_it_is_stepped():
+    for tuning in ({}, dict(period=0.8, damping_ratio=0.25), dict(period=0.8), dict(period=0.8, damping_ratio=1.5),
+                   dict(stiffness=0, damping=3), dict(stiffness=0, damping=0)):
+        kept = motion.Spring(2, 5, **tuning)
+        for frame in range(1, 61):
+            kept = kept.step(10, 1 / 60)
+            assert kept.value == pytest.approx(motion.spring(frame / 60, 2, 10, velocity=5, **tuning)), tuning
+        once = motion.Spring(2, 5, **tuning).step(10, 1)
+        assert (once.value, once.velocity) == pytest.approx((kept.value, kept.velocity)), tuning
+
+
+def test_a_spring_sent_elsewhere_keeps_its_velocity():
+    moving = motion.Spring(0, period="800ms", damping_ratio=0.6).step(100, 0.1)
+    assert moving.velocity > 0
+    turned = moving.step(moving.value, 0.01)
+    assert turned.value > moving.value and turned.velocity < moving.velocity
+    assert moving.step(0, 0) is moving
+    rested = moving.step(-20, 60)
+    assert (rested.value, rested.velocity) == pytest.approx((-20, 0))
+    both = motion.Spring(np.array([0.0, 5.0])).step(np.array([1.0, 1.0]), 0.1)
+    assert both.value.tolist() == pytest.approx([motion.spring(0.1, 0, 1), motion.spring(0.1, 5, 1)])
+    with pytest.raises(ValueError, match="not both"):
+        motion.Spring(stiffness=1, period=1)
+
+
 def test_a_move_is_between_two_of_anything_that_has_a_between():
     place = arrange.Placement(0, 10, 1), arrange.Placement(10, 20, 3)
     cases = [
