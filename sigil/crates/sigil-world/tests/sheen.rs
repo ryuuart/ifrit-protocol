@@ -9,7 +9,9 @@ use std::f32::consts::PI;
 
 use common::{SIZE, WHITE, Opened, flat, light, object, pixel, unlit};
 use sigil_core::Color;
-use sigil_world::{Alpha, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Sheen, Tonemap};
+use sigil_world::{
+    Alpha, Anisotropy, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Sheen, Tonemap, Transmission,
+};
 
 fn sheen(color: Color, roughness: f32) -> Option<Sheen> {
     Some(Sheen { color, roughness })
@@ -455,4 +457,55 @@ fn a_sheen_is_as_see_through_as_its_surface_and_is_on_both_sides_of_one() {
     assert_eq!(lit(Alpha::Mask(0.5), 0.4, 1.2), 0.0);
     assert!((lit(Alpha::Mask(0.5), 0.6, 1.2) - whole).abs() < 0.005);
     assert!((lit(Alpha::Opaque, 1.0, PI + 1.2) - whole).abs() < 0.005);
+}
+
+#[test]
+fn a_sheen_whose_roughness_is_no_share_is_refused_and_the_next_scene_drawn() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    for roughness in [-0.1, 1.5, f32::NAN] {
+        let refused = world.render(&ball(cloth(0.4, sheen(Color::WHITE, roughness)))).unwrap_err().to_string();
+        assert!(refused.contains("'ball'") && refused.contains("sheen's roughness"), "{refused}");
+    }
+    let mut scene = ball(cloth(0.4, sheen(Color::WHITE, 1.0)));
+    scene.lights.push(sun(0.5));
+    assert_eq!(world.render(&scene).unwrap(), opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap());
+}
+
+#[test]
+fn a_sheen_under_a_sky_shines_with_the_sky_above_and_with_the_ground_below() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut scene = ball(cloth(0.0, sheen(Color::WHITE, 0.8)));
+    scene.ambient.brightness = WHITE;
+    scene.ambient.color = Color::rgb(0.0, 0.0, 1.0);
+    scene.ambient.ground = Some(Color::rgb(1.0, 0.0, 0.0));
+    let frame = world.render(&scene).unwrap();
+    let [red_above, _, blue_above] = light(pixel(&frame, 32, 6));
+    let [red_below, _, blue_below] = light(pixel(&frame, 32, 57));
+    assert!(blue_above > 0.1 && blue_above > 2.0 * red_above, "{red_above} {blue_above}");
+    assert!(red_below > 0.1 && red_below > 2.0 * blue_below, "{red_below} {blue_below}");
+}
+
+#[test]
+fn a_sheen_shines_over_every_other_thing_a_surface_can_have() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let dark = Material { roughness: 0.4, ..cloth(0.0, None) };
+    let glass = Transmission { factor: 0.5, diffuse: 0.5, thickness: 0.2, ..Transmission::default() };
+    for (what, material) in [
+        ("a clear coat", Material { clearcoat: Some(Clearcoat { factor: 0.5, roughness: 0.3 }), ..dark.clone() }),
+        ("metal", Material { metallic: 1.0, ..dark.clone() }),
+        ("a brushed surface", Material { anisotropy: Some(Anisotropy { strength: 0.8, rotation: 0.3 }), ..dark.clone() }),
+        ("glass", Material { transmission: Some(glass), ..dark }),
+    ] {
+        let mut lit = |sheen| {
+            let mut scene = ball(Material { sheen, ..material.clone() });
+            scene.lights.push(sun(0.8));
+            let frame = world.render(&scene).unwrap();
+            [shown(&frame, 0.0)[0], shown(&frame, 0.9)[0]]
+        };
+        let ([middle, rim], [plain, edge]) = (lit(sheen(Color::WHITE, 0.4)), lit(None));
+        assert!(rim > edge + 0.05 && middle < plain + 0.02, "{what} shows {middle} and {rim}, not {plain} and {edge}");
+    }
 }
