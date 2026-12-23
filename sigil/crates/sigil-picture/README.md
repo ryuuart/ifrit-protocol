@@ -15,8 +15,17 @@ typeset paragraph, a painted page.
 Geometry and brushes are `kurbo`'s and `peniko`'s, re-exported, so a
 caller spells one vocabulary. A `Layer` groups what is drawn inside it
 and composites the group as one: clipped, faded, blended, or under a
-`Filter` (a Gaussian blur or a drop shadow). Its clip is filled by the
-non-zero rule, and a layer the picture leaves open is closed at its end.
+`Filter` (a Gaussian blur or a drop shadow). Its clip is filled by its
+`clip_rule`, which is non-zero unless it is told, and a layer the picture
+leaves open is closed at its end.
+
+The paint of a fill, a stroke or a glyph run is laid in the coordinates its
+`paint_transform` states, and `Picture::lay_paints` lays the paints of many
+operations in those of one place, whatever transform each is drawn under, so
+that one gradient runs through every letter of a text. A glyph run also says
+whether it is `antialias`ed. One that is not is made of whole pixels of the
+target, each that a letter covers by half or more; a glyph that is a picture
+is drawn as it is either way.
 
 ## Executors
 
@@ -185,7 +194,8 @@ executors fill it beside a curve that loops or turns back too, and
 `nearest` the place on it nearest a point and how far along that is.
 A segment that goes nowhere has no heading of its own, and the heading is
 that of the nearest that does; `heading` answers the same for one segment
-where a control point lies on its end. `points` says no point of a closed
+where a control point lies on its end. At a corner `sample` answers the
+heading of one of the two segments that meet there. `points` says no point of a closed
 subpath twice, though rounding part its end from its beginning; `joined`
 moves such an end onto the beginning, and `ellipse` is an ellipse closed so.
 
@@ -224,6 +234,8 @@ image libraries hand pixels in.
 
 ## Known limits
 
+- A layer that only clips is composited as a group all the same, so a blend
+  inside it meets what the layer holds and not what lies beneath it.
 - The filters are blur and drop shadow. Other effects belong to the
   compositor, which works on finished textures.
 - A glyph run the rasteriser cannot draw is skipped and reported once,
