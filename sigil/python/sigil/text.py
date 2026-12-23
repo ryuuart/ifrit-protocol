@@ -605,7 +605,12 @@ class _Part(Layout):
                 continue
         return path
 
-    def along(self, path: Path, start: float | str = 0.0, **options) -> list[Placed]:
+    def along(self, path: Path, start: float | str = 0.0, *,
+              text_anchor: Literal["start", "middle", "end"] = "start", side: Literal["left", "right", "auto"] = "left",
+              offset: float | str = 0.0, text_length: float | str | None = None,
+              length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
+              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[Placed]:
+        """Refused: what these lines hold is a part of a setting, and a path takes the whole of one."""
         raise ValueError("a part of a text continued through several elements is not run along a path: set the text "
                          "itself with sigil.text.layout")
 

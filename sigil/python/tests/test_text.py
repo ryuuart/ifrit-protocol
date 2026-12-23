@@ -1,10 +1,11 @@
+import inspect
 import math
 import sys
 
 import pytest
 
 import sigil
-from sigil import Graphics, Picture, text
+from sigil import Graphics, Path, Picture, text
 from sigil.geometry import coefficients
 from sigil.painter import Painter, sources
 
@@ -478,6 +479,21 @@ def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):
     heading = [[round(value, 4) + 0.0 for value in coefficients(layout.along(down, offset_rotate=turn)[0].transform)[:2]]
                for turn in ("auto", "auto -90deg", 0, "reverse")]
     assert heading == [[0, 1], [1, 0], [1, 0], [0, -1]]
+
+
+def test_a_part_of_a_text_refuses_a_path_whatever_words_a_layout_takes_for_one(instrument):
+    whole = text.layout("aa\nbb", size=10, family=instrument)
+    part, path = text._Part(whole, 0, whole.lines[1].top), Path.line(0, 0, 100, 0)
+    words = {"text_anchor": "middle", "side": "right", "offset": 2, "text_length": "100%",
+             "length_adjust": "spacingAndGlyphs", "offset_rotate": "reverse"}
+    assert whole.along(path, "50%", **words)
+    with pytest.raises(ValueError, match="a part of a text continued through several elements is not run along a path"):
+        part.along(path, "50%", **words)
+    taken = [inspect.signature(kind.along).parameters for kind in (text.Layout, text._Part)]
+    assert taken[0] == taken[1]
+    for layout in (whole, part):
+        with pytest.raises(TypeError, match="'anchor'"):
+            layout.along(path, anchor="middle")
 
 
 def _in_part(image) -> int:

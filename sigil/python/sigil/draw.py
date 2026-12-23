@@ -860,8 +860,13 @@ class Graphics:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
 
         ``content`` is a string, set in the current type, or a layout
-        already set. The baseline lies on the path. ``start`` and
-        ``options`` are those of :meth:`sigil.text.Layout.along`.
+        already set. The baseline lies on the path. ``start`` is a length
+        or a share of the path such as ``"50%"``, and ``options`` are the
+        words of :meth:`sigil.text.Layout.along`: ``text_anchor``, which
+        part of the text stands there; ``side`` of the path and ``offset``
+        from it; ``text_length`` the text is brought to and
+        ``length_adjust``, what gives way for it; and ``offset_rotate``,
+        how each letter is turned.
         """
         layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
         placed = layout.along(path, start, **options)
