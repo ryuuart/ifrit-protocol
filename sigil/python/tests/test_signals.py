@@ -96,6 +96,22 @@ def test_waves_are_the_oscillators_and_agree_on_their_cycle():
     assert [motion.square(t, 0, 1, duty=0.25) for t in (0, 0.2, 0.25, 0.9)] == [1, 1, 0, 0]
 
 
+def test_a_time_is_held_between_steps_and_the_steps_are_counted():
+    times = (-0.1, 0, 0.24, 0.25, 0.6, 3)
+    assert [motion.hold(time, frequency=4) for time in times] == [-0.25, 0, 0, 0.25, 0.5, 3]
+    assert [motion.step_index(time, period="250ms") for time in times] == [-1, 0, 0, 1, 2, 12]
+    assert (motion.hold(1.7), motion.step_index(1.7)) == (1, 1) and type(motion.step_index(1.7)) is int
+    for rate in (24, 60, 100):  # a clock that ticks at the rate takes one step a tick, rounding or not
+        ticks = [tick / rate for tick in range(2000)]
+        assert [motion.step_index(time, frequency=rate) for time in ticks] == list(range(2000))
+        assert all(motion.hold(motion.hold(time, period=0.3), period=0.3) == motion.hold(time, period=0.3) for time in ticks)
+    with pytest.raises(ValueError, match="not both"):
+        motion.hold(1, frequency=1, period=1)
+    for name in ("frequency", "period"):
+        with pytest.raises(ValueError, match=f"'{name}'"):
+            motion.step_index(1, **{name: 0})
+
+
 def test_an_envelope_rises_settles_holds_and_is_let_go_from_where_it_is():
     note = dict(attack=0.1, decay="200ms", sustain=0.5, release=0.4)
     values = {-1: 0, 0: 0, 0.05: 0.5, 0.1: 1, 0.2: 0.75, 0.3: 0.5, 0.9: 0.5, 1: 0.5, 1.2: 0.25, 1.4: 0, 9: 0}
@@ -197,6 +213,7 @@ def test_an_array_of_times_answers_as_each_time_does():
         *(lambda t, wave=wave: wave(t, 2, 5, period=0.7, phase=0.1)
           for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
         lambda t: motion.noise(t, 2, 5, frequency=3, seed="a", octaves=3),
+        lambda t: motion.hold(t, frequency=3), lambda t: motion.step_index(t, frequency=3),
     ]
     with numpy.errstate(all="raise"):
         for signal in signals:

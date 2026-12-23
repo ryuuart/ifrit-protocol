@@ -4,19 +4,22 @@ A wave swings between ``low`` and ``high``, -1 and 1 unless told
 otherwise. Its rate is a ``frequency`` in cycles a second or the
 ``period`` one cycle takes, once a second when neither is said, and
 ``phase`` is how far into its cycle it is at time 0, in cycles.
+
+``hold`` and ``step_index`` take their rate the same way and answer in
+steps: a time that waits for the next cycle, and which cycle it is.
 """
 
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, overload
 
-from .values import seconds
+from .values import finite, seconds
 
 if TYPE_CHECKING:
     import numpy
 
-__all__ = ["Time", "loop", "ping_pong", "sawtooth", "sine", "square", "triangle"]
+__all__ = ["Time", "hold", "loop", "ping_pong", "sawtooth", "sine", "square", "step_index", "triangle"]
 
 #: A time, or an array of times, which answers with an array of values.
 Time = TypeVar("Time", float, "numpy.ndarray")
@@ -80,3 +83,40 @@ def ping_pong(time: float, period: float | str) -> float:
     """Progress from 0 to 1 and back to 0 through a period that repeats."""
     progress = loop(time, period)
     return 1.0 - abs(2.0 * progress - 1.0)
+
+
+def hold(time: Time, *, frequency: float | None = None, period: float | str | None = None) -> Time:
+    """The time at which the step ``time`` is in began, so what is drawn at it moves on ``frequency`` times a second."""
+    length = _step_length(frequency, period)
+    return _steps_taken(time, length) * length
+
+
+@overload
+def step_index(time: float, *, frequency: float | None = None, period: float | str | None = None) -> int: ...
+@overload
+def step_index(time: numpy.ndarray, *, frequency: float | None = None,
+               period: float | str | None = None) -> numpy.ndarray: ...
+def step_index(time: Any, *, frequency: float | None = None, period: float | str | None = None) -> Any:
+    """Which step ``time`` is in, a whole number: 0 from the start, and one more ``frequency`` times a second.
+
+    It is an index for whatever changes in steps, such as
+    ``random(step_index(time, frequency=3))``.
+    """
+    steps = _steps_taken(time, _step_length(frequency, period))
+    return steps.astype("int64") if getattr(steps, "ndim", 0) else int(steps)
+
+
+def _step_length(frequency: float | None, period: float | str | None) -> float:
+    if period is not None and frequency is not None:
+        raise ValueError("steps take a frequency or a period, not both")
+    name, given = ("frequency", 1.0 if frequency is None else frequency) if period is None else ("period", seconds(period))
+    if not 0.0 < given < math.inf:
+        raise ValueError(f"'{name}' of a step is more than 0 and has an end, not {given!r}")
+    return 1.0 / given if period is None else given
+
+
+def _steps_taken(time: Any, length: float) -> Any:
+    finite(time=time)
+    # A time that is a whole number of steps but for rounding is at the
+    # start of its step and not at the end of the one before.
+    return (time / length + 1e-9) // 1.0
