@@ -18,7 +18,7 @@ compared pixel by pixel, and the place the two part most is shown from
 each. Nothing moves.
 
 EDIT THESE FIRST
-  RING — the side of the square every ring is inscribed in.
+  RING, SMALLER — the side of the square a ring is inscribed in, and of one whose type stands far outside it.
   LABEL, DISPLAY, DETAIL — the running size, the display size and the compared letter's.
   MAGNIFICATION — how far the compared place is enlarged.
 """
@@ -30,7 +30,7 @@ from sigil.elements import Tree, image, rule
 from sigil.geometry import Transform
 from sigil.text import layout
 
-CELL, PICTURE, RING = 240, 200, 160
+CELL, PICTURE, RING, SMALLER = 240, 200, 160, 130
 LABEL, DISPLAY, DETAIL = 15, 64, 260
 RASTER = 328, 420
 CROP = 26, 20
@@ -79,11 +79,11 @@ def run(graphics, words, path, *, size=LABEL, fitted=False, ladder=True, **along
     graphics.glyphs(setting, placed)
 
 
-def cell(label, code, caption, words, shape=CIRCLE, **setting):
+def cell(label, code, caption, words, shape=CIRCLE, ring=RING, **setting):
     """A run on a path in the ring's square, over the path as a faint line."""
     def draw(graphics):
-        graphics.translate((CELL - RING) / 2, (PICTURE - RING) / 2)
-        path = shape(RING, RING)
+        graphics.translate((CELL - ring) / 2, (PICTURE - ring) / 2)
+        path = shape(ring, ring)
         graphics.no_fill()
         graphics.stroke(kit.PALETTE.rule)
         graphics.path(path)
@@ -145,7 +145,7 @@ class TextOnPath:
             ), note="start = 75% on a closed ring · what text_anchor pins there"),
             kit.section("02  OFF THE BASELINE", kit.comparison(
                 cell("OUTWARD", "offset = 12", "Positive is left of travel: outside a clockwise ring.",
-                     "RIDING OUTSIDE", start="75%", text_anchor="middle", offset=12),
+                     "RIDING OUTSIDE", start="75%", text_anchor="middle", offset=12, ring=SMALLER),
                 cell("AS ENGRAVED", "25% · side = left",
                      "Glyph-up points outward everywhere, so the lower half reads inverted.",
                      under, start="25%", text_anchor="middle"),
@@ -162,7 +162,7 @@ class TextOnPath:
                 cell("A SPIRAL", "spiral(3.2) · start = 42%", "Every turn is one coordinate; the run winds in.",
                      "a tight spiral carries its whole run", SPIRAL, start="42%", text_anchor="middle"),
                 cell("FITTED BY SIZE", "size × length / width", "The type grows until the run closes on its own seam.",
-                     whole, fitted=True),
+                     whole, fitted=True, ring=SMALLER),
                 cell("FITTED BY SPACING", "text_length = 100%",
                      "The size holds; every advance stretches to close the ring.", whole, **SPACED),
             ), note="An arc and a spiral walked end to end · a run fitted to a ring"),

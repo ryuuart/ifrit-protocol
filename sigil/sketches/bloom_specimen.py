@@ -20,7 +20,7 @@ from sigil import Graphics, kit, sketch
 from sigil.page import Element, Page, column, div, pre, text
 from sigil.compositor import Node, shader, solid, stack
 
-SIZE = (1280, 1110)
+SIZE = (1280, 1150)
 MEASURE = 1180
 FIGURE = (264, 132)
 CORNERS = 6

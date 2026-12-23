@@ -94,7 +94,7 @@ def specimen(label, code, placed, caption):
     return kit.figure(kit.well(placed, height=424), label=label, code=code, caption=caption)
 
 
-@sketch(size=(1460, 760), capture_at=0.05)
+@sketch(size=(1460, 780), capture_at=0.05)
 class GridLayouts:
     def setup(self):
         self.tree = Tree(*self.context.size, sheet=SHEET)
