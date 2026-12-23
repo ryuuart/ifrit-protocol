@@ -54,40 +54,40 @@ class PatternSequence:
 
     def draw(self):
         self.tree.render(kit.stage(
-            kit.section("01 / CHANGE THE PROGRAM · A DISTINCT BAKE FOR EACH CASE", kit.comparison(
-                swatch("FOUR RUNS", "sequence · 26 + 7 + 14 + 5 px",
+            kit.section("01 / CHANGE THE RUNS · EACH A COLOUR AND ITS WIDTH", kit.comparison(
+                swatch("FOUR RUNS", "stripes · 26 + 7 + 14 + 5 px",
                        "The reference sett. Each run carries its own width and colour.",
                        fill=across(*SETT)),
-                swatch("SHIFT THE PHASE", f"sequence · phase +{PHASE} px",
-                       "Phase is part of the program, so the shifted repeat gets its own bake.",
+                swatch("SHIFT THE PHASE", f"stripes · x=-{PHASE}",
+                       f"The same four runs, begun {PHASE} px further into the repeat.",
                        fill=across(*SETT, x=-PHASE)),
-                swatch("SIMPLIFY THE SETT", "sequence · 18 + 6 px",
+                swatch("SIMPLIFY THE SETT", "stripes · 18 + 6 px",
                        "Two colours describe an awning instead of a four-colour sett.",
                        fill=across((TEAL, 18), (GOLD, 6))),
                 swatch("LEAVE A GAP", "stripes · 6 px ink / 12 px gap",
-                       "A single colour over transparency has a simpler spelling.",
+                       "A transparent run leaves the ground showing between the gold.",
                        fill=across((GOLD, 6), ("transparent", 12))),
             )),
-            kit.section("02 / CHANGE THE SAMPLING · REUSE THE EXISTING BAKE", kit.comparison(
-                swatch("PAN", f"offset({{{PAN}, 0}})",
-                       "Move the reference tile through sampled space, without repainting it.",
+            kit.section("02 / CHANGE HOW THEY ARE LAID · KEEP THE RUNS", kit.comparison(
+                swatch("PAN", f"stripes · x={PAN}",
+                       f"The reference sett, moved {PAN} px along to the right.",
                        fill=across(*SETT, x=PAN)),
-                swatch("TURN + SCALE", "rotate(90°) · scale(1.4)",
-                       "A continuous repeat after rotation. The baked image never turned.",
+                swatch("TURN + SCALE", "stripes · scale=1.4",
+                       "The runs laid downward and enlarged. The repeat stays unbroken.",
                        fill=stripes(*SETT, scale=1.4)),
-                swatch("CROSS THE SAME TILE", "0° + 90° · upper opacity 55%",
-                       "Two mappings of one sett make a tartan-like intersection.",
+                swatch("CROSS THE SAME SETT", "90° + 180° · upper opacity 55%",
+                       "Two layings of one sett make a tartan-like intersection.",
                        box(fill=stripes(*SETT), opacity=0.55, flex_grow=1), fill=across(*SETT)),
-                swatch("CHOOSE THE FILTER", "nearest / linear · both scale 5",
+                swatch("CHOOSE THE FILTER", "pixelated / auto · both scale 5",
                        "A checker isolates the difference: hard pixels on the left, interpolation on the right.",
                        *(box(fill=tile(CHECKER, size=40, image_rendering=way), flex_grow=1)
                          for way in ("pixelated", "auto")), flex_direction="row", gap=0),
             )),
-            title="Bake the pattern, move the sampling",
+            title="Change the runs, move the pattern",
             subtitle=f"Four coloured runs make one {sum(width for _, width in SETT)} px repeat · "
-                     "program edits and sampling edits have different costs",
-            footer="Keep the Tile with your assets. Copies share its bake; scale, rotation, offset and filtering "
-                   "alter how that bake is sampled.",
+                     "the upper row edits the runs, the lower how they are laid",
+            footer="Stripes are worked out pixel by pixel where they land, so moving, turning or enlarging them "
+                   "leaves every edge as sharp.",
             ruled=True,
         ))
         return self.tree
