@@ -15,10 +15,10 @@ needs no device and goes wherever an image does. :class:`Spritesheet`
 holds those of a sheet that TexturePacker or Aseprite packed, by name.
 
 Every length is in units, or text such as ``"8px"``, and every fill looks
-the same at any scale. A fill is laid from ``(x, y)``, in the units of what it fills, so moving
-that point moves the fill and not the shape. Angles are read as
-:func:`sigil.elements.linear` reads them: radians, or text such as
-``"45deg"``, clockwise from straight up.
+the same at any scale. A fill is laid from ``(x, y)``, in the units of
+what it fills, so moving that point moves the fill and not the shape.
+Angles are read as :func:`sigil.elements.linear` reads them: radians, or
+text such as ``"45deg"``, clockwise from straight up.
 
 A colour is any the package reads, ``"transparent"`` among them, and
 colours are mixed in sRGB with each multiplied by its alpha. An edge

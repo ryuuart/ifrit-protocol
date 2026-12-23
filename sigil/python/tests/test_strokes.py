@@ -3,7 +3,7 @@
 import pytest
 
 from sigil import Path, _native
-from sigil.elements import Stroke, Tree, box, linear, paint, rule, text
+from sigil.elements import Stroke, Tree, box, linear, paint, rule
 
 BLACK, WHITE = (0, 0, 0, 255), (255, 255, 255, 255)
 RED, GREEN, BLUE, YELLOW = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (255, 255, 0, 255)

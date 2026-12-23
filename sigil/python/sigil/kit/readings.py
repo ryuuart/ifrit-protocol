@@ -19,7 +19,7 @@ from typing import Any, Iterable, Mapping
 from sigil import shapes
 from sigil.elements import Element, box, row, rule, text
 from sigil._angle import read as read_angle
-from .pieces import line, piece
+from .pieces import piece
 
 __all__ = ["console", "gauge", "legend", "meter", "output", "scrollbar", "timeline"]
 

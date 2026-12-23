@@ -37,7 +37,6 @@ from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.painter import Painter
-from sigil.geometry import Transform
 from . import breaks, clean
 from . import columns as columned
 from . import lettering

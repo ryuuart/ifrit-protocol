@@ -66,13 +66,13 @@ def girih(edge: float, contact: float, turn: float, star: str, strap: str):
             pen.rect(0, 0, across, down)
             pen.rotate(turn)
             pen.fill(star)
-            pen.instances(Path.polygon([octagon(k, on) for k in range(8) for on in (0, 0.5)]), middles)
+            pen.instances(Path.polygon([octagon(corner, on) for corner in range(8) for on in (0, 0.5)]), middles)
             if contact == pi / 4:
                 pen.no_fill()
                 pen.stroke(cased)
                 # Rays that meet in line are whole squares, two in the octagon and one in the square between.
-                whole = [(Path.polygon([octagon(k, 0) for k in range(first, 8, 2)]), middles) for first in (0, 1)]
-                for shape, places in [*whole, (Path.polygon([square(k, 0) for k in range(4)]), corners)]:
+                whole = [(Path.polygon([octagon(corner, 0) for corner in range(first, 8, 2)]), middles) for first in (0, 1)]
+                for shape, places in [*whole, (Path.polygon([square(corner, 0) for corner in range(4)]), corners)]:
                     pen.instances(shape, places)
             else:
                 for sides, at, places in ((8, octagon, middles), (4, square, corners)):

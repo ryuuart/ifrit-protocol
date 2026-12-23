@@ -10,7 +10,7 @@ it mounted as saying nothing new, of itself or of anything in it.
 from __future__ import annotations
 
 from types import MappingProxyType, MethodType
-from typing import Callable, Iterable, Iterator, Literal, Mapping
+from typing import Callable, Iterable, Literal, Mapping
 
 from sigil.compositor import is_maker
 from sigil.glyphs import Move, Piece

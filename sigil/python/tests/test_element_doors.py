@@ -7,7 +7,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Path, arrange, filters
-from sigil.compositor import shader, solid
+from sigil.compositor import solid
 from sigil.elements import Shadow, Tree, box, image, linear, row, rule, sweep, text
 from sigil.elements.between import mixing
 from sigil.painter import Painter

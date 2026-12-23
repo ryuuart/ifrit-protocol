@@ -89,7 +89,7 @@ def example(label, code, caption, **changed):
     return kit.figure(kit.well(image(material(**changed), width="100%", height="100%")), label=label, code=code, caption=caption)
 
 
-# A divider a third of a unit wide falls between the pixels of a surface with one to a unit.
+# A divider two thirds of a unit wide falls between the pixels of a surface with one to a unit.
 @sketch(size=(1100, 810), scale=2)
 class FrameInputs:
     def setup(self):

@@ -649,8 +649,8 @@ mod tests {
         Style { text_combine_upright: TextCombineUpright::Digits(most), ..style() }
     }
 
-    fn near(a: f32, b: f32) -> bool {
-        (a - b).abs() < 0.01
+    fn near(given: f32, expected: f32) -> bool {
+        (given - expected).abs() < 0.01
     }
 
     #[test]

@@ -289,7 +289,7 @@ impl Layout {
                 (left, left + f64::from(line.width) * factor + room * clusters.len().saturating_sub(1) as f64)
             },
         );
-        let extent = reach.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((0.0, 0.0));
+        let extent = reach.reduce(|one, other| (one.0.min(other.0), one.1.max(other.1))).unwrap_or((0.0, 0.0));
         (set, extent)
     }
 
@@ -307,7 +307,7 @@ impl Layout {
         lines
             .into_iter()
             .map(|mut line| {
-                line.sort_by(|a, b| a.0.total_cmp(&b.0));
+                line.sort_by(|one, other| one.0.total_cmp(&other.0));
                 // A cluster of several glyphs stands where its first does.
                 line.dedup_by_key(|(_, cluster)| *cluster);
                 let mut order: Vec<(usize, usize)> =
