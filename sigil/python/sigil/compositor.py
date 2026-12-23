@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from . import _native
+from ._length import number
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
@@ -36,6 +37,17 @@ __all__ = ["Node", "Composed", "solid", "layer", "stack", "shader", "previous", 
 #: The ways a layer combines with what is beneath it.
 BLENDS = ("normal", "add", "multiply", "screen")
 
+#: A colour moved a share of the way to another, and by one of a surface's 256 levels at the least: a share of the
+#: last few levels is less than a half of one, and rounded away would leave the colour where it was.
+FADE = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let before = sample(input0, uv);
+    let left = params.toward - before;
+    let level = min(abs(left), vec4<f32>(ceil(params.amount) / 255.0));
+    return before + sign(left) * max(abs(left) * params.amount, level);
+}
+"""
+
 
 class Node:
     """One step of a composition, standing for the whole of what the composition is made at."""
@@ -43,6 +55,21 @@ class Node:
     def blurred(self, sigma: float) -> "Blur":
         """This node under a Gaussian blur of ``sigma`` units."""
         return Blur(self, float(sigma))
+
+    def faded(self, amount: float, toward: Color = "transparent") -> "Shader":
+        """This node moved ``amount`` of the way to the colour ``toward``: 0 leaves it, and 1 is the colour.
+
+        Fed back it always arrives. Every channel not there yet moves by
+        a level at least, so a trail made with it fades away whole, where
+        one under an ``opacity`` or a thin wash stops a few levels short
+        and leaves a ghost::
+
+            stack(solid("#0c0e18"), previous().faded(0.15, "#0c0e18"), canvas)
+
+        The amount is of each frame, however long a frame is.
+        """
+        amount = number("amount", amount, "a number from 0 to 1", least=0.0, most=1.0)
+        return shader(FADE, self, amount=amount, toward=_premultiplied(toward))
 
     def keyed(self, key) -> "Keyed":
         """This composition as one told apart by ``key`` from another that is alike.
@@ -356,6 +383,12 @@ def _uniform_text(value) -> str:
     return "(" + ", ".join(f"{part:g}" for part in value) + ")"
 
 
+def _premultiplied(color: Color) -> tuple[float, float, float, float]:
+    """A colour as a surface holds it and a program reads it: each channel times the alpha."""
+    red, green, blue, alpha = rgba(color)
+    return (red * alpha, green * alpha, blue * alpha, alpha)
+
+
 def solid(color: Color) -> Solid:
     """The whole frame in one colour."""
     return Solid(rgba(color))
@@ -398,8 +431,7 @@ def shader(wgsl: str, *inputs, **uniforms) -> Shader:
     read = []
     for name, value in uniforms.items():
         if isinstance(value, str):
-            red, green, blue, alpha = rgba(value)
-            value = (red * alpha, green * alpha, blue * alpha, alpha)
+            value = _premultiplied(value)
         elif isinstance(value, (int, float)):
             value = float(value)
         else:

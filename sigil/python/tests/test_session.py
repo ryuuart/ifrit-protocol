@@ -212,6 +212,35 @@ def test_each_session_feeds_back_its_own_frames(needs_device):
     assert make("#ff0000").render().pixel(5, 5) == (255, 0, 0, 255)
 
 
+def test_a_frame_faded_into_the_next_arrives_at_the_colour_it_fades_toward(needs_device):
+    def make(ground, ink, *toward, amount=0.05):
+        @sketch(size=(20, 10), fps=10)
+        class Fading:
+            def draw(self):
+                canvas = self.context.canvas
+                if self.context.clock.frame == 0:
+                    canvas.no_stroke()
+                    canvas.fill(ink)
+                    canvas.rect(0, 0, 10, 10)
+                return stack(ground and solid(ground), previous().faded(amount, *toward), canvas)
+
+        return Session(Fading)
+
+    # From light to dark, from dark to light, and away to nothing.
+    dark = make("#0c0e18", "#ffffff", "#0c0e18")
+    assert dark.render(0.1).pixel(5, 5) == (243, 243, 243, 255)
+    assert dark.render(12.0).pixel(5, 5) == (12, 14, 24, 255)
+    assert make("#f4efe6", "#000000", "#f4efe6").render(12.0).pixel(5, 5) == (244, 239, 230, 255)
+    clear = make(None, "#ffffff")
+    assert clear.render(0.1).pixel(5, 5) == (255, 255, 255, 242)
+    assert clear.render(12.0).pixel(5, 5) == (0, 0, 0, 0)
+    # Nothing of the way is where it was, and all of it is there at once.
+    assert make("#000000", "#ffffff", "#000000", amount=0).render(2.0).pixel(5, 5) == (255, 255, 255, 255)
+    assert make("#000000", "#ffffff", "#123456", amount=1).render(0.1).pixel(5, 5) == (18, 52, 86, 255)
+    with pytest.raises(ValueError, match="'amount'"):
+        previous().faded(40)
+
+
 def test_a_composition_shown_on_the_canvas_is_made_on_the_device_every_frame(needs_device):
     glow = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(frame.time, 0.0, 0.0, 1.0); }")
 
