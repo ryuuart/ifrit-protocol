@@ -29,6 +29,7 @@ from . import motion
 from .arrange import Rectangle
 from ._angle import read as read_angle
 from .geometry import Transform
+from .motion.timeline import Origin
 from .motion.values import finite
 from .text import Glyph, Layout, Placed
 
@@ -201,8 +202,13 @@ def _box(layout: Layout, glyphs: Sequence[Glyph]) -> Rectangle:
 
 
 def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: float | str = "30ms",
-          duration: float | str = "450ms", easing: str | motion.Easing = "expo-out", fade: float = 0.35) -> Move:
+          duration: float | str = "450ms", easing: str | motion.Easing = "expo-out", fade: float = 0.35,
+          count: int | None = None, origin: Origin | float = "first") -> Move:
     """The move of piece ``index`` arriving from ``start``, each piece setting out ``each`` after the one before.
+
+    ``origin`` is the piece the others follow, as :func:`sigil.motion.stagger`
+    has it, and all but the first and an index need the ``count`` of the
+    pieces: ``enter(piece.index, time, count=piece.count, origin="center")``.
 
     A piece is not there until it sets out, and fades in over the first
     ``fade`` of its ``duration``, 0 to have it there from the first. With
@@ -210,7 +216,7 @@ def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: f
     is counted from when the first sets out; run it backwards for an exit.
     """
     finite(index=index, time=time)
-    since, lasts = time - motion.stagger(index, each), motion.seconds(duration)
+    since, lasts = time - motion.stagger(index, each, count=count, origin=origin), motion.seconds(duration)
     progress = motion.clamp(since / lasts) if lasts > 0.0 else float(since >= 0.0)
     if progress == 1.0:
         return Move()
@@ -219,13 +225,17 @@ def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: f
 
 
 def wave(index: float, time: float, reach: Move = Move((0.0, 6.0)), *, each: float | str = "80ms",
-         frequency: float | None = None, period: float | str | None = None) -> Move:
+         frequency: float | None = None, period: float | str | None = None, count: int | None = None,
+         origin: Origin | float = "first") -> Move:
     """The move of piece ``index`` swinging between ``reach`` and its opposite, ``each`` behind the one before.
 
     It swings once a second, or at the ``frequency`` or ``period`` given.
+    ``origin`` is where the wave sets out from, with the ``count`` of the
+    pieces, as :func:`enter` takes them.
     """
     finite(index=index, time=time)
-    return reach * motion.sine(time - motion.stagger(index, each), frequency=frequency, period=period)
+    behind = motion.stagger(index, each, count=count, origin=origin)
+    return reach * motion.sine(time - behind, frequency=frequency, period=period)
 
 
 def jitter(index: int, time: float, reach: Move = Move((2.0, 2.0), rotate=0.06), *, frequency: float = 12.0,

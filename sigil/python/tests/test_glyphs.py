@@ -72,11 +72,12 @@ def test_a_piece_moves_about_the_point_of_its_box_that_it_is_told(instrument):
         # Drawn at no size, a glyph is where the origin is.
         return piece.placed(Move(scale=0), transform_origin=origin)[0].transform.apply(0, 0)
 
-    center = (box.center[0], box.center.y)
+    center = (box.center.x, box.center.y)
     for origin, point in {
         "center": center, "50% 50%": center, ("50%", "50%"): center, "left bottom": (box.x, box.y + box.height),
         "bottom left": (box.x, box.y + box.height), "right": (box.x + box.width, center[1]), "top": (center[0], box.y),
-        "center top": (center[0], box.y), "top center": (center[0], box.y), "25% 3px": (box.x + box.width / 4, box.y + 3),
+        "center top": (center[0], box.y), "top center": (center[0], box.y),
+        "25% 3px": (box.x + box.width / 4, box.y + 3),
         (2, "100%"): (box.x + 2, box.y + box.height), "baseline": (center[0], baseline),
         "left baseline": (box.x, baseline), "baseline right": (box.x + box.width, baseline),
     }.items():
@@ -151,6 +152,20 @@ def test_a_wave_runs_along_the_pieces():
     assert near(glyphs.wave(0, 0.25, reach), reach) and near(glyphs.wave(0, 0.75, reach), reach * -1)
     assert near(glyphs.wave(3, 0.55, reach, each=0.1), reach)
     assert near(glyphs.wave(0, 1, reach, period="4s"), reach)
+
+
+def test_pieces_enter_and_wave_from_the_origin_a_stagger_takes():
+    def turns(move, **origin) -> list[int]:
+        return [next(turn for turn in range(5) if near(move(index, 0.3, **origin), move(turn, 0.3)))
+                for index in range(5)]
+
+    for move in (glyphs.enter, glyphs.wave):
+        assert turns(move, count=5, origin="last") == [4, 3, 2, 1, 0]
+        assert turns(move, count=5, origin="center") == [2, 1, 0, 1, 2]
+        assert turns(move, count=5, origin="edges") == [0, 1, 2, 1, 0]
+        assert turns(move, origin=1) == [1, 0, 1, 2, 3]
+        with pytest.raises(TypeError, match="takes the 'count' of the items"):
+            move(0, 0, origin="center")
 
 
 def test_a_jitter_stays_in_reach_is_each_pieces_own_and_answers_the_same_again():
