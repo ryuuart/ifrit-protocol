@@ -34,8 +34,33 @@ from .geometry import IDENTITY, Transform
 
 __all__ = ["Node", "Composed", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
 
-#: The ways a layer combines with what is beneath it.
-BLENDS = ("normal", "add", "multiply", "screen")
+# How much shows of a layer and of what is beneath it, where the two meet: for each of them a share, and how much
+# is added to that share for each part the other is opaque. They are the operators Porter and Duff name.
+_OPERATORS = {
+    "source-in": ((0, 1), (0, 0)),
+    "source-out": ((1, -1), (0, 0)),
+    "source-atop": ((0, 1), (1, -1)),
+    "destination-over": ((1, -1), (1, 0)),
+    "destination-in": ((0, 0), (0, 1)),
+    "destination-out": ((0, 0), (1, -1)),
+    "destination-atop": ((1, -1), (0, 1)),
+    "xor": ((1, -1), (1, -1)),
+}
+
+#: The ways a layer combines with what is beneath it. The first four lay it over that, their colours mixed; the
+#: rest are a 2D canvas's compositing operations by their names there, where the source is the layer and the
+#: destination what is beneath it: ``destination-out`` erases by the layer, and ``destination-in`` masks by it.
+BLENDS = ("normal", "add", "multiply", "screen", *_OPERATORS)
+
+#: ``input0`` is what is beneath, and ``input1`` the layer.
+COMPOSITE = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let beneath = sample(input0, uv);
+    let above = sample(input1, uv);
+    return above * (params.layer.x + params.layer.y * beneath.a)
+        + beneath * (params.beneath.x + params.beneath.y * above.a);
+}
+"""
 
 #: A colour moved a share of the way to another, and by one of a surface's 256 levels at the least: a share of the
 #: last few levels is less than a half of one, and rounded away would leave the colour where it was.
@@ -277,15 +302,19 @@ class Stack(Node):
         return any(item.node.needs_device for item in self.layers)
 
     def _native(self) -> _native.Node:
-        return _native.Node.stack([
-            (
-                item.node._native(),
-                item.opacity,
-                item.blend,
-                None if item.transform == IDENTITY else item.transform.coefficients,
-            )
-            for item in self.layers
-        ])
+        laid: list[tuple] = []
+        for item in self.layers:
+            placed = None if item.transform == IDENTITY else item.transform.coefficients
+            shares = _OPERATORS.get(item.blend)
+            if shares is None:
+                laid.append((item.node._native(), item.opacity, item.blend, placed))
+                continue
+            # The device's own blends lay a layer over what is beneath, so one that takes from it, or that is
+            # taken from, is a pass over the two, each composed apart.
+            above = _native.Node.stack([(item.node._native(), item.opacity, "normal", placed)])
+            uniforms = list(zip(("layer", "beneath"), shares))
+            laid = [(_native.Node.shader(COMPOSITE, [_native.Node.stack(laid), above], uniforms), 1.0, "normal", None)]
+        return _native.Node.stack(laid)
 
     def describe(self, indent: str = "") -> str:
         lines = [f"{indent}stack"]
@@ -396,7 +425,13 @@ def solid(color: Color) -> Solid:
 
 def layer(shown, *, opacity: float = 1.0, blend: str = "normal", transform: Transform | None = None,
           blur: float | None = None) -> Layer:
-    """A maker or a node as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units."""
+    """A maker or a node as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units.
+
+    ``blend`` is one of :data:`BLENDS`, and meets only what the stack
+    itself holds beneath the layer: ``stack(photograph, layer(word,
+    blend="destination-in"))`` is the photograph where the word is, and
+    is laid over something else as a layer of another stack.
+    """
     if blend not in BLENDS:
         raise ValueError(f"'{blend}' is not a layer blend: use one of {', '.join(BLENDS)}")
     node = _node(shown)

@@ -113,19 +113,38 @@ def test_every_blend_draws_alike_on_the_device_and_the_reference(needs_device):
                 for x in (10, 30, 50) for y in (5, 15)]
 
     # A stack within a stack is composed apart and then laid over what is
-    # beneath it: its one layer blends with nothing, and is itself.
+    # beneath it: its one layer blends with nothing, and is itself, or
+    # nothing where it shows only as far as something is beneath it.
+    vanishing = {"source-in", "source-atop", "destination-in", "destination-out"}
+    bare = [still for still, _ in drawn(beneath)]
     alone = [still for still, _ in drawn(stack(beneath, above))]
     differing = []
     for blend in BLENDS:
         for name, composition in [("flat", stack(beneath, layer(above, blend=blend))),
+                                  ("faint", stack(beneath, layer(above, blend=blend, opacity=0.5))),
+                                  ("moved", stack(beneath, layer(above, blend=blend,
+                                                                 transform=Transform.translate(20, 0)))),
                                   ("nested", stack(beneath, stack(layer(above, blend=blend)))),
                                   ("nested beneath", stack(stack(beneath, layer(above, blend=blend))))]:
             for index, (still, pixel) in enumerate(drawn(composition)):
                 if any(abs(a - b) > 1 for a, b in zip(still, pixel)):
                     differing.append((blend, name, index, still, pixel))
-                if name == "nested" and any(abs(a - b) > 1 for a, b in zip(still, alone[index])):
-                    differing.append((blend, name, index, still, "alone", alone[index]))
+                expected = bare[index] if blend in vanishing else alone[index]
+                if name == "nested" and any(abs(a - b) > 1 for a, b in zip(still, expected)):
+                    differing.append((blend, name, index, still, "alone", expected))
     assert differing == []
+
+
+def test_a_layer_erases_and_masks_what_the_stack_holds_beneath_it(needs_device):
+    ground, red, hole = solid("#0000ff"), square("#ff0000", size=30), square("#ffffff", x=20)
+    erased = stack(ground, stack(red, layer(hole, blend="destination-out")))
+    masked = stack(ground, stack(red, layer(hole, blend="destination-in")))
+    behind = stack(red, layer(hole, blend="destination-over"))
+    for composition, expected in [(erased, "rbb"), (masked, "brb"), (behind, "rrw")]:
+        for target in ("cpu", "device"):
+            image = framed(composition).render(target)
+            colors = {"r": (255, 0, 0, 255), "b": (0, 0, 255, 255), "w": (255, 255, 255, 255)}
+            assert [image.pixel(x, 10) for x in (10, 25, 35)] == [colors[name] for name in expected]
 
 
 def test_lengths_in_a_composition_are_units_whatever_the_scale(needs_device):
