@@ -1,8 +1,13 @@
+import gc
+import subprocess
+import sys
+
 import pytest
 
 import sigil
 from sigil import Graphics, Session, page, sketch
 from sigil.compositor import layer, previous, shader, solid, stack
+from sigil.session import _FewerCollections
 
 
 def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
@@ -226,6 +231,91 @@ def test_a_composition_shown_on_the_canvas_is_made_on_the_device_every_frame(nee
     assert session.frame(1.0).render().pixel(30, 10) == (255, 0, 0, 255)
     with pytest.raises(ValueError, match="only a graphics device draws"):
         frame.render("cpu")
+
+
+@pytest.fixture
+def thresholds(monkeypatch):
+    """The collector's thresholds set to known ones, and no session of another test counted among those open."""
+    gc.collect()
+    before = gc.get_threshold()
+    monkeypatch.setattr("sigil.session._fewer_collections", _FewerCollections())
+    gc.set_threshold(700, 10, 5)
+    # Read back, because a collector that has no use for the third reports its own.
+    yield gc.get_threshold()
+    gc.set_threshold(*before)
+
+
+@sketch(size=(10, 10))
+class Still:
+    pass
+
+
+def test_the_young_threshold_is_raised_from_start_to_finish(thresholds):
+    session = Session(Still)
+    assert gc.get_threshold() == thresholds
+    session.start()
+    assert gc.get_threshold()[0] > 10_000 and gc.get_threshold()[1:] == thresholds[1:]
+    assert gc.isenabled()
+    session.restart()
+    assert gc.get_threshold()[0] > 10_000
+    session.finish()
+    assert gc.get_threshold() == thresholds
+    session.finish()
+    # A session finished runs again when a frame is asked of it.
+    session.frame(0.0)
+    assert gc.get_threshold()[0] > 10_000
+    session.finish()
+    assert gc.get_threshold() == thresholds
+
+
+def test_the_young_threshold_is_put_back_when_the_last_of_several_sessions_ends(thresholds):
+    first, second = Session(Still, start=True), Session(Still, start=True)
+    raised = gc.get_threshold()
+    first.finish()
+    assert gc.get_threshold() == raised != thresholds
+    # Dropped without a finish, it is let go of all the same.
+    del second
+    gc.collect()
+    assert gc.get_threshold() == thresholds
+
+
+def test_the_young_threshold_is_put_back_after_a_finish_that_fails(thresholds):
+    @sketch(size=(10, 10))
+    class Failing:
+        def finish(self):
+            raise RuntimeError("no end")
+
+    session = Session(Failing, start=True)
+    with pytest.raises(RuntimeError, match="no end"):
+        session.finish()
+    assert gc.get_threshold() == thresholds
+
+
+def test_a_threshold_set_by_someone_else_is_left_as_it_is(thresholds):
+    session = Session(Still, start=True)
+    gc.set_threshold(1234)
+    session.finish()
+    assert gc.get_threshold()[0] == 1234
+    # Higher than a session would set it, or off.
+    for young in (10_000_000, 0):
+        gc.set_threshold(young)
+        session.start()
+        assert gc.get_threshold()[0] == young
+        session.finish()
+        assert gc.get_threshold()[0] == young
+
+
+def test_a_session_told_to_leaves_the_collector_alone(thresholds):
+    session = Session(Still, start=True, fewer_collections=False)
+    session.frame(0.0)
+    assert gc.get_threshold() == thresholds
+    session.finish()
+    assert gc.get_threshold() == thresholds
+
+
+def test_importing_the_package_leaves_the_collector_alone():
+    code = "import gc; before = gc.get_threshold(); import sigil, sigil.session; assert gc.get_threshold() == before"
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 def test_only_what_runs_a_sketch_imports_the_session_and_no_module_imports_itself_back():

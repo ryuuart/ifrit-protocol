@@ -11,11 +11,16 @@ The clock is the caller's. Nothing here reads the time of day, so the
 same calls give the same frames on any machine. The session owns the
 fixed step: moving the clock runs ``update`` once for every whole step
 passed, then ``draw`` once at the moment shown.
+
+While a session runs, Python's garbage collector starts a young
+collection less often, so that describing a frame does not set one off.
 """
 
 from __future__ import annotations
 
+import gc
 import itertools
+import threading
 import warnings
 import weakref
 from dataclasses import dataclass, field
@@ -36,6 +41,53 @@ from .sketch import Sketch, as_sketch
 __all__ = ["Drawn", "Frame", "Session", "device", "has_device"]
 
 _streams = itertools.count(1)
+
+
+class _FewerCollections:
+    """The garbage collector's young threshold, raised for as long as any session holds it raised.
+
+    A frame's description is thousands of objects made at once, which
+    die by reference count when the next one takes their place, so a
+    young collection in the middle of a frame walks them and frees
+    nothing. The collector still runs, for the cycles a sketch makes.
+
+    The threshold is the whole process's. It is raised when the first
+    holder comes and put back when the last one goes, and only where it
+    is still the one set here: a value someone else set in between stays.
+    One already as high, or at zero, which turns collection off, is left
+    as it is. The other thresholds are never touched.
+    """
+
+    #: More tracked objects than describing some ten thousand elements makes.
+    YOUNG = 50_000
+
+    def __init__(self):
+        # Reentrant, because a collection inside a call here can let go of a session that holds this.
+        self._lock = threading.RLock()
+        self._holders = 0
+        # The threshold to put back, or ``None`` when it was not raised.
+        self._before: int | None = None
+
+    def hold(self) -> None:
+        with self._lock:
+            self._holders += 1
+            if self._holders == 1:
+                young, *others = gc.get_threshold()
+                if 0 < young < self.YOUNG:
+                    self._before = young
+                    gc.set_threshold(self.YOUNG, *others)
+
+    def release(self) -> None:
+        with self._lock:
+            self._holders -= 1
+            if self._holders == 0 and self._before is not None:
+                young, *others = gc.get_threshold()
+                if young == self.YOUNG:
+                    gc.set_threshold(self._before, *others)
+                self._before = None
+
+
+_fewer_collections = _FewerCollections()
 
 
 class Drawn:
@@ -227,9 +279,17 @@ def _indent(text: str) -> str:
 
 
 class Session:
-    """One sketch, running."""
+    """One sketch, running.
 
-    def __init__(self, sketch, *, start: bool = False):
+    From :meth:`start` until :meth:`finish`, or until nothing refers to
+    the session any more, the garbage collector's young threshold is
+    raised for the whole process, so that a frame is not interrupted by a
+    collection that finds nothing. When the last session running ends it
+    is put back, unless something else has set it since.
+    ``fewer_collections=False`` leaves the collector alone.
+    """
+
+    def __init__(self, sketch, *, start: bool = False, fewer_collections: bool = True):
         self.sketch: Sketch = as_sketch(sketch)
         self.settings = self.sketch.settings
         self.context = self._context()
@@ -242,6 +302,9 @@ class Session:
         # The pixels a unit its last frame was drawn at, live on the
         # graphics device; ``None`` when it was drawn otherwise.
         self._live: float | None = None
+        self._fewer_collections = fewer_collections
+        # Lets the collector's threshold go, once, when called or when the session is no more.
+        self._release: weakref.finalize | None = None
         if start:
             self.start()
 
@@ -267,6 +330,9 @@ class Session:
         instance = self.sketch.make()
         instance.context = self.context
         self.instance = instance
+        if self._fewer_collections:
+            _fewer_collections.hold()
+            self._release = weakref.finalize(self, _fewer_collections.release)
         self._call("setup")
 
     def finish(self) -> None:
@@ -276,6 +342,9 @@ class Session:
                 self._call("finish")
             finally:
                 self.instance = None
+                if self._release is not None:
+                    self._release()
+                    self._release = None
 
     def restart(self, sketch: Sketch | None = None) -> None:
         """Finishes the instance and starts a new one, of ``sketch`` if given, on a clock at zero."""
