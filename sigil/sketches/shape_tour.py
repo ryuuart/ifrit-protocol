@@ -125,7 +125,7 @@ def cell(call, note, wide=False):
     return box(kit.well(*shown), text(words, classes="label"), text(note, classes="caption"), width=CELL, min_width=0)
 
 
-@sketch(size=(1120, 980))
+@sketch(size=(1120, 1030))
 class ShapeTour:
     def setup(self):
         self.tree = Tree(*self.context.size, sheet=SHEET)
