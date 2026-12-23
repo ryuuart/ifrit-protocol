@@ -496,7 +496,7 @@ def _inks(stretches) -> tuple:
 
 
 class _Canvas(Kind):
-    """An element drawn by a function of a graphics the size of its content."""
+    """An element drawn by a function of a graphics the size of its content, which starts in the element's type and ink."""
 
     name = "canvas"
 
@@ -508,6 +508,8 @@ class _Canvas(Kind):
         x, y, width, height = placed.inner
         if width > 0 and height > 0:
             surface = Graphics(width, height)
+            surface.fill(placed.ink)
+            surface.text_style(**{name: value for name, value in placed.inherited.items() if name in _TYPE})
             placed.element.content(surface)
             graphics.draw(surface, x, y)
 

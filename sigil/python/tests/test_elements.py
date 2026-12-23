@@ -26,6 +26,18 @@ def pixels(tree):
     return _native.render_cpu(tree.paint(), int(tree.width), int(tree.height), 1.0, None, True)
 
 
+def each_shown(descriptions, width=40, height=20, **declared):
+    """The pixels of each description in turn on one tree, each held to those of a tree made afresh for it."""
+    kept, shown = Tree(width, height, **declared), []
+    for description in descriptions:
+        kept.render(description)
+        afresh = Tree(width, height, **declared)
+        afresh.render(description)
+        shown.append(pixels(kept))
+        assert shown[-1] == pixels(afresh), description
+    return shown
+
+
 def test_a_declaration_is_read_as_the_css_the_layout_takes():
     table = {
         ("width", 30): "30px",
@@ -3754,3 +3766,20 @@ def test_a_rem_is_times_the_size_any_rule_states_for_the_surface():
         tree.render(box(width="2rem", height=10))
         tree.lay_out()
         assert tree.root.children[0].bounds[2] == (40 if sheet else 32), sheet
+
+
+def test_a_canvas_starts_in_the_type_and_ink_of_its_element_and_follows_them(instrument):
+    set_in = []
+
+    def draw(graphics):
+        graphics.no_stroke()
+        graphics.rect(0, 0, 10, 10)
+        set_in.append(graphics.text_layout("Hamburg").width)
+
+    def described(ink, size):
+        return box(canvas(draw, width=10, height=10), ink=ink, size=size, family=instrument, letter_spacing="0.1em")
+
+    warm, cool = each_shown([described("#ff0000", 10), described("#0000ff", 20)])
+    assert (warm.pixel(5, 5), cool.pixel(5, 5)) == ((255, 0, 0, 255), (0, 0, 255, 255))
+    for size, width in zip((10, 20), sorted(set(set_in))):
+        assert width == typesetting.layout("Hamburg", family=instrument, size=size, letter_spacing=size / 10).width

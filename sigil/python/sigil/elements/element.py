@@ -438,7 +438,12 @@ _TEXT_AS_UNASKED = MappingProxyType({"wrap": "wrap", "max_lines": None, "ellipsi
 
 
 def canvas(draw: Callable, **declared) -> Element:
-    """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content."""
+    """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
+
+    The graphics starts in the type and ink of the element: its fill is
+    the ink, and it sets text in the family, the size and the rest that a
+    text there would have. Everything else is as a new graphics has it.
+    """
     if not callable(draw):
         raise TypeError("canvas takes a function of a graphics")
     return _described(_new(Element), CANVAS, None, draw, None, declared)
