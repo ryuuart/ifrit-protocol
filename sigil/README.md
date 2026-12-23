@@ -417,9 +417,10 @@ listed here.
   assert that a module which imports a higher one that way is named.
 - Neither `cargo fmt` nor `ruff format` is applied to this tree, and the
   repository's `ruff.toml` is written for the C++ tree's package.
-- `elements/tree.py`, `world.py` and `solids.py` of `python/sigil`, and
-  `crates/sigil-picture/src/gpu/headless.rs`, are the longest files, and
-  each holds more than one subject.
+- `elements/tree.py` and `solids.py` of `python/sigil`,
+  `crates/sigil-picture/src/gpu/headless.rs` and
+  `python/tests/test_elements.py` are the longest files, and each holds more
+  than one subject.
 
 ## Decisions still open
 
@@ -559,17 +560,16 @@ a page or a world holds it and returns it.
 
 Some of them say what is not so. Each is to be put right in the sketch:
 
-- `flow_fields.py` prints names in the form `physics::wind`, which nothing
-  in this package has. A caption that names code was meant to name the call
-  the sketch makes. A test should assert that no text a sketch shows, its
-  docstrings and its shaders apart, holds two names joined by `::`.
+- `flocking.py` prints the three weights of each panel in braces,
+  `{3, 0.4, 0.2}`, which is no call. A caption that names code was meant to
+  name the call the sketch makes. `python/tests/test_sketches.py` refuses the
+  names of another language and those that lead to nothing in this package,
+  and sees no braces. It should assert that no text printed as `code` is a
+  list in braces.
 - `horizontal_flow.py` says that its line "becomes whole", and its passage
   ends beside the star. It was meant to run on beneath. A test should assert
   that the last line of the passage starts below the star's foot and spans
   the whole measure.
-- `frame_inputs.py` calls its divider a third of a unit wide in a comment,
-  and draws one of two thirds, a pixel of the finer surface to each side of
-  the line. The comment is what is wrong, and no test reads it.
 
 ## What stands where the C++ tree's libraries stood
 
