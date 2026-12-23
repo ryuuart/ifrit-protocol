@@ -3,12 +3,14 @@
 //! every surface that can tell it has not changed.
 
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 use super::pages::Placed;
 use super::pipeline::Mode;
 use super::pool::Target;
 use super::{Compositor, Made, Room, Size};
-use crate::{FORMAT, Region, Shader};
+use crate::{FORMAT, Region, Shader, Version};
 
 /// A finished composition kept for the next frame of its run to read.
 #[derive(Debug)]
@@ -107,12 +109,19 @@ impl Compositor {
     }
 }
 
+/// A number for what a texture made before the frame holds. The kind of
+/// maker its version names is part of it, so the numbers two kinds of
+/// maker give are never taken for one another.
+pub(super) fn held(version: Version) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    version.hash(&mut hasher);
+    hasher.finish()
+}
+
 /// A number for a surface made from `own`, in a room, of the surfaces it
 /// reads; `None` when one of those could not tell what it was made from.
-pub(super) fn told(own: u64, room: Room, reads: &[String], versions: &HashMap<String, u64>) -> Option<u64> {
-    use std::hash::{Hash, Hasher};
-
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+pub(super) fn told(own: impl Hash, room: Room, reads: &[String], versions: &HashMap<String, u64>) -> Option<u64> {
+    let mut hasher = DefaultHasher::new();
     (own, room.size, room.scale.to_bits()).hash(&mut hasher);
     for name in reads {
         (name, versions.get(name)?).hash(&mut hasher);

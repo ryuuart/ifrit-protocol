@@ -53,7 +53,7 @@ compositor knowing it. It answers six things:
 | `size` | the size in pixels it is drawn at, when it has one of its own: it is then drawn once and stretched by whatever reads it. Without one it is drawn at the size of each thing that reads it |
 | `extent` | the size in units it is drawn at, when it has one of its own in units and none in pixels: it is then drawn at the pixels a unit of whatever reads it, as a composition is, once for each scale it is read at |
 | `reads_regions` | the names of those it reads of which it samples only the `Region` it is handed, none unless it says so |
-| `version` | a number that stays the same only while what it draws does, when it can tell |
+| `version` | a `Version` that stays the same only while what it draws does, when it can tell |
 | `draw` | the drawing itself, into the target of a **`Pass`** |
 
 A `Pass` tells a drawing the room it is drawn in and gives it what it
@@ -93,14 +93,19 @@ frames of two sizes drawn in turn each find their own.
 
 ## What is kept between frames
 
-**A surface that has not changed is not made again.** A `Drawn` surface
-says what it draws with `version`; a `Texture` is given with one by
-whoever knows what it holds; a `Composed` one is told from its node,
+**A surface that has not changed is not made again.** A **`Version`**
+says what a surface holds: a number, and the kind of maker that gave it.
+Makers number what they make each by a count of its own, so one number
+from two kinds of maker is two versions, and a name that stands for an
+image in one frame and a finished frame in the next is read afresh.
+
+A `Drawn` surface says what it draws with `version`; a `Texture` is given
+with one by whoever knows what it holds; a `Composed` one is told from its node,
 with the time added where a shader in it reads `frame.time`, which the
 compositor finds by parsing the program as the device does. A surface
 can tell only when everything it reads can. One that can keeps its
 texture, and the next frame of the same run reads that texture as it is
-while the surface's number, its size, its scale and the numbers of
+while the surface's version, its size, its scale and those of
 everything it reads stand. A drawing whose `version` is `None`, a
 `Texture` given without one, and a composition that reads `Previous`
 cannot tell, and are made every frame along with whatever reads them. A

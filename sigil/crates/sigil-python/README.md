@@ -70,6 +70,12 @@ by the same number while it is readied with an equal scene, at the same
 size, wearing the same images and the same names of surfaces, so a world
 in which nothing moves is rendered once.
 
+Images, textures, pictures and worlds are each numbered by a count of
+their own, so the device hands the compositor each number as a `Version`
+that names which of the four it is for. A name that stands for an image
+in one frame and a texture in the next is then read afresh, whatever
+their numbers.
+
 A refusal of what the caller wrote is a `ValueError` or `TypeError` in
 the caller's terms; a failure of the machine is a `RuntimeError`.
 
@@ -88,12 +94,3 @@ model of its own belongs in a primitive or in Python.
 
 Build it into a virtual environment with `maturin develop`, run from the
 workspace root.
-
-## Known limits
-
-- An uploaded image and a texture supplied by a caller get their
-  versions from independent counters. A change of source under one name
-  can therefore give a retained reader the same version for different
-  pixels. A test should give the two sources equal local numbers and
-  different colours, switch between them under a retained composition
-  and require the second colour on the next frame.

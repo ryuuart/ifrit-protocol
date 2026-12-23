@@ -5,6 +5,28 @@ use sigil_core::Result;
 
 use crate::{Gpu, Node};
 
+/// What a surface holds, by the word of whatever made it: the same only
+/// while its pixels are.
+///
+/// Each kind of maker numbers what it makes by a count of its own, so a
+/// number alone would say that an image and a finished frame that have the
+/// same one are the same pixels. A version is the number with the kind of
+/// maker that gave it, and two are equal only when both are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Version {
+    maker: &'static str,
+    number: u64,
+}
+
+impl Version {
+    /// What `maker` made under `number`. Within one kind of maker a number
+    /// stands for one thing made and is never given to another; `maker`
+    /// names the kind and is one no other kind goes by.
+    pub fn of(maker: &'static str, number: u64) -> Self {
+        Self { maker, number }
+    }
+}
+
 /// Something that draws itself into a texture of the compositor's device.
 ///
 /// This is where a library that makes pixels meets the compositor: a
@@ -36,12 +58,12 @@ pub trait Draw {
         None
     }
 
-    /// A number that stays the same only while what this draws does, for
+    /// A version that stays the same only while what this draws does, for
     /// the same size, the same pixels a unit and the same surfaces read;
     /// `None` when it cannot tell, or when what it draws moves with the
-    /// clock. A drawing that can tell is not drawn again while the number
+    /// clock. A drawing that can tell is not drawn again while the version
     /// and what it reads stand: its texture is kept from the frame before.
-    fn version(&self) -> Option<u64> {
+    fn version(&self) -> Option<Version> {
         None
     }
 
@@ -154,13 +176,13 @@ impl Pass<'_> {
 /// What a name stands for in a frame.
 pub enum Surface<'a> {
     /// A texture made before the frame: an image uploaded once, a texture a
-    /// host fills by its own means. `version` is a number that stays the
+    /// host fills by its own means. `version` is one that stays the
     /// same only while the texture's pixels do, when whoever supplies it
     /// can tell; without one, whatever reads the texture is made every
     /// frame.
     Texture {
         view: wgpu::TextureView,
-        version: Option<u64>,
+        version: Option<Version>,
     },
     /// Something drawn for the frame, at the size [`Draw::size`] gives, at
     /// the size in units [`Draw::extent`] gives as fine as whatever reads

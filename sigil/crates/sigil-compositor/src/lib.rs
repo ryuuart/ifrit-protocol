@@ -30,4 +30,4 @@ mod surface;
 pub use compositor::Compositor;
 pub use gpu::{FORMAT, Gpu};
 pub use node::{Blend, Layer, Node, Shader, Uniform};
-pub use surface::{Draw, Frame, Pass, Region, Surface};
+pub use surface::{Draw, Frame, Pass, Region, Surface, Version};

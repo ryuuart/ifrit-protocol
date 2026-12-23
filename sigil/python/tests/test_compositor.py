@@ -1,3 +1,4 @@
+import subprocess
 import sys
 
 import pytest
@@ -489,3 +490,53 @@ def test_a_stream_forgotten_lets_go_of_its_pictures_and_of_no_other(needs_device
     assert running.image().pixel(4, 4) == (0, 0, 255, 255)
     # A stream drawn again after it was forgotten starts as a new one does.
     assert drawn(filled("#00ff00"), 1).image().pixel(4, 4) == (0, 255, 0, 255)
+
+
+# Every kind of source is numbered from one in a process of its own, so a
+# few of each, every one switched for every one of another kind, have two
+# that go by the same number among them.
+SWITCHED = """
+import sigil
+from sigil import _native, world
+from sigil.painter import Painter
+
+device = sigil.device()
+through = _native.Node.source("through")
+
+
+def filled(color):
+    picture = _native.Picture()
+    picture.fill(_native.Path.rect(0, 0, 8, 8), color)
+    return picture
+
+
+def shown(source, stream):
+    sources = {"source": source, "through": (_native.Node.source("source"), 8, 8)}
+    return device.render(through, sources, 8, 8, stream=stream).image().pixel(4, 4)
+
+
+def switched(before, after):
+    streams = iter(range(1, len(before) * len(after) + 1))
+    return {(shown(one, stream), shown(other, stream))
+            for one in before for other in after for stream in [next(streams)]}
+
+
+images = [_native.Image.from_rgba8(8, 8, bytes([255, 0, 0, 255]) * 64) for _ in range(4)]
+textures = [device.render(_native.Node.solid("#0000ff"), {}, 8, 8) for _ in range(8)]
+print(switched(images, textures))
+for stream in range(1, 33):
+    device.forget(stream)
+
+empty = world.World(8, 8)
+empty.render(world.scene(background="#0000ff"))
+staged = empty._paint(Painter()).staged()
+alone = shown(staged, 100)
+assert alone[2] > alone[1], alone
+print(switched([filled("#00ff00") for _ in range(8)], [staged]) == {((0, 255, 0, 255), alone)})
+"""
+
+
+def test_a_source_of_another_kind_under_the_same_name_is_read_afresh(needs_device):
+    ran = subprocess.run([sys.executable, "-c", SWITCHED], capture_output=True, text=True, timeout=120)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout.splitlines() == ["{((255, 0, 0, 255), (0, 0, 255, 255))}", "True"]

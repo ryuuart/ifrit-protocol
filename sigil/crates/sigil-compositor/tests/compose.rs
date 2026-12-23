@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use kurbo::Affine;
 use sigil_compositor::{
-    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Pass, Region, Shader, Surface, Uniform,
+    Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Pass, Region, Shader, Surface, Uniform, Version,
 };
 use sigil_core::Color;
 
@@ -44,8 +44,8 @@ impl Bench {
         self.source_told(name, pixel, None);
     }
 
-    /// Supplies a source that says what it holds by a number, or cannot.
-    fn source_told(&mut self, name: &str, pixel: impl Fn(u32, u32) -> [u8; 4], version: Option<u64>) {
+    /// Supplies a source that says what it holds, or cannot.
+    fn source_told(&mut self, name: &str, pixel: impl Fn(u32, u32) -> [u8; 4], version: Option<Version>) {
         let mut rgba = Vec::new();
         for y in 0..self.height {
             for x in 0..self.width {
@@ -281,7 +281,7 @@ struct Flood {
     reads: Vec<String>,
     size: Option<(u32, u32)>,
     extent: Option<(f64, f64)>,
-    version: Option<u64>,
+    version: Option<Version>,
     /// Whether what it reads can tell what it was made from, when the case
     /// says which it expects.
     reads_told: Option<bool>,
@@ -315,7 +315,7 @@ impl Draw for Flood {
         self.extent
     }
 
-    fn version(&self) -> Option<u64> {
+    fn version(&self) -> Option<Version> {
         self.version
     }
 
@@ -361,7 +361,7 @@ impl Draw for Refused {
         self.flood.extent
     }
 
-    fn version(&self) -> Option<u64> {
+    fn version(&self) -> Option<Version> {
         self.flood.version
     }
 
@@ -577,15 +577,15 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
     let Some(mut bench) = Bench::new(4, 4) else { return };
     let counter = || std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let (flooded, read) = (counter(), counter());
-    let flood = |color, version| Flood {
-        version,
+    let flood = |color, version: Option<u64>| Flood {
+        version: version.map(|number| Version::of("flood", number)),
         ..Flood::new(color, &flooded)
     };
     // A drawing that says what it draws, a composition of it, and a
     // drawing that reads the composition and says what it draws too.
     let reader = |told| Flood {
         reads: vec!["through".to_owned()],
-        version: Some(7),
+        version: Some(Version::of("flood", 7)),
         reads_told: Some(told),
         ..Flood::new(wgpu::Color::RED, &read)
     };
@@ -621,16 +621,16 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
     let of_texture = counter();
     let shows = Flood {
         reads: vec!["image".to_owned()],
-        version: Some(1),
+        version: Some(Version::of("flood", 1)),
         ..Flood::new(wgpu::Color::RED, &of_texture)
     };
     bench.drawn("shows", shows);
-    bench.source_told("image", |_, _| BLUE, Some(3));
+    bench.source_told("image", |_, _| BLUE, Some(Version::of("image", 3)));
     let node = Node::source("shows");
     let _ = bench.render(&node);
     let _ = bench.render(&node);
     assert_eq!(drawn(&of_texture), 1);
-    bench.source_told("image", |_, _| BLUE, Some(4));
+    bench.source_told("image", |_, _| BLUE, Some(Version::of("image", 4)));
     let _ = bench.render(&node);
     assert_eq!(drawn(&of_texture), 2);
     bench.source("image", |_, _| BLUE);
@@ -643,7 +643,7 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
     let (still, moving) = (counter(), counter());
     let reads = |name: &str, counted| Flood {
         reads: vec![name.to_owned()],
-        version: Some(1),
+        version: Some(Version::of("flood", 1)),
         ..Flood::new(wgpu::Color::RED, counted)
     };
     let clock = Node::Shader(Shader {
@@ -672,11 +672,37 @@ fn a_surface_that_can_tell_it_has_not_changed_keeps_its_texture() {
 }
 
 #[test]
+fn one_number_from_two_kinds_of_maker_is_two_versions() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let green = [0, 255, 0, 255];
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let node = Node::source("through");
+    bench.composed("through", Node::source("shown"), 4, 4);
+    // Textures of two makers, each the first its maker made, are read
+    // through a composition that is kept while what it reads stands.
+    bench.source_told("shown", |_, _| RED, Some(Version::of("image", 1)));
+    assert_eq!(bench.render(&node).at(2, 2), RED);
+    assert_eq!(bench.compositor.retained(), 1);
+    bench.source_told("shown", |_, _| BLUE, Some(Version::of("frame", 1)));
+    assert_eq!(bench.render(&node).at(2, 2), BLUE);
+    // So are drawings of two makers, at one size and one scale.
+    let flood = |color, maker| Flood {
+        version: Some(Version::of(maker, 1)),
+        ..Flood::new(color, &asked)
+    };
+    bench.drawn("shown", flood(wgpu::Color::GREEN, "picture"));
+    assert_eq!(bench.render(&node).at(2, 2), green);
+    bench.drawn("shown", flood(wgpu::Color::RED, "world"));
+    assert_eq!(bench.render(&node).at(2, 2), RED);
+    assert_eq!(asked.borrow().len(), 2);
+}
+
+#[test]
 fn a_kept_texture_is_let_go_eight_renders_after_the_last_that_read_it() {
     let Some(mut bench) = Bench::new(4, 4) else { return };
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     bench.drawn("flood", Flood {
-        version: Some(1),
+        version: Some(Version::of("flood", 1)),
         ..Flood::new(wgpu::Color::GREEN, &asked)
     });
     let _ = bench.render(&Node::source("flood"));
@@ -770,10 +796,10 @@ fn small_surfaces_that_stand_lie_side_by_side_for_a_drawing_that_reads_only_thei
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let was = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
-    let flood = |bench: &mut Bench, name: &str, color, version| {
+    let flood = |bench: &mut Bench, name: &str, color, version: Option<u64>| {
         bench.drawn(name, Flood {
             extent: Some((2.0, 2.0)),
-            version,
+            version: version.map(|number| Version::of("flood", number)),
             ..Flood::new(color, &asked)
         });
     };
@@ -818,7 +844,11 @@ fn a_frame_after_one_refused_part_way_shows_what_that_one_made_and_draws_the_res
     let Some(mut bench) = Bench::new(4, 2) else { return };
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let refuses = std::rc::Rc::new(std::cell::Cell::new(true));
-    let flood = |color| Flood { extent: Some((2.0, 2.0)), version: Some(1), ..Flood::new(color, &asked) };
+    let flood = |color| Flood {
+        extent: Some((2.0, 2.0)),
+        version: Some(Version::of("flood", 1)),
+        ..Flood::new(color, &asked)
+    };
     bench.drawn("made", flood(wgpu::Color::RED));
     bench.drawn("refused", Refused { flood: flood(wgpu::Color::BLUE), refuses: refuses.clone() });
     bench.drawn("tiles", Tiles {
@@ -853,7 +883,7 @@ fn a_small_surface_that_keeps_changing_takes_no_more_room_on_its_page() {
     for version in 0..20 {
         bench.drawn("changing", Flood {
             extent: Some((across, down)),
-            version: Some(version),
+            version: Some(Version::of("flood", version)),
             ..Flood::new(wgpu::Color::RED, &asked)
         });
         bench.render(&Node::source("tiles"));

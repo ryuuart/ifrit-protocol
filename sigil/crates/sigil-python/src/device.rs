@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Pass, Shader, Surface, Uniform};
+use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Pass, Shader, Surface, Uniform, Version};
 use sigil_picture::gpu::Rasteriser;
 
 use crate::convert::{affine, color, failed, refused};
@@ -311,8 +311,8 @@ impl Draw for Drawing<'_, '_> {
         self.picture.inner.surfaces_on_whole_pixels(scale)
     }
 
-    fn version(&self) -> Option<u64> {
-        Some(self.version)
+    fn version(&self) -> Option<Version> {
+        Some(Version::of("picture", self.version))
     }
 
     fn extent(&self) -> Option<(f64, f64)> {
@@ -348,8 +348,8 @@ impl Draw for Staging<'_> {
         Some(self.world.size())
     }
 
-    fn version(&self) -> Option<u64> {
-        Some(self.world.version())
+    fn version(&self) -> Option<Version> {
+        Some(Version::of("world", self.world.version()))
     }
 
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
@@ -558,7 +558,7 @@ impl Device {
                 // its texture holds.
                 Surface::Texture {
                     view,
-                    version: Some(image.id()),
+                    version: Some(Version::of("image", image.id())),
                 }
             } else if let Ok(texture) = value.cast::<Texture>() {
                 let texture = texture.try_borrow()?;
@@ -570,7 +570,7 @@ impl Device {
                 }
                 Surface::Texture {
                     view: texture.slot.view.clone(),
-                    version: Some(texture.holding),
+                    version: Some(Version::of("texture", texture.holding)),
                 }
             } else if let Ok((composed, width, height, density)) = value
                 .extract::<(Node, f64, f64, f64)>()

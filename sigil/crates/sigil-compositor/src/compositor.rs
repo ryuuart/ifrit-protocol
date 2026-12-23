@@ -18,7 +18,7 @@ mod retain;
 use pages::Pages;
 use pipeline::{BINDING_RETENTION, Binding, Mode, Pipeline};
 use pool::{Bucket, Target};
-use retain::{Home, Kept, Place, RETENTION, Retained, told};
+use retain::{Home, Kept, Place, RETENTION, Retained, held, told};
 
 /// A width and a height in pixels.
 type Size = (u32, u32);
@@ -365,7 +365,7 @@ impl Compositor {
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(Fits, Region, Option<u64>)> {
         match surface {
-            Surface::Texture { view, version } => Ok((Fits::Any, Region::whole(view), *version)),
+            Surface::Texture { view, version } => Ok((Fits::Any, Region::whole(view), version.map(held))),
             Surface::Drawn(drawing) => {
                 let own = drawing.size();
                 let extent = if own.is_none() { drawing.extent() } else { None };
