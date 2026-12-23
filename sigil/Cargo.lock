@@ -3845,6 +3845,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sigil-elements"
+version = "0.1.0"
+dependencies = [
+ "sigil-core",
+ "sigil-layout",
+ "sigil-text",
+]
+
+[[package]]
 name = "sigil-layout"
 version = "0.1.0"
 dependencies = [
@@ -3893,6 +3902,7 @@ dependencies = [
  "pyo3",
  "sigil-compositor",
  "sigil-core",
+ "sigil-elements",
  "sigil-layout",
  "sigil-page",
  "sigil-picture",
