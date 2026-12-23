@@ -29,6 +29,12 @@ judged by how many rows it closes without knowing any of them.
 - **Absent**: the mechanism is missing. Nothing a sketch can put together
   draws it.
 
+One thing more is **set aside**: the catalogue draws it and this tree, on
+purpose, does not, because it is better made elsewhere and brought in, or
+written directly. It is no gap, and a sketch that reaches for it is counted
+by the rest of what it reaches for. What is set aside has
+[a table of its own](#what-is-set-aside).
+
 A count is of the catalogue's sketches whose source spells one of the
 words its row names; a sketch that is a directory counts once, over all
 its sources. A count says how often a thing was reached for, not how much
@@ -39,26 +45,26 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 142 |
+| every word is said | 153 |
 | nothing is absent, and something is by hand | 28 |
-| something is absent | 46 |
+| something is absent | 35 |
 
-Of the 46, one thing is absent for 39 and two for 7.
+Of the 35, one thing is absent for 33 and two for 2. Point operators, which
+are set aside, are counted in none of these: 16 sketches reach for them, 11
+of those with every other word said and 5 with something absent.
 
 ## What is absent
 
 "Alone" is the sketches for which the row is the only thing absent.
 Surfaces and lights lead: 21 sketches reach for them, and they are all that is
-absent for 16; points made on the device follow, with 16 and 11. For 33 of the
-46 everything absent is in the scene: its surfaces and lights, its points,
-its materials, the textures another library holds. For 7 it is in the 2D
-picture: annotations of a text, vertical text round a shape, an element
-turned in depth.
+absent for 20. For 22 of the 35 everything absent is in the scene: its
+surfaces and lights, its materials, the textures another library holds. For
+7 it is in the 2D picture: annotations of a text, vertical text round a
+shape, an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
-| Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 16 | `sun`, `lamp`, `spot`; colour, metal and roughness |
-| Point operators: points made, moved and drawn by passes on the device | `pop::` | 16 | 11 | `sigil.physics` moves points on the CPU with NumPy and `graphics.instances` draws them in one call |
+| Surfaces and lights past the plain ones: environment maps, lights with an area, clearcoat, transmission, anisotropy, sheen | `EnvironmentMap`, `rectLight`, `sphereLight`, `hemisphereLight`; `clearcoat`, `transmission`, `anisotropy`, `sheen` | 21 | 20 | `sun`, `lamp`, `spot`; colour, metal and roughness |
 | Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 4 | none |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a sheet in a world wears |
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
@@ -66,7 +72,17 @@ turned in depth.
 | Video | `media::Video` | 2 | 1 | none |
 | Substance materials | `substance::` | 1 | 1 | none |
 | Vertical text set round a shape | `contentFlowAround` on a vertical text | 1 | 1 | text set across flows round a float or a shape; a vertical text stands in a box |
-| Compute passes on the device | `diligent::runtime` | 1 | 0 | a fragment program over a frame, and the last frame fed back |
+| Compute passes on the device | `diligent::runtime` | 1 | 1 | a fragment program over a frame, and the last frame fed back |
+
+## What is set aside
+
+The catalogue draws these and this tree does not, on purpose. A row here is
+not work waiting: nothing is to be built for it, and its sketches are not
+counted as lacking it.
+
+| What the catalogue's sketches draw | Their words | Sketches | Why it is set aside | What a sketch does in its place |
+| --- | --- | ---: | --- | --- |
+| Point operators: points made, moved and drawn by passes on the device | `pop::` | 16 | a system of point operators is not one this renderer can hold whole; what such a system makes is better encoded in a format of its own and brought in | the result made in another program comes in as a texture or as data; or the points are written directly: `sigil.physics` moves points on the CPU with NumPy and `graphics.instances` draws them in one call, and a fragment program of the sketch's own runs over a frame with the last frame fed back |
 
 ## What is reached by hand
 
@@ -82,11 +98,11 @@ turned in depth.
 | A motif repeated along an outline, with a piece of its own at each corner | `brush::Pattern`, `CornerArt` | 1 | `sigil.arrange.along` the outline and a drawing put at each place by the pen; the corners from `Path.points` |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element |
 
-Of the 170 sketches for which nothing is absent, 142 have every word. With
-generated fills past the stock ones said there are 148; with effects that
-reach inside a glyph as well, 153; with messages sent back and served as
-well, 158; and with washes that bleed and lines bent by a field as well,
-163.
+Of the 181 sketches for which nothing is absent, 153 have every word. With
+generated fills past the stock ones said there are 159; with effects that
+reach inside a glyph as well, 164; with messages sent back and served as
+well, 169; and with washes that bleed and lines bent by a field as well,
+174.
 
 ## What is said
 
@@ -172,227 +188,228 @@ no row names, adds its row.
 ## Each sketch
 
 What each of the catalogue's sketches reaches for among the rows above,
-those with the least in the way first. A sketch with both cells empty has
-every word that was counted.
+those with the least in the way first. A sketch whose cells for what is
+absent and what is by hand are both empty has every word that was counted;
+what is set aside is told beside them and counts for neither.
 
-| Sketch | Absent | By hand |
-| --- | --- | --- |
-| `alpha_ground` |  |  |
-| `python_alpha_ground` |  |  |
-| `python_bundled_type` |  |  |
-| `python_document` |  |  |
-| `python_market_tape` |  |  |
-| `python_p5_page` |  |  |
-| `python_springs` |  |  |
-| `python_timeline` |  |  |
-| `andromeda_optical_lab` |  |  |
-| `p5_hello` |  |  |
-| `python_data_garden` |  |  |
-| `python_hello` |  |  |
-| `python_liquid_glass` |  |  |
-| `python_p5_bounce` |  |  |
-| `python_world_study` |  |  |
-| `stargate_slit_scan` |  |  |
-| `xcom_battlescape` |  |  |
-| `python_bindings` |  |  |
-| `python_numpy_bridge` |  |  |
-| `cjk_rules` |  |  |
-| `data_scales` |  |  |
-| `data_sources` |  |  |
-| `decay_step` |  |  |
-| `document_styles` |  |  |
-| `frame_inputs` |  |  |
-| `grid_layouts` |  |  |
-| `guest_picture` |  |  |
-| `hello` |  |  |
-| `live_settling` |  |  |
-| `motion_engine` |  |  |
-| `optical_kerning` |  |  |
-| `paint_boxes` |  |  |
-| `pixfont_dotsprite` |  |  |
-| `python_bloom_specimen` |  |  |
-| `python_instrument_board` |  |  |
-| `python_kit_pieces` |  |  |
-| `rich_slot_reserve` |  |  |
-| `text_paints` |  |  |
-| `text_wrap` |  |  |
-| `encode_write` |  |  |
-| `fibonacci` |  |  |
-| `nine_slice` |  |  |
-| `observable_reaction_diffusion` |  |  |
-| `p5_fractal_garden` |  |  |
-| `p5_mixed_forms` |  |  |
-| `p5_refractive_metaballs` |  |  |
-| `python_kit_specimen` |  |  |
-| `python_layer_stack` |  |  |
-| `resource_hub` |  |  |
-| `surface_components` |  |  |
-| `frame_grid` |  |  |
-| `material_atlas` |  |  |
-| `border_weave` |  |  |
-| `l_systems` |  |  |
-| `twoadvanced_equipment` |  |  |
-| `web_panel` |  |  |
-| `blend_options` |  |  |
-| `contour_poses` |  |  |
-| `packing` |  |  |
-| `pattern_sequence` |  |  |
-| `sdf_star` |  |  |
-| `winamp_base` |  |  |
-| `noise_shelf` |  |  |
-| `noise_sheet` |  |  |
-| `thaumonomicon` |  |  |
-| `evangelion` |  |  |
-| `fludd_monochord` |  |  |
-| `voyager_instruction_plate` |  |  |
-| `shadow_play` |  |  |
-| `nostromo_monitor` |  |  |
-| `channel_bind` |  |  |
-| `cue_deck` |  |  |
-| `feed_events` |  |  |
-| `float_planes` |  |  |
-| `guest_body` |  |  |
-| `paint_shelf` |  |  |
-| `lantern_room` |  |  |
-| `flocking` |  |  |
-| `blur_falloff` |  |  |
-| `matte_luma` |  |  |
-| `flow_fields` |  |  |
-| `crt_bloom` |  |  |
-| `routers_straight` |  |  |
-| `gif_frames` |  |  |
-| `tile_map` |  |  |
-| `penrose_paving` |  |  |
-| `bound_lane` |  |  |
-| `curve_shelf` |  |  |
-| `shape_tour` |  |  |
-| `operator_dial` |  |  |
-| `zellige` |  |  |
-| `chevreul_circle` |  |  |
-| `service_map` |  |  |
-| `composer_queries` |  |  |
-| `elastic_type` |  |  |
-| `karaoke_wipe` |  |  |
-| `rota_convocationis` |  |  |
-| `ds2_bench` |  |  |
-| `fallout2_charsheet` |  |  |
-| `dunhuang_star_chart` |  |  |
-| `text_on_path` |  |  |
-| `spacejam_1996` |  |  |
-| `borges_library` |  |  |
-| `constructivist_radio` |  |  |
-| `python_hello_compose` |  |  |
-| `paragraph_sheet` |  |  |
-| `python_entrances` |  |  |
-| `python_text_fx` |  |  |
-| `horizontal_flow` |  |  |
-| `annotated_margin` |  |  |
-| `bousen` |  |  |
-| `tategaki` |  |  |
-| `vagrant_story_target` |  |  |
-| `set_stagger` |  |  |
-| `cascade` |  |  |
-| `python_type_atelier` |  |  |
-| `aero_desktop` |  |  |
-| `flourish` |  |  |
-| `place_repeat_tiles` |  |  |
-| `genesis_fire` |  |  |
-| `hitman_verlet` |  |  |
-| `twoadvanced_v4` |  |  |
-| `brush_dynamics` |  |  |
-| `python_compose_stamps` |  |  |
-| `p5_liquid_layers` |  |  |
-| `form_system` |  |  |
-| `ksp_mapview` |  |  |
-| `eva_magi_defense` |  |  |
-| `loot_grid` |  |  |
-| `crossing_rule` |  |  |
-| `sigillum_aemeth` |  |  |
-| `coverage_boundary` |  |  |
-| `chrome_type` |  |  |
-| `vertigo_titles` |  |  |
-| `eva_magi_deliberation` |  |  |
-| `y2k_chrome` |  |  |
-| `persona_menu` |  |  |
-| `slitscan_2001` |  |  |
-| `astral_tome` |  |  |
-| `thunder_fulu` |  |  |
-| `minard_1869` |  |  |
-| `world_hud` |  |  |
-| `threaded_story` |  | paragraph breaks |
-| `shipping_forecast` |  | glyph passes |
-| `control_surfaces` |  | sending and serving |
-| `phone_sky` |  | sending and serving |
-| `feed_sky` |  | sending and serving |
-| `field_shelf` |  | fills past the stock ones |
-| `cde_motif` |  | fills past the stock ones |
-| `bg3_dice_roll` |  | open corners |
-| `ember_decode` |  | glyph passes |
-| `matrix_rain` |  | glyph passes |
-| `stock_materials` |  | fills past the stock ones |
-| `tonhalle_posters` |  | fills past the stock ones |
-| `axis_ripple` |  | glyph passes |
-| `wardnet_live` |  | sending and serving |
-| `kinetic_card` |  | glyph passes |
-| `nightingale_coxcomb` |  | fills past the stock ones |
-| `python_botanical_study` |  | bleeding washes |
-| `brush_botanical_study` |  | bleeding washes |
-| `brush_live_tutorial` |  | bleeding washes |
-| `brush_engine_atlas` |  | bleeding washes |
-| `path_booleans` |  | bent outlines |
-| `chladni_tab1` |  | scattered points |
-| `passive_tree` |  | open corners |
-| `psx_doom_fire` |  | fills past the stock ones |
-| `shahnameh_folio` |  | fills past the stock ones, bleeding washes |
-| `black_watch` |  | fills past the stock ones, bent outlines |
-| `spell_circle` |  | fills past the stock ones, sending and serving |
-| `stroke_atlas` |  | fills past the stock ones, open corners, motifs along an outline |
-| `mawarikomi` | vertical text round shapes |  |
-| `metroid_scan_visor` | depth |  |
-| `soft_boxes` | surfaces and lights |  |
-| `surface_lobes` | surfaces and lights |  |
-| `ocio_view` | OCIO |  |
-| `ruby_kenten` | annotations |  |
-| `warichu_placeholder` | annotations |  |
-| `pop_operators` | points |  |
-| `video_compose` | video |  |
-| `slang_portable` | surfaces and lights |  |
-| `deformed_cloud` | points |  |
-| `import_native` | device textures |  |
-| `mesh_attributes` | points |  |
-| `pop_sinks` | points |  |
-| `mesh_codecs` | points |  |
-| `first_light` | points |  |
-| `glow_trail` | points |  |
-| `python_flipbook_fire` | surfaces and lights |  |
-| `dart_flight` | points |  |
-| `yarn_marquee` | points |  |
-| `mesh_generators` | points |  |
-| `scene_surfaces` | points |  |
-| `card_flip` | depth |  |
-| `substance_swatches` | Substance |  |
-| `material_children` | surfaces and lights |  |
-| `environment_maps` | surfaces and lights |  |
-| `severance_macrodata` | surfaces and lights |  |
-| `lain_navi` | surfaces and lights |  |
-| `bullets_dropcap` | annotations |  |
-| `daemon_console` | OCIO |  |
-| `kumiko_asanoha` | annotations |  |
-| `cosmati` | surfaces and lights |  |
-| `python_plaque` | surfaces and lights |  |
-| `python_mixed_materials` | surfaces and lights |  |
-| `carved_marks` | surfaces and lights |  |
-| `painted_fields` | surfaces and lights |  |
-| `chaucer_astrolabe` | surfaces and lights |  |
-| `surface_lab` | surfaces and lights | fills past the stock ones |
-| `ceramic_glaze` | surfaces and lights | scattered points |
-| `sticker_collection` | device textures, video |  |
-| `metal_instrument` | depth, surfaces and lights |  |
-| `glass_forms` | surfaces and lights, points |  |
-| `compute_variant` | points, compute |  |
-| `flipbook_fire` | surfaces and lights, points |  |
-| `metal_linework` | surfaces and lights, points |  |
-| `shapeworks_lab` | surfaces and lights, points | bent outlines |
+| Sketch | Absent | By hand | Set aside |
+| --- | --- | --- | --- |
+| `alpha_ground` |  |  |  |
+| `python_alpha_ground` |  |  |  |
+| `python_bundled_type` |  |  |  |
+| `python_document` |  |  |  |
+| `python_market_tape` |  |  |  |
+| `python_p5_page` |  |  |  |
+| `python_springs` |  |  |  |
+| `python_timeline` |  |  |  |
+| `andromeda_optical_lab` |  |  |  |
+| `p5_hello` |  |  |  |
+| `python_data_garden` |  |  |  |
+| `python_hello` |  |  |  |
+| `python_liquid_glass` |  |  |  |
+| `python_p5_bounce` |  |  |  |
+| `python_world_study` |  |  |  |
+| `stargate_slit_scan` |  |  |  |
+| `xcom_battlescape` |  |  |  |
+| `python_bindings` |  |  |  |
+| `python_numpy_bridge` |  |  |  |
+| `cjk_rules` |  |  |  |
+| `data_scales` |  |  |  |
+| `data_sources` |  |  |  |
+| `decay_step` |  |  |  |
+| `document_styles` |  |  |  |
+| `frame_inputs` |  |  |  |
+| `grid_layouts` |  |  |  |
+| `guest_picture` |  |  |  |
+| `hello` |  |  |  |
+| `live_settling` |  |  |  |
+| `motion_engine` |  |  |  |
+| `optical_kerning` |  |  |  |
+| `paint_boxes` |  |  |  |
+| `pixfont_dotsprite` |  |  |  |
+| `python_bloom_specimen` |  |  |  |
+| `python_instrument_board` |  |  |  |
+| `python_kit_pieces` |  |  |  |
+| `rich_slot_reserve` |  |  |  |
+| `text_paints` |  |  |  |
+| `text_wrap` |  |  |  |
+| `encode_write` |  |  |  |
+| `fibonacci` |  |  |  |
+| `nine_slice` |  |  |  |
+| `observable_reaction_diffusion` |  |  |  |
+| `p5_fractal_garden` |  |  |  |
+| `p5_mixed_forms` |  |  |  |
+| `p5_refractive_metaballs` |  |  |  |
+| `python_kit_specimen` |  |  |  |
+| `python_layer_stack` |  |  |  |
+| `resource_hub` |  |  |  |
+| `surface_components` |  |  |  |
+| `frame_grid` |  |  |  |
+| `material_atlas` |  |  |  |
+| `border_weave` |  |  |  |
+| `l_systems` |  |  |  |
+| `twoadvanced_equipment` |  |  |  |
+| `web_panel` |  |  |  |
+| `blend_options` |  |  |  |
+| `contour_poses` |  |  |  |
+| `packing` |  |  |  |
+| `pattern_sequence` |  |  |  |
+| `sdf_star` |  |  |  |
+| `winamp_base` |  |  |  |
+| `noise_shelf` |  |  |  |
+| `noise_sheet` |  |  |  |
+| `thaumonomicon` |  |  |  |
+| `evangelion` |  |  |  |
+| `fludd_monochord` |  |  |  |
+| `voyager_instruction_plate` |  |  |  |
+| `shadow_play` |  |  |  |
+| `nostromo_monitor` |  |  |  |
+| `channel_bind` |  |  |  |
+| `cue_deck` |  |  |  |
+| `feed_events` |  |  |  |
+| `float_planes` |  |  |  |
+| `guest_body` |  |  |  |
+| `paint_shelf` |  |  |  |
+| `lantern_room` |  |  |  |
+| `flocking` |  |  |  |
+| `blur_falloff` |  |  |  |
+| `matte_luma` |  |  |  |
+| `flow_fields` |  |  |  |
+| `crt_bloom` |  |  |  |
+| `routers_straight` |  |  |  |
+| `gif_frames` |  |  |  |
+| `tile_map` |  |  |  |
+| `penrose_paving` |  |  |  |
+| `bound_lane` |  |  |  |
+| `curve_shelf` |  |  |  |
+| `shape_tour` |  |  |  |
+| `operator_dial` |  |  |  |
+| `zellige` |  |  |  |
+| `chevreul_circle` |  |  |  |
+| `service_map` |  |  |  |
+| `composer_queries` |  |  |  |
+| `elastic_type` |  |  |  |
+| `karaoke_wipe` |  |  |  |
+| `rota_convocationis` |  |  |  |
+| `ds2_bench` |  |  |  |
+| `fallout2_charsheet` |  |  |  |
+| `dunhuang_star_chart` |  |  |  |
+| `text_on_path` |  |  |  |
+| `spacejam_1996` |  |  |  |
+| `borges_library` |  |  |  |
+| `constructivist_radio` |  |  |  |
+| `python_hello_compose` |  |  |  |
+| `paragraph_sheet` |  |  |  |
+| `python_entrances` |  |  |  |
+| `python_text_fx` |  |  |  |
+| `horizontal_flow` |  |  |  |
+| `annotated_margin` |  |  |  |
+| `bousen` |  |  |  |
+| `tategaki` |  |  |  |
+| `vagrant_story_target` |  |  |  |
+| `set_stagger` |  |  |  |
+| `cascade` |  |  |  |
+| `python_type_atelier` |  |  |  |
+| `aero_desktop` |  |  |  |
+| `flourish` |  |  |  |
+| `place_repeat_tiles` |  |  |  |
+| `genesis_fire` |  |  |  |
+| `hitman_verlet` |  |  |  |
+| `twoadvanced_v4` |  |  |  |
+| `brush_dynamics` |  |  |  |
+| `python_compose_stamps` |  |  |  |
+| `p5_liquid_layers` |  |  |  |
+| `form_system` |  |  |  |
+| `ksp_mapview` |  |  |  |
+| `eva_magi_defense` |  |  |  |
+| `loot_grid` |  |  |  |
+| `crossing_rule` |  |  |  |
+| `sigillum_aemeth` |  |  |  |
+| `coverage_boundary` |  |  |  |
+| `chrome_type` |  |  |  |
+| `vertigo_titles` |  |  |  |
+| `eva_magi_deliberation` |  |  |  |
+| `y2k_chrome` |  |  |  |
+| `persona_menu` |  |  |  |
+| `slitscan_2001` |  |  |  |
+| `astral_tome` |  |  |  |
+| `thunder_fulu` |  |  |  |
+| `minard_1869` |  |  |  |
+| `world_hud` |  |  |  |
+| `threaded_story` |  | paragraph breaks |  |
+| `shipping_forecast` |  | glyph passes |  |
+| `control_surfaces` |  | sending and serving |  |
+| `phone_sky` |  | sending and serving |  |
+| `feed_sky` |  | sending and serving |  |
+| `field_shelf` |  | fills past the stock ones |  |
+| `cde_motif` |  | fills past the stock ones |  |
+| `bg3_dice_roll` |  | open corners |  |
+| `ember_decode` |  | glyph passes |  |
+| `matrix_rain` |  | glyph passes |  |
+| `stock_materials` |  | fills past the stock ones |  |
+| `tonhalle_posters` |  | fills past the stock ones |  |
+| `axis_ripple` |  | glyph passes |  |
+| `wardnet_live` |  | sending and serving |  |
+| `kinetic_card` |  | glyph passes |  |
+| `nightingale_coxcomb` |  | fills past the stock ones |  |
+| `python_botanical_study` |  | bleeding washes |  |
+| `brush_botanical_study` |  | bleeding washes |  |
+| `brush_live_tutorial` |  | bleeding washes |  |
+| `brush_engine_atlas` |  | bleeding washes |  |
+| `path_booleans` |  | bent outlines |  |
+| `chladni_tab1` |  | scattered points |  |
+| `passive_tree` |  | open corners |  |
+| `psx_doom_fire` |  | fills past the stock ones |  |
+| `shahnameh_folio` |  | fills past the stock ones, bleeding washes |  |
+| `black_watch` |  | fills past the stock ones, bent outlines |  |
+| `spell_circle` |  | fills past the stock ones, sending and serving |  |
+| `stroke_atlas` |  | fills past the stock ones, open corners, motifs along an outline |  |
+| `mawarikomi` | vertical text round shapes |  |  |
+| `metroid_scan_visor` | depth |  |  |
+| `soft_boxes` | surfaces and lights |  |  |
+| `surface_lobes` | surfaces and lights |  |  |
+| `ocio_view` | OCIO |  |  |
+| `ruby_kenten` | annotations |  |  |
+| `warichu_placeholder` | annotations |  |  |
+| `pop_operators` |  |  | points |
+| `video_compose` | video |  |  |
+| `slang_portable` | surfaces and lights |  |  |
+| `deformed_cloud` |  |  | points |
+| `import_native` | device textures |  |  |
+| `mesh_attributes` |  |  | points |
+| `pop_sinks` |  |  | points |
+| `mesh_codecs` |  |  | points |
+| `first_light` |  |  | points |
+| `glow_trail` |  |  | points |
+| `python_flipbook_fire` | surfaces and lights |  |  |
+| `dart_flight` |  |  | points |
+| `yarn_marquee` |  |  | points |
+| `mesh_generators` |  |  | points |
+| `scene_surfaces` |  |  | points |
+| `card_flip` | depth |  |  |
+| `substance_swatches` | Substance |  |  |
+| `material_children` | surfaces and lights |  |  |
+| `environment_maps` | surfaces and lights |  |  |
+| `severance_macrodata` | surfaces and lights |  |  |
+| `lain_navi` | surfaces and lights |  |  |
+| `bullets_dropcap` | annotations |  |  |
+| `daemon_console` | OCIO |  |  |
+| `kumiko_asanoha` | annotations |  |  |
+| `cosmati` | surfaces and lights |  |  |
+| `python_plaque` | surfaces and lights |  |  |
+| `python_mixed_materials` | surfaces and lights |  |  |
+| `carved_marks` | surfaces and lights |  |  |
+| `painted_fields` | surfaces and lights |  |  |
+| `chaucer_astrolabe` | surfaces and lights |  |  |
+| `surface_lab` | surfaces and lights | fills past the stock ones |  |
+| `ceramic_glaze` | surfaces and lights | scattered points |  |
+| `sticker_collection` | device textures, video |  |  |
+| `metal_instrument` | depth, surfaces and lights |  |  |
+| `glass_forms` | surfaces and lights |  | points |
+| `compute_variant` | compute |  | points |
+| `flipbook_fire` | surfaces and lights |  | points |
+| `metal_linework` | surfaces and lights |  | points |
+| `shapeworks_lab` | surfaces and lights | bent outlines | points |
 
 ## Written here
 
