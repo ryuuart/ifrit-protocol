@@ -13,6 +13,8 @@ __all__ = ["distance", "origin"]
 
 # The sides of a box as percentages of it.
 _SIDES = {"left": 0.0, "top": 0.0, "center": 50.0, "right": 100.0, "bottom": 100.0}
+# Those that are only across it, and those only down it.
+_ACROSS, _DOWN = ("left", "right"), ("top", "bottom")
 
 
 def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, bool]:
@@ -43,13 +45,26 @@ def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, b
 
 
 def origin(name: str, value, *, relative: bool = True) -> tuple[tuple[float | str, bool], tuple[float | str, bool]]:
-    """The point a turn holds still: two parts, across then down, each read as :func:`distance` reads it."""
-    parts = value.split() if isinstance(value, str) else value
-    if not isinstance(parts, (tuple, list)) or len(parts) != 2:
+    """A point of a box as CSS writes one: across then down, each a side or read as :func:`distance` reads it.
+
+    Two sides come in either order, and one part alone has the other in
+    the middle; beside a length a side stands in its own place.
+    """
+    parts = tuple(value.split()) if isinstance(value, str) else value
+    if not isinstance(parts, (tuple, list)) or not 1 <= len(parts) <= 2:
         raise TypeError(f"'{name}' takes two parts, across then down, such as ('0%', '100%') or 'left bottom', "
-                        f"not {value!r}")
-    return tuple(distance(name, f"{_SIDES[part]}%" if part in _SIDES else part, relative=relative)
-                 for part in parts)
+                        f"or one of them, not {value!r}")
+    across, down = parts if len(parts) == 2 else ("center", *parts) if _names(parts[0], _DOWN) else (*parts, "center")
+    if (_names(across, _DOWN) or _names(down, _ACROSS)) and _names(across, _SIDES) and _names(down, _SIDES):
+        across, down = down, across
+    if _names(across, _DOWN) or _names(down, _ACROSS):
+        raise ValueError(f"'{name}' takes a place across and then one down, such as 'left bottom', not {value!r}")
+    return tuple(distance(name, f"{_SIDES[part]}%" if _names(part, _SIDES) else part, relative=relative)
+                 for part in (across, down))
+
+
+def _names(part, sides) -> bool:
+    return isinstance(part, str) and part in sides
 
 
 def _along(length: tuple[float, bool] | None, extent: float) -> float:

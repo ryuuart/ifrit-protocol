@@ -1435,6 +1435,22 @@ def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
             box(**{name: value})
 
 
+def test_a_point_of_a_box_is_written_as_css_writes_one():
+    written = {
+        "left bottom": (0, 1), "bottom left": (0, 1), "right top": (1, 0), "top right": (1, 0), ("bottom", "left"): (0, 1),
+        "center top": (0.5, 0), "top center": (0.5, 0), "center left": (0, 0.5), "left center": (0, 0.5),
+        "top": (0.5, 0), "bottom": (0.5, 1), "left": (0, 0.5), "right": (1, 0.5), "center": (0.5, 0.5), "25%": (0.25, 0.5),
+        "25% bottom": (0.25, 1), "right 75%": (1, 0.75), "center center": (0.5, 0.5),
+    }
+    for value, (across, down) in written.items():
+        assert box(transform_origin=value).own["transform_origin"] == ((across, True), (down, True)), value
+    for value in ("top 25%", "25% left", "left right", "top bottom", "left left"):
+        with pytest.raises(ValueError, match="'transform_origin' takes a place across and then one down"):
+            box(transform_origin=value)
+    with pytest.raises(TypeError, match="'transform_origin' takes two parts"):
+        box(transform_origin="left top center")
+
+
 def test_a_box_casts_its_shadows_round_itself_and_into_itself():
     tree = Tree(60, 40, fill="#000000", padding=10)
     # A see-through box, a green shadow to its right over a wider white one, and a blue one four units into it.

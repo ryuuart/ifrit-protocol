@@ -239,7 +239,7 @@ def sweep(*stops, start=0.0, at="center", spread_method: str = "pad") -> Sweep:
 
 def _point(value) -> tuple:
     # A fill is laid against the box alone, with no type to take an em or a rem from.
-    return positions.origin("at", "center center" if value == "center" else value, relative=False)
+    return positions.origin("at", value, relative=False)
 
 
 # A gradient as CSS writes one, the parts between its commas, and the parts of one of those: brackets are kept whole.
@@ -295,7 +295,7 @@ def _named(words: list[str], kind: str) -> dict:
         word = words[index]
         if word == "at":
             point = words[index + 1:]
-            named["at"] = _position(point)
+            named["at"] = tuple(point)
             break
         if kind == "conic" and word == "from" and index + 1 < len(words):
             named["start"] = "0rad" if words[index + 1] == "0" else words[index + 1]
@@ -308,24 +308,6 @@ def _named(words: list[str], kind: str) -> dict:
             raise ValueError(f"'{word}' does not say where it is laid")
         index += 1
     return named
-
-
-def _position(words: list[str]) -> tuple[str, str]:
-    """A CSS position of one or two parts, as across then down."""
-    if len(words) == 1:
-        words = ["center", words[0]] if words[0] in ("top", "bottom") else [words[0], "center"]
-    if len(words) != 2:
-        raise ValueError(f"'{' '.join(words)}' is not a point: write across, then down")
-    across, down = words
-    return (down, across) if across in ("top", "bottom") or down in ("left", "right") else (across, down)
-
-
-def position(name: str, value) -> tuple:
-    """A point of a room, as CSS writes a position: one part or two, each a side, a length or a percentage."""
-    words = value.split() if isinstance(value, str) else value
-    if isinstance(words, (tuple, list)) and words and all(isinstance(word, str) for word in words):
-        words = _position(list(words))
-    return positions.origin(name, words)
 
 
 def _listed(parts: list[list[str]]) -> list:

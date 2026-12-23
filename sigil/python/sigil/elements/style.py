@@ -56,7 +56,7 @@ from sigil import _native
 from sigil import _position as positions
 from sigil import _travel as travel
 from sigil.text import STYLE as _TEXT_STYLE
-from . import border, effect, fill, ink
+from . import border, effect, ink
 from . import outline, shadow, stroke, transform, transition, variable
 from .held import held
 from .kept import Kept
@@ -344,7 +344,7 @@ READ = {
     "strikethrough": _truth,
     "align": _align,
     "fit": _fit,
-    "object_position": fill.position,
+    "object_position": positions.origin,
     "image_rendering": _rendering,
     "variables": variable.stated,
 }

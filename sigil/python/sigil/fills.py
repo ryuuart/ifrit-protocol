@@ -686,7 +686,7 @@ def tile(drawing: Drawing, *,
             _above_zero("size", amount)
     units, share = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in (across, down)))
     shown, natural, extent = _tile(drawing, units)
-    placed = _point("position", "center center" if position == "center" else position, relative=False)
+    placed = _point("position", position, relative=False)
     offset, place = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in placed))
     return shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
                   follows=tuple(float(side is None and not fit) for side in sides), position=offset,
