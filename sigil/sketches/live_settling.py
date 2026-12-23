@@ -34,9 +34,8 @@ INK = "rgb(84% 85% 88%)"
 
 SHEET = [
     kit.PLAIN_SHEET,
-    # The interface face in its cut for small sizes, and for the title in its larger one.
-    rule(":root", family="system-ui", variations="'opsz' 17"),
-    rule(".title", letter_spacing=-0.4, variations="'opsz' 28"),
+    rule(":root", family="system-ui"),
+    rule(".title", letter_spacing=-0.4),
     rule(".header", gap=8),
     rule(".content", gap=24),
     rule(".heading, .code", family="Menlo, monospace"),
