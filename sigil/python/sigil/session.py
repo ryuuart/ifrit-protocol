@@ -467,7 +467,7 @@ class Session:
         frame = None
         for moment in times:
             if frame is not None and frame.composition.feeds_back:
-                frame.feed()
+                frame.feed(scale)
             frame = self._frame(moment, None, scale)
         return frame
 
