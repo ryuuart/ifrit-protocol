@@ -210,6 +210,7 @@ pub(crate) fn run(font: &Font, size: f32, transform: Affine, glyph_transform: Op
         coords: Vec::new(),
         glyphs,
         paint: Paint::Solid(Color::parse("#8bd0bd").unwrap()),
+        paint_transform: Affine::IDENTITY,
         transform,
         glyph_transform,
         stroke: None,

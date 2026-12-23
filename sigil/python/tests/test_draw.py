@@ -1,8 +1,11 @@
 import math
 
+import numpy
 import pytest
 
-from sigil import Gradient, Graphics, Path, Transform, render_cpu
+import sigil
+from sigil import Gradient, Graphics, Image, Path, Transform, glyphs, render_cpu, text
+from sigil.painter import Painter, sources
 
 
 def test_a_graphics_records_what_it_is_told_and_draws_nothing():
@@ -359,3 +362,73 @@ def test_a_list_that_is_not_of_strokes_is_refused_by_what_it_holds():
     assert pen._state.strokes() == (("#000000", 1.0),)
     pen.stroke((0.5, 0.5, 0.5))
     assert pen._state.strokes() == (((0.5, 0.5, 0.5), 1.0),)
+
+
+SPECTRUM = Gradient.linear(20, 0, 220, 60, [(0, "#ff0000"), (0.5, "#00ff00"), (1, "#0000ff")])
+
+
+def lettered(paint, draw):
+    """What a pen that is moved and turned draws in a paint, and a rectangle of the paint over all there is."""
+    graphics, whole = Graphics(240, 120), Graphics(240, 120)
+    for pen in (graphics, whole):
+        pen.no_stroke()
+        pen.fill(paint)
+        pen.translate(5, -8)
+        pen.rotate(0.1)
+    whole.rect(-500, -500, 1000, 1000)
+    draw(graphics)
+    return graphics, whole
+
+
+def in_the_paint_of(drawn, whole):
+    """How many pixels ``drawn`` covers whole, each of which shows what ``whole`` shows there."""
+    drawn, whole = (numpy.frombuffer(image.rgba8(), numpy.uint8).reshape(-1, 4).astype(int) for image in (drawn, whole))
+    covered = drawn[:, 3] == 255
+    assert numpy.abs(drawn - whole)[covered].max(initial=0) <= 2
+    return covered.sum()
+
+
+def moved_letters(pen, setting):
+    for piece in glyphs.split(setting):
+        piece.draw(pen, 20, 30, glyphs.Move((0, 4 * piece.index), 0.2 * piece.index, (1.2, 0.9)))
+
+
+def own_paint(pen, setting):
+    paint = pen._state.fill
+    pen.fill("#ffffff")
+    for piece in glyphs.split(setting):
+        piece.draw(pen, 20, 30, paint=paint)
+    pen.glyph(setting, setting.glyphs[0], 10, 80, Transform.rotate(0.3), paint=paint)
+
+
+def outlined(pen, setting):
+    pen.stroke(pen._state.fill)
+    pen.stroke_weight(5)
+    pen.no_fill()
+    pen.text(setting, 20, 90)
+
+
+@pytest.mark.parametrize("draw", [
+    lambda pen, setting: pen.text(setting, 20, 90),
+    lambda pen, setting: pen.text("HMH", 120, 40, size=30, underline=True),
+    lambda pen, setting: pen.glyphs(setting, [setting.rest(glyph) for glyph in setting.glyphs], 20, 30),
+    lambda pen, setting: pen.text_along(setting, Path.line(10, 60, 230, 90), 12),
+    moved_letters, own_paint, outlined,
+], ids=["text", "a line under it", "placed glyphs", "along a path", "moved letters", "a paint of their own", "outlined"])
+@pytest.mark.parametrize("paint", [
+    SPECTRUM, Image.from_rgba8(4, 1, bytes([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255])).pattern(),
+], ids=["gradient", "pattern"])
+def test_a_paint_is_laid_from_the_pens_origin_under_text_as_under_a_shape(instrument, paint, draw):
+    setting = text.layout("HMMH", family=instrument, size=70, weight=700)
+    drawn, whole = (render_cpu(each.finish(), 240, 120) for each in lettered(paint, lambda pen: draw(pen, setting)))
+    assert in_the_paint_of(drawn, whole) > 100
+
+
+def test_a_paint_runs_through_text_on_the_device_as_on_the_cpu(needs_device, instrument):
+    setting = text.layout("HMMH", family=instrument, size=70, weight=700)
+    shown = []
+    for graphics in lettered(SPECTRUM, lambda pen: moved_letters(pen, setting)):
+        painter = Painter()
+        composed = painter.composition(graphics)
+        shown.append(sigil.device().render(composed._native(), sources(painter.surfaces, 1.0), 240, 120).image())
+    assert in_the_paint_of(*shown) > 100

@@ -117,6 +117,7 @@ mod tests {
             coords: Vec::new(),
             glyphs: (0..count).map(|id| Glyph { id, x: 0.0, y: 0.0 }).collect(),
             paint: ink().into(),
+            paint_transform: Affine::IDENTITY,
             transform: Affine::IDENTITY,
             glyph_transform: None,
             stroke: None,

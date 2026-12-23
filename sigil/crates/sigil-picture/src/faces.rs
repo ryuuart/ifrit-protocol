@@ -121,6 +121,7 @@ pub(crate) fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
         coords,
         glyphs,
         paint: _,
+        paint_transform: _,
         transform,
         glyph_transform,
         stroke,

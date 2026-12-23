@@ -582,6 +582,13 @@ class Picture:
         from the origin to `(width, height)`.
         """
 
+    def lay_paints(self, first: int, transform: _Transform | None = None) -> None:
+        """Lays the paint of every operation from the one numbered `first` on in
+        the coordinates `transform` places, whatever transform each is drawn
+        under, so that one gradient runs through them all as it runs through
+        a shape drawn there. A mark of many places keeps its own.
+        """
+
     def surfaces(self) -> list[str]:
         """The names of the surfaces this picture shows, each once, in the
         order they are first shown.

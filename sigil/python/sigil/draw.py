@@ -219,13 +219,16 @@ class Graphics:
     def fill(self, paint) -> None:
         """What shapes and text are filled with: a colour, a gradient, an image or a composition.
 
-        An image is laid once from the pen's origin and its edge carried
-        on; ``image.pattern()`` is the paint that repeats it.
+        A gradient's points and an image are laid from the pen's origin,
+        as a canvas lays them, whatever they paint: one gradient runs
+        through a shape and a text drawn side by side, and through every
+        letter that :meth:`glyphs` puts somewhere of its own. An image is
+        laid once and its edge carried on; ``image.pattern()`` is the
+        paint that repeats it.
 
         A composition is made at the size of this graphics and laid from
-        the origin of what it paints, as a gradient is: the pen's origin
-        for a shape, so that a shape is a window onto it, and the top
-        left of a text. A maker (another graphics, a page, a world) is
+        the pen's origin too, so that what it paints is a window onto it.
+        A maker (another graphics, a page, a world) is
         painted with as the composition that shows it. Either stays on
         the graphics device, so a frame painted with one is drawn there.
         """
@@ -804,11 +807,13 @@ class Graphics:
         top = y - {"baseline": set_text.baseline, "top": 0.0, "center": set_text.height / 2,
                    "bottom": set_text.height}[vertical]
         placed = self._state.transform @ Transform.translate(left, top)
+        first = len(self.picture)
         if self._state.fill is not None:
             set_text._draw(self.picture, placed, self._paint_of(self._state.fill))
         else:
             for paint, stroke_width in self._state.strokes():
                 set_text._draw(self.picture, placed, self._paint_of(paint), stroke_width)
+        self.picture.lay_paints(first, coefficients(self._state.transform))
         return set_text
 
     def glyph(self, layout: typesetting.Layout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
@@ -816,23 +821,28 @@ class Graphics:
         """Draws one glyph of a layout whose top left corner is at ``(x, y)``.
 
         ``transform`` turns and scales the glyph about its own origin on
-        the baseline, which is what moves letters one at a time.
+        the baseline, which is what moves letters one at a time. ``paint``
+        stands in place of the fill, and like it is laid from the pen's
+        origin.
         """
         where = Transform.translate(glyph.x, glyph.y)
         if transform is not None:
             where = where @ transform
         own = None if paint is None else self._paint_of(paint)
-        layout._draw_placed(self.picture, [typesetting.Placed(glyph.run, glyph.index, where, own)],
-                            self._state.transform @ Transform.translate(x, y), self._paint_of(self._state.fill))
+        self.glyphs(layout, [typesetting.Placed(glyph.run, glyph.index, where, own)], x, y)
 
     def glyphs(self, layout: typesetting.Layout, placed, x: float = 0.0, y: float = 0.0) -> None:
         """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
 
         ``(x, y)`` is where the layout's top left corner would be. A
         placed glyph with no paint of its own takes the current fill.
+        Either is laid from the pen's origin, wherever the glyph is put
+        and however it is turned.
         """
-        where = self._state.transform @ Transform.translate(x, y)
-        layout._draw_placed(self.picture, placed, where, self._paint_of(self._state.fill))
+        first = len(self.picture)
+        layout._draw_placed(self.picture, placed, self._state.transform @ Transform.translate(x, y),
+                            self._paint_of(self._state.fill))
+        self.picture.lay_paints(first, coefficients(self._state.transform))
 
     def text_along(self, content, path: Path, start: float = 0.0) -> list:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
@@ -842,8 +852,7 @@ class Graphics:
         """
         layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
         placed = layout.along(path, start)
-        layout._draw_placed(self.picture, placed, coefficients(self._state.transform),
-                            self._paint_of(self._state.fill))
+        self.glyphs(layout, placed)
         return placed
 
     # -- finishing -----------------------------------------------------

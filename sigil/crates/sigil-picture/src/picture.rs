@@ -279,6 +279,29 @@ impl Picture {
         }
     }
 
+    /// Lays the paint of every fill, stroke and glyph run from the
+    /// operation numbered `first` on in the coordinates `origin` places,
+    /// whatever transform each is drawn under, so that one gradient or image
+    /// runs through them all where it runs through a shape drawn there. An
+    /// operation whose transform leaves it no size keeps its paint where it
+    /// is, and so does a mark of many places.
+    pub fn lay_paints(&mut self, first: usize, origin: Affine) {
+        for op in self.ops.iter_mut().skip(first) {
+            let (paint, paint_transform, transform) = match op {
+                Op::Fill { paint, paint_transform, transform, .. } | Op::Stroke { paint, paint_transform, transform, .. } => {
+                    (paint, paint_transform, transform)
+                }
+                Op::Glyphs(run) => (&mut run.paint, &mut run.paint_transform, &mut run.transform),
+                _ => continue,
+            };
+            // What an operation can ink is the same however its paint lies,
+            // so nothing that was worked out of the picture is let go.
+            if !matches!(paint, Paint::Solid(_)) && transform.determinant() != 0.0 {
+                *paint_transform = transform.inverse() * origin;
+            }
+        }
+    }
+
     /// Records one operation as written. This is the door for a recorder
     /// that builds operations itself; the verbs beside it are shorthands
     /// over it.
@@ -457,5 +480,60 @@ mod tests {
         let mut picture = Picture::new();
         picture.pop();
         assert!(picture.is_empty());
+    }
+
+    /// Glyphs turned, scaled, slanted and stroked, a fill and a stroke, each
+    /// under a transform of its own, show at every pixel they cover the
+    /// colour a rectangle over the whole target shows there.
+    #[test]
+    fn paints_laid_in_one_place_run_through_shapes_and_glyphs_wherever_each_is_drawn() {
+        let origin = Affine::translate((6.0, 4.0)) * Affine::rotate(0.1);
+        let rainbow = peniko::Gradient::new_linear((0.0, 0.0), (180.0, 60.0)).with_stops([
+            peniko::Color::from_rgb8(255, 0, 0),
+            peniko::Color::from_rgb8(0, 255, 0),
+            peniko::Color::from_rgb8(0, 0, 255),
+        ]);
+        let font = crate::test_fonts::fonts().remove(0).1;
+        let mut drawn = Picture::new();
+        // One recorded before the first is left as it is.
+        drawn.fill(&Rect::new(0.0, 0.0, 1.0, 1.0), rainbow.clone(), Affine::translate((300.0, 0.0)));
+        for (index, slant) in [None, Some(Affine::skew(0.3, 0.0)), None].into_iter().enumerate() {
+            let step = index as f64;
+            let placed = Affine::translate((20.0 + 60.0 * step, 70.0 - 10.0 * step))
+                * Affine::rotate(0.4 * step)
+                * Affine::scale_non_uniform(1.0 + 0.5 * step, 1.0)
+                * Affine::translate((-12.0, -60.0));
+            let mut run = crate::test_fonts::run(&font, 40.0, origin * placed, slant);
+            run.glyphs.truncate(1);
+            run.stroke = (index == 2).then(|| Stroke::new(6.0));
+            run.paint = rainbow.clone().into();
+            drawn.glyphs(run);
+        }
+        drawn.fill(&Rect::new(0.0, 0.0, 9.0, 9.0), rainbow.clone(), Affine::translate((80.0, 80.0)) * Affine::scale(2.0));
+        drawn.stroke(&Rect::new(0.0, 0.0, 9.0, 9.0), &Stroke::new(3.0), rainbow.clone(), Affine::scale_about(3.0, (90.0, -10.0)));
+        drawn.glyphs(crate::test_fonts::run(&font, 9.0, Affine::scale(0.0), None));
+        drawn.lay_paints(1, origin);
+        assert_eq!(drawn.ops()[0], {
+            let mut first = Picture::new();
+            first.fill(&Rect::new(0.0, 0.0, 1.0, 1.0), rainbow.clone(), Affine::translate((300.0, 0.0)));
+            first.ops()[0].clone()
+        });
+
+        let mut whole = Picture::new();
+        whole.fill(&Rect::new(-500.0, -500.0, 500.0, 500.0), rainbow, origin);
+        let render = |picture: &Picture| crate::cpu::render(picture, 200.0, 110.0, &crate::cpu::Options::default()).unwrap();
+        let (drawn, whole) = (render(&drawn), render(&whole));
+        let mut covered = [0; 4];
+        for x in 0..200 {
+            for y in 0..110 {
+                let (ink, ground) = (drawn.pixel(x, y), whole.pixel(x, y));
+                if ink[3] == 255 {
+                    covered[x as usize / 50] += 1;
+                    let apart = (0..3).map(|channel| ink[channel].abs_diff(ground[channel])).max();
+                    assert!(apart <= Some(2), "{ink:?} at ({x}, {y}) where {ground:?} lies");
+                }
+            }
+        }
+        assert!(covered.iter().all(|pixels| *pixels > 100), "{covered:?}");
     }
 }

@@ -550,6 +550,15 @@ impl Picture {
         self.inner.surface(name, width, height, affine(transform), opacity);
     }
 
+    /// Lays the paint of every operation from the one numbered `first` on in
+    /// the coordinates `transform` places, whatever transform each is drawn
+    /// under, so that one gradient runs through them all as it runs through
+    /// a shape drawn there. A mark of many places keeps its own.
+    #[pyo3(signature = (first, transform=None))]
+    fn lay_paints(&mut self, first: usize, transform: Option<[f64; 6]>) {
+        self.inner.lay_paints(first, affine(transform));
+    }
+
     /// The names of the surfaces this picture shows, each once, in the
     /// order they are first shown.
     fn surfaces(&self) -> Vec<String> {
