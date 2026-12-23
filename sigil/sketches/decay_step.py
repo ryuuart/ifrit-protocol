@@ -12,8 +12,6 @@ EDIT THESE FIRST
   PERIOD — the phase's loop and the spring's period, seconds.
 """
 
-from math import exp, floor, pi
-
 from sigil import kit, motion, sketch
 from sigil.elements import Tree
 from sigil.plot import axis, line, plot, rules
@@ -34,8 +32,7 @@ def curve(shape, stroke=COLORS.figure):
 
 def settling(ratio):
     """A spring let go at rest toward 0.9, by its damping ratio: under 1 it rings, over 1 it never crosses."""
-    pace = 2 * pi / PERIOD
-    return lambda time: motion.spring(time, 0, 0.9, stiffness=pace ** 2, damping=2 * ratio * pace)
+    return lambda time: motion.spring(time, 0, 0.9, period=PERIOD, damping_ratio=ratio)
 
 
 def reading(label, code, caption, *curves, divisions=1, ceiling=1, height=150):
@@ -45,7 +42,7 @@ def reading(label, code, caption, *curves, divisions=1, ceiling=1, height=150):
             axis("x", ticks=(), stroke=COLORS.rule),
             rules(x=[SPAN * index / divisions for index in range(1, divisions)], stroke=GRID),
             *curves,
-            x=(0, SPAN), y=(0, ceiling), flex_grow=1, min_height=0,
+            x=(0, SPAN), y=(0, ceiling), flex_grow=1,
         ), height=height, padding=10),
         label=label, code=code, caption=caption,
     )
@@ -60,10 +57,10 @@ class DecayStep:
                 reading("HOLD THE TIME", "quantizeTime(t, 4 Hz) / 3",
                         "Seconds held between steps. Grey is the continuous clock.",
                         curve(lambda time: time / SPAN, COLORS.ash),
-                        curve(lambda time: floor(time * RATE) / RATE / SPAN), divisions=12),
+                        curve(lambda time: motion.hold(time, frequency=RATE) / SPAN), divisions=12),
                 reading("COUNT THE STEPS", "stepIndex(t, 4 Hz) / 12",
                         "The same boundaries, returned as an integer for a frame or cursor.",
-                        curve(lambda time: floor(time * RATE) / (SPAN * RATE), BLUE), divisions=12),
+                        curve(lambda time: motion.step_index(time, frequency=RATE) / (SPAN * RATE), BLUE), divisions=12),
                 reading("REPEAT A PHASE", "phase(t, 0.8 s)",
                         "Wrap to zero every 0.8 seconds. The value remains in [0, 1).",
                         curve(lambda time: motion.loop(time, PERIOD))),
@@ -72,7 +69,7 @@ class DecayStep:
             kit.comparison(
                 reading("FORGET AN EVENT", "decay(age, τ = 0.6 s)",
                         "Each grid interval is one time constant: 36.8% remains after τ. No fixed end.",
-                        curve(lambda age: exp(-age / TAU)), divisions=5, height=200),
+                        curve(lambda age: motion.decay(age, TAU)), divisions=5, height=200),
                 reading("CARRY THE VELOCITY", "spring · period 0.8 s · three damping ratios",
                         "Coral 0.25: ringing · gold 0.6: smaller overshoot · blue 1.2: no crossing",
                         curve(settling(0.25), CORAL), curve(settling(0.6)), curve(settling(1.2), BLUE),
