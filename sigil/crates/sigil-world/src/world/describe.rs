@@ -15,15 +15,11 @@ use sigil_core::{Error, Result};
 
 use super::World;
 use super::bodies::{Bodies, Body};
-use super::finish::{Curve, Finish};
+use super::finish::Finish;
+use super::lights::{ENDLESS, spawn_light};
+use super::materials::build_material;
 use super::shadows;
-use super::textures::Worn;
-use crate::scene::{self, Alpha, Light, Scene, Tonemap};
-
-/// How far a light with no range of its own is told to reach. The renderer
-/// takes some light off all the way to where it ends, which this is far
-/// enough away for no scene to show.
-const ENDLESS: f32 = 1.0e7;
+use crate::scene::{self, Light, Scene, Tonemap};
 
 pub(super) struct Placed {
     entity: Entity,
@@ -256,79 +252,6 @@ pub(super) fn color(color: sigil_core::Color) -> Color {
     Color::srgba(color.r, color.g, color.b, color.a)
 }
 
-fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
-    match light {
-        Light::Directional {
-            direction,
-            color: tint,
-            illuminance,
-            shadows: casts,
-        } => world
-            .spawn((
-                DirectionalLight {
-                    color: color(*tint),
-                    illuminance: *illuminance,
-                    shadow_maps_enabled: *casts,
-                    shadow_normal_bias: shadows::LIFT,
-                    shadow_depth_bias: shadows::NUDGE,
-                    ..default()
-                },
-                Transform::IDENTITY.looking_to(Vec3::from(*direction), up_for(Vec3::from(*direction))),
-            ))
-            .id(),
-        Light::Point {
-            position,
-            color: tint,
-            intensity,
-            range,
-            shadows: casts,
-        } => world
-            .spawn((
-                PointLight {
-                    color: color(*tint),
-                    intensity: *intensity,
-                    range: range.unwrap_or(ENDLESS),
-                    shadow_maps_enabled: *casts,
-                    shadow_normal_bias: shadows::LIFT,
-                    shadow_depth_bias: shadows::NUDGE,
-                    shadow_map_near_z: shadows::NEAREST,
-                    ..default()
-                },
-                Transform::from_translation(Vec3::from(*position)),
-            ))
-            .id(),
-        Light::Spot {
-            position,
-            target,
-            color: tint,
-            intensity,
-            range,
-            inner_cone_angle,
-            outer_cone_angle,
-            shadows: casts,
-        } => {
-            let toward = Vec3::from(*target) - Vec3::from(*position);
-            world
-                .spawn((
-                    SpotLight {
-                        color: color(*tint),
-                        intensity: *intensity,
-                        range: range.unwrap_or(ENDLESS),
-                        outer_angle: *outer_cone_angle,
-                        inner_angle: *inner_cone_angle,
-                        shadow_maps_enabled: *casts,
-                        shadow_normal_bias: shadows::LIFT,
-                        shadow_depth_bias: shadows::NUDGE,
-                        shadow_map_near_z: shadows::NEAREST,
-                        ..default()
-                    },
-                    Transform::from_translation(Vec3::from(*position)).looking_to(toward, up_for(toward)),
-                ))
-                .id()
-        }
-    }
-}
-
 /// The parts of a view that are each lit by the lights that reach them, as
 /// many as the renderer makes of its own accord. They lie as deep as the
 /// view and the scene do, and not as deep as the lights of the frame before
@@ -360,12 +283,6 @@ fn check_depth(camera: &scene::Camera) -> Result<()> {
         return Err(Error::new(format!("a camera's near is less than its far, and {near} is not less than {far}")));
     }
     Ok(())
-}
-
-/// An up direction that is never along `direction`, so that looking along
-/// it is always defined.
-fn up_for(direction: Vec3) -> Vec3 {
-    if direction.normalize_or_zero().dot(Vec3::Y).abs() > 0.999 { Vec3::Z } else { Vec3::Y }
 }
 
 /// Refuses a mesh whose lists do not describe whole triangles.
@@ -428,37 +345,5 @@ fn unoriented(mesh: &scene::Mesh) -> Mesh {
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.to_vec())
             .with_inserted_indices(Indices::U32(indices.to_vec())),
-    }
-}
-
-pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> Finish {
-    let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
-    // The renderer takes the light a surface gives off through the camera's
-    // exposure; what it is given is what that leaves as stated at an
-    // exposure of one.
-    let [red, green, blue] = material.emissive.map(|part| part / Exposure::default().exposure());
-    let base = StandardMaterial {
-        base_color: color(material.color),
-        base_color_texture: texture(&material.texture),
-        emissive: LinearRgba::rgb(red, green, blue),
-        emissive_exposure_weight: 1.0,
-        emissive_texture: texture(&material.emissive_texture),
-        metallic: material.metallic,
-        perceptual_roughness: material.roughness,
-        metallic_roughness_texture: texture(&material.surface_texture),
-        normal_map_texture: texture(&material.normal_texture),
-        unlit: material.unlit,
-        double_sided: material.double_sided,
-        cull_mode: if material.double_sided { None } else { Some(bevy::render::render_resource::Face::Back) },
-        alpha_mode: match material.alpha {
-            Alpha::Opaque => AlphaMode::Opaque,
-            Alpha::Blend => AlphaMode::Blend,
-            Alpha::Mask(threshold) => AlphaMode::Mask(threshold),
-        },
-        ..default()
-    };
-    Finish {
-        base,
-        extension: Curve { drawn: !material.unlit },
     }
 }

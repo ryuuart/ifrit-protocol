@@ -11,7 +11,8 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use super::describe::{build_material, color};
+use super::describe::color;
+use super::materials::build_material;
 use super::finish::Finish;
 use super::textures::Worn;
 use crate::scene;
