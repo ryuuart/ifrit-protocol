@@ -26,6 +26,7 @@ use crate::scene::{Light, Scene};
 mod bodies;
 mod describe;
 mod finish;
+mod shadows;
 mod surroundings;
 mod textures;
 

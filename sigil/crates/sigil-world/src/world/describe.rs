@@ -16,6 +16,7 @@ use sigil_core::{Error, Result};
 use super::World;
 use super::bodies::{Bodies, Body};
 use super::finish::{Curve, Finish};
+use super::shadows;
 use super::textures::Worn;
 use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
@@ -29,6 +30,8 @@ pub(super) struct Placed {
     pub(super) described: scene::Object,
     mesh: Handle<Mesh>,
     material: Handle<Finish>,
+    /// How far the object reaches from its own origin, before it is scaled.
+    pub(super) radius: f32,
     /// The bodies the object is drawn as, where it is drawn at many places.
     bodies: Option<Bodies>,
 }
@@ -194,10 +197,14 @@ impl World {
                         },
                         mesh,
                         material,
+                        radius: shadows::radius(object),
                         bodies: object.instances.is_some().then(Bodies::default),
                     }
                 }
             };
+            if placed.described.mesh != object.mesh || placed.described.instances != object.instances {
+                placed.radius = shadows::radius(object);
+            }
             if let (Some(bodies), Some(instances)) = (&mut placed.bodies, &object.instances) {
                 let body = Body {
                     object: placed.entity,
@@ -220,6 +227,14 @@ impl World {
             world.despawn(gone.entity);
         }
         self.objects = kept;
+        if scene.lights.iter().any(|light| matches!(light, Light::Directional { shadows: true, .. })) {
+            let cascades = shadows::cascades(&scene.camera, self.objects.values());
+            for (entity, light) in self.lights.iter().zip(&scene.lights) {
+                if matches!(light, Light::Directional { .. }) {
+                    world.entity_mut(*entity).insert(cascades.clone());
+                }
+            }
+        }
         self.described = Some(scene.clone());
         Ok(())
     }
@@ -235,13 +250,15 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
             direction,
             color: tint,
             illuminance,
-            shadows,
+            shadows: casts,
         } => world
             .spawn((
                 DirectionalLight {
                     color: color(*tint),
                     illuminance: *illuminance,
-                    shadow_maps_enabled: *shadows,
+                    shadow_maps_enabled: *casts,
+                    shadow_normal_bias: shadows::LIFT,
+                    shadow_depth_bias: shadows::NUDGE,
                     ..default()
                 },
                 Transform::IDENTITY.looking_to(Vec3::from(*direction), up_for(Vec3::from(*direction))),
@@ -252,14 +269,17 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
             color: tint,
             intensity,
             range,
-            shadows,
+            shadows: casts,
         } => world
             .spawn((
                 PointLight {
                     color: color(*tint),
                     intensity: *intensity,
                     range: range.unwrap_or(ENDLESS),
-                    shadow_maps_enabled: *shadows,
+                    shadow_maps_enabled: *casts,
+                    shadow_normal_bias: shadows::LIFT,
+                    shadow_depth_bias: shadows::NUDGE,
+                    shadow_map_near_z: shadows::NEAREST,
                     ..default()
                 },
                 Transform::from_translation(Vec3::from(*position)),
@@ -272,7 +292,7 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
             intensity,
             range,
             angle,
-            shadows,
+            shadows: casts,
         } => {
             let toward = Vec3::from(*target) - Vec3::from(*position);
             world
@@ -283,7 +303,10 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
                         range: range.unwrap_or(ENDLESS),
                         outer_angle: *angle,
                         inner_angle: *angle * 0.8,
-                        shadow_maps_enabled: *shadows,
+                        shadow_maps_enabled: *casts,
+                        shadow_normal_bias: shadows::LIFT,
+                        shadow_depth_bias: shadows::NUDGE,
+                        shadow_map_near_z: shadows::NEAREST,
                         ..default()
                     },
                     Transform::from_translation(Vec3::from(*position)).looking_to(toward, up_for(toward)),

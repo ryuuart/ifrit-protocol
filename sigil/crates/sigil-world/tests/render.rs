@@ -689,6 +689,101 @@ fn many_lights_that_come_at_once_all_light_the_frame_they_come_in() {
     }
 }
 
+/// A ground with bodies on it, seen from above under one light, with every
+/// length `unit` times what it is.
+fn stood(unit: f32, light: &Light) -> Scene {
+    let long = |point: [f32; 3]| point.map(|part| part * unit);
+    let matte = |tone: f32| Material { color: Color::rgb(tone, tone, tone), roughness: 1.0, ..Material::default() };
+    let at = |key: &str, mesh: Mesh, tone: f32, translation: [f32; 3]| Object {
+        translation: long(translation),
+        ..object(key, mesh, matte(tone))
+    };
+    Scene {
+        camera: Camera {
+            position: long([1.5, 5.0, 6.0]),
+            near: 0.1 * unit,
+            far: 100.0 * unit,
+            ..Camera::default()
+        },
+        ambient: Ambient { brightness: 0.0, ..Ambient::default() },
+        lights: vec![match light.clone() {
+            Light::Point { position, color, intensity, range, shadows } => Light::Point {
+                position: long(position),
+                intensity: intensity * unit * unit,
+                range: range.map(|range| range * unit),
+                color,
+                shadows,
+            },
+            Light::Spot { position, target, color, intensity, range, angle, shadows } => Light::Spot {
+                position: long(position),
+                target: long(target),
+                intensity: intensity * unit * unit,
+                range: range.map(|range| range * unit),
+                color,
+                angle,
+                shadows,
+            },
+            sun => sun,
+        }],
+        objects: vec![
+            at("ground", Mesh::Box { size: long([6.0, 0.4, 6.0]) }, 0.9, [0.0, -0.2, 0.0]),
+            at("ball", Mesh::Sphere { radius: 0.6 * unit }, 0.7, [-0.8, 0.6, 0.3]),
+            at("block", Mesh::Box { size: long([0.7, 1.2, 0.7]) }, 0.7, [0.9, 0.6, -0.4]),
+        ],
+        tonemap: Tonemap::None,
+        ..Scene::default()
+    }
+}
+
+#[test]
+fn shadows_are_the_same_whatever_unit_a_scene_is_in() {
+    let Some(opened) = Opened::new() else { return };
+    let (width, height) = (320, 240);
+    let lumens = 0.8 * WHITE * PI * 4.0 * PI * 9.0;
+    let sun = |shadows| Light::Directional {
+        direction: [-0.6, -1.0, -0.4],
+        color: Color::WHITE,
+        illuminance: 0.8 * WHITE * PI,
+        shadows,
+    };
+    let lamp = |shadows| Light::Point {
+        position: [2.4, 0.9, 1.6],
+        color: Color::WHITE,
+        intensity: lumens,
+        range: Some(7.0),
+        shadows,
+    };
+    let spot = |shadows| Light::Spot {
+        position: [2.0, 2.6, 2.0],
+        target: [0.0; 3],
+        color: Color::WHITE,
+        intensity: lumens,
+        range: None,
+        angle: 0.7,
+        shadows,
+    };
+    let lights: [&dyn Fn(bool) -> Light; 3] = [&sun, &lamp, &spot];
+    for light in lights {
+        let mut world = opened.world(width, height).unwrap();
+        let mut shown = |unit: f32, shadows: bool| world.render(&stood(unit, &light(shadows))).unwrap();
+        let apart = |one: &[u8], other: &[u8]| {
+            one.chunks(4).zip(other.chunks(4)).filter(|(one, other)| one[0].abs_diff(other[0]) > 12).count()
+        };
+        let metre = shown(1.0, true);
+        // The bodies cast shadows, and those are of the same places at any
+        // size, but for a pixel here and there along their edges.
+        let cast = apart(&metre, &shown(1.0, false));
+        assert!((500..15000).contains(&cast), "{:?} casts on {cast} pixels", light(true));
+        // A map of a sun's shadows is no less than a unit across, which is
+        // coarse for a scene that is smaller.
+        let small = !matches!(light(true), Light::Directional { .. });
+        for unit in [0.01, 0.1, 30.0, 400.0].into_iter().filter(|unit| small || *unit > 1.0) {
+            let other = apart(&metre, &shown(unit, true));
+            assert!(other < 60, "{:?} at {unit} is another picture in {other} pixels", light(true));
+        }
+    }
+}
+
 const TONEMAPS: [Tonemap; 7] = [
     Tonemap::None,
     Tonemap::Reinhard,
@@ -748,6 +843,26 @@ fn opened_with_orange(opened: &Opened) -> World {
     let mut world = opened.world(SIZE, SIZE).unwrap();
     world.set_texture("orange", 1, 1, vec![255, 148, 51, 255], Texel::Color).unwrap();
     world
+}
+
+#[test]
+fn a_suns_shadows_follow_the_scene_as_it_grows_and_shrinks() {
+    let Some(opened) = Opened::new() else { return };
+    let sun = Light::Directional {
+        direction: [-0.6, -1.0, -0.4],
+        color: Color::WHITE,
+        illuminance: 0.8 * WHITE * PI,
+        shadows: true,
+    };
+    let mut far = stood(1.0, &sun);
+    far.objects[2].translation[2] = -60.0;
+    let mut looked = stood(1.0, &sun);
+    looked.camera.target = looked.camera.position;
+    let mut kept = opened.world(160, 120).unwrap();
+    for scene in [stood(1.0, &sun), far, stood(300.0, &sun), looked, stood(1.0, &sun)] {
+        let fresh = opened.world(160, 120).unwrap().render(&scene);
+        assert_eq!(kept.render(&scene).ok(), fresh.ok());
+    }
 }
 
 #[test]
