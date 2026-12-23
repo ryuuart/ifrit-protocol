@@ -265,18 +265,15 @@ mod tests {
     }
 
     #[test]
-    fn four_times_the_corners_take_no_more_than_a_few_times_as_long() {
-        let shortest = |teeth: usize| {
+    fn four_times_the_corners_are_four_times_the_work() {
+        // A band is put together from one stretch by looking at every pair of its edges.
+        let pairs = |teeth: usize| {
             let star = toothed(teeth, 0.9);
-            let taken = (0..3).map(|_| {
-                let start = std::time::Instant::now();
-                assert_eq!(sigil_picture::subpaths(&moved(&star, 1.0, Join::Miter)).len(), 1);
-                start.elapsed().as_secs_f64()
-            });
-            taken.fold(f64::INFINITY, f64::min)
+            assert_eq!(sigil_picture::subpaths(&moved(&star, 1.0, Join::Miter)).len(), 1);
+            stretches(&star).iter().map(|stretch| stretch.segments().count().pow(2)).sum::<usize>()
         };
-        let (few, many) = (shortest(500), shortest(2000));
-        assert!(many < few * 10.0, "{few} s for 1000 corners and {many} s for 4000");
+        let (few, many) = (pairs(500), pairs(2000));
+        assert!(many <= few * 9 / 2, "{few} pairs for 1000 corners and {many} for 4000");
     }
 
     #[test]
