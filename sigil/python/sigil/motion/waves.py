@@ -109,7 +109,10 @@ def step_index(time: Any, *, frequency: float | None = None, period: float | str
 def _step_length(frequency: float | None, period: float | str | None) -> float:
     if period is not None and frequency is not None:
         raise ValueError("steps take a frequency or a period, not both")
-    name, given = ("frequency", 1.0 if frequency is None else frequency) if period is None else ("period", seconds(period))
+    if period is None:
+        name, given = "frequency", 1.0 if frequency is None else frequency
+    else:
+        name, given = "period", seconds(period)
     if not 0.0 < given < math.inf:
         raise ValueError(f"'{name}' of a step is more than 0 and has an end, not {given!r}")
     return 1.0 / given if period is None else given

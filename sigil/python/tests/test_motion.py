@@ -122,7 +122,8 @@ def test_a_stagger_sets_out_from_its_origin_and_each_item_waits_for_its_neighbou
     turns = {"first": [0, 1, 2, 3, 4], "last": [4, 3, 2, 1, 0], "center": [2, 1, 0, 1, 2], "edges": [0, 1, 2, 1, 0],
              1: [1, 0, 1, 2, 3]}
     for origin, delays in turns.items():
-        assert [motion.stagger(index, 2, 1, count=5, origin=origin) for index in range(5)] == [1 + 2 * turn for turn in delays]
+        begun = [motion.stagger(index, 2, 1, count=5, origin=origin) for index in range(5)]
+        assert begun == [1 + 2 * turn for turn in delays], origin
     assert [motion.stagger(index, 1, count=4, origin="center") for index in range(4)] == [1, 0, 0, 1]
     assert [motion.stagger(index, 1, count=4, origin="edges") for index in range(4)] == [0, 1, 1, 0]
     with pytest.raises(TypeError, match="'count'"):

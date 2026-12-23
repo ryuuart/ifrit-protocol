@@ -104,7 +104,8 @@ def test_a_time_is_held_between_steps_and_the_steps_are_counted():
     for rate in (24, 60, 100):  # a clock that ticks at the rate takes one step a tick, rounding or not
         ticks = [tick / rate for tick in range(2000)]
         assert [motion.step_index(time, frequency=rate) for time in ticks] == list(range(2000))
-        assert all(motion.hold(motion.hold(time, period=0.3), period=0.3) == motion.hold(time, period=0.3) for time in ticks)
+        held = [motion.hold(time, period=0.3) for time in ticks]
+        assert [motion.hold(time, period=0.3) for time in held] == held
     with pytest.raises(ValueError, match="not both"):
         motion.hold(1, frequency=1, period=1)
     for name in ("frequency", "period"):
@@ -125,6 +126,15 @@ def test_an_envelope_rises_settles_holds_and_is_let_go_from_where_it_is():
 def test_an_envelope_of_less_than_no_time_is_let_go_at_once():
     assert [motion.envelope(time, -5, release=2) for time in (-1, 0, 1, 2)] == [
         motion.envelope(time, 0, release=2) for time in (-1, 0, 1, 2)] == [0, 1, 0.5, 0]
+
+
+def test_a_decay_loses_the_same_share_in_every_time_constant():
+    levels = [motion.decay(time, "500ms") for time in (-1, 0, 0.5, 1)]
+    assert levels == pytest.approx([0, 1, math.exp(-1), math.exp(-2)])
+    assert 0 < motion.decay(20, 0.5) < 1e-15
+    assert motion.decay(1, math.inf) == 1
+    with pytest.raises(ValueError, match="'time_constant'"):
+        motion.decay(1, 0)
 
 
 def test_chance_answers_the_same_for_the_same_seed_and_index():
@@ -214,6 +224,7 @@ def test_an_array_of_times_answers_as_each_time_does():
           for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
         lambda t: motion.noise(t, 2, 5, frequency=3, seed="a", octaves=3),
         lambda t: motion.hold(t, frequency=3), lambda t: motion.step_index(t, frequency=3),
+        lambda t: motion.decay(t, 0.4),
     ]
     with numpy.errstate(all="raise"):
         for signal in signals:
