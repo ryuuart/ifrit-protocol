@@ -21,7 +21,7 @@ EDIT THESE FIRST
 from math import cos, pi, radians, sin, tau
 
 from sigil import sketch
-from sigil.compositor import layer, previous, shader, solid, stack
+from sigil.compositor import shader, solid, stack
 from sigil.world import World, box, camera, group, lamp, scene, sheet, sphere, spot, sun, torus
 
 WIDTH, HEIGHT = 1280, 720
@@ -108,6 +108,4 @@ class ShadowPlay:
         self.spotted_slab.render(scene(FORMS, SLAB, moving, VIEW, ambient=0, tonemap="none"))
         self.cube.render(scene(cube, steady, moving, VIEW, ambient=ambient, tonemap="none"))
         lit = shader(DEVELOPED, self.forms, self.spotted, self.spotted_slab, self.slab, self.cube, exposure=EXPOSURE)
-        # workaround: a spot lights nothing in the first two frames its world
-        # draws, and a still draws only its own frame unless one reads the last.
-        return stack(layer(previous(), opacity=0), solid("#0b0c0f"), lit, self.bulb)
+        return stack(solid("#0b0c0f"), lit, self.bulb)
