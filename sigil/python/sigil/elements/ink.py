@@ -8,8 +8,8 @@ the text of a CSS gradient is the fill it states. A fill laid against the
 box, made by :mod:`sigil.elements.fill` or a function of the box's size,
 is taken by ``fill`` and ``stroke`` alone, since a border, an outline and
 a text's glyphs are not laid against a box. ``"currentcolor"`` is the ink
-of the element, taken by what is drawn along its edge. Anything else is
-refused, naming the declaration.
+of the element, and as an ``ink`` that of the element it is in, as CSS has
+it of ``color``. Anything else is refused, naming the declaration.
 """
 
 from __future__ import annotations
@@ -30,10 +30,6 @@ CURRENT = "currentcolor"
 
 # The declarations whose paint may be laid against the box.
 _LAID = frozenset({"fill", "stroke"})
-# The declarations that may name the element's own ink.
-_CURRENT = frozenset({"stroke", "outline_color", "border_color", "border_top_color", "border_right_color",
-                      "border_bottom_color", "border_left_color"})
-
 _PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, an "
                "image's pattern, a composition, or a surface's name with its width and height, such as "
                "('feed', 640, 360)")
@@ -54,7 +50,7 @@ def _takes(name: str) -> str:
 def read(name: str, value):
     """The colour or the paint ``value`` states for the declaration ``name``, as painting takes it."""
     if isinstance(value, str):
-        if name in _CURRENT and value.strip().lower() == CURRENT:
+        if value.strip().lower() == CURRENT:
             return CURRENT
         if name in _LAID and "gradient(" in value:
             gradient = fills.css(value)

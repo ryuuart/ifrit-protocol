@@ -3476,6 +3476,42 @@ def test_none_in_a_rule_takes_a_name_back_from_the_rules_weaker_than_it():
         rule(".t", key=None)
 
 
+def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_is_in_as_an_ink(instrument):
+    red, green, blue = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)
+
+    def described(around, **declared):
+        return box(box(width=10, height=10, **declared), ink=around)
+
+    shown = each_shown([described("#ff0000", fill="currentcolor"), described("#0000ff", fill="currentcolor"),
+                        described("#ff0000", fill="currentColor", ink="#00ff00"),
+                        described("#ff0000", paint=paint.fill("currentcolor")),
+                        described(Gradient.linear(0, 0, 1, 0, [(0, "#00f"), (1, "#00f")]), fill="currentcolor")])
+    assert [picture.pixel(5, 5) for picture in shown] == [red, blue, green, red, blue]
+
+    # It stands over the ink a rule states, and a rule that says it over a weaker one's.
+    label = rule(".label", ink="#00ff00", size=20)
+    tree = Tree(100, 100, ink="#ff0000", sheet=[label, rule("text.label", ink="currentcolor")])
+    tree.render(box(text("a", key="ruled", classes="label"), box(key="own", classes="label", ink="currentcolor"),
+                    box(box(key="far", ink="currentcolor"), classes="label")))
+    assert [tree.find(key).ink for key in ("ruled", "own", "far")] == ["#ff0000", "#ff0000", "#00ff00"]
+    assert Tree(10, 10, ink="currentcolor").picture(box(width=10, height=10, fill="currentcolor")).transcript() == \
+        Tree(10, 10).picture(box(width=10, height=10, fill="#000000")).transcript()
+
+    # On its way from one size to another, and from one colour to the ink, it is what the ink is.
+    def moving(size, fill):
+        return box(box(key="it", ink="currentcolor", size=size, letter_spacing="1em", width=10, height=10, fill=fill,
+                       transition="1s linear"), ink="#ff0000")
+
+    tree = Tree(40, 20)
+    for now, description in ((0.0, moving(10, "#0000ff")), (1.0, moving(20, "currentcolor")), (1.5, None)):
+        if description is not None:
+            tree.render(description)
+        tree.update(now)
+    placed = tree.find("it")
+    assert (placed.ink, placed.inherited["size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
+    assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
+
+
 def test_among_matching_rules_the_more_specific_wins_then_the_nearer_sheet_then_the_later():
     def ink(outer, inner, classes):
         tree = Tree(100, 100, sheet=outer)

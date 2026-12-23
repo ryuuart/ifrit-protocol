@@ -44,6 +44,7 @@ from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
 from .element import Element, box
+from .ink import CURRENT
 from .kind import TEXT
 from .layout import BoxLayout, Layout, Place
 from .style import INHERITED, ROOT
@@ -679,7 +680,7 @@ class Tree:
         layout settings are times.
         """
         if not element._unresolved:
-            typed = {**inherited, **element._inherited} if element._inherited else inherited
+            typed = _typed(inherited, element._inherited)
             size = typed["size"]
             return (typed, element._own, element.content, size, size if placed.parent is None else self._rem)
         return _resolved(element, inherited, None if placed.parent is None else self._rem)
@@ -787,7 +788,8 @@ class Tree:
         size = shown.inherited["size"]
         if size == target.inherited["size"] or not (styled._unresolved or _relative(styled)):
             return shown
-        stated = style.resolved({name: value for name, value in styled._inherited.items() if name != "size"},
+        # What it comes to under the type in force has every one it states but those times its size.
+        stated = style.resolved({name: value for name, value in styled._inherited.items() if name not in ("size", "ink")},
                                 size, self._rem)
         resized = Values({**target.inherited, **stated}, style.resolved(styled._own, size, self._rem),
                          self.layout.read(styled, size, self._rem))
@@ -1185,10 +1187,21 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
     if rem is None:
         rem = size
     stated = style.resolved(stated, size, rem)
-    return ({**inherited, **stated} if stated else inherited,
+    return (_typed(inherited, stated),
             style.resolved(element._own, size, rem),
             spans.resolved(element.content, size, rem),
             size, rem)
+
+
+def _typed(inherited: dict, stated: dict) -> dict:
+    """The type and ink in force at an element that states ``stated`` in one where ``inherited`` is: the same dict where it states none."""
+    if not stated:
+        return inherited
+    typed = {**inherited, **stated}
+    if stated.get("ink") == CURRENT:
+        # As CSS has ``color: currentcolor``, the ink of the element it is in.
+        typed["ink"] = inherited["ink"]
+    return typed
 
 
 def _unchanged(before: tuple | None, context: tuple) -> bool:
