@@ -129,6 +129,8 @@ class _PlotKind(Kind):
 
     name = "plot"
     measured = True
+    # Any size serves a plot, so the one it takes by itself is not one it may not be made smaller than.
+    layout = {"min_width": 0, "min_height": 0}
 
     def depends(self, placed):
         # Text is set in the type the element has, and once for as long as it has it.

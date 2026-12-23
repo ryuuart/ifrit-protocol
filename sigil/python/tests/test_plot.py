@@ -69,6 +69,24 @@ def test_a_plot_with_no_axes_is_all_field_and_axes_take_the_room_their_words_nee
     assert named.bottom < fields(axis("x")).bottom
 
 
+def test_a_plot_shrinks_with_the_box_it_fills():
+    seen = []
+
+    def field(width, height, **stated):
+        tree = Tree(400, 400, size=10)
+        tree.render(box(plot(line([0, 1]), lambda graphics, field: seen.append(field), **stated),
+                        width=width, height=height, padding=10, align_self="start"))
+        tree.paint()
+        return seen[-1].right, seen[-1].bottom
+
+    assert field(200, 100, flex_grow=1) == (180, 80)
+    assert field(200, 100) == (180, 80)
+    assert field(100, 200, flex_grow=1) == (80, 180)
+    # With nothing to fill or to fit it has a size of its own, and one it is told is kept.
+    assert field(200, "auto") == (180, 150)
+    assert field(200, 100, min_height=120) == (180, 120)
+
+
 def test_an_axis_has_as_many_ticks_as_its_words_stand_clear_of_one_another_or_those_it_is_told():
     def shown(width, **stated):
         seen = []
