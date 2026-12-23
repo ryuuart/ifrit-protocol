@@ -1,8 +1,10 @@
 import math
 
+import numpy as np
 import pytest
 
-from sigil import Graphics, glyphs, text
+from sigil import Gradient, Graphics, color, glyphs, render_cpu, text
+from sigil.compositor import solid
 from sigil.geometry import Transform
 from sigil.glyphs import Move
 
@@ -189,6 +191,119 @@ def test_a_piece_is_drawn_as_the_pen_draws_its_glyphs_and_faded_as_one(instrumen
     assert drawn(lambda pen: word.draw(pen, 5, 3, Move(scale=2), transform_origin="left top")) == drawn(
         lambda pen: pen.glyphs(layout, word.placed(Move(scale=2), transform_origin="left top"), 5, 3))
     assert drawn(lambda pen: word.draw(pen, 5, 3, Move(opacity=0))) == drawn(lambda pen: None)
+
+
+def painted(draw, width: int = 80, height: int = 50) -> np.ndarray:
+    """The pixels of what ``draw`` draws with a pen that fills in red, a row of four for each."""
+    pen = Graphics(width, height)
+    pen.fill("#ff0000")
+    draw(pen)
+    return np.frombuffer(render_cpu(pen.finish(), width, height).rgba8(), np.uint8).reshape(-1, 4).astype(int)
+
+
+def alike(one: np.ndarray, other: np.ndarray, most: int = 2) -> bool:
+    return one[:, 3].max() > 200 and np.abs(one - other).max() <= most
+
+
+def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_with_it(instrument):
+    layout = text.layout("ab", size=30, family=instrument)
+    word, = glyphs.split(layout, "words")
+    move = Move((4, 2), rotate=0.2, scale=(1.4, 0.8))
+    paint = Gradient.linear(0, 0, 60, 0, [(0, "blue"), (1, "lime")])
+
+    def by_hand(pen, widths) -> None:
+        middle = word.box.center
+        shape = Transform.translate(middle.x + 4, middle.y + 2) @ Transform.rotate(0.2) @ Transform.scale(1.4, 0.8)
+        pen.apply(Transform.translate(9, 5) @ shape @ Transform.translate(-middle.x, -middle.y))
+        pen.no_fill()
+        for colored, width in widths:
+            pen.stroke(colored)
+            pen.stroke_weight(width)
+            pen.path(layout.outline())
+
+    def outlined(stroke, **options):
+        def draw(pen) -> None:
+            pen.stroke_join("round")
+            word.draw(pen, 9, 5, move, paint="transparent", stroke=stroke, **options)
+        return painted(draw)
+
+    def expected(*widths):
+        def draw(pen) -> None:
+            pen.stroke_join("round")
+            by_hand(pen, widths)
+        return painted(draw)
+
+    assert alike(outlined(("blue", 3)), expected(("blue", 3)))
+    assert alike(outlined([("blue", 5), ("white", 2)]), expected(("blue", 5), ("white", 2)))
+    # A gradient runs through the outline from the pen's origin, as it runs through the fill.
+    colors = outlined((paint, 3))
+    ground = painted(lambda pen: (pen.no_stroke(), pen.fill(paint), pen.rect(0, 0, 80, 50)))
+    solid_ink = colors[:, 3] == 255
+    assert solid_ink.sum() > 50 and np.abs(colors - ground)[solid_ink].max() <= 2
+
+
+def test_a_stroke_is_over_the_fill_or_by_its_paint_order_under_it(instrument):
+    layout = text.layout("a", size=30, family=instrument)
+    piece, = glyphs.split(layout)
+
+    def drawn(**options) -> np.ndarray:
+        return painted(lambda pen: piece.draw(pen, 9, 5, **options))
+
+    def apart(*order) -> np.ndarray:
+        def draw(pen) -> None:
+            for options in order:
+                piece.draw(pen, 9, 5, **options)
+        return painted(draw)
+
+    fill, stroke = {}, dict(paint="transparent", stroke=("blue", 4))
+    assert alike(drawn(stroke=("blue", 4)), apart(fill, stroke))
+    assert alike(drawn(stroke=("blue", 4), paint_order="fill"), apart(fill, stroke))
+    under = drawn(stroke=("blue", 4), paint_order="stroke")
+    assert alike(under, apart(stroke, fill)) and not alike(under, apart(fill, stroke))
+    # Faded, the two fade as one, so the stroke does not show through the fill.
+    faded = painted(lambda pen: piece.draw(pen, 9, 5, Move(opacity=0.5), stroke=("blue", 4), paint_order="stroke"))
+    inside = drawn()[:, 3] == 255
+    assert np.abs(faded[inside] - [255, 0, 0, 128]).max() <= 2
+    with pytest.raises(ValueError, match="'under' is not what a piece paints first: use normal, fill or stroke"):
+        drawn(paint_order="under")
+    for wrong in ("blue", ("blue", 0), ("blue",), [("blue", 3), "red"], 4, (None, 2)):
+        with pytest.raises(ValueError, match="'stroke' is a paint and a width above 0"):
+            drawn(stroke=wrong)
+
+
+def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
+    layout = text.layout("a", size=30, family=instrument)
+    piece, = glyphs.split(layout)
+    stops, tint = [(0, "#fffbf3"), (0.5, "#80a0ff"), (1, "#d9c8ae80")], "#ff7a59"
+    move = Move((3, 1), rotate=0.3, scale=1.2)
+
+    def drawn(**options) -> np.ndarray:
+        def draw(pen) -> None:
+            pen.translate(4, 2)
+            piece.draw(pen, 5, 3, move, **options)
+        return painted(draw)
+
+    def down(shades) -> Gradient:
+        return Gradient.linear(0, 0, 0, 40, shades)
+
+    multiplied = [(at, color.with_alpha(color.blend(color.rgba(stop)[:3], tint, "multiply"), color.rgba(stop)[3]))
+                  for at, stop in stops]
+    assert alike(drawn(paint=down(stops), tint=tint), drawn(paint=down(multiplied)))
+    assert alike(drawn(tint="#804020"), drawn(paint="#800000"))
+    assert alike(drawn(tint=(1, 1, 1)), drawn())
+    assert alike(drawn(paint="white", stroke=("#808080", 3), tint=(1, 0.5, 0)),
+                 drawn(paint=(1, 0.5, 0), stroke=((0x80 / 255, 0x40 / 255, 0), 3)))
+    with pytest.raises(ValueError, match="'tint' takes a colour's numbers from 0 to 1"):
+        drawn(tint=(1, 1.07, 1.45))
+    with pytest.raises(ValueError, match="'tint' multiplies a colour, a gradient or an image, and not a composition"):
+        drawn(paint=solid("red"), tint=tint)
+
+
+def test_a_piece_is_painted_with_a_composition_as_the_pen_paints_with_one(instrument):
+    piece, = glyphs.split(text.layout("a", size=30, family=instrument))
+    ground, pen = solid("lime"), Graphics(80, 50)
+    piece.draw(pen, 5, 3, paint=ground, stroke=(ground, 2))
+    assert [shown[1] for shown in pen._shows] == [ground]
 
 
 def test_a_piece_enters_from_its_start_in_its_turn_and_comes_to_rest():

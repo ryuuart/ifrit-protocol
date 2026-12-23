@@ -20,22 +20,23 @@ from __future__ import annotations
 import math
 import string
 import unicodedata
-from dataclasses import dataclass
+from array import array
+from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import TYPE_CHECKING, Literal, Sequence
+from typing import Literal, Sequence
 
 from . import _position as positions
 from . import motion
-from .arrange import Rectangle
 from ._angle import read as read_angle
 from ._checked import number
+from ._native import Path
+from .arrange import Rectangle
+from .color import Color, in_range, rgba
+from .draw import Graphics
 from .geometry import Transform
 from .motion.timeline import Origin
 from .motion.values import finite, lasting
 from .text import Glyph, Layout, Placed
-
-if TYPE_CHECKING:
-    from .draw import Graphics
 
 __all__ = ["Move", "Piece", "enter", "jitter", "scramble", "split", "wave"]
 
@@ -125,8 +126,24 @@ class Piece:
     index_in_word: int
 
     def draw(self, graphics: Graphics, x: float = 0.0, y: float = 0.0, move: Move = Move(), *,
-             paint: object = None, transform_origin: str | tuple[float | str, float | str] = "center") -> None:
+             paint: object = None, tint: Color | None = None,
+             stroke: tuple[object, float] | Sequence[tuple[object, float]] | None = None,
+             paint_order: Literal["normal", "fill", "stroke"] = "normal",
+             transform_origin: str | tuple[float | str, float | str] = "center") -> None:
         """Draws the piece, moved, of a layout whose top left corner is at ``(x, y)``, in ``paint`` or the fill.
+
+        ``tint`` is a colour that multiplies all the piece is painted
+        with, so a gradient keeps its shades and what is white in it
+        becomes the colour.
+
+        ``stroke`` outlines the piece, as CSS's ``-webkit-text-stroke``
+        does: ``(paint, width)``, or a list of them laid one over another,
+        with the join and the cap of the pen. The width is centred on the
+        outline and moves with the letter, scale and all. By
+        ``paint_order``, CSS's too, the stroke is over the fill, or with
+        ``"stroke"`` under it. A ``paint`` of ``"transparent"`` leaves the
+        stroke alone: draw every letter's that way first, and none lies
+        over its neighbour's fill.
 
         ``transform_origin`` is the point of the piece's ``box`` that the
         turn, the scale and the skew hold still, as CSS writes it:
@@ -134,15 +151,44 @@ class Piece:
         the other in the middle. ``"baseline"`` is the line the letters
         stand on, where a squashed letter keeps its foot.
         """
+        if paint_order not in ("normal", "fill", "stroke"):
+            raise ValueError(f"'{paint_order}' is not what a piece paints first: use normal, fill or stroke")
+        strokes = _strokes(stroke)
         opacity = motion.clamp(move.opacity)
         if opacity == 0.0:
             return
-        placed = self.placed(move, paint=paint, transform_origin=transform_origin)
-        if opacity == 1.0:
-            graphics.glyphs(self.layout, placed, x, y)
-        else:
+        if opacity < 1.0:
             with graphics.layer(opacity=opacity):
-                graphics.glyphs(self.layout, placed, x, y)
+                self.draw(graphics, x, y, replace(move, opacity=1.0), paint=paint, tint=tint, stroke=stroke,
+                          paint_order=paint_order, transform_origin=transform_origin)
+            return
+        pen = graphics if tint is None else _apart(graphics)
+        if strokes and paint_order == "stroke":
+            self._outline(pen, x, y, move, strokes, transform_origin)
+        pen.glyphs(self.layout, self.placed(move, paint=pen._paint_of(paint), transform_origin=transform_origin), x, y)
+        if strokes and paint_order != "stroke":
+            self._outline(pen, x, y, move, strokes, transform_origin)
+        if tint is not None:
+            _tinted(graphics, pen, tint)
+
+    def _outline(self, pen: Graphics, x: float, y: float, move: Move, strokes: list[tuple[object, float]],
+                 origin: str | tuple[float | str, float | str]) -> None:
+        """Strokes the outline of the piece, its paints laid from the pen's origin as those of its fill are."""
+        outline = Path()
+        for glyph in self.glyphs:
+            try:
+                outline.extend(self.layout.outline(glyph).transformed((1.0, 0.0, 0.0, 1.0, glyph.x, glyph.y)))
+            except ValueError:
+                # A glyph that is a picture has no outline.
+                continue
+        first = len(pen.picture)
+        with pen.state():
+            pen.translate(x, y)
+            pen.apply(self._carried(move, origin))
+            pen.no_fill()
+            pen.stroke(strokes)
+            pen.path(outline)
+        pen.picture.lay_paints(first, pen.transform.coefficients)
 
     def placed(self, move: Move = Move(), *, paint: object = None,
                transform_origin: str | tuple[float | str, float | str] = "center") -> list[Placed]:
@@ -150,15 +196,17 @@ class Piece:
 
         ``transform_origin`` is read as :meth:`draw` reads it.
         """
+        a, b, c, d, right, down = self._carried(move, transform_origin)
+        return [Placed(glyph.run, glyph.index, Transform((a, b, c, d, right + a * glyph.x + c * glyph.y,
+                                                          down + b * glyph.x + d * glyph.y)), paint)
+                for glyph in self.glyphs]
+
+    def _carried(self, move: Move, origin: str | tuple[float | str, float | str]) -> tuple[float, ...]:
+        """The coefficients of the transform a move makes of the layout the piece is in."""
         a, b, c, d = _turned(move)
-        held_x, held_y = self._held(transform_origin)
-        left, top = held_x + move.translate[0], held_y + move.translate[1]
-        placed = []
-        for glyph in self.glyphs:
-            across, down = glyph.x - held_x, glyph.y - held_y
-            where = Transform((a, b, c, d, left + a * across + c * down, top + b * across + d * down))
-            placed.append(Placed(glyph.run, glyph.index, where, paint))
-        return placed
+        held_x, held_y = self._held(origin)
+        return (a, b, c, d, held_x + move.translate[0] - a * held_x - c * held_y,
+                held_y + move.translate[1] - b * held_x - d * held_y)
 
     def _held(self, origin: str | tuple[float | str, float | str]) -> tuple[float, float]:
         """The point of the layout an origin names."""
@@ -169,6 +217,35 @@ class Piece:
         baseline = self.layout.lines[self.glyphs[0].line].baseline
         return (baseline if across is None else self.box.x + positions._along(across, self.box.width),
                 baseline if down is None else self.box.y + positions._along(down, self.box.height))
+
+
+def _strokes(given: object) -> list[tuple[object, float]]:
+    """What a piece is outlined with, the lowest first: one paint and width, or a list of them, or nothing."""
+    if given is None:
+        return []
+    listed = [given] if isinstance(given, tuple) and len(given) == 2 and hasattr(given[1], "__float__") else given
+    if not isinstance(listed, (list, tuple)) or not all(
+            isinstance(each, (list, tuple)) and len(each) == 2 and each[0] is not None
+            and hasattr(each[1], "__float__") and 0.0 < float(each[1]) < math.inf for each in listed):
+        raise ValueError(f"'stroke' is a paint and a width above 0, such as ('black', 5), or a list of them, not {given!r}")
+    return list(listed)
+
+
+def _apart(graphics: Graphics) -> Graphics:
+    """A graphics of its own that draws as ``graphics`` does and is placed nowhere."""
+    apart = Graphics(graphics.width, graphics.height)
+    apart._state = graphics._state.alone(graphics._state.fill, None, 0.0)
+    return apart
+
+
+def _tinted(graphics: Graphics, drawn: Graphics, tint: Color) -> None:
+    """Draws into ``graphics`` what ``drawn`` holds, every colour of it multiplied by ``tint``."""
+    if drawn.picture.surfaces():
+        raise ValueError("'tint' multiplies a colour, a gradient or an image, and not a composition a piece is painted "
+                         "with")
+    channels = rgba(tint if isinstance(tint, str) else in_range("'tint'", tint))
+    graphics.picture.instances(drawn.picture, array("d", (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)),
+                               graphics.transform.coefficients, tints=array("f", channels))
 
 
 @lru_cache(maxsize=256)
