@@ -370,6 +370,8 @@ class Tree:
         self._run = textures.Run()
         # The paint under way that shows parts from textures, if any.
         self._showing: textures.Showing | None = None
+        # The tree of its own an element is measured on, once one was asked for.
+        self._measuring: Tree | None = None
         # How deep painting is in recordings it makes to keep: one made
         # inside another keeps nothing of its own.
         self._keeping = 0
@@ -1049,6 +1051,33 @@ class Tree:
         placed = self.find(key)
         return None if placed is None else placed.bounds
 
+    def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
+        """``(width, height)`` of the box an element would have on this surface, before it is described there.
+
+        It is laid out by itself, in the type, ink and sheets the tree was
+        made with, as the only child of a box ``width`` wide, or with none
+        of one as wide as the element wants and no wider than the
+        surface. What it changes to over time, it is measured as having
+        come to. Nothing mounted is touched. Only a tree laid out in boxes
+        measures: another layout places its elements by one another.
+        """
+        if type(self.layout) is not BoxLayout:
+            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
+                            f"which gives an element its size where it places it")
+        if self._measuring is None:
+            self._measuring = Tree(self.width, self.height, **self._declared)
+        alone = self._measuring
+        alone.resize(self.width, self.height)
+        # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
+        # with everything a rule for every box may state taken back.
+        alone.render(box(element, **{**_BARE, "position": "absolute", "left": 0, "top": 0, "width": width}))
+        # With no time told, what changes is what it changes to.
+        alone._advance(None)
+        measured = alone._root.children[0].children
+        if len(measured) != 1:
+            raise TypeError(f"a tree measures one element, not {element!r}")
+        return measured[0].bounds[2:]
+
     def hit(self, x: float, y: float) -> Placed | None:
         """The topmost element with a key whose box holds a point, as the elements are painted.
 
@@ -1101,6 +1130,9 @@ class Tree:
         """How many elements are mounted, the surface among them."""
         return len(self._mounted)
 
+
+# Every setting of the box layout, taken back.
+_BARE = dict.fromkeys(BoxLayout.settings())
 
 # What a tree is in the middle of, and from where a call made there comes.
 _INSIDE = {

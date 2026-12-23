@@ -3922,6 +3922,39 @@ def test_a_tree_let_go_on_another_thread_is_let_go_on_its_own(monkeypatch):
     assert raised == []
 
 
+def test_an_element_is_measured_as_a_box_of_its_width_would_hold_it_before_it_is_described(instrument):
+    tree = Tree(200, 100, padding=30, gap=9, align_items="center", family=instrument, size=20,
+                sheet=[rule(".small", size=10), rule("box", padding=5), rule("*", margin=0)])
+    tree.render(box(key="mounted"))
+    mounted, before = tree.find("mounted"), tree.counts
+    words = "aaaa " * 9
+    measured = {
+        "a word": (text("aaaa"), None), "by a rule": (text("aaaa", classes="small"), None),
+        "broken": (text(words), 110), "a box": (box(text("aaaa"), row(box(width=70, height=8))), None),
+        "a share": (box(width="50%", height=8), 100), "grown": (box(flex_grow=1), 40),
+        "out of the flow": (box(position="absolute", width=20, height=30), None)}
+    for name, (element, width) in measured.items():
+        placed = Tree(200, 100, family=instrument, size=20, sheet=tree._declared["sheet"])
+        placed.render(box(element.restated(), position="absolute", padding=0, width=width))
+        assert tree.measure(element, width) == placed.root.children[0].children[0].bounds[2:], name
+        # Measured again after others, it is as large.
+        assert tree.measure(element, width) == Tree(200, 100, family=instrument, size=20,
+                                                    sheet=tree._declared["sheet"]).measure(element, width), name
+    assert tree.measure(text("aaaa")) == (48, tree.measure("aaaa")[1])
+    # As wide as it wants, and no wider than the surface as it is now.
+    assert 110 < tree.measure(text(words))[0] <= 200 < tree.measure(box(width=300))[0]
+    tree.resize(80, 100)
+    assert tree.measure(text(words))[0] <= 80
+    # What changes over time is as large as it comes to.
+    assert tree.measure(box(width=30, height=4, transition="1s", starting_style=dict(width=0))) == (30, 10)
+    assert tree.find("mounted") is mounted and tree.counts - before == Counts()
+
+    with pytest.raises(TypeError, match="one element"):
+        tree.measure([box(), box()])
+    with pytest.raises(TypeError, match="under BoxLayout, not under Layout"):
+        Tree(10, 10, layout=Layout()).measure(box())
+
+
 def test_the_box_layout_rounds_every_edge():
     tree = Tree(100, 100)
     tree.render([box(width=10.4, height=10.6), box(width=33.33, height=5)])
