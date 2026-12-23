@@ -54,23 +54,23 @@ class DecayStep:
         self.tree = Tree(*self.context.size, sheet=kit.PLAIN_SHEET)
         self.sheet = kit.stage(
             kit.comparison(
-                reading("HOLD THE TIME", "quantizeTime(t, 4 Hz) / 3",
+                reading("HOLD THE TIME", "motion.hold(t, frequency=4) / 3",
                         "Seconds held between steps. Grey is the continuous clock.",
                         curve(lambda time: time / SPAN, COLORS.ash),
                         curve(lambda time: motion.hold(time, frequency=RATE) / SPAN), divisions=12),
-                reading("COUNT THE STEPS", "stepIndex(t, 4 Hz) / 12",
+                reading("COUNT THE STEPS", "motion.step_index(t, frequency=4) / 12",
                         "The same boundaries, returned as an integer for a frame or cursor.",
                         curve(lambda time: motion.step_index(time, frequency=RATE) / (SPAN * RATE), BLUE), divisions=12),
-                reading("REPEAT A PHASE", "phase(t, 0.8 s)",
+                reading("REPEAT A PHASE", "motion.loop(t, 0.8)",
                         "Wrap to zero every 0.8 seconds. The value remains in [0, 1).",
                         curve(lambda time: motion.loop(time, PERIOD))),
                 gap=18,
             ),
             kit.comparison(
-                reading("FORGET AN EVENT", "decay(age, τ = 0.6 s)",
+                reading("FORGET AN EVENT", "motion.decay(age, τ) · τ = 0.6 s",
                         "Each grid interval is one time constant: 36.8% remains after τ. No fixed end.",
                         curve(lambda age: motion.decay(age, TAU)), divisions=5, height=200),
-                reading("CARRY THE VELOCITY", "spring · period 0.8 s · three damping ratios",
+                reading("CARRY THE VELOCITY", "motion.spring · period 0.8 s · three damping ratios",
                         "Coral 0.25: ringing · gold 0.6: smaller overshoot · blue 1.2: no crossing",
                         curve(settling(0.25), CORAL), curve(settling(0.6)), curve(settling(1.2), BLUE),
                         ceiling=1.4, height=200),
@@ -78,7 +78,7 @@ class DecayStep:
             ),
             title="Reading a clock, remembering a motion",
             subtitle="Three seconds across every plot · the top row remaps time; the lower row compares ways to settle",
-            footer="Clock functions are sampled directly. Each spring is stepped at 240 Hz and keeps its velocity; "
+            footer="Every curve is a function of time alone. Each spring is let go at rest and keeps its velocity; "
                    "the displayed target is 0.9.",
         )
 
