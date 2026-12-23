@@ -1,30 +1,4 @@
-"""A plot: layers drawn over one another by an x and a y scale, in whatever box layout gives them.
-
-One call answers one element, which is placed, sized and styled as any
-other::
-
-    plot(
-        axis("x"),
-        axis("y", grid=True),
-        area(readings),
-        line(readings, stroke="#e6d4ad"),
-        width=480, height=240,
-    )
-
-``x`` and ``y`` are scales of :mod:`sigil.scales`, or a domain alone: two
-numbers are a linear scale, two moments a scale of time, and names a
-band scale. Whatever range a scale has gives way to the plot's box, x
-running across it and y up. A scale left out is made from the data: what
-the layers hold, rounded outward to a tick, or a band for each name.
-
-A plot is drawn in the ink and the type of the element it stands in, so a
-plot under a style sheet is dressed by it: it carries the class
-``plot``. The words along its axes are inside its box, which leaves the
-data the room they do not take. With no size stated and none asked of it,
-a plot is 300 by 150, as a picture with no size of its own is on a page.
-
-:func:`paint` draws the same plot on a graphics, for a sketch with no tree.
-"""
+"""The plot itself: its scales, found or given, the room its axes take, and the element or graphics it is drawn on."""
 
 from __future__ import annotations
 
@@ -34,19 +8,19 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .. import scales
-from .. import text as typesetting
-from .._native import Path
-from ..elements import Element
-from ..elements.kind import Kind
-from ..scales import Band, Scale
-from .layers import Channel, Curve, Field, Layer, _Axis, area, axis, bars, dots, label, line, rules
+from sigil import scales
+from sigil import text as typesetting
+from sigil._native import Path
+from sigil.elements.element import Element
+from sigil.elements.kind import Kind
+from sigil.scales import Scale
 
-__all__ = ["Channel", "Curve", "Field", "Layer", "area", "axis", "bars", "dots", "label", "line", "paint", "plot",
-           "rules"]
+from .layers import Field, Layer, _Axis
 
-#: The size of a plot nothing else decides one for.
-WIDTH, HEIGHT = 300.0, 150.0
+__all__ = ["paint", "plot"]
+
+# The size of a plot nothing else decides one for.
+_WIDTH, _HEIGHT = 300.0, 150.0
 
 
 @dataclass(frozen=True)
@@ -161,7 +135,7 @@ class _PlotKind(Kind):
         return {name: value for name, value in placed.inherited.items() if name in _TYPE}
 
     def measure(self, placed, known_width, known_height, width, height):
-        return (WIDTH if known_width is None else known_width, HEIGHT if known_height is None else known_height)
+        return (_WIDTH if known_width is None else known_width, _HEIGHT if known_height is None else known_height)
 
     def volatile(self, placed) -> bool:
         """A layer that is a function may draw otherwise each time."""
@@ -187,7 +161,7 @@ class _PlotKind(Kind):
 
 
 _TYPE = frozenset(typesetting.STYLE) - {"color"}
-PLOT = _PlotKind()
+_PLOT = _PlotKind()
 
 
 def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False, **declared: Any) -> Element:
@@ -201,7 +175,7 @@ def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False, **decla
     """
     classes = declared.pop("classes", None)
     classes = "plot" if classes is None else f"plot {classes}" if isinstance(classes, str) else ("plot", *classes)
-    return Element(PLOT, content=_Plot.of(layers, x, y, clip), classes=classes, **declared)
+    return Element(_PLOT, content=_Plot.of(layers, x, y, clip), classes=classes, **declared)
 
 
 def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = False,

@@ -1,12 +1,19 @@
 """A plot: where its layers draw, what its scales are found to be, the room its axes take, and when it is painted anew."""
 
 import datetime
+import subprocess
+import sys
 
 import pytest
 
 from sigil import Graphics, render_cpu, scales, shapes
 from sigil.elements import Tree, box, rule
 from sigil.plot import area, axis, bars, dots, label, line, paint, plot, rules
+
+
+def test_the_package_and_its_kit_do_without_the_plot_until_it_is_asked_for():
+    asked = "import sys, sigil, sigil.kit; print([name for name in sys.modules if name.startswith('sigil.plot')])"
+    assert subprocess.run([sys.executable, "-c", asked], capture_output=True, text=True, check=True).stdout == "[]\n"
 
 
 def fields(*layers, width=400, height=200, **stated):

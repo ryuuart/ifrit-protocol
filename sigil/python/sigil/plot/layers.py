@@ -30,9 +30,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, NamedTuple, TypeAlias
 
-from .._native import Path
-from ..color import rgba, with_alpha
-from ..scales import Band, Format, Scale
+from sigil._native import Path
+from sigil.color import rgba, with_alpha
+from sigil.scales import Band, Format, Scale
 
 __all__ = ["Channel", "Curve", "Field", "Layer", "area", "axis", "bars", "dots", "label", "line", "rules"]
 
@@ -96,6 +96,7 @@ class Layer:
         return False
 
     def paint(self, graphics, field: Field) -> None:
+        """Draws the layer on a graphics, in the room and by the scales of the field."""
         raise NotImplementedError
 
 
@@ -518,8 +519,8 @@ def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: s
     return _Label(str(words), x, y, horizontal, vertical, tuple(offset), ink, type)
 
 
-#: The sides of the field an axis stands on, by what it measures, the first where none is stated.
-SIDES = {"x": ("bottom", "top"), "y": ("left", "right")}
+# The sides of the field an axis stands on, by what it measures, the first where none is stated.
+_SIDES = {"x": ("bottom", "top"), "y": ("left", "right")}
 
 # How many units of an axis there are to one tick, where no count is stated: words lie across, so they need more there.
 _SPACING = {"x": 80.0, "y": 35.0}
@@ -676,10 +677,10 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     Where they change as it runs, ``room`` states the units an axis takes
     at its side, so the field stands still.
     """
-    if of not in SIDES:
+    if of not in _SIDES:
         raise ValueError(f"an axis is of 'x' or 'y', not {of!r}")
-    anchor = SIDES[of][0] if anchor is None else anchor
-    if anchor not in SIDES[of]:
-        raise ValueError(f"an axis of {of} stands at the {' or the '.join(SIDES[of])}, not at {anchor!r}")
+    anchor = _SIDES[of][0] if anchor is None else anchor
+    if anchor not in _SIDES[of]:
+        raise ValueError(f"an axis of {of} stands at the {' or the '.join(_SIDES[of])}, not at {anchor!r}")
     return _Axis(of, anchor, at, ticks if ticks is None or isinstance(ticks, int) else tuple(ticks), tick_format,
                  tick_size, tick_padding, line, grid, label, room, stroke, ink)
