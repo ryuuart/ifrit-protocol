@@ -17,8 +17,8 @@ from cmath import rect
 from math import cos, exp, radians, sin, tau
 
 from sigil import Path, kit, sketch
-from sigil.elements import Tree, row, rule, text
-from sigil.shapes import spiral
+from sigil.elements import Tree, box, row, rule, text
+from sigil.shapes import inscribed, spiral
 
 WEIGHT = 1.5
 
@@ -61,14 +61,8 @@ def trochoid(fixed, rolling, pen, turns, inside=False) -> Path:
 
 def cell(label, code, caption, curve, inset=12):
     """A curve scaled from the unit frame onto its well, under its name and over the rule it shows."""
-    def draw(graphics):
-        across, down = graphics.width / 2, graphics.height / 2
-        graphics.no_fill()
-        graphics.stroke(PALETTE.figure)
-        graphics.stroke_weight(WEIGHT)
-        graphics.path(curve.transformed([across, 0, 0, down, across, down]))
-
-    return kit.figure(kit.well(draw, padding=inset), label=label, code=code, caption=caption)
+    drawn = box(shape=inscribed(curve, object_fit="fill"), stroke=PALETTE.figure, stroke_width=WEIGHT, flex_grow=1)
+    return kit.figure(kit.well(drawn, padding=inset), label=label, code=code, caption=caption)
 
 
 @sketch(size=(1100, 1150), capture_at=0.05, tags=("Geometry/Paths",))
