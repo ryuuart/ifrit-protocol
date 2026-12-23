@@ -426,9 +426,11 @@ impl Device {
         }
     }
 
-    /// Forgets a stream of frames: what its compositions kept for the frame after.
+    /// Forgets a stream of frames: what its compositions kept for the
+    /// frame after, and the pictures its names were last drawn from.
     fn forget(&mut self, stream: u64) {
         self.compositor.forget(stream);
+        self.seen.retain(|(of, _), _| *of != stream);
     }
 
     /// How many textures the device keeps between frames, by what they

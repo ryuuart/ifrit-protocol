@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 import sigil
@@ -453,3 +455,37 @@ def test_a_world_is_one_source_of_a_frame_whatever_it_is_named(needs_device):
     with pytest.raises(ValueError, match="the sources 'a' and 'b' are one World"):
         sigil.device().render(twice, {"a": renderer, "b": renderer}, 8, 8)
     assert sigil.device().render(_native.Node.source("a"), {"a": renderer}, 8, 8).width == 8
+
+
+def test_a_stream_forgotten_lets_go_of_its_pictures_and_of_no_other(needs_device):
+    from sigil import _native
+
+    device = _native.Device()
+
+    def filled(color):
+        picture = _native.Picture()
+        picture.fill(_native.Path.rect(0, 0, 8, 8), color)
+        return picture
+
+    def drawn(picture, stream):
+        # The picture is read through a composition, which is kept too.
+        sources = {"picture": picture, "through": (_native.Node.source("picture"), 8, 8)}
+        return device.render(_native.Node.source("through"), sources, 8, 8, stream=stream)
+
+    red, blue = filled("#ff0000"), filled("#0000ff")
+    unheld = sys.getrefcount(red)
+    assert sys.getrefcount(blue) == unheld
+    finished, running = drawn(red, 1), drawn(blue, 2)
+    assert (sys.getrefcount(red), sys.getrefcount(blue)) == (unheld + 1, unheld + 1)
+    kept = device._kept()["surfaces"]
+    device.forget(1)
+    assert (sys.getrefcount(red), sys.getrefcount(blue)) == (unheld, unheld + 1)
+    assert device._kept()["surfaces"] == kept // 2
+    # The other stream goes on from what it kept, and the frames held are
+    # still what they were.
+    assert drawn(blue, 2).image().pixel(4, 4) == (0, 0, 255, 255)
+    assert device._kept()["surfaces"] == kept // 2
+    assert finished.image().pixel(4, 4) == (255, 0, 0, 255)
+    assert running.image().pixel(4, 4) == (0, 0, 255, 255)
+    # A stream drawn again after it was forgotten starts as a new one does.
+    assert drawn(filled("#00ff00"), 1).image().pixel(4, 4) == (0, 255, 0, 255)
