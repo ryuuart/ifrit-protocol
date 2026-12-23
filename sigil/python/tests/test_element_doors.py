@@ -390,6 +390,24 @@ def test_a_filter_covers_the_same_room_in_a_trees_first_drawing_as_in_every_late
     assert alike(first, pixels(shadowed()), 1)
 
 
+@pytest.mark.parametrize("hidden, shown", ((dict(left=2 * SIZE), dict(left=5)), (dict(scale=0), dict(scale=1))))
+@pytest.mark.parametrize("effect", (dict(filter="invert(1)"), dict(backdrop_filter="invert(1)"),
+                                    dict(mask_image=linear("#fff", "#000"), mask_mode="luminance")))
+def test_an_effect_that_showed_nothing_where_it_stood_shows_where_what_holds_it_is_moved(needs_device, effect, hidden,
+                                                                                         shown):
+    def described(placed):
+        return box(box(box(width=30, height=30, fill="#ff000080", **effect), width=40, height=40), key="held",
+                   position="absolute", **placed)
+
+    made = tree(described(hidden), fill="#ffffff")
+    for _ in range(3):
+        pixels(made, "device")
+    made.render(described(shown))
+    new = pixels(tree(described(shown), fill="#ffffff"), "device")
+    assert alike(pixels(made, "device"), new, 0)
+    assert not alike(new, pixels(tree(fill="#ffffff"), "device"))
+
+
 def test_a_blur_is_the_same_blur_however_it_is_written():
     plain = tree(badge(filter="blur(2px)"))
     for written in (functools.partial(filters.blur, deviation=2), functools.partial(filters.blur, deviation=2.0),

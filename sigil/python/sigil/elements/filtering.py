@@ -74,6 +74,7 @@ def paint(graphics: Graphics, placed, record) -> None:
         return
     density = _density(graphics, width, height)
     if density == 0.0:
+        _unseen(graphics)
         return
     read = graphics._read * density
     across, down = _whole(width, read), _whole(height, read)
@@ -137,6 +138,7 @@ def _filtered(graphics: Graphics, placed, painted, steps: tuple[Step, ...]) -> N
     left, top, right, bottom = ink
     room = _room(graphics, placed, (left - spread, top - spread, right + spread, bottom + spread), spread)
     if room is None:
+        _unseen(graphics)
         return
     left, top, width, height, density = room
     drawing._wipe()
@@ -212,6 +214,15 @@ def _room(graphics: Graphics, placed, bounds: tuple[float, float, float, float],
     return left, top, _whole(right - left, read), _whole(bottom - top, read), density
 
 
+def _unseen(graphics: Graphics) -> None:
+    """Counts a composition left out for where the element stands, which it may be shown at when what holds it moves.
+
+    A recording that leaves one out is no more to be kept than one that
+    shows it: painted elsewhere, it would still show nothing.
+    """
+    graphics._shown += 1
+
+
 # How near a whole number of pixels is taken for one, so that rounding does
 # not add another; and the most pixels across or down a composition is made
 # finer to, well within the largest texture any device takes.
@@ -261,6 +272,7 @@ def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...]) -> None:
         back = graphics.transform.inverse()
     except ValueError:
         # Flattened, the element shows nothing.
+        _unseen(graphics)
         return
     beneath = Graphics(graphics.width, graphics.height)
     picture = graphics.picture
@@ -280,6 +292,7 @@ def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...]) -> None:
     bounds = (-spread, -spread, width + spread, height + spread)
     room = _room(graphics, placed, bounds, 0.0)
     if room is None:
+        _unseen(graphics)
         return
     left, top, across, down, density = room
     drawing.width, drawing.height = across, down
