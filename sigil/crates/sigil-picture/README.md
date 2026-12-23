@@ -24,8 +24,9 @@ The paint of a fill, a stroke or a glyph run is laid in the coordinates its
 operations in those of one place, whatever transform each is drawn under, so
 that one gradient runs through every letter of a text. A glyph run also says
 whether it is `antialias`ed. One that is not is made of whole pixels of the
-target, each that a letter covers by half or more; a glyph that is a picture
-is drawn as it is either way.
+target, each that a letter covers by half or by a little less, so that an
+edge which halves its pixels paints them wherever on a target it stands; a
+glyph that is a picture is drawn as it is either way.
 
 ## Executors
 
@@ -236,6 +237,12 @@ image libraries hand pixels in.
 
 - A layer that only clips is composited as a group all the same, so a blend
   inside it meets what the layer holds and not what lies beneath it.
+- A drop shadow is several levels of 255 off in the last column of its target
+  where what casts it reaches that far, on either executor. Under a shadow 3
+  across and 2 down with a deviation of 1, a rectangle 120 by 20 on a target
+  120 wide casts one that is lighter in the last column than the same on a
+  wider target. A target was meant only to cut what is drawn. A test should
+  assert that the two are the same to a level.
 - The filters are blur and drop shadow. Other effects belong to the
   compositor, which works on finished textures.
 - A glyph run the rasteriser cannot draw is skipped and reported once,
