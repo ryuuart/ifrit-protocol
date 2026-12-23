@@ -33,13 +33,20 @@ The whole is painted where the element's transform puts it and, when it
 is faded, blended, blurred, filtered or masked, apart as one group.
 
 A tree keeps what it painted. An element whose painting reads nothing
-that changed since it was last painted is clean, and a clean element
-beside one that changed is recorded apart once, with what it holds, from
-its own top left corner and inside its transform and group; after that
-the recording is painted in its place, under whatever placement, offset,
-transform, opacity, blend, blur, filter or mask it has then. An element that states
-steps of its own, whose kind says it is volatile, or that showed a
-composition, is recorded every time, and so is everything it is in.
+that changed since it was last painted is clean, and a recording of one,
+with what it holds, is taken apart from its own top left corner and
+inside its transform and group, and painted in its place after that,
+under whatever placement, offset, transform, opacity, blend, blur,
+filter or mask it has then. Recordings are taken apart at two times. The
+first time a tree paints an element, the element is recorded apart if it
+holds few enough others to be a piece and nothing it is in is one, or if
+all it holds are pieces; so a tree is in pieces from its first paint,
+and the first change to it records the piece that changed and what holds
+pieces, never the whole again. And a clean element with no recording
+beside one that changed is recorded apart then, from the pieces in it
+where it has some. An element that states steps of its own, whose kind
+says it is volatile, or that showed a composition, is recorded every
+time, and so is everything it is in.
 
 In a frame painted live on the graphics device, a recording kept may be
 shown from a texture the device keeps of it instead, where
@@ -86,10 +93,11 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
     recording kept of them where the tree keeps one, and recorded where it
     does not: a clean element is painted from the recording kept of it
     when it was recorded under the same drawing settings; one with none is
-    recorded apart and kept, unless it is being recorded into a recording
-    kept of an element it is in, which holds it already; any other is
-    recorded. This, :func:`_record` and :func:`children` are the three
-    calls a level of the tree is painted through, so that a tree is
+    recorded apart and kept, and so is a piece, or what holds only pieces,
+    painted for the first time, unless it is being recorded into a
+    recording kept of an element it is in, which holds it already; any
+    other is recorded. This, :func:`_record` and :func:`children` are the
+    three calls a level of the tree is painted through, so that a tree is
     painted as deep as the interpreter's recursion allows.
     """
     if not shown(placed):
@@ -119,25 +127,74 @@ def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)
             elif kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
                 tree = placed._tree
                 showing, at = tree._showing, graphics._state.transform.coefficients
-                textured = (showing.show(graphics, placed, kept, at)
-                            if showing is not None and showing.asks(placed._part) else False)
+                if placed._part is _UNUSED:
+                    # Its first use counts as the paint it was recorded in, so it may be a texture from the next.
+                    textured = False
+                    if not tree._keeping:
+                        placed._part = None
+                        if showing is not None:
+                            showing.kept += 1
+                else:
+                    textured = (showing.show(graphics, placed, kept, at)
+                                if showing is not None and showing.asks(placed._part) else False)
                 if textured is None and placed.children and placed.element.painters is None:
                     showing.look_within(graphics, placed, _apart)
                 elif not textured:
                     graphics.picture.append(kept, at)
                 tree._counts.kept += 1
-            elif placed._clean and not placed._tree._keeping:
+            elif placed._tree._keeping:
+                _record(graphics, placed)
+            elif placed._clean:
                 _keep(graphics, placed)
+            elif placed._kept_under is None and placed.parent is not None and (
+                    (whole := _piece(placed)) or _pieces(placed)):
+                _keep(graphics, placed, True, whole)
             else:
                 _record(graphics, placed)
     finally:
         graphics._state.transform = placement
 
 
-def _keep(graphics: Graphics, placed) -> None:
+# The most elements a piece is made of, itself among them. The first change
+# in a piece records all of it, and each piece costs a recording of its own
+# the first time it is painted.
+_PIECE = 16
+
+# What stands for the texture of a recording kept from an element's first
+# paint, until the recording is first painted from.
+_UNUSED = object()
+
+
+def _piece(placed) -> bool:
+    """Whether an element is a piece: it and all it holds are few, and each may be recorded apart.
+
+    One known to be painted every time may not, nor one that filters its
+    backdrop, which reads what is painted beneath it from the picture it
+    is recorded into.
+    """
+    within = [placed]
+    # The list grows as it is walked, by what each element in it holds.
+    for one in within:
+        within.extend(one.children)
+        if (len(within) > _PIECE or one.element.painters is not None or "backdrop_filter" in one.own
+                or one.element.kind.volatile(one)):
+            return False
+    return True
+
+
+def _pieces(placed) -> bool:
+    """Whether an element holds pieces and nothing else, and is not known to be painted every time itself."""
+    return (placed.element.painters is None and not placed.element.kind.volatile(placed)
+            and all(_piece(child) for child in placed.children))
+
+
+def _keep(graphics: Graphics, placed, first: bool = False, whole: bool = True) -> None:
     """Records an element apart, from the origin under the drawing settings in force, and paints the recording.
 
-    The recording is kept while the element is clean after it.
+    The recording is kept while the element is clean after it. ``first``
+    says this is the element's first paint. Kept ``whole``, what the
+    element holds is kept only as part of it; otherwise the pieces it
+    holds are kept as well.
     """
     tree = placed._tree
     apart = Graphics(graphics.width, graphics.height)
@@ -145,16 +202,21 @@ def _keep(graphics: Graphics, placed) -> None:
     apart._state.transform = IDENTITY
     apart._enlarged, apart._read = graphics._enlargement(), graphics._read
     under = apart._state.unplaced()
-    tree._keeping += 1
+    # Nothing in a recording that is kept is shown from a texture.
+    showing, tree._showing = tree._showing, None
+    tree._keeping += whole
     try:
         _record(apart, placed)
     finally:
-        tree._keeping -= 1
+        tree._keeping -= whole
+        tree._showing = showing
     if placed._clean:
         recording = apart.finish()
         placed._kept, placed._kept_under = recording, under
-        if tree._showing is not None:
-            tree._showing.kept += 1
+        if first:
+            placed._part = _UNUSED
+        elif showing is not None:
+            showing.kept += 1
     else:
         recording = graphics._adopt(apart)
     graphics.picture.append(recording, graphics.transform.coefficients)
@@ -182,6 +244,8 @@ def _record(graphics: Graphics, placed) -> None:
     is, and nothing it recorded showed a composition.
     """
     placed._kept = placed._part = None
+    # No settings are these, but an element that has them was painted before.
+    placed._kept_under = ()
     entered = graphics._shown
     placed._tree._counts.recorded += 1
     element = placed.element

@@ -915,6 +915,52 @@ def test_after_a_change_what_changed_and_what_holds_it_are_recorded_and_the_rest
             assert tree.counts - before == Counts(stated=1, recorded=3, kept=4), fill
 
 
+def test_the_first_change_to_a_still_tree_records_the_part_it_is_in_and_what_holds_it():
+    def described(fill="#203040"):
+        """Three sections of four rows of eight cards, the first card filled with ``fill``."""
+        return [box(*(row(*(box(text("ok"), box(width=4, height=4, fill="#8fb0d0"), key=f"{section} {line} {column}",
+                                width=30, height=14, fill=fill if section == line == column == 0 else "#304050")
+                            for column in range(8)), gap=2) for line in range(4)), key=section, gap=2)
+                for section in range(3)]
+
+    tree = Tree(300, 240)
+    tree.render(described())
+    tree.paint()
+    assert tree.counts.recorded == 1 + 3 * (1 + 4 * (1 + 8 * 3))
+
+    recorded = []
+    for fill in ("#ff0000", "#00ff00", "#0000ff"):
+        before = tree.counts
+        tree.render(described(fill))
+        shown = pixels(tree)
+        recorded.append((tree.counts - before).recorded)
+        afresh = Tree(300, 240)
+        afresh.render(described(fill))
+        assert shown == pixels(afresh), fill
+    # The surface, the section, the row and the card are recorded each
+    # time. The first time so are the text and the box in the card, which
+    # was one recording, and the two other sections, from their rows'.
+    assert recorded == [8, 4, 4]
+
+
+def test_a_small_part_that_filters_what_is_beneath_it_filters_all_of_it_from_the_first_paint(needs_device):
+    from sigil.painter import Painter
+    from sigil.session import Frame
+
+    def described(fill):
+        return row(box(box(width=30, height=30, backdrop_filter="invert(1)"), width=40, height=40),
+                   box(width=20, height=20, fill=fill))
+
+    tree = Tree(80, 40, fill="#ff0000")
+    for fill, beside in (("#203040", (32, 48, 64, 255)), ("#406080", (64, 96, 128, 255))):
+        tree.render(described(fill))
+        painter = Painter()
+        shown = Frame(80, 40, 0.0, 0, painter.surfaces, painter.composition(tree)).render("auto")
+        # The surface's red shows through the box that holds the filter, and is inverted.
+        assert [shown.pixel(*at) for at in ((15, 15), (35, 35), (50, 10))] == \
+            [(0, 255, 255, 255), (255, 0, 0, 255), beside], fill
+
+
 def test_an_element_faded_turned_or_moved_is_not_recorded_again_and_what_holds_it_is():
     tree = Tree(400, 200, sheet=CARDS)
     tree.render(cards())
