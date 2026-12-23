@@ -196,9 +196,9 @@ impl World {
     /// of the frame's, where the frame stays.
     ///
     /// `scene` is a dictionary of `camera`, `background`, `ambient`,
-    /// `lights`, `objects`, `bloom` and `tonemap`. `textures` maps every
-    /// texture name the scene's materials wear to an `Image`, or to the
-    /// name of a surface of the frame the world is drawn in, which the
+    /// `lights`, `objects`, `exposure`, `bloom` and `tonemap`. `textures`
+    /// maps every texture name the scene's materials wear to an `Image`, or
+    /// to the name of a surface of the frame the world is drawn in, which the
     /// world then reads on the device; a name that is not in it is
     /// forgotten. A texture is read as colour where a material wears it
     /// as its colour or its light, and as numbers where one wears it as
@@ -309,6 +309,7 @@ fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
         },
         lights: lights.iter().map(read_light).collect::<PyResult<_>>()?,
         objects: objects.iter().map(read_object).collect::<PyResult<_>>()?,
+        exposure: field(from, "exposure")?,
         bloom: field(from, "bloom")?,
         tonemap: match tonemap.as_str() {
             "none" => Tonemap::None,

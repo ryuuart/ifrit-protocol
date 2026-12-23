@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::camera::{ClearColorConfig, ScalingMode};
+use bevy::camera::{ClearColorConfig, Exposure, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::post_process::bloom::Bloom;
@@ -61,11 +61,14 @@ impl World {
                 check_mesh(&object.mesh, &object.key)?;
             }
         }
+        if !(scene.exposure > 0.0 && scene.exposure.is_finite()) {
+            return Err(Error::new(format!("a scene's exposure is more than 0, not {}", scene.exposure)));
+        }
         let before = self.described.as_ref();
         let world = self.apps.main.world_mut();
 
-        if before.map(|before| (&before.camera, &before.background, &before.bloom, before.tonemap))
-            != Some((&scene.camera, &scene.background, &scene.bloom, scene.tonemap))
+        if before.map(|before| (&before.camera, &before.background, before.exposure, &before.bloom, before.tonemap))
+            != Some((&scene.camera, &scene.background, scene.exposure, &scene.bloom, scene.tonemap))
         {
             let camera = &scene.camera;
             let transform = Transform::from_translation(Vec3::from(camera.position))
@@ -92,7 +95,11 @@ impl World {
                 Tonemap::Tony => Tonemapping::TonyMcMapface,
             };
             let mut entity = world.entity_mut(self.camera);
-            entity.insert((transform, projection, tonemapping));
+            // The renderer counts exposure in stops, each half the light.
+            let exposure = Exposure {
+                ev100: Exposure::default().ev100 - scene.exposure.log2(),
+            };
+            entity.insert((transform, projection, tonemapping, exposure));
             entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
                 ClearColorConfig::Custom(color(scene.background));
             match scene.bloom {
@@ -348,11 +355,15 @@ fn unoriented(mesh: &scene::Mesh) -> Mesh {
 
 pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> StandardMaterial {
     let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
-    let [red, green, blue] = material.emissive;
+    // The renderer takes the light a surface gives off through the camera's
+    // exposure; what it is given is what that leaves as stated at an
+    // exposure of one.
+    let [red, green, blue] = material.emissive.map(|part| part / Exposure::default().exposure());
     StandardMaterial {
         base_color: color(material.color),
         base_color_texture: texture(&material.texture),
         emissive: LinearRgba::rgb(red, green, blue),
+        emissive_exposure_weight: 1.0,
         emissive_texture: texture(&material.emissive_texture),
         metallic: material.metallic,
         perceptual_roughness: material.roughness,

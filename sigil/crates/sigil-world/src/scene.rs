@@ -268,6 +268,10 @@ pub struct Scene {
     pub ambient: Ambient,
     pub lights: Vec<Light>,
     pub objects: Vec<Object>,
+    /// How many times brighter lit surfaces and the light surfaces give off
+    /// are seen, before a bloom and the tonemap; more than zero. The
+    /// background and unlit surfaces keep their colours.
+    pub exposure: f32,
     /// How strongly bright light spreads past its edges; `None` for none.
     pub bloom: Option<f32>,
     pub tonemap: Tonemap,
@@ -281,6 +285,7 @@ impl Default for Scene {
             ambient: Ambient::default(),
             lights: Vec::new(),
             objects: Vec::new(),
+            exposure: 1.0,
             bloom: None,
             tonemap: Tonemap::default(),
         }

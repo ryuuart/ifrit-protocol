@@ -958,6 +958,10 @@ class Scene:
     #: Light that reaches every surface from every side.
     ambient: float = 80.0
     ambient_color: object = "white"
+    #: How many times brighter what is lit, and what gives off light, is
+    #: seen, before the bloom and the tonemap. The background and unlit
+    #: surfaces keep their colours.
+    exposure: float = 1.0
     #: How strongly bright light spreads past its edges, or ``None`` for none.
     bloom: float | None = None
     #: How light brighter than a screen can show is brought into range.
@@ -1078,6 +1082,7 @@ class Scene:
             "ambient": {"color": _color(self.ambient_color), "brightness": self.ambient},
             "lights": [light._lower() for light in self.lights],
             "objects": objects,
+            "exposure": self.exposure,
             "bloom": self.bloom,
             "tonemap": self.tonemap,
         }
@@ -1087,6 +1092,8 @@ class Scene:
         """The scene as text, for reading and for comparing."""
         notes = ["background " + ("none" if self.background is None else _hex(self.background)),
                  f"ambient {_hex(self.ambient_color)} {self.ambient:g}", f"tonemap {self.tonemap}"]
+        if self.exposure != 1.0:
+            notes.append(f"exposure {self.exposure:g}")
         if self.bloom is not None:
             notes.append(f"bloom {self.bloom:g}")
         lines = ["scene " + ", ".join(notes), self.camera.describe()]
@@ -1106,8 +1113,14 @@ def _identity(worn: Texture) -> tuple:
 
 
 def scene(*things, camera: Camera | None = None, background=None, ambient: float = 80.0,
-          ambient_color="white", bloom: float | None = None, tonemap: str = "tony") -> Scene:
-    """A scene of objects and lights, in any order; lists of them are taken apart and ``None`` is skipped."""
+          ambient_color="white", exposure: float = 1.0, bloom: float | None = None,
+          tonemap: str = "tony") -> Scene:
+    """A scene of objects and lights, in any order; lists of them are taken apart and ``None`` is skipped.
+
+    ``exposure`` is how many times brighter the light in the scene is
+    seen: 0.5 is half of it, which leaves room for what would be brighter
+    than white. The background and unlit surfaces keep their colours.
+    """
     objects: list[Object] = []
     lights: list = []
     seen = camera
@@ -1131,10 +1144,12 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
     take(things)
     if tonemap not in TONEMAPS:
         raise ValueError(f"'{tonemap}' is not a tonemap: use {', '.join(TONEMAPS)}")
+    if not 0 < exposure < math.inf:
+        raise ValueError(f"a scene's exposure is more than 0, not {exposure!r}")
     if background is not None:
         _color(background)
     made = Scene(tuple(objects), tuple(lights), seen or Camera(), background, float(ambient),
-                 ambient_color, None if bloom is None else float(bloom), tonemap)
+                 ambient_color, float(exposure), None if bloom is None else float(bloom), tonemap)
     made._keys()
     return made
 

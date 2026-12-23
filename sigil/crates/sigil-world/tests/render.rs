@@ -626,3 +626,40 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
         assert!((want - 0.01..=want + 0.04).contains(&got), "{lamp:?} shows {got}, not {want}");
     }
 }
+
+#[test]
+fn exposure_brightens_what_is_lit_and_what_glows_and_nothing_else() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut scene = flat();
+    scene.background = Color::rgb(0.5, 0.5, 0.5);
+    scene.ambient.brightness = 0.1 * WHITE;
+    let square = |key: &str, x: f32, look: Material| Object {
+        translation: [x, 0.0, 0.0],
+        ..object(key, Mesh::Rectangle { width: 0.4, height: 0.4 }, look)
+    };
+    let glow = Material { color: Color::BLACK, emissive: [0.1; 3], roughness: 1.0, ..Material::default() };
+    scene.objects = vec![
+        square("lit", -0.6, Material { roughness: 1.0, ..Material::default() }),
+        square("glow", 0.0, glow),
+        square("unlit", 0.6, unlit(Color::rgb(0.5, 0.5, 0.5))),
+    ];
+    let mut shown = |exposure: f32| {
+        scene.exposure = exposure;
+        let frame = world.render(&scene).unwrap();
+        [13, 32, 51, 0].map(|x| light(pixel(&frame, x, 32))[0])
+    };
+    let plain = shown(1.0);
+    for (got, want) in plain.into_iter().zip([0.1, 0.1, 0.214, 0.214]) {
+        assert!((want - 0.005..want + 0.015).contains(&got), "{plain:?}");
+    }
+    for exposure in [4.0, 0.5] {
+        let exposed = shown(exposure);
+        for (got, want) in exposed.into_iter().zip([plain[0] * exposure, plain[1] * exposure, plain[2], plain[3]]) {
+            assert!((got - want).abs() < 0.01, "{exposed:?} is not {plain:?} at {exposure}");
+        }
+    }
+    scene.exposure = 0.0;
+    let refused = world.render(&scene).unwrap_err().to_string();
+    assert!(refused.contains("exposure is more than 0, not 0"), "{refused}");
+}

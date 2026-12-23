@@ -279,6 +279,18 @@ def test_a_light_is_stated_by_what_it_delivers(needs_device):
         lumens(100, 0)
 
 
+def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
+    assert scene(exposure=0.5).describe().startswith("scene background none, ambient #ffffff 80, tonemap tony, "
+                                                     "exposure 0.5")
+    shown = World(32, 32)
+    for exposure in (1.0, 0.5, 3.0):
+        shown.render(matte(sun((0, 0, -1), illuminance=0.2 * WHITE), exposure=exposure))
+        assert light(shown.image(), 16, 16) == pytest.approx(0.2 * exposure, abs=0.03)
+    for refused in (0, -1, math.inf, math.nan):
+        with pytest.raises(ValueError, match="exposure is more than 0"):
+            scene(exposure=refused)
+
+
 def test_a_surface_is_lit_as_its_drawings_say(needs_device):
     # A drawing of heights: a white square raised from black ground.
     raised = Graphics(64, 64)
