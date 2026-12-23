@@ -23,11 +23,14 @@ It also keeps to itself the library that finds where outlines meet,
   about as the corners do and not as their square.
 - **`displace`** moves the line of a path sideways, to the left of the way
   it goes, by distances spread evenly along it, which lays a wave along an
-  outline. The outer side of a corner goes round in an arc and the inner
+  outline. The outer side of a corner goes round in an arc, as it does round
+  the tip of a curve that turns back on itself, and the inner
   ones are cut off where they meet, or at the point of the mitre where the
   distance changes so fast that they do not. It answers straight lines.
 - **`crossings`** finds every place where strands pass one another, a
-  strand being one subpath of one of the paths. They come by the first of
+  strand being one subpath of one of the paths. `widths` is how wide the
+  widest line of each path is drawn, one for each or one for all, and any
+  other number of them is refused. The crossings come by the first of
   the two strands and then along it. Each **`Crossing`** has its `index` in
   that order, its point and its two of **`Pass`**, that of the strand given
   first before the other: which path, how far along it, and the same as a
@@ -40,10 +43,10 @@ To draw strands woven, draw each whole and then, at each crossing in the
 order of its `turn`, the `patch` of the pass that goes over, clipped to the
 `area` of the one that goes under. A patch is a stretch of the strand
 itself. An area is what the strand's own line covers where the two meet, a
-little wider, and both are found by following the two strands until they are
-clear of each other. So the whole of the meeting is covered whatever crosses
-beside it, the ends of a patch are never seen, and several strokes laid one
-over another end together. Where two strands cross again before they part,
+quarter wider, and both are found by following the two strands until lines of
+their two widths are clear of each other. So the whole of the meeting is
+covered whatever crosses beside it, the ends of a patch are never seen, and
+several strokes laid one over another end together. Where two strands cross again before they part,
 the areas of the two crossings change over half way between them. Where
 three strands meet, `turn` puts what lies on top last.
 
@@ -111,12 +114,30 @@ or how anything is drawn.
   pairs with nothing between is held to a bound, and past it those left are
   answered as crossings. A test should assert that copies of one outline do
   not cross, however many and however long.
+- Where strands share a stretch that others cross, a crossing's point and
+  how far along a pass of it is may be two places a little apart, though the
+  passes of a strand come in the right order. Of the polygons (1,3) (3,1)
+  (4,3), then (0,2) (4,3) (2,3), then (2,3) (3,3) (2,1), the crossing at
+  index 2 is at (2, 2.5), and its pass on the first polygon at a distance of
+  1.26, which is near (1.89, 2.11). The patch and the area are cut at the
+  distance. The two were meant to be one place, and a test should assert that
+  each path sampled at the distance of each of its passes is within a
+  millionth of the crossing's point.
 - Along a stretch two strands share, where in it they cross is not chosen
   for its looks.
 - Where three strands meet in one place and a rule has each pass over the
   next in a circle, no order of drawing shows it, and one of them is cut
   short there. Three through one point that go over and under in turn can
   come to that.
+- An area is wider than its line by an eighth of the width to each side, and
+  what is drawn again in it may cover a few pixels there of a third strand
+  that was meant to lie on top. It takes three strands that cross close
+  together and each pass over the next. With lines 24 wide from (100,280) to
+  (160,200), from (20,140) to (280,360) and from (340,200) to (120,240), and a
+  rule that has the first of the two over, under and under, the pixel at
+  (141,225) is of the third line. Only the first and the third cover it, and
+  the first was meant to be on top. A test should assert that wherever two
+  strands alone lie over one another, the one that goes over is what shows.
 - How far a meeting goes on is measured from the strands and not from the
   joins of their lines: the point of a sharp mitred corner that reaches over
   a strand from further off may be left on top of it.
