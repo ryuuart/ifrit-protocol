@@ -6,7 +6,8 @@ drawing made round the origin at that point, turned to that angle; a
 :class:`Rectangle` is a corner and a size. ``along`` and ``ring`` deal a run of
 placements, ``on_path`` and ``on_ring`` answer one, ``nearest`` the one
 nearest a point, ``cells`` divides a rectangle, and ``contain`` moves and
-scales points to fit one.
+scales points to fit one. ``turtle`` reads a word as steps and turns, and
+answers where they lead.
 
 A run occupies both ends of what it is dealt over, so the first thing
 stands at the start and the last at the end. Where the end is the start
@@ -28,6 +29,7 @@ same places.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from ._angle import read as read_angle
@@ -42,7 +44,9 @@ from .geometry import Transform
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["Placement", "Rectangle", "along", "cells", "contain", "nearest", "on_path", "on_ring", "ring"]
+__all__ = [
+    "Placement", "Rectangle", "Walk", "along", "cells", "contain", "nearest", "on_path", "on_ring", "ring", "turtle",
+]
 
 #: How a thing turns where it stands: ``offset_rotate``'s values.
 OffsetRotate = Literal["auto", "reverse"] | str | float
@@ -83,6 +87,21 @@ class Rectangle(NamedTuple):
         left, top = min(self.x, other.x), min(self.y, other.y)
         return Rectangle(left, top, max(self.x + self.width, other.x + other.width) - left,
                          max(self.y + self.height, other.y + other.height) - top)
+
+
+class Walk(NamedTuple):
+    """What a turtle leaves, as arrays: the lines it drew and the places it stood at, each in the word's order."""
+
+    #: A row ``(x0, y0, x1, y1)`` for each line, as ``graphics.lines`` takes them.
+    lines: "NDArray"
+    #: Which letter of the word drew each line, counted from 0.
+    line_letters: "NDArray"
+    #: A row ``(x, y)`` for each letter that is neither a step, a turn nor a bracket.
+    places: "NDArray"
+    #: Which letter of the word stands at each place, counted from 0.
+    place_letters: "NDArray"
+    #: The angle the turtle faced at each place, in radians.
+    angles: "NDArray"
 
 
 def on_path(path: Path, offset_distance: float | str = 0.0, *,
@@ -233,6 +252,35 @@ def cells(x: float, y: float, width: float, height: float, *, columns: int = 1, 
             for row in range(rows) for column in range(columns)]
 
 
+def turtle(word: str, angle: float | str, *, start: float | str = -math.pi / 2, forward: str = "F") -> Walk:
+    """Where a turtle goes that reads ``word`` a letter at a time, as an L-system's words are read.
+
+    ``F`` steps forward by 1 and draws, ``f`` steps without drawing, ``+``
+    turns clockwise by ``angle`` and ``-`` the other way, ``|`` turns
+    about, ``[`` remembers where the turtle is and ``]`` returns there.
+    Every other letter leaves the turtle alone and is a place in the
+    answer. The turtle begins at the origin, facing the angle ``start``,
+    which is up; ``forward`` is the letters that step and draw, for a
+    grammar with more than one.
+
+    A word is written out from its rules with
+    ``word.translate(str.maketrans(rules))``, once for each generation.
+    What it says is worked out when it is first read, so reading it again
+    at another ``angle`` costs only the walk. :func:`contain` fits the
+    lines to a panel.
+    """
+    angle, start = read_angle("angle", angle), read_angle("start", start)
+    read = _read(word, forward)
+    headings = start + _through_groups(read, read.turns * angle + read.abouts * math.pi)
+    # A turn and a step are never one letter, so the heading at a letter is the one it steps by.
+    x = _through_groups(read, read.steps * numpy.cos(headings))
+    y = _through_groups(read, read.steps * numpy.sin(headings))
+    at = numpy.stack([x, y], axis=1)
+    drawn, stood = read.drawn, read.stood
+    before = numpy.where((drawn > 0)[:, None], at[drawn - 1], 0.0) if len(drawn) else numpy.empty((0, 2))
+    return Walk(numpy.concatenate([before, at[drawn]], axis=1), drawn.copy(), at[stood], stood.copy(), headings[stood])
+
+
 def contain(points: "ArrayLike", x: float, y: float, width: float, height: float, *, padding: float = 0.0,
             of: "ArrayLike | None" = None) -> "NDArray":
     """``points`` moved and scaled alike both ways, centred in a rectangle as large as fits it.
@@ -257,6 +305,59 @@ def contain(points: "ArrayLike", x: float, y: float, width: float, height: float
     scale = (room[extent > 0.0] / extent[extent > 0.0]).min() if extent.any() else 1.0
     placed = (points.reshape(-1, 2) - (low + high) / 2) * scale + (x + width / 2, y + height / 2)
     return placed.reshape(points.shape)
+
+
+class _Word(NamedTuple):
+    """What a turtle's word says whatever the angle of its turns is, a number for each letter."""
+
+    turns: "NDArray"
+    abouts: "NDArray"
+    steps: "NDArray"
+    #: Which pair of brackets each letter is inside, a bracket counted inside its own, and 0 outside them all.
+    groups: "NDArray"
+    #: Where each pair closes, by the number of its group from 1.
+    closes: "NDArray"
+    drawn: "NDArray"
+    stood: "NDArray"
+
+
+@lru_cache(maxsize=32)
+def _read(word: str, forward: str) -> _Word:
+    taken = set(forward) & set("+-|[]f")
+    if not forward or taken:
+        raise ValueError(f"'forward' takes one letter or more, none of them '+', '-', '|', '[', ']' or 'f', "
+                         f"not {forward!r}")
+    letters = numpy.array(list(word), "U1")
+    opens, closed = letters == "[", letters == "]"
+    # A closing bracket is as deep as what it closes.
+    depth = numpy.cumsum(opens.astype(int) - closed) + closed
+    if len(letters) and ((depth[closed] < 1).any() or opens.sum() != closed.sum()):
+        raise ValueError(f"the brackets of a turtle's word are not in pairs: {opens.sum()} open and "
+                         f"{closed.sum()} close")
+    # Among the letters of one depth, in order, each opening bracket begins the next group.
+    order = numpy.argsort(depth, kind="stable")
+    groups = numpy.empty(len(letters), int)
+    groups[order] = numpy.cumsum(opens[order])
+    closes = numpy.empty(int(opens.sum()), int)
+    closes[groups[closed] - 1] = numpy.flatnonzero(closed)
+    draws = numpy.isin(letters, list(forward))
+    moves = draws | (letters == "f")
+    turns = (letters == "+").astype(float) - (letters == "-")
+    stood = ~(moves | opens | closed | (turns != 0.0) | (letters == "|"))
+    return _Word(turns, (letters == "|").astype(float), moves.astype(float), groups, closes,
+                 numpy.flatnonzero(draws), numpy.flatnonzero(stood))
+
+
+def _through_groups(read: _Word, amounts: "NDArray") -> "NDArray":
+    """The running sum of what each letter adds, where a closing bracket takes back all that its pair added.
+
+    A pair inside another has taken back its own, so what is left for the
+    outer one is what its own letters added.
+    """
+    added = numpy.bincount(read.groups, amounts, minlength=len(read.closes) + 1)
+    amounts = amounts.copy()
+    amounts[read.closes] = -added[1:]
+    return numpy.cumsum(amounts)
 
 
 def _pairs(name: str, given: "ArrayLike") -> "NDArray":

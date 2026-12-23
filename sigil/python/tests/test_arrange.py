@@ -1,3 +1,4 @@
+import cmath
 import math
 import re
 
@@ -200,3 +201,53 @@ def test_points_are_contained_in_a_rectangle_in_their_own_proportions():
                     lambda: arrange.contain([(1, math.nan)], 0, 0, 9, 9)):
         with pytest.raises(ValueError):
             refused()
+
+
+def walked(word, angle):
+    """The lines and places of a turtle's word, read one letter at a time."""
+    at, facing, remembered, lines, places = 0j, -1j, [], [], []
+    for index, letter in enumerate(word):
+        if letter in "Ff":
+            if letter == "F":
+                lines.append((at.real, at.imag, (at + facing).real, (at + facing).imag, index))
+            at += facing
+        elif letter in "+-|":
+            facing *= cmath.rect(1, {"+": angle, "-": -angle, "|": math.pi}[letter])
+        elif letter == "[":
+            remembered.append((at, facing))
+        elif letter == "]":
+            at, facing = remembered.pop()
+        else:
+            places.append((at.real, at.imag, index))
+    return lines, places
+
+
+def test_a_turtle_steps_turns_and_returns_as_its_word_says():
+    numpy = pytest.importorskip("numpy")
+    # Up, then right, and back to the fork before the last step.
+    walk = arrange.turtle("F[+FA]F", "90deg")
+    assert walk.lines == pytest.approx(numpy.array([(0, 0, 0, -1), (0, -1, 1, -1), (0, -1, 0, -2)]), abs=1e-12)
+    assert walk.line_letters.tolist() == [0, 3, 6] and walk.place_letters.tolist() == [4]
+    assert walk.places == pytest.approx(numpy.array([(1, -1)])) and walk.angles == pytest.approx([0], abs=1e-12)
+    tree = "F"
+    for _ in range(3):
+        tree = tree.translate(str.maketrans({"F": "FF+[+F-fX-F|F]-[-F+[F]Y+F]"}))
+    for angle in (0.4, 1.3):
+        lines, places = walked(tree, angle)
+        walk = arrange.turtle(tree, angle)
+        assert numpy.column_stack([walk.lines, walk.line_letters]) == pytest.approx(numpy.array(lines), abs=1e-8)
+        assert numpy.column_stack([walk.places, walk.place_letters]) == pytest.approx(numpy.array(places), abs=1e-8)
+
+
+def test_a_turtle_reads_any_letters_as_steps_and_refuses_a_word_it_cannot_follow():
+    pytest.importorskip("numpy")
+    assert arrange.turtle("G+F", "90deg", start=0, forward="FG").lines == pytest.approx(
+        arrange.turtle("F+F", "90deg", start=0).lines)
+    empty = arrange.turtle("", 1)
+    assert empty.lines.shape == (0, 4) and empty.places.shape == (0, 2)
+    assert arrange.turtle("AB", 1).places.tolist() == [[0, 0], [0, 0]]
+    for word in ("F]", "[F", "][", "[]][", "F]["):
+        with pytest.raises(ValueError, match="brackets of a turtle's word are not in pairs"):
+            arrange.turtle(word, 1)
+    with pytest.raises(ValueError, match="'forward' takes one letter or more"):
+        arrange.turtle("F", 1, forward="F+")
