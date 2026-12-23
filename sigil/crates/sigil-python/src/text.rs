@@ -13,7 +13,8 @@ use sigil_text::{
 };
 
 use crate::convert::{affine, color, refused};
-use crate::picture::{Path, Picture, paint};
+use crate::outline::Path;
+use crate::picture::{Picture, paint};
 
 /// The fonts installed on this machine. They set one text at a time.
 #[pyclass(module = "sigil._native", unsendable)]

@@ -4,7 +4,7 @@ use pyo3::types::PyBytes;
 use sigil_brush::{Drive, Input, Stroke};
 
 use crate::convert::refused;
-use crate::picture::Path;
+use crate::outline::Path;
 
 /// A drive as an object with its attributes says it.
 #[derive(FromPyObject)]

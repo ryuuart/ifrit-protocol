@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use sigil_path::Operation;
 
 use crate::convert::refused;
-use crate::picture::Path;
+use crate::outline::Path;
 
 /// One pass at a crossing: the path it is on, how far along, and its patch.
 type Pass = (usize, f64, Path);
