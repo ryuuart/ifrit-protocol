@@ -170,6 +170,45 @@ fn a_ribbon_goes_round_a_corner_in_an_arc_and_a_closed_path_is_a_ring() {
 }
 
 #[test]
+fn a_ribbon_goes_round_the_tip_of_a_curve_that_turns_back_on_itself() {
+    let covers = |outline: &BezPath, x: f64, y: f64| outline.winding(Point::new(x, y)) != 0;
+    // The tip is at 150 across and 95 down, and the curve comes to it from below.
+    let cusp = band("M80 200C220 60 80 60 220 200", &[50.0], &Stroke::default());
+    for (x, y) in [(150.0, 71.0), (133.0, 78.0), (167.0, 78.0), (126.5, 95.0), (173.5, 95.0)] {
+        assert!(covers(&cusp, x, y), "{x} {y}");
+    }
+    assert!(!covers(&cusp, 150.0, 69.0));
+    // A bend as tight as that is gone round all the same.
+    let bend = band("M80 200C220.5 60 79.5 60 220 200", &[50.0], &Stroke::default());
+    assert!(covers(&bend, 150.0, 71.5) && covers(&bend, 133.5, 78.5));
+}
+
+#[test]
+fn a_ring_wider_than_what_it_runs_round_has_no_hole_and_a_narrower_one_keeps_its_own() {
+    let covers = |outline: &BezPath, x: f64, y: f64| outline.winding(Point::new(x, y)) != 0;
+    let circle = sigil_brush::kurbo::Circle::new((0.0, 0.0), 10.0).to_path(1e-4);
+    let square = path("M-10 -10H10V10H-10Z");
+    for shape in [&circle, &square, &circle.reverse_subpaths(), &square.reverse_subpaths()] {
+        for width in [20.5, 22.0, 40.0, 60.0, 200.0] {
+            let band = ribbon(shape, &[width], &[], &Stroke::default()).unwrap();
+            for step in 0..100 {
+                let (x, y) = (f64::from(step % 10) * 2.0 - 9.0, f64::from(step / 10) * 2.0 - 9.0);
+                assert!(covers(&band, x, y), "{width}: {x} {y}");
+            }
+        }
+        for width in [[18.0, 18.0, 18.0], [4.0, 16.0, 4.0]] {
+            assert!(!covers(&ribbon(shape, &width, &[], &Stroke::default()).unwrap(), 0.0, 0.0));
+        }
+    }
+}
+
+#[test]
+fn a_corner_is_gone_round_in_no_more_pieces_than_can_be_seen_however_wide_the_band_is() {
+    let wide = band("M0 0H10V10H0", &[1.6e13], &Stroke::default());
+    assert!(wide.elements().len() < 5000);
+}
+
+#[test]
 fn what_no_ribbon_can_be_made_of_is_refused_by_name_and_a_path_that_goes_nowhere_has_none() {
     let line = path("M0 0H100");
     let refusal = |width: &[f64], by: &[Drive], stroke: Stroke| ribbon(&line, width, by, &stroke).unwrap_err().message().to_owned();

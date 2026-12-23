@@ -5,6 +5,13 @@ use kurbo::{BezPath, ParamCurve, ParamCurveDeriv, PathEl, PathSeg, Point, Vec2};
 /// The fewest and the most places a curve is measured at.
 const STEPS: (f64, f64) = (8.0, 1024.0);
 
+/// How far a curve measured finely turns from one station to the next at the
+/// most, in radians, unless it turns in one place.
+const TURN: f64 = 0.5;
+
+/// How long a stretch of a curve is that is one place, as a share of the curve.
+const PLACE: f64 = 1e-6;
+
 /// One measured place of a path.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Station {
@@ -36,16 +43,17 @@ impl Rail {
     /// A rail for each subpath that has a segment, or that is a point and
     /// closed, which is a line that goes nowhere.
     pub(crate) fn of(path: &BezPath) -> Vec<Self> {
-        Self::measured(path, 2.0)
+        Self::measured(path, 2.0, false)
     }
 
     /// The same, measured closely enough that its stations joined by
-    /// straight lines read as the curve.
+    /// straight lines read as the curve, and where it turns back on itself
+    /// has a station on either side.
     pub(crate) fn fine(path: &BezPath) -> Vec<Self> {
-        Self::measured(path, 6.0)
+        Self::measured(path, 6.0, true)
     }
 
-    fn measured(path: &BezPath, fineness: f64) -> Vec<Self> {
+    fn measured(path: &BezPath, fineness: f64, bends: bool) -> Vec<Self> {
         let elements = path.elements();
         let starts: Vec<usize> =
             (0..elements.len()).filter(|index| matches!(elements[*index], PathEl::MoveTo(_))).collect();
@@ -59,13 +67,13 @@ impl Rail {
                 }
                 ref elements => {
                     let closed = matches!(elements.last(), Some(PathEl::ClosePath));
-                    Self::through(kurbo::segments(elements.iter().copied()), fineness, closed)
+                    Self::through(kurbo::segments(elements.iter().copied()), fineness, bends, closed)
                 }
             })
             .collect()
     }
 
-    fn through(segments: impl Iterator<Item = PathSeg>, fineness: f64, closed: bool) -> Option<Self> {
+    fn through(segments: impl Iterator<Item = PathSeg>, fineness: f64, bends: bool, closed: bool) -> Option<Self> {
         let mut stations: Vec<Station> = Vec::new();
         for segment in segments {
             let reach = match segment {
@@ -81,8 +89,11 @@ impl Rail {
             let steps = if reach > 0.0 { (fineness * reach.sqrt()).ceil().clamp(STEPS.0, STEPS.1) as usize } else { 1 };
             let mut last = segment.start();
             let mut distance = stations.last().map_or(0.0, |station| station.distance);
-            for step in 0..=steps {
-                let share = step as f64 / steps as f64;
+            let mut shares: Vec<f64> = (0..=steps).map(|step| step as f64 / steps as f64).collect();
+            if bends {
+                shares = shares.windows(2).flat_map(|pair| bent(segment, pair[0], pair[1], reach * PLACE)).chain([1.0]).collect();
+            }
+            for share in shares {
                 let point = segment.eval(share);
                 distance += point.distance(last);
                 last = point;
@@ -122,6 +133,23 @@ impl Rail {
         let within = self.stations.iter().filter(|station| station.distance > from && station.distance < to);
         [at(from)].into_iter().chain(within.copied()).chain([end]).collect()
     }
+}
+
+/// The shares from `from` to `to` a segment is measured at, all but the last
+/// of them, so that it turns by no more than [`TURN`] between two that are
+/// further apart than `near`.
+fn bent(segment: PathSeg, from: f64, to: f64, near: f64) -> Vec<f64> {
+    let turned = match (heading(segment, from), heading(segment, to)) {
+        (Some(before), Some(after)) => turn(before, after).abs(),
+        _ => 0.0,
+    };
+    let middle = f64::midpoint(from, to);
+    let between = segment.eval(middle);
+    let length = between.distance(segment.eval(from)) + between.distance(segment.eval(to));
+    if turned <= TURN || length <= near || middle <= from || middle >= to {
+        return vec![from];
+    }
+    [bent(segment, from, middle, near), bent(segment, middle, to, near)].concat()
 }
 
 /// Which way a segment runs at a share of it, or `None` where it goes nowhere.
