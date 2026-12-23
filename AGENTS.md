@@ -83,6 +83,10 @@ can be judged.
   does the job is added after the usual look: who maintains it, its
   licence, what it pulls in, and whether one already present does the
   same.
+- **Start from something observable.** A change names what will be seen
+  to differ: a sketch, an input sequence and the expected result. A
+  missing capability, a port, a visual comparison and a claim of speed
+  are four different changes, and each is reported as what it is.
 - **Nothing here is released.** Change a name or a signature outright,
   fix every use and keep no old spelling. Commit as each piece works; a
   pass of work may carry several breaking changes and fix forward.
@@ -133,5 +137,6 @@ reader who has opened no other document and never saw the change.
 A rule belongs here only if it holds in every tree and an agent would not
 learn it by reading the code. A rule of one tree goes in that tree's
 guide. A rule that allows no exception becomes a lint or a test whose
-message says how to fix the fault. The `CLAUDE.md` beside each
+message says how to fix the fault, and which checks that one thing: a
+test that freezes a whole listing fails for reasons that are no fault. The `CLAUDE.md` beside each
 `AGENTS.md` only imports it.

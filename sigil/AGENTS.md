@@ -28,6 +28,11 @@ VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop                  # rebuild the 
 Once, before a push: `.venv/bin/python -m pytest python/tests -q` and
 `cargo test --workspace`.
 
+A report says what ran: the CPU executor, the page engine and a device
+are three coverages, named apart. A test that needs a device and finds
+none is skipped by name, never passed over in silence. A still a change
+produced is not the reference it is checked against.
+
 - Editing a `.py` file needs no rebuild. Editing a crate needs
   `maturin develop` before Python sees it.
 - Speed is measured only on `maturin develop --release`, with
@@ -68,6 +73,11 @@ Once, before a push: `.venv/bin/python -m pytest python/tests -q` and
   method that needs a paragraph of logic has found logic that belongs in
   a crate that does not name PyO3 or, when it is a word an author writes,
   in Python.
+- **A decision another host would need lives outside the binding.** What
+  counts as unchanged, what is kept between frames and where an output
+  is drawn are decided in a crate, where a Rust test reaches them. The
+  binding keeps Python borrows, object identity and the turning of
+  errors into exceptions.
 - **The native module is private.** `sigil._native` is presented only
   through the package's Python modules, and a sketch never imports it.
   The package ships `py.typed` and a `.pyi` stub for `sigil._native`.
@@ -75,6 +85,18 @@ Once, before a push: `.venv/bin/python -m pytest python/tests -q` and
   CSS's own name for what CSS names. It does not mirror a Rust builder.
 - **Each side is tested where it lives**: a crate with `cargo test` and
   no Python, the package with pytest against the built extension.
+
+## What is kept between frames
+
+- **A kept result equals a fresh one.** Whatever a tree, a device or a
+  world keeps from the frame before, it draws the frame a new one would
+  draw from the same description. A change to kept state is tested
+  against a fresh build: after an edit, after a removal, after the same
+  description given again, and for motion against a replay of the same
+  history.
+- **A cache states its terms** in its doc comment: what identifies an
+  entry, which inputs make it stale, how long it lives and what lets it
+  go.
 
 ## Crates
 
@@ -94,7 +116,8 @@ Once, before a push: `.venv/bin/python -m pytest python/tests -q` and
   with it.
 - **A crate names its own failures** in an error type of its own that
   implements `std::error::Error`. What a caller can cause is an `Err`,
-  never a panic.
+  never a panic. A crate gains that type in the change that needs to
+  tell its failures apart, not in a sweep of the workspace.
 - **A proven crate's type is used as it is** in a signature when it is
   the language the crates share (`kurbo`, `peniko`, `color`, `wgpu`), and
   the crate that does so re-exports that dependency at its root so a
