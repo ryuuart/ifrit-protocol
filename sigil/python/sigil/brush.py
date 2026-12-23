@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 from ._angle import read as read_angle
 from ._checked import count, number, numbers
 from ._checked import seed as read_seed
+from ._length import read as read_length
 from ._native import Gradient, Image, Path, check_brush, lay_dabs
 from ._numpy import numpy
 from .color import Color, rgba
@@ -112,12 +113,24 @@ class Brush:
     hardness: float = 1.0
     #: How large one dab is.
     dab: float = 1.0
-    #: How far one dab is from the next, as a share of the dab.
-    spacing: float = 0.1
+    #: How far one dab is from the next: a share of the dab, which closes up
+    #: as the brush narrows, or text in the pen's units, as ``"2px"``, which
+    #: stays as it is whatever drives the size.
+    spacing: float | str = 0.1
+    #: How far a dab may stand along the path from its place, to either side, as a share of the spacing.
+    jitter: float = 0.0
+    #: How many dabs are laid at one place, each with chances of its own.
+    count: int = 1
     #: How many dabs stand side by side across the brush, each keeping its place.
     bristles: int = 1
     #: How far a dab may land from its place.
     scatter: float = 0.0
+    #: What scattered dabs are spread evenly over: the ``"radius"``, which
+    #: gathers them about their place, or the ``"area"``, as thick at the
+    #: edge of the round they land in as in its middle.
+    scatter_over: Literal["radius", "area"] = "radius"
+    #: How far a dab stands from its place the way the pen leans, which is the stroke's ``azimuth``.
+    offset: float = 0.0
     #: How likely a dab is to land, from 0 to 1.
     density: float = 1.0
     #: How long a bristle goes on landing or missing. At 0 every dab is on its own.
@@ -132,7 +145,12 @@ class Brush:
     follow: bool = True
     #: How hard the hand presses where a stroke does not say, evenly along the path.
     pressure: float | Sequence[float] = 1.0
+    #: The size drives the whole brush: its dabs, their scatter and offset, and a spacing that is a share.
     size_by: Drives = ()
+    #: The dab alone, all else standing as it is.
+    dab_by: Drives = ()
+    spacing_by: Drives = ()
+    offset_by: Drives = ()
     scatter_by: Drives = ()
     density_by: Drives = ()
     flow_by: Drives = ()
@@ -148,9 +166,12 @@ class Brush:
     paper: object = None
 
     def __post_init__(self) -> None:
-        numbers(size=self.size, dab=self.dab, spacing=self.spacing, scatter=self.scatter, density=self.density,
-                streak=self.streak, flow=self.flow, roundness=self.roundness)
-        object.__setattr__(self, "bristles", count("bristles", self.bristles, least=1))
+        numbers(size=self.size, dab=self.dab, jitter=self.jitter, scatter=self.scatter, offset=self.offset,
+                density=self.density, streak=self.streak, flow=self.flow, roundness=self.roundness)
+        for name in ("bristles", "count"):
+            object.__setattr__(self, name, count(name, getattr(self, name), least=1))
+        if not isinstance(self.scatter_over, str):
+            raise TypeError(f"'scatter_over' of a brush is 'radius' or 'area', not {self.scatter_over!r}")
         if not isinstance(self.follow, bool):
             raise TypeError(f"'follow' takes True or False, not {self.follow!r}")
         object.__setattr__(self, "rotate", read_angle("rotate", self.rotate))
@@ -160,13 +181,24 @@ class Brush:
         if not (self.tip is None or isinstance(self.tip, (Path, Image, Graphics))):
             raise TypeError(f"the 'tip' of a brush is a Path, an Image, a Graphics or None for a disc, not {self.tip!r}")
         object.__setattr__(self, "pressure", _run("pressure", self.pressure))
-        for name in ("size_by", "scatter_by", "density_by", "flow_by", "roundness_by", "rotate_by"):
+        for name in ("size_by", "dab_by", "spacing_by", "offset_by", "scatter_by", "density_by", "flow_by",
+                     "roundness_by", "rotate_by"):
             given = getattr(self, name)
             drives = given if isinstance(given, (list, tuple)) else (given,)
             if not all(isinstance(drive, Drive) for drive in drives):
                 raise TypeError(f"'{name}' of a brush is a Drive or several, not {given!r}")
             object.__setattr__(self, name, tuple(drives))
         check_brush(self)
+
+    @property
+    def _spaced(self) -> tuple[float, bool]:
+        """The spacing as a number, and whether it is in units and not a share of the dab."""
+        if not isinstance(self.spacing, str):
+            return number("spacing", self.spacing, "a share of the dab, or text such as '2px'"), False
+        if not self.spacing.strip().endswith(("px", "pt")):
+            raise ValueError(f"'spacing' of a brush is a share of the dab as a number, or text in the pen's units, "
+                             f"such as '2px' or '2pt', not {self.spacing!r}")
+        return read_length("spacing", self.spacing, relative=False), True
 
 
 class Dabs(NamedTuple):

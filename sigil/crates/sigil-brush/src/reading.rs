@@ -1,7 +1,9 @@
 use crate::chance::draw;
 use crate::drive::{Drive, Input};
 
-/// What the draws of a dab are for. A drive's own draws come after these.
+/// What the draws of a dab are for. A drive's own draws are numbered from
+/// `Drives` on, without an end, so what comes after it stands far past any
+/// a brush could have.
 #[derive(Clone, Copy)]
 pub(crate) enum Draw {
     Landing,
@@ -10,9 +12,11 @@ pub(crate) enum Draw {
     Reach,
     Bristle,
     Drives,
+    Jitter = 1 << 30,
 }
 
-/// The settings that have drives, as the draws of their drives are numbered.
+/// The settings that have drives, as the draws of their drives are numbered,
+/// eight of them. The spacing is one for the brush as a whole and draws nothing.
 #[derive(Clone, Copy)]
 pub(crate) enum Driven {
     Size,
@@ -21,6 +25,9 @@ pub(crate) enum Driven {
     Flow,
     Roundness,
     Rotate,
+    Dab,
+    Offset,
+    Spacing,
 }
 
 /// What the drives of a dab read.
@@ -29,6 +36,8 @@ pub(crate) struct Reading {
     pub(crate) subpath: u64,
     pub(crate) step: u64,
     pub(crate) bristle: u64,
+    /// Which of the dabs its bristle lays at this step.
+    pub(crate) copy: u64,
     pub(crate) pressure: f64,
     pub(crate) speed: f64,
     pub(crate) tilt: f64,
@@ -39,8 +48,18 @@ pub(crate) struct Reading {
 }
 
 impl Reading {
-    pub(crate) fn draw(&self, purpose: u64, step: u64) -> f64 {
-        draw(self.seed, [purpose, step, self.bristle << 32 | self.subpath])
+    /// A draw for one dab.
+    pub(crate) fn draw(&self, purpose: u64) -> f64 {
+        self.drawn(self.copy << 32 | purpose, self.step)
+    }
+
+    /// A draw every dab of a bristle shares, at one place of its choosing.
+    pub(crate) fn keep(&self, purpose: Draw, place: u64) -> f64 {
+        self.drawn(purpose as u64, place)
+    }
+
+    fn drawn(&self, purpose: u64, place: u64) -> f64 {
+        draw(self.seed, [purpose, place, self.bristle << 32 | self.subpath])
     }
 
     /// What each drive of a setting answers here. `alone` says whether they
@@ -60,8 +79,8 @@ impl Reading {
                     let (from, to) = drive.over;
                     (from + to) / 2.0
                 }
-                Input::Bristle => self.draw(Draw::Bristle as u64, 0),
-                Input::Random => self.draw(Draw::Drives as u64 + driven as u64 + 8 * index as u64, self.step),
+                Input::Bristle => self.keep(Draw::Bristle, 0),
+                Input::Random => self.draw(Draw::Drives as u64 + driven as u64 + 8 * index as u64),
             })
         })
     }

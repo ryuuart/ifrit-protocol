@@ -19,7 +19,7 @@ mod stroke;
 
 pub use kurbo;
 
-pub use brush::Brush;
+pub use brush::{Brush, ScatterOver, Spacing};
 pub use dabs::{Dabs, MOST, lay};
 pub use drive::{Drive, Input};
 pub use stroke::Stroke;

@@ -85,7 +85,7 @@ def lay_dabs(path: Path, brush: object, hand: Sequence[Buffer], seed: int,
              part: tuple[float, float]) -> tuple[bytes, bytes, bytes, bytes]:
     """The dabs `brush` lays along `path`, each list as the bytes of 64-bit
     floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
-    opacity. `brush` is any object with the settings as attributes, and
+    opacity. `brush` is a `sigil.brush.Brush`, read by its attributes, and
     `hand` is what was observed along the path, as buffers of 64-bit floats:
     the pressure, speed, tilt, azimuth and twist, and the distances they
     stand at. An empty one was not observed.

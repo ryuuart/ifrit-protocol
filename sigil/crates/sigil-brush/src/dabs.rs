@@ -1,8 +1,10 @@
-use kurbo::{BezPath, Vec2};
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+use kurbo::{BezPath, Point, Vec2};
 use sigil_core::{Error, Result};
 
 use crate::between::along;
-use crate::brush::Brush;
+use crate::brush::{Brush, ScatterOver, Spacing};
 use crate::rail::Rail;
 use crate::reading::{Draw, Driven, Reading};
 use crate::stroke::Stroke;
@@ -36,6 +38,41 @@ impl Dabs {
     pub fn is_empty(&self) -> bool {
         self.positions.is_empty()
     }
+
+    /// Lays one dab of a brush pressed to a width, where its rail is at a
+    /// point and runs a way, unless it would cover nothing.
+    fn put(&mut self, brush: &Brush, reading: &Reading, width: f64, (point, heading): (Point, f64)) {
+        let grown = reading.factor(Driven::Size, &brush.size_by, true) * reading.factor(Driven::Dab, &brush.dab_by, true);
+        let across = brush.dab * brush.size * grown;
+        let opacity = (brush.flow * reading.factor(Driven::Flow, &brush.flow_by, true)).min(1.0);
+        if across <= 0.0 || opacity <= 0.0 {
+            return;
+        }
+        let lane = match brush.bristles {
+            1 => 0.0,
+            many => (reading.bristle as f64 / (many - 1) as f64 - 0.5) * (width * (1.0 - brush.dab)).max(0.0),
+        };
+        let bearing = reading.draw(Draw::Bearing as u64) * TAU;
+        let out = reading.draw(Draw::Reach as u64);
+        let out = match brush.scatter_over {
+            ScatterOver::Radius => out,
+            // A round holds as much within the root of a share of its radius as the share itself.
+            ScatterOver::Area => out.sqrt(),
+        };
+        let reach = brush.scatter * reading.factor(Driven::Scatter, &brush.scatter_by, true) * width * out;
+        let mut place =
+            point + Vec2::from_angle(heading + FRAC_PI_2) * lane + Vec2::from_angle(bearing) * reach;
+        if brush.offset != 0.0 {
+            let aside = brush.offset * width * reading.factor(Driven::Offset, &brush.offset_by, true);
+            place += Vec2::from_angle(reading.azimuth) * aside;
+        }
+        let turned: f64 = reading.answers(Driven::Rotate, &brush.rotate_by, true).sum();
+        let down = across * brush.roundness * reading.factor(Driven::Roundness, &brush.roundness_by, true);
+        self.positions.push([place.x, place.y]);
+        self.rotations.push(brush.rotate + turned + if brush.follow { heading } else { 0.0 });
+        self.scales.push([across, down]);
+        self.opacities.push(opacity as f32);
+    }
 }
 
 /// The dabs `brush` lays along `path` as `stroke` moves it. Each subpath is
@@ -66,6 +103,7 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
                 subpath: subpath as u64,
                 step,
                 bristle: 0,
+                copy: 0,
                 pressure: 0.0,
                 speed: stroke.reading(&stroke.speed, 0.0, distance, length),
                 tilt: stroke.reading(&stroke.tilt, 0.0, distance, length),
@@ -79,51 +117,39 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
             let pressed = reading.factor(Driven::Size, &brush.size_by, false);
             let width = brush.size * pressed;
 
-            tried += brush.bristles;
+            let spaced = reading.factor(Driven::Spacing, &brush.spacing_by, false);
+            let advance = match brush.spacing {
+                Spacing::Share(share) => share * brush.dab * brush.size * (pressed * spaced).max(CLOSEST),
+                Spacing::Units(units) => units * spaced.max(CLOSEST),
+            };
+
+            tried = brush.bristles.saturating_mul(brush.count).saturating_add(tried);
             if tried > MOST {
                 return Err(Error::new(format!(
                     "a stroke is at most {MOST} dabs, and this one has more: widen the 'spacing', 'dab' or 'size' of its \
-                     brush, or give it fewer 'bristles'"
+                     brush, or give it fewer 'bristles' or a lower 'count'"
                 )));
             }
             if distance >= from && width > 0.0 {
-                let (point, heading) = rail.at(distance);
-                for bristle in 0..brush.bristles {
-                    reading.bristle = bristle as u64;
-                    if !lands(brush, &reading) {
-                        continue;
+                let place = rail.at(distance);
+                for dab in 0..brush.bristles * brush.count {
+                    reading.bristle = (dab / brush.count) as u64;
+                    reading.copy = (dab % brush.count) as u64;
+                    if lands(brush, &reading) {
+                        let place = if brush.jitter > 0.0 {
+                            let aside = brush.jitter * (2.0 * reading.draw(Draw::Jitter as u64) - 1.0);
+                            rail.at(distance + aside * advance)
+                        } else {
+                            place
+                        };
+                        dabs.put(brush, &reading, width, place);
                     }
-                    let across = brush.dab * brush.size * reading.factor(Driven::Size, &brush.size_by, true);
-                    let opacity = (brush.flow * reading.factor(Driven::Flow, &brush.flow_by, true)).min(1.0);
-                    if across <= 0.0 || opacity <= 0.0 {
-                        continue;
-                    }
-                    let lane = match brush.bristles {
-                        1 => 0.0,
-                        many => (bristle as f64 / (many - 1) as f64 - 0.5) * (width * (1.0 - brush.dab)).max(0.0),
-                    };
-                    // Even over the reach, not over the area, so the dabs
-                    // thin out towards the edge as a spray does.
-                    let bearing = reading.draw(Draw::Bearing as u64, step) * std::f64::consts::TAU;
-                    let reach = brush.scatter
-                        * reading.factor(Driven::Scatter, &brush.scatter_by, true)
-                        * width
-                        * reading.draw(Draw::Reach as u64, step);
-                    let place = point
-                        + Vec2::from_angle(heading + std::f64::consts::FRAC_PI_2) * lane
-                        + Vec2::from_angle(bearing) * reach;
-                    let turned: f64 = reading.answers(Driven::Rotate, &brush.rotate_by, true).sum();
-                    let down = across * brush.roundness * reading.factor(Driven::Roundness, &brush.roundness_by, true);
-                    dabs.positions.push([place.x, place.y]);
-                    dabs.rotations.push(brush.rotate + turned + if brush.follow { heading } else { 0.0 });
-                    dabs.scales.push([across, down]);
-                    dabs.opacities.push(opacity as f32);
                 }
             }
             if length == 0.0 {
                 break;
             }
-            distance += brush.spacing * brush.dab * brush.size * pressed.max(CLOSEST);
+            distance += advance;
         }
     }
     Ok(dabs)
@@ -137,10 +163,10 @@ fn lands(brush: &Brush, reading: &Reading) -> bool {
         return true;
     }
     let streak = brush.streak * brush.size;
-    let place = if streak > 0.0 {
-        (reading.distance / streak + reading.draw(Draw::Phase as u64, 0)) as u64
+    if streak > 0.0 {
+        let place = (reading.distance / streak + reading.keep(Draw::Phase, 0)) as u64;
+        reading.keep(Draw::Landing, place) < density
     } else {
-        reading.step
-    };
-    reading.draw(Draw::Landing as u64, place) < density
+        reading.draw(Draw::Landing as u64) < density
+    }
 }

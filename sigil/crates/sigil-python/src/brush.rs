@@ -1,7 +1,7 @@
 use pyo3::buffer::PyBuffer;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
-use sigil_brush::{Drive, Input, Stroke};
+use sigil_brush::{Drive, Input, ScatterOver, Spacing, Stroke};
 
 use crate::convert::refused;
 use crate::outline::Path;
@@ -19,9 +19,15 @@ pub(crate) struct Driven {
 pub(crate) struct Settings {
     size: f64,
     dab: f64,
-    spacing: f64,
+    /// The spacing, and whether it is in units and not a share of the dab.
+    #[pyo3(attribute("_spaced"))]
+    spacing: (f64, bool),
+    jitter: f64,
+    count: usize,
     bristles: usize,
     scatter: f64,
+    scatter_over: String,
+    offset: f64,
     density: f64,
     streak: f64,
     flow: f64,
@@ -30,6 +36,9 @@ pub(crate) struct Settings {
     follow: bool,
     pressure: Vec<f64>,
     size_by: Vec<Driven>,
+    dab_by: Vec<Driven>,
+    spacing_by: Vec<Driven>,
+    offset_by: Vec<Driven>,
     scatter_by: Vec<Driven>,
     density_by: Vec<Driven>,
     flow_by: Vec<Driven>,
@@ -52,9 +61,16 @@ impl Settings {
         Ok(sigil_brush::Brush {
             size: self.size,
             dab: self.dab,
-            spacing: self.spacing,
+            spacing: match self.spacing {
+                (share, false) => Spacing::Share(share),
+                (units, true) => Spacing::Units(units),
+            },
+            jitter: self.jitter,
+            count: self.count,
             bristles: self.bristles,
             scatter: self.scatter,
+            scatter_over: ScatterOver::parse(&self.scatter_over).map_err(refused)?,
+            offset: self.offset,
             density: self.density,
             streak: self.streak,
             flow: self.flow,
@@ -63,6 +79,9 @@ impl Settings {
             follow: self.follow,
             pressure: self.pressure,
             size_by: drives(self.size_by)?,
+            dab_by: drives(self.dab_by)?,
+            spacing_by: drives(self.spacing_by)?,
+            offset_by: drives(self.offset_by)?,
             scatter_by: drives(self.scatter_by)?,
             density_by: drives(self.density_by)?,
             flow_by: drives(self.flow_by)?,
@@ -88,7 +107,7 @@ pub(crate) fn check_brush(brush: Settings) -> PyResult<()> {
 
 /// The dabs `brush` lays along `path`, each list as the bytes of 64-bit
 /// floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
-/// opacity. `brush` is any object with the settings as attributes, and
+/// opacity. `brush` is a `sigil.brush.Brush`, read by its attributes, and
 /// `hand` is what was observed along the path, as buffers of 64-bit floats:
 /// the pressure, speed, tilt, azimuth and twist, and the distances they
 /// stand at. An empty one was not observed.

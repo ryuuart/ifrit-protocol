@@ -130,6 +130,39 @@ def test_a_brush_answers_what_the_hand_did():
     assert widths(pressure=[0.2, 0.2, 1, 1], at=[0, 70, 80, 120]) == [4, 4, 20]
 
 
+def test_a_spacing_is_a_share_of_the_dab_or_text_in_units_and_a_drive_of_the_dab_moves_neither():
+    def steps(tool):
+        return np.diff(brush.dabs(LINE, tool, pressure=0.5).at[:, 0]).tolist()
+
+    share = Brush(size=20, spacing=0.5, size_by=Drive("pressure"))
+    assert steps(share) == [5] * 24
+    assert steps(replace(share, spacing="10px")) == steps(replace(share, spacing="7.5pt")) == [10] * 12
+    assert steps(replace(share, spacing="10px", spacing_by=Drive("pressure", (0, 4)))) == [20] * 6
+    alone = Brush(size=20, spacing=0.5, dab_by=Drive("pressure"))
+    assert steps(alone) == [10] * 12 and brush.dabs(LINE, alone, pressure=0.5).scale[0].tolist() == [10, 10]
+    # The size a stroke is given moves a share and leaves the units.
+    graphics = Graphics(200, 100)
+    brush.paint(graphics, LINE, Brush(size=3, spacing="20px"), size=12)
+    alpha = covered(graphics)[50, 34:166, 3]
+    assert alpha[6] == 255 and alpha[16] == 0 and alpha[26] == 255
+
+
+def test_several_dabs_at_a_place_scatter_over_the_area_of_a_round_and_stand_aside_as_told():
+    can = Brush(size=25, spacing="3px", count=10, scatter=1, scatter_over="area", dab_by=Drive("speed", (0.2, 0.1)))
+    laid = brush.dabs(LINE, can, speed=1)
+    assert len(laid.at) == 41 * 10 and np.allclose(laid.scale, 2.5)
+    reach = np.hypot(*(laid.at - np.column_stack([np.repeat(np.arange(40, 161, 3), 10), np.full(410, 50)])).T)
+    assert reach.max() <= 25 and abs(np.mean(reach < 25 / 2 ** 0.5) - 0.5) < 0.07
+
+    leaning = Brush(size=20, spacing="10px", offset=0.65, offset_by=Drive("tilt"))
+    laid = brush.dabs(LINE, leaning, tilt=0.5, azimuth=math.pi / 2)
+    assert np.allclose(laid.at[:, 1], 56.5) and np.allclose(laid.at[:, 0], np.arange(40, 161, 10))
+
+    uneven = brush.dabs(LINE, Brush(spacing="10px", jitter=0.12)).at
+    aside = uneven[:, 0] - np.arange(40, 161, 10)
+    assert (uneven[:, 1] == 50).all() and 0.2 < np.abs(aside).max() <= 1.2
+
+
 def test_a_paper_stands_still_under_the_stroke():
     # Opaque on its left half, clear on its right.
     tile = Image.from_rgba8(2, 1, bytes([0, 0, 0, 255, 0, 0, 0, 0]))
@@ -140,11 +173,14 @@ def test_a_paper_stands_still_under_the_stroke():
 
 def test_a_setting_that_cannot_serve_is_refused_by_name():
     for settings in [{"size": 0}, {"spacing": -1}, {"density": 2}, {"bristles": 0}, {"hardness": 3}, {"opacity": -1},
-                     {"scatter": math.nan}, {"rotate": "45"}, {"bristles": 10**9}, {"flow": 1.5}, {"size_by": Drive("pressure", ())}]:
+                     {"scatter": math.nan}, {"rotate": "45"}, {"bristles": 10**9}, {"flow": 1.5}, {"size_by": Drive("pressure", ())},
+                     {"spacing": "0.2"}, {"spacing": "20%"}, {"spacing": "2em"}, {"spacing": "0px"}, {"spacing": "wide"},
+                     {"count": 0}, {"jitter": -1}, {"offset": math.inf}, {"scatter_over": "disc"},
+                     {"dab_by": Drive("pressure", ())}, {"spacing_by": Drive("pressure", ())}]:
         with pytest.raises(ValueError, match=f"'{next(iter(settings))}'"):
             Brush(**settings)
     for settings in [{"tip": "star"}, {"size_by": 3}, {"flow_by": [0.5]}, {"size": "wide"}, {"bristles": 2.5},
-                     {"follow": "yes"}]:
+                     {"follow": "yes"}, {"count": 1.5}, {"spacing": None}, {"scatter_over": 1}, {"offset_by": 2}]:
         with pytest.raises(TypeError, match=f"'{next(iter(settings))}'"):
             Brush(**settings)
     with pytest.raises(ValueError, match="'force' is not an input"):
