@@ -12,34 +12,19 @@ import pytest
 
 from sigil import Gradient, Graphics, Path, _native, glyphs, io
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
-                            Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span,
+                            Sheet, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span,
                             sweep, text, var)
 from sigil.elements.fill import Linear
 from sigil.filters import drop_shadow, glow
-from sigil.elements.span import STATES as SPAN_STATES, flat
+from sigil.elements.span import STATES as SPAN_STATES
 from sigil.elements import ink, selector, sheet as sheets, style
 from sigil import text as typesetting
-from sigil.elements.kind import IMAGE, TEXT
+from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
 from sigil.masks import mask
 
-
-def pixels(tree):
-    """A tree's picture as the reference rasteriser draws it, a unit a pixel."""
-    return _native.render_cpu(tree.paint(), int(tree.width), int(tree.height), 1.0, None, True)
-
-
-def each_shown(descriptions, width=40, height=20, **declared):
-    """The pixels of each description in turn on one tree, each held to those of a tree made afresh for it."""
-    kept, shown = Tree(width, height, **declared), []
-    for description in descriptions:
-        kept.render(description)
-        afresh = Tree(width, height, **declared)
-        afresh.render(description)
-        shown.append(pixels(kept))
-        assert shown[-1] == pixels(afresh), description
-    return shown
+from conftest import each_shown, pixels
 
 
 def test_a_declaration_is_read_as_the_css_the_layout_takes():
@@ -1088,22 +1073,6 @@ def test_an_image_of_a_maker_takes_the_size_the_maker_has_at_each_render_and_pai
         assert [pixels(tree), pixels(tree)] == [pixels(afresh)] * 2, size
 
 
-def test_a_text_whose_room_changes_by_less_than_the_unit_its_box_is_rounded_to_is_painted_in_the_lines_it_then_has(
-        instrument):
-    # Two words 27 units across, in a box half the surface wide, which is rounded to 27 units either way.
-    def made(width):
-        tree = Tree(width, 40, family=instrument, size=10, ink="#ffffff")
-        tree.render(box(text("aa bb", height=24, key="words"), width="50%"))
-        return tree
-
-    tree = made(54.2)
-    pixels(tree)
-    for width, lines in ((53.8, 2), (54.2, 1)):
-        tree.resize(width, 40)
-        assert (tree.bounds("words"), len(tree.find("words").text.lines)) == ((0, 0, 27, 24), lines)
-        assert pixels(tree) == pixels(made(width)), width
-
-
 def test_a_layout_that_answers_what_it_placed_otherwise_has_an_element_it_left_at_the_first_place_located():
     class Anchored(Layout):
         """Each element where it says, answering only those whose place is not the one they had."""
@@ -1300,34 +1269,6 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
         afresh = pixels(made(knobs, actions))
         # Painted once after the change, and once more, from what the first painting kept.
         assert [pixels(live), pixels(live)] == [afresh, afresh], name
-
-
-def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
-    # Every letter of the instrument advances 0.6 em and a space 0.3 em.
-    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0)
-    tree.render(box(
-        text("abcde", key="plain"),
-        box(text("abcde", key="large"), text("abcde", key="own", size=30), size=20, ink="#ff0000"),
-        key="column", align_items="start",
-    ))
-    assert tree.bounds("plain") == (0, 0, 30, 10)
-    # The inner box is as wide as its widest text, and stretches the other to it.
-    assert tree.bounds("large") == (0, 10, 90, 20)
-    assert [line.width for line in tree.find("large").text.lines] == [60]
-    assert tree.bounds("own") == (0, 30, 90, 30)
-    assert tree.find("plain").ink == "#000000" and tree.find("own").ink == "#ff0000"
-    assert tree.find("large").text.text == "abcde" and len(tree.find("large").text.glyphs) == 5
-
-    # Two words of 30 and a space of 3 do not fit in 40: the text wraps and the box grows down.
-    tree.render(box(text("abcde abcde", key="wrapped"), width=40, key="narrow"))
-    assert tree.bounds("wrapped") == (0, 0, 40, 20)
-    assert [line.width for line in tree.find("wrapped").text.lines] == [30, 30]
-    assert tree.bounds("narrow") == (0, 0, 40, 20)
-
-    # The same element with other text is the same placed element, measured anew.
-    wrapped = tree.find("wrapped")
-    tree.render(box(text("abcde", key="wrapped"), width=40, key="narrow"))
-    assert tree.find("wrapped") is wrapped and tree.bounds("wrapped") == (0, 0, 40, 10)
 
 
 def test_each_element_paints_at_its_rectangle():
@@ -1956,283 +1897,6 @@ def test_an_image_is_fitted_to_the_room_its_element_has():
         image(dial, width=60, height=60, fit="stretch")
 
 
-def test_text_casts_the_shadows_it_inherits(instrument):
-    tree = Tree(100, 40, family=instrument, size=10, line_height=1.0, ink="#ffffff")
-    tree.render(box(text("ab", key="shadowed"), text("ab", key="own", text_shadow=Shadow(0, 2, blur=4, color="#00ff00")),
-                    text_shadow=[Shadow(1, 1, color="#ff0000"), Shadow(2, 2, color="#0000ff")], align_items="start"))
-    lines = [line.strip() for line in tree.paint().transcript().splitlines()]
-    colours = [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
-    # The last listed lies deepest, the text itself on top; a shadow moves nothing.
-    assert colours == ["#0000ff", "#ff0000", "#ffffff", "#00ff00", "#ffffff"]
-    assert sum(line.startswith("layer blur 2") for line in lines) == 1
-    assert tree.bounds("shadowed") == (0, 0, 12, 10) and tree.bounds("own") == (0, 10, 12, 10)
-
-    with pytest.raises(ValueError, match="'text_shadow' takes shadows with no spread and no inset"):
-        text("ab", text_shadow=Shadow(spread=2))
-
-
-def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
-    def colours(tree):
-        lines = [line.strip() for line in tree.paint().transcript().splitlines()]
-        return [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
-
-    # Text no span sets apart is its string, however it was written; a span among a box's children is text.
-    assert text("a", "b", 3) == text("ab3") and text(span("ab")).content == "ab"
-    assert box(span("a", weight=700)).children[0] == text(span("a", weight=700))
-    # A span lies under the spans inside it, and its ink is the colour its stretch is set in.
-    mixed = span("a", span("bc", span("d", ink="#0000ff"), size=20, ink="#ff0000"), "e", [None, "f"])
-    assert flat(mixed) == ("abcdef", ((1, 4, {"size": 20, "color": "#ff0000"}), (3, 4, {"color": "#0000ff"})))
-    assert flat(span("a", span("", ink="#ff0000"))) == ("a", ())
-
-    tree = Tree(200, 60, family=instrument, size=10, line_height=1.0, ink="#ffffff", align_items="start")
-    tree.render([text(mixed, key="mixed"), text("ab ", span("cd ef", ink="#00ff00"), key="broken", width=40),
-                 text("a", span("b", ink="#00ff00"), key="shadowed", text_shadow=Shadow(1, 1, color="#ff00ff"))])
-    placed = tree.find("mixed")
-    # One paragraph: the span's size sets its own glyphs and the line they are on.
-    assert [glyph.advance for glyph in placed.text.glyphs] == [6, 12, 12, 12, 6, 6]
-    assert placed.bounds == (0, 0, 54, 20)
-    # A span runs on over a line break.
-    assert [(line.start, line.end) for line in tree.find("broken").text.lines] == [(0, 6), (6, 8)]
-    # The ink paints what no span inks; a shadow is cast in its own colour by every span.
-    assert colours(tree) == ["#ffffff", "#ff0000", "#0000ff", "#ffffff",
-                             "#ffffff", "#00ff00", "#00ff00",
-                             "#ff00ff", "#ff00ff", "#ffffff", "#00ff00"]
-
-    # An ink stated anew sets nothing again, and the spans keep theirs.
-    set_before = placed.text
-    placed.set(ink="#ffff00")
-    assert placed.text is set_before and colours(tree)[:4] == ["#ffff00", "#ff0000", "#0000ff", "#ffff00"]
-    placed.set(content=span("ab", span("c", weight=700)))
-    assert placed.text.text == "abc" and isinstance(placed.element.content, Span)
-
-    with pytest.raises(TypeError, match="a span states type and ink, and 'fill' is neither"):
-        span("a", fill="#ff0000")
-    with pytest.raises(TypeError, match="a span's 'ink' takes a colour, not 3"):
-        span("a", ink=3)
-    with pytest.raises(TypeError, match="a part of a text is a string, a number or a span"):
-        text("a", object())
-
-
-def test_text_stands_in_columns_that_break_at_the_height_layout_gives(instrument):
-    han = f"'Sigil Instrument Han Sans', '{instrument}'"
-    passage = "\u4e2d\u3042\u4e2d\u3042ab"
-    tree = Tree(400, 100, family=han, size=10, line_height=2.0, ink="#ffffff", flex_direction="row", align_items="start")
-    tree.render([
-        text(passage, key="free", writing_mode="vertical-rl"),
-        text(passage, key="broken", writing_mode="vertical-rl", height=25),
-        text(passage, key="roomy", writing_mode="vertical-rl", height=25, width=100),
-        text(passage, key="from the left", writing_mode="vertical-lr", height=25, width=100),
-        text("a\nb", key="paragraphs", paragraph_spacing=5),
-    ])
-    # A Han character and a kana advance a whole em and a Latin letter six tenths of one.
-    assert tree.bounds("free") == (0, 0, 20, 52)
-    # Two fit a column of twenty-five, and the element is as wide as its columns.
-    assert tree.bounds("broken") == (20, 0, 60, 25)
-    assert [(line.left, line.bottom) for line in tree.find("broken").text.lines] == [(40, 20), (20, 20), (0, 12)]
-    lines = [line.strip() for line in tree.paint().transcript().splitlines() if "glyphs" in line]
-    # Each text is five runs; where a run is drawn from ends its line.
-    drawn = [lines[index * 5].rsplit(" at ", 1)[-1] for index in (1, 2, 3)]
-    # Columns that stack from the right start at the right of a room wider than they need.
-    assert drawn == ["(20, 0)", "(120, 0)", "(180, 0)"]
-    assert tree.bounds("paragraphs") == (280, 0, 6, 45)
-
-    with pytest.raises(ValueError, match="'writing_mode' takes horizontal-tb, vertical-rl or vertical-lr, not 'sideways'"):
-        text("a", writing_mode="sideways")
-
-
-def test_text_paints_the_lines_it_was_measured_to_have_whatever_whole_units_its_box_is_rounded_to(instrument):
-    # Five letters and a space are 3.3 em, 33.198 at this size: they fit a third of 100 on one line, and would
-    # not fit the 33 units the first and last boxes are rounded to.
-    tree = Tree(100, 50, family=instrument, size=10.06, line_height=1.0, align_items="start", flex_direction="row")
-    tree.render([text("aaaa a", key=index, flex_grow=1, flex_basis=0) for index in range(3)])
-    assert [tree.bounds(index) for index in range(3)] == [(0, 0, 33, 11), (33, 0, 34, 11), (67, 0, 33, 11)]
-    assert [len(tree.find(index).text.lines) for index in range(3)] == [1, 1, 1]
-    runs = [line.strip() for line in tree.paint().transcript().splitlines() if line.strip().startswith("glyphs")]
-    assert [run.split(" from ")[0] for run in runs] == ["glyphs 6 size 10.06"] * 3
-
-
-def test_a_text_paints_the_lines_its_box_was_made_for_inside_its_padding_and_whatever_rooms_it_had_before(instrument):
-    def painted(tree):
-        placed = tree.find("t")
-        return len(placed.text.lines), placed.inner[3], tree.paint().transcript()
-
-    # 'on a' at this size is 24.15 wide: one line in a room 24.45 wide, two in one 23.85 wide.
-    narrow = lambda inner, **declared: box(text("on a", key="t", **declared), width=inner + 2.6, padding=1.3)
-    # Two words of four letters and a space are 51 wide: two to a line in a room of 60, one in a room of 50.
-    padded = lambda inner, **declared: box(text("aaaa aaaa aaaa aaaa", key="t", **declared), width=inner,
-                                           align_items="stretch")
-    for size, rooms, described, lines in [
-        (11.5, (23.85,), narrow, 2), (11.5, (23.85, 24.45, 23.85), narrow, 2),
-        (11.5, (23.85, 80, 24.45, 23.85), narrow, 2), (11.5, (24.45, 23.85, 24.45), narrow, 1),
-        (10, (60,), lambda room: padded(room, padding=5), 4), (10, (60,), lambda room: padded(room, border_width=5), 4),
-        (10, (60,), lambda room: padded(room, padding_right=10), 4), (10, (50, 60, 50), padded, 4),
-    ]:
-        live = Tree(140, 80, family=instrument, size=size, line_height=1.0)
-        for room in rooms:
-            live.render(described(room))
-            live.paint()
-        fresh = Tree(140, 80, family=instrument, size=size, line_height=1.0)
-        fresh.render(described(rooms[-1]))
-        # As many lines as its box was made for, the picture of a tree that only ever had the last room.
-        assert painted(live) == painted(fresh), rooms
-        assert painted(live)[:2] == (lines, math.ceil(lines * size)), rooms
-
-
-def test_a_text_set_in_a_room_rounded_to_whole_units_is_aligned_in_the_room_it_is_painted_in(instrument):
-    def edges(align, inner):
-        tree = Tree(140, 40, family=instrument, size=10)
-        tree.render(box(text("on a", key="t", align=align), width=inner + 2.6, padding=1.3))
-        placed = tree.find("t")
-        set_text, x, _ = TEXT.placed(placed)
-        glyphs = set_text.glyphs
-        room_x, _, room_width, _ = placed.inner
-        return (x + glyphs[0].x - room_x, room_x + room_width - (x + glyphs[-1].x + glyphs[-1].advance))
-
-    for inner in (43.6, 43.5, 44.0, 44.4):
-        # The last glyph of text aligned to the end ends where its box's room does, and centred text is as far
-        # from either side.
-        assert edges("end", inner)[1] == pytest.approx(0.0, abs=0.01), inner
-        before, after = edges("center", inner)
-        assert before == pytest.approx(after, abs=0.01), inner
-        assert edges("start", inner)[0] == pytest.approx(0.0, abs=0.01), inner
-
-
-def test_a_texts_box_is_never_shorter_or_narrower_than_what_is_set_in_it_wherever_it_stands(instrument):
-    han = f"'Sigil Instrument Han Sans', '{instrument}'"
-    for size in (13.7, 9.3, 10.0, 18.6):
-        for offset in (0.0, 0.3, 0.6, 0.5, 0.9):
-            for mode in ("horizontal-tb", "vertical-rl"):
-                tree = Tree(200, 200, family=han, size=size, line_height=1.0, align_items="start",
-                            flex_direction="row" if mode == "horizontal-tb" else "column")
-                spacer = box(height=offset, width=10) if mode == "horizontal-tb" else box(width=offset, height=10)
-                tree.render(box(spacer, text("ab中", key="t", writing_mode=mode),
-                                flex_direction="column" if mode == "horizontal-tb" else "row", align_items="start"))
-                placed = tree.find("t")
-                set_text = placed.text
-                _, _, width, height = placed.inner
-                assert width >= set_text.width and height >= set_text.height, (size, offset, mode, placed.inner)
-
-
-def test_a_text_whose_room_comes_back_to_a_length_it_had_finds_it_set(instrument, monkeypatch):
-    from sigil.elements import kind as kinds
-
-    lengths = []
-    set_at = typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
-                        lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
-    tree = Tree(400, 100, family=instrument, size=10)
-    for frame in range(40):
-        lengths.clear()
-        # A room that moves among eight lengths and back, as an animation that repeats does.
-        tree.render(box(text("signal steady", key="a"), text("and strong", key="b"), width=96 + frame % 8))
-        tree.paint()
-        if frame >= 8:
-            assert lengths == [], frame
-        assert all(len(tree.find(key).state["settings"]) <= kinds._KEPT for key in "ab")
-
-
-def test_a_changed_text_is_made_ready_once_and_set_only_at_the_lengths_layout_asks_about(instrument, monkeypatch):
-    made, lengths = [], []
-    ready, set_at = typesetting._Paragraph.__init__, typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "__init__",
-                        lambda paragraph, text, **how: (made.append(text), ready(paragraph, text, **how))[1])
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
-                        lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
-    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0)
-    for label in ("one", "two"):
-        made.clear(), lengths.clear()
-        tree.render(box(text(f"signal {label}", key="label"), width=45.5))
-        tree.lay_out()
-        # Laid out, the text is set at the room its box gives it, the one question layout asks of it here.
-        assert (made, lengths) == ([f"signal {label}"], [45.5])
-        # Painted in a room rounded to whole units, it is painted as it was set.
-        tree.paint()
-        assert tree.find("label").inner[2] == 46 and lengths == [45.5]
-    # Its box moving it sets nothing.
-    tree.render(box(text("signal two", key="label"), width=45.5, padding_top=5))
-    tree.paint()
-    assert lengths == [45.5]
-
-
-def test_what_a_text_keeps_of_how_it_was_set_is_bounded_however_its_width_moves(instrument):
-    from sigil.elements import kind as kinds
-
-    tree = Tree(400, 100, family=instrument, size=10)
-    for frame in range(60):
-        tree.render(box(text("signal steady and strong", key="label"), width=40 + frame))
-        tree.paint()
-        assert len(tree.find("label").state["settings"]) <= kinds._KEPT
-    # What is kept is what the last frames asked for.
-    assert 40 + 59 in tree.find("label").state["settings"]
-
-
-def test_a_text_measures_as_wide_as_its_lines_with_their_indent_and_never_less_than_nothing(instrument):
-    tree = Tree(400, 100, family=instrument, size=10, line_height=1.0, flex_direction="row", align_items="start")
-    tree.render([text("ab cd", key="indented", indent=20), text("il", key="drawn together", letter_spacing=-8)])
-    # Five characters of 6, 6, 3, 6 and 6, after an indent of 20, on one line.
-    assert tree.bounds("indented") == (0, 0, 47, 10)
-    assert len(tree.find("indented").text.lines) == 1
-    # Two letters of 6 each spaced by -8 run back past where they start: they take no room, and are painted.
-    together = tree.find("drawn together")
-    assert [line.width for line in together.text.lines] == [-4]
-    assert TEXT.measure(together, None, None, math.inf, math.inf)[0] == 0
-    assert together.bounds[2] == 0 and "glyphs 2" in tree.paint().transcript()
-
-
-def test_a_spans_ink_stated_anew_is_painted_with_nothing_set_again(instrument, monkeypatch):
-    def colours(tree):
-        lines = [line.strip() for line in tree.paint().transcript().splitlines()]
-        return [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
-
-    tree = Tree(200, 60, family=instrument, size=10, ink="#ffffff", align_items="start")
-    described = lambda ink: text("ab ", span("cd", ink=ink, underline=True), " ef", key="inked", width=40)
-    tree.render(described("#ff0000"))
-    # Two lines: the span's run among the first's, and the second's.
-    assert colours(tree) == ["#ffffff", "#ff0000", "#ffffff", "#ffffff"]
-    set_before = tree.find("inked").text
-    lengths = []
-    set_at = typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
-                        lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
-    tree.render(described("#00ff00"))
-    assert colours(tree) == ["#ffffff", "#00ff00", "#ffffff", "#ffffff"] and lengths == []
-    # The text as it is placed is in the inks its spans state now, its lines and glyphs as they were set.
-    placed = tree.find("inked").text
-    assert placed.lines == set_before.lines and placed.glyphs == set_before.glyphs
-    assert "fill rect" in tree.paint().transcript() and "#00ff00" in tree.paint().transcript().split("fill rect")[-1]
-    # A span that states an ink where it stated none is set again.
-    tree.render(text("ab ", span("cd", underline=True), " ef", key="inked", width=40))
-    assert set(colours(tree)) == {"#ffffff"} and len(lengths) > 0
-
-
-def test_how_a_text_is_set_is_refused_where_it_is_written_naming_what_was_written():
-    refused = {
-        lambda: text("a", wrap="nowrap"): "'wrap' takes wrap, balance or pretty, not 'nowrap'",
-        lambda: text("a", writing_mode="sideways"): "'writing_mode' takes horizontal-tb, vertical-rl or vertical-lr",
-        lambda: text("a", max_lines=-1): "'max_lines' takes",
-        lambda: text("a", max_lines=1.5): "'max_lines' takes a whole number of lines, such as 2, not 1.5",
-        lambda: text("a", max_lines=True): "'max_lines' takes a whole number of lines",
-        lambda: text("a", ellipsis=3): "'ellipsis' takes the text that ends text not all set",
-        lambda: text("a", hanging=1): "'hanging' takes True or False, not 1",
-        lambda: text("a", indent="far"): "'indent' takes a number of units",
-        lambda: text("a", indent=math.inf): "'indent' takes",
-        lambda: text("a", paragraph_spacing=-1): "'paragraph_spacing' takes",
-        lambda: text("a", align="middle"): "'align' takes one of start, center, end, left, right, justify, not 'middle'",
-        lambda: text("a", features="liga"): "'features' takes CSS's settings as text: 'liga' is not a list of "
-                                            "feature settings",
-        lambda: rule(".x", variations='"wght"'): "in the rule '.x': 'variations' takes CSS's settings as text: ",
-    }
-    for call, sentence in refused.items():
-        with pytest.raises((TypeError, ValueError), match=re.escape(sentence)):
-            call()
-    # What is taken is held as it is set by, a number of lines as a whole number.
-    taken = text("a", wrap="balance", max_lines=2.0, indent=numpy.float32(4), paragraph_spacing=Fraction(1, 2),
-                 features='"liga" 0, "tnum"', variations="normal")
-    assert {name: taken.options[name] for name in ("max_lines", "indent", "paragraph_spacing")} == {
-        "max_lines": 2, "indent": 4.0, "paragraph_spacing": 0.5}
-    assert type(taken.options["max_lines"]) is int
-
-
 def test_a_tree_is_a_maker_a_session_shows():
     from sigil import sketch
     from sigil.session import Session
@@ -2806,90 +2470,6 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
             call()
 
 
-def test_line_height_is_a_multiple_of_the_size_of_each_text_or_a_length_for_all_of_them(instrument):
-    tree = Tree(200, 400, family=instrument, size=10, align_items="start")
-    heights = lambda **stated: [tree.bounds(key)[3] for key in ("same", "larger")
-                                if tree.render(box(text("a", key="same"), text("a", key="larger", size=20), **stated))
-                                is None]
-    assert heights(line_height=2) == [20, 40]
-    # A length is inherited as what it came to where it was stated.
-    assert heights(line_height="24px") == heights(line_height="18pt") == heights(line_height="2.4rem") == [24, 24]
-    assert heights(line_height="1.5em") == [15, 15]
-    assert heights(line_height=var("tall"), variables={"tall": "3em"}) == [30, 30]
-    tree.render(text("a", key="own", size=20, line_height="1.5em"))
-    assert tree.bounds("own")[3] == 30
-
-    for value in ("2", "tall", "150%", "1.2 em", ""):
-        for call in (lambda: text("a", line_height=value), lambda: box(line_height=value),
-                     lambda: span("a", line_height=value), lambda: Tree(10, 10, line_height=value)):
-            with pytest.raises(ValueError, match="'line_height' takes a multiple of the size, a number such as 1.2, a len"):
-                call()
-    for value in (-1, "-2px", "-0.5em"):
-        with pytest.raises(ValueError, match="'line_height' takes .*is below 0"):
-            text("a", line_height=value)
-
-
-def test_a_span_states_a_line_height_as_a_text_does_its_ems_times_its_own_size(instrument):
-    tree = Tree(200, 400, family=instrument, size=10, line_height=1.0, align_items="start")
-
-    def height(**stated):
-        tree.render(text("a ", span("b", **stated), key="a"))
-        return tree.bounds("a")[3]
-
-    assert (height(), height(line_height=3), height(line_height="40px")) == (10, 30, 40)
-    assert (height(size=20, line_height="2em"), height(line_height="5rem")) == (40, 50)
-    tree.render(text("a ", span("b", size=20, line_height="normal"), key="a", line_height="12px"))
-    fresh = Tree(200, 400, family=instrument, size=10, align_items="start")
-    fresh.render(text(span("b", size=20), key="a"))
-    assert tree.bounds("a")[3] == fresh.bounds("a")[3] > 12
-
-
-def test_line_height_passes_between_two_lengths_and_jumps_between_a_length_and_a_number(instrument):
-    tree = Tree(200, 400, family=instrument, size=10, align_items="start")
-
-    def halfway(start, end):
-        tree.render(None)
-        for value in (start, end):
-            tree.render(text("a", key="a", line_height=value, transition="line_height 1s linear"))
-            tree.update(0.0)
-        tree.update(0.25)
-        return tree.bounds("a")[3]
-
-    assert halfway("20px", "40px") == 25
-    assert halfway(1, 5) == 20
-    assert halfway("20px", 4) == 40
-
-
-def test_a_normal_line_height_is_the_face_s_own_whatever_it_is_in(instrument):
-    tree = Tree(100, 100, family=instrument, size=10, align_items="start")
-    tree.render(text("a", key="a"))
-    unasked = tree.bounds("a")[3]
-    tree.render(box(text("a", key="a", line_height="normal"), line_height=4))
-    assert tree.bounds("a")[3] == unasked != 40
-
-
-def test_spacing_and_text_shadows_in_ems_are_times_the_size_that_states_them_and_inherited_in_units(instrument):
-    tree = Tree(300, 100, family=instrument, line_height=1.0, ink="#ffffff", align_items="start")
-    tree.render(box(text("ab", key="near"), box(text("ab", key="far"), size=40),
-                    size=10, letter_spacing="0.1em", word_spacing="0.5em", text_shadow=Shadow("0.1em", "0.2em"),
-                    align_items="start"))
-    near, far = tree.find("near"), tree.find("far")
-    assert [(placed.inherited["letter_spacing"], placed.inherited["word_spacing"], placed.inherited["text_shadow"])
-            for placed in (near, far)] == [(1.0, 5.0, (Shadow(1, 2),))] * 2
-    # A letter of 0.6 em advances by the spacing besides, whatever size it is set in.
-    assert [glyph.advance for glyph in near.text.glyphs] == [7, 7]
-    assert [glyph.advance for glyph in far.text.glyphs] == [25, 25]
-
-
-def test_a_spans_size_in_ems_is_times_the_size_of_the_text_or_span_it_is_in(instrument):
-    tree = Tree(300, 100, family=instrument, line_height=1.0, size=20, align_items="start")
-    tree.render(text("a", span("b", span("c", size="0.5em"), size="2em", letter_spacing="0.1em"),
-                     span("d", size="1rem"), key="mixed", size=10))
-    # The text is 10; the outer span 2em of that, spaced by a tenth of its own 20; the span in it half of 20,
-    # spaced as the span round it is; the last a rem, the root's 20.
-    assert [glyph.advance for glyph in tree.find("mixed").text.glyphs] == [6, 14, 8, 12]
-
-
 def test_when_the_size_an_em_or_rem_is_times_changes_every_length_from_it_changes(instrument):
     tree = Tree(300, 100, family=instrument, line_height=1.0, align_items="start")
 
@@ -3252,100 +2832,6 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
                 write()
 
 
-def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_one_does(instrument):
-    words = "(\u201caa\u201d), \u300cbb\u300d\u3001\u300ccc\u300d\u3002 aa-aa bb, cc." * 3
-    settings = {
-        "font_optical_sizing": ["none", "auto"], "font_kerning": ["none", "optical"],
-        "text_spacing_trim": ["space-all", "normal"], "lang": ["ja", "en"], "line_break": ["anywhere", "strict"],
-        "no_line_start": ["ab", ""], "no_line_end": [",.b", ""], "hanging_punctuation": ["first allow-end last", "none"],
-        "line_margin": [4, (0, "0.5em"), "0.25rem", 0], "font_smooth": ["never", "auto"],
-    }
-
-    def described(**stated):
-        # One states it, one takes it from the box it is in, and one has it from a rule.
-        return [box(text(words, key="inherits"), text(words, key="larger", size=14), width=83.5, **stated),
-                box(text(words, key="states", **stated), width=61),
-                box(text(words, key="ruled", classes="ruled"), width=70)]
-
-    def shown(tree):
-        return [tree.bounds(key) for key in ("inherits", "larger", "states", "ruled")], tree.paint().transcript()
-
-    for name, values in settings.items():
-        kept, seen = Tree(200, 900, family=instrument, size=10), []
-        for value in values:
-            sheet = [rule(".ruled", **{name: value})]
-            seen.append([])
-            for tree in (kept, Tree(200, 900, family=instrument, size=10)):
-                tree.render(box(*described(**{name: value}), sheet=sheet))
-                seen[-1].append(shown(tree))
-            assert seen[-1][0] == seen[-1][1], (name, value)
-        # A face with no optical sizes and no forms for a language is set alike either way.
-        assert name in ("font_optical_sizing", "lang") or seen[0] != seen[-1], name
-
-
-def test_the_characters_of_a_column_stand_as_the_text_or_a_span_in_it_says_on_a_tree_kept_and_a_new_one(instrument):
-    def described(orientation, combined):
-        return [box(text("aa", key="column", writing_mode="vertical-rl", text_orientation=orientation)),
-                box(text("a", span("12", text_combine_upright=combined), "a", key="number", writing_mode="vertical-rl"),
-                    text_orientation="upright")]
-
-    kept, seen = Tree(200, 400, family=instrument, size=10), []
-    for stated in (("mixed", "none"), ("upright", "none"), ("upright", "all"), ("sideways", "digits 2")):
-        fresh = Tree(200, 400, family=instrument, size=10)
-        for tree in (kept, fresh):
-            tree.render(described(*stated))
-        assert [kept.bounds(key) for key in ("column", "number")] == [fresh.bounds(key) for key in ("column", "number")]
-        assert kept.paint().transcript() == fresh.paint().transcript()
-        seen.append([kept.bounds(key)[3] for key in ("column", "number")])
-    assert seen[0][0] == seen[3][0] != seen[1][0]
-    # Two digits in the room of one character leave the column shorter by one.
-    assert seen[2][1] < seen[1][1] and seen[2][1] == seen[3][1]
-
-
-def test_how_the_lines_of_a_text_are_set_is_stated_by_it_by_a_rule_or_by_what_it_is_in(instrument):
-    def described(**stated):
-        trim = {name: stated.pop(name) for name in ("text_box_trim",) if name in stated}
-        return [box(text("aa bb aa bb aa bb", key="inherits", **trim), width=60, **stated),
-                box(text("aa bb aa bb aa bb", key="states", **trim, **stated), width=60),
-                box(text("aa bb aa bb aa bb", key="ruled", classes="ruled"), width=60,
-                    sheet=[rule(".ruled", **trim, **stated)])]
-
-    declared = dict(family=instrument, size=10, line_height=2.0)
-    kept, seen = Tree(200, 400, **declared), []
-    for stated in ({}, {"align": "justify"}, {"align": "justify", "text_align_last": "justify"},
-                   {"align": "justify", "text_align_last": "justify", "text_justify": "inter-character"},
-                   {"text_align_last": "end"}, {"text_box_trim": "trim-both"},
-                   {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {}):
-        fresh, asked = Tree(200, 400, **declared), typesetting.layout("aa bb aa bb aa bb", width=60, **declared, **stated)
-        for tree in (kept, fresh):
-            tree.render(described(**stated))
-        for key in ("inherits", "states", "ruled"):
-            assert kept.bounds(key) == fresh.bounds(key)
-            assert kept.bounds(key)[3] == math.ceil(asked.height)
-            shown = TEXT.placed(kept.find(key))[0]
-            assert [glyph.x for glyph in shown.glyphs] == [glyph.x for glyph in asked.glyphs], (key, stated)
-        assert kept.paint().transcript() == fresh.paint().transcript()
-        seen.append((asked.height, *(glyph.x for glyph in asked.glyphs)))
-    assert len(set(seen)) == len(seen) - 1 and seen[0] == seen[-1]
-
-    # A text in a room its lines do not fill has its last line where text_align_last says, in the rounded room too.
-    tree = Tree(100.5, 40, family=instrument, size=10)
-    tree.render(text("a", key="a", text_align_last="right"))
-    line = TEXT.placed(tree.find("a"))[0].lines[0]
-    assert line.left + line.width == pytest.approx(tree.bounds("a")[2])
-
-
-def test_a_trimmed_text_shares_its_baseline_and_only_a_text_is_trimmed(instrument):
-    tree = Tree(200, 100, family=instrument, size=10, line_height=3, flex_direction="row", align_items="baseline")
-    tree.render([text("a", key="whole"), text("a", key="cut", text_box_trim="trim-both", text_box_edge="cap alphabetic")])
-    lines = {key: tree.bounds(key)[1] + TEXT.placed(tree.find(key))[0].baseline for key in ("whole", "cut")}
-    assert lines["whole"] == pytest.approx(lines["cut"], abs=0.5) and tree.bounds("cut")[3] < 10
-    with pytest.raises(ValueError, match="^'text_box_trim' takes which ends of a text are cut back to its letters: 'all'"):
-        text("a", text_box_trim="all")
-    with pytest.raises(TypeError, match="text_box_trim"):
-        tree.render(box(text_box_trim="trim-both"))
-
-
 def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_span_in_it_alike(instrument):
     def inks(**stated):
         """How much of the picture is of the ink and of the outline, on a tree kept and on a new one."""
@@ -3473,21 +2959,6 @@ def test_what_moves_the_pieces_of_a_text_is_refused_by_name_where_it_is_none(ins
         tree.render(text("a", move=lambda piece: answered))
         with pytest.raises((TypeError, ValueError), match=f"^{sentence}"):
             tree.paint()
-
-
-def test_a_line_margin_in_ems_is_times_the_type_that_states_it_as_other_lengths_of_type_are(instrument):
-    tree = Tree(200, 400, family=instrument, size=10, line_height=1.0)
-    tree.render([box(text("a", key="inherits", size=30), line_margin="1em"),
-                 box(text("a", key="states", size=30, line_margin=("1em", 0))),
-                 text("a", key="rem", size=30, line_margin="1rem")])
-    assert [tree.bounds(key)[3] for key in ("inherits", "states", "rem")] == [40, 60, 40]
-
-
-def test_what_is_of_the_lines_of_a_whole_text_is_refused_of_a_span():
-    for name, value in (("line_margin", 3), ("no_line_start", "a"), ("no_line_end", "a"),
-                        ("hanging_punctuation", "first")):
-        with pytest.raises(TypeError, match=f"^'{name}' is of a whole text and its lines"):
-            span("a", **{name: value})
 
 
 def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_saying_what_it_is():
@@ -3971,7 +3442,6 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
     assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
 
 
-
 def test_a_stop_of_a_gradient_may_be_the_ink_wherever_that_is_a_colour():
     lime = (0, 255, 0, 255)
 
@@ -4001,6 +3471,7 @@ def test_a_stop_of_a_gradient_may_be_the_ink_wherever_that_is_a_colour():
         mask(Graphics(10, 10), fading)
     with pytest.raises(TypeError, match="a stop is a colour"):
         io.image([[0.0]], colors=["currentcolor", "red"])
+
 
 def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
     def found(*held, key="it", **declared):
