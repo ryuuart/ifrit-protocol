@@ -11,7 +11,7 @@ EDIT THESE FIRST
   capture_at — the moment of the still, which is how far the cascade got.
 """
 
-from math import cos, copysign, pi, radians, sin, sqrt
+from math import cos, copysign, pi, radians, sin
 
 from sigil import motion, sketch
 from sigil.compositor import shader, solid, stack
