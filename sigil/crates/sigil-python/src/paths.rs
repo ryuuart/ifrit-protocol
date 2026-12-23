@@ -7,8 +7,9 @@ use sigil_path::Operation;
 use crate::convert::refused;
 use crate::outline::Path;
 
-/// One pass at a crossing: the path it is on, how far along, and its patch.
-type Pass = (usize, f64, Path);
+/// One pass at a crossing: the path it is on, how far along, the same as a
+/// share of the path, its patch and its area.
+type Pass = (usize, f64, f64, Path, Path);
 
 /// The path round what `operation` keeps of the areas `paths` fill, each
 /// read by the even-odd rule where the flag beside it says so.
@@ -48,17 +49,41 @@ pub(crate) fn offset_path(
     Ok(Path { inner })
 }
 
-/// The point of a crossing, the pass that goes over and the one that goes under.
-type Crossing = ((f64, f64), Pass, Pass);
+/// A crossing: its index, its point, its two passes, whether the first goes
+/// over, and its turn to be drawn again.
+type Crossing = (usize, (f64, f64), Pass, Pass, bool, usize);
 
-/// Every place `paths` cross: the point, the pass that goes over and the
-/// one that goes under.
+/// Every place `paths` cross, by the first of the two and then along it.
+/// `rule` is called with each, decided as paths go that pass over and under
+/// in turn, and answers whether the first of its passes goes over; `None`
+/// leaves them so.
 #[pyfunction]
-pub(crate) fn path_crossings(py: Python<'_>, paths: Vec<Path>, width: f64) -> PyResult<Vec<Crossing>> {
+#[pyo3(signature = (paths, width, rule=None))]
+pub(crate) fn path_crossings(py: Python<'_>, paths: Vec<Path>, width: f64, rule: Option<Py<PyAny>>) -> PyResult<Vec<Crossing>> {
     let read: Vec<_> = paths.iter().map(|path| &path.inner).collect();
-    let found = py.detach(|| sigil_path::crossings(&read, width)).map_err(refused)?;
-    let pass = |pass: sigil_path::Pass| (pass.path, pass.distance, Path { inner: pass.patch });
-    Ok(found.into_iter().map(|crossing| (crossing.point.into(), pass(crossing.over), pass(crossing.under))).collect())
+    let mut raised = None;
+    let found = py.detach(|| {
+        sigil_path::crossings(&read, width, |crossing| match &rule {
+            Some(rule) if raised.is_none() => {
+                Python::attach(|py| rule.call1(py, (as_tuple(crossing.clone()),))?.extract::<bool>(py)).unwrap_or_else(|error| {
+                    raised = Some(error);
+                    crossing.first_over
+                })
+            }
+            _ => crossing.first_over,
+        })
+    });
+    match raised {
+        Some(error) => Err(error),
+        None => Ok(found.map_err(refused)?.into_iter().map(as_tuple).collect()),
+    }
+}
+
+fn as_tuple(crossing: sigil_path::Crossing) -> Crossing {
+    let [first, second] = crossing
+        .passes
+        .map(|pass| (pass.path, pass.distance, pass.share, Path { inner: pass.patch }, Path { inner: pass.area }));
+    (crossing.index, crossing.point.into(), first, second, crossing.first_over, crossing.turn)
 }
 
 fn rule(even_odd: bool) -> Fill {

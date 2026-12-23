@@ -22,11 +22,25 @@ It also keeps to itself the library that finds where outlines meet,
   a few edges at a time and united with its neighbours, so the time grows
   about as the corners do and not as their square.
 - **`crossings`** finds every place where strands pass one another, a
-  strand being one subpath of one of the paths. Each **`Crossing`** is a
-  point and two of **`Pass`**: which path, how far along it, and the patch,
-  the short stretch of the path itself to draw again to put it on top
-  there. `over` and `under` are dealt so that each strand goes over and
-  under in turn. A caller with another rule draws the other pass's patch.
+  strand being one subpath of one of the paths. They come by the first of
+  the two strands and then along it. Each **`Crossing`** has its `index` in
+  that order, its point and its two of **`Pass`**, that of the strand given
+  first before the other: which path, how far along it, and the same as a
+  share of the path. A rule, which is a function of a crossing, says of each
+  whether the first of the two goes over. The crossing it is shown is
+  decided already so that each strand goes over and under in turn, and
+  answering that leaves it so.
+
+To draw strands woven, draw each whole and then, at each crossing in the
+order of its `turn`, the `patch` of the pass that goes over, clipped to the
+`area` of the one that goes under. A patch is a stretch of the strand
+itself. An area is what the strand's own line covers where the two meet, a
+little wider, and both are found by following the two strands until they are
+clear of each other. So the whole of the meeting is covered whatever crosses
+beside it, the ends of a patch are never seen, and several strokes laid one
+over another end together. Where two strands cross again before they part,
+the areas of the two crossings change over half way between them. Where
+three strands meet, `turn` puts what lies on top last.
 
 Strands cross where one goes from one side of the other to the other side,
 and there once: at a corner of either, and somewhere along a stretch they
@@ -91,5 +105,12 @@ or how anything is drawn.
   not cross, however many and however long.
 - Along a stretch two strands share, where in it they cross is not chosen
   for its looks.
-- Where three strands cross at one point each pair is a crossing of its
-  own, and the patches of the three lie over one another.
+- Where three strands meet in one place and a rule has each pass over the
+  next in a circle, no order of drawing shows it, and one of them is cut
+  short there. Three through one point that go over and under in turn can
+  come to that.
+- How far a meeting goes on is measured from the strands and not from the
+  joins of their lines: the point of a sharp mitred corner that reaches over
+  a strand from further off may be left on top of it.
+- A strand that turns in a loop tighter than its own line is wide covers
+  itself there, and its patch ends half way round the loop.

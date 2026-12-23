@@ -157,6 +157,15 @@ impl Strand {
         if self.closed && ahead < 0.0 { ahead + self.length } else { ahead }
     }
 
+    /// The point `distance` along the strand, on the lines that stand for it.
+    /// Before the start of a closed strand is the end of it.
+    pub fn at(&self, distance: f64) -> Point {
+        let distance = if self.closed { distance.rem_euclid(self.length) } else { distance.clamp(0.0, self.length) };
+        let line = self.along.partition_point(|along| *along <= distance).clamp(1, self.points.len() - 1) - 1;
+        let (from, to) = (self.along[line], self.along[line + 1]);
+        self.points[line].lerp(self.points[line + 1], ((distance - from) / (to - from)).clamp(0.0, 1.0))
+    }
+
     /// How near a place on the strand is to one on `other` to be the same.
     pub fn near(&self, other: &Self) -> f64 {
         self.same.min(other.same) + 4.0 * (self.nudge + other.nudge)

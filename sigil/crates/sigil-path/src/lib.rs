@@ -4,9 +4,9 @@
 //! [`combine`] unites, cuts, intersects or excludes the areas paths fill,
 //! as an [`Operation`] says, each path read by its own fill rule.
 //! [`offset`] moves the edge of a filled path outward or inward.
-//! [`crossings`] finds where strands pass one another, says which goes over
-//! at each [`Crossing`] so that every strand goes over and under in turn,
-//! and cuts the short stretch of a strand to draw again on top.
+//! [`crossings`] finds where strands pass one another, asks a rule which
+//! goes over at each [`Crossing`], and cuts the short stretch of a strand to
+//! draw again on top and the area to draw it in.
 
 mod combine;
 mod crossings;

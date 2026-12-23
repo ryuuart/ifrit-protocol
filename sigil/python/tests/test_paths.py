@@ -167,7 +167,8 @@ def test_a_knot_goes_over_and_under_itself_in_turn():
         for each in (crossing.over, crossing.under):
             assert each.path == 0
             assert knot.sample(each.distance)[:2] == pytest.approx(crossing.point, abs=0.05)
-            assert 20 < each.patch.length() < 60
+            assert each.share == pytest.approx(each.distance / knot.length())
+            assert 40 < each.patch.length() < 90
 
 
 def test_two_paths_say_which_is_over_and_where():
@@ -176,8 +177,38 @@ def test_two_paths_say_which_is_over_and_where():
     assert crossing.point == pytest.approx((40, 0))
     assert (crossing.over.path, crossing.over.distance) == (0, pytest.approx(40))
     assert (crossing.under.path, crossing.under.distance) == (1, pytest.approx(30))
+    assert (crossing.first, crossing.second) == (crossing.over, crossing.under)
+    assert (crossing.over.share, crossing.under.share) == (pytest.approx(0.4), pytest.approx(0.5))
+    # The stretch runs past the area it is drawn inside, which is a little wider than the line.
     left, _, right, _ = crossing.over.patch.bounds()
-    assert left < 35 and right > 45
+    begins, _, ends, _ = crossing.under.area.bounds()
+    assert left < begins < 35 and right > ends > 45
+
+
+def test_a_rule_says_what_the_lower_strand_does_at_each_crossing():
+    rings = [shapes.circle(radius=50, x=x, y=y) for x, y in ((0, 0), (50, 0), (25, 40))]
+
+    def orders(rule):
+        return [crossing.order for crossing in paths.crossings(*rings, width=5, rule=rule)]
+
+    found = paths.crossings(*rings, width=5)
+    assert [crossing.index for crossing in found] == [0, 1, 2, 3, 4, 5]
+    places = [(crossing.first.path, crossing.first.distance) for crossing in found]
+    assert places == sorted(places) and all(crossing.first.path < crossing.second.path for crossing in found)
+    turns = [crossing.order for crossing in found]
+    assert orders(paths.alternate) == turns and turns[0] == "over"
+    assert orders(paths.sequence("over", "under", "under")) == ["over", "under", "under"] * 2
+    around = paths.pairs((0, 1), (1, 2), (2, 0))
+    for crossing in paths.crossings(*rings, width=5, rule=around):
+        assert crossing.under.path == (crossing.over.path + 1) % 3
+    # Strands no pair names go over and under in turn, and a pinned crossing is as it is said.
+    named = [crossing.order if {crossing.first.path, crossing.second.path} != {0, 1} else "under" for crossing in found]
+    assert orders(paths.pairs((1, 0))) == named
+    assert orders(paths.pinned({0: "under", 4: "over", 99: "over"}, around)) == ["under", *orders(around)[1:4], "over", orders(around)[5]]
+    assert orders(paths.pinned({1: "over"})) == [turns[0], "over", *turns[2:]]
+    # Any function of a crossing is one.
+    assert orders(lambda crossing: "over" if crossing.point[1] < 0 else "under") == [
+        "over" if crossing.point[1] < 0 else "under" for crossing in found]
 
 
 def test_paths_that_share_a_side_cross_only_where_one_goes_over_to_the_other_side():
@@ -206,10 +237,29 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.offset(ONE, 1, join="square"), "not a join"),
     (lambda: paths.offset(ONE, 1, miter_limit=0), "miter_limit"),
     (lambda: paths.crossings(ONE, width=0), "width"),
+    (lambda: paths.crossings(ONE, OTHER, width=1, rule=lambda crossing: True), "'rule' says 'over' or 'under'"),
+    (lambda: paths.sequence(), "'pattern' is one order or more"),
+    (lambda: paths.sequence("over", "beneath"), "'pattern' says 'over' or 'under'"),
+    (lambda: paths.pairs(0, 1), "'over' takes pairs"),
+    (lambda: paths.pairs((0, -1)), "'over' takes pairs"),
+    (lambda: paths.pairs((1, 1)), "does not pass over itself"),
+    (lambda: paths.pairs((0, 1), (1, 0)), "each pass over the other"),
+    (lambda: paths.pinned({0: "up"}), "'orders' says 'over' or 'under'"),
 ])
 def test_what_cannot_serve_is_refused_by_name(call, words):
     with pytest.raises(ValueError, match=words):
         call()
+
+
+def test_what_a_rule_raises_is_raised_and_what_is_no_rule_is_refused():
+    def rule(crossing):
+        raise KeyError("mine")
+
+    with pytest.raises(KeyError, match="mine"):
+        paths.crossings(ONE, OTHER, width=1, rule=rule)
+    for call in (lambda: paths.crossings(ONE, width=1, rule="over"), lambda: paths.pinned({}, "over")):
+        with pytest.raises(TypeError, match="'rule' is a function of a crossing"):
+            call()
 
 
 def test_an_array_of_ends_is_a_path_of_separate_lines():

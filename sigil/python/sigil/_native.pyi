@@ -26,6 +26,10 @@ _Source: TypeAlias = (
     Picture | tuple[Picture, float, float] | Image | Texture | World
     | tuple[Node, float, float] | tuple[Node, float, float, float]
 )
+# A pass at a crossing: the path it is on, how far along, the same as a share of the path, its patch and its area.
+_Pass: TypeAlias = tuple[int, float, float, Path, Path]
+# A crossing: its index, its point, its two passes, whether the first goes over, and its turn to be drawn again.
+_Crossing: TypeAlias = tuple[int, tuple[float, float], _Pass, _Pass, bool, int]
 
 # What a paragraph can be set into: a Flow, or an object of an author's with
 # these two. One that has a page_top(top) as well is asked it too.
@@ -114,10 +118,12 @@ def offset_path(path: Path, distance: float, even_odd: bool, join: str, miter_li
     """The path round the area `path` fills, its edge moved outward by `distance`."""
 
 def path_crossings(
-    paths: Sequence[Path], width: float,
-) -> list[tuple[tuple[float, float], tuple[int, float, Path], tuple[int, float, Path]]]:
-    """Every place `paths` cross: the point, the pass that goes over and the
-    one that goes under.
+    paths: Sequence[Path], width: float, rule: Callable[[_Crossing], bool] | None = None,
+) -> list[_Crossing]:
+    """Every place `paths` cross, by the first of the two and then along it.
+    `rule` is called with each, decided as paths go that pass over and under
+    in turn, and answers whether the first of its passes goes over; `None`
+    leaves them so.
     """
 
 def hyphenate(text: str, language: str = "en-us") -> str:

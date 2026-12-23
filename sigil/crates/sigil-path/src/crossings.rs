@@ -1,4 +1,5 @@
 mod meetings;
+mod reaches;
 mod strand;
 
 use std::collections::VecDeque;
@@ -7,17 +8,26 @@ use kurbo::{BezPath, Point};
 use sigil_core::{Error, Result};
 
 use crate::combine::check_finite;
-use meetings::{Meeting, Stop, meetings};
+use meetings::{Stop, meetings};
+use reaches::Reaches;
 use strand::{Strand, strands};
 
 /// A place where two strands pass one another, or one strand passes itself.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Crossing {
+    /// Its place in the order [`crossings`] answers them in.
+    pub index: usize,
     pub point: Point,
-    /// The pass that goes over, where every strand goes over and under in turn.
-    pub over: Pass,
-    /// The pass that goes under.
-    pub under: Pass,
+    /// The pass of the strand given first and then the other's. Of a strand
+    /// that crosses itself, the pass it comes to first.
+    pub passes: [Pass; 2],
+    /// Whether the first of the two goes over.
+    pub first_over: bool,
+    /// Its place in the order to draw the crossings again in, each strand
+    /// that goes over inside the area of the one it goes over. Where three
+    /// strands meet, what lies on top is drawn last. Until every crossing
+    /// is decided it is `index`.
+    pub turn: usize,
 }
 
 /// One of the two strands at a [`Crossing`].
@@ -27,26 +37,31 @@ pub struct Pass {
     pub path: usize,
     /// How far along that path the crossing is, every subpath end to end.
     pub distance: f64,
+    /// The same as a share of the length of the path, from 0 to 1.
+    pub share: f64,
     /// The stretch of the strand to draw again to put it on top here. It
-    /// reaches past the other strand's edges, and no further than half way
-    /// to the crossing before or after.
+    /// runs past both ends of the other strand's `area`.
     pub patch: BezPath,
+    /// The area the strand's own line covers where the two meet, a little
+    /// wider than it. The other strand's patch, drawn nowhere but inside it
+    /// by the nonzero rule, goes over this one here and nowhere else.
+    pub area: BezPath,
 }
 
-/// How much further than the other strand's edge a patch reaches, as a
-/// share of the way there, so that its own ends are clear of the edge.
-const MARGIN: f64 = 1.125;
-
-/// Every place where the strands of `paths` cross, in the order a hand
-/// following each path in turn comes to them. A strand is a subpath, and it
-/// may cross itself.
+/// Every place where the strands of `paths` cross, ordered by the first of
+/// the two strands and then along it, as a hand following each path in turn
+/// comes to them. A strand is a subpath, and it may cross itself.
 ///
-/// The first crossing's first pass goes over. From there each strand goes
-/// over and under in turn, which closed strands always can. Where open ones
-/// leave no way to, two neighbouring crossings are alike somewhere.
+/// `rule` is asked of each crossing in that order whether the first of its
+/// passes goes over. The crossing it is shown is decided already as strands
+/// go that pass over and under in turn: the first crossing's first pass
+/// goes over, and from there each strand goes over and under. Closed
+/// strands always can. Where open ones leave no way to, two neighbouring
+/// crossings are alike somewhere. `|crossing| crossing.first_over` leaves
+/// it so.
 ///
 /// `width` is that of the widest line the strands are drawn with, and says
-/// how long a patch is.
+/// how far a patch reaches and how wide an area is.
 ///
 /// Strands cross where one goes from one side of the other to the other
 /// side, and there once: at a corner of either, and somewhere along a
@@ -58,7 +73,7 @@ const MARGIN: f64 = 1.125;
 ///
 /// Refuses a coordinate that is not finite, and a width that is not more
 /// than nought.
-pub fn crossings(paths: &[&BezPath], width: f64) -> Result<Vec<Crossing>> {
+pub fn crossings(paths: &[&BezPath], width: f64, mut rule: impl FnMut(&Crossing) -> bool) -> Result<Vec<Crossing>> {
     if !(width.is_finite() && width > 0.0) {
         return Err(Error::new(format!("'width' is a finite number of more than 0, not {width}")));
     }
@@ -66,26 +81,41 @@ pub fn crossings(paths: &[&BezPath], width: f64) -> Result<Vec<Crossing>> {
         check_finite(path)?;
     }
     let strands: Vec<Strand> = paths.iter().enumerate().flat_map(|(index, path)| strands(index, path)).collect();
+    let mut lengths = vec![0.0; paths.len()];
+    for strand in &strands {
+        lengths[strand.path] += strand.length;
+    }
     let (meetings, stops) = meetings(&strands);
-    let over = in_turn(&stops, meetings.len());
-    Ok(meetings
+    let in_turn = in_turn(&stops, meetings.len());
+    let reaches = Reaches::new(&strands, &meetings, &stops, width);
+    let mut crossings: Vec<Crossing> = meetings
         .iter()
         .enumerate()
-        .map(|(index, meeting): (usize, &Meeting)| {
+        .map(|(index, meeting)| {
             let pass = |side: usize| {
                 let (strand, distance) = meeting.places[side];
-                let room = room(&strands[strand], &stops[strand], distance);
-                let reach = (meeting.reach * MARGIN * width).min(room);
+                let path = strands[strand].path;
+                let distance = strands[strand].start + distance;
                 Pass {
-                    path: strands[strand].path,
-                    distance: strands[strand].start + distance,
-                    patch: strands[strand].stretch(distance - reach, distance + reach),
+                    path,
+                    distance,
+                    share: (distance / lengths[path]).min(1.0),
+                    patch: reaches.patch(index, side),
+                    area: reaches.area(index, side),
                 }
             };
-            let upper = usize::from(!over[index]);
-            Crossing { point: meeting.point, over: pass(upper), under: pass(1 - upper) }
+            let passes = [pass(0), pass(1)];
+            Crossing { index, point: meeting.point, passes, first_over: in_turn[index], turn: index }
         })
-        .collect())
+        .collect();
+    for crossing in &mut crossings {
+        crossing.first_over = rule(crossing);
+    }
+    let over: Vec<bool> = crossings.iter().map(|crossing| crossing.first_over).collect();
+    for (turn, index) in reaches.turns(&over).into_iter().enumerate() {
+        crossings[index].turn = turn;
+    }
+    Ok(crossings)
 }
 
 /// Whether the first pass of each meeting goes over, so that along every
@@ -120,23 +150,6 @@ fn in_turn(stops: &[Vec<Stop>], count: usize) -> Vec<bool> {
         }
     }
     decided.into_iter().map(|over| over == Some(true)).collect()
-}
-
-/// How far a patch about `distance` may reach along `strand`: half way to
-/// the nearest pass before or after it, and no further than the strand.
-/// `stops` are the strand's own, in order.
-fn room(strand: &Strand, stops: &[Stop], distance: f64) -> f64 {
-    let apart = |other: f64| {
-        let direct = (other - distance).abs();
-        if strand.closed { direct.min(strand.length - direct) } else { direct }
-    };
-    let further = |stop: &Stop| Some(apart(stop.0)).filter(|apart| *apart > 4.0 * strand.same);
-    let (before, after) = stops.split_at(stops.partition_point(|stop| stop.0 < distance));
-    // A closed strand goes on from its last pass to its first.
-    let (first, last) = if strand.closed { (before, after) } else { (&[][..], &[][..]) };
-    let back = before.iter().rev().chain(last.iter().rev()).find_map(further);
-    let on = after.iter().chain(first).find_map(further);
-    [back, on].into_iter().flatten().fold(strand.length, f64::min) / 2.0
 }
 
 #[cfg(test)]

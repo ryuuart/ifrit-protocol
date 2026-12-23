@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use kurbo::{Point, Vec2};
+use kurbo::Point;
 
 use super::strand::{Strand, Walk};
 
@@ -9,9 +9,6 @@ pub(super) struct Meeting {
     pub point: Point,
     /// Each pass's strand and how far along it, the one come to first first.
     pub places: [(usize, f64); 2],
-    /// How far either way of the crossing a line has to be drawn again to
-    /// cover another, both one unit wide.
-    pub reach: f64,
 }
 
 /// A pass along a strand: how far along, which meeting, and which of its two.
@@ -91,15 +88,9 @@ fn meeting(strands: &[Strand], one: (usize, usize), other: (usize, usize)) -> Op
     // Where the lines are all but one, how far along each the crossing is
     // can be told only loosely, so the second is the place of the first.
     let across_share = (point - other_start).dot(other_end - other_start) / (other_end - other_start).hypot2();
-    // Two lines one unit wide cover a parallelogram between them, and this
-    // is how far its farthest corner is from the crossing along either.
-    let (ahead, across): (Vec2, Vec2) = (end - start, other_end - other_start);
-    let lengths = ahead.hypot() * across.hypot();
-    let (sine, cosine) = (ahead.cross(across).abs() / lengths, ahead.dot(across).abs() / lengths);
     Some(Meeting {
         point: given(strands, one, other).filter(|given| (*given - point).hypot() <= strands[one.0].near(&strands[other.0])).unwrap_or(point),
         places: [(one.0, distance(one, share)), (other.0, distance(other, across_share.clamp(0.0, 1.0)))],
-        reach: 0.5 * (1.0 + cosine) / sine,
     })
 }
 
