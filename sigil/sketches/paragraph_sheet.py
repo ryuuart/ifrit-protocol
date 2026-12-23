@@ -64,10 +64,10 @@ def leading():
              for line in range(1, 5))
     return kit.figure(
         kit.comparison(
-            pitched("LineHeight::face()", natural),
-            pitched("LineHeight::multiple(1.7)", 1.7 * natural),
-            pitched("LineHeight::absolute(22)", 22),
-            pitched(f"LineHeight::grid({GRID})", GRID, *rules),
+            pitched("line_height = normal", natural),
+            pitched("line_margin to 1.7 lines", 1.7 * natural),
+            pitched("line_margin to 22px", 22),
+            pitched(f"line_margin to a {GRID}px grid", GRID, *rules),
             grid_auto_flow="row", grid_template_columns="1fr 1fr", gap=(14, 18), width=MEASURE),
         label="LEADING",
         code="face · multiple · absolute · grid. The rules under the fourth are the grid it lands on.")
@@ -82,7 +82,7 @@ def spacing():
                  margin=(24, 0, 0)),
             classes="body", display="block", width=MEASURE),
         label="SPACING",
-        code="Between blocks, the larger of spaceAfter and spaceBefore wins: 26, then 24.")
+        code="Between blocks, the larger of margin_bottom and margin_top wins: 26, then 24.")
 
 
 def indents():
@@ -139,8 +139,8 @@ def justified():
                                         wrap="pretty"), width=THIRD),
             specimen("+ letter spacing", spent(passage, THIRD, size, letters=0.06, scale=0), width=THIRD),
             specimen("+ glyph scale", spent(passage, THIRD, size, letters=0.06, scale=0.04), width=THIRD), gap=14),
-        row(specimen("one word · singleWord = kAlign", text(alone, classes="body", size=size), width=HALF),
-            specimen("one word · singleWord = kJustify",
+        row(specimen("one word · align = start", text(alone, classes="body", size=size), width=HALF),
+            specimen("one word · letter_spacing",
                      text(alone, classes="body", size=size, letter_spacing=opened, width=2 * HALF), width=HALF),
             gap=18, margin_top=7),
         label="JUSTIFIED",
@@ -179,7 +179,6 @@ def tabs():
 def seating():
     words, width, depth = "One passage, one measure; only where its lines sit changes.", 116, 104
     type_ = dict(family=SERIF, size=12.5)
-    over_capitals = layout("H", **type_).outline().bounds()[1]
     lines = [words[line.start:line.end] for line in layout(words, width=width, **type_).lines]
 
     def seated(call: str, *body, **declared):
@@ -190,7 +189,7 @@ def seating():
 
     return kit.figure(
         row(seated("ascent", text(words)),
-            seated("cap height", text(words, translate_y=-over_capitals)),
+            seated("cap height", text(words, text_box_trim="trim-start", text_box_edge="cap alphabetic")),
             seated("leave the room", text(words)),
             seated("spend the room", *map(text, lines), justify_content="space-between"), gap=14),
         label="SEATING",
