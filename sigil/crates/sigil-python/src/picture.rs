@@ -342,6 +342,46 @@ fn fill_rule(even_odd: bool) -> Fill {
     if even_odd { Fill::EvenOdd } else { Fill::NonZero }
 }
 
+/// How an outline is stroked, its cap and its join each by the name a
+/// canvas gives it.
+pub(crate) fn stroke(
+    width: f64,
+    cap: &str,
+    join: &str,
+    miter_limit: f64,
+    dash: Option<Vec<f64>>,
+    dash_offset: f64,
+) -> PyResult<Stroke> {
+    let cap = match cap {
+        "butt" => Cap::Butt,
+        "round" => Cap::Round,
+        "square" => Cap::Square,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a line cap: use butt, round or square"
+            )));
+        }
+    };
+    let join = match join {
+        "miter" => Join::Miter,
+        "round" => Join::Round,
+        "bevel" => Join::Bevel,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "'{other}' is not a line join: use miter, round or bevel"
+            )));
+        }
+    };
+    let stroke = Stroke::new(width)
+        .with_caps(cap)
+        .with_join(join)
+        .with_miter_limit(miter_limit);
+    Ok(match dash {
+        Some(dash) => stroke.with_dashes(dash_offset, dash),
+        None => stroke,
+    })
+}
+
 /// A picture that counts every time it is reached to be changed, so that
 /// whoever saw it at one count knows at the same count that it is as it
 /// was, without reading it again.
@@ -434,33 +474,7 @@ impl Picture {
         dash_offset: f64,
         paint_transform: Option<[f64; 6]>,
     ) -> PyResult<()> {
-        let cap = match cap {
-            "butt" => Cap::Butt,
-            "round" => Cap::Round,
-            "square" => Cap::Square,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "'{other}' is not a line cap: use butt, round or square"
-                )));
-            }
-        };
-        let join = match join {
-            "miter" => Join::Miter,
-            "round" => Join::Round,
-            "bevel" => Join::Bevel,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "'{other}' is not a line join: use miter, round or bevel"
-                )));
-            }
-        };
-        let mut stroke = Stroke::new(width)
-            .with_caps(cap)
-            .with_join(join)
-            .with_miter_limit(miter_limit);
-        if let Some(dash) = dash {
-            stroke = stroke.with_dashes(dash_offset, dash);
-        }
+        let stroke = self::stroke(width, cap, join, miter_limit, dash, dash_offset)?;
         check_dashes(&path.inner, &stroke).map_err(refused)?;
         self.inner.record(Op::Stroke {
             shape: path.inner.clone(),

@@ -103,6 +103,20 @@ pub(crate) fn on_whole_pixels(placed: Affine) -> bool {
         && close(below, below.round(), 1e-6)
 }
 
+/// How far two scales or a skew may be from equal or from none for the
+/// glyph renderers to take a transform as an even scale.
+const EVEN: f64 = 1.0 / 4096.0;
+
+/// How many times larger a run's glyphs are drawn than they are set, under
+/// `whole`, its transforms onto the target, where the glyph renderers make
+/// that part of the glyphs' size. `None` under a transform that is not an
+/// even scale, which they leave the size and place the glyphs by.
+pub(crate) fn enlarged(whole: Affine) -> Option<f64> {
+    let [across, skew, lean, down, _, _] = whole.as_coeffs();
+    let even = (across - down).abs() <= EVEN && across > 0.0 && down > 0.0 && skew.abs() <= EVEN && lean.abs() <= EVEN;
+    even.then_some(down)
+}
+
 /// How an executor turns an [`Image`](crate::Image) into something it can
 /// sample: the CPU executor reads the pixels where they are, a device
 /// executor uploads them once and binds the texture.
@@ -441,7 +455,17 @@ fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, repainted: Repain
     target.set_fill_rule(Fill::NonZero);
     target.set_paint(paint);
     if let Some(stroke) = &run.stroke {
-        target.set_stroke(stroke.clone());
+        let mut stroke = stroke.clone();
+        // workaround: where the glyph renderers make a scale part of the
+        // glyphs' size they enlarge a stroke's width by it and leave its
+        // dashes as they were.
+        if !stroke.dash_pattern.is_empty()
+            && let Some(scale) = enlarged(placed * run.glyph_transform.unwrap_or(Affine::IDENTITY))
+        {
+            stroke.dash_offset *= scale;
+            stroke.dash_pattern.iter_mut().for_each(|length| *length *= scale);
+        }
+        target.set_stroke(stroke);
     }
     target.glyphs(run, shown);
 }

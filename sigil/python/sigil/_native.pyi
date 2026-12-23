@@ -855,12 +855,14 @@ class TextLayout:
         """
 
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
-             stroke_width: float | None = None, over_spans: bool = False) -> None:
+             stroke_width: float | None = None, cap: str = "butt", join: str = "miter", miter_limit: float = 4.0,
+             dash: Sequence[float] | None = None, dash_offset: float = 0.0, over_spans: bool = False) -> None:
         """Records the whole layout into a picture. With `paint` a run and its
         decoration take that paint, whose coordinates are the layout's own,
         unless a span stated the run's colour: that run keeps its colour,
         and with `over_spans` takes the paint like the rest. With
-        `stroke_width` the outlines are stroked instead of filled.
+        `stroke_width` the outlines are stroked instead of filled, with the
+        cap, the join and the dashes `Picture.stroke` takes.
         """
 
     def with_span_colors(self, colors: Sequence[_Color | None]) -> TextLayout:

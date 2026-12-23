@@ -798,6 +798,9 @@ class Graphics:
         or :func:`sigil.text.layout`, which is drawn as it was set: text
         that does not change is set once and drawn every frame. ``x`` is
         then the left of what it was set in, as with a ``width``.
+
+        The letters are filled, and with no fill drawn in outline with every
+        stroke of the pen, its cap, join and dash, as a path is.
         """
         if isinstance(content, typesetting.Layout):
             if width is not None or options:
@@ -815,12 +818,13 @@ class Graphics:
         top = y - {"baseline": set_text.baseline, "top": 0.0, "center": set_text.height / 2,
                    "bottom": set_text.height}[vertical]
         placed = self._state.transform @ Transform.translate(left, top)
-        first = len(self.picture)
-        if self._state.fill is not None:
-            set_text._draw(self.picture, placed, self._paint_of(self._state.fill))
+        first, state = len(self.picture), self._state
+        if state.fill is not None:
+            set_text._draw(self.picture, placed, self._paint_of(state.fill))
         else:
-            for paint, stroke_width in self._state.strokes():
-                set_text._draw(self.picture, placed, self._paint_of(paint), stroke_width)
+            for paint, stroke_width in state.strokes():
+                set_text._draw(self.picture, placed, self._paint_of(paint),
+                               (stroke_width, state.cap, state.join, state.miter_limit, state.dash, state.dash_offset))
         self.picture.lay_paints(first, coefficients(self._state.transform))
         return set_text
 

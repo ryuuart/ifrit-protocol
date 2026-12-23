@@ -1,4 +1,5 @@
-//! The edges of glyphs that are not antialiased, on each executor.
+//! The edges of glyphs that are not antialiased and the dashes of those that
+//! are stroked, on each executor.
 
 use kurbo::{Affine, Circle, Stroke};
 use sigil_core::Color;
@@ -59,6 +60,34 @@ fn a_run_that_is_not_antialiased_is_drawn_in_whole_pixels() {
     }
     let said = letters(false, Some(1.0)).transcript();
     assert!(said.contains(" stroked not antialiased "), "{said}");
+}
+
+/// Glyphs `size` times as large as they are set, stroked in dashes: under a
+/// transform or `set` so.
+fn dashed(size: f64, set: bool) -> Picture {
+    let by = if set { size } else { 1.0 };
+    let transform = if set { Affine::IDENTITY } else { Affine::scale(size) };
+    let mut run = run(&fonts().pop().unwrap().1, 20.0 * by as f32, transform, None);
+    for glyph in &mut run.glyphs {
+        // They are placed in proportion to their size but for a margin.
+        (glyph.x, glyph.y) = ((glyph.x - 12.0) + 3.0 * by as f32, 25.0 * by as f32);
+    }
+    run.stroke = Some(Stroke::new(1.5 * by).with_dashes(1.0 * by, [4.0 * by, 3.0 * by]));
+    let mut picture = Picture::new();
+    picture.glyphs(run);
+    picture
+}
+
+#[test]
+fn the_dashes_of_stroked_glyphs_are_enlarged_with_them() {
+    let draw = |picture: &Picture| {
+        let options = cpu::Options { precision: cpu::Precision::Reference, ..cpu::Options::default() };
+        cpu::render(picture, 200.0, 120.0, &options).unwrap()
+    };
+    let (enlarged, set) = (draw(&dashed(3.0, false)), draw(&dashed(3.0, true)));
+    assert!(painted(&set)[0].0 > 100);
+    let comparison = crate::compare(&set, &enlarged).unwrap();
+    assert!(comparison.within(2, 2), "{comparison:?}");
 }
 
 #[cfg(feature = "gpu")]

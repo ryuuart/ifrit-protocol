@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+use sigil_picture::check_dashes;
 use sigil_text::paragraph::Kinsoku;
 use sigil_text::{
     Align, Along, Distance, Exclusions, FontSmooth, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
@@ -14,7 +15,7 @@ use sigil_text::{
 
 use crate::convert::{affine, color, refused};
 use crate::outline::Path;
-use crate::picture::{Picture, paint};
+use crate::picture::{Picture, paint, stroke};
 
 /// The fonts installed on this machine. They set one text at a time.
 #[pyclass(module = "sigil._native", unsendable)]
@@ -789,19 +790,32 @@ impl TextLayout {
     /// decoration take that paint, whose coordinates are the layout's own,
     /// unless a span stated the run's colour: that run keeps its colour,
     /// and with `over_spans` takes the paint like the rest. With
-    /// `stroke_width` the outlines are stroked instead of filled.
-    #[pyo3(signature = (picture, transform=None, paint=None, stroke_width=None, over_spans=false))]
+    /// `stroke_width` the outlines are stroked instead of filled, with the
+    /// cap, the join and the dashes `Picture.stroke` takes.
+    #[pyo3(signature = (picture, transform=None, paint=None, stroke_width=None, cap="butt", join="miter",
+                        miter_limit=4.0, dash=None, dash_offset=0.0, over_spans=false))]
+    #[allow(clippy::too_many_arguments)]
     fn draw(
         &self,
         picture: &mut Picture,
         transform: Option<[f64; 6]>,
         paint: Option<&Bound<'_, PyAny>>,
         stroke_width: Option<f64>,
+        cap: &str,
+        join: &str,
+        miter_limit: f64,
+        dash: Option<Vec<f64>>,
+        dash_offset: f64,
         over_spans: bool,
     ) -> PyResult<()> {
         let transform = affine(transform);
         let paint = paint.map(self::paint).transpose()?;
-        if paint.is_none() && stroke_width.is_none() {
+        let stroke =
+            stroke_width.map(|width| self::stroke(width, cap, join, miter_limit, dash, dash_offset)).transpose()?;
+        if let Some(stroke) = stroke.as_ref().filter(|stroke| !stroke.dash_pattern.is_empty()) {
+            check_dashes(&self.inner.outline(), stroke).map_err(refused)?;
+        }
+        if paint.is_none() && stroke.is_none() {
             self.inner.draw(&mut picture.inner, transform);
             return Ok(());
         }
@@ -812,9 +826,7 @@ impl TextLayout {
             if let Some(paint) = paint {
                 glyphs.paint = paint.clone();
             }
-            if let Some(width) = stroke_width {
-                glyphs.stroke = Some(kurbo::Stroke::new(width));
-            }
+            glyphs.stroke = stroke.clone();
             picture.inner.glyphs(glyphs);
             for (bar, color) in &run.decorations {
                 match paint {

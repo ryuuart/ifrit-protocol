@@ -142,6 +142,10 @@ class Placed(NamedTuple):
     paint: object = None
 
 
+#: How outlines are drawn: the width, the cap, the join, the miter limit, the dashes and where they start.
+_Stroke = tuple[float, str, str, float, Sequence[float] | None, float]
+
+
 class Layout:
     """Text after setting."""
 
@@ -281,13 +285,14 @@ class Layout:
         return Layout(self._native.with_span_colors(list(colors)), self.text)
 
     def _draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
-              stroke_width: float | None = None, over_spans: bool = False) -> None:
+              stroke: _Stroke | None = None, over_spans: bool = False) -> None:
         """Records the layout into a picture with its top left corner at the transform's origin.
 
         ``paint`` is what the text is painted in, but for a span that
-        stated a colour, which keeps it unless ``over_spans``.
+        stated a colour, which keeps it unless ``over_spans``. With a
+        ``stroke`` the letters are drawn in outline.
         """
-        self._native.draw(picture, coefficients(transform), paint, stroke_width, over_spans)
+        self._native.draw(picture, coefficients(transform), paint, *(stroke or ()), over_spans=over_spans)
 
 
 # The size text is set in when none is stated.
@@ -607,15 +612,15 @@ class _Part(Layout):
     def _with_span_colors(self, colors: Sequence) -> "_Part":
         return _Part(self._whole._with_span_colors(colors), self._top, self._bottom)
 
-    def _draw(self, picture, transform=None, paint=None, stroke_width=None, over_spans=False) -> None:
+    def _draw(self, picture, transform=None, paint=None, stroke=None, over_spans=False) -> None:
         if self._first == self._last:
             return
         if self._last - self._first == len(self._whole.lines):
-            super()._draw(picture, transform, paint, stroke_width, over_spans)
+            super()._draw(picture, transform, paint, stroke, over_spans)
             return
         # The other lines stand far above and below these, so the cut goes through none.
         reach = 1.0e5
         room = Path.rect(-reach, self._top, 2.0 * reach, min(self._bottom, reach) - self._top)
         picture.push(room, coefficients(transform))
-        super()._draw(picture, transform, paint, stroke_width, over_spans)
+        super()._draw(picture, transform, paint, stroke, over_spans)
         picture.pop()

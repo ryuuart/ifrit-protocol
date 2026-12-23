@@ -14,14 +14,9 @@ use kurbo::{Affine, Point, Vec2};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use super::textures::IMAGE_RETENTION;
-use crate::replay::GlyphImage;
+use crate::replay::{GlyphImage, enlarged};
 use crate::strikes::Strikes;
 use crate::{GlyphRun, Image};
-
-/// How far two scales or a skew may be from equal or from none for the
-/// glyph renderer to take a transform as an even scale, which it then makes
-/// part of the glyph's size.
-const EVEN: f64 = 1.0 / 4096.0;
 
 /// Which picture: the font by the identity of its data and its index, the
 /// glyph, and the bits of the size the picture was drawn at.
@@ -95,11 +90,8 @@ impl GlyphImages {
 /// becomes part of the size; any other leaves the size the run's own.
 fn on_target(run: &GlyphRun, transform: Affine) -> (f32, Affine) {
     let whole = transform * run.glyph_transform.unwrap_or(Affine::IDENTITY);
-    let [across, skew, lean, down, right, below] = whole.as_coeffs();
-    let even = (across - down).abs() <= EVEN && across > 0.0 && down > 0.0 && skew.abs() <= EVEN && lean.abs() <= EVEN;
-    if even {
-        (run.size * down as f32, Affine::translate((right, below)))
-    } else {
-        (run.size, whole)
+    match enlarged(whole) {
+        Some(scale) => (run.size * scale as f32, Affine::translate(whole.translation())),
+        None => (run.size, whole),
     }
 }

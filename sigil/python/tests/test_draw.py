@@ -369,6 +369,48 @@ def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
     assert [image.pixel(x, 50)[:3] for x in (18, 30, 60)] == [(0, 0, 0), (0, 0, 255), (0, 255, 0)]
 
 
+def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
+    layout = text.layout("HT", size=30, family=instrument)
+
+    def drawn(set_stroke, letters):
+        graphics = Graphics(150, 120)
+        graphics.no_fill()
+        graphics.stroke("#ff0000")
+        graphics.stroke_weight(3)
+        graphics.scale(3)
+        set_stroke(graphics)
+        if letters:
+            graphics.text(layout, 3, 28)
+        else:
+            graphics.translate(3, 28 - layout.baseline)
+            graphics.path(layout.outline())
+        return render_cpu(graphics.finish(), 150, 120)
+
+    def apart(one, other):
+        report = sigil.compare_images(one, other)
+        return max(report[part]["max"] for part in ("clear", "graze", "content"))
+
+    strokes = {"miter": lambda pen: pen.stroke_join("miter"),
+               "miter held": lambda pen: pen.stroke_join("miter", 1),
+               "round": lambda pen: pen.stroke_join("round"),
+               "bevel": lambda pen: pen.stroke_join("bevel"),
+               "butt dashes": lambda pen: pen.dash([4, 5], 2),
+               "round dashes": lambda pen: (pen.dash([4, 5], 2), pen.stroke_cap("round")),
+               "square dashes": lambda pen: (pen.dash([4, 5], 2), pen.stroke_cap("square"))}
+    letters = {name: drawn(set_stroke, True) for name, set_stroke in strokes.items()}
+    for name, set_stroke in strokes.items():
+        assert apart(drawn(set_stroke, False), letters[name]) <= 4, name
+    assert apart(letters["miter"], letters["round"]) > 100 and apart(letters["miter"], letters["bevel"]) > 100
+    assert apart(letters["butt dashes"], letters["square dashes"]) > 100
+    assert apart(letters["round dashes"], letters["square dashes"]) > 100
+
+    for wrong, refusal in ((lambda pen: pen.stroke_cap("flat"), "'flat' is not a line cap"),
+                           (lambda pen: pen.dash([-1, 2]), "a dash pattern holds -1"),
+                           (lambda pen: pen.dash([1e-6, 1e-6]), "more than 1000000 dashes and gaps")):
+        with pytest.raises(ValueError, match=refusal):
+            drawn(wrong, True)
+
+
 def test_a_list_that_is_not_of_strokes_is_refused_by_what_it_holds():
     pen = Graphics(10, 10)
     for given, error, words in (
