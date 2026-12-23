@@ -34,12 +34,12 @@ import re
 from sigil import _native
 from sigil import compositor as composition
 from sigil import text as typesetting
+from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.geometry import Transform
 from . import breaks, clean
 from . import columns as columned
-from . import length as lengths
 from . import paint as painting
 from . import thread as threads
 from .span import flat

@@ -23,8 +23,8 @@ from collections.abc import Mapping, Set
 from typing import Iterable, Iterator
 
 from sigil import color as colors
+from sigil import _length as lengths
 from sigil.text import STYLE
-from . import length as lengths
 from .style import read
 
 __all__ = ["STATES", "Span", "flat", "resolved", "span", "unresolved"]

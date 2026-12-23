@@ -29,7 +29,7 @@ from typing import Callable
 
 from sigil import color as colors
 from sigil import filters
-from . import length as lengths
+from sigil import _length as lengths
 from .effect import Step
 from .ink import CURRENT
 from .shadow import Shadow

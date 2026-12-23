@@ -20,8 +20,8 @@ does what a stronger rule or the element itself states over a weaker one.
 
 from __future__ import annotations
 
+from sigil import _length as lengths
 from . import ink
-from . import length as lengths
 
 __all__ = ["JOINED", "NAMES", "OUTLINE", "SIDES", "STYLES", "WIDTHS", "color", "drawn", "expanded", "offset",
            "outlined", "overlaid", "settled", "style", "taken_back", "width"]

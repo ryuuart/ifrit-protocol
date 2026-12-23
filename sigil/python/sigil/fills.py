@@ -45,7 +45,7 @@ from ._native import Image, Path
 from .color import Color, rgba
 from .compositor import Node, Shader, Shown, is_maker, shader
 from .elements.fill import _stops as _read_stops
-from .elements.length import read as _units
+from ._length import read as _units
 from .elements.transform import angle as _radians
 from .elements.transform import distance as _length
 from .elements.transform import origin as _point

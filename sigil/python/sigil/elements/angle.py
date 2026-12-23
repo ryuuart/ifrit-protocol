@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from . import length as lengths
+from sigil import _length as lengths
 
 __all__ = ["UNITS", "read"]
 

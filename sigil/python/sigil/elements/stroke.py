@@ -25,11 +25,11 @@ from dataclasses import dataclass
 from typing import Iterator
 
 from sigil import _native
+from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.geometry import coefficients
 from . import band, corner, ink
 from . import fill as fills
-from . import length as lengths
 from . import outline as outlines
 
 __all__ = ["ALIGNMENTS", "LENGTHS", "NAMES", "READ", "Stroke", "declared", "draw", "strokes"]

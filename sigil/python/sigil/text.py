@@ -19,6 +19,7 @@ from __future__ import annotations
 import threading
 from typing import Iterable, NamedTuple, Sequence
 
+from . import _length as lengths
 from . import _native
 from ._native import Flow, Path, hyphenate
 from .geometry import Transform, coefficients
@@ -237,9 +238,6 @@ def _units(name: str, value: float | str, size: float | None) -> float:
     """A length text is set by, in units: a number, or text whose ems are times ``size``."""
     if not isinstance(value, str):
         return float(value)
-    # The reader of lengths is part of the package of elements, which sets its text with this module.
-    from .elements import length as lengths
-
     read = lengths.read(name, value, relative=size is not None)
     if isinstance(read, str) and read.endswith("rem"):
         raise ValueError(f"'{value}' is not a length for '{name}': a rem is times the size of a tree's root, and text "

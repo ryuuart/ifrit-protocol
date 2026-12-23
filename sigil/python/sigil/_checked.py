@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 import operator
 
-from .elements.length import number
+from ._length import number
 
 __all__ = ["MOST", "count", "endless", "number", "numbers", "seed"]
 

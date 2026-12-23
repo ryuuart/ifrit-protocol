@@ -25,12 +25,12 @@ from typing import Iterator
 
 from sigil import _native
 from sigil import text as typesetting
+from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, Transform
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from . import clean
-from . import length as lengths
 from . import outline as outlines
 from . import paint as painting
 from . import sheet as sheets

@@ -26,12 +26,12 @@ itself: a shape that is neither a path nor a function, a colour that is
 not one, a blend no layer has, a number that is not finite, a size below
 zero, a family or a font's settings that are not text, a truth that is
 not ``True`` or ``False``, or an alignment lines do not have.
-Every number is read by :func:`sigil.elements.length.number`, so it is
+Every number is read by :func:`sigil._length.number`, so it is
 anything Python counts as one but a truth value. Text and whole numbers
 written again, as a frame's are in the next, are read once while they
 are kept.
 
-A length is read by :mod:`sigil.elements.length`: a point becomes units
+A length is read by :mod:`sigil._length`: a point becomes units
 where it is written, and an em or a rem is kept as it was written, since
 the sizes it is times are known only where the element is placed. There
 :func:`resolved` brings the declarations that hold one to units.
@@ -45,9 +45,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from sigil import _native
+from sigil import _length as lengths
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
-from . import length as lengths
 from . import outline, shadow, stroke, transform, transition, travel
 from .held import held
 from .kept import Kept

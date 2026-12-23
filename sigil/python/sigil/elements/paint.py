@@ -59,12 +59,12 @@ from contextlib import nullcontext
 from typing import Callable
 
 from sigil import _native
+from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, coefficients
 from . import clean, edging, effect, filtering, ink
 from . import border as borders
 from . import fill as fills
-from . import length as lengths
 from . import outline as outlines
 from . import shadow as shadows
 from . import stroke as lines

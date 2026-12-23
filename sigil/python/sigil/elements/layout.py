@@ -32,10 +32,10 @@ from typing import NamedTuple
 
 from sigil import _native
 from sigil import text as typesetting
+from sigil import _length as lengths
 from sigil._bound import bind
 from . import baseline as baselines
 from . import flowing
-from . import length as lengths
 from .containing import Containing
 from .flows import Flows
 from .kept import Kept
@@ -216,7 +216,7 @@ and goes on in other elements.
 On a placed element each is as :mod:`~sigil.elements.flowing` reads it.
 
 Every number in a setting, as written or in its text, is no further from
-zero than :data:`sigil.elements.length.FURTHEST`; in sizes, padding,
+zero than :data:`sigil._length.FURTHEST`; in sizes, padding,
 borders, gaps, flex factors and grid tracks it is zero or more, as CSS
 has it, and an ``aspect_ratio`` is above zero.
 """

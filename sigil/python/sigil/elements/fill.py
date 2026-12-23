@@ -47,8 +47,8 @@ from functools import lru_cache
 
 from sigil import _native
 from sigil import color as colors
+from sigil import _length as lengths
 from sigil.geometry import Transform
-from . import length as lengths
 from . import transform as transforming
 from .angle import UNITS as ANGLES
 

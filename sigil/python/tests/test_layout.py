@@ -6,7 +6,7 @@ from sigil import render_cpu
 from sigil import text as typesetting
 from sigil.elements import Element, Kind, Span, Tree, box, grid, row, span, text
 from sigil.elements.kind import TEXT
-from sigil.elements.length import rewritten
+from sigil._length import rewritten
 
 
 def bounds(tree, *keys):

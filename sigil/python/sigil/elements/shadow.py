@@ -17,9 +17,9 @@ from dataclasses import dataclass
 
 from sigil import _native
 from sigil import color as colors
+from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.geometry import coefficients
-from . import length as lengths
 from .outline import grown, hole, outline, uniform
 
 __all__ = ["LENGTHS", "Shadow", "box_shadows", "cast", "cast_inset", "cast_inset_path", "cast_path", "text_shadows"]

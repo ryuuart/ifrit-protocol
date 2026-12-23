@@ -38,8 +38,8 @@ all about the origin, and then slid. That is the order CSS gives its
 from __future__ import annotations
 
 
+from sigil import _length as lengths
 from sigil.geometry import IDENTITY, Transform
-from . import length as lengths
 from . import travel
 from .angle import read as angle
 

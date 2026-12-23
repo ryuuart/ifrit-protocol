@@ -21,7 +21,7 @@ import math
 import re
 
 from sigil import _native
-from . import length as lengths
+from sigil import _length as lengths
 from . import outline as outlines
 
 __all__ = ["FAR", "Standoff", "margins", "of", "read"]

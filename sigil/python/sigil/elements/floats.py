@@ -19,7 +19,7 @@ baseline is put where the first line of what is described is.
 
 from __future__ import annotations
 
-from . import length as lengths
+from sigil import _length as lengths
 from .standoff import margins
 
 __all__ = ["Floats", "side"]

@@ -19,8 +19,8 @@ import re
 from sigil import _native
 from sigil import color as colors
 from sigil import compositor
+from sigil import _length as lengths
 from . import fill as fills
-from . import length as lengths
 
 __all__ = ["CURRENT", "parts", "read"]
 

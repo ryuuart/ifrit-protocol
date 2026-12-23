@@ -18,8 +18,8 @@ layout takes, every length in units.
 
 from __future__ import annotations
 
+from sigil import _length as lengths
 from . import border, ink
-from . import length as lengths
 from . import standoff
 
 __all__ = ["COLUMNS", "NAMES", "WRAPS", "read"]

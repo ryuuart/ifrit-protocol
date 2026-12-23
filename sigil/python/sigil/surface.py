@@ -34,7 +34,7 @@ from ._checked import number, numbers
 from ._drawn import Drawing, node
 from .color import Color
 from .compositor import Blur, Node, Shader, shader, solid, stack
-from .elements.length import read as _units
+from ._length import read as _units
 from .masks import Mode
 from .world import NORMALS, Material, Texture, material, texture
 
