@@ -127,7 +127,7 @@ impl Gpu {
         }
         let texture = self.texture(width, height, "sigil upload")?;
         let mut premultiplied = rgba.to_vec();
-        for pixel in premultiplied.chunks_exact_mut(4) {
+        for pixel in premultiplied.as_chunks_mut::<4>().0 {
             let alpha = u32::from(pixel[3]);
             if alpha != 255 {
                 for channel in &mut pixel[..3] {
@@ -203,7 +203,7 @@ impl Gpu {
             }
         }
         buffer.unmap();
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u32::from(pixel[3]);
             if alpha != 0 && alpha != 255 {
                 for channel in &mut pixel[..3] {

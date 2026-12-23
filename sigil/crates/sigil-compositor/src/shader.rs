@@ -150,8 +150,10 @@ mod tests {
             ("e".to_owned(), Uniform::Vec4([8.0, 9.0, 10.0, 11.0])),
         ];
         let floats: Vec<f32> = pack(&uniforms)
-            .chunks_exact(4)
-            .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| f32::from_le_bytes(*bytes))
             .collect();
         assert_eq!(
             floats,

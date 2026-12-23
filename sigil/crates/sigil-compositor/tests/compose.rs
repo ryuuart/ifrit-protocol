@@ -239,7 +239,7 @@ fn a_blur_spreads_a_layer_past_its_edge_and_keeps_its_light() {
     assert!(soft.at(10, 16)[3] > 0, "the blur left the edge sharp");
     assert!(soft.at(16, 16)[3] > 200, "the blur emptied the middle");
 
-    let light = |pixels: &Pixels| -> u32 { pixels.rgba.chunks_exact(4).map(|p| u32::from(p[3])).sum() };
+    let light = |pixels: &Pixels| -> u32 { pixels.rgba.as_chunks::<4>().0.iter().map(|p| u32::from(p[3])).sum() };
     let (before, after) = (light(&sharp), light(&soft));
     assert!(before.abs_diff(after) < before / 50, "{before} became {after}");
 }

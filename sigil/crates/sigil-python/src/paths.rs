@@ -48,10 +48,13 @@ pub(crate) fn offset_path(
     Ok(Path { inner })
 }
 
+/// The point of a crossing, the pass that goes over and the one that goes under.
+type Crossing = ((f64, f64), Pass, Pass);
+
 /// Every place `paths` cross: the point, the pass that goes over and the
 /// one that goes under.
 #[pyfunction]
-pub(crate) fn path_crossings(py: Python<'_>, paths: Vec<Path>, width: f64) -> PyResult<Vec<((f64, f64), Pass, Pass)>> {
+pub(crate) fn path_crossings(py: Python<'_>, paths: Vec<Path>, width: f64) -> PyResult<Vec<Crossing>> {
     let read: Vec<_> = paths.iter().map(|path| &path.inner).collect();
     let found = py.detach(|| sigil_path::crossings(&read, width)).map_err(refused)?;
     let pass = |pass: sigil_path::Pass| (pass.path, pass.distance, Path { inner: pass.patch });

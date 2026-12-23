@@ -950,7 +950,7 @@ mod tests {
         // The page is full of a colour the surface has nowhere.
         let mut beside = [0, 255, 0, 255].repeat(64 * 32);
         let (left, top) = (21, 6);
-        for (row, pixels) in alone.chunks_exact(12 * 4).enumerate() {
+        for (row, pixels) in alone.as_chunks::<{ 12 * 4 }>().0.iter().enumerate() {
             let from = ((top + row) * 64 + left) * 4;
             beside[from..from + pixels.len()].copy_from_slice(pixels);
         }

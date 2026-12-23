@@ -42,7 +42,7 @@ impl Triangles {
                 uvs.len()
             )));
         }
-        if indices.len() % 3 != 0 || indices.iter().any(|index| *index as usize >= count) {
+        if !indices.len().is_multiple_of(3) || indices.iter().any(|index| *index as usize >= count) {
             return Err(PyValueError::new_err(format!(
                 "a mesh's indices are whole triangles over its {count} points"
             )));

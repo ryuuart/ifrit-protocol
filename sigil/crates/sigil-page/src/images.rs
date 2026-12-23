@@ -50,13 +50,13 @@ impl Images {
         let mut rgba = lent.pixels.to_vec();
         match lent.format {
             image_format::RGBA8 => {}
-            image_format::BGRA8 => rgba.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2)),
+            image_format::BGRA8 => rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2)),
             other => return Err(convert::unknown("an image format", other)),
         }
         match lent.alpha {
             image_alpha::STRAIGHT => {}
             image_alpha::PREMULTIPLIED => {
-                for pixel in rgba.chunks_exact_mut(4) {
+                for pixel in rgba.as_chunks_mut::<4>().0 {
                     let alpha = u32::from(pixel[3]);
                     if alpha != 0 && alpha != 255 {
                         for channel in &mut pixel[..3] {

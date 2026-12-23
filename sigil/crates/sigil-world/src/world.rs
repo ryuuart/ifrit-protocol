@@ -333,7 +333,7 @@ impl World {
         // multiplied by its coverage; the frame is handed on undone of that.
         if self.described.as_ref().is_some_and(|scene| scene.background.a < 1.0) {
             let (decode, encode) = (decoding(), encoding());
-            for pixel in pixels.chunks_exact_mut(4) {
+            for pixel in pixels.as_chunks_mut::<4>().0 {
                 let alpha = pixel[3];
                 if alpha == 0 || alpha == 255 {
                     continue;
