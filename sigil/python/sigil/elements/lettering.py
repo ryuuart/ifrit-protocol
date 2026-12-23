@@ -215,6 +215,9 @@ def _in_paint(given: dict, paint, cast: bool) -> dict:
     if cast:
         given = {name: value for name, value in given.items() if name != "tint"}
         given["paint"] = paint
+    elif isinstance(given.get("paint"), str) and given["paint"].strip().lower() == ink.CURRENT:
+        # Every letter is in its ink already, that of a span of its own among them.
+        given = {name: value for name, value in given.items() if name != "paint"}
     lines = [(paint if cast or line == ink.CURRENT else line, width) for line, width in glyphs._strokes(given.get("stroke"))]
     if lines:
         return {**given, "stroke": lines}

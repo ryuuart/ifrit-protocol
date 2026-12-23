@@ -3429,6 +3429,11 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
     assert shown[0] == shown[1]
     assert asked[:7] == [(index, 7) for index in range(7)]
 
+    # The ink by its name is what the piece is painted in already.
+    named, unsaid = each_shown([lettered(move=lambda piece: dict(paint="currentColor", stroke=("currentcolor", 1))),
+                                lettered(move=lambda piece: dict(stroke=("currentcolor", 1)))], 90, 90, **declared)
+    assert bytes(named.rgba8()) == bytes(unsaid.rgba8())
+
     # A kept tree lays nothing out for another function, and paints what a new one does.
     tree = Tree(90, 90, **declared)
     tree.render(lettered())
