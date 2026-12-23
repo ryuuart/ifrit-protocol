@@ -14,6 +14,7 @@ from typing import Callable, Iterable, Iterator
 
 from ..compositor import is_maker
 from . import border, style, transition
+from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
@@ -56,16 +57,20 @@ class Element:
 
     A declaration that is neither the kind's own nor type and ink is a
     setting of the layout that will place the element, kept in
-    ``settings`` as written. ``layout`` takes the same settings as one
-    object of the layout's own ``Settings`` class, for an author who wants
-    them named and completed as they type; a keyword beside it wins.
+    ``settings`` as written, a list as a tuple. ``layout`` takes the same
+    settings as one object of the layout's own ``Settings`` class, for an
+    author who wants them named and completed as they type; a keyword
+    beside it wins.
 
-    Once made, an element refuses to have anything set on it: another is
-    described, or a mounted one restated with ``placed.set``.
+    Once made, an element refuses to have anything set on it, or written
+    into ``settings``, ``own``, ``inherited``, ``declared`` or ``options``:
+    another is described, or a mounted one restated with ``placed.set``. A
+    list or a dictionary given to it is copied, so editing it afterwards
+    changes nothing here; ``content`` is held as it is given.
     """
 
-    __slots__ = ("kind", "children", "key", "classes", "sheet", "settings", "own", "inherited", "content",
-                 "options", "painters", "declared", "_typed", "_unresolved", "_asked", "_whole")
+    __slots__ = ("kind", "children", "key", "classes", "sheet", "content", "options", "painters",
+                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_asked", "_whole")
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Callable | Iterable[Callable] | None = None,
@@ -73,6 +78,33 @@ class Element:
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
                    key, paint, layout, classes, sheet)
+
+    # What the element states is held in dicts of its own that the package
+    # reads and never writes, and is answered in a copy that refuses to be
+    # written to, made when it is asked for: most elements never are.
+
+    @property
+    def settings(self) -> dict:
+        """What the element states for the layout that places it, as written, a list as a tuple. Read, never written."""
+        return style.Stated(self._settings)
+
+    @property
+    def own(self) -> dict:
+        """What the element states of its own paint, as painting takes it. Read, never written."""
+        return style.Stated(self._own)
+
+    @property
+    def inherited(self) -> dict:
+        """What the element states of the type and ink it hands down, as painting takes it. Read, never written."""
+        return style.Stated(self._inherited)
+
+    @property
+    def declared(self) -> dict:
+        """Every declaration as written, one that states three named by the three, and ``None`` for one taken back.
+
+        Read, never written.
+        """
+        return style.Stated(self._declared)
 
     def restated(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and ``None`` taking one back.
@@ -94,7 +126,7 @@ class Element:
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
                            content=self.content if content is None else content, layout=self._typed,
                            classes=classes, sheet=sheet, options=self.options,
-                           **border.overlaid(self.declared, transition.expanded(border.expanded(declared))))
+                           **border.overlaid(self._declared, transition.expanded(border.expanded(declared))))
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
         return restated
@@ -104,7 +136,7 @@ class Element:
         stated = object.__new__(Element)
         for name in Element.__slots__:
             setattr(stated, name, getattr(self, name))
-        stated.settings, stated.own, stated.inherited = settings, own, inherited
+        stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._unresolved = self._unresolved or relative
         stated.__class__ = _Made
         return stated
@@ -112,9 +144,9 @@ class Element:
     def _overlaid(self, given: dict) -> "Element":
         """This element with declarations already read, such as its ``ending_style``, laid over what it states."""
         settings, own, inherited, relative, _ = style.declarations(self.kind, given, reading=False)
-        own = border.overlaid(self.own, own)
-        return self._stated(border.settled(border.overlaid(self.settings, settings), own), own,
-                            {**self.inherited, **inherited}, relative)
+        own = border.overlaid(self._own, own)
+        return self._stated(border.settled(border.overlaid(self._settings, settings), own), own,
+                            {**self._inherited, **inherited}, relative)
 
     def _alike(self, other: "Element") -> bool:
         """Whether ``other`` states what this element does, whatever children each holds.
@@ -136,9 +168,9 @@ class Element:
                 and (self.sheet is other.sheet or self.sheet == other.sheet)
                 and (self.content is other.content or self.content == other.content)
                 and (self.options is other.options or self.options == other.options)
-                and ((self.declared == other.declared and self._typed == other._typed)
-                     or (self.own == other.own and self.inherited == other.inherited
-                         and self.settings == other.settings and _taken(self) == _taken(other))))
+                and ((self._declared == other._declared and self._typed == other._typed)
+                     or (self._own == other._own and self._inherited == other._inherited
+                         and self._settings == other._settings and _taken(self) == _taken(other))))
         except Exception:
             return False
 
@@ -246,7 +278,9 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     element.content = content
     # Options given read only are held as they are; others are copied.
     element.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
-                       else dict(options))
+                       else held(dict(options)))
+    if layout is not None:
+        layout = typed(layout)
     element._typed = layout
     # What the element states for the layout that places it, as written,
     # its own paint and its type; and whether its own paint, its type or
@@ -259,16 +293,18 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         if not plain:
             declared = transition.expanded(border.expanded(declared))
         # Every declaration as it was written, one that states three named by the three.
-        element.declared = declared
-        settings, element.own, element.inherited, relative, simple = style.declarations(kind, declared, layout)
+        element._declared = declared
+        settings, own, inherited, relative, simple = style.declarations(kind, declared, layout)
         if not simple:
             asked = _live(declared) or None
         # A layout given as an object may state one side's border beside every side's.
-        element.settings = settings if plain and layout is None else border.settled(settings, element.own)
+        if not plain or layout is not None:
+            settings = border.settled(settings, own)
+        element._settings, element._own, element._inherited = settings, own, inherited
         element._unresolved = relative or (isinstance(content, Span) and content._unresolved)
     else:
         # The one empty dict stands for every group, so an element that declares nothing makes none.
-        element.declared = element.settings = element.own = element.inherited = style.NOTHING
+        element._declared = element._settings = element._own = element._inherited = style.NOTHING
         element._unresolved = isinstance(content, Span) and content._unresolved
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
@@ -279,7 +315,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # into. What is told apart by ``id`` is held by the element for as long
     # as the whole is.
     element._whole = (kind, key, content if content.__class__ in _COMPARED else id(content), element.classes,
-                      element.sheet, element.options, element.declared, asked, layout,
+                      element.sheet, element.options, element._declared, asked, layout,
                       element.painters and [_told(step) for step in element.painters],
                       [child._whole for child in children] if children else None)
     # Made: from here on it refuses to change.
@@ -305,13 +341,13 @@ def _told(value):
 def _live(declared: dict) -> list:
     """What tells apart the makers and functions among declared values, alone or in a list of them."""
     return [_told(value) for stated in declared.values() if stated.__class__ not in style.SIMPLE
-            for value in (stated if isinstance(stated, (tuple, list)) else (stated,))
+            for value in (stated if isinstance(stated, tuple) else (stated,))
             if value.__class__ not in style.SIMPLE and (callable(value) or is_maker(value))]
 
 
 def _taken(element: Element) -> set[str]:
     """The names an element takes back with ``None``, which take them back from the rules that match it too."""
-    return {name for name, value in element.declared.items() if value is None}
+    return {name for name, value in element._declared.items() if value is None}
 
 
 def _steps(paint) -> tuple[Callable, ...] | None:

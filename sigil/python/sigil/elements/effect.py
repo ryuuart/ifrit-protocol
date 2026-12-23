@@ -10,13 +10,13 @@ from __future__ import annotations
 import functools
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from types import MappingProxyType
 
 from .. import _native
 from .. import compositor as composition
 from .. import filters
 from . import fill as fills
 from . import transform
+from .held import held
 
 __all__ = ["EFFECTS", "READ", "STATED", "Step"]
 
@@ -39,7 +39,8 @@ class Step:
     named: Mapping = field(default_factory=dict)
 
     def __post_init__(self):
-        object.__setattr__(self, "named", MappingProxyType(dict(self.named)))
+        object.__setattr__(self, "given", held(self.given))
+        object.__setattr__(self, "named", held(dict(self.named)))
 
     def __call__(self, drawing) -> composition.Node:
         made = self.function(drawing, *self.given, **self.named)

@@ -35,6 +35,7 @@ from types import MappingProxyType
 from typing import Iterable, Iterator
 
 from . import border, style, transition
+from .held import held
 from .kept import Kept
 from .selector import Compound, parsed
 
@@ -44,8 +45,9 @@ class Rule:
     """A selector and the declarations it states for every element it matches.
 
     ``selector`` is the text as written; ``declared`` the declarations,
-    each read as an element reads it when it is written. A rule is a
-    value: two written alike are equal, and neither changes.
+    each held and read as an element holds and reads it when it is
+    written. A rule is a value: two written alike are equal, and neither
+    changes.
     """
 
     __slots__ = ("selector", "declared", "_compounds")
@@ -67,7 +69,7 @@ class Rule:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to text(...) itself, "
                                 f"not a declaration a rule states: it says how the text is broken and set")
             try:
-                read[name] = style.read(name, value)
+                read[name] = style.read(name, held(value))
             except (TypeError, ValueError) as problem:
                 raise type(problem)(f"in the rule '{selector}': {problem}") from None
         object.__setattr__(self, "selector", selector)
@@ -210,10 +212,10 @@ class Matched:
         """
         if not self.rules:
             return element
-        settings = border.overlaid(self.settings, element.settings)
-        own = style.overlaid(self.own, element.own)
-        inherited = {**self.inherited, **element.inherited}
-        for name, value in element.declared.items():
+        settings = border.overlaid(self.settings, element._settings)
+        own = style.overlaid(self.own, element._own)
+        inherited = {**self.inherited, **element._inherited}
+        for name, value in element._declared.items():
             if value is None:
                 for each in border.taken_back(name):
                     settings.pop(each, None)
@@ -223,7 +225,7 @@ class Matched:
 
     def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
         """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""
-        taken = set(element.settings) | {name for name, value in element.declared.items() if value is None}
+        taken = set(element._settings) | {name for name, value in element._declared.items() if value is None}
         for each in reversed(self.rules):
             decided = {name: value for name, value in each.declared.items()
                        if name in self.settings and name not in taken}

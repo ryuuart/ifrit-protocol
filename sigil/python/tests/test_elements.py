@@ -2,6 +2,8 @@ import math
 import re
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import partial
+from typing import NamedTuple
 
 import numpy
 import pytest
@@ -10,7 +12,7 @@ from sigil import Gradient, Graphics, Path, _native
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span, sweep, text)
 from sigil.elements.fill import Linear
-from sigil.filters import glow
+from sigil.filters import drop_shadow, glow
 from sigil.elements.span import STATES as SPAN_STATES, flat
 from sigil.elements import ink, selector, sheet as sheets, style
 from sigil import text as typesetting
@@ -2913,7 +2915,7 @@ def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_len
     assert relative.element.settings == {"width": "1rem", "height": 10}
     assert (relative.own, relative.settings.width) == ({"translate_x": (10.0, False), "fill": "#ff0000"}, "20px")
     # An element that states no em or rem is placed with its own declarations, not a copy of them.
-    assert plain.own is plain.element.own
+    assert plain.own is plain.element._own
     assert relative.transform == plain.transform == Transform.translate(10, 0)
 
     # What is painted is the same whichever way a length was written.
@@ -3089,6 +3091,171 @@ def test_what_an_element_does_not_state_is_empty_and_takes_nothing_that_would_sh
             with pytest.raises(TypeError, match="read, never written"):
                 write()
     assert box().settings == {} and box() == Element(box().kind)
+
+
+def test_what_an_element_states_refuses_to_be_written_into_and_a_tree_that_mounted_it_shows_what_a_new_one_does():
+    element = box(key="b", width=8, height=8, fill="#ff0000", ink="#00ff00", starting_style=dict(opacity=0.0))
+    chart = Element(GAUGE, level=1, options={"marks": [1, 2]})
+    tree = Tree(40, 40)
+    tree.render(element)
+    before = tree.bounds("b"), pixels(tree).rgba8()
+    for name, value in (("settings", 20), ("own", "#0000ff"), ("inherited", "#0000ff"), ("declared", 20)):
+        held = getattr(element, name)
+        for write in (lambda: held.update(width=value), lambda: held.setdefault("height", value),
+                      lambda: held.__setitem__(next(iter(held)), value), lambda: held.__ior__({"width": value}),
+                      lambda: held.__delitem__(next(iter(held))), lambda: held.pop("width", None),
+                      lambda: held.popitem(), lambda: held.clear()):
+            with pytest.raises(TypeError, match="read, never written"):
+                write()
+        with pytest.raises(AttributeError):
+            setattr(element, name, {})
+    for held, name in ((element.own["starting_style"], "opacity"), (element.declared["starting_style"], "opacity"),
+                       (chart.options, "marks")):
+        with pytest.raises(TypeError):
+            held[name] = 1
+    assert chart.options == {"marks": (1, 2)}
+    assert (element.settings, element.inherited) == ({"width": 8, "height": 8}, {"ink": "#00ff00"})
+    fresh = Tree(40, 40)
+    for each in (tree, fresh):
+        each.render(element)
+        assert (each.bounds("b"), pixels(each).rgba8()) == before
+
+
+def _with_a_list_to_edit():
+    """Ways a list or a dictionary a sketch goes on to edit is given to a box: each the declarations, and the edit."""
+    ways = {}
+
+    def way(name, given, edit):
+        ways[name] = (given, edit)
+
+    padding, fill, corners = [4, 12], [1.0, 0.0, 0.0], [2, 4]
+    way("a setting", dict(padding=padding), lambda: padding.__setitem__(1, 20))
+    way("a colour", dict(fill=fill), lambda: fill.__setitem__(slice(3), [0.0, 0.0, 1.0]))
+    way("radii", dict(border_radius=corners, fill="#ff0000"), lambda: corners.append(9))
+    sides, side = [], [1.0, 0.0, 0.0]
+    sides += [side, "#00ff00"]
+    way("a colour in a list of sides", dict(border_width=3, border_color=sides), lambda: side.__setitem__(2, 1.0))
+    border = [3, "solid", [0.0, 1.0, 0.0]]
+    way("a border in one value", dict(border=border), lambda: border[2].__setitem__(0, 1.0))
+    shade = [0.0, 0.0, 1.0]
+    way("a shadow's colour", dict(box_shadow=[Shadow(3, 3, color=shade)]), lambda: shade.__setitem__(0, 1.0))
+    strokes = [Stroke("#ff0000", 2)]
+    way("strokes", dict(stroke=strokes), lambda: strokes.append(Stroke("#0000ff", 6)))
+    inside = [4, 12]
+    way("a layout's settings", dict(layout=BoxLayout.Settings(padding=inside)), lambda: inside.__setitem__(1, 20))
+    starting, room = {}, [4, 12]
+    starting.update(padding=room, fill="#ff0000")
+    way("a starting style", dict(padding=8, transition="all 1s", starting_style=starting),
+        lambda: (room.__setitem__(1, 20), starting.update(fill="#0000ff")))
+    return ways
+
+
+# A layout's settings object, and what an element starts from, are given where it is described.
+@pytest.mark.parametrize("stated, name", [
+    (stated, name) for stated in ("made", "restated", "set", "ruled") for name in _with_a_list_to_edit()
+    if (stated, name) not in {("set", "a layout's settings"), ("ruled", "a layout's settings"),
+                              ("set", "a starting style")}])
+def test_a_list_edited_after_it_is_given_changes_no_element_and_a_kept_tree_shows_what_a_new_one_does(stated, name):
+    given, edit = _with_a_list_to_edit()[name]
+
+    def shown(tree):
+        if "starting_style" in given:
+            tree.update(0.0)
+            tree.update(0.5)
+        return tree.bounds("inside"), pixels(tree).rgba8()
+
+    def holding(**declared):
+        return box(box(key="inside", width=8, height=8, fill="#808080"), key="held", width=40, height=30, **declared)
+
+    sheet = [rule(".ruled", **given)] if stated == "ruled" else None
+    element = holding(classes="ruled") if stated == "ruled" else holding() if stated == "set" else holding(**given)
+    if stated == "restated":
+        element = element.restated(opacity=0.5)
+    kept = Tree(60, 60, sheet=sheet)
+    kept.render(element)
+    if stated == "set":
+        kept.find("held").set(**given)
+        element = kept.find("held").element
+    fresh = Tree(60, 60, sheet=sheet)
+    fresh.render(element)
+    before = shown(fresh)
+
+    edit()
+    if stated != "set":
+        kept.render(element)
+    fresh = Tree(60, 60, sheet=sheet)
+    fresh.render(element)
+    again = Tree(60, 60, sheet=sheet)
+    again.render(element.restated(opacity=element.declared.get("opacity")))
+    assert shown(kept) == shown(fresh) == shown(again) == before
+
+
+def test_a_list_a_filter_is_given_is_held_as_the_tuple_it_was():
+    tint = [0.0, 0.0, 1.0]
+    step, = box(filter=partial(drop_shadow, color=tint)).own["filter"]
+    tint[0] = 1.0
+    assert step.named["color"] == (0.0, 0.0, 1.0)
+
+
+def test_a_layouts_settings_object_a_sketch_can_edit_is_copied_and_one_it_cannot_is_held_as_it_is():
+    class Row(Layout):
+        @dataclass
+        class Settings:
+            at: float = 0.0
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+            for child in root.children:
+                child.place = Place(child.settings.at, 0, 5, 5)
+
+    stated = Row.Settings(at=10.0)
+    tree = Tree(40, 40, layout=Row())
+    for at in (10.0, 20.0):
+        stated.at = at
+        element = box(key="b", layout=stated)
+        stated.at = 0.0
+        fresh = Tree(40, 40, layout=Row())
+        for each in (tree, fresh):
+            each.render(element)
+            assert each.bounds("b") == (at, 0, 5, 5)
+    frozen = BoxLayout.Settings(padding=(4, 12))
+    assert box(layout=frozen)._typed is frozen
+    # A list in one is read as the tuple of the same is.
+    assert box(layout=BoxLayout.Settings(padding=[4, 12])) == box(layout=frozen)
+
+
+def test_a_list_and_the_tuple_of_the_same_describe_equal_elements_and_the_same_element_again_is_passed_over():
+    padding = [4, 12]
+    element = box(box(key="inside", width=8, height=8), padding=padding, fill=[1, 0, 0])
+    assert element == box(box(key="inside", width=8, height=8), padding=(4, 12), fill=(1, 0, 0))
+    assert element.settings == {"padding": (4, 12)} and element.declared["fill"] == (1, 0, 0)
+    tree = Tree(60, 60)
+    tree.render(element)
+    mounted, before = tree.root.children[0].element, tree.counts
+    tree.render(element)
+    tree.render(box(box(key="inside", width=8, height=8), padding=padding, fill=[1, 0, 0]))
+    assert tree.counts - before == Counts() and tree.root.children[0].element is mounted is element
+    # The list edited, an element made of it is another.
+    padding[1] = 20
+    tree.render(box(box(key="inside", width=8, height=8), padding=padding, fill=[1, 0, 0]))
+    assert (tree.counts - before).stated == 1 and tree.bounds("inside")[:2] == (20, 4)
+
+
+def test_what_is_held_of_a_value_is_tuples_all_the_way_down_and_everything_else_as_it_is():
+    from sigil.elements.held import held
+
+    class Pair(NamedTuple):
+        first: object
+        second: object
+
+    maker, plain, named = Lamp("#ff0000"), (1, ("a", None)), Pair(1, 2)
+    assert held(plain) is plain and held(named) is named and held(maker) is maker
+    deep = held([1, [maker, {"b": [2]}], (3, [4])])
+    assert deep == (1, (maker, {"b": (2,)}), (3, (4,))) and deep[1][0] is maker
+    with pytest.raises(TypeError):
+        deep[1][1]["b"] = 3
+    remade = held(Pair([1], 2))
+    assert remade == Pair((1,), 2) and type(remade) is Pair
 
 
 def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refuses_what_it_does():
@@ -3482,7 +3649,7 @@ def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not
     tree = Tree(100, 100)
     tree.render(box(key="b", fill="#ff0000"))
     placed = tree.find("b")
-    assert (placed._scope, placed.rules, placed.own is placed.element.own) == (None, (), True)
+    assert (placed._scope, placed.rules, placed.own is placed.element._own) == (None, (), True)
 
     # What a scope keeps is bounded: classes made new each frame let the earliest go.
     tree = Tree(100, 100, sheet=[rule(".lit", fill="#ff0000")])

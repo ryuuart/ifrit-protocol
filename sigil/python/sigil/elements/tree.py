@@ -83,12 +83,12 @@ class Placed:
         #: length in units.
         self.inherited: dict = {}
         #: The element's own paint declarations over those of the rules
-        #: that match it, every length in units. It is ``element.own``
-        #: itself when no rule matches and the element states no em or rem,
+        #: that match it, every length in units. It is the very dict the
+        #: element holds when no rule matches and it states no em or rem,
         #: so it is read and never written, as :attr:`inherited`, which the
         #: elements in it share, and :attr:`shows` are: :meth:`set` is how
         #: a declaration is changed.
-        self.own: dict = element.own
+        self.own: dict = element._own
         #: What the element shows, ``element.content``, with every length
         #: its spans state in units. It is ``element.content`` itself when
         #: no span in it states an em or a rem.
@@ -517,8 +517,8 @@ class Tree:
                     # description now, and what it held of the one before as
                     # that one wrote it, it holds of this one.
                     placed.element = element
-                    if placed.own is before.own:
-                        placed.own = element.own
+                    if placed.own is before._own:
+                        placed.own = element._own
                     elif before._asked != element._asked:
                         # Its paint is its own over a rule's, or in units or on
                         # its way, and holds what the one before showed.
@@ -557,7 +557,7 @@ class Tree:
 
     def _leave(self, placed: Placed) -> bool:
         """Has an element no longer described change to its ``ending_style``; ``False`` when nothing of it would."""
-        ending = placed._styled.own.get("ending_style")
+        ending = placed._styled._own.get("ending_style")
         if ending is None:
             return False
         placed._leaving = True
@@ -666,7 +666,7 @@ class Tree:
         """An element as it states itself, with its ``ending_style`` over that while it is leaving."""
         if not placed._leaving:
             return styled
-        return styled._overlaid({**placed._pinned, **styled.own.get("ending_style", {})})
+        return styled._overlaid({**placed._pinned, **styled._own.get("ending_style", {})})
 
     def _resolution(self, placed: Placed, element: Element, inherited: dict) -> tuple:
         """An element's type, own paint and content as the tree places them, every length in units, and its sizes.
@@ -679,9 +679,9 @@ class Tree:
         layout settings are times.
         """
         if not element._unresolved:
-            typed = {**inherited, **element.inherited} if element.inherited else inherited
+            typed = {**inherited, **element._inherited} if element._inherited else inherited
             size = typed["size"]
-            return (typed, element.own, element.content, size, size if placed.parent is None else self._rem)
+            return (typed, element._own, element.content, size, size if placed.parent is None else self._rem)
         return _resolved(element, inherited, None if placed.parent is None else self._rem)
 
     def _state(self, placed: Placed, before: Element | None, element: Element, context: tuple,
@@ -706,7 +706,7 @@ class Tree:
         previous, changing = placed._styled, placed._changing
         if settings is None:
             if (previous is None or previous.kind is not element.kind
-                    or not clean.same(previous.settings, styled.settings)
+                    or not clean.same(previous._settings, styled._settings)
                     or (sizes != placed._sizes and _relative(styled))):
                 settings = _read(self.layout, element, styled, matched, sizes)
             else:
@@ -750,7 +750,7 @@ class Tree:
                  matched: sheets.Matched, inherited: dict, sizes: tuple, target: Values) -> Values:
         """What an element that states ``target``, and how it changes, shows until the tree is next told the time."""
         plan = self._checked(target.own, element.kind)
-        self._pins = self._pins or styled.own.get("ending_style", {}).get("position") in ("absolute", "fixed")
+        self._pins = self._pins or styled._own.get("ending_style", {}).get("position") in ("absolute", "fixed")
         changing = placed._changing
         if changing is None:
             changing = placed._changing = Changing()
@@ -760,11 +760,11 @@ class Tree:
         else:
             for name in ("ending_style", "starting_style"):
                 # Read as it is mounted, so one that cannot be is refused where it was written.
-                if name in styled.own:
-                    over = styled._overlaid(styled.own[name])
-                    self._checked(over.own, element.kind)
+                if name in styled._own:
+                    over = styled._overlaid(styled._own[name])
+                    self._checked(over._own, element.kind)
                     typed, own, _, *_ = self._resolution(placed, over, inherited)
-                    settings = (target.settings if over.settings == styled.settings
+                    settings = (target.settings if over._settings == styled._settings
                                 else _read(self.layout, element, over, matched, sizes))
                     shown = Values(typed, own, settings) if name == "starting_style" else None
         shown = self._at_size(changing.state(plan, target, shown, self._following, placed._pinned), target, styled)
@@ -787,9 +787,9 @@ class Tree:
         size = shown.inherited["size"]
         if size == target.inherited["size"] or not (styled._unresolved or _relative(styled)):
             return shown
-        stated = style.resolved({name: value for name, value in styled.inherited.items() if name != "size"},
+        stated = style.resolved({name: value for name, value in styled._inherited.items() if name != "size"},
                                 size, self._rem)
-        resized = Values({**target.inherited, **stated}, style.resolved(styled.own, size, self._rem),
+        resized = Values({**target.inherited, **stated}, style.resolved(styled._own, size, self._rem),
                          self.layout.read(styled, size, self._rem))
         return resized.replaced({name: shown.get(name) for name in shown.differing(target)})
 
@@ -1152,7 +1152,7 @@ def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Mat
 
 def _relative(element: Element) -> bool:
     """Whether an element's layout settings, or those its kind starts it from, hold an em or a rem."""
-    return (any(lengths.unresolved(value) for value in element.settings.values())
+    return (any(lengths.unresolved(value) for value in element._settings.values())
             or any(lengths.unresolved(value) for value in element.kind.layout.values()))
 
 
@@ -1175,7 +1175,7 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
     ``inherited``, as ``placed.inherited`` holds it, then the size of the
     element's own type and of the root's.
     """
-    stated = element.inherited
+    stated = element._inherited
     around = inherited["size"]
     if "size" in stated:
         size = lengths.resolved(stated["size"], around, ROOT["size"] if rem is None else rem)
@@ -1186,7 +1186,7 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
         rem = size
     stated = style.resolved(stated, size, rem)
     return ({**inherited, **stated} if stated else inherited,
-            style.resolved(element.own, size, rem),
+            style.resolved(element._own, size, rem),
             spans.resolved(element.content, size, rem),
             size, rem)
 

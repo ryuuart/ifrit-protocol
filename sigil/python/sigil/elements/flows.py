@@ -102,7 +102,7 @@ class Flows:
     @staticmethod
     def _reshaped(placed) -> bool:
         """Whether the element is stated with another outline than it has, which its outside shape may follow."""
-        stated = placed._styled.own
+        stated = placed._styled._own
         return any(stated.get(name) != placed.own.get(name) for name in ("border_radius", "shape"))
 
     def ordered(self, placed) -> bool:

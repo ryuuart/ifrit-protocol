@@ -590,7 +590,7 @@ class _Image(Kind):
     @staticmethod
     def _only_images(placed, source):
         """Refuses an ``image_rendering`` the element states of what is not an image and has no pixels of its own to show."""
-        if placed.element.inherited.get("image_rendering", "auto") != "auto":
+        if placed.element._inherited.get("image_rendering", "auto") != "auto":
             raise TypeError(f"an image element takes an 'image_rendering' for an Image, not for {source!r}")
 
     @staticmethod

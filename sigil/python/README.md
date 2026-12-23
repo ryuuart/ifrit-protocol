@@ -490,15 +490,15 @@ tree.render([text("Signal", size=24), box((channel(label) for label in ("Red", "
 Keyword arguments are declarations, of three groups:
 
 - **Layout settings** belong to the layout that places the element, not
-  to the element: it keeps them as written and the tree's layout reads
-  them. Under the layout a tree has when given none,
+  to the element: it keeps them as written, a list as a tuple, and the
+  tree's layout reads them. Under the layout a tree has when given none,
   `sigil.elements.BoxLayout`, they are CSS's box model with underscores
   for hyphens (`sigil.elements.LAYOUT`): `width`, `min_height`,
   `padding`, `margin`, `border_width`, `gap`, `flex_grow`, `align_items`,
   `justify_content`, `grid_template_columns`, `position`, `inset`,
   `overflow` and the rest. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`, `"0 0 1px"`, a zero
-  needing no unit), a tuple is its parts in
+  needing no unit), a tuple or a list is its parts in
   order, each a number or text. The surface is the tree's width by
   height at its corner, whatever its own declarations or a rule state of
   its size or where it stands; what it states inside it, such as
@@ -546,6 +546,14 @@ Keyword arguments are declarations, of three groups:
   (`family`, `size`, `weight`, `line_height` and the others). An element
   that states none has the value of the element it is in. So is
   `image_rendering`, how the pixels of images are shown.
+
+What an element declares stays as it was given. A list is held as a
+tuple and a dictionary as a copy, however deep one is in another, so a
+sketch that edits its own afterwards changes no element; an image, a
+path, a maker and a function are held as they are, and so is what the
+element shows. An element refuses to
+have anything set on it, and its `settings`, `own`, `inherited`,
+`declared` and `options` refuse to be written into.
 
 A length is a number of the surface's units, which are CSS's px, or text
 that names its unit: `"12px"`; `"12pt"`, a point being 96/72 of a unit;
@@ -2885,12 +2893,14 @@ with what is published on the machine now.
   `inset=4, bottom=12` ends an element out of the flow 12 above the foot
   of its containing block. Until then state `row_gap` and `column_gap`,
   or the four sides.
-- An element refuses assignment to its attributes, but a sketch can
-  still write into the `element.settings` of one that states any, or
-  change a list it supplied as padding. A tree skips the same element given again while a fresh tree
-  reads the changed values. A test should require that a write to the
-  settings fails and that editing the original list leaves the bounds
-  and pixels of both trees unchanged.
+- What an element shows is held as it is given: a `sigil.elements.Span`
+  whose `style` or `parts` a sketch writes to, and a list given as
+  `content` to a kind of a sketch's own, change in the element that has
+  them. A tree skips the element given again, and one made of the same
+  edited list, while a fresh tree shows the change. A test should require
+  that a span refuses to be written to, and that a list given as content
+  and edited leaves what both trees show unchanged. Until then make
+  another span, and give such a kind a new list or a tuple.
 - A world has no image-based lighting, and a relief is lit, not
   displaced; see `crates/sigil-world`.
 - A composition shown in a drawing is made at its size in units times

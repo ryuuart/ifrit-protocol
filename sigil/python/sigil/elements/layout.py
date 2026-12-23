@@ -112,11 +112,11 @@ class Layout:
         hold the rules' beneath its own.
         """
         names = self.settings()
-        self.refuse(element, element.settings.keys() - names.keys())
+        self.refuse(element, element._settings.keys() - names.keys())
         if self.Settings is None:
             return None
         stated = {name: value for name, value in element.kind.layout.items() if name in names}
-        stated.update(element.settings)
+        stated.update(element._settings)
         return self.Settings(**stated)
 
     def refuse(self, element, unknown) -> None:
@@ -355,9 +355,9 @@ class BoxLayout(Layout):
         A pt is 96/72 px, an em ``em`` px and a rem ``rem`` px, in what the
         element states and in what its kind starts it from alike.
         """
-        self.refuse(element, element.settings.keys() - LAYOUT)
+        self.refuse(element, element._settings.keys() - LAYOUT)
         stated = {name: value for name, value in element.kind.layout.items() if name in LAYOUT}
-        stated.update(element.settings)
+        stated.update(element._settings)
         read = {name: self._flowing(element, name, value, em, rem) if name in flowing.NAMES
                 else self._checked(element, name, value, em, rem) for name, value in stated.items()}
         if read.get("flow_into") is not None and read.get("flow_from") is None:

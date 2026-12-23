@@ -14,9 +14,9 @@ four groups, and the set decides which step reads it:
   which take time to, and what the element starts from and ends as. An
   element of any kind may state them.
 - Every other declaration is a setting of whatever layout places the
-  element. An element keeps those as they were written and knows nothing
-  of what they mean: the layout of the tree it is mounted on reads them,
-  and refuses the ones it does not take.
+  element. An element keeps those as they were written, a list as a
+  tuple, and knows nothing of what they mean: the layout of the tree it is
+  mounted on reads them, and refuses the ones it does not take.
 
 A paint or type declaration that has more than one spelling, or a range,
 is read where it is written, by :data:`READ`, into the one form painting
@@ -49,6 +49,7 @@ from ..text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
 from . import length as lengths
 from . import outline, shadow, stroke, transform, transition, travel
+from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
 
@@ -310,7 +311,7 @@ def _laid_over(name: str, value) -> MappingProxyType:
                 or name == "starting_style" and each in transition.NAMES):
             raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
         if stated is not None:
-            given[each] = read(each, stated)
+            given[each] = read(each, held(stated))
     return MappingProxyType(given)
 
 
@@ -326,8 +327,8 @@ def overlaid(under: dict, over: dict) -> dict:
     return merged
 
 
-class _Nothing(dict):
-    """A dict that holds nothing and refuses to be given anything, so that any number may share it."""
+class Stated(dict):
+    """What an element states, as a dict that refuses to be written to: a copy of what it is made from."""
 
     __slots__ = ()
 
@@ -335,11 +336,11 @@ class _Nothing(dict):
         raise TypeError("what an element states is read, never written: describe another element, or restate a "
                         "mounted one with placed.set")
 
-    __setitem__ = __ior__ = setdefault = update = _refuse
+    __setitem__ = __delitem__ = __ior__ = setdefault = update = pop = popitem = clear = _refuse
 
 
-#: What is held of a group of declarations none of which is stated.
-NOTHING = _Nothing()
+#: What is held of a group of declarations none of which is stated, shared by every element that states none.
+NOTHING = Stated()
 
 
 #: The classes of values that are neither a maker nor a function and hold none.
@@ -391,18 +392,18 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     ``declares`` are the names the element may state of its own, a type
     or ink name is inherited, and every other name is a setting of the
     layout. ``typed`` is a layout's settings object, whose stated fields
-    are settings too. Own and inherited declarations are read by
-    :func:`read` on the way, unless ``reading`` is false because
-    ``given`` was read already, as a rule's declarations are. Answered
-    after the three are whether one of them, once read, holds an em or a
-    rem, and whether every one was given as a value of :data:`SIMPLE`.
+    are settings too. Each value in ``given`` is put back into it as
+    :func:`~sigil.elements.held.held` has it, and own and inherited
+    declarations are read by :func:`read` on the way, unless ``reading``
+    is false because ``given`` was held and read already, as a rule's
+    declarations are. Answered after the three are whether one of them,
+    once read, holds an em or a rem, and whether every one was given as a
+    value of :data:`SIMPLE`.
     """
     # Each is a dict of its own from the first declaration it holds.
     settings = own = inherited = NOTHING
     relative, simple = False, True
     if typed is not None:
-        if not dataclasses.is_dataclass(typed) or isinstance(typed, type):
-            raise TypeError(f"'layout' takes a layout's settings, such as BoxLayout.Settings(...), not {typed!r}")
         for field in dataclasses.fields(typed):
             value = getattr(typed, field.name)
             if value is not None:
@@ -412,7 +413,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     declares = kind.declares
     for name, value in given.items():
         if value is None:
-            settings.pop(name, None)
+            if name in settings:
+                del settings[name]
             continue
         if name in declares or name in transition.NAMES:
             if own is NOTHING:
@@ -425,10 +427,14 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
         else:
             if settings is NOTHING:
                 settings = {}
+            if value.__class__ not in SIMPLE and reading:
+                given[name] = value = held(value)
             settings[name] = value
             continue
         if value.__class__ not in SIMPLE:
             simple = False
+            if reading:
+                given[name] = value = held(value)
         if name in READ:
             if reading:
                 value, holds = _reading(name, value)

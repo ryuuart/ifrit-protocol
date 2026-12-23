@@ -69,6 +69,9 @@ class Shadow:
             colors.rgba(self.color)
         except (TypeError, ValueError) as problem:
             raise ValueError(f"a shadow's color is a colour, not {self.color!r}: {problem}") from None
+        if not isinstance(self.color, str):
+            # A list of numbers stays the sketch's to edit, so the shadow holds a tuple of them.
+            object.__setattr__(self, "color", tuple(self.color))
 
     @property
     def sigma(self) -> float:
