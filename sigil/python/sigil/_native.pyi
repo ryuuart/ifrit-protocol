@@ -1,0 +1,810 @@
+"""The Rust primitives as the package's modules call them: what the built extension holds, with its types."""
+
+from collections.abc import Callable, Sequence
+from os import PathLike
+from typing import Any, ClassVar, Protocol, TypeAlias, final
+
+from typing_extensions import Buffer
+
+# A name that starts with an underscore here is the stub's own word for a
+# type and is not in the module, except where a class holds it.
+
+# A colour: CSS text, or red, green, blue and perhaps alpha from 0 to 1.
+_Color: TypeAlias = str | tuple[float, float, float] | tuple[float, float, float, float]
+# A surface of the frame by its name, with the width and height it is laid over.
+_NamedSurface: TypeAlias = tuple[str, float, float]
+_Paint: TypeAlias = _Color | Gradient | Image | Pattern | _NamedSurface
+# The six coefficients of an affine transform, in the order of CSS's matrix().
+_Transform: TypeAlias = Sequence[float]
+# A gradient's stop: where it stands from 0 to 1, and its colour.
+_Stop: TypeAlias = tuple[float, _Color]
+# Top, right, bottom and left, or x, y, width and height.
+_Four: TypeAlias = tuple[float, float, float, float]
+# A corner's radius, or its radii across and down.
+_Corner: TypeAlias = float | tuple[float, float]
+_Source: TypeAlias = (
+    Picture | tuple[Picture, float, float] | Image | Texture | World
+    | tuple[Node, float, float] | tuple[Node, float, float, float]
+)
+
+# What a paragraph can be set into: a Flow, or an object of an author's with
+# these two. One that has a page_top(top) as well is asked it too.
+class _Flowing(Protocol):
+    @property
+    def width(self) -> float: ...
+    def band(self, top: float, height: float, /) -> Sequence[tuple[float, float]] | None: ...
+
+def parse_color(text: str) -> tuple[float, float, float, float]:
+    """Reads CSS colour text into straight red, green, blue and alpha."""
+
+def parse_duration(text: str) -> float:
+    """Reads a CSS time such as `300ms` or `1.5s` into seconds."""
+
+def set_reporter(reporter: Callable[[str, str], object] | None = None) -> None:
+    """Routes what the primitives report to `reporter(source, message)`, or back
+    to standard error when given `None`.
+    """
+
+def check_declaration(property: str, value: str) -> None:
+    """Checks one CSS declaration with the parser that cascades a page's styles.
+    Raises too when the page engine cannot be loaded.
+    """
+
+def has_page_engine() -> bool:
+    """Whether the page engine library can be found and loaded."""
+
+def set_page_engine_directory(directory: str | PathLike[str]) -> None:
+    """Names a directory the page engine library may be found in, after the
+    file `SIGIL_PAGE_ENGINE` names.
+    """
+
+def check_paint(value: _Paint) -> None:
+    """Refuses what a picture cannot be painted with, as recording a fill with
+    it would.
+    """
+
+def compare_images(reference: Image, candidate: Image) -> dict[str, Any]:
+    """Compares a candidate image with a reference, pixel by pixel, sorted by
+    the kind of pixel a difference lands on: `clear` where the reference is
+    empty, `graze` on edges both images agree are edges, `content`
+    everywhere else. Each bucket reports `pixels`, `differing`, `max` and
+    `mean`.
+    """
+
+def render_cpu(picture: Picture, width: float, height: float, scale: float = 1.0, background: _Color | None = None,
+               reference: bool = True) -> Image:
+    """Rasterises a picture on the CPU. With `reference` the result is the
+    same bytes on every machine, which is what a plate is compared against;
+    without it the machine's vector instructions and cores are used.
+    """
+
+def hyphenate(text: str, language: str = "en-us") -> str:
+    """`text` with a soft hyphen wherever the rules of `language` let a word
+    break.
+    """
+
+@final
+class Device:
+    """The graphics device, with what draws on it: the rasteriser that turns
+    pictures into textures and the compositor that makes a frame of them.
+    """
+    def __new__(cls) -> Device: ...
+    @property
+    def adapter(self) -> str:
+        """The adapter's name and the graphics API it is driven through."""
+
+    def check(self, node: Node) -> None:
+        """Compiles a shader pass without drawing; raises with the device's own
+        words when it refuses the pass.
+        """
+
+    def forget(self, stream: int) -> None:
+        """Forgets a stream of frames: what its compositions kept for the
+        frame after, and the pictures its names were last drawn from.
+        """
+
+    def _kept(self) -> dict[str, int]:
+        """How many textures the device keeps between frames, by what they
+        hold: `images`, the images uploaded as a frame's sources;
+        `images in pictures`, those the pictures it rasterised show;
+        `frames`, the textures finished frames are drawn into; and
+        `surfaces`, the surfaces kept for the frames after while what they
+        were made from stands, several of them in one texture where they
+        are small. What is kept is read here to be counted, not used.
+        """
+
+    def render(self, node: Node, sources: dict[str, _Source], width: float, height: float, scale: float = 1.0,
+               time: float = 0.0, stream: int = 0) -> Texture:
+        """Renders one frame on the device and returns it as the texture it
+        was drawn into. Nothing is read back until the frame's pixels are
+        asked for.
+
+        `sources` maps each name the frame reads to what it stands for: a
+        `Picture`, rasterised into a texture the size of the composition
+        that reads it, at that composition's pixels a unit; `(picture,
+        width, height)`, a picture with a size of its own in units,
+        rasterised at the pixels a unit of whatever reads it into a texture
+        that size, its pixels rounded up; an `Image`,
+        uploaded once; a `Texture` on this device, read where it is; a
+        `World` readied with a scene, rendered at its own size into a
+        texture of the frame's; or `(node, width, height)`, a
+        composition made at that size in units, as fine as whatever reads
+        it, which compositions, pictures and worlds alike read as a
+        texture, with a fourth number where it is that many times finer
+        than its reader. Everything is made on the device in the order it
+        is read. The frame is `width` by `height` units, so
+        `width * scale` pixels across, and a length in a composition is in
+        units too.
+
+        `stream` says which run of frames this one belongs to: a composition
+        that reads the previous frame reads the last one rendered on the
+        same stream.
+        """
+
+@final
+class Node:
+    """How textures combine into a frame: a comparable description."""
+    @staticmethod
+    def source(name: str) -> Node:
+        """A texture the frame supplies under this name."""
+
+    @staticmethod
+    def solid(value: _Color) -> Node:
+        """The whole frame in one colour."""
+
+    @staticmethod
+    def stack(layers: Sequence[tuple[Node, float, str, _Transform | None]]) -> Node:
+        """Layers drawn bottom to top; each is `(node, opacity, blend,
+        transform)` with the blend one of normal, add, multiply or screen
+        and the transform six coefficients or `None`.
+        """
+
+    @staticmethod
+    def shader(wgsl: str, inputs: Sequence[Node], uniforms: Sequence[tuple[str, float | Sequence[float]]]) -> Node:
+        """A WGSL fragment pass over `inputs`. Each uniform is `(name, value)`
+        with the value a number or two, three or four numbers.
+        """
+
+    @staticmethod
+    def previous() -> Node:
+        """The finished frame before this one."""
+
+    def blurred(self, sigma: float) -> Node:
+        """This node under a Gaussian blur of `sigma` units."""
+
+    def sources(self) -> list[str]:
+        """The names of the sources this node reads."""
+
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@final
+class Texture:
+    """A picture that is a texture on the graphics device: a finished frame,
+    or one brought onto the device from outside.
+
+    A finished frame is what a host is handed: one that shows textures
+    takes it as it is, and one that wants pixels asks for them, which
+    reads the texture back once however many ask. The texture is that
+    frame's for as long as the frame is held; the device draws the next
+    frame into another.
+
+    A frame takes one as a source too, and reads it where it is.
+    """
+    @property
+    def width(self) -> int:
+        """How many pixels across."""
+
+    @property
+    def height(self) -> int:
+        """How many pixels down."""
+
+    def image(self) -> Image:
+        """The texture's pixels, read back from the device the first time they
+        are asked for.
+        """
+
+@final
+class Boxes:
+    """A tree of boxes laid out by Taffy. Boxes are the numbers the tree hands
+    out.
+    """
+    def __new__(cls) -> Boxes: ...
+    def __len__(self) -> int: ...
+    def create(self) -> int: ...
+    def remove(self, node: int) -> None: ...
+    def set_children(self, parent: int, children: Sequence[int]) -> None: ...
+    def set(self, node: int, name: str, value: str) -> None:
+        """Sets one property of a box's style from CSS text."""
+
+    def reset(self, node: int, name: str) -> None:
+        """Puts one property of a box's style back to its default."""
+
+    def set_content(self, node: int, content: int | None = None) -> None:
+        """Names the content `measure` is asked about for a box, or takes it back."""
+
+    def mark(self, node: int) -> None:
+        """Says that what a box's content measures has changed."""
+
+    def compute(
+        self,
+        root: int,
+        width: float | None = None,
+        height: float | None = None,
+        measure: Callable[[int, float | None, float | None, float, float], tuple[float, float]] | None = None,
+    ) -> list[tuple[int, tuple[_Four, _Four, _Four]]]:
+        """Lays out `root` and everything under it, and answers every box in it
+        whose place is not the one the last answer gave it, or that no
+        answer gave one, as `(box, place)`, a box before what it holds.
+
+        `measure(content, known_width, known_height, width, height)` returns
+        the `(width, height)` of a leaf's content. A known length is one
+        already decided for the content, inside the leaf's padding and
+        border, or `None`; the room along an axis is a length, zero for the
+        least the content can take, or infinity for all it wants. The last
+        call for a leaf a layout lays out knows both lengths: the room the
+        content is laid out in, before the leaf's edges are rounded.
+        When `measure` raises, nothing is answered, and the next answer holds
+        what this layout changed too. Every content Taffy asks about after
+        that is given no size, and Taffy keeps that until its box is marked,
+        so a caller marks the boxes whose content is measured before it
+        lays them out again.
+        """
+
+    def placed(self, node: int) -> tuple[_Four, _Four, _Four]:
+        """Where the last layout put a box."""
+
+    @staticmethod
+    def properties() -> list[str]:
+        """The properties `set` takes."""
+
+@final
+class Page:
+    """A document styled by CSS. Nodes are the numbers the page hands out."""
+    def __new__(cls, width: int, height: int) -> Page: ...
+    @staticmethod
+    def from_html(html: str, width: int, height: int) -> Page:
+        """A page parsed from HTML. Raises when the page engine cannot be loaded."""
+
+    @property
+    def size(self) -> tuple[int, int]: ...
+    def resize(self, width: int, height: int) -> None: ...
+    def root(self) -> int: ...
+    def create_element(self, tag: str) -> int: ...
+    def create_text(self, text: str) -> int: ...
+    def append(self, parent: int, child: int) -> None: ...
+    def insert_before(self, sibling: int, node: int) -> None: ...
+    def remove(self, node: int) -> None: ...
+    def set_text(self, node: int, text: str) -> None: ...
+    def set_attribute(self, node: int, name: str, value: str) -> None: ...
+    def remove_attribute(self, node: int, name: str) -> None: ...
+    def set_style(self, node: int, property: str, value: str) -> None: ...
+    def remove_style(self, node: int, property: str) -> None: ...
+    def set_inner_html(self, node: int, html: str) -> None: ...
+    def add_stylesheet(self, css: str) -> int: ...
+    def set_canvas(self, node: int, picture: Picture) -> None: ...
+    def query(self, selector: str) -> int | None: ...
+    def query_all(self, selector: str) -> list[int]: ...
+    def update(self, seconds: float) -> None:
+        """Resolves styles and layout as of `seconds` on the caller's clock."""
+
+    def is_animating(self) -> bool: ...
+    def bounds(self, node: int) -> tuple[float, float, float, float] | None:
+        """An element's border box as `(left, top, right, bottom)`."""
+
+    def style(self, node: int, property: str) -> str:
+        """The value a property resolved to on an element, as CSS text."""
+
+    def paint(self) -> Picture:
+        """The page as a picture, as of the last `update`."""
+
+@final
+class Gradient:
+    """A colour that changes across a shape.
+
+    `spread_method` says what lies before the first stop and past the last,
+    in the words SVG gives a gradient's `spreadMethod`: `pad` carries the end
+    colours on, `repeat` begins the colours again and `reflect` runs them
+    back and forth.
+    """
+    @staticmethod
+    def linear(x0: float, y0: float, x1: float, y1: float, stops: Sequence[_Stop], *,
+               spread_method: str = "pad") -> Gradient:
+        """Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
+        `(offset, colour)` with the offset from 0 to 1.
+        """
+
+    @staticmethod
+    def radial(x: float, y: float, radius: float, stops: Sequence[_Stop], *,
+               spread_method: str = "pad") -> Gradient:
+        """Colours outward from a centre to a radius."""
+
+    @staticmethod
+    def sweep(x: float, y: float, start: float, end: float, stops: Sequence[_Stop], *,
+              spread_method: str = "pad") -> Gradient:
+        """Colours around a centre, between two angles in radians."""
+
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@final
+class Image:
+    """Pixels: straight-alpha RGBA, eight bits a channel, rows from the top."""
+    @staticmethod
+    def from_rgba8(width: int, height: int, data: Buffer | Sequence[int]) -> Image:
+        """An image from its pixels, `width * height * 4` bytes. Anything that
+        holds bytes as a buffer (`bytes`, a `bytearray`, a `memoryview`, an
+        `array.array` of bytes, an array of NumPy's) is copied whole; any
+        other sequence of numbers is read one at a time.
+        """
+
+    @staticmethod
+    def from_png(data: bytes) -> Image: ...
+    @property
+    def width(self) -> int: ...
+    @property
+    def height(self) -> int: ...
+    def rgba8(self) -> bytes: ...
+    def to_png(self) -> bytes:
+        """The image as PNG bytes. Other threads run while it is encoded."""
+
+    def pattern(self, spread_method: str = "repeat", *, image_rendering: str = "auto") -> Pattern:
+        """The image as a paint that goes on past its own edge: `repeat` lays it
+        again and again, `reflect` turns every other one over, and `pad`
+        carries its edge on, as an image given as a paint itself does.
+        `image_rendering` is `auto` to mix neighbouring pixels where the
+        image is drawn at another size, or `pixelated` to show the nearest.
+        """
+
+    def pixel(self, x: int, y: int) -> tuple[int, int, int, int]: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@final
+class Path:
+    """An outline: straight and curved segments, open or closed."""
+    def __new__(cls) -> Path: ...
+    @staticmethod
+    def rect(x: float, y: float, width: float, height: float) -> Path: ...
+    @staticmethod
+    def rounded_rect(x: float, y: float, width: float, height: float,
+                     radius: float | tuple[_Corner, _Corner, _Corner, _Corner]) -> Path:
+        """A rectangle with rounded corners. `radius` is one radius for every
+        corner, or four in the order top left, top right, bottom right,
+        bottom left, each a number or `(across, down)` for a corner that is
+        a quarter of an ellipse. Radii too large for the rectangle are all
+        scaled down together until the two on every side fit it, as CSS
+        scales a box's corners; radii that fit are drawn as given. However
+        large a radius is, an infinite one too, it is scaled down so; one
+        that is not a number is refused.
+        """
+
+    @staticmethod
+    def circle(x: float, y: float, radius: float) -> Path: ...
+    @staticmethod
+    def ellipse(x: float, y: float, radius_x: float, radius_y: float) -> Path: ...
+    @staticmethod
+    def line(x0: float, y0: float, x1: float, y1: float) -> Path: ...
+    @staticmethod
+    def polygon(points: Sequence[tuple[float, float]], closed: bool = True) -> Path: ...
+    @staticmethod
+    def from_svg(data: str) -> Path:
+        """A path from the `d` attribute of an SVG `<path>`."""
+
+    def to_svg(self) -> str: ...
+    def move_to(self, x: float, y: float) -> None: ...
+    def line_to(self, x: float, y: float) -> None: ...
+    def quad_to(self, cx: float, cy: float, x: float, y: float) -> None: ...
+    def curve_to(self, c1x: float, c1y: float, c2x: float, c2y: float, x: float, y: float) -> None: ...
+    def close(self) -> None: ...
+    def bounds(self) -> tuple[float, float, float, float]:
+        """The path's bounding box as `(left, top, right, bottom)`."""
+
+    def transformed(self, transform: _Transform) -> Path: ...
+    def reversed(self) -> Path:
+        """The path with every subpath run the other way round. Under the
+        non-zero rule a subpath run against the one that holds it is a hole
+        in it.
+        """
+
+    def extend(self, other: Path) -> None:
+        """Adds the subpaths of `other` after this path's own."""
+
+    def segments(self) -> list[tuple[str, tuple[float, ...]]]:
+        """The path's segments as SVG writes them, each the letter of its
+        command and the numbers after it: `("M", (x, y))`, `("L", (x, y))`,
+        `("Q", (cx, cy, x, y))`, `("C", (c1x, c1y, c2x, c2y, x, y))` and
+        `("Z", ())`, in absolute coordinates.
+        """
+
+    def subpaths(self) -> list[Path]:
+        """The path's subpaths, each as a path of its own."""
+
+    def is_closed(self) -> bool:
+        """Whether every subpath is closed. A path with none is not."""
+
+    def points(self, tolerance: float = 0.1) -> list[tuple[float, float]]:
+        """The points of the straight lines that stand for the path, no further
+        from its curves than about `tolerance` units, or than rounding tells
+        them from the curve where that is further, every subpath's after
+        the one before. A closed subpath does not say the point it began at
+        again, so `polygon(path.points(), path.is_closed())` is one subpath
+        drawn in straight lines.
+        """
+
+    def length(self) -> float:
+        """The length of the path, every subpath end to end."""
+
+    def area(self) -> float:
+        """The area the path encloses, every subpath taken as closed. It is
+        positive for a path that runs the way `rect` does and negative for
+        one that runs against it, so its sign says which way round a path
+        was drawn; a hole counts against the subpath that holds it.
+        """
+
+    def sample(self, distance: float) -> tuple[float, float, float]:
+        """The point `distance` along the path and the direction the path is
+        heading there, as `(x, y, angle)` with the angle in radians. A
+        distance before the start or past the end is held at that end. Where
+        a segment goes nowhere the heading is that of the nearest that does,
+        and 0 on a path that goes nowhere at all.
+        """
+
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@final
+class Pattern:
+    """An image as a paint that says what it does past its own edge and how it
+    is sampled, made by `Image.pattern`.
+    """
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@final
+class Picture:
+    """A drawing recorded as a list of operations."""
+    def __new__(cls) -> Picture: ...
+    def __len__(self) -> int: ...
+    def fill(self, path: Path, paint: _Paint, transform: _Transform | None = None, even_odd: bool = False,
+             paint_transform: _Transform | None = None) -> None: ...
+    def stroke(self, path: Path, paint: _Paint, width: float = 1.0, transform: _Transform | None = None,
+               cap: str = "butt", join: str = "miter", miter_limit: float = 4.0, dash: Sequence[float] | None = None,
+               dash_offset: float = 0.0, paint_transform: _Transform | None = None) -> None: ...
+    def image(self, image: Image, transform: _Transform | None = None, opacity: float = 1.0,
+              source: Sequence[float] | None = None, image_rendering: str = "auto") -> None:
+        """An image with its top-left corner on the origin, one pixel a unit,
+        or the part of it inside `source`, `(x, y, width, height)` in its
+        pixels, with that rectangle's top-left corner there.
+        """
+
+    def instances(self, mark: Picture, places: Buffer, transform: _Transform | None = None,
+                  fills: Buffer | None = None, strokes: Buffer | None = None, opacities: Buffer | None = None,
+                  tints: Buffer | None = None, even_strokes: bool = False) -> None:
+        """`mark` drawn at many places as one operation. `places` is a buffer
+        of 64-bit numbers, six a place, the coefficients of the transform
+        from the mark's units to those `transform` places. `fills` and
+        `strokes` are buffers of 32-bit numbers, four a place: the colour
+        what the mark fills, or strokes, has there in place of its own.
+        `opacities`, one 32-bit number a place, multiply those of its images,
+        and `tints`, laid out as `fills` is, all the colours it paints.
+        With `even_strokes` a place moves the outline of a stroke and leaves
+        its width and its paint as they are where the mark is placed.
+        """
+
+    def surface(self, name: str, width: float, height: float, transform: _Transform | None = None,
+                opacity: float = 1.0) -> None:
+        """The texture a device is handed under `name`, laid over the rectangle
+        from the origin to `(width, height)`.
+        """
+
+    def surfaces(self) -> list[str]:
+        """The names of the surfaces this picture shows, each once, in the
+        order they are first shown.
+        """
+
+    def rename_surfaces(self, names: dict[str, str]) -> None:
+        """Gives each surface named by a key of `names` the name it maps to."""
+
+    def blurred_rect(self, x: float, y: float, width: float, height: float, radius: float, sigma: float,
+                     color: _Color, transform: _Transform | None = None, within: Path | None = None,
+                     inverted: bool = False) -> None:
+        """A rounded rectangle blurred in closed form: a soft shadow with no
+        offscreen pass. `within` is an outline the shadow is confined to,
+        filled by the non-zero rule. With `inverted` the shadow is everything
+        but the rectangle, falling off inwards, as a shadow cast into a box
+        is; it needs `within` to bound it.
+        """
+
+    def push(self, clip: Path | None = None, transform: _Transform | None = None, opacity: float = 1.0,
+             blend: str = "normal", blur: float | None = None,
+             shadow: tuple[float, float, float, _Color] | None = None) -> None:
+        """Opens a layer: what is drawn until the matching `pop` is drawn apart
+        and composited as one. `shadow` is `(dx, dy, sigma, colour)`.
+        """
+
+    def pop(self) -> None: ...
+    def append(self, other: Picture, transform: _Transform | None = None) -> None:
+        """Records another picture inside this one, under `transform`."""
+
+    def ink_bounds(self) -> tuple[float, float, float, float] | None:
+        """A rectangle `(left, top, right, bottom)` in the picture's units
+        outside which drawing it changes no pixel, at any scale, or `None`
+        when it changes none. It may be larger than the ink, never smaller;
+        a side is infinite where the picture can change pixels without
+        bound. Worked out once, and kept until the picture changes.
+        """
+
+    def alone(self, scale: float) -> tuple[int, int, int, int, int, float] | None:
+        """What the picture drawn alone into a texture is, at `scale` pixels a
+        unit: the pixels it covers from its origin, `(left, top, right,
+        bottom)`, what the texture's corner is a multiple of on the frame,
+        and what drawing the picture costs in glyphs, as one row of six.
+        `None` when a texture of it cannot stand for it.
+        """
+
+    def with_surfaces(self, pictures: dict[str, Picture]) -> Picture:
+        """This picture with each surface named in `pictures` drawn from the
+        picture it maps to instead, under the surface's transform and
+        opacity, whole. A surface used as a paint is left as it is.
+        """
+
+    def transcript(self) -> str:
+        """The picture as text, one line an operation."""
+
+    def copy(self) -> Picture: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    __hash__: ClassVar[None]  # type: ignore[assignment]
+
+@final
+class Syphon:
+    """A publication through Syphon: frames offered, as textures, to every
+    program on this Mac that reads Syphon.
+    """
+    def __new__(cls, device: Device, name: str) -> Syphon: ...
+    @property
+    def name(self) -> str:
+        """The name the publication is offered under."""
+
+    @property
+    def identity(self) -> str:
+        """What tells this publication from every other, for a reader in
+        another program to find it by.
+        """
+
+    @property
+    def has_clients(self) -> bool:
+        """Whether any program is reading the publication now."""
+
+    def publish(self, frame: Texture) -> None:
+        """Publishes a finished frame as it stands on the device."""
+
+    @staticmethod
+    def available() -> bool:
+        """Whether Syphon is on this machine: whether frames can be shared
+        with other programs as textures at all.
+        """
+
+    @staticmethod
+    def turn() -> None:
+        """Lets what other programs have said reach this one. A program
+        started after a publication finds it only if the publisher's main
+        thread calls this from time to time, and a program hears of
+        another's publication the same way.
+        """
+
+@final
+class SyphonReader:
+    """A reader of a publication through Syphon: another program's newest
+    frame, kept as a texture on the graphics device.
+    """
+    def __new__(cls, device: Device, name: str, application: str) -> SyphonReader: ...
+    def read(self) -> Texture | None:
+        """Brings the reader up to the publication's newest frame and gives
+        it: a texture whose top row is the picture's top, the same one for
+        as long as no newer frame has come, or `None` while the
+        publication is not there or has published nothing.
+
+        Called on the main thread, which is also how a program with no
+        window hears of a publication that started after it.
+        """
+
+    @property
+    def publication(self) -> tuple[str, str] | None:
+        """The publication frames arrive from, as its name and the name of
+        the program that offers it, or `None` while none stands.
+        """
+
+    @staticmethod
+    def publications() -> list[tuple[str, str]]:
+        """Every publication this program has heard of, each as its name and
+        the name of the program that offers it. A program hears of them on
+        its main thread's run loop, which `Syphon.turn()` turns; where
+        there is no Syphon there are none.
+        """
+
+@final
+class Flow:
+    """Where text is set: a column with shapes cut out of it, or several such
+    columns the text fills one after another.
+    """
+    def __new__(cls, width: float, height: float | None = None) -> Flow: ...
+    @staticmethod
+    def columns(count: int, width: float, height: float, gap: float = 0.0) -> Flow:
+        """`count` columns side by side, each `height` tall, sharing `width`
+        with `gap` between one and the next.
+        """
+
+    @staticmethod
+    def frames(frames: Sequence[tuple[Flow, float, float]]) -> Flow:
+        """Columns the text fills one after another, each `(flow, x, y)` with
+        the column's top left corner at `(x, y)` on the page.
+        """
+
+    @property
+    def width(self) -> float:
+        """The widest a line can be."""
+
+    def exclude(self, shape: Path, margin: float = 0.0) -> Flow:
+        """Cuts a shape out, with `margin` kept clear all round, and returns
+        this flow. For linked columns the shape is in the page's
+        coordinates and is cut out of every column it reaches.
+        """
+
+    def band(self, top: float, height: float) -> list[tuple[float, float]] | None:
+        """The stretches open to text in one band, each `(start, length)`, or
+        `None` where the flow ends.
+        """
+
+    def page_top(self, top: float) -> float:
+        """Where the top of the band last asked for stands on the page."""
+
+@final
+class Fonts:
+    """The fonts installed on this machine."""
+    def __new__(cls) -> Fonts: ...
+    def families(self) -> list[str]:
+        """Every family name the machine has, sorted."""
+
+    def has(self, family: str) -> bool:
+        """Whether a family of exactly this name is installed."""
+
+@final
+class Paragraph:
+    """Text and how it is to be set, at any width asked: `sigil_text`'s
+    paragraph.
+
+    `style` holds the properties of the whole text and each span is
+    `(start, end, style)` over a range of characters. Positions in a
+    layout count characters too. `wrap` chooses the breaks of text set to
+    a width: wrap, balance or pretty. `indent` starts the first line of
+    every paragraph in from the edge, or with `hanging` every other line.
+    At most `max_lines` lines are set, and `ellipsis` ends text that is
+    not all set. `writing_mode` is horizontal-tb, vertical-rl or
+    vertical-lr. `paragraph_spacing` is the room between one paragraph and
+    the next.
+    """
+    STYLE: ClassVar[list[str]]
+    ALIGNS: ClassVar[list[str]]
+    WRAPS: ClassVar[list[str]]
+    WRITING_MODES: ClassVar[list[str]]
+    def __new__(cls, text: str, style: dict[str, Any], spans: Sequence[tuple[int, int, dict[str, Any]]] | None = None,
+                align: str = "start", wrap: str = "wrap", indent: float = 0.0, hanging: bool = False,
+                max_lines: int | None = None, ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
+                paragraph_spacing: float = 0.0) -> Paragraph: ...
+    def layout(self, fonts: Fonts, width: float | None = None, flow: _Flowing | None = None) -> TextLayout:
+        """The text set into lines `width` long, or with none broken only where
+        the text breaks, or with a `flow` into the stretches the flow opens,
+        where `width` is not used. For vertical text `width` is how long a
+        column may be. The text is shaped once in `fonts`, however many
+        widths it is set at.
+        """
+
+@final
+class TextLayout:
+    """Text after setting."""
+    @property
+    def width(self) -> float: ...
+    @property
+    def height(self) -> float: ...
+    @property
+    def vertical(self) -> bool:
+        """Whether the lines are columns that read downward."""
+
+    @property
+    def clusters(self) -> int:
+        """How many clusters the glyphs belong to between them."""
+
+    @property
+    def words(self) -> int:
+        """How many words the text holds."""
+
+    @property
+    def overflow(self) -> int | None:
+        """The character at which the flow ran out of room, or `None` when all
+        of the text is set.
+        """
+
+    def lines(self) -> list[tuple[int, int, float, float, float, float, float]]:
+        """Each line as `(start, end, baseline, top, bottom, left, width)`,
+        with `start` and `end` in characters.
+        """
+
+    def glyphs(self) -> list[tuple[int, int, int, int, int, int, float, float, float]]:
+        """Each glyph as
+        `(run, index, line, character, cluster, word, x, y, advance)`.
+        """
+
+    def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
+             stroke_width: float | None = None, over_spans: bool = False) -> None:
+        """Records the whole layout into a picture. With `paint` a run and its
+        decoration take that paint, whose coordinates are the layout's own,
+        unless a span stated the run's colour: that run keeps its colour,
+        and with `over_spans` takes the paint like the rest. With
+        `stroke_width` the outlines are stroked instead of filled.
+        """
+
+    def with_span_colors(self, colors: Sequence[_Color | None]) -> TextLayout:
+        """This layout with the runs of each span that stated a colour in the
+        colour `colors` gives that span, by its place among the spans it was
+        set with; a span given `None` keeps its own. Nothing is set again.
+        """
+
+    def outline(self, run: int | None = None, index: int | None = None) -> Path:
+        """One glyph's outline about its own origin when `run` and `index`
+        name it, and otherwise every glyph's as one path in the layout's
+        coordinates.
+        """
+
+    def along(self, path: Path, start: float = 0.0) -> list[tuple[int, int, list[float]]]:
+        """Where each glyph goes when the lines run along `path`, starting
+        `start` along it, each `(run, index, transform)`.
+        """
+
+    def draw_placed(self, picture: Picture, placed: Sequence[tuple[int, int, _Transform, _Paint | None]],
+                    transform: _Transform | None = None, paint: _Paint | None = None) -> None:
+        """Records glyphs where the caller puts them: each
+        `(run, index, transform, paint)`, all under `transform`. A glyph
+        given `None` is in `paint`, and in the layout's own paint when
+        there is none or when a span stated the colour of its run.
+        """
+
+@final
+class Instances:
+    """The places one body of a scene is drawn at, read once: a scene that
+    shows them in every frame hands the renderer the same lists without
+    reading them again.
+    """
+    def __new__(cls, places: Buffer, colors: Buffer | None = None) -> Instances: ...
+    def __len__(self) -> int: ...
+
+@final
+class Triangles:
+    """Triangles given point by point, read once: a scene that shows them in
+    every frame hands the renderer the same lists without reading them
+    again.
+    """
+    def __new__(cls, positions: Sequence[Sequence[float]], normals: Sequence[Sequence[float]],
+                uvs: Sequence[Sequence[float]], indices: Sequence[int]) -> Triangles: ...
+
+@final
+class World:
+    """A renderer of scenes whose surfaces wear, as their materials, images
+    and the surfaces of the frame the world is drawn in.
+    """
+    def __new__(cls, device: Device, width: int, height: int) -> World: ...
+    def stage(self, scene: dict[str, Any], textures: dict[str, Image | str], width: int, height: int) -> None:
+        """Readies a scene to be rendered into a frame of `width` by `height`
+        pixels, without rendering it. A world readied is a source a
+        device's frame can read: the device has it render into a texture
+        of the frame's, where the frame stays.
+
+        `scene` is a dictionary of `camera`, `background`, `ambient`,
+        `lights`, `objects`, `bloom` and `tonemap`. `textures` maps every
+        texture name the scene's materials wear to an `Image`, or to the
+        name of a surface of the frame the world is drawn in, which the
+        world then reads on the device; a name that is not in it is
+        forgotten. A texture is read as colour where a material wears it
+        as its colour or its light, and as numbers where one wears it as
+        its surface map or its normals.
+        """
