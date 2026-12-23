@@ -1,10 +1,11 @@
 import pathlib
+from dataclasses import dataclass
 
 import pytest
 
 import sigil
-from sigil import _native, text
-from sigil.elements import Tree
+from sigil import Graphics, _native, text
+from sigil.elements import PAINT, Kind, Tree
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SKETCHES = ROOT / "sketches"
@@ -25,6 +26,30 @@ def each_shown(descriptions, width=40, height=20, **declared):
         shown.append(pixels(kept))
         assert shown[-1] == pixels(afresh), description
     return shown
+
+
+class Gauge(Kind):
+    """An element that shows a level."""
+
+    name = "gauge"
+    declares = PAINT | {"level"}
+
+
+GAUGE = Gauge()
+
+
+@dataclass
+class Lamp:
+    """A maker of one colour, equal to another of the same."""
+
+    shade: str
+    width: float = 10
+    height: float = 10
+
+    def _paint(self, painter):
+        graphics = Graphics(self.width, self.height)
+        graphics.clear(self.shade)
+        return graphics._paint(painter)
 
 
 @pytest.fixture
