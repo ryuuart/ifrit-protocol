@@ -291,7 +291,8 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
             color: tint,
             intensity,
             range,
-            angle,
+            inner_cone_angle,
+            outer_cone_angle,
             shadows: casts,
         } => {
             let toward = Vec3::from(*target) - Vec3::from(*position);
@@ -301,8 +302,8 @@ fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
                         color: color(*tint),
                         intensity: *intensity,
                         range: range.unwrap_or(ENDLESS),
-                        outer_angle: *angle,
-                        inner_angle: *angle * 0.8,
+                        outer_angle: *outer_cone_angle,
+                        inner_angle: *inner_cone_angle,
                         shadow_maps_enabled: *casts,
                         shadow_normal_bias: shadows::LIFT,
                         shadow_depth_bias: shadows::NUDGE,

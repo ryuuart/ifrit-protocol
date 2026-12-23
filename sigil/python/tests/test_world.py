@@ -274,7 +274,7 @@ def test_a_lamp_reaches_as_far_as_its_range(needs_device):
     assert light(shown.image(), 16, 16) == pytest.approx(0.5, abs=0.03)
     shown.render(matte(lamp((0, 0, 300), range=200, **far)))
     assert light(shown.image(), 16, 16) == 0
-    assert spot(range=9).describe().endswith("lumens reaching 9 within 30deg")
+    assert spot(range=9).describe().endswith("lumens reaching 9 whole within 24deg and gone by 30deg")
     assert "reaching" not in spot().describe()
     assert lamp(range=math.inf) == lamp(range=None)
     with pytest.raises(ValueError, match="a light's range is more than 0, or None"):
@@ -293,10 +293,31 @@ def test_a_light_is_stated_by_what_it_delivers(needs_device):
     assert steady == pytest.approx(0.4, abs=0.03)
     for distance in (4, 400):
         assert lit(lamp((0, 0, distance), intensity=lumens(0.4 * WHITE, distance))) == pytest.approx(steady, abs=0.01)
-        narrow = spot((0, 0, distance), angle=0.2, intensity=lumens(0.4 * WHITE, distance))
+        narrow = spot((0, 0, distance), outer_cone_angle=0.2, intensity=lumens(0.4 * WHITE, distance))
         assert lit(narrow) == pytest.approx(steady, abs=0.01)
     with pytest.raises(ValueError, match="more than 0 units away, not 0"):
         lumens(100, 0)
+
+
+def test_a_spots_cone_is_told_by_its_two_angles(needs_device):
+    told = spot(inner_cone_angle="8deg", outer_cone_angle="22deg")
+    assert (told.inner_cone_angle, told.outer_cone_angle) == pytest.approx((math.radians(8), math.radians(22)))
+    assert told.describe().endswith("whole within 8deg and gone by 22deg")
+    assert spot(outer_cone_angle="0.125turn") == spot(outer_cone_angle=math.pi / 4)
+    for refused in (dict(outer_cone_angle=0), dict(outer_cone_angle="90deg"), dict(outer_cone_angle=math.nan),
+                    dict(inner_cone_angle=-0.1), dict(inner_cone_angle="31deg"), dict(inner_cone_angle="8")):
+        with pytest.raises(ValueError, match=next(iter(refused))):
+            spot(**refused)
+
+    # A little off the axis a cone that is whole that far out is as bright as
+    # in its middle, and one that softens from its middle on is not.
+    shown = World(32, 32)
+
+    def off(**cone):
+        shown.render(matte(spot((0, 0, 4), outer_cone_angle=0.2, intensity=lumens(0.5 * WHITE, 4), **cone)))
+        return light(shown.image(), 25, 16) / light(shown.image(), 16, 16)
+
+    assert off() == pytest.approx(1, abs=0.05) and off(inner_cone_angle=0) < 0.8
 
 
 def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
@@ -306,6 +327,10 @@ def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
     for exposure in (1.0, 0.5, 3.0):
         shown.render(matte(sun((0, 0, -1), illuminance=0.2 * WHITE), exposure=exposure))
         assert light(shown.image(), 16, 16) == pytest.approx(0.2 * exposure, abs=0.03)
+    # At an exposure of 998 a light of 1 shows a white surface at a part in pi of white.
+    for bright in (1, 2):
+        shown.render(matte(lamp((0, 0, 4), intensity=lumens(bright, 4)), exposure=998))
+        assert light(shown.image(), 16, 16) == pytest.approx(bright / math.pi, abs=0.02)
     for refused in (0, -1, math.inf, math.nan):
         with pytest.raises(ValueError, match="exposure is more than 0"):
             scene(exposure=refused)
@@ -331,6 +356,15 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
         shown.render(scene(glowing, camera(orthographic=2.0), ambient=0.0, tonemap=tonemap))
         got = [world._linear(part / 255) for part in shown.image().pixel(8, 8)[:3]]
         assert got == pytest.approx(want, abs=0.012), tonemap
+
+    # What is not lit is not brought into range, and neither is the background.
+    orange = World(16, 16)
+    unlit = sheet(1, 9, at=(0.5, 0, 0), color="#ff9433", unlit=True)
+    for tonemap in world.TONEMAPS:
+        orange.render(scene(unlit, camera(orthographic=2.0), background="#339966", tonemap=tonemap, exposure=3))
+        image_ = orange.image()
+        assert image_.pixel(12, 8) == pytest.approx((255, 148, 51, 255), abs=1), tonemap
+        assert image_.pixel(3, 8) == pytest.approx((51, 153, 102, 255), abs=1), tonemap
 
 
 def test_a_surface_is_lit_as_its_drawings_say(needs_device):

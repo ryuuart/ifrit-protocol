@@ -87,8 +87,12 @@ pub enum Light {
         intensity: f32,
         /// As a point's.
         range: Option<f32>,
-        /// The half angle of the cone, in radians.
-        angle: f32,
+        /// How far off its axis the light is still whole, in radians, and no
+        /// more than `outer_cone_angle`. Between the two it falls to nothing.
+        inner_cone_angle: f32,
+        /// How far off its axis the light ends, in radians, less than a
+        /// quarter turn.
+        outer_cone_angle: f32,
         shadows: bool,
     },
 }

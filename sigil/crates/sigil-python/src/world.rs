@@ -350,7 +350,8 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             color: colored(from, "color")?,
             intensity: field(from, "intensity")?,
             range: field(from, "range")?,
-            angle: field(from, "angle")?,
+            inner_cone_angle: field(from, "inner_cone_angle")?,
+            outer_cone_angle: field(from, "outer_cone_angle")?,
             shadows: field(from, "shadows")?,
         },
         other => {

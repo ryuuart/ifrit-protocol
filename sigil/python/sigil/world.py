@@ -27,6 +27,7 @@ import zlib
 from dataclasses import dataclass, replace
 from typing import Callable, Iterable, Sequence
 
+from . import _angle as angles
 from . import _instances as many
 from . import _native
 from . import compositor as composition
@@ -259,18 +260,26 @@ class Spot:
     intensity: float = 1_000_000.0
     #: How far off the light has been brought to nothing, as a lamp's.
     range: float | None = None
-    #: The half angle of the cone.
-    angle: float = math.radians(30.0)
+    #: How far off its axis the light is still whole, in radians; four
+    #: fifths of the outer angle where it is ``None``.
+    inner_cone_angle: float | None = None
+    #: How far off its axis the light ends, in radians.
+    outer_cone_angle: float = math.radians(30.0)
     shadows: bool = False
+
+    def _inner(self) -> float:
+        return 0.8 * self.outer_cone_angle if self.inner_cone_angle is None else self.inner_cone_angle
 
     def _lower(self) -> dict:
         return {"kind": "spot", "position": self.position, "target": self.target,
                 "color": _color(self.color), "intensity": self.intensity, "range": self.range,
-                "angle": self.angle, "shadows": self.shadows}
+                "inner_cone_angle": self._inner(), "outer_cone_angle": self.outer_cone_angle,
+                "shadows": self.shadows}
 
     def describe(self) -> str:
+        inner, outer = math.degrees(self._inner()), math.degrees(self.outer_cone_angle)
         return (f"spot at {_numbers(self.position)} toward {_numbers(self.target)} {_hex(self.color)} "
-                f"{self.intensity:g} lumens{_reach(self.range)} within {math.degrees(self.angle):.6g}deg"
+                f"{self.intensity:g} lumens{_reach(self.range)} whole within {inner:.6g}deg and gone by {outer:.6g}deg"
                 + (" casting shadows" if self.shadows else ""))
 
 
@@ -304,11 +313,27 @@ def lumens(illuminance: float, distance: float) -> float:
 
 
 def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",
-         intensity: float = 1_000_000.0, range: float | None = None, angle: float = math.radians(30.0),
+         intensity: float = 1_000_000.0, range: float | None = None,
+         inner_cone_angle: float | str | None = None, outer_cone_angle: float | str = math.radians(30.0),
          shadows: bool = False) -> Spot:
-    """A spotlight at ``position`` aimed at ``target``; ``range`` is as a lamp's."""
+    """A spotlight at ``position`` aimed at ``target``; ``range`` is as a lamp's.
+
+    Its light is whole as far off the way it is aimed as
+    ``inner_cone_angle`` and falls to nothing at ``outer_cone_angle``, each
+    half as wide as its cone is and given in radians or as CSS text, such
+    as ``"22deg"``. An inner angle of 0 is an edge that is soft from the
+    middle on, one as wide as the outer a hard edge; left out, it is four
+    fifths of the outer.
+    """
+    outer = angles.read("outer_cone_angle", outer_cone_angle)
+    if not 0 < outer < math.pi / 2:
+        raise ValueError(f"a spot's outer_cone_angle is more than 0 and less than 90deg, not {outer_cone_angle!r}")
+    inner = None if inner_cone_angle is None else angles.read("inner_cone_angle", inner_cone_angle)
+    if inner is not None and not 0 <= inner <= outer:
+        raise ValueError("a spot's inner_cone_angle is from 0 to its outer_cone_angle, "
+                         f"{math.degrees(outer):.6g}deg, not {inner_cone_angle!r}")
     return Spot(_vector(position, "a spot's position"), _vector(target, "a spot's target"), color,
-                float(intensity), _range(range), float(angle), shadows)
+                float(intensity), _range(range), inner, outer, shadows)
 
 
 # -- textures and materials ------------------------------------------------
@@ -1135,7 +1160,13 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
 
     ``exposure`` is how many times brighter the light in the scene is
     seen: 0.5 is half of it, which leaves room for what would be brighter
-    than white. The background and unlit surfaces keep their colours.
+    than white. The background and unlit surfaces keep their colours. It
+    also sets the unit the lights are stated in. At 998 a light that
+    delivers 1 shows a white matte surface that faces it at 1 part in pi of
+    white, so ``scene(..., exposure=998)`` is lit by ``sun(illuminance=2)``
+    or ``lamp(place, intensity=lumens(2, 4))``; ``ambient`` and what a
+    material gives off are then as many times brighter and are stated as
+    many times less.
 
     ``tonemap`` is the curve that brings light brighter than white into
     range: ``tony``, ``aces`` and ``agx`` as film does, ``neutral`` with a

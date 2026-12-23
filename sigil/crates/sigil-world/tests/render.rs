@@ -608,7 +608,8 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
         color: Color::WHITE,
         intensity: lumens(distance),
         range: None,
-        angle: 0.5,
+        inner_cone_angle: 0.4,
+        outer_cone_angle: 0.5,
         shadows,
     };
     for (lamp, lit) in [
@@ -638,7 +639,8 @@ fn a_light_lights_the_first_frame_a_world_draws() {
         color: Color::WHITE,
         intensity: lumens(5.0),
         range: None,
-        angle: 0.5,
+        inner_cone_angle: 0.4,
+        outer_cone_angle: 0.5,
         shadows: false,
     };
     let lamp = |z: f32, range: Option<f32>, share: f32| Light::Point {
@@ -714,13 +716,14 @@ fn stood(unit: f32, light: &Light) -> Scene {
                 color,
                 shadows,
             },
-            Light::Spot { position, target, color, intensity, range, angle, shadows } => Light::Spot {
+            Light::Spot { position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, shadows } => Light::Spot {
                 position: long(position),
                 target: long(target),
                 intensity: intensity * unit * unit,
                 range: range.map(|range| range * unit),
                 color,
-                angle,
+                inner_cone_angle,
+                outer_cone_angle,
                 shadows,
             },
             sun => sun,
@@ -759,7 +762,8 @@ fn shadows_are_the_same_whatever_unit_a_scene_is_in() {
         color: Color::WHITE,
         intensity: lumens,
         range: None,
-        angle: 0.7,
+        inner_cone_angle: 0.5,
+        outer_cone_angle: 0.7,
         shadows,
     };
     let lights: [&dyn Fn(bool) -> Light; 3] = [&sun, &lamp, &spot];
@@ -862,6 +866,35 @@ fn a_suns_shadows_follow_the_scene_as_it_grows_and_shrinks() {
     for scene in [stood(1.0, &sun), far, stood(300.0, &sun), looked, stood(1.0, &sun)] {
         let fresh = opened.world(160, 120).unwrap().render(&scene);
         assert_eq!(kept.render(&scene).ok(), fresh.ok());
+    }
+}
+
+#[test]
+fn a_spots_light_is_whole_in_its_inner_cone_and_gone_outside_its_outer_one() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+    let mut shown = |inner_cone_angle: f32| {
+        // The frame is two units across, so a pixel is a thirty-second of one.
+        scene.lights = vec![Light::Spot {
+            position: [0.0, 0.0, 4.0],
+            target: [0.0; 3],
+            color: Color::WHITE,
+            intensity: 0.5 * WHITE * PI * 4.0 * PI * 16.0,
+            range: None,
+            inner_cone_angle,
+            outer_cone_angle: 0.2,
+            shadows: false,
+        }];
+        let frame = world.render(&scene).unwrap();
+        [32, 43, 55, 60].map(|x| light(pixel(&frame, x, 32))[0])
+    };
+    let [middle, near, edge, outside] = shown(0.0);
+    assert!(near < 0.8 * middle && edge < 0.1 * near && outside == 0.0, "{middle} {near} {edge} {outside}");
+    for (inner, whole) in [(0.16, false), (0.2, true)] {
+        let [middle, near, edge, outside] = shown(inner);
+        assert!(near > 0.95 * middle && outside == 0.0, "{middle} {near} {outside}");
+        assert_eq!(edge > 0.9 * middle, whole, "{edge} of {middle} at the edge of a cone whole to {inner}");
     }
 }
 
