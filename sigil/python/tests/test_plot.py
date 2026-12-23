@@ -265,3 +265,77 @@ def test_what_no_mark_can_be_drawn_by_is_refused_by_name():
             make(math.sin, samples=0)
         with pytest.raises(TypeError, match="'samples' takes a whole number"):
             make(math.sin, samples=2.5)
+
+
+class Grounds(Graphics):
+    """A pen that keeps the rectangles drawn on it, and the words with the middle of each."""
+
+    def __init__(self, *size):
+        super().__init__(*size)
+        self.grounds, self.words = [], []
+
+    def rect(self, x, y, width, height, radius=0.0):
+        self.grounds.append((x, y, width, height))
+        super().rect(x, y, width, height, radius)
+
+    def text(self, content, x, y, **options):
+        self.words.append((content.text, x + content.width / 2, y + content.height / 2))
+        super().text(content, x, y, **options)
+
+
+def test_a_labels_ground_is_the_room_round_its_words_and_is_placed_as_the_words_are():
+    def drawn(**stated):
+        pen = Grounds(200, 100)
+        paint(pen, label("1.25", 1, 0.5, fill="#101014", **stated), x=(0, 1), y=(0, 1))
+        return pen.grounds[0], pen.words[0]
+
+    (left, top, wide, high), (_, across, down) = drawn(horizontal="right", offset=(-6, 0), padding=(0, 4))
+    assert (left + wide, top + high / 2) == pytest.approx((194, 50))
+    assert (across, down) == pytest.approx((left + wide / 2, 50))
+    bare = drawn(horizontal="right")[0]
+    assert (wide, high) == pytest.approx((bare[2] + 8, bare[3]))
+    # Each side has its own, in CSS's order, and the baseline is where it was.
+    (left, top, wide, high), (_, across, down) = drawn(horizontal="left", vertical="baseline", padding=(1, 2, 3, 4))
+    plain = drawn(horizontal="left", vertical="baseline")
+    assert (left, top) == pytest.approx((200, plain[0][1] - 1)) and down == pytest.approx(plain[1][2])
+    assert (wide, high) == pytest.approx((bare[2] + 6, bare[3] + 4)) and across == pytest.approx(plain[1][1] + 4)
+    assert (label("a", 0, 0, padding="1px 2px") == label("a", 0, 0, padding=(1, 2))
+            == label("a", 0, 0, padding=(1, 2, 1)) != label("a", 0, 0, padding=2))
+    # Without one nothing is drawn but the words.
+    pen = Grounds(200, 100)
+    paint(pen, label("1.25", 0, 0, padding=9), axis("x"))
+    assert pen.grounds == []
+    for padding, words in ((-1, "'padding' takes a length of 0 or more"), ((1,) * 5, "'padding' takes one length"),
+                           ("1em", "'padding'")):
+        with pytest.raises(ValueError, match=words):
+            label("a", 0, 0, padding=padding)
+
+
+def test_an_axis_stood_over_the_data_knocks_its_numbers_out_of_the_lines_they_name():
+    values = (0.75, 1, 1.25)
+
+    def layers(**stated):
+        return (rules(y=values, stroke="#ff0000"),
+                axis("y", at=1, ticks=values, tick_format=".2f", tick_size=0, tick_padding=6, line=False, **stated))
+
+    pen = Grounds(200, 100)
+    paint(pen, *layers(fill="#101014", padding=(0, 4)), x=(0, 1), y=(0.5, 1.5))
+    assert [words for words, _, _ in pen.words] == ["0.75", "1.00", "1.25"]
+    assert [across for _, across, _ in pen.words] == pytest.approx([x + wide / 2 for x, _, wide, _ in pen.grounds])
+    assert [x + wide for x, _, wide, _ in pen.grounds] == pytest.approx([194] * 3, abs=1)
+    assert [y + high / 2 for _, y, _, high in pen.grounds] == pytest.approx([75, 50, 25])
+
+    def red(**stated):
+        """How many pixels of the line along the middle show the rule, before the ground, in it and after."""
+        pen = Graphics(200, 100)
+        paint(pen, *layers(**stated), x=(0, 1), y=(0.5, 1.5))
+        image = render_cpu(pen.finish(), 200, 100)
+        return [image.pixel(x, 50)[:3] == (255, 0, 0) for x in range(200)]
+
+    left, _, wide, _ = pen.grounds[1]
+    shown = red(fill="#101014", padding=(0, 4), ink="#101014")
+    assert not any(shown[math.ceil(left):math.floor(left + wide)])
+    assert all(shown[:math.floor(left)]) and all(shown[math.ceil(left + wide):])
+    assert any(red()[math.ceil(left):math.floor(left + wide)])
+    # The room round the words is room the axis takes beside the field.
+    assert fields(axis("y", padding=(0, 6)), y=(0, 1)).left == pytest.approx(fields(axis("y"), y=(0, 1)).left + 12)

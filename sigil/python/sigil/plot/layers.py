@@ -32,6 +32,7 @@ from numbers import Real
 from typing import Any, Literal, NamedTuple, TypeAlias
 
 from sigil._checked import count, number
+from sigil._length import read as _units
 from sigil._native import Path
 from sigil.color import rgba, with_alpha
 from sigil.scales import Band, Format, Scale
@@ -44,6 +45,10 @@ Channel: TypeAlias = str | int | Callable[[Any], Any]
 #: How a line goes from one datum to the next: straight; in steps that rise half way between the two, at the first or
 #: at the second; or in a smooth curve that never rises above the higher of two or falls below the lower.
 Curve: TypeAlias = Literal["linear", "step", "step-before", "step-after", "monotone-x"]
+
+#: The room round words, as CSS's ``padding`` takes it: one length for every side, or two for above and below and for
+#: the sides, or three or four, from the top clockwise.
+Padding: TypeAlias = float | str | tuple[float | str, ...]
 
 _CURVES = ("linear", "step", "step-before", "step-after", "monotone-x")
 
@@ -167,6 +172,37 @@ def _pen(graphics, paint: Any, width: float, dashes: Sequence[float] | None, cap
     graphics.stroke_cap(cap)
     graphics.stroke_join("round")
     graphics.dash(dashes)
+
+
+def _padding(value: Padding) -> tuple[float, float, float, float]:
+    """The room round words as CSS writes it, as ``(top, right, bottom, left)``."""
+    sides = value.split() if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
+    if not 1 <= len(sides) <= 4:
+        raise ValueError(f"'padding' takes one length for every side, or two, three or four of them in CSS's order, "
+                         f"not {value!r}")
+    top = sides[0]
+    right = sides[1] if len(sides) > 1 else top
+    bottom = sides[2] if len(sides) > 2 else top
+    left = sides[3] if len(sides) > 3 else right
+    return tuple(number("padding", _units("padding", side, relative=False), "a length of 0 or more", least=0.0)
+                 for side in (top, right, bottom, left))
+
+
+def _extent(words: Any, padding: tuple) -> tuple[float, float]:
+    """How wide and how high words are with the room round them."""
+    top, right, bottom, left = padding
+    return left + words.width + right, top + words.height + bottom
+
+
+def _write(graphics, words: Any, left: float, top: float, padding: tuple, ground: Any, ink: Any) -> None:
+    """Draws words that are set, the room round them from ``(left, top)``, on a ground of their own if they have one."""
+    graphics.no_stroke()
+    if ground is not None:
+        graphics.fill(ground)
+        graphics.rect(left, top, *_extent(words, padding))
+    graphics.fill(ink)
+    graphics.text_align("left", "top")
+    graphics.text(words, left + padding[3], top + padding[0])
 
 
 def _runs(places: Iterable[tuple | None]) -> list[list[tuple]]:
@@ -422,16 +458,25 @@ class _Label(Layer):
     vertical: str
     offset: tuple[float, float]
     ink: Any
+    fill: Any
+    padding: tuple
     type: dict
 
     def paint(self, graphics, field):
         place = field.at(self.x, self.y)
-        if place is not None:
-            graphics.no_stroke()
-            graphics.fill(field.ink if self.ink is None else self.ink)
-            graphics.text_style(**self.type)
-            graphics.text_align(self.horizontal, self.vertical)
-            graphics.text(self.words, place[0] + self.offset[0], place[1] + self.offset[1])
+        if place is None:
+            return
+        graphics.text_style(**self.type)
+        graphics.text_align(self.horizontal, self.vertical)
+        words = graphics.text_layout(self.words)
+        wide, high = _extent(words, self.padding)
+        # Columns have no baseline to stand on: their top is what is placed.
+        baseline = 0.0 if words.vertical else self.padding[0] + words.baseline
+        _write(graphics, words,
+               place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.horizontal],
+               place[1] + self.offset[1]
+               - {"baseline": baseline, "top": 0.0, "center": high / 2, "bottom": high}[self.vertical],
+               self.padding, self.fill, field.ink if self.ink is None else self.ink)
 
 
 def _coordinates(data: Any, x: Channel | None, y: Channel | None, base: Any) -> tuple:
@@ -524,15 +569,19 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
 
 
 def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: str = "center",
-          offset: tuple[float, float] = (0.0, 0.0), ink: Any = None, **type: Any) -> Layer:
+          offset: tuple[float, float] = (0.0, 0.0), ink: Any = None, fill: Any = None, padding: Padding = 0.0,
+          **type: Any) -> Layer:
     """Words at a value of x and of y.
 
     ``horizontal`` and ``vertical`` are the point of the words that stands
     there, as ``Graphics.text_align`` takes them, ``offset`` moves them by
     units, and ``type`` is any of the text style, such as ``size=14``,
-    where the words are not set in the plot's own.
+    where the words are not set in the plot's own. ``fill`` is a ground
+    behind the words, which hides what is drawn there before them, and
+    ``padding`` the room it has round them; it is the padded box whose
+    side or corner is placed.
     """
-    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), ink, type)
+    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), ink, fill, _padding(padding), type)
 
 
 # The sides of the field an axis stands on, by what it measures, the first where none is stated.
@@ -557,6 +606,8 @@ class _Axis(Layer):
     room: float | None
     stroke: Any
     ink: Any
+    fill: Any
+    padding: tuple
 
     def values(self, of, x, y):
         return self.ticks if of == self.of and isinstance(self.ticks, tuple) else ()
@@ -586,23 +637,23 @@ class _Axis(Layer):
 
     def _clear(self, marked: list[tuple[Any, str]], across: Scale, set_text) -> bool:
         """Whether no tick's words run into the next one's."""
-        placed = [(across.center(tick), set_text(words)) for tick, words in marked if words]
-        long = [words.height if self.of == "y" else words.width + 4.0 for _, words in placed]
+        placed = [(across.center(tick), _extent(set_text(words), self.padding)) for tick, words in marked if words]
+        long = [high if self.of == "y" else wide + 4.0 for _, (wide, high) in placed]
         return all(abs(after[0] - before[0]) >= (one + other) / 2
                    for before, after, one, other in zip(placed, placed[1:], long, long[1:]))
 
     def margins(self, marked: list[tuple[Any, str]], scale: Scale, length: float, set_text) -> dict[str, float]:
         """The room an axis takes outside the field on each side of it: its ticks and words, and what overhangs its ends."""
         upright = self.of == "y"
-        words = [(tick, set_text(written)) for tick, written in marked if written]
-        deep = max((each.width if upright else each.height for _, each in words), default=0.0)
+        words = [(tick, *_extent(set_text(written), self.padding)) for tick, written in marked if written]
+        deep = max((wide if upright else high for _, wide, high in words), default=0.0)
         needed = self.tick_size + (self.tick_padding + deep if words else 0.0)
         margins = dict.fromkeys(("left", "top", "right", "bottom"), 0.0)
         # Words stand centred on their ticks, so those near an end reach past it.
         across = scale.restated(range=(0.0, length))
         first, last = ("bottom", "top") if upright else ("left", "right")
-        for tick, each in words:
-            half, place = (each.height if upright else each.width) / 2, across.center(tick)
+        for tick, wide, high in words:
+            half, place = (high if upright else wide) / 2, across.center(tick)
             if 0 <= place <= length:
                 margins[first] = max(margins[first], half - place)
                 margins[last] = max(margins[last], half - (length - place))
@@ -610,7 +661,7 @@ class _Axis(Layer):
             named = set_text(self.label).height + self.tick_padding
             if upright:
                 # It stands over the axis, clear of the words of a tick at its very top.
-                margins["top"] = named + max((each.height for _, each in words), default=0.0) / 2
+                margins["top"] = named + max((high for _, _, high in words), default=0.0) / 2
             else:
                 needed += named
         if self.at is None:
@@ -646,39 +697,40 @@ class _Axis(Layer):
                 place = _crisp(scale.center(tick), 1.0)
                 stroke(place, 0, place, self.tick_size)
 
-        graphics.no_stroke()
-        graphics.fill(_faded(field.ink, _WORDS) if self.ink is None else self.ink)
-        graphics.text_align("left", "top")
+        ink = _faded(field.ink, _WORDS) if self.ink is None else self.ink
 
-        def words(set_text, center, reach):
-            """Sets words centred along the axis, beginning ``reach`` out from it."""
-            wide, high = set_text.width, set_text.height
+        def write(words, center, reach, padding, ground):
+            """Writes words centred along the axis, beginning ``reach`` out from it."""
+            wide, high = _extent(words, padding)
             if upright:
-                graphics.text(set_text, stands + out * reach - (wide if out < 0 else 0), center - high / 2)
+                left, top = stands + out * reach - (wide if out < 0 else 0), center - high / 2
             else:
-                graphics.text(set_text, center - wide / 2, stands + out * reach - (high if out < 0 else 0))
+                left, top = center - wide / 2, stands + out * reach - (high if out < 0 else 0)
+            _write(graphics, words, left, top, padding, ground, ink)
 
         reach = self.tick_size + self.tick_padding
         written = [(tick, field.set_text(text)) for tick, text in marked if text]
-        for tick, set_text in written:
-            words(set_text, scale.center(tick), reach)
+        for tick, words in written:
+            write(words, scale.center(tick), reach, self.padding, self.fill)
         if not self.label:
             return
-        named = field.set_text(self.label)
-        deep = reach + max((each.width if upright else each.height for _, each in written), default=0.0)
+        named, bare = field.set_text(self.label), (0.0,) * 4
+        sizes = [_extent(words, self.padding) for _, words in written]
+        deep = reach + max((wide if upright else high for wide, high in sizes), default=0.0)
         if upright:
             # Over the axis, from as far out as its words reach.
-            half = max((each.height for _, each in written), default=0.0) / 2
-            graphics.text(named, stands - deep if out < 0 else stands + deep - named.width,
-                          field.top - half - self.tick_padding - named.height)
+            half = max((high for _, high in sizes), default=0.0) / 2
+            _write(graphics, named, stands - deep if out < 0 else stands + deep - named.width,
+                   field.top - half - self.tick_padding - named.height, bare, None, ink)
         else:
-            words(named, field.right - named.width / 2, deep + self.tick_padding)
+            write(named, field.right - named.width / 2, deep + self.tick_padding, bare, None)
 
 
 def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "right"] | None = None, at: Any = None,
          ticks: int | Iterable | None = None, tick_format: Format | None = None, tick_size: float = 5.0,
          tick_padding: float = 4.0, line: bool = True, grid: bool = False, label: str | None = None,
-         room: float | None = None, stroke: Any = None, ink: Any = None) -> Layer:
+         room: float | None = None, stroke: Any = None, ink: Any = None, fill: Any = None,
+         padding: Padding = 0.0) -> Layer:
     """The axis of ``"x"`` or of ``"y"``: its line, its ticks and the words for them.
 
     ``anchor`` is the side of the plot it stands on, below or at the left
@@ -687,7 +739,10 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     has room for unless stated, or the values to mark. ``tick_format``
     says how each is written, as :meth:`sigil.scales.Scale.tick_format`
     takes it. ``grid`` draws a line across the plot at every tick, and
-    ``label`` says what the axis measures.
+    ``label`` says what the axis measures. ``fill`` is a ground behind the
+    words of each tick and ``padding`` the room it has round them, so an
+    axis stood over the data with ``at`` has its numbers clear of what is
+    drawn before it.
 
     The plot leaves what is outside its field room enough for the words.
     Where they change as it runs, ``room`` states the units an axis takes
@@ -699,4 +754,4 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     if anchor not in _SIDES[of]:
         raise ValueError(f"an axis of {of} stands at the {' or the '.join(_SIDES[of])}, not at {anchor!r}")
     return _Axis(of, anchor, at, ticks if ticks is None or isinstance(ticks, int) else tuple(ticks), tick_format,
-                 tick_size, tick_padding, line, grid, label, room, stroke, ink)
+                 tick_size, tick_padding, line, grid, label, room, stroke, ink, fill, _padding(padding))
