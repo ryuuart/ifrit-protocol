@@ -345,6 +345,10 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     small kana and the prolonged sound mark from starting a line,
     ``"normal"`` does not, ``"loose"`` keeps the fewest rules, and with
     ``"anywhere"`` a line may break between any two characters.
+    ``no_line_start`` and ``no_line_end`` are characters, written one
+    after another, that no line may start with and none may end with
+    besides: each takes the character beside it along to its line. They
+    are stated by the whole text and not by a span.
     """
     if writing_mode != "horizontal-tb":
         if width is not None:

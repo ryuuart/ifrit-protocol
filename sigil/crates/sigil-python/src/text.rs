@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+use sigil_text::paragraph::Kinsoku;
 use sigil_text::{Align, Exclusions, Frames, Interval, LineBreak, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
@@ -47,9 +48,10 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 16] = [
+const STYLE: [&str; 18] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
     "variations", "font_optical_sizing", "features", "lang", "line_break", "color", "underline", "strikethrough",
+    "no_line_start", "no_line_end",
 ];
 
 /// How lines are aligned, each by the name Python gives it.
@@ -103,8 +105,28 @@ fn listed(names: &[&str]) -> String {
     }
 }
 
-/// The properties a style dictionary may hold, as a partial style.
-fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
+/// The properties of a style that say how the lines of a whole text are
+/// set, which a span of it does not state.
+#[derive(Default)]
+struct Whole {
+    no_line_start: String,
+    no_line_end: String,
+}
+
+impl Whole {
+    fn read(&mut self, name: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        match name {
+            "no_line_start" => self.no_line_start = value.extract()?,
+            "no_line_end" => self.no_line_end = value.extract()?,
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// The properties a style dictionary may hold, as a partial style, with
+/// those of the whole text read into `whole`, which a span has none of.
+fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyResult<Partial> {
     let mut partial = Partial::default();
     for (key, value) in style.iter() {
         let key: String = key.extract()?;
@@ -131,6 +153,14 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),
             "strikethrough" => partial.strikethrough = Some(value.extract()?),
+            "no_line_start" | "no_line_end" => match &mut whole {
+                Some(whole) => whole.read(&key, &value)?,
+                None => {
+                    return Err(PyValueError::new_err(format!(
+                        "'{key}' is of a whole text and its lines: a span of the text does not state it"
+                    )));
+                }
+            },
             other => {
                 return Err(PyValueError::new_err(format!(
                     "'{other}' is not a text style property: use {}",
@@ -348,9 +378,11 @@ impl Paragraph {
         for (start, end, style) in spans.unwrap_or_default() {
             read.push(Span {
                 range: byte(start)..byte(end.max(start)),
-                style: read_style(&style)?,
+                style: read_style(&style, None)?,
             });
         }
+        let mut whole = Whole::default();
+        let style = Style::default().with(&read_style(style, Some(&mut whole))?);
         let mut characters = vec![0; text.len() + 1];
         for (character, start) in starts.iter().enumerate() {
             characters[*start] = character;
@@ -358,11 +390,12 @@ impl Paragraph {
         Ok(Self {
             inner: Arc::new(Mutex::new(sigil_elements::Text::new(sigil_text::Paragraph {
                 text: text.to_owned(),
-                style: Style::default().with(&read_style(style)?),
+                style,
                 spans: read,
                 align,
                 width: None,
                 wrap,
+                kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
                 indent,
                 hanging,
                 max_lines,

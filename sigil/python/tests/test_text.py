@@ -31,11 +31,18 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
-              "features": '"liga" 0', "lang": "ja", "line_break": "loose", "color": "#ff0000", "underline": True, "strikethrough": True}
+              "features": '"liga" 0', "lang": "ja", "line_break": "loose",
+              "color": "#ff0000", "underline": True, "strikethrough": True,
+              "no_line_start": "a", "no_line_end": "b"}
+    whole = {"no_line_start", "no_line_end"}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
-        text.layout("ab", spans=[(0, 1, {name: value})])
+        if name in whole:
+            with pytest.raises(ValueError, match=f"'{name}' is of a whole text and its lines"):
+                text.layout("ab", spans=[(0, 1, {name: value})])
+        else:
+            text.layout("ab", spans=[(0, 1, {name: value})])
 
 
 def test_settings_that_cannot_be_read_whole_are_refused_and_normal_is_none(instrument):
@@ -234,6 +241,16 @@ def test_the_language_of_a_text_chooses_the_rules_its_lines_break_by():
     assert starts(lang="ja") == starts(spans=[(1, 3, {"lang": "ja"})]) == [0, 2]
     with pytest.raises(ValueError, match="'Japanese please' is not the tag of a language, such as 'ja'"):
         starts(lang="Japanese please")
+
+
+def test_a_house_keeps_characters_from_the_start_and_the_end_of_a_line(instrument):
+    # Words are eighteen wide and a space three; two fit in a line.
+    def starts(**style):
+        return [line.start for line in text.layout("aaa bbb ccc", size=10, width=40, family=instrument, **style).lines]
+
+    assert starts() == [0, 8]
+    assert starts(no_line_start="xc") == [0, 4]
+    assert starts(no_line_start="bc") == starts(no_line_end=" ") == [0]
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):

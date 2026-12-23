@@ -21,8 +21,8 @@ pub(crate) const LATEST_FIRST: bool = true;
 /// A text set in these faces is shaped once and kept, so setting it again,
 /// at another width, in another flow or with another alignment, shapes
 /// nothing; only its lines are broken and read again. What names a kept
-/// text is what shaping reads: its text, style and spans, and whether it is
-/// set in columns. The texts kept are those set most recently, up to a
+/// text is what shaping reads: its text, style and spans, the characters
+/// kept from its lines' edges, and whether it is set in columns. The texts kept are those set most recently, up to a
 /// budget each weighs against by its text's length. Two collections share
 /// nothing.
 pub struct Fonts {

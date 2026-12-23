@@ -1,7 +1,8 @@
 //! Text shaped once and kept, so that setting it again shapes nothing.
 //!
-//! Shaping reads only a paragraph's text, its style, its spans and whether
-//! it is set in columns; those four name a shaped text. Everything else a
+//! Shaping reads only a paragraph's text, its style, its spans, the
+//! characters kept from a line's edges and whether it is set in columns;
+//! those five name a shaped text. Everything else a
 //! paragraph says (its width, how it wraps, its flow, its alignment and
 //! indent, its limits) is applied when the shaped text is broken into
 //! lines, which is done afresh every time it is set.
@@ -15,6 +16,7 @@ use sigil_core::Color;
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
 use crate::over_parley::{Fonts, Paragraph, Partial, Span, Style};
+use crate::paragraph::Kinsoku;
 
 /// How much the kept texts of one [`Fonts`] may weigh together, in the
 /// units a kept text is weighed in. A behavioural constant: it bounds the
@@ -58,6 +60,7 @@ struct Name {
     text: String,
     style: Style,
     spans: Vec<Span>,
+    kinsoku: Kinsoku,
     vertical: bool,
 }
 
@@ -67,6 +70,7 @@ impl Name {
             text: paragraph.text.clone(),
             style: paragraph.style.clone(),
             spans: paragraph.spans.clone(),
+            kinsoku: paragraph.kinsoku.clone(),
             vertical: paragraph.writing_mode.is_vertical(),
         }
     }
@@ -75,6 +79,7 @@ impl Name {
     /// numbers by their bits.
     fn is(&self, paragraph: &Paragraph) -> bool {
         self.text == paragraph.text
+            && self.kinsoku == paragraph.kinsoku
             && self.vertical == paragraph.writing_mode.is_vertical()
             && exact_style(&self.style) == exact_style(&paragraph.style)
             && self.spans.len() == paragraph.spans.len()
@@ -90,6 +95,7 @@ impl Name {
 fn hash_of(paragraph: &Paragraph) -> u64 {
     let mut hasher = DefaultHasher::new();
     paragraph.text.hash(&mut hasher);
+    paragraph.kinsoku.hash(&mut hasher);
     paragraph.writing_mode.is_vertical().hash(&mut hasher);
     exact_style(&paragraph.style).hash(&mut hasher);
     paragraph.spans.len().hash(&mut hasher);
@@ -291,7 +297,7 @@ impl Fonts {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use super::BUDGET;
+    use super::{BUDGET, Kinsoku};
     use crate::over_parley::{Align, Block, Exclusions, Fonts, Layout, Paragraph, Partial, Span, Style, Wrap, WritingMode};
 
     /// A face of Latin letters, and one of a Han character and a kana, with
@@ -472,6 +478,12 @@ mod tests {
         // Columns that stack the other way shape as columns do.
         assert_eq!(built(Paragraph { writing_mode: WritingMode::VerticalLr, ..upright }, &mut fonts), 6);
         assert_eq!(built(base.clone(), &mut fonts), 6);
+        // Characters kept from a line's start take breaks away.
+        let kept = Paragraph {
+            kinsoku: Kinsoku::new("b".chars(), "".chars()),
+            ..base.clone()
+        };
+        assert_eq!(built(kept, &mut fonts), 7);
     }
 
     #[test]

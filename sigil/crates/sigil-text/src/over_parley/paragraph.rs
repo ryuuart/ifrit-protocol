@@ -12,6 +12,7 @@ use parley::{
 use sigil_core::Color;
 
 use crate::over_parley::{Block, Fonts, Layout, Wrap, WritingMode};
+use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
 /// size of the type. The names are those of the CSS `font-optical-sizing`
@@ -252,6 +253,10 @@ pub struct Paragraph {
     /// How the breaks are chosen when the text is set to a `width`. Text
     /// set into a flow always takes all that fits in each stretch.
     pub wrap: Wrap,
+    /// The characters no line may start with, and those none may end with,
+    /// besides what the rules of line breaking already keep: such a
+    /// character takes the one beside it along to its line.
+    pub kinsoku: Kinsoku,
     /// How far the first line of every paragraph of the text starts in
     /// from the edge. A line break in the text ends a paragraph.
     pub indent: f32,
@@ -309,7 +314,14 @@ impl Paragraph {
     /// The text shaped and styled, with no lines yet and nothing set on it
     /// that is not read while shaping: what a kept text holds.
     pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
+        let kinsoku = self.kinsoku.clone();
+        let kept_together = move |between: parley::LineBreakContext| {
+            (kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
+        };
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
+        if !self.kinsoku.is_empty() {
+            builder.set_line_break_override(Some(&kept_together));
+        }
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
         builder.set_vertical(self.writing_mode.is_vertical());
@@ -594,6 +606,26 @@ mod tests {
             assert_eq!(partial(lang).unread(), None, "{lang}");
         }
         assert!(partial("Japanese, please").unread().is_some_and(|problem| problem.starts_with("'Japanese, please' is not the tag")));
+    }
+
+    #[test]
+    fn a_character_no_line_may_start_or_end_with_moves_with_its_neighbour() {
+        // Words are eighteen wide and a space three; two fit in a line.
+        let starts = |no_start: &str, no_end: &str, wrap| {
+            let paragraph = Paragraph {
+                width: Some(40.0),
+                kinsoku: Kinsoku::new(no_start.chars(), no_end.chars()),
+                wrap,
+                ..Paragraph::new("aaa bbb ccc ddd", ten())
+            };
+            paragraph.layout(&mut fonts()).lines.iter().map(|line| line.text.start).collect::<Vec<_>>()
+        };
+        for wrap in [Wrap::Wrap, Wrap::Pretty] {
+            assert_eq!(starts("", "", wrap), [0, 8]);
+            assert_eq!(starts("c", "", wrap), [0, 4, 12]);
+        }
+        // Every break here has a space before it.
+        assert_eq!(starts("", " ", Wrap::Wrap), [0]);
     }
 
     #[test]
