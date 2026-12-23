@@ -40,7 +40,8 @@ from ._angle import read as read_angle
 __all__ = [
     "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "harmonograph",
     "inscribed", "inset", "lissajous", "parallelogram", "parametric", "polygon", "rect", "regular_polygon", "rose",
-    "rounded", "sector", "spiral", "star", "ticks", "trochoid", "xywh",
+    "rounded", "sector", "spiral", "star", "superellipse", "ticks", "trochoid",
+    "xywh",
 ]
 
 Point: TypeAlias = tuple[float, float]
@@ -225,6 +226,19 @@ def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radi
                      to_x, to_y)
     made.close()
     return made
+
+
+def superellipse(curvature: float = 2.0, *, radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
+    """The curve CSS's ``superellipse()`` names, about ``(x, y)`` and ``radius`` from there to each side.
+
+    ``curvature`` is CSS's number: 1 is the circle, 2 the squircle, ``inf``
+    the square, 0 a diamond, and below 0 its sides are hollow. The curve
+    is ``|x|**n + |y|**n = 1`` where ``n`` is two to the ``curvature``, so
+    an exponent ``n`` is written ``math.log2(n)``.
+    """
+    numbers(radius=radius, x=x, y=y)
+    return xywh(x - radius, y - radius, 2 * radius, 2 * radius, corner_radius=math.inf,
+                corner_shape=endless("curvature", curvature))
 
 
 def sector(*, start: float | str = 0.0, stop: float | str = math.tau, inner: float = 0.0, radius: float = 1.0,

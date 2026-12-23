@@ -19,6 +19,7 @@ CLOSED = {
     "regular_polygon": shapes.regular_polygon(),
     "star": shapes.star(),
     "star with a waist": shapes.star(waist=0.1),
+    "superellipse": shapes.superellipse(),
     "disc": shapes.sector(),
     "slice": shapes.sector(stop=1),
     "ring": shapes.sector(inner=0.6),
@@ -348,6 +349,21 @@ def test_a_parallelogram_leans_by_one_angle_inside_any_box():
     assert shape == shapes.parallelogram(math.radians(45)) != shapes.parallelogram()
     with pytest.raises(ValueError, match="'lean' is less than a quarter turn"):
         shapes.parallelogram("90deg")
+
+
+def test_a_superellipse_is_the_curve_of_its_exponent():
+    for exponent in (1.5, 2, 4, 12):
+        path = shapes.superellipse(math.log2(exponent), radius=10, x=3, y=4)
+        assert path.bounds() == pytest.approx((-7, -6, 13, 14))
+        off = [((abs(x - 3) / 10) ** exponent + (abs(y - 4) / 10) ** exponent) ** (1 / exponent)
+               for x, y, _ in (path.sample(path.length() * step / 97) for step in range(97))]
+        assert off == pytest.approx([1] * 97, abs=2e-3), exponent
+    assert shapes.superellipse(0).area() == pytest.approx(2) and shapes.superellipse(math.inf).area() == pytest.approx(4)
+    assert shapes.superellipse(-1).area() == pytest.approx(4 - math.pi, abs=1e-2)
+    # Stretched over a box it is the curve whose two radii are the box's halves.
+    wide = shapes.inscribed(shapes.superellipse(), object_fit="fill")(200, 100)
+    assert wide.bounds() == pytest.approx((0, 0, 200, 100))
+    assert wide.area() == pytest.approx(shapes.superellipse().area() * 100 * 50)
 
 
 def test_rounded_cuts_the_same_length_from_both_sides_of_every_corner():
