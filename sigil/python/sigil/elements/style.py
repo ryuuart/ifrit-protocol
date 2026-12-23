@@ -215,6 +215,8 @@ _WORDED = {
     "no_line_start": ("the characters no line starts with", "\u30fc\u3063"),
     "no_line_end": ("the characters no line ends with", "\u00a3"),
     "hanging_punctuation": ("which marks hang past the edges of the lines", "first allow-end last"),
+    "text_orientation": ("how the characters of a column stand", "upright"),
+    "text_combine_upright": ("what is set across a column in the room of one character", "all"),
 }
 
 

@@ -3162,6 +3162,9 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "hanging_punctuation": ("some", "'hanging_punctuation' takes which marks hang past the edges of the lines: "
                                         "'some' does not say which"),
         "line_margin": ((1, -2), "'line_margin' takes a length of zero or more, or two, before every line and after it"),
+        "text_orientation": ("up", "'text_orientation' takes how the characters of a column stand: 'up' is not a way"),
+        "text_combine_upright": ("digits 5", "'text_combine_upright' takes what is set across a column in the room of "
+                                             "one character: 'digits 5' does not say"),
     }
     assert wrong.keys() == style.INHERITED
     for name, (value, sentence) in wrong.items():
@@ -3203,6 +3206,25 @@ def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_
             assert seen[-1][0] == seen[-1][1], (name, value)
         # A face with no optical sizes and no forms for a language is set alike either way.
         assert name in ("font_optical_sizing", "lang") or seen[0] != seen[-1], name
+
+
+def test_the_characters_of_a_column_stand_as_the_text_or_a_span_in_it_says_on_a_tree_kept_and_a_new_one(instrument):
+    def described(orientation, combined):
+        return [box(text("aa", key="column", writing_mode="vertical-rl", text_orientation=orientation)),
+                box(text("a", span("12", text_combine_upright=combined), "a", key="number", writing_mode="vertical-rl"),
+                    text_orientation="upright")]
+
+    kept, seen = Tree(200, 400, family=instrument, size=10), []
+    for stated in (("mixed", "none"), ("upright", "none"), ("upright", "all"), ("sideways", "digits 2")):
+        fresh = Tree(200, 400, family=instrument, size=10)
+        for tree in (kept, fresh):
+            tree.render(described(*stated))
+        assert [kept.bounds(key) for key in ("column", "number")] == [fresh.bounds(key) for key in ("column", "number")]
+        assert kept.paint().transcript() == fresh.paint().transcript()
+        seen.append([kept.bounds(key)[3] for key in ("column", "number")])
+    assert seen[0][0] == seen[3][0] != seen[1][0]
+    # Two digits in the room of one character leave the column shorter by one.
+    assert seen[2][1] < seen[1][1] and seen[2][1] == seen[3][1]
 
 
 def test_a_line_margin_in_ems_is_times_the_type_that_states_it_as_other_lengths_of_type_are(instrument):
