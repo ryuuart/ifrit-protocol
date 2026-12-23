@@ -6,7 +6,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
-use sigil_text::{Align, Exclusions, Frames, HangingPunctuation, Interval, Kerning, LineBreak, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
+use sigil_text::{Align, Exclusions, Frames, HangingPunctuation, Interval, Kerning, LineBreak, OpticalSizing, Partial, Placed, Span, SpacingTrim, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -48,9 +48,9 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 20] = [
+const STYLE: [&str; 21] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
-    "variations", "font_optical_sizing", "font_kerning", "features", "lang", "line_break", "color", "underline", "strikethrough",
+    "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break", "color", "underline", "strikethrough",
     "no_line_start", "no_line_end", "hanging_punctuation",
 ];
 
@@ -84,6 +84,10 @@ const KERNINGS: [(&str, Kerning); 4] = [
     ("none", Kerning::None),
     ("optical", Kerning::Optical),
 ];
+
+/// Whether full-width marks give up their blank halves, by CSS's names.
+const SPACING_TRIMS: [(&str, SpacingTrim); 2] =
+    [("normal", SpacingTrim::Normal), ("space-all", SpacingTrim::SpaceAll)];
 
 /// How strictly the rules of line breaking are kept, each by its CSS name.
 const LINE_BREAKS: [(&str, LineBreak); 5] = [
@@ -167,6 +171,10 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
                 partial.font_kerning = Some(named(&KERNINGS, &name, "a way to kern text")?);
             }
             "features" => partial.features = Some(value.extract()?),
+            "text_spacing_trim" => {
+                let name: String = value.extract()?;
+                partial.text_spacing_trim = Some(named(&SPACING_TRIMS, &name, "a way to trim full-width marks")?);
+            }
             "lang" => partial.lang = Some(value.extract()?),
             "line_break" => {
                 let name: String = value.extract()?;

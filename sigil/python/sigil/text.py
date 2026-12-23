@@ -339,6 +339,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     letters' outlines, so that each pair in a word stands as far apart as
     two of the face's own ``n`` do.
 
+    ``text_spacing_trim`` is CSS's: with ``"normal"`` a full-width Chinese
+    or Japanese bracket or stop gives up its blank half where it meets
+    another, in a face that has the feature for it, and with
+    ``"space-all"`` every one is a whole character wide. Marks at a
+    line's edges are not trimmed for being there.
+
     ``lang`` is the language the text is in, as HTML's attribute of that
     name writes it: a tag such as ``"ja"``, ``"en-GB"`` or ``"zh-Hant"``.
     A face that draws a character differently for a language draws it so,

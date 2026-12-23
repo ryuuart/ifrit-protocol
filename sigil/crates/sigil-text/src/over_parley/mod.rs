@@ -25,6 +25,7 @@ mod paragraph;
 mod place;
 mod settings;
 mod shaped;
+mod spacing;
 #[cfg(test)]
 mod testing;
 mod units;
@@ -37,6 +38,7 @@ pub use frames::Frames;
 pub use hanging::{HangingEnd, HangingPunctuation};
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
 pub use layout::{Glyph, Layout, Line, Run};
+pub use spacing::SpacingTrim;
 pub use paragraph::{Align, Kerning, LineBreak, OpticalSizing, Paragraph, Partial, Span, Style};
 pub use place::Placed;
 pub use vertical::WritingMode;

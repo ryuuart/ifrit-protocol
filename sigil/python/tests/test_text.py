@@ -31,7 +31,8 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
-              "font_kerning": "optical", "features": '"liga" 0', "lang": "ja", "line_break": "loose",
+              "font_kerning": "optical", "features": '"liga" 0',
+              "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
               "color": "#ff0000", "underline": True, "strikethrough": True,
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last"}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation"}
@@ -284,6 +285,21 @@ def test_letters_are_kerned_by_their_outlines_where_the_author_asks():
     assert places("AVAV", spans=[(2, 4, {"font_kerning": "optical"})]) == [0, 60, 120, 162]
     with pytest.raises(ValueError, match="'tight' is not a way to kern text: use auto, normal, none or optical"):
         places("AV", font_kerning="tight")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="no instrument face has the feature halt; Hiragino is a mac's")
+def test_two_full_width_marks_that_meet_take_a_character_and_a_half():
+    def wide(content, **style):
+        return text.layout(content, size=20, family="Hiragino Mincho ProN", **style).width
+
+    assert wide("\u4e2d\u300d\u300c\u4e2d") == 70
+    assert wide("\u4e2d\u300d\u300c\u4e2d", text_spacing_trim="space-all") == 80
+    assert wide("\u4e2d\u300d\u300c\u4e2d", spans=[(0, 2, {"text_spacing_trim": "space-all"})]) == 80
+
+
+def test_the_ways_to_trim_full_width_marks_are_named():
+    with pytest.raises(ValueError, match="'trim-both' is not a way to trim full-width marks: use normal or space-all"):
+        text.layout("a", text_spacing_trim="trim-both")
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):

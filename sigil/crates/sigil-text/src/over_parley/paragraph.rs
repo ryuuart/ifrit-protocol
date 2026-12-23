@@ -11,7 +11,7 @@ use parley::{
 };
 use sigil_core::Color;
 
-use crate::over_parley::{Block, Fonts, HangingPunctuation, Layout, Wrap, WritingMode};
+use crate::over_parley::{Block, Fonts, HangingPunctuation, Layout, SpacingTrim, Wrap, WritingMode};
 use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -102,6 +102,10 @@ pub struct Style {
     pub font_kerning: Kerning,
     /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
     pub features: String,
+    /// Whether full-width Chinese and Japanese marks give up their blank
+    /// halves where they meet. It needs a face with the feature `halt`, or
+    /// `vhal` in columns; `features` that set it are heeded over this.
+    pub text_spacing_trim: SpacingTrim,
     /// The language the text is in, as a BCP 47 tag such as `ja` or
     /// `zh-Hant`, and empty where it is not known. A face draws a character
     /// as the language does where it knows how, a character the family
@@ -131,6 +135,7 @@ impl Default for Style {
             font_optical_sizing: OpticalSizing::Auto,
             font_kerning: Kerning::Auto,
             features: String::new(),
+            text_spacing_trim: SpacingTrim::Normal,
             lang: String::new(),
             line_break: LineBreak::Auto,
             color: Color::BLACK,
@@ -161,6 +166,7 @@ impl Style {
             font_optical_sizing,
             font_kerning,
             features,
+            text_spacing_trim,
             lang,
             line_break,
             color,
@@ -190,6 +196,7 @@ pub struct Partial {
     pub font_optical_sizing: Option<OpticalSizing>,
     pub font_kerning: Option<Kerning>,
     pub features: Option<String>,
+    pub text_spacing_trim: Option<SpacingTrim>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
     pub color: Option<Color>,

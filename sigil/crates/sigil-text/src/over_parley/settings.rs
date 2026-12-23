@@ -14,13 +14,18 @@ use parley::setting::Tag;
 use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProperty};
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{Kerning, OpticalSizing, Paragraph, Partial, Span, Style, kerning};
+use crate::over_parley::{Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
 /// The axis of a face that is drawn for the size it is set at.
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
 
 /// The features a face adjusts pairs of letters by, across and down a column.
 const KERNING: [Tag; 2] = [Tag::new(b"kern"), Tag::new(b"vkrn")];
+
+/// The features that take the blank half of a full-width mark out, across
+/// and down a column.
+const HALF_WIDTH: Tag = Tag::new(b"halt");
+const HALF_HEIGHT: Tag = Tag::new(b"vhal");
 
 /// The features that join letters into one where they need not be, which
 /// letters given room of their own are set without.
@@ -35,6 +40,8 @@ struct Stated<'a> {
     features: &'a str,
     kerning: Kerning,
     letter_spacing: f32,
+    spacing_trim: SpacingTrim,
+    lang: &'a str,
 }
 
 impl<'a> Stated<'a> {
@@ -46,6 +53,8 @@ impl<'a> Stated<'a> {
             features: &style.features,
             kerning: style.font_kerning,
             letter_spacing: style.letter_spacing,
+            spacing_trim: style.text_spacing_trim,
+            lang: &style.lang,
         }
     }
 
@@ -57,6 +66,8 @@ impl<'a> Stated<'a> {
             || partial.features.is_some()
             || partial.font_kerning.is_some()
             || partial.letter_spacing.is_some()
+            || partial.text_spacing_trim.is_some()
+            || partial.lang.is_some()
     }
 
     fn lay(&mut self, partial: &'a Partial) {
@@ -66,6 +77,8 @@ impl<'a> Stated<'a> {
         self.features = partial.features.as_deref().unwrap_or(self.features);
         self.kerning = partial.font_kerning.unwrap_or(self.kerning);
         self.letter_spacing = partial.letter_spacing.unwrap_or(self.letter_spacing);
+        self.spacing_trim = partial.text_spacing_trim.unwrap_or(self.spacing_trim);
+        self.lang = partial.lang.as_deref().unwrap_or(self.lang);
     }
 
     /// The variations written, and the optical size where the author leaves
@@ -129,6 +142,12 @@ fn stretches<'a>(style: &'a Style, spans: &'a [Span], length: usize) -> Vec<(Ran
     found
 }
 
+/// What the text at `byte` comes to: its stretch's, or `whole` outside them.
+fn stated_at<'a>(stretches: &[(Range<usize>, Stated<'a>)], whole: Stated<'a>, byte: usize) -> Stated<'a> {
+    let at = stretches.partition_point(|(range, _)| range.end <= byte);
+    stretches.get(at).filter(|(range, _)| range.contains(&byte)).map_or(whole, |(_, stated)| *stated)
+}
+
 impl Paragraph {
     /// Hands `push` the settings the whole text is shaped with, over no
     /// range, and then those of each stretch that spans change them over.
@@ -142,10 +161,22 @@ impl Paragraph {
         let whole = Stated::of(&self.style);
         push(variations(&whole), None);
         push(features(&whole), None);
-        for (range, stated) in stretches(&self.style, &self.spans, self.text.len()) {
-            if stated != whole && self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end) {
-                push(variations(&stated), Some(range.clone()));
-                push(features(&stated), Some(range));
+        let stretches = stretches(&self.style, &self.spans, self.text.len());
+        for (range, stated) in &stretches {
+            if *stated != whole && self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end) {
+                push(variations(stated), Some(range.clone()));
+                push(features(stated), Some(range.clone()));
+            }
+        }
+        // A mark that gives up its blank half is shaped by itself. The
+        // feature is ahead of the ones written, which are heeded over it.
+        let half = if self.writing_mode.is_vertical() { HALF_HEIGHT } else { HALF_WIDTH };
+        for range in spacing::meeting(&self.text) {
+            let stated = stated_at(&stretches, whole, range.start);
+            if stated.spacing_trim == SpacingTrim::Normal && spacing::has_blank_half(&self.text[range.clone()], stated.lang) {
+                let mut settings = vec![FontFeature::new(half, 1)];
+                settings.extend(stated.features());
+                push(StyleProperty::FontFeatures(FontFeatures::List(Cow::Owned(settings))), Some(range));
             }
         }
     }
@@ -162,14 +193,10 @@ impl Paragraph {
     pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<(Range<usize>, f32)> {
         let whole = Stated::of(&self.style);
         let stretches = stretches(&self.style, &self.spans, self.text.len());
-        let stated = |byte: usize| {
-            let at = stretches.partition_point(|(range, _)| range.end <= byte);
-            stretches.get(at).filter(|(range, _)| range.contains(&byte)).map_or(whole, |(_, stated)| *stated)
-        };
         kerning::even_pairs(shaped, &self.text)
             .into_iter()
             .filter_map(|(range, moved)| {
-                let stated = stated(range.start);
+                let stated = stated_at(&stretches, whole, range.start);
                 (stated.kerning == Kerning::Optical).then(|| (range, stated.letter_spacing + moved))
             })
             .collect()
@@ -179,6 +206,7 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::over_parley::WritingMode;
 
     /// Each stretch's range and its variations, as CSS writes them.
     fn set(paragraph: &Paragraph) -> Vec<(Option<Range<usize>>, String)> {
@@ -209,6 +237,55 @@ mod tests {
         let mut none = paragraph("", vec![]);
         none.style.font_optical_sizing = OpticalSizing::None;
         assert_eq!(set(&none), [(None, String::new())]);
+    }
+
+    #[test]
+    fn a_mark_that_meets_another_is_set_on_half_its_width_ahead_of_what_is_written() {
+        let set = |mode: WritingMode, spans: Vec<(Range<usize>, Partial)>| {
+            let mut paragraph = paragraph("", spans);
+            paragraph.text = "中」「中」「".into();
+            paragraph.style.features = "\"pkna\" 1".into();
+            paragraph.writing_mode = mode;
+            let mut pushed = Vec::new();
+            paragraph.push_settings(|property, range| {
+                if let (StyleProperty::FontFeatures(FontFeatures::List(settings)), Some(range)) = (property, range) {
+                    let written: Vec<String> =
+                        settings.iter().map(|setting| format!("{} {}", setting.tag, setting.value)).collect();
+                    pushed.push((range, written.join(", ")));
+                }
+            });
+            pushed
+        };
+        assert_eq!(
+            set(WritingMode::HorizontalTb, vec![]),
+            [(3..6, "halt 1, pkna 1".into()), (12..15, "halt 1, pkna 1".into())]
+        );
+        let kept = Partial { text_spacing_trim: Some(SpacingTrim::SpaceAll), ..Partial::default() };
+        assert_eq!(
+            set(WritingMode::VerticalRl, vec![(9..18, kept)]),
+            [(9..18, "pkna 1".into()), (3..6, "vhal 1, pkna 1".into())]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn two_marks_that_meet_take_a_character_and_a_half() {
+        let mut fonts = crate::over_parley::testing::fonts();
+        let mut long = |text: &str, trim, mode| {
+            let style = Style {
+                family: "Hiragino Mincho ProN".into(),
+                size: 20.0,
+                text_spacing_trim: trim,
+                ..Style::default()
+            };
+            let layout = Paragraph { writing_mode: mode, ..Paragraph::new(text, style) }.layout(&mut fonts);
+            layout.width.max(layout.height)
+        };
+        for mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+            assert_eq!(long("中」「中", SpacingTrim::SpaceAll, mode), 80.0, "{mode:?}");
+            assert_eq!(long("中」「中", SpacingTrim::Normal, mode), 70.0, "{mode:?}");
+            assert_eq!(long("「中」中", SpacingTrim::Normal, mode), 80.0, "{mode:?}");
+        }
     }
 
     #[test]
