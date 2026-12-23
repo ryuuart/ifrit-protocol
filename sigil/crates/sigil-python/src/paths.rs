@@ -66,11 +66,11 @@ type Crossing = (usize, (f64, f64), Pass, Pass, bool, usize);
 /// leaves them so.
 #[pyfunction]
 #[pyo3(signature = (paths, width, rule=None))]
-pub(crate) fn path_crossings(py: Python<'_>, paths: Vec<Path>, width: f64, rule: Option<Py<PyAny>>) -> PyResult<Vec<Crossing>> {
+pub(crate) fn path_crossings(py: Python<'_>, paths: Vec<Path>, width: Vec<f64>, rule: Option<Py<PyAny>>) -> PyResult<Vec<Crossing>> {
     let read: Vec<_> = paths.iter().map(|path| &path.inner).collect();
     let mut raised = None;
     let found = py.detach(|| {
-        sigil_path::crossings(&read, width, |crossing| match &rule {
+        sigil_path::crossings(&read, &width, |crossing| match &rule {
             Some(rule) if raised.is_none() => {
                 Python::attach(|py| rule.call1(py, (as_tuple(crossing.clone()),))?.extract::<bool>(py)).unwrap_or_else(|error| {
                     raised = Some(error);

@@ -251,6 +251,24 @@ def test_a_weave_draws_the_strand_that_passes_over_whole_across_the_other():
         assert image == render_cpu(alone.finish(), 100, 100)
 
 
+def test_a_weave_of_narrow_and_wide_strands_leaves_none_of_what_lies_beneath_showing():
+    # Two wide bands with a narrow one through where they meet, each over the next.
+    strands = [Path.line(0, 50, 100, 50), Path.line(50, 0, 50, 100), Path.line(0, 0, 100, 100)]
+    image = woven(strands, [[("red", 24)], [("blue", 24)], [("lime", 4)]], rule=paths.pairs((1, 0), (0, 2), (2, 1)))
+    shown = [image.pixel(x, y)[:3] for x in range(39, 61) for y in range(39, 61) if abs(x - y) > 4]
+    assert set(shown) == {(0, 0, 255)}
+
+
+def test_a_weave_that_is_refused_has_drawn_nothing():
+    strands, strokes = [Path.line(0, 50, 100, 50), Path.line(50, 0, 50, 100)], [("gold", 10)]
+    for given in (dict(strokes=[strokes, [("nocolor", 10)]]), dict(strokes=strokes, rule=lambda crossing: "up"),
+                  dict(strokes=strokes, rule=lambda crossing: 1 / 0), dict(strokes=strokes, rule="over")):
+        pen = Graphics(100, 100)
+        with pytest.raises((ValueError, TypeError, ZeroDivisionError)):
+            paths.weave(pen, strands, **given)
+        assert not any(render_cpu(pen.finish(), 100, 100).rgba8()), given
+
+
 def test_a_weave_of_strands_that_never_part_leaves_no_line_between_two_crossings():
     waves = [Path.polygon([(x, 50 + side * 3 * math.sin(x / 10)) for x in range(101)], False) for side in (-1, 1)]
     image = woven(waves, [("black", 20), ("white", 14)])
@@ -295,7 +313,10 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.offset(ONE, math.nan), "distance"),
     (lambda: paths.offset(ONE, 1, join="square"), "not a join"),
     (lambda: paths.offset(ONE, 1, miter_limit=0), "miter_limit"),
+    (lambda: paths.unite(ONE, fill_rule=None), "'None' is not a fill rule"),
     (lambda: paths.crossings(ONE, width=0), "width"),
+    (lambda: paths.crossings(ONE, OTHER, width=[1, 0]), "width"),
+    (lambda: paths.crossings(ONE, OTHER, width=[1, 2, 3]), "one for each of the 2 paths"),
     (lambda: paths.crossings(ONE, OTHER, width=1, rule=lambda crossing: True), "'rule' says 'over' or 'under'"),
     (lambda: paths.displace(ONE, math.nan), "'across' takes a finite number"),
     (lambda: paths.displace(ONE, []), "'across' is one finite number or more"),
@@ -328,6 +349,15 @@ def test_what_a_rule_raises_is_raised_and_what_is_no_rule_is_refused():
         paths.crossings(ONE, OTHER, width=1, rule=rule)
     for call in (lambda: paths.crossings(ONE, width=1, rule="over"), lambda: paths.pinned({}, "over")):
         with pytest.raises(TypeError, match="'rule' is a function of a crossing"):
+            call()
+
+
+def test_what_is_not_several_paths_is_refused_by_name():
+    strokes = [("red", 1)]
+    for name, call in (("strands", lambda: paths.weave(Graphics(9, 9), ONE, strokes)),
+                       ("strands", lambda: paths.weave(Graphics(9, 9), [ONE, 3], strokes)),
+                       ("paths", lambda: paths.unite([ONE, OTHER])), ("orders", lambda: paths.pinned(["over"]))):
+        with pytest.raises(TypeError, match=f"'{name}'"):
             call()
 
 

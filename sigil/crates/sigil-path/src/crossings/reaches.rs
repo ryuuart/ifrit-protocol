@@ -6,16 +6,17 @@ use kurbo::{BezPath, Cap, Join, ParamCurveNearest, Stroke, StrokeOpts};
 use super::meetings::{Meeting, Stop};
 use super::strand::Strand;
 
-/// How wide an area is for the width of a line, so that its edges are clear
-/// of the line's own.
+/// How wide an area is for the width of its strand's line, so that its edges
+/// are clear of the line's own.
 const AREA: f64 = 1.25;
 
-/// How far apart two strands stand where they no longer meet, for the width
-/// of a line. A patch cut off there ends outside the other strand's area.
+/// How far apart two strands stand where they no longer meet, for half the
+/// width of the line of each together. A patch cut off there ends outside the
+/// other strand's area.
 const APART: f64 = 1.25;
 
-/// How long the steps are that two strands are followed in, for the width
-/// of a line, and the most steps there are one way.
+/// How long the steps are that two strands are followed in, for half the
+/// width of the line of each together, and the most steps there are one way.
 const STEP: f64 = 0.125;
 const STEPS: f64 = 65536.0;
 
@@ -43,14 +44,15 @@ pub(super) struct Reaches<'a> {
     strands: &'a [Strand],
     meetings: &'a [Meeting],
     stops: &'a [Vec<Stop>],
-    width: f64,
+    /// How wide the line of each strand is.
+    widths: &'a [f64],
     /// Of each meeting, along each of its two, backward and forward.
     reaches: Vec<[[Reach; 2]; 2]>,
 }
 
 impl<'a> Reaches<'a> {
-    pub fn new(strands: &'a [Strand], meetings: &'a [Meeting], stops: &'a [Vec<Stop>], width: f64) -> Self {
-        let mut reaches = Self { strands, meetings, stops, width, reaches: Vec::new() };
+    pub fn new(strands: &'a [Strand], meetings: &'a [Meeting], stops: &'a [Vec<Stop>], widths: &'a [f64]) -> Self {
+        let mut reaches = Self { strands, meetings, stops, widths, reaches: Vec::new() };
         // Where along its strand each pass comes in the order of that strand.
         let mut ranks = vec![[0; 2]; meetings.len()];
         for along in stops {
@@ -87,8 +89,9 @@ impl<'a> Reaches<'a> {
         let (other, other_distance) = places[1 - side];
         let (strand, other_strand) = (&self.strands[one], &self.strands[other]);
         let limit = self.limit(index, side, forward);
-        let step = (self.width * STEP).max(limit / STEPS);
-        let apart = self.width * APART;
+        let width = f64::midpoint(self.widths[one], self.widths[other]);
+        let step = (width * STEP).max(limit / STEPS);
+        let apart = width * APART;
         #[expect(clippy::cast_possible_truncation, reason = "no more steps than the longest strand has")]
         let ways = [false, true].map(|forward| (self.limit(index, 1 - side, forward) / step).ceil().min(1e9) as i64);
         // The places where the two strands cross again, the nearest first.
@@ -160,17 +163,18 @@ impl<'a> Reaches<'a> {
     pub fn area(&self, index: usize, side: usize) -> BezPath {
         let (strand, distance) = self.meetings[index].places[side];
         let ways = self.reaches[index][side];
+        let width = self.widths[strand];
         // Two areas that share an end lie a little over one another there,
         // so that no line of what is beneath shows between them.
         let [back, on] = ways.map(|way| match way.again {
-            Some((_, away)) => away / 2.0 + (self.width * STEP).min(away / 4.0),
+            Some((_, away)) => away / 2.0 + (width * STEP).min(away / 4.0),
             None => way.far,
         });
         // A line may have a cap where its strand ends.
         let [start, end] = ways.map(|way| if way.ends { Cap::Square } else { Cap::Butt });
         let stretch = self.strands[strand].stretch(distance - back, distance + on);
-        let line = Stroke::new(self.width * AREA).with_start_cap(start).with_end_cap(end).with_join(Join::Miter);
-        kurbo::stroke(&stretch, &line, &StrokeOpts::default(), self.width * 0.01)
+        let line = Stroke::new(width * AREA).with_start_cap(start).with_end_cap(end).with_join(Join::Miter);
+        kurbo::stroke(&stretch, &line, &StrokeOpts::default(), width * 0.01)
     }
 
     /// The order to draw the crossings again in, by whether the first pass

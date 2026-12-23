@@ -229,20 +229,23 @@ def pinned(orders: Mapping[int, Order], rule: Rule = alternate) -> Rule:
 
     An index past the last crossing pins none.
     """
+    if not isinstance(orders, Mapping):
+        raise TypeError(f"'orders' is a dictionary of an order for each index, such as {{2: 'over'}}, not {orders!r}")
     pins = {count("orders", index): _order("orders", order) for index, order in orders.items()}
     _callable(rule)
     return lambda crossing: pins[crossing.index] if crossing.index in pins else rule(crossing)
 
 
-def crossings(*paths: Path, width: float, rule: Rule = alternate) -> list[Crossing]:
+def crossings(*paths: Path, width: float | Sequence[float], rule: Rule = alternate) -> list[Crossing]:
     """Every place ``paths`` cross each other or themselves, and which strand goes over at each.
 
     They come by the first of the two paths and then along it, as a hand
     following each path in turn meets them. ``rule`` is asked of each in
     that order what the first of its strands does.
 
-    ``width`` is that of the widest stroke the paths are drawn with, which
-    is how wide the two of a crossing are where they meet.
+    ``width`` is that of the widest stroke the paths are drawn with, or a
+    list of one for each path, which is how wide the two of a crossing are
+    where they meet.
 
     Paths cross where one goes over to the other side of the other, and
     there once, at a corner as anywhere else. Two that share a stretch cross
@@ -256,13 +259,13 @@ def crossings(*paths: Path, width: float, rule: Rule = alternate) -> list[Crossi
     over in the same strokes, in a layer whose clip is the ``area`` of the
     one that goes under.
     """
-    numbers(width=width)
+    widths = [number("width", each) for each in (width if isinstance(width, Iterable) else [width])]
     _callable(rule)
 
     def first_goes_over(found: tuple) -> bool:
         return _order("rule", rule(_crossing(found))) == "over"
 
-    return [_crossing(found) for found in path_crossings(paths, width, None if rule is alternate else first_goes_over)]
+    return [_crossing(found) for found in path_crossings(paths, widths, None if rule is alternate else first_goes_over)]
 
 
 def weave(graphics: Graphics, strands: Sequence[Path], strokes: Strokes | Sequence[Strokes], *,
@@ -281,18 +284,21 @@ def weave(graphics: Graphics, strands: Sequence[Path], strokes: Strokes | Sequen
     that is not solid shows that one through it. A group of them is faded
     as a whole by a layer round the call.
     """
-    strands = list(strands)
+    strands = _paths("strands", strands)
     each = _strokes_of(strokes, len(strands))
     if not strands:
         return
     with graphics.state():
+        # What a stroke or the rule refuses is refused before anything is drawn.
+        for laid in each:
+            graphics.stroke(laid)
+        crossed = crossings(*strands, width=[max(width for _, width in laid) for laid in each], rule=rule)
         graphics.no_fill()
         graphics.dash(None)
         for strand, laid in zip(strands, each):
             graphics.stroke(laid)
             graphics.path(strand)
-        width = max(width for laid in each for _, width in laid)
-        for crossing in sorted(crossings(*strands, width=width, rule=rule), key=lambda crossing: crossing.turn):
+        for crossing in sorted(crossed, key=lambda crossing: crossing.turn):
             graphics.stroke(each[crossing.over.path])
             with graphics.layer(clip=crossing.under.area):
                 graphics.path(crossing.over.patch)
@@ -332,9 +338,18 @@ def _strokes_of(strokes: Strokes | Sequence[Strokes], strands: int) -> list[list
     return [list(each) for each in strokes]
 
 
+def _paths(name: str, given: object) -> list[Path]:
+    """What was given as several paths, as a list of them."""
+    paths = list(given) if isinstance(given, Iterable) and not isinstance(given, Path) else [None]
+    if not all(isinstance(path, Path) for path in paths):
+        raise TypeError(f"'{name}' takes several paths, not {given!r}")
+    return paths
+
+
 def _ruled(paths: tuple[Path, ...], fill_rule: FillRule | Sequence[FillRule]) -> list[tuple[Path, bool]]:
     """Each path, and whether it is read by the even-odd rule."""
-    rules = [fill_rule] * len(paths) if isinstance(fill_rule, str) else list(fill_rule)
+    _paths("paths", paths)
+    rules = list(fill_rule) if isinstance(fill_rule, (list, tuple)) else [fill_rule] * len(paths)
     if len(rules) != len(paths):
         raise ValueError(f"'fill_rule' is one rule, or one for each of the {len(paths)} paths, not {len(rules)}")
     for rule in rules:

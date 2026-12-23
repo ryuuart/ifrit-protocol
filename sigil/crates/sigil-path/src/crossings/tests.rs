@@ -7,7 +7,7 @@ use crate::testing::{Scatter, ellipse, near, square, svg};
 
 /// The crossings of strands that go over and under in turn.
 fn in_turn(paths: &[&BezPath], width: f64) -> Result<Vec<Crossing>> {
-    crossings(paths, width, |crossing| crossing.first_over)
+    crossings(paths, &[width], |crossing| crossing.first_over)
 }
 
 /// The pass that goes over, and the one that goes under.
@@ -252,7 +252,7 @@ fn a_rule_is_asked_of_each_crossing_in_its_order_and_says_which_goes_over() {
     let turns = in_turn(&rings.each_ref(), 6.0).unwrap();
     let mut asked = Vec::new();
     // Each ring over the next, which no order of drawing whole rings can show.
-    let found = crossings(&rings.each_ref(), 6.0, |crossing| {
+    let found = crossings(&rings.each_ref(), &[6.0], |crossing| {
         asked.push((crossing.index, crossing.first_over));
         crossing.passes[1].path - crossing.passes[0].path == 1
     })
@@ -299,7 +299,7 @@ fn the_strand_that_goes_over_is_seen_all_over_the_meeting_whatever_crosses_besid
     let paths = ["M0 0 L100 0", "M0 -12 L100 12", "M44 -20 L44 20", "M57 -20 L57 20"].map(svg);
     for upper in [0, 1] {
         for across in [false, true] {
-            let found = crossings(&paths.each_ref(), 6.0, |crossing| match crossing.passes[1].path {
+            let found = crossings(&paths.each_ref(), &[6.0], |crossing| match crossing.passes[1].path {
                 1 => upper == 0,
                 _ => across,
             })
@@ -320,7 +320,7 @@ fn the_strand_that_goes_over_is_seen_all_over_the_meeting_whatever_crosses_besid
 fn of_three_strands_through_one_place_what_lies_on_top_is_drawn_last() {
     let paths = ["M-50 0 L50 0", "M-30 -40 L30 40", "M-30 40 L30 -40"].map(svg);
     for heights in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
-        let found = crossings(&paths.each_ref(), 8.0, |crossing| heights[crossing.passes[0].path] > heights[crossing.passes[1].path]).unwrap();
+        let found = crossings(&paths.each_ref(), &[8.0], |crossing| heights[crossing.passes[0].path] > heights[crossing.passes[1].path]).unwrap();
         for point in grid(-20.0, -20.0, 20.0, 20.0, 0.5) {
             let on = |index: &usize| paths[*index].segments().any(|segment| segment.nearest(point, 1e-6).distance_sq < 16.0);
             if let Some(seen) = seen(&paths, &found, 8.0, point) {
@@ -357,6 +357,18 @@ fn strands_that_never_part_change_over_half_way_between_two_crossings() {
 }
 
 #[test]
+fn an_area_is_as_wide_as_its_own_strand_and_a_patch_reaches_clear_of_the_other() {
+    let (level, upright) = (svg("M0 0 L200 0"), svg("M100 -100 L100 100"));
+    let found = crossings(&[&level, &upright], &[40.0, 4.0], |crossing| crossing.first_over).unwrap();
+    let [first, second] = found[0].passes.each_ref().map(|pass| (pass.area.bounding_box(), pass.patch.bounding_box()));
+    near(first.0.height(), 50.0, 1e-6);
+    near(second.0.width(), 5.0, 1e-6);
+    // Each patch runs out past the edges of the other's area, and stays by the crossing.
+    assert!(first.1.x0 < second.0.x0 && first.1.x1 > second.0.x1 && first.1.width() < 80.0, "{first:?}");
+    assert!(second.1.y0 < first.0.y0 && second.1.y1 > first.0.y1 && second.1.height() < 80.0, "{second:?}");
+}
+
+#[test]
 fn a_patch_runs_past_the_start_of_a_closed_strand() {
     let square = svg("M0 0 L10 0 L10 10 L0 10 Z");
     let found = in_turn(&[&square, &svg("M1 -5 L1 5")], 1.0).unwrap();
@@ -383,6 +395,11 @@ fn nothing_crosses_nothing_and_a_width_that_cannot_serve_is_refused() {
     assert_eq!(in_turn(&[&BezPath::new(), &svg("M3 3"), &svg("M3 3 Z")], 1.0).unwrap(), []);
     for width in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert!(in_turn(&[], width).unwrap_err().message().contains("'width'"));
+    }
+    let line = svg("M0 0H9");
+    for widths in [&[][..], &[1.0; 3]] {
+        let refused = crossings(&[&line, &line], widths, |crossing| crossing.first_over).unwrap_err();
+        assert!(refused.message().contains("'width' is one number, or one for each of the 2 paths"), "{refused:?}");
     }
     let mut endless = BezPath::new();
     endless.move_to((0.0, 0.0));

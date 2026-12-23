@@ -121,7 +121,7 @@ def displace_path(path: Path, across: Sequence[float]) -> Path:
     """`path` moved to its left by `across`, spread evenly along all of it."""
 
 def path_crossings(
-    paths: Sequence[Path], width: float, rule: Callable[[_Crossing], bool] | None = None,
+    paths: Sequence[Path], width: Sequence[float], rule: Callable[[_Crossing], bool] | None = None,
 ) -> list[_Crossing]:
     """Every place `paths` cross, by the first of the two and then along it.
     `rule` is called with each, decided as paths go that pass over and under

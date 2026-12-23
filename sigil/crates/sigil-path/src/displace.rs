@@ -329,7 +329,7 @@ mod tests {
                 let turn = |place: i32| (f64::from(place) / 1000.0 * waves + f64::from(phase) / 24.0) * 2.0 * PI;
                 let across: Vec<f64> = (0..=1000).map(|place| far * turn(place).sin()).collect();
                 let moved = displace(&path, &across).unwrap();
-                let itself = crate::crossings(&[&moved], 1.0, |crossing| crossing.first_over).unwrap();
+                let itself = crate::crossings(&[&moved], &[1.0], |crossing| crossing.first_over).unwrap();
                 assert_eq!(itself, [], "{phase}");
                 // No line of it turns back on the one before.
                 let points = corners(&moved);

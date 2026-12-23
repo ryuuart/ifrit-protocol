@@ -36,6 +36,8 @@ pub struct Pass {
     /// The path the strand belongs to, by its place among those given.
     pub path: usize,
     /// How far along that path the crossing is, every subpath end to end.
+    /// Where strands share a stretch that others cross it may be a little
+    /// off, though its order among the passes of that path is right.
     pub distance: f64,
     /// The same as a share of the length of the path, from 0 to 1.
     pub share: f64,
@@ -60,8 +62,9 @@ pub struct Pass {
 /// crossings are alike somewhere. `|crossing| crossing.first_over` leaves
 /// it so.
 ///
-/// `width` is that of the widest line the strands are drawn with, and says
-/// how far a patch reaches and how wide an area is.
+/// `widths` is that of the widest line each path is drawn with, one for each
+/// or one for all of them, and says how far a patch reaches and how wide an
+/// area is.
 ///
 /// Strands cross where one goes from one side of the other to the other
 /// side, and there once: at a corner of either, and somewhere along a
@@ -71,11 +74,15 @@ pub struct Pass {
 /// an even number of times. Where more than two pass through one place,
 /// each pair of them is a crossing.
 ///
-/// Refuses a coordinate that is not finite, and a width that is not more
-/// than nought.
-pub fn crossings(paths: &[&BezPath], width: f64, mut rule: impl FnMut(&Crossing) -> bool) -> Result<Vec<Crossing>> {
-    if !(width.is_finite() && width > 0.0) {
+/// Refuses a coordinate that is not finite, a width that is not more than
+/// nought, and widths that are neither one nor as many as the paths.
+pub fn crossings(paths: &[&BezPath], widths: &[f64], mut rule: impl FnMut(&Crossing) -> bool) -> Result<Vec<Crossing>> {
+    if let Some(width) = widths.iter().find(|width| !(width.is_finite() && **width > 0.0)) {
         return Err(Error::new(format!("'width' is a finite number of more than 0, not {width}")));
+    }
+    if widths.len() != 1 && widths.len() != paths.len() {
+        let (paths, widths) = (paths.len(), widths.len());
+        return Err(Error::new(format!("'width' is one number, or one for each of the {paths} paths, not {widths}")));
     }
     for path in paths {
         check_finite(path)?;
@@ -87,7 +94,8 @@ pub fn crossings(paths: &[&BezPath], width: f64, mut rule: impl FnMut(&Crossing)
     }
     let (meetings, stops) = meetings(&strands);
     let in_turn = in_turn(&stops, meetings.len());
-    let reaches = Reaches::new(&strands, &meetings, &stops, width);
+    let widths: Vec<f64> = strands.iter().map(|strand| widths[if widths.len() == 1 { 0 } else { strand.path }]).collect();
+    let reaches = Reaches::new(&strands, &meetings, &stops, &widths);
     let mut crossings: Vec<Crossing> = meetings
         .iter()
         .enumerate()
