@@ -113,7 +113,7 @@ class TextEffects:
             box(height=1, fill=RULE),
             row(
                 box(panel("SCRAMBLE · HOLD", title(time)),
-                    panel("TWEEN · STOPS NAMING var(--flash)", flash(time)),
+                    panel("KEYFRAMES · FLASH, THEN INK", flash(time)),
                     gap=20, width=700),
                 box(panel("TINT · BY WORD", sung(time)),
                     panel("SEQUENCE · ENTER, THEN SQUASH", sequence(time)),
