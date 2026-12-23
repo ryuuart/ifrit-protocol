@@ -75,7 +75,9 @@ in which nothing moves is rendered once.
 `Boxes.set_texts` gives leaves the paragraphs they show, and `Boxes.compute`
 then measures those with no call into Python: it calls the function it is
 handed for the other leaves alone, and answers the boxes it moved and the
-texts it laid out at another length than before.
+texts it laid out at another length than before. What that function raises is
+what the caller reads, before any refusal of the layout's own, and fonts that
+are setting another text are a `RuntimeError`.
 
 Images, textures, pictures and worlds are each numbered by a count of
 their own, so the device hands the compositor each number as a `Version`
@@ -101,8 +103,9 @@ model of its own belongs in a primitive or in Python.
 
 What an editor and a type checker know of the module is
 `python/sigil/_native.pyi`, written by hand. A change to a name here, to its
-parameters or to its comment is made there too; a test holds the stub to
-the module's names and to nothing else of them.
+parameters or to its comment is made there too; tests hold the stub to the
+module's names, to which of them are classes and to what each comment says,
+and to nothing of their parameters.
 
 Build it into a virtual environment with `maturin develop`, run from the
 workspace root.
