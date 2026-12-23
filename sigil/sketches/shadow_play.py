@@ -85,7 +85,7 @@ def sun_and_lamp(phase: float) -> list:
 
 def circling(phase: float):
     return spot((5.2 * cos(0.6 - phase), 5.6, 2.6 + 2.6 * sin(0.6 - phase)), (0, 0, -0.6), color=(0.62, 0.78, 1),
-                intensity=2.4 * LUX * 4 * pi * 7 ** 2, range=100, angle=radians(27), shadows=True)
+                intensity=2.4 * LUX * 4 * pi * 7 ** 2, range=100, outer_cone_angle=radians(27), shadows=True)
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.0, duration=LOOP)
