@@ -1,0 +1,234 @@
+//! Boxes that stand in a line among its letters: the room a picture, a chip
+//! or a drawing takes in running text, which its author draws.
+
+use parley::PositionedInlineBox;
+
+use crate::over_parley::{Layout, Paragraph, WritingMode};
+
+/// The character of a text that a box stands in for.
+pub const OBJECT: char = '\u{FFFC}';
+
+/// Room for something an author draws in a line of text, in place of one
+/// [`OBJECT`] of the text. Its width and height are as it stands on the
+/// page, in a column too.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InlineBox {
+    pub width: f32,
+    pub height: f32,
+    pub vertical_align: VerticalAlign,
+}
+
+/// Where a box stands against the line it is in. The names are those of the
+/// CSS `vertical-align` property. In a column "up" is towards the side its
+/// lines stack from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum VerticalAlign {
+    /// Its foot this far above the baseline, or below it when negative.
+    Raised(f32),
+    /// Its foot where that of a subscript is.
+    Sub,
+    /// Its foot where that of a superscript is.
+    Super,
+    /// Its top at the top of the letters' face.
+    TextTop,
+    /// Its foot at the bottom of the letters' face.
+    TextBottom,
+    /// Its middle half the height of an x above the baseline.
+    Middle,
+    /// Its top at the top of the line.
+    Top,
+    /// Its foot at the bottom of the line.
+    Bottom,
+}
+
+impl Default for VerticalAlign {
+    fn default() -> Self {
+        Self::Raised(0.0)
+    }
+}
+
+impl From<VerticalAlign> for parley::VerticalAlign {
+    fn from(align: VerticalAlign) -> Self {
+        match align {
+            VerticalAlign::Raised(distance) => Self::length(distance),
+            VerticalAlign::Sub => Self::SUB,
+            VerticalAlign::Super => Self::SUPER,
+            VerticalAlign::TextTop => Self::TEXT_TOP,
+            VerticalAlign::TextBottom => Self::TEXT_BOTTOM,
+            VerticalAlign::Middle => Self::MIDDLE,
+            VerticalAlign::Top => Self::TOP,
+            VerticalAlign::Bottom => Self::BOTTOM,
+        }
+    }
+}
+
+/// Where a box of a paragraph came to stand in its layout.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedBox {
+    /// Which of the paragraph's boxes it is.
+    pub index: usize,
+    pub line: usize,
+    /// Its left and top edges.
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl PlacedBox {
+    pub(crate) fn read(placed: &PositionedInlineBox, line: usize) -> Self {
+        Self {
+            index: placed.id as usize,
+            line,
+            x: placed.x,
+            y: placed.y,
+            width: placed.width,
+            height: placed.height,
+        }
+    }
+
+    /// The box in the column its line becomes, whose left edge is `left`,
+    /// when the line's bottom is `bottom`.
+    pub(crate) fn upend(self, left: f32, bottom: f32) -> Self {
+        Self {
+            x: left + bottom - self.y - self.height,
+            y: self.x,
+            width: self.height,
+            height: self.width,
+            ..self
+        }
+    }
+}
+
+impl Paragraph {
+    /// The paragraph's boxes as the shaper takes them, each at the next
+    /// [`OBJECT`] of the text. A box with none left to stand at, as of text
+    /// cut short, is left out.
+    pub(crate) fn objects(&self) -> impl Iterator<Item = parley::InlineBox> + '_ {
+        let standing = self.writing_mode != WritingMode::HorizontalTb;
+        self.text.match_indices(OBJECT).zip(&self.inline_boxes).enumerate().map(move |(id, ((index, _), object))| {
+            let (width, height) =
+                if standing { (object.height, object.width) } else { (object.width, object.height) };
+            parley::InlineBox {
+                id: id as u64,
+                index,
+                width,
+                height,
+                baseline: None,
+                vertical_align: object.vertical_align.into(),
+            }
+        })
+    }
+}
+
+impl Layout {
+    /// Leaves out the boxes of the lines from `most` on.
+    pub(crate) fn drop_boxes_from(&mut self, most: usize) {
+        self.boxes.retain(|placed| placed.line < most);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::over_parley::{Fonts, Style, Wrap};
+
+    fn fonts() -> Fonts {
+        crate::over_parley::testing::fonts()
+    }
+
+    /// Letters are six wide and a space three, on lines ten tall.
+    fn paragraph(text: &str, boxes: &[InlineBox]) -> Paragraph {
+        let style = Style {
+            family: crate::over_parley::testing::SANS.into(),
+            size: 10.0,
+            line_height: Some(1.0),
+            ..Style::default()
+        };
+        Paragraph { inline_boxes: boxes.to_vec(), ..Paragraph::new(text, style) }
+    }
+
+    fn sized(width: f32, height: f32) -> InlineBox {
+        InlineBox { width, height, ..InlineBox::default() }
+    }
+
+    fn rects(layout: &Layout) -> Vec<(usize, usize, f32, f32)> {
+        layout.boxes.iter().map(|placed| (placed.index, placed.line, placed.x, placed.y)).collect()
+    }
+
+    #[test]
+    fn a_box_takes_its_width_in_the_line_and_stands_on_the_baseline() {
+        let layout = paragraph("a\u{FFFC}b", &[sized(20.0, 5.0)]).layout(&mut fonts());
+        let xs: Vec<f32> = layout.glyphs().iter().map(|glyph| glyph.x).collect();
+        assert_eq!((xs, layout.width), (vec![0.0, 26.0], 32.0));
+        assert_eq!(rects(&layout), [(0, 0, 6.0, layout.lines[0].baseline - 5.0)]);
+        assert_eq!(layout.height, 10.0);
+    }
+
+    #[test]
+    fn a_box_goes_down_with_the_line_it_breaks_to_however_lines_are_chosen() {
+        let boxes = [sized(12.0, 5.0), sized(12.0, 5.0)];
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            let text = Paragraph { width: Some(34.0), wrap, ..paragraph("aaa \u{FFFC} bbb \u{FFFC}", &boxes) };
+            let layout = text.layout(&mut fonts());
+            let places: Vec<_> = rects(&layout).into_iter().map(|(index, line, x, _)| (index, line, x)).collect();
+            assert_eq!(places, [(0, 0, 21.0), (1, 1, 21.0)], "{wrap:?}");
+        }
+    }
+
+    #[test]
+    fn a_tall_box_opens_the_line_that_holds_it_and_no_other() {
+        let text = Paragraph { width: Some(34.0), ..paragraph("aaa \u{FFFC} bbb ccc", &[sized(12.0, 40.0)]) };
+        let layout = text.layout(&mut fonts());
+        let heights: Vec<f32> = layout.lines.iter().map(|line| line.bottom - line.top).collect();
+        assert!(heights[0] > 40.0 && heights[1..] == [10.0, 10.0], "{heights:?}");
+        assert_eq!(layout.boxes[0].y, layout.lines[0].top);
+    }
+
+    #[test]
+    fn a_box_is_raised_or_held_to_an_edge_of_its_line() {
+        let top = |vertical_align| {
+            let boxes = [InlineBox { width: 5.0, height: 4.0, vertical_align }];
+            let layout = paragraph("a\u{FFFC}", &boxes).layout(&mut fonts());
+            (layout.boxes[0].y, layout.lines[0].clone())
+        };
+        let (y, line) = top(VerticalAlign::Raised(2.0));
+        assert_eq!(y, line.baseline - 6.0);
+        let (y, line) = top(VerticalAlign::Top);
+        assert_eq!(y, line.top);
+        let (y, line) = top(VerticalAlign::Bottom);
+        assert_eq!(y, line.bottom - 4.0);
+    }
+
+    #[test]
+    fn boxes_past_the_last_line_set_are_left_out() {
+        let boxes = [sized(12.0, 5.0), sized(12.0, 5.0)];
+        for ellipsis in [None, Some("-".to_owned())] {
+            let mut text = Paragraph { width: Some(34.0), ..paragraph("aaa \u{FFFC} bbb \u{FFFC}", &boxes) };
+            text.max_lines = Some(1);
+            let whole = ellipsis.is_none();
+            text.ellipsis = ellipsis;
+            let layout = text.layout(&mut fonts());
+            assert!(layout.boxes.len() <= 1 && (!whole || layout.boxes.len() == 1), "{:?}", layout.boxes);
+            assert_eq!(layout.lines.len(), 1);
+        }
+    }
+
+    #[test]
+    fn in_a_column_a_box_keeps_its_shape_and_takes_its_height() {
+        let mut text = paragraph("a\u{FFFC}b", &[sized(5.0, 20.0)]);
+        text.writing_mode = WritingMode::VerticalRl;
+        let layout = text.layout(&mut fonts());
+        let placed = layout.boxes[0];
+        assert_eq!((placed.width, placed.height, placed.y), (5.0, 20.0, 6.0));
+        assert_eq!(placed.x, layout.lines[0].baseline);
+        assert_eq!(layout.height, 32.0);
+    }
+
+    #[test]
+    fn a_box_of_another_size_is_another_shaped_text() {
+        let mut fonts = fonts();
+        assert_eq!(paragraph("\u{FFFC}", &[sized(5.0, 5.0)]).layout(&mut fonts).width, 5.0);
+        assert_eq!(paragraph("\u{FFFC}", &[sized(9.0, 5.0)]).layout(&mut fonts).width, 9.0);
+    }
+}

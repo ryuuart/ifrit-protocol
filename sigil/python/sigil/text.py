@@ -24,7 +24,7 @@ from . import _native
 from ._native import Flow, Path, hyphenate
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "Layout", "Line", "Glyph", "Placed", "layout", "hyphenate", "families", "installed"]
+__all__ = ["Flow", "Layout", "Line", "Glyph", "InlineBox", "Placed", "PlacedBox", "layout", "hyphenate", "families", "installed"]
 
 #: The properties a text style holds, as the extension reads them.
 STYLE: tuple[str, ...] = tuple(_native.Paragraph.STYLE)
@@ -87,6 +87,32 @@ class Glyph(NamedTuple):
     advance: float
 
 
+class InlineBox(NamedTuple):
+    """Room in a line of text for something the author draws there: a picture, a chip, a formula.
+
+    It stands in place of one ``"\\ufffc"`` of the text, and lines break
+    beside it as beside a word. ``vertical_align`` is CSS's:
+    ``"baseline"``, ``"sub"``, ``"super"``, ``"text-top"``,
+    ``"text-bottom"``, ``"middle"``, ``"top"`` or ``"bottom"``, or a
+    number, how far its foot is above the baseline.
+    """
+
+    width: float
+    height: float
+    vertical_align: str | float = "baseline"
+
+
+class PlacedBox(NamedTuple):
+    """Where an inline box stands in a layout: which box and line it is, its left and top edges, and its size."""
+
+    index: int
+    line: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 class Placed(NamedTuple):
     """One glyph of a layout and where to draw it.
 
@@ -141,6 +167,11 @@ class Layout:
         if self._glyphs is None:
             self._glyphs = [Glyph(*glyph) for glyph in self._native.glyphs()]
         return self._glyphs
+
+    @property
+    def inline_boxes(self) -> list[PlacedBox]:
+        """Where each inline box stands, for the boxes in lines that are set."""
+        return [PlacedBox(*box) for box in self._native.inline_boxes()]
 
     @property
     def words(self) -> list[list[Glyph]]:
@@ -257,13 +288,14 @@ class _Paragraph:
     def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
                  wrap: str = "wrap", indent: float | str = 0.0, hanging: bool = False, max_lines: int | None = None,
                  ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
-                 paragraph_spacing: float | str = 0.0, **style):
+                 paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (), **style):
         style = _style(style)
         size = style.get("size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
         self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size), bool(hanging),
                                          max_lines, ellipsis, writing_mode,
-                                         _units("paragraph_spacing", paragraph_spacing, size))
+                                         _units("paragraph_spacing", paragraph_spacing, size),
+                                         [tuple(InlineBox(*box)) for box in inline_boxes])
         self.text = text
 
     def layout(self, extent: float | None = None, flow=None) -> Layout:
@@ -275,7 +307,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
            width: float | None = None, flow=None, wrap: str = "wrap", indent: float | str = 0.0,
            hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
            writing_mode: str = "horizontal-tb", height: float | None = None,
-           paragraph_spacing: float | str = 0.0,
+           paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
            **style) -> Layout:
     """Sets ``text`` in ``style``, in the fonts installed on this machine.
 
@@ -298,6 +330,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     and ``size``, are numbers of units or text such as ``"12pt"``; an em
     is times the size of the text, and in a span's ``size`` times the size
     of the text it is in.
+
+    ``inline_boxes`` are room in the lines for what the author draws
+    there, one :class:`InlineBox` for each ``"\\ufffc"`` of the text, in
+    order; :attr:`Layout.inline_boxes` says where they stand. A box taller
+    than its line opens that line and no other: a ``line_height`` as tall
+    as the box opens them all alike.
 
     ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
     then says where the text left unset starts. With an ``ellipsis`` the
@@ -380,7 +418,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
         raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
     return _Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
                       max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
-                      paragraph_spacing=paragraph_spacing, **style).layout(width, flow)
+                      paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes, **style).layout(width, flow)
 
 
 class _Part(Layout):
@@ -414,6 +452,11 @@ class _Part(Layout):
             self._glyphs = [glyph._replace(line=glyph.line - self._first) for glyph in self._whole.glyphs
                             if self._first <= glyph.line < self._last]
         return self._glyphs
+
+    @property
+    def inline_boxes(self) -> list[PlacedBox]:
+        return [box._replace(line=box.line - self._first) for box in self._whole.inline_boxes
+                if self._first <= box.line < self._last]
 
     @property
     def words(self) -> list[list[Glyph]]:

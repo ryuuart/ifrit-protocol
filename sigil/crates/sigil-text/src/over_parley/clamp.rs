@@ -82,6 +82,7 @@ impl Paragraph {
             if let Some(most) = self.max_lines {
                 whole.lines.truncate(most);
                 whole.runs.retain(|run| run.line < most);
+                whole.drop_boxes_from(most);
                 whole.height = whole.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
             }
             whole.overflow = Some(unset);

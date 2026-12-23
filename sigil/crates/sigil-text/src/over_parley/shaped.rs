@@ -1,8 +1,8 @@
 //! Text shaped once and kept, so that setting it again shapes nothing.
 //!
 //! Shaping reads only a paragraph's text, its style, its spans, the
-//! characters kept from a line's edges and whether it is set in columns;
-//! those five name a shaped text. Everything else a
+//! characters kept from a line's edges, the boxes in its lines and whether
+//! it is set in columns; those six name a shaped text. Everything else a
 //! paragraph says (its width, how it wraps, its flow, its alignment and
 //! indent, its limits) is applied when the shaped text is broken into
 //! lines, which is done afresh every time it is set.
@@ -15,7 +15,7 @@ use sigil_core::Color;
 
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
-use crate::over_parley::{Fonts, Paragraph, Partial, Span, Style};
+use crate::over_parley::{Fonts, InlineBox, Paragraph, Partial, Span, Style};
 use crate::paragraph::Kinsoku;
 
 /// How much the kept texts of one [`Fonts`] may weigh together, in the
@@ -61,6 +61,7 @@ struct Name {
     style: Style,
     spans: Vec<Span>,
     kinsoku: Kinsoku,
+    inline_boxes: Vec<InlineBox>,
     vertical: bool,
 }
 
@@ -71,6 +72,7 @@ impl Name {
             style: paragraph.style.clone(),
             spans: paragraph.spans.clone(),
             kinsoku: paragraph.kinsoku.clone(),
+            inline_boxes: paragraph.inline_boxes.clone(),
             vertical: paragraph.writing_mode.is_vertical(),
         }
     }
@@ -80,6 +82,7 @@ impl Name {
     fn is(&self, paragraph: &Paragraph) -> bool {
         self.text == paragraph.text
             && self.kinsoku == paragraph.kinsoku
+            && self.inline_boxes == paragraph.inline_boxes
             && self.vertical == paragraph.writing_mode.is_vertical()
             && exact_style(&self.style) == exact_style(&paragraph.style)
             && self.spans.len() == paragraph.spans.len()
@@ -96,6 +99,9 @@ fn hash_of(paragraph: &Paragraph) -> u64 {
     let mut hasher = DefaultHasher::new();
     paragraph.text.hash(&mut hasher);
     paragraph.kinsoku.hash(&mut hasher);
+    for object in &paragraph.inline_boxes {
+        (object.width.to_bits(), object.height.to_bits()).hash(&mut hasher);
+    }
     paragraph.writing_mode.is_vertical().hash(&mut hasher);
     exact_style(&paragraph.style).hash(&mut hasher);
     paragraph.spans.len().hash(&mut hasher);

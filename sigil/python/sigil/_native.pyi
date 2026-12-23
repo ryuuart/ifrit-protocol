@@ -715,7 +715,9 @@ class Paragraph:
     At most `max_lines` lines are set, and `ellipsis` ends text that is
     not all set. `writing_mode` is horizontal-tb, vertical-rl or
     vertical-lr. `paragraph_spacing` is the room between one paragraph and
-    the next.
+    the next. `inline_boxes` are the room for what the author draws at each
+    U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
+    name or how far above the baseline the box stands.
     """
     STYLE: ClassVar[list[str]]
     ALIGNS: ClassVar[list[str]]
@@ -724,7 +726,8 @@ class Paragraph:
     def __new__(cls, text: str, style: dict[str, Any], spans: Sequence[tuple[int, int, dict[str, Any]]] | None = None,
                 align: str = "start", wrap: str = "wrap", indent: float = 0.0, hanging: bool = False,
                 max_lines: int | None = None, ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
-                paragraph_spacing: float = 0.0) -> Paragraph: ...
+                paragraph_spacing: float = 0.0,
+                inline_boxes: Sequence[tuple[float, float, str | float]] = ...) -> Paragraph: ...
     def layout(self, fonts: Fonts, width: float | None = None, flow: _Flowing | None = None) -> TextLayout:
         """The text set into lines `width` long, or with none broken only where
         the text breaks, or with a `flow` into the stretches the flow opens,
@@ -762,6 +765,9 @@ class TextLayout:
         """Each line as `(start, end, baseline, top, bottom, left, width)`,
         with `start` and `end` in characters.
         """
+
+    def inline_boxes(self) -> list[tuple[int, int, float, float, float, float]]:
+        """Each inline box that is set, as `(index, line, x, y, width, height)`."""
 
     def glyphs(self) -> list[tuple[int, int, int, int, int, int, float, float, float]]:
         """Each glyph as

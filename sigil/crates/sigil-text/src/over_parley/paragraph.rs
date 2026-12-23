@@ -11,7 +11,7 @@ use parley::{
 };
 use sigil_core::Color;
 
-use crate::over_parley::{Block, Fonts, HangingPunctuation, Layout, SpacingTrim, Wrap, WritingMode};
+use crate::over_parley::{Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, Wrap, WritingMode};
 use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -283,6 +283,9 @@ pub struct Paragraph {
     /// How the breaks are chosen when the text is set to a `width`. Text
     /// set into a flow always takes all that fits in each stretch.
     pub wrap: Wrap,
+    /// The room in the lines for what the author draws there, one for each
+    /// [`OBJECT`](crate::OBJECT) of the text, in order.
+    pub inline_boxes: Vec<InlineBox>,
     /// The characters no line may start with, and those none may end with,
     /// besides what the rules of line breaking already keep: such a
     /// character takes the one beside it along to its line.
@@ -396,6 +399,9 @@ impl Paragraph {
         });
         for (range, spacing) in spacing {
             builder.push(StyleProperty::LetterSpacing(*spacing), range.clone());
+        }
+        for object in self.objects() {
+            builder.push_inline_box(object);
         }
         builder.build(&self.text)
     }

@@ -302,6 +302,33 @@ def test_the_ways_to_trim_full_width_marks_are_named():
         text.layout("a", text_spacing_trim="trim-both")
 
 
+def test_a_box_stands_in_the_line_where_the_text_keeps_its_place(instrument):
+    # Letters are six wide and a space three, on lines ten tall.
+    def set_with(content, *boxes, **style):
+        return text.layout(content, size=10, line_height=1, family=instrument, inline_boxes=boxes, **style)
+
+    layout = set_with("a\ufffcb", text.InlineBox(20, 5))
+    assert [glyph.x for glyph in layout.glyphs] == [0, 26]
+    assert layout.inline_boxes == [text.PlacedBox(0, 0, 6, layout.baseline - 5, 20, 5)]
+    # The box goes to the next line whole, and a tall one opens only the line it is in.
+    layout = set_with("aaa \ufffc bbb", text.InlineBox(20, 40), width=30)
+    assert [(box.line, box.x) for box in layout.inline_boxes] == [(1, 0)]
+    assert [line.bottom - line.top == 10 for line in layout.lines] == [True, False, True]
+    raised = set_with("a\ufffc", text.InlineBox(5, 4, 2))
+    assert raised.inline_boxes[0].y == raised.baseline - 6
+    top = set_with("a\ufffc", text.InlineBox(5, 4, "top"))
+    assert top.inline_boxes[0].y == top.lines[0].top
+
+
+def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
+    with pytest.raises(ValueError, match="1 inline boxes are given for a text with 0 places for one"):
+        text.layout("ab", inline_boxes=[text.InlineBox(5, 5)])
+    with pytest.raises(ValueError, match="'high' is not a way to align a box in its line: use baseline, sub, super, "):
+        text.layout("\ufffc", inline_boxes=[text.InlineBox(5, 5, "high")])
+    with pytest.raises(ValueError, match="an inline box is not -5 by 5"):
+        text.layout("\ufffc", inline_boxes=[text.InlineBox(-5, 5)])
+
+
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
     # Words are eighteen wide and a space three; four fit in eighty-one.
     def starts(content, wrap):

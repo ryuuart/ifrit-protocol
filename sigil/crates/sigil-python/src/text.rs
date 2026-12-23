@@ -6,7 +6,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
-use sigil_text::{Align, Exclusions, Frames, HangingPunctuation, Interval, Kerning, LineBreak, OpticalSizing, Partial, Placed, Span, SpacingTrim, Style, Wrap, WritingMode};
+use sigil_text::{Align, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning, LineBreak, OBJECT, OpticalSizing, Partial, Placed, Span, SpacingTrim, Style, VerticalAlign, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -53,6 +53,43 @@ const STYLE: [&str; 21] = [
     "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break", "color", "underline", "strikethrough",
     "no_line_start", "no_line_end", "hanging_punctuation",
 ];
+
+/// Where a box stands against its line, each by its CSS name.
+const VERTICAL_ALIGNS: [(&str, VerticalAlign); 8] = [
+    ("baseline", VerticalAlign::Raised(0.0)),
+    ("sub", VerticalAlign::Sub),
+    ("super", VerticalAlign::Super),
+    ("text-top", VerticalAlign::TextTop),
+    ("text-bottom", VerticalAlign::TextBottom),
+    ("middle", VerticalAlign::Middle),
+    ("top", VerticalAlign::Top),
+    ("bottom", VerticalAlign::Bottom),
+];
+
+/// The boxes of a text, one for each of its object characters.
+fn read_boxes(text: &str, boxes: Vec<(f32, f32, Bound<'_, PyAny>)>) -> PyResult<Vec<InlineBox>> {
+    let objects = text.matches(OBJECT).count();
+    if !boxes.is_empty() && boxes.len() != objects {
+        return Err(PyValueError::new_err(format!(
+            "{} inline boxes are given for a text with {objects} places for one: each stands at a '\\ufffc' of the \
+             text, in order",
+            boxes.len()
+        )));
+    }
+    boxes
+        .into_iter()
+        .map(|(width, height, align)| {
+            if !(width >= 0.0 && height >= 0.0 && width.is_finite() && height.is_finite()) {
+                return Err(PyValueError::new_err(format!("an inline box is not {width} by {height}")));
+            }
+            let vertical_align = match align.extract::<f32>() {
+                Ok(distance) => VerticalAlign::Raised(distance),
+                Err(_) => named(&VERTICAL_ALIGNS, &align.extract::<String>()?, "a way to align a box in its line")?,
+            };
+            Ok(InlineBox { width, height, vertical_align })
+        })
+        .collect()
+}
 
 /// How lines are aligned, each by the name Python gives it.
 const ALIGNS: [(&str, Align); 6] = [
@@ -366,7 +403,9 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 /// At most `max_lines` lines are set, and `ellipsis` ends text that is
 /// not all set. `writing_mode` is horizontal-tb, vertical-rl or
 /// vertical-lr. `paragraph_spacing` is the room between one paragraph and
-/// the next.
+/// the next. `inline_boxes` are the room for what the author draws at each
+/// U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
+/// name or how far above the baseline the box stands.
 #[pyclass(module = "sigil._native")]
 pub(crate) struct Paragraph {
     /// The text with the settings lately made of it, which the boxes that
@@ -380,7 +419,8 @@ pub(crate) struct Paragraph {
 impl Paragraph {
     #[new]
     #[pyo3(signature = (text, style, spans=None, align="start", wrap="wrap", indent=0.0, hanging=false,
-                        max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0))]
+                        max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0,
+                        inline_boxes=Vec::new()))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         text: &str,
@@ -394,6 +434,7 @@ impl Paragraph {
         ellipsis: Option<String>,
         writing_mode: &str,
         paragraph_spacing: f32,
+        inline_boxes: Vec<(f32, f32, Bound<'_, PyAny>)>,
     ) -> PyResult<Self> {
         let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
         let wrap = named(&WRAPS, wrap, "a way to wrap text")?;
@@ -425,6 +466,7 @@ impl Paragraph {
                 align,
                 width: None,
                 wrap,
+                inline_boxes: read_boxes(text, inline_boxes)?,
                 kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
                 hanging_punctuation: whole.hanging_punctuation,
                 indent,
@@ -540,6 +582,15 @@ impl TextLayout {
                     line.width,
                 )
             })
+            .collect()
+    }
+
+    /// Each inline box that is set, as `(index, line, x, y, width, height)`.
+    fn inline_boxes(&self) -> Vec<(usize, usize, f32, f32, f32, f32)> {
+        self.inner
+            .boxes
+            .iter()
+            .map(|placed| (placed.index, placed.line, placed.x, placed.y, placed.width, placed.height))
             .collect()
     }
 

@@ -9,7 +9,7 @@ use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{hyphen, units};
+use crate::over_parley::{PlacedBox, hyphen, units};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +87,8 @@ pub struct Layout {
     pub height: f32,
     pub lines: Vec<Line>,
     pub runs: Vec<Run>,
+    /// Where the paragraph's boxes stand, for those in lines that are set.
+    pub boxes: Vec<PlacedBox>,
     /// How many clusters the glyphs belong to between them.
     pub clusters: usize,
     /// How many words the paragraph's text holds.
@@ -128,8 +130,12 @@ impl Layout {
             // that follow the ones the previous took.
             let mut walked: Option<(usize, usize)> = None;
             for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                    continue;
+                let glyph_run = match item {
+                    PositionedLayoutItem::GlyphRun(glyph_run) => glyph_run,
+                    PositionedLayoutItem::InlineBox(object) => {
+                        layout.boxes.push(PlacedBox::read(&object, line_index));
+                        continue;
+                    }
                 };
                 let run = glyph_run.run();
                 let style = glyph_run.style();

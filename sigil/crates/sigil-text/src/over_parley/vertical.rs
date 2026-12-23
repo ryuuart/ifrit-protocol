@@ -166,6 +166,11 @@ impl Layout {
             }
         }
 
+        let boxes = self
+            .boxes
+            .iter()
+            .filter_map(|placed| Some(placed.upend(columns.get(placed.line)?.0, self.lines[placed.line].bottom)))
+            .collect();
         let lines = self
             .lines
             .iter()
@@ -185,6 +190,7 @@ impl Layout {
             height: lines.iter().map(|line| line.bottom).fold(0.0, f32::max),
             lines,
             runs,
+            boxes,
             clusters: self.clusters,
             words: self.words,
             overflow: self.overflow,
