@@ -1,14 +1,13 @@
-"""Moves along a timeline: from one value to another, on a spring, through keyframes, one after the next."""
+"""Moves along a timeline: from one value to another, through keyframes, one after the next."""
 
 from __future__ import annotations
 
-import math
 from typing import Any, Callable, Literal, Sequence
 
 from .easing import Easing, ease
 from .values import clamp, finite, lerp, seconds
 
-__all__ = ["Origin", "beat", "keyframes", "spring", "stagger", "tween"]
+__all__ = ["Origin", "beat", "keyframes", "stagger", "tween"]
 
 #: Where a run of items sets out from.
 Origin = Literal["first", "last", "center", "edges"]
@@ -26,41 +25,6 @@ def tween(time: float, start: Any, end: Any, duration: float | str, delay: float
     if duration <= 0.0:
         return end if time >= delay else start
     return lerp(start, end, ease(easing)(clamp((time - delay) / duration)))
-
-
-def spring(time: float, start: float, end: float, stiffness: float = 170.0, damping: float = 26.0,
-           mass: float = 1.0, velocity: float = 0.0) -> float:
-    """The position at ``time`` of a spring released at ``start`` toward ``end``.
-
-    This is the closed form of a damped spring, so it is a pure function of
-    time: no stepping, and the same answer whatever frames were asked for
-    before. ``velocity`` is the speed it is released with, in units a
-    second. With no ``stiffness`` nothing pulls it, and it goes only as
-    far as its velocity carries it.
-    """
-    finite(time=time, stiffness=stiffness, damping=damping, mass=mass, velocity=velocity)
-    if stiffness < 0.0 or mass <= 0.0:
-        name, value = ("mass", mass) if mass <= 0.0 else ("stiffness", stiffness)
-        raise ValueError(f"'{name}' of a spring is more than 0, not {value!r}")
-    if time <= 0.0:
-        return start
-    if stiffness == 0.0:
-        slowing = damping / mass
-        return start + velocity * (-math.expm1(-slowing * time) / slowing if slowing else time)
-    offset = start - end
-    natural = math.sqrt(stiffness / mass)
-    ratio = damping / (2.0 * math.sqrt(stiffness * mass))
-    if ratio < 1.0:
-        damped = natural * math.sqrt(1.0 - ratio * ratio)
-        envelope = math.exp(-ratio * natural * time)
-        swing = (velocity + ratio * natural * offset) / damped
-        return end + envelope * (offset * math.cos(damped * time) + swing * math.sin(damped * time))
-    if ratio == 1.0:
-        return end + (offset + (velocity + natural * offset) * time) * math.exp(-natural * time)
-    spread = natural * math.sqrt(ratio * ratio - 1.0)
-    fast, slow = -ratio * natural - spread, -ratio * natural + spread
-    slow_part = (velocity - fast * offset) / (slow - fast)
-    return end + (offset - slow_part) * math.exp(fast * time) + slow_part * math.exp(slow * time)
 
 
 def keyframes(frames: Sequence[tuple], easing: str | Easing = "linear") -> Callable[[float], Any]:

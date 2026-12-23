@@ -17,7 +17,8 @@ it is asked.
 from .chance import noise, random, random_item
 from .easing import EASINGS, Easing, cubic_bezier, ease, linear, steps
 from .envelopes import envelope
-from .timeline import beat, keyframes, spring, stagger, tween
+from .springs import spring
+from .timeline import beat, keyframes, stagger, tween
 from .values import clamp, lerp, remap, seconds, smoothstep
 from .waves import loop, ping_pong, sawtooth, sine, square, triangle
 
