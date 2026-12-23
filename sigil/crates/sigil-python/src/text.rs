@@ -7,9 +7,9 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_text::paragraph::Kinsoku;
 use sigil_text::{
-    Align, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning, LineBreak,
-    OpticalSizing, Partial, Placed, SpacingTrim, Span, Style, TextCombineUpright, TextOrientation,
-    VerticalAlign, Wrap, WritingMode, OBJECT,
+    Align, Along, Distance, Exclusions, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
+    LengthAdjust, LineBreak, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
+    TextCombineUpright, TextOrientation, VerticalAlign, Wrap, WritingMode, OBJECT,
 };
 
 use crate::convert::{affine, color, refused};
@@ -156,6 +156,17 @@ const TEXT_ORIENTATIONS: [(&str, TextOrientation); 3] = [
     ("upright", TextOrientation::Upright),
     ("sideways", TextOrientation::Sideways),
 ];
+
+/// Which part of a text stands at its start on a path, by SVG's names.
+const TEXT_ANCHORS: [(&str, TextAnchor); 3] =
+    [("start", TextAnchor::Start), ("middle", TextAnchor::Middle), ("end", TextAnchor::End)];
+
+/// The side of a path text stands on, each by its name.
+const SIDES: [(&str, Side); 3] = [("left", Side::Left), ("right", Side::Right), ("auto", Side::Auto)];
+
+/// What gives way when text is brought to a length, by SVG's names.
+const LENGTH_ADJUSTS: [(&str, LengthAdjust); 2] =
+    [("spacing", LengthAdjust::Spacing), ("spacingAndGlyphs", LengthAdjust::SpacingAndGlyphs)];
 
 /// The value `name` stands for in `table`, or a refusal saying what
 /// `table` holds, the last joined by "or".
@@ -765,15 +776,41 @@ impl TextLayout {
         Ok(Path { inner })
     }
 
-    /// Where each glyph goes when the lines run along `path`, starting
-    /// `start` along it, each `(run, index, transform)`.
-    #[pyo3(signature = (path, start=0.0))]
-    fn along(&self, path: &Path, start: f64) -> Vec<(usize, usize, [f64; 6])> {
-        self.inner
-            .along(&path.inner, start)
+    /// Where each glyph goes when the lines run along `path`, each
+    /// `(run, index, transform)`. `start` and `text_length` are `(amount,
+    /// share)`, an amount of units or, when `share`, of the path's own
+    /// length; `offset_rotate` is `(follows, radians)`.
+    #[pyo3(signature = (path, start=(0.0, false), text_anchor="start", side="left", offset=0.0, text_length=None,
+                        length_adjust="spacing", offset_rotate=(true, 0.0)))]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn along(
+        &self,
+        path: &Path,
+        start: (f64, bool),
+        text_anchor: &str,
+        side: &str,
+        offset: f64,
+        text_length: Option<(f64, bool)>,
+        length_adjust: &str,
+        offset_rotate: (bool, f64),
+    ) -> PyResult<Vec<(usize, usize, [f64; 6])>> {
+        let distance = |(amount, share)| if share { Distance::Share(amount) } else { Distance::Units(amount) };
+        let adjust = named(&LENGTH_ADJUSTS, length_adjust, "a way to bring text to a length")?;
+        let along = Along {
+            start: distance(start),
+            anchor: named(&TEXT_ANCHORS, text_anchor, "a part of the text to stand at the start")?,
+            side: named(&SIDES, side, "a side of the path")?,
+            offset,
+            length: text_length.map(|length| (distance(length), adjust)),
+            follows: offset_rotate.0,
+            turned: offset_rotate.1,
+        };
+        Ok(self
+            .inner
+            .along(&path.inner, &along)
             .into_iter()
             .map(|placed| (placed.run, placed.index, placed.transform.as_coeffs()))
-            .collect()
+            .collect())
     }
 
     /// Records glyphs where the caller puts them: each

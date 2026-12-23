@@ -1,5 +1,7 @@
 //! A layout's lines run along a curve.
 
+use std::f64::consts::PI;
+
 use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathSeg, Vec2};
 use sigil_picture::heading;
 
@@ -65,37 +67,254 @@ impl Contour {
     }
 }
 
+/// A length along a path: units of it, or a share of the whole path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Distance {
+    Units(f64),
+    Share(f64),
+}
+
+impl Distance {
+    fn of(self, length: f64) -> f64 {
+        match self {
+            Self::Units(units) => units,
+            Self::Share(share) => share * length,
+        }
+    }
+}
+
+/// Which part of the text stands at the start stated. The names are those
+/// of the SVG `text-anchor` property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextAnchor {
+    #[default]
+    Start,
+    Middle,
+    End,
+}
+
+/// Which side of the path the text stands on, by SVG's names for one who
+/// travels it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Side {
+    /// The left, the text running as the path does.
+    #[default]
+    Left,
+    /// The right, the text running the other way from the path's end, which
+    /// the start is then measured from.
+    Right,
+    /// The left, unless most of the text would read upside down there: then
+    /// the same part of the path from its right.
+    Auto,
+}
+
+/// What gives way when text is brought to a length. The names are those of
+/// the SVG `lengthAdjust` attribute.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LengthAdjust {
+    /// The room between its clusters.
+    #[default]
+    Spacing,
+    /// That and the glyphs, which are narrowed or widened with it.
+    SpacingAndGlyphs,
+}
+
+/// How a layout's lines run along a path.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Along {
+    /// Where along the path the part of the text `anchor` names stands.
+    pub start: Distance,
+    pub anchor: TextAnchor,
+    pub side: Side,
+    /// How far off the path the first line's baseline is, towards the side
+    /// its letters rise to.
+    pub offset: f64,
+    /// The length each line is brought to, and what gives way.
+    pub length: Option<(Distance, LengthAdjust)>,
+    /// Whether each glyph is turned as the path heads where it stands.
+    pub follows: bool,
+    /// The angle each glyph is turned by beside that, in radians, about the
+    /// middle of its foot.
+    pub turned: f64,
+}
+
+impl Default for Along {
+    fn default() -> Self {
+        Self {
+            start: Distance::Units(0.0),
+            anchor: TextAnchor::Start,
+            side: Side::Left,
+            offset: 0.0,
+            length: None,
+            follows: true,
+            turned: 0.0,
+        }
+    }
+}
+
+/// One glyph in the run of text: where its middle is from the text's own
+/// start and how much it is widened.
+struct Set {
+    run: usize,
+    index: usize,
+    middle: f64,
+    widened: f64,
+}
+
 impl Layout {
     /// Where every glyph goes when the layout's lines run along the first
-    /// contour of `path`, the first line's baseline on the curve itself,
-    /// starting `start` along it. Later lines run beside the curve, each
-    /// as far from it as its baseline is below the first.
+    /// contour of `path`, the first line's baseline on the curve itself or
+    /// beside it, as `along` says. Later lines run beside it, each as far
+    /// from it as its baseline is below the first.
     ///
     /// Each glyph is turned to the curve where its middle lies. A glyph
     /// whose middle falls past the end of an open contour is left out; a
     /// closed contour is gone round again.
-    pub fn along(&self, path: &BezPath, start: f64) -> Vec<Placed> {
+    pub fn along(&self, path: &BezPath, along: &Along) -> Vec<Placed> {
         let contour = Contour::of(path);
-        let first = self.lines.first().map_or(0.0, |line| f64::from(line.baseline));
-        let mut placed = Vec::new();
-        for (run_index, run) in self.runs.iter().enumerate() {
-            for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
-                let half = f64::from(run.advances[index]) / 2.0;
-                let Some((point, angle)) = contour.at(start + f64::from(glyph.x) + half) else {
-                    continue;
+        let (set, extent) = self.brought_to(along.length.map(|(length, adjust)| (length.of(contour.length), adjust)));
+        let start = along.start.of(contour.length);
+        let first = |anchor: TextAnchor, start: f64| match anchor {
+            TextAnchor::Start => start,
+            TextAnchor::Middle => start - (extent.0 + extent.1) / 2.0,
+            TextAnchor::End => start - extent.1,
+        };
+        let on_the_left = (first(along.anchor, start), false);
+        let (from, reversed) = match along.side {
+            Side::Left => on_the_left,
+            Side::Right => (on_the_left.0, true),
+            Side::Auto => {
+                // Each glyph has a say, and the text is turned over whole.
+                let upright = |set: &Set| {
+                    contour.at(on_the_left.0 + set.middle).map_or(0.0, |(_, angle)| {
+                        let turn = if along.follows { angle + along.turned } else { along.turned };
+                        // A glyph on its side is neither way up.
+                        if turn.cos().abs() < 1e-6 { 0.0 } else { turn.cos().signum() }
+                    })
                 };
-                let below = f64::from(glyph.y) - first;
-                placed.push(Placed {
+                if set.iter().map(upright).sum::<f64>() < 0.0 {
+                    // What stood at the start stands there still, read the
+                    // other way.
+                    let anchor = match along.anchor {
+                        TextAnchor::Start => TextAnchor::End,
+                        TextAnchor::Middle => TextAnchor::Middle,
+                        TextAnchor::End => TextAnchor::Start,
+                    };
+                    (first(anchor, contour.length - start), true)
+                } else {
+                    on_the_left
+                }
+            }
+        };
+        let first_baseline = self.lines.first().map_or(0.0, |line| f64::from(line.baseline));
+        set.iter()
+            .filter_map(|set| {
+                let distance = from + set.middle;
+                let (point, heading) = if reversed {
+                    contour.at(contour.length - distance).map(|(point, angle)| (point, angle + PI))?
+                } else {
+                    contour.at(distance)?
+                };
+                let run = &self.runs[set.run];
+                let glyph = &run.glyphs.glyphs[set.index];
+                let baseline = self.lines.get(run.line).map_or(first_baseline, |line| f64::from(line.baseline));
+                let off = along.offset - (baseline - first_baseline);
+                let turn = if along.follows { heading + along.turned } else { along.turned };
+                Some(Placed {
+                    run: set.run,
+                    index: set.index,
+                    transform: Affine::translate(point + off * Vec2::new(heading.sin(), -heading.cos()))
+                        * Affine::rotate(turn)
+                        * Affine::scale_non_uniform(set.widened, 1.0)
+                        * Affine::translate((
+                            -f64::from(run.advances[set.index]) / 2.0,
+                            f64::from(glyph.y) - baseline,
+                        )),
+                    paint: None,
+                })
+            })
+            .collect()
+    }
+
+    /// Every glyph where its line has it, or with a `length` where it goes
+    /// when each line is brought to that, and how far from and to the lines
+    /// then reach.
+    fn brought_to(&self, length: Option<(f64, LengthAdjust)>) -> (Vec<Set>, (f64, f64)) {
+        // How each line is brought there: the factor on every distance from
+        // its left, and the room added between one cluster and the next.
+        let clusters: Vec<Vec<(usize, usize)>> =
+            if length.is_some() { self.clusters_across() } else { vec![Vec::new(); self.lines.len()] };
+        let brought: Vec<(f64, f64)> = self
+            .lines
+            .iter()
+            .zip(&clusters)
+            .map(|(line, clusters)| match length {
+                Some((length, LengthAdjust::SpacingAndGlyphs)) if line.width > 0.0 => {
+                    (length / f64::from(line.width), 0.0)
+                }
+                Some((length, LengthAdjust::Spacing)) if clusters.len() > 1 => {
+                    (1.0, (length - f64::from(line.width)) / (clusters.len() - 1) as f64)
+                }
+                _ => (1.0, 0.0),
+            })
+            .collect();
+        let mut set = Vec::new();
+        for (run_index, run) in self.runs.iter().enumerate() {
+            let left = self.lines.get(run.line).map_or(0.0, |line| f64::from(line.left));
+            let (factor, room) = brought.get(run.line).copied().unwrap_or((1.0, 0.0));
+            for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
+                let middle = f64::from(glyph.x) + f64::from(run.advances[index]) / 2.0;
+                // How many clusters of its line are before its own.
+                let before = if room == 0.0 {
+                    0
+                } else {
+                    let clusters = &clusters[run.line];
+                    match clusters.binary_search_by_key(&run.clusters[index], |(cluster, _)| *cluster) {
+                        Ok(at) => clusters[at].1,
+                        Err(_) => clusters.len() - 1,
+                    }
+                };
+                set.push(Set {
                     run: run_index,
                     index,
-                    transform: Affine::translate(point)
-                        * Affine::rotate(angle)
-                        * Affine::translate((-half, below)),
-                    paint: None,
+                    middle: left + (middle - left) * factor + room * before as f64,
+                    widened: factor,
                 });
             }
         }
-        placed
+        let reach = self.lines.iter().zip(&brought).zip(&clusters).filter(|((line, _), _)| line.width > 0.0).map(
+            |((line, (factor, room)), clusters)| {
+                let left = f64::from(line.left);
+                (left, left + f64::from(line.width) * factor + room * clusters.len().saturating_sub(1) as f64)
+            },
+        );
+        let extent = reach.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))).unwrap_or((0.0, 0.0));
+        (set, extent)
+    }
+
+    /// For each line its clusters, each with how many stand to the left of
+    /// it there. White space that hangs past the end of a line, which is not
+    /// in its width, has none.
+    fn clusters_across(&self) -> Vec<Vec<(usize, usize)>> {
+        let mut lines: Vec<Vec<(f32, usize)>> = vec![Vec::new(); self.lines.len()];
+        for glyph in self.glyphs() {
+            let line = &self.lines[glyph.line];
+            if glyph.x < line.left + line.width {
+                lines[glyph.line].push((glyph.x, glyph.cluster));
+            }
+        }
+        lines
+            .into_iter()
+            .map(|mut line| {
+                line.sort_by(|a, b| a.0.total_cmp(&b.0));
+                // A cluster of several glyphs stands where its first does.
+                line.dedup_by_key(|(_, cluster)| *cluster);
+                let mut order: Vec<(usize, usize)> =
+                    line.into_iter().enumerate().map(|(before, (_, cluster))| (cluster, before)).collect();
+                order.sort_unstable();
+                order
+            })
+            .collect()
     }
 }
 
@@ -123,7 +342,7 @@ mod tests {
     fn along_a_straight_line_glyphs_sit_where_the_layout_had_them() {
         let layout = layout("abc");
         let level = Line::new((100.0, 50.0), (200.0, 50.0)).to_path(0.1);
-        let placed = layout.along(&level, 0.0);
+        let placed = layout.along(&level, &Along::default());
         let origins: Vec<(f64, f64)> = placed
             .iter()
             .map(|place| {
@@ -138,7 +357,7 @@ mod tests {
     fn a_glyph_is_turned_to_the_curve_and_one_past_the_end_is_left_out() {
         let layout = layout("abc");
         let down = Line::new((0.0, 0.0), (0.0, 13.0)).to_path(0.1);
-        let placed = layout.along(&down, 0.0);
+        let placed = layout.along(&down, &Along::default());
         // The third glyph's middle is fifteen along a line thirteen long.
         assert_eq!(placed.len(), 2);
         let [a, b, c, d, _, _] = placed[0].transform.as_coeffs();
@@ -149,6 +368,80 @@ mod tests {
     fn a_closed_contour_is_gone_round_again() {
         let layout = layout("abc");
         let ring = Circle::new((0.0, 0.0), 2.0).to_path(1e-4);
-        assert_eq!(layout.along(&ring, 0.0).len(), 3);
+        assert_eq!(layout.along(&ring, &Along::default()).len(), 3);
+    }
+
+    /// Where each glyph's origin goes along a level line from 0 to 100, to
+    /// a tenth of a unit.
+    fn origins(text: &str, along: Along) -> Vec<(f64, f64)> {
+        let level = Line::new((0.0, 0.0), (100.0, 0.0)).to_path(0.1);
+        let tenth = |value: f64| (value * 10.0).round() / 10.0 + 0.0;
+        layout(text)
+            .along(&level, &along)
+            .iter()
+            .map(|place| {
+                let origin = place.transform.translation();
+                (tenth(origin.x), tenth(origin.y))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_part_named_stands_at_a_share_of_the_path_and_off_it() {
+        // Two letters are twelve long.
+        let at = |anchor| Along { start: Distance::Share(0.5), anchor, ..Along::default() };
+        assert_eq!(origins("ab", at(TextAnchor::Start)), [(50.0, 0.0), (56.0, 0.0)]);
+        assert_eq!(origins("ab", at(TextAnchor::Middle)), [(44.0, 0.0), (50.0, 0.0)]);
+        assert_eq!(origins("ab", at(TextAnchor::End)), [(38.0, 0.0), (44.0, 0.0)]);
+        // Off it is the way the letters rise, and a later line runs below.
+        let off = origins("a\nb", Along { offset: 3.0, ..Along::default() });
+        assert_eq!(off, [(0.0, -3.0), (0.0, 7.0)]);
+    }
+
+    #[test]
+    fn on_the_right_the_text_runs_from_the_paths_end() {
+        let right = Along { side: Side::Right, start: Distance::Units(10.0), ..Along::default() };
+        assert_eq!(origins("ab", right), [(90.0, 0.0), (84.0, 0.0)]);
+        let offset = Along { offset: 2.0, ..right };
+        assert_eq!(origins("ab", offset), [(90.0, 2.0), (84.0, 2.0)]);
+    }
+
+    #[test]
+    fn text_that_would_read_upside_down_is_turned_over_where_it_stands() {
+        let back = Line::new((100.0, 0.0), (0.0, 0.0)).to_path(0.1);
+        let auto = Along { side: Side::Auto, start: Distance::Units(10.0), ..Along::default() };
+        let placed = layout("ab").along(&back, &auto);
+        // It took the path from 90 to 78 and does so still, read from 78.
+        let origins: Vec<f64> = placed.iter().map(|place| place.transform.translation().x.round()).collect();
+        assert_eq!(origins, [78.0, 84.0]);
+        assert!((placed[0].transform.as_coeffs()[0] - 1.0).abs() < 1e-9);
+        // Text that reads the right way up is left as it is.
+        assert_eq!(self::origins("ab", auto), self::origins("ab", Along { side: Side::Left, ..auto }));
+    }
+
+    #[test]
+    fn a_line_brought_to_a_length_opens_between_its_letters_or_widens_them() {
+        let to = |adjust| Along { length: Some((Distance::Share(1.0), adjust)), ..Along::default() };
+        // Eighteen brought to a hundred is forty-one more in each gap.
+        assert_eq!(origins("abc", to(LengthAdjust::Spacing)), [(0.0, 0.0), (47.0, 0.0), (94.0, 0.0)]);
+        assert_eq!(origins("abc", to(LengthAdjust::SpacingAndGlyphs)), [(0.0, 0.0), (33.3, 0.0), (66.7, 0.0)]);
+        let level = Line::new((0.0, 0.0), (100.0, 0.0)).to_path(0.1);
+        let widened = layout("abc").along(&level, &to(LengthAdjust::SpacingAndGlyphs))[1].transform.as_coeffs();
+        assert!((widened[0] - 100.0 / 18.0).abs() < 1e-5 && widened[3] == 1.0);
+        // One letter has no gap to open, and is anchored as it is.
+        let ended = Along { anchor: TextAnchor::End, start: Distance::Share(1.0), ..to(LengthAdjust::Spacing) };
+        assert_eq!(origins("a", ended), [(94.0, 0.0)]);
+        assert_eq!(origins("ab", ended), [(0.0, 0.0), (94.0, 0.0)]);
+    }
+
+    #[test]
+    fn a_glyph_turned_beside_the_path_is_turned_about_the_middle_of_its_foot() {
+        let spoke = Along { turned: -PI / 2.0, start: Distance::Units(10.0), ..Along::default() };
+        // The middle of the letter, thirteen along, is where it was.
+        assert_eq!(origins("a", spoke), [(13.0, 3.0)]);
+        let level = Along { follows: false, ..Along::default() };
+        let down = Line::new((0.0, 0.0), (0.0, 50.0)).to_path(0.1);
+        let placed = layout("ab").along(&down, &level);
+        assert!(placed.iter().all(|place| place.transform.as_coeffs()[..4] == [1.0, 0.0, 0.0, 1.0]));
     }
 }

@@ -868,9 +868,14 @@ class TextLayout:
         coordinates.
         """
 
-    def along(self, path: Path, start: float = 0.0) -> list[tuple[int, int, list[float]]]:
-        """Where each glyph goes when the lines run along `path`, starting
-        `start` along it, each `(run, index, transform)`.
+    def along(self, path: Path, start: tuple[float, bool] = (0.0, False), text_anchor: str = "start",
+              side: str = "left", offset: float = 0.0, text_length: tuple[float, bool] | None = None,
+              length_adjust: str = "spacing",
+              offset_rotate: tuple[bool, float] = (True, 0.0)) -> list[tuple[int, int, list[float]]]:
+        """Where each glyph goes when the lines run along `path`, each
+        `(run, index, transform)`. `start` and `text_length` are `(amount,
+        share)`, an amount of units or, when `share`, of the path's own
+        length; `offset_rotate` is `(follows, radians)`.
         """
 
     def draw_placed(self, picture: Picture, placed: Sequence[tuple[int, int, _Transform, _Paint | None]],

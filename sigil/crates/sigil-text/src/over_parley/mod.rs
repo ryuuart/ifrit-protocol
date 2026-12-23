@@ -34,6 +34,7 @@ mod units;
 mod vertical;
 mod wrap;
 
+pub use along::{Along, Distance, LengthAdjust, Side, TextAnchor};
 pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;
 pub use frames::Frames;

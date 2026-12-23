@@ -17,10 +17,12 @@ Every position counts characters of the Python string, never bytes.
 from __future__ import annotations
 
 import threading
-from typing import Iterable, NamedTuple, Sequence
+from typing import Iterable, Literal, NamedTuple, Sequence
 
 from . import _length as lengths
 from . import _native
+from . import _position as positions
+from . import _travel as travel
 from ._native import Flow, Path, hyphenate
 from .geometry import Transform, coefficients
 
@@ -217,15 +219,48 @@ class Layout:
             return self._native.outline()
         return self._native.outline(glyph.run, glyph.index)
 
-    def along(self, path: Path, start: float = 0.0) -> list[Placed]:
-        """Where every glyph goes when the lines run along a path, starting ``start`` along it.
+    def along(self, path: Path, start: float | str = 0.0, *,
+              text_anchor: Literal["start", "middle", "end"] = "start", side: Literal["left", "right", "auto"] = "left",
+              offset: float | str = 0.0, text_length: float | str | None = None,
+              length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
+              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[Placed]:
+        """Where every glyph goes when the lines run along a path.
 
         The first line's baseline lies on the path and later lines run
         beside it. Each glyph is turned to the path where its middle
-        lies; one that falls past the end of an open path is left out.
+        lies; one that falls past the end of an open path is left out,
+        and a closed path is gone round again.
+
+        ``start`` is how far along the path the text stands, a length or a
+        share of the path such as ``"75%"``, and ``text_anchor`` which part
+        of the text stands there, by SVG's names: its ``"start"``, its
+        ``"middle"`` or its ``"end"``. ``offset`` is how far off the path
+        the baseline is, the way the letters rise, and below 0 the other
+        way.
+
+        ``side`` is SVG's: ``"left"`` of one who travels the path, which on
+        a ring drawn clockwise is outside it, or ``"right"``, where the text
+        runs the other way and ``start`` is measured from the path's end.
+        With ``"auto"`` it is the left, but text most of whose glyphs would
+        be upside down there is turned over where it stands.
+
+        ``text_length`` is the length each line is brought to, a length or a
+        share of the path: ``"100%"`` runs from end to end of it. SVG's
+        ``length_adjust`` says what gives way: ``"spacing"``, the room
+        between letters, or ``"spacingAndGlyphs"``, the letters with it.
+
+        ``offset_rotate`` is how each glyph is turned, about the middle of
+        its foot, as a motion path turns what it carries: ``"auto"`` as the
+        path heads, ``"auto -90deg"`` a quarter turn back from that, like
+        the spokes of a ring, or an angle such as ``0`` for all alike.
         """
-        return [Placed(run, index, Transform(transform))
-                for run, index, transform in self._native.along(path, float(start))]
+        length = None if text_length is None else positions.distance("text_length", text_length, relative=False)
+        if length is not None and length[0] < 0.0:
+            raise ValueError(f"'text_length' takes a length of zero or more, not {text_length!r}")
+        placed = self._native.along(path, positions.distance("start", start, relative=False), text_anchor, side,
+                                    lengths.read("offset", offset, relative=False), length, length_adjust,
+                                    travel.turn(offset_rotate))
+        return [Placed(run, index, Transform(transform)) for run, index, transform in placed]
 
     def _draw_placed(self, picture, placed: Iterable[Placed],
                      transform: Transform | Sequence[float] | None = None, paint=None) -> None:
@@ -526,7 +561,7 @@ class _Part(Layout):
                 continue
         return path
 
-    def along(self, path: Path, start: float = 0.0) -> list[Placed]:
+    def along(self, path: Path, start: float | str = 0.0, **options) -> list[Placed]:
         raise ValueError("a part of a text continued through several elements is not run along a path: set the text "
                          "itself with sigil.text.layout")
 

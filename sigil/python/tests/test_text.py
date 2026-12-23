@@ -5,6 +5,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Picture, text
+from sigil.geometry import coefficients
 
 
 def test_positions_count_characters_whatever_their_bytes(instrument):
@@ -379,6 +380,56 @@ def test_a_line_says_where_its_faces_reach_whatever_its_height(instrument):
     line = text.layout("a", size=10, family=instrument, line_height=3).lines[0]
     assert line.baseline - line.ascent - line.top == line.bottom - line.baseline - line.descent == 10
     assert reach("a\ufffc", inline_boxes=[text.InlineBox(5, 60)]) == [(8, 2)]
+
+
+def _feet(layout, path, start=0.0, **options):
+    """Where the origin of each glyph goes along a path, to a tenth of a unit."""
+    return [(round(x, 1) + 0.0, round(y, 1) + 0.0)
+            for *_, x, y in (coefficients(placed.transform) for placed in layout.along(path, start, **options))]
+
+
+def test_text_stands_anywhere_along_a_path_by_the_part_of_it_named_and_off_it(instrument):
+    # Two letters are twelve long, on a level path of a hundred.
+    layout, level = text.layout("ab", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)
+    assert _feet(layout, level) == _feet(layout, level, "0%", side="auto") == [(0, 0), (6, 0)]
+    assert _feet(layout, level, "50%", text_anchor="middle") == [(44, 0), (50, 0)]
+    assert _feet(layout, level, "100%", text_anchor="end", offset="3px") == [(88, -3), (94, -3)]
+    # On the right it runs back from the path's end.
+    assert _feet(layout, level, 10, side="right") == [(90, 0), (84, 0)]
+    # A path that heads back has its text turned over where it stands.
+    back = sigil.Path.line(100, 0, 0, 0)
+    assert _feet(layout, back, 10) == [(90, 0), (84, 0)]
+    assert _feet(layout, back, 10, side="auto") == [(78, 0), (84, 0)]
+
+
+def test_text_is_brought_to_a_length_of_its_path_by_its_spacing_or_with_its_letters(instrument):
+    layout, level = text.layout("abc", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)
+    assert _feet(layout, level, text_length="100%") == [(0, 0), (47, 0), (94, 0)]
+    assert _feet(layout, level, text_length=36, length_adjust="spacingAndGlyphs") == [(0, 0), (12, 0), (24, 0)]
+    widened = coefficients(layout.along(level, text_length=36, length_adjust="spacingAndGlyphs")[0].transform)
+    assert (round(widened[0], 4), widened[3]) == (2, 1)
+
+
+def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):
+    layout, down = text.layout("a", size=10, family=instrument), sigil.Path.line(0, 0, 0, 50)
+    heading = [[round(value, 4) + 0.0 for value in coefficients(layout.along(down, offset_rotate=turn)[0].transform)[:2]]
+               for turn in ("auto", "auto -90deg", 0, "reverse")]
+    assert heading == [[0, 1], [1, 0], [1, 0], [0, -1]]
+
+
+def test_a_place_on_a_path_that_is_none_is_refused_by_name(instrument):
+    layout, level = text.layout("ab", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)
+    for options, refusal in (
+        ({"text_anchor": "center"}, "'center' is not a part of the text to stand at the start: use start, middle or"),
+        ({"side": "top"}, "'top' is not a side of the path: use left, right or auto"),
+        ({"length_adjust": "glyphs"}, "'glyphs' is not a way to bring text to a length: use spacing or spacingAndG"),
+        ({"start": "half"}, "'half' is not a length for 'start'"),
+        ({"offset": "1em"}, "'offset'"),
+        ({"text_length": -1}, "'text_length' takes a length of zero or more, not -1"),
+        ({"offset_rotate": "sideways"}, "offset_rotate"),
+    ):
+        with pytest.raises(ValueError, match=refusal):
+            layout.along(level, **options)
 
 
 def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
