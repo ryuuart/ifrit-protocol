@@ -4,6 +4,7 @@ Run from ``sigil/``::
 
     .venv/bin/python python/benches/elements.py
     .venv/bin/python python/benches/elements.py --json results.json
+    .venv/bin/python python/benches/elements.py --case "remembered parts"
 
 One scene is rows of cards, at two sizes; another some thousands of
 small boxes, of which one changes each frame, none large enough or full
@@ -12,7 +13,9 @@ surface, scrolled by whole pixels or between them; and the last a page of
 panels full of small print, drawn at two pixels a unit, of which one
 changes. Each case is what a sketch does in
 one frame: describes the same tree again, renders the very same
-elements, changes one text, one fill, one card's turn and fade or its
+elements, changes one text, changes one text where a function that
+remembers the cards it made gives every other card as the very element
+of the frame before (``remembered parts``), changes one fill, one card's turn and fade or its
 width, or every text; or, with no new description, states one fill anew
 with ``placed.set``, always the first card's or each card's in turn, a
 different one every frame, or moves one element by its offset. The card
@@ -43,15 +46,17 @@ sketch's drawing and the tree's painting with the device's, the first of
 those drawn live and the second of the others: what painting a frame live
 adds is in the first and not in ``device``. ``textured`` counts the parts a live frame showed from
 textures. All are a dash where there is no device. ``--json`` writes the
-same results to a file as well.
+same results to a file as well, and ``--case`` runs one case alone, in
+every scene that has it.
 
-Only the public API is used, and the garbage collector runs as it does
-for a sketch.
+Only the public API is used, and a session is open throughout, so the
+garbage collector runs as it does for a sketch.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import statistics
 import time
@@ -74,8 +79,8 @@ def card(column, label, **declared):
                classes="card raised" if column % 3 == 0 else "card", **declared)
 
 
-def cards(rows, columns, label=lambda line, column: f"{line}.{column}", first=None):
-    """Rows of cards, each card labelled by ``label``, and the first card declaring ``first`` beside its own."""
+def cards(rows, columns, label=lambda line, column: f"{line}.{column}", first=None, card=card):
+    """Rows of cards, each made by ``card`` and labelled by ``label``, the first declaring ``first`` beside its own."""
     return [row((card(column, label(line, column), **(first or {}) if (line, column) == (0, 0) else {})
                  for column in range(columns)), key=f"row {line}", gap=8)
             for line in range(rows)]
@@ -138,11 +143,18 @@ def cases(scene, rows, columns):
                 for doing, step in (("scrolled", 1), ("scrolled between", 0.37))}
     if scene in (boxes, panels):
         return {"set a fill": lambda number, first: first.set(fill=ink(number))}
+
+    def one_text(number):
+        """The label of each card: the frame's number on the first."""
+        return lambda line, column: number if (line, column) == (0, 0) else f"{line}.{column}"
+
+    # It remembers one frame's cards, so the first card's of the frame before is the one it forgets.
+    remembered = functools.lru_cache(maxsize=rows * columns)(card)
     return {
         "described again": lambda number, first: cards(rows, columns),
         "same elements": cards(rows, columns),
-        "one text": lambda number, first: cards(
-            rows, columns, lambda line, column: number if (line, column) == (0, 0) else f"{line}.{column}"),
+        "one text": lambda number, first: cards(rows, columns, one_text(number)),
+        "remembered parts": lambda number, first: cards(rows, columns, one_text(number), card=remembered),
         "one fill": lambda number, first: cards(rows, columns, first={"fill": ink(number)}),
         "one turned and faded": lambda number, first: cards(
             rows, columns, first={"rotate": number / 100, "opacity": 0.5 + number % 10 / 25}),
@@ -260,10 +272,13 @@ def on_device(*showing):
     return dict(zip(DRAWN, (shown, drawn, statistics.median(dearest) / 1000, whole, still))), textured
 
 
-def measure(name, scene, rows, columns, scale):
-    """Every case on a tree of its own showing the scene: each stage's median and the counts a frame moved."""
+def measure(name, scene, rows, columns, scale, only=None):
+    """Every case, or the one named ``only``, on a tree of its own showing the scene: each stage's median and the
+    counts a frame moved."""
     results = []
     for doing, case in cases(scene, rows, columns).items():
+        if only not in (None, doing):
+            continue
         tree = scene_tree(scene, rows, columns)
         tree.paint()
         first = tree.find("row 0").children[0]
@@ -306,11 +321,21 @@ def table(results):
     return "\n".join(lines[1:])
 
 
+@sigil.sketch(size=(1, 1))
+class Idle:
+    """A sketch that shows nothing, for a session to be open."""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", metavar="PATH", help="also write the results to this file as JSON")
+    parser.add_argument("--case", metavar="NAME", help="run only the case of this name, in every scene that has it")
     arguments = parser.parse_args()
-    results = [one for scene in SCENES for one in measure(*scene)]
+    session = Session(Idle, start=True)
+    results = [one for scene in SCENES for one in measure(*scene, only=arguments.case)]
+    session.finish()
+    if not results:
+        parser.error(f"no scene has a case named {arguments.case!r}")
     print(table(results))
     if arguments.json:
         with open(arguments.json, "w") as file:
