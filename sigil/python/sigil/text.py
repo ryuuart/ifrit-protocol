@@ -296,7 +296,10 @@ class Layout:
         stated a colour, which keeps it unless ``over_spans``. With a
         ``stroke`` the letters are drawn in outline.
         """
-        self._native.draw(picture, coefficients(transform), paint, *(stroke or ()), over_spans=over_spans)
+        if stroke is None:
+            self._native.draw(picture, coefficients(transform), paint, over_spans)
+        else:
+            self._native.draw(picture, coefficients(transform), paint, over_spans, *stroke)
 
 
 # The size text is set in when none is stated.
@@ -316,7 +319,7 @@ def _worded(**given: object) -> None:
     """Refuses by its name what is said by a word and was given anything but text."""
     for name, value in given.items():
         if name in _WORDS and not isinstance(value, str):
-            raise TypeError(f"'{name}' takes a word as text, such as '{_WORDS[name]}', not {value!r}")
+            raise TypeError(f"'{name}' takes a word as text, such as '{_WORDS[name]}', not {value!r}") from None
 
 
 def _style(properties: dict, around: float | None = None) -> dict:
@@ -330,7 +333,6 @@ def _style(properties: dict, around: float | None = None) -> dict:
         if name not in STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
     style = {name: value for name, value in properties.items() if value is not None}
-    _worded(**style)
     if isinstance(style.get("size"), str):
         style["size"] = _units("size", style["size"], around)
     for name in ("letter_spacing", "word_spacing"):
@@ -377,16 +379,22 @@ class _Paragraph:
                  paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
                  text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
                  text_box_edge: str = "auto", **style):
-        _worded(align=align, wrap=wrap, writing_mode=writing_mode, text_align_last=text_align_last,
-                text_justify=text_justify, text_box_trim=text_box_trim, text_box_edge=text_box_edge)
         style = _style(style)
         size = style.get("size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
-        self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size), bool(hanging),
-                                         max_lines, ellipsis, writing_mode,
-                                         _units("paragraph_spacing", paragraph_spacing, size),
-                                         [tuple(InlineBox(*box)) for box in inline_boxes], text_align_last,
-                                         text_justify, text_box_trim, text_box_edge)
+        try:
+            self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size),
+                                             bool(hanging), max_lines, ellipsis, writing_mode,
+                                             _units("paragraph_spacing", paragraph_spacing, size),
+                                             [tuple(InlineBox(*box)) for box in inline_boxes], text_align_last,
+                                             text_justify, text_box_trim, text_box_edge)
+        except (TypeError, ValueError):
+            # The extension takes nothing but text for a word, and what it was given instead is named only then.
+            _worded(align=align, wrap=wrap, writing_mode=writing_mode, text_align_last=text_align_last,
+                    text_justify=text_justify, text_box_trim=text_box_trim, text_box_edge=text_box_edge, **style)
+            for _, _, span in spans:
+                _worded(**span)
+            raise
         self.text = text
 
     def layout(self, extent: float | None = None, flow=None) -> Layout:

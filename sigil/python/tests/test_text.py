@@ -489,6 +489,9 @@ def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
                  "text_justify", "text_box_trim", "text_box_edge"):
         with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
             text.layout("abc", **{name: 3})
+    for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning"):
+        with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
+            text.layout("abc", spans=[(0, 1, {name: 3})])
     for name in ("text_anchor", "side", "length_adjust"):
         with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
             line.along(Path.line(0, 0, 100, 0), **{name: 3})

@@ -801,21 +801,21 @@ impl TextLayout {
     /// and with `over_spans` takes the paint like the rest. With
     /// `stroke_width` the outlines are stroked instead of filled, with the
     /// cap, the join and the dashes `Picture.stroke` takes.
-    #[pyo3(signature = (picture, transform=None, paint=None, stroke_width=None, cap="butt", join="miter",
-                        miter_limit=4.0, dash=None, dash_offset=0.0, over_spans=false))]
+    #[pyo3(signature = (picture, transform=None, paint=None, over_spans=false, stroke_width=None, cap="butt",
+                        join="miter", miter_limit=4.0, dash=None, dash_offset=0.0))]
     #[allow(clippy::too_many_arguments)]
     fn draw(
         &self,
         picture: &mut Picture,
         transform: Option<[f64; 6]>,
         paint: Option<&Bound<'_, PyAny>>,
+        over_spans: bool,
         stroke_width: Option<f64>,
         cap: &str,
         join: &str,
         miter_limit: f64,
         dash: Option<Vec<f64>>,
         dash_offset: f64,
-        over_spans: bool,
     ) -> PyResult<()> {
         let transform = affine(transform);
         let paint = paint.map(self::paint).transpose()?;

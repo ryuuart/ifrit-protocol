@@ -869,8 +869,8 @@ class TextLayout:
         """
 
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
-             stroke_width: float | None = None, cap: str = "butt", join: str = "miter", miter_limit: float = 4.0,
-             dash: Sequence[float] | None = None, dash_offset: float = 0.0, over_spans: bool = False) -> None:
+             over_spans: bool = False, stroke_width: float | None = None, cap: str = "butt", join: str = "miter",
+             miter_limit: float = 4.0, dash: Sequence[float] | None = None, dash_offset: float = 0.0) -> None:
         """Records the whole layout into a picture. With `paint` a run and its
         decoration take that paint, whose coordinates are the layout's own,
         unless a span stated the run's colour: that run keeps its colour,
