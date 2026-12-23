@@ -24,7 +24,7 @@ from sigil import Graphics, kit, physics, sketch
 from sigil.compositor import layer, previous, shader, stack
 from sigil.elements import Tree, image
 
-WIDTH, HEIGHT = 372, 340  # each panel's size, in units
+WIDTH, HEIGHT = 360, 340  # each panel's size, in units
 BIRDS, REACH, CRUISE, STEERING, DRAG = 60, 46, 90, 4, 1.2
 MARGIN = 12  # how far past an edge a bird flies before it comes in at the opposite one
 GROUND = "rgb(8 9 14)"
@@ -117,7 +117,7 @@ class Flocking:
                 (kit.figure(image(flight.picture(), width=WIDTH, height=HEIGHT), label=label,
                             code="{%s, %s, %s}" % weights, caption=caption)
                  for flight, (label, weights, _, caption) in zip(self.flights, BALANCES)),
-                width=3 * WIDTH + 2 * 32, gap=32,
+                width=3 * WIDTH + 2 * 40, gap=40,
             ),
             title="Flocking",
             subtitle="Separation, alignment and cohesion as one force over one neighbourhood",

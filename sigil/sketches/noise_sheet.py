@@ -20,7 +20,7 @@ from sigil import fills, kit, motion, sketch
 from sigil.color import mix
 from sigil.elements import Tree, rule
 
-WIDTH, HEIGHT = 372, 340
+WIDTH, HEIGHT = 360, 340
 STEP = 10
 STEPS = 660
 WAYS = [(STEP, 0), (-STEP, 0), (0, STEP), (0, -STEP)]
@@ -36,7 +36,7 @@ SHEET = [
     rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=kit.PALETTE.rule),
     rule(".title", weight=400),
     rule(".subtitle", size=12),
-    rule(".comparison", width=1180, gap=32),
+    rule(".comparison", width=1160, gap=40),
     rule(".well", height=HEIGHT, fill=GROUND, border_radius=0),
 ]
 
