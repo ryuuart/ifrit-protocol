@@ -36,7 +36,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
             color: tint,
             intensity,
             range,
-            radius: _,
+            radius,
             shadows: casts,
         } => world
             .spawn((
@@ -44,6 +44,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
                     color: color(*tint),
                     intensity: *intensity,
                     range: range.unwrap_or(ENDLESS),
+                    radius: *radius,
                     shadow_maps_enabled: *casts,
                     shadow_normal_bias: shadows::LIFT,
                     shadow_depth_bias: shadows::NUDGE,
@@ -61,7 +62,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
             range,
             inner_cone_angle,
             outer_cone_angle,
-            radius: _,
+            radius,
             shadows: casts,
         } => {
             let toward = Vec3::from(*target) - Vec3::from(*position);
@@ -71,6 +72,7 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
                         color: color(*tint),
                         intensity: *intensity,
                         range: range.unwrap_or(ENDLESS),
+                        radius: *radius,
                         outer_angle: *outer_cone_angle,
                         inner_angle: *inner_cone_angle,
                         shadow_maps_enabled: *casts,
@@ -83,7 +85,31 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
                 ))
                 .id()
         }
-        Light::Rect { .. } => world.spawn(Transform::IDENTITY).id(),
+        Light::Rect {
+            position,
+            target,
+            width,
+            height,
+            color: tint,
+            intensity,
+            range,
+        } => {
+            // The renderer's rectangle lights along its own -z, which is the
+            // way a thing that looks at something is turned.
+            let toward = Vec3::from(*target) - Vec3::from(*position);
+            world
+                .spawn((
+                    RectLight {
+                        color: color(*tint),
+                        intensity: *intensity,
+                        range: range.unwrap_or(ENDLESS),
+                        width: *width,
+                        height: *height,
+                    },
+                    Transform::from_translation(Vec3::from(*position)).looking_to(toward, up_for(toward)),
+                ))
+                .id()
+        }
     }
 }
 

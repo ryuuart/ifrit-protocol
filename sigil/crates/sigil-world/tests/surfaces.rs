@@ -558,3 +558,35 @@ fn glass_is_seen_through_glass_and_leaves_nothing_behind() {
     assert!(near(pixel(&world.render(&painted).unwrap(), 32, 32), [51, 102, 153, 255]));
     assert_eq!(world.render(&bare).unwrap(), before);
 }
+
+#[test]
+fn a_rectangle_of_light_that_comes_and_goes_lights_every_kind_of_surface() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let rectangle = Light::Rect {
+        position: [0.0, 0.0, 3.0],
+        target: [0.0; 3],
+        width: 2.0,
+        height: 2.0,
+        color: Color::WHITE,
+        intensity: 0.8 * WHITE * PI * 4.0,
+        range: None,
+    };
+    // Blue is the least of every one of these colours, and none is all light.
+    let bright = |frame: &[u8], x, y| light(pixel(frame, x, y))[2];
+    for look in kinds() {
+        // Seen straight on, which is where a surface has no side to it.
+        let without = under(sun(0.0), vec![sheet(look.clone())]);
+        let mut with = without.clone();
+        with.lights.push(rectangle.clone());
+        for bloom in [None, Some(0.2)] {
+            let [without, with] = [&without, &with].map(|scene| Scene { bloom, ..scene.clone() });
+            let before = world.render(&without).unwrap();
+            let kept = world.render(&with).unwrap();
+            assert_eq!(kept, opened.world(SIZE, SIZE).unwrap().render(&with).unwrap(), "{look:?}");
+            let (dark, lit) = (bright(&before, 32, 32), bright(&kept, 32, 32));
+            assert!(if look.unlit { lit == dark } else { lit > dark + 0.005 }, "{dark} and {lit}: {look:?}");
+            assert_eq!(world.render(&without).unwrap(), before);
+        }
+    }
+}

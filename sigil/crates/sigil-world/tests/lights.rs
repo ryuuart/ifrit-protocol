@@ -312,3 +312,181 @@ fn a_spots_light_is_whole_in_its_inner_cone_and_gone_outside_its_outer_one() {
         assert_eq!(edge > 0.9 * middle, whole, "{edge} of {middle} at the edge of a cone whole to {inner}");
     }
 }
+
+/// A rectangle of light at `position` that faces `target`, as bright all
+/// over as a white sheet that shows `shown`.
+fn rectangle(position: [f32; 3], target: [f32; 3], [width, height]: [f32; 2], shown: f32) -> Light {
+    // A face sends out pi times what it shows for each part of its area.
+    Light::Rect {
+        position,
+        target,
+        width,
+        height,
+        color: Color::WHITE,
+        intensity: shown * WHITE * PI * width * height,
+        range: None,
+    }
+}
+
+/// How bright a frame is at a pixel, as light.
+fn bright(frame: &[u8], x: u32, y: u32) -> f32 {
+    light(pixel(frame, x, y))[0]
+}
+
+#[test]
+fn a_rectangle_of_light_lights_what_its_face_is_turned_to_and_less_from_afar() {
+    let Some(opened) = Opened::new() else { return };
+    let shown = |light: Light, camera: Camera| {
+        let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+        scene.camera = camera;
+        scene.lights.push(light);
+        // Every one is the first frame of its world.
+        bright(&opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap(), 32, 32)
+    };
+    // A sheet close before a wide face is lit as brightly as the face is.
+    let wide = shown(rectangle([0.0, 0.0, 6.0], [0.0; 3], [400.0, 400.0], 0.5), Camera::default());
+    assert!((0.48..0.56).contains(&wide), "before a wide face it shows {wide}");
+    let away = shown(rectangle([0.0, 0.0, 6.0], [0.0, 0.0, 9.0], [400.0, 400.0], 0.5), Camera::default());
+    assert_eq!(away, 0.0);
+    // A small one falls off with the square of the distance, and has no end:
+    // what falls on the sheet is the face's light over the angle it fills.
+    for (distance, camera) in [
+        (4.0_f32, Camera::default()),
+        (4.0, flat().camera),
+        (4.0, Camera { far: 5.5, ..Camera::default() }),
+        (3000.0, Camera { far: 6.0, ..Camera::default() }),
+    ] {
+        let side = distance / 10.0;
+        let small = shown(rectangle([0.0, 0.0, distance], [0.0; 3], [side, side], 125.0), camera);
+        assert!((0.37..0.45).contains(&small), "{side} wide and {distance} off it shows {small}");
+    }
+    let near = shown(rectangle([0.0, 0.0, 6.0], [0.0; 3], [1.0, 1.0], 80.0), Camera::default());
+    let far = shown(rectangle([0.0, 0.0, 12.0], [0.0; 3], [1.0, 1.0], 80.0), Camera::default());
+    assert!((3.6..4.4).contains(&(near / far)), "{near} from 6 and {far} from 12");
+    let mut ended = rectangle([0.0, 0.0, 6.0], [0.0; 3], [1.0, 1.0], 80.0);
+    if let Light::Rect { range, .. } = &mut ended {
+        *range = Some(5.0);
+    }
+    assert_eq!(shown(ended, Camera::default()), 0.0);
+}
+
+#[test]
+fn a_smooth_surface_mirrors_a_rectangle_of_light_as_wide_as_it_is() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mirror = Material { metallic: 1.0, roughness: 0.05, ..Material::default() };
+    let mut scene = flat();
+    scene.ambient.brightness = 0.0;
+    scene.objects.push(object("mirror", Mesh::Rectangle { width: 9.0, height: 9.0 }, mirror));
+    // The frame is two units across and has no perspective, so what is
+    // mirrored in it is as large as it is.
+    let mut spread = |light: Light| {
+        scene.lights = vec![light];
+        let frame = world.render(&scene).unwrap();
+        let across = (0..SIZE).filter(|x| bright(&frame, *x, 32) > 0.2).count();
+        [across, (0..SIZE).filter(|y| bright(&frame, 32, *y) > 0.2).count()]
+    };
+    let [across, up] = spread(rectangle([0.0, 0.0, 1.0], [0.0; 3], [1.5, 0.5], 0.5));
+    assert!((44..=52).contains(&across) && (13..=20).contains(&up), "{across} across and {up} up");
+    let [across, up] = spread(rectangle([0.0, 0.0, 1.0], [0.0; 3], [0.5, 1.5], 0.5));
+    assert!((44..=52).contains(&up) && (13..=20).contains(&across), "{across} across and {up} up");
+}
+
+#[test]
+fn many_rectangles_of_light_that_come_at_once_light_the_frame_they_come_in() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+    let bare = world.render(&scene).unwrap();
+    for count in [1, 40, 3, 0] {
+        let one = rectangle([0.0, 0.0, 4.0], [0.0; 3], [0.4, 0.4], 125.0 / count.max(1) as f32);
+        scene.lights = vec![one; count];
+        let kept = world.render(&scene).unwrap();
+        assert_eq!(kept, opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap());
+        if count == 0 {
+            assert_eq!(kept, bare);
+        } else {
+            let shown = bright(&kept, 32, 32);
+            assert!((0.37..0.45).contains(&shown), "{count} rectangles show {shown}");
+        }
+    }
+}
+
+#[test]
+fn a_lamp_with_a_radius_is_mirrored_larger_and_lights_a_matte_surface_as_a_point_does() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // Dim enough that the glare round a mirrored point is a few pixels wide.
+    let intensity = 0.01 * WHITE * PI * 4.0 * PI * 9.0;
+    let point = |radius| Light::Point {
+        position: [0.0, 0.0, 3.0],
+        color: Color::WHITE,
+        intensity,
+        range: None,
+        radius,
+        shadows: false,
+    };
+    let spot = |radius| Light::Spot {
+        position: [0.0, 0.0, 3.0],
+        target: [0.0; 3],
+        color: Color::WHITE,
+        intensity,
+        range: None,
+        inner_cone_angle: 0.6,
+        outer_cone_angle: 0.8,
+        radius,
+        shadows: false,
+    };
+    let lights: [&dyn Fn(f32) -> Light; 2] = [&point, &spot];
+    for lamp in lights {
+        let dull = Material { roughness: 1.0, specular: 0.0, ..Material::default() };
+        let smooth = Material { metallic: 1.0, roughness: 0.1, ..Material::default() };
+        let mut shown = |look: &Material, radius: f32| {
+            let mut scene = flat();
+            scene.ambient.brightness = 0.0;
+            scene.objects.push(object("sheet", Mesh::Rectangle { width: 9.0, height: 9.0 }, look.clone()));
+            scene.lights = vec![lamp(radius)];
+            let kept = world.render(&scene).unwrap();
+            assert_eq!(kept, opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap());
+            kept
+        };
+        let lit = shown(&dull, 0.0);
+        assert!(bright(&lit, 32, 32) > 0.008);
+        assert_eq!(lit, shown(&dull, 0.5));
+        // How wide the lamp's image is, at half of its brightest.
+        let mirrored = |frame: Vec<u8>| {
+            let row: Vec<f32> = (0..SIZE).map(|x| bright(&frame, x, 32)).collect();
+            let most = row.iter().copied().fold(0.0, f32::max);
+            assert!(most > 0.02, "{most}");
+            row.iter().filter(|shown| **shown > most / 2.0).count()
+        };
+        let (small, large) = (mirrored(shown(&smooth, 0.0)), mirrored(shown(&smooth, 0.5)));
+        // Mirrored with no perspective it is as wide as it is: half the frame.
+        assert!((1..=16).contains(&small) && (28..=44).contains(&large), "{small} and {large}: {:?}", lamp(0.5));
+    }
+}
+
+#[test]
+fn a_light_of_no_size_is_refused() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let sun = Light::Directional { direction: [0.0, -1.0, 0.0], color: Color::WHITE, illuminance: 1.0, shadows: false };
+    let lamp = Light::Point {
+        position: [0.0; 3],
+        color: Color::WHITE,
+        intensity: 1.0,
+        range: None,
+        radius: -1.0,
+        shadows: false,
+    };
+    for (light, says) in [
+        (lamp, "radius of -1: it is a finite number of 0 or more"),
+        (rectangle([0.0, 0.0, 1.0], [0.0; 3], [0.0, 1.0], 1.0), "width of 0: it is a finite number of more than 0"),
+        (rectangle([0.0, 0.0, 1.0], [0.0; 3], [1.0, f32::NAN], 1.0), "height of NaN"),
+    ] {
+        let mut scene = matte(Color::WHITE, Ambient::default());
+        scene.lights = vec![sun.clone(), light];
+        let refused = world.render(&scene).unwrap_err().to_string();
+        assert!(refused.starts_with("light 2 of the scene") && refused.contains(says), "{refused}");
+    }
+}
