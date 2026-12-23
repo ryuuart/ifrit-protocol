@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 
+from sigil import _angle as angles
 from sigil import _native
 from sigil import compositor as composition
+from sigil._checked import endless, number
 from .values import Vector, _color, _hex, _linear, _numbers
 
 __all__ = ["Material", "NORMALS", "Texture", "material", "texture"]
@@ -24,6 +27,15 @@ class Texture:
     #: the camera comes close to.
     density: float = 1.0
 
+    def _size(self) -> tuple[float, float]:
+        """How large it is in its own units. An image's pixel is a unit, since it has no others."""
+        held = self.source
+        return (held.width, held.height) if isinstance(held, _native.Image) else (self.width, self.height)
+
+    def _identity(self) -> tuple:
+        """What tells one drawing at one size and density from another."""
+        return (id(self.source), self.width, self.height, self.density)
+
     def describe(self) -> str:
         if _is_maker(self.source):
             worn = f"{type(self.source).__name__.lower()} {self.width:g} by {self.height:g}"
@@ -38,6 +50,11 @@ class Texture:
 
 def _is_maker(value) -> bool:
     return callable(getattr(value, "_paint", None))
+
+
+def _is_drawing(value) -> bool:
+    """Whether a value is of the kinds :func:`texture` takes, where a colour may stand too."""
+    return isinstance(value, (Texture, _native.Image, _native.Picture, composition.Node)) or _is_maker(value)
 
 
 def _extent(node: composition.Node) -> tuple[float, float]:
@@ -124,6 +141,91 @@ class Material:
     double_sided: bool = False
     #: ``opaque``, ``blend``, or a threshold under which the surface is cut away.
     alpha: str | float = "opaque"
+    #: How strongly a surface that is not metal mirrors what it faces head
+    #: on: 1 is what its ``ior`` gives, 0 a surface that mirrors nothing.
+    specular: float = 1.0
+    #: The colour of what a surface that is not metal mirrors head on.
+    specular_color: object = "white"
+    #: The index of refraction, how much the material slows light: how
+    #: strongly it mirrors head on and how far it bends what is seen
+    #: through it. 1.5 is glass and most plastics, 1.33 water.
+    ior: float = 1.5
+    #: How much there is of a clear layer over the surface, as lacquer is.
+    clearcoat: float = 0.0
+    #: How rough that layer is, apart from the surface under it.
+    clearcoat_roughness: float = 0.0
+    #: How much of the light that is not mirrored goes through, so that
+    #: what is behind the surface is seen, bent and blurred by its roughness.
+    transmission: float = 0.0
+    #: How much of the light on the back of the surface is scattered out of
+    #: its front, as through paper or a leaf.
+    diffuse_transmission: float = 0.0
+    #: How thick the body under the surface is, in the scene's units; 0 is
+    #: a thin sheet, which bends nothing.
+    thickness: float = 0.0
+    #: How far light goes through that body before it has taken on
+    #: ``attenuation_color``, in the scene's units.
+    attenuation_distance: float = math.inf
+    attenuation_color: object = "white"
+    #: How far the shine is drawn out along one direction, as on brushed metal.
+    anisotropy: float = 0.0
+    #: That direction, in radians anticlockwise from the way the surface's
+    #: texture runs across it.
+    anisotropy_rotation: float = 0.0
+    #: The colour of the soft shine of fibres seen along the surface, as on
+    #: velvet; black is none.
+    sheen_color: object = "black"
+    #: How widely that shine spreads from the edge of what is seen.
+    sheen_roughness: float = 1.0
+
+    def _layers(self) -> dict:
+        """What the surface is beyond its colour and its shine, as the renderer reads it; nothing of what it is not."""
+        layers: dict = {}
+        if self.specular != 1.0:
+            layers["specular"] = self.specular
+        if _tint(self.specular_color) != (1.0, 1.0, 1.0):
+            layers["specular_color"] = _color(self.specular_color)
+        if self.ior != 1.5:
+            layers["ior"] = self.ior
+        if self.clearcoat > 0.0:
+            layers["clearcoat"] = {"factor": self.clearcoat, "roughness": self.clearcoat_roughness}
+        if self.transmission > 0.0 or self.diffuse_transmission > 0.0:
+            layers["transmission"] = {
+                "factor": self.transmission, "diffuse": self.diffuse_transmission, "thickness": self.thickness,
+                "attenuation_distance": self.attenuation_distance,
+                "attenuation_color": _color(self.attenuation_color),
+            }
+        if self.anisotropy > 0.0:
+            layers["anisotropy"] = {"strength": self.anisotropy, "rotation": self.anisotropy_rotation}
+        if _tint(self.sheen_color) != (0.0, 0.0, 0.0):
+            layers["sheen"] = {"color": _color(self.sheen_color), "roughness": self.sheen_roughness}
+        return layers
+
+    def _layers_described(self) -> list[str]:
+        layers, notes = self._layers(), []
+        if "specular" in layers:
+            notes.append(f"specular {self.specular:g}")
+        if "specular_color" in layers:
+            notes.append(f"mirroring {_hex(self.specular_color)}")
+        if "ior" in layers:
+            notes.append(f"ior {self.ior:g}")
+        if "clearcoat" in layers:
+            notes.append(f"clearcoat {self.clearcoat:g} roughness {self.clearcoat_roughness:g}")
+        if "transmission" in layers:
+            if self.transmission > 0.0:
+                notes.append(f"transmission {self.transmission:g}")
+            if self.diffuse_transmission > 0.0:
+                notes.append(f"diffuse transmission {self.diffuse_transmission:g}")
+            if self.thickness > 0.0:
+                notes.append(f"{self.thickness:g} thick")
+            if self.attenuation_distance < math.inf:
+                notes.append(f"{_hex(self.attenuation_color)} through {self.attenuation_distance:g}")
+        if "anisotropy" in layers:
+            notes.append(f"anisotropy {self.anisotropy:g}" + (
+                f" turned {math.degrees(self.anisotropy_rotation):.6g}deg" if self.anisotropy_rotation else ""))
+        if "sheen" in layers:
+            notes.append(f"sheen {_hex(self.sheen_color)} roughness {self.sheen_roughness:g}")
+        return notes
 
     def _glow(self) -> Vector:
         """The light given off, in linear red, green and blue."""
@@ -153,6 +255,7 @@ class Material:
                          f"over a shoulder of {self.relief_shoulder:g}")
         if self.normal_texture is not None:
             notes.append(f"facing as {self.normal_texture.describe()} says")
+        notes += self._layers_described()
         if self.unlit:
             notes.append("unlit")
         if self.double_sided:
@@ -166,7 +269,11 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
              emissive_texture=None, metallic: float | None = None, roughness: float | None = None,
              roughness_texture=None, metallic_texture=None, relief=None, relief_depth: float = 1.0,
              relief_shoulder: float = 0.0, normal_texture=None, unlit: bool = False, double_sided: bool = False,
-             alpha: str | float = "opaque") -> Material:
+             alpha: str | float = "opaque", specular: float = 1.0, specular_color="white", ior: float = 1.5,
+             clearcoat: float = 0.0, clearcoat_roughness: float = 0.0, transmission: float = 0.0,
+             diffuse_transmission: float = 0.0, thickness: float = 0.0, attenuation_distance: float = math.inf,
+             attenuation_color="white", anisotropy: float = 0.0, anisotropy_rotation: float | str = 0.0,
+             sheen_color="black", sheen_roughness: float = 1.0) -> Material:
     """A material; every texture and ``relief`` take what :func:`texture` takes.
 
     ``relief`` is a drawing of heights and ``normal_texture`` one of the
@@ -175,6 +282,26 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
     A surface is half rough and not metal unless told otherwise. Where a
     drawing says how rough or how metallic it is, the number is what the
     drawing's white stands for, and is one unless given.
+
+    The rest are glTF's material extensions, each doing nothing until it
+    is given. The amounts and the roughnesses are from 0 to 1.
+
+    - ``clearcoat`` is a clear layer over the surface with a shine of its
+      own, as rough as ``clearcoat_roughness``: lacquer, a glaze.
+    - ``transmission`` lets light through, as glass does, and what is
+      behind is seen through the surface, blurred by its ``roughness``.
+      ``thickness`` is how much of the body it goes through, which bends it
+      by the ``ior``, and white light has become ``attenuation_color`` after
+      ``attenuation_distance`` of it. ``diffuse_transmission`` lets the light
+      on its back out at its front with nothing seen through it, as paper does.
+    - ``anisotropy`` draws the shine out along one direction, as on brushed
+      metal: the way the texture runs across the surface, turned
+      anticlockwise by ``anisotropy_rotation``, in radians or as CSS text
+      such as ``"45deg"``.
+    - ``sheen_color`` is the soft shine of fibres seen along the surface, as
+      on velvet, spread as widely as ``sheen_roughness`` says.
+    - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
+      what colour a surface that is not metal mirrors what it faces head on.
     """
     if isinstance(alpha, str):
         if alpha not in ("opaque", "blend"):
@@ -193,10 +320,44 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
     return Material(color, worn(texture), emissive, float(emissive_strength), worn(emissive_texture),
                     float(metallic), float(roughness), worn(roughness_texture), worn(metallic_texture),
                     worn(relief), float(relief_depth), float(relief_shoulder), worn(normal_texture),
-                    bool(unlit), bool(double_sided), alpha)
+                    bool(unlit), bool(double_sided), alpha,
+                    specular=_share("specular", specular), specular_color=_read(specular_color),
+                    ior=number("ior", ior, "an index of refraction, 1 or more", least=1.0),
+                    clearcoat=_share("clearcoat", clearcoat),
+                    clearcoat_roughness=_share("clearcoat_roughness", clearcoat_roughness),
+                    transmission=_share("transmission", transmission),
+                    diffuse_transmission=_share("diffuse_transmission", diffuse_transmission),
+                    thickness=number("thickness", thickness, "a number of units, 0 or more", least=0.0),
+                    attenuation_distance=_attenuation(attenuation_distance),
+                    attenuation_color=_read(attenuation_color), anisotropy=_share("anisotropy", anisotropy),
+                    anisotropy_rotation=angles.read("anisotropy_rotation", anisotropy_rotation),
+                    sheen_color=_read(sheen_color), sheen_roughness=_share("sheen_roughness", sheen_roughness))
 
 
 _as_material = material
+
+
+def _share(name: str, amount: float) -> float:
+    return number(name, amount, "a number from 0 to 1", least=0.0, most=1.0)
+
+
+def _attenuation(distance: float) -> float:
+    distance = endless("attenuation_distance", distance)
+    if not distance > 0.0:
+        raise ValueError("a material's attenuation_distance is more than 0 units, or math.inf for a body that "
+                         f"colours nothing, not {distance!r}")
+    return distance
+
+
+def _read(color):
+    """A colour as it was given, once it is known to be one."""
+    _color(color)
+    return color
+
+
+def _tint(color) -> Vector:
+    """The red, green and blue of a colour whose alpha says nothing."""
+    return _color(color)[:3]
 
 
 # A map of roughness, in green, and metal, in blue, from a drawing of each

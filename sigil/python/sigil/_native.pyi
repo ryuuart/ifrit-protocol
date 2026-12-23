@@ -940,11 +940,16 @@ class World:
         of the frame's, where the frame stays.
 
         `scene` is a dictionary of `camera`, `background`, `ambient`,
-        `lights`, `objects`, `exposure`, `bloom` and `tonemap`. `textures`
-        maps every texture name the scene's materials wear to an `Image`, or to the
-        name of a surface of the frame the world is drawn in, which the
+        `lights`, `objects`, `exposure`, `bloom` and `tonemap`, and of an
+        `environment` where it has one. What a material, a light or the
+        ambient light has beyond the plain ones (a material's `specular`,
+        `specular_color`, `ior`, `clearcoat`, `transmission`, `anisotropy` and
+        `sheen`, a light's `radius`, the ambient light's `ground`) is in its
+        dictionary only where it has it. `textures` maps every texture name
+        the scene's materials wear, and its environment's, to an `Image`, or
+        to the name of a surface of the frame the world is drawn in, which the
         world then reads on the device; a name that is not in it is
         forgotten. A texture is read as colour where a material wears it
-        as its colour or its light, and as numbers where one wears it as
-        its surface map or its normals.
+        as its colour or its light and where it is the environment, and as
+        numbers where a material wears it as its surface map or its normals.
         """

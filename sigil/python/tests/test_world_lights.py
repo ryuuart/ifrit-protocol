@@ -1,0 +1,50 @@
+"""Lights that have a size: a lamp and a spot that shine from a ball, and a rectangle of light."""
+
+import math
+
+import pytest
+
+from sigil.world import lamp, lumens, rect_light, scene, spot
+
+
+def test_a_light_from_a_ball_says_how_large_it_is():
+    assert lamp().radius == spot().radius == 0.0
+    assert "radius" not in lamp()._lower() and "radius" not in spot()._lower()
+    assert lamp(radius=0.5)._lower() == {**lamp()._lower(), "radius": 0.5}
+    assert spot(radius=0.5)._lower() == {**spot()._lower(), "radius": 0.5}
+    assert lamp((1, 2, 3), radius=0.5, range=9, shadows=True).describe() == (
+        "lamp at (1 2 3) #ffffff 1e+06 lumens from a ball of radius 0.5 reaching 9 casting shadows")
+    assert "lumens from a ball of radius 0.5 whole within" in spot(radius=0.5).describe()
+    for made in (lamp, spot):
+        for refused in (-1, math.nan, math.inf):
+            with pytest.raises(ValueError, match="'radius' takes"):
+                made(radius=refused)
+
+
+def test_a_rectangle_of_light_is_a_light_of_a_scene():
+    window = rect_light((0, 2, 3), (0, 1, 0), width=2, height=0.5, color="#ffeecc", intensity=5000, range=8)
+    assert scene([window]).lights == (window,)
+    assert window.describe() == ("rectangle of light 2 by 0.5 at (0 2 3) toward (0 1 0) #ffeecc 5000 lumens reaching 8")
+    assert window._lower() == {
+        "kind": "rect", "position": (0.0, 2.0, 3.0), "target": (0.0, 1.0, 0.0), "width": 2.0, "height": 0.5,
+        "color": pytest.approx((1.0, 238 / 255, 204 / 255, 1.0)), "intensity": 5000.0, "range": 8.0,
+    }
+    for name in ("width", "height"):
+        for refused in (0, -1, math.nan):
+            with pytest.raises(ValueError, match=name):
+                rect_light(**{name: refused})
+    with pytest.raises(ValueError, match="a light's range is more than 0"):
+        rect_light(range=0)
+    with pytest.raises(ValueError, match="toward a target that is not where it stands"):
+        rect_light((1, 1, 1), (1, 1, 1))
+
+
+def test_the_lumens_of_a_rectangle_go_out_of_one_face():
+    # Far off it is a point that sends its light one way, a quarter of the lumens a lamp takes.
+    assert lumens(100, 1000, width=2, height=1) == pytest.approx(lumens(100, 1000) / 4, rel=1e-5)
+    # Close to, it is all a surface sees, and its light is spread over all of it.
+    assert lumens(100, 1e-3, width=2, height=1) == pytest.approx(100 * 2 * 1, rel=1e-2)
+    with pytest.raises(ValueError, match="give lumens\\(\\) both"):
+        lumens(100, 1, width=2)
+    with pytest.raises(ValueError, match="height is more than 0"):
+        lumens(100, 1, width=2, height=0)

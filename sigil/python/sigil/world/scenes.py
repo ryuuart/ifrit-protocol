@@ -10,9 +10,10 @@ from sigil import compositor as composition
 from sigil._bound import bind
 from sigil._device import device
 from sigil.painter import Painter, Staged, sources
-from .lights import Lamp, Spot, Sun
-from .materials import _SURFACE_MAP, NORMALS, Material, Texture, _is_maker
+from .lights import Lamp, RectLight, Spot, Sun
+from .materials import _SURFACE_MAP, NORMALS, Material, Texture, _is_drawing, _is_maker
 from .objects import Object
+from .surroundings import Environment, environment as _as_environment
 from .values import _color, _hex
 from .view import Camera
 
@@ -31,11 +32,13 @@ class Scene:
     objects: tuple[Object, ...] = ()
     lights: tuple = ()
     camera: Camera = Camera()
-    #: What is seen where no object is, or ``None`` to leave the frame
-    #: see-through there for what a composition puts under the world.
+    #: What is seen where no object is: a colour, the scene's
+    #: ``environment``, or ``None`` to leave the frame see-through there for
+    #: what a composition puts under the world.
     background: object | None = None
-    #: Light that reaches every surface from every side.
-    ambient: float = 80.0
+    #: Light that reaches every surface from every side, in candela per
+    #: square metre; ``None`` where an ``environment`` is all of it.
+    ambient: float | None = 80.0
     ambient_color: object = "white"
     #: How many times brighter what is lit, and what gives off light, is
     #: seen, before the bloom and the tonemap. The background and unlit
@@ -47,6 +50,12 @@ class Scene:
     #: The background and unlit surfaces keep their colours under every
     #: tonemap, unless there is a bloom, which the whole frame's follows.
     tonemap: str = "tony"
+    #: With a colour the ambient light is of two, as under a sky:
+    #: ``ambient_color`` from above and this from below.
+    ambient_ground: object | None = None
+    #: The surroundings as a panorama, which light the scene in place of the
+    #: ambient light and are what a smooth surface mirrors.
+    environment: Environment | None = None
 
     def _keys(self) -> list[str]:
         """Each object's key: its own, or its place among the objects."""
@@ -57,21 +66,25 @@ class Scene:
         return keys
 
     def _worn(self) -> dict[str, Texture]:
-        """Every drawing the scene's materials wear, under the name it is rasterised by.
+        """Every drawing the scene's materials wear, and its panorama, under the name it is rasterised by.
 
         A drawing is named for the first object that wears it and the part
-        it plays there, and shared by every object that wears it.
+        it plays there, and shared by every object that wears it. The
+        panorama is shared with the objects that wear it too.
         """
         named: dict[str, Texture] = {}
-        seen: dict[tuple, str] = {}
+        seen: set[tuple] = set()
+
+        def take(name: str, worn: Texture | None) -> None:
+            if worn is not None and worn._identity() not in seen:
+                seen.add(worn._identity())
+                named[name] = worn
+
         for key, item in zip(self._keys(), self.objects):
             for part, worn in _parts(item.material):
-                if worn is None:
-                    continue
-                identity = _identity(worn)
-                if identity not in seen:
-                    seen[identity] = f"{key} {part}"
-                    named[seen[identity]] = worn
+                take(f"{key} {part}", worn)
+        if self.environment is not None:
+            take("environment", self.environment.texture)
         return named
 
     def _staged(self, painter) -> tuple[dict, dict[str, object]]:
@@ -84,7 +97,7 @@ class Scene:
         composition, so it is made on the graphics device and read there.
         """
         worn = self._worn()
-        names = {_identity(texture): name for name, texture in worn.items()}
+        names = {texture._identity(): name for name, texture in worn.items()}
         shown: dict[str, composition.Node] = {}
         wears: dict[str, object] = {}
 
@@ -92,7 +105,7 @@ class Scene:
             """A drawing as a composition reads it: itself, the maker painted, or the picture or image held."""
             if isinstance(texture.source, composition.Node):
                 return texture.source
-            name = names[_identity(texture)]
+            name = names[texture._identity()]
             if name not in shown:
                 held = texture.source
                 shown[name] = composition.Source(painter.name(held) if _is_maker(held) else painter.hold(held))
@@ -100,11 +113,7 @@ class Scene:
 
         def surface(node: composition.Node, sized: Texture) -> str:
             """The surface a composition makes at the size and density a drawing is worn at."""
-            held = sized.source
-            # An image's pixel is a unit, since it has no others.
-            width, height = (held.width, held.height) if isinstance(held, _native.Image) else (
-                sized.width, sized.height)
-            name = painter.show(node, width, height, sized.density, "texture")
+            name = painter.show(node, *sized._size(), sized.density, "texture")
             wears[name] = name
             return name
 
@@ -112,7 +121,7 @@ class Scene:
             if texture is None:
                 return None
             if isinstance(texture.source, _native.Image):
-                name = "image of " + names[_identity(texture)]
+                name = "image of " + names[texture._identity()]
                 wears[name] = texture.source
                 return name
             return surface(source(texture), texture)
@@ -154,24 +163,41 @@ class Scene:
                     "surface_texture": surface_map(made.roughness_texture, made.metallic_texture),
                     "normal_texture": normals(made),
                     "unlit": made.unlit, "double_sided": made.double_sided, "alpha": made.alpha,
+                    **made._layers(),
                 },
             })
+        ambient = {"color": _color(self.ambient_color), "brightness": 0.0 if self.ambient is None else self.ambient}
+        if self.ambient_ground is not None:
+            ambient["ground"] = _color(self.ambient_ground)
+        surrounded = isinstance(self.background, Environment)
         lowered = {
             "camera": self.camera._lower(),
-            "background": (0.0, 0.0, 0.0, 0.0) if self.background is None else _color(self.background),
-            "ambient": {"color": _color(self.ambient_color), "brightness": self.ambient},
+            "background": ((0.0, 0.0, 0.0, 1.0) if surrounded else (0.0, 0.0, 0.0, 0.0) if self.background is None
+                           else _color(self.background)),
+            "ambient": ambient,
             "lights": [light._lower() for light in self.lights],
             "objects": objects,
             "exposure": self.exposure,
             "bloom": self.bloom,
             "tonemap": self.tonemap,
         }
+        if self.environment is not None:
+            lowered["environment"] = {
+                "texture": drawing(self.environment.texture), "brightness": self.environment.brightness,
+                "rotation": self.environment.rotation, "shown": surrounded,
+            }
         return lowered, wears
 
     def describe(self) -> str:
         """The scene as text, for reading and for comparing."""
-        notes = ["background " + ("none" if self.background is None else _hex(self.background)),
-                 f"ambient {_hex(self.ambient_color)} {self.ambient:g}", f"tonemap {self.tonemap}"]
+        background = ("none" if self.background is None else "its environment"
+                      if isinstance(self.background, Environment) else _hex(self.background))
+        if self.environment is not None:
+            around = self.environment.describe()
+        else:
+            around = f"ambient {_hex(self.ambient_color)} {self.ambient:g}" + (
+                "" if self.ambient_ground is None else f" over {_hex(self.ambient_ground)}")
+        notes = [f"background {background}", around, f"tonemap {self.tonemap}"]
         if self.exposure != 1.0:
             notes.append(f"exposure {self.exposure:g}")
         if self.bloom is not None:
@@ -188,14 +214,44 @@ def _parts(made: Material) -> tuple:
             ("metal", made.metallic_texture), ("relief", made.relief), ("facing", made.normal_texture))
 
 
-def _identity(worn: Texture) -> tuple:
-    return (id(worn.source), worn.width, worn.height, worn.density)
+def _seen(background, around: Environment | None):
+    """What is seen where no object is: a colour as it was given, or the scene's own environment."""
+    if not (isinstance(background, Environment) or _is_drawing(background)):
+        _color(background)
+        return background
+    if around is None:
+        raise ValueError("a background that is a panorama is the scene's environment, seen: "
+                         "give the same one as scene(environment=...)")
+    # A drawing given on its own says nothing of how fine it is, how bright it is or how far it is turned.
+    if isinstance(background, Environment):
+        same = around._is(background)
+    elif isinstance(background, Texture):
+        same = background._identity() == around.texture._identity()
+    else:
+        same = background is around.texture.source
+    if not same:
+        raise ValueError("a scene has one panorama, its environment, and this background is another: "
+                         "give both the same one, or a background that is a colour")
+    return around
 
 
-def scene(*things, camera: Camera | None = None, background=None, ambient: float = 80.0,
-          ambient_color="white", exposure: float = 1.0, bloom: float | None = None,
-          tonemap: str = "tony") -> Scene:
+def scene(*things, camera: Camera | None = None, background=None, ambient: float | None = None,
+          ambient_color="white", ambient_ground=None, environment=None, exposure: float = 1.0,
+          bloom: float | None = None, tonemap: str = "tony") -> Scene:
     """A scene of objects and lights, in any order; lists of them are taken apart and ``None`` is skipped.
+
+    ``ambient`` is light that reaches every surface from every side, in
+    candela per square metre and 80 unless given. With an
+    ``ambient_ground`` it is of two colours, as under a sky:
+    ``ambient_color`` from straight above and the ground's from straight
+    below, and a surface is lit by each as far as it faces it.
+
+    ``environment`` is the surroundings as a panorama, as
+    :func:`~sigil.world.environment` makes one or as whatever that takes. It
+    lights the scene in place of the ambient light, and a smooth surface
+    mirrors it. Given as the ``background`` too, it is seen where no
+    object is; a background is otherwise a colour, or ``None`` for a frame
+    that is see-through there.
 
     ``exposure`` is how many times brighter the light in the scene is
     seen: 0.5 is half of it, which leaves room for what would be brighter
@@ -226,13 +282,15 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
             return
         if isinstance(thing, Object):
             objects.append(thing)
-        elif isinstance(thing, (Sun, Lamp, Spot)):
+        elif isinstance(thing, (Sun, Lamp, Spot, RectLight)):
             lights.append(thing)
         elif isinstance(thing, Camera):
             seen = thing
         elif isinstance(thing, (list, tuple)) or hasattr(thing, "__next__"):
             for inner in thing:
                 take(inner)
+        elif isinstance(thing, Environment):
+            raise TypeError("a scene has one environment, and it is given by name: scene(..., environment=...)")
         else:
             raise TypeError(f"a scene is made of objects, lights and a camera, not {thing!r}")
 
@@ -241,10 +299,22 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
         raise ValueError(f"'{tonemap}' is not a tonemap: use {', '.join(TONEMAPS)}")
     if not 0 < exposure < math.inf:
         raise ValueError(f"a scene's exposure is more than 0, not {exposure!r}")
+    tinted = _color(ambient_color)[:3] != (1.0, 1.0, 1.0)
+    if ambient_ground is not None:
+        _color(ambient_ground)
+    around = environment if environment is None or isinstance(environment, Environment) else _as_environment(environment)
+    if around is None:
+        ambient = 80.0 if ambient is None else float(ambient)
+    else:
+        given = [name for name, said in (("ambient", ambient is not None), ("ambient_color", tinted),
+                                         ("ambient_ground", ambient_ground is not None)) if said]
+        if given:
+            raise ValueError("a scene's environment is all of the light around it, in place of the ambient light: "
+                             f"drop {' and '.join(given)}, or drop environment")
     if background is not None:
-        _color(background)
-    made = Scene(tuple(objects), tuple(lights), seen or Camera(), background, float(ambient),
-                 ambient_color, float(exposure), None if bloom is None else float(bloom), tonemap)
+        background = _seen(background, around)
+    made = Scene(tuple(objects), tuple(lights), seen or Camera(), background, ambient, ambient_color,
+                 float(exposure), None if bloom is None else float(bloom), tonemap, ambient_ground, around)
     made._keys()
     return made
 
