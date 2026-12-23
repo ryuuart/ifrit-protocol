@@ -1,6 +1,6 @@
 //! The renderer's material with what it leaves out: a surface that is not
-//! lit is not taken through the scene's tone curve either, and one may have
-//! a sheen.
+//! lit is not taken through the scene's tone curve either, one may have a
+//! sheen, and what is seen through one keeps its colour.
 
 use bevy::asset::uuid_handle;
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -16,6 +16,7 @@ pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
 
 /// The shader of a surface that has more than the renderer's material.
 const FRAGMENT: Handle<Shader> = uuid_handle!("2f0c8d0e-6a5b-4b0f-9b57-0d3f0a1c7e41");
+const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
 
 /// Tells the renderer of the material and of its shaders, which have to be
@@ -30,6 +31,7 @@ impl Plugin for Finishing {
         for (handle, source, path) in [
             (FRAGMENT, include_str!("finish.wesl"), "embedded://sigil_world/world/finish.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
+            (THROUGH, include_str!("through.wesl"), "embedded://sigil_world/world/through.wesl"),
         ] {
             shaders
                 .insert(handle.id(), Shader::from_wesl(source, path))
@@ -56,6 +58,10 @@ pub(super) struct Added {
     lit: bool,
     /// A sheen that shows: linear red, green and blue, and how rough it is.
     sheen: Option<Vec4>,
+    /// Whether the frame behind the surface is seen through it.
+    through: bool,
+    /// Whether a rectangle of light is among the lights of the scene.
+    rectangles: bool,
 }
 
 /// What the shader is given of a material.
@@ -73,20 +79,20 @@ impl From<&Added> for Given {
 }
 
 /// The renderer's material `base` with what a `material` asks for that it
-/// leaves out.
-pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material) -> Finish {
+/// leaves out, in a scene that has `rectangles` of light or none.
+pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material, rectangles: bool) -> Finish {
     let sheen = material.sheen.and_then(|sheen| {
         let tint = color(sheen.color).to_linear().to_vec3();
         // Light is what makes a sheen, and a black one sends none back.
         (!material.unlit && tint.max_element() > 0.0).then(|| tint.extend(sheen.roughness))
     });
-    Finish {
-        base,
-        extension: Added {
-            lit: !material.unlit,
-            sheen,
-        },
-    }
+    let extension = Added {
+        lit: !material.unlit,
+        sheen,
+        through: base.specular_transmission > 0.0,
+        rectangles: rectangles && !material.unlit,
+    };
+    Finish { base, extension }
 }
 
 /// What tells the pipelines of materials apart.
@@ -94,6 +100,8 @@ pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material) 
 pub(super) struct Kind {
     lit: bool,
     sheen: bool,
+    through: bool,
+    rectangles: bool,
 }
 
 impl From<&Added> for Kind {
@@ -101,6 +109,8 @@ impl From<&Added> for Kind {
         Self {
             lit: added.lit,
             sheen: added.sheen.is_some(),
+            through: added.through,
+            rectangles: added.rectangles,
         }
     }
 }
@@ -121,14 +131,28 @@ impl MaterialExtension for Added {
         if fragment.shader_defs.contains(&ShaderDefVal::from("PREPASS_PIPELINE")) {
             return Ok(());
         }
+        let defines = &mut fragment.shader_defs;
+        let in_range = ShaderDefVal::from("TONEMAP_IN_SHADER");
         if !kind.lit {
-            fragment.shader_defs.retain(|define| *define != "TONEMAP_IN_SHADER".into());
+            defines.retain(|define| *define != in_range);
+        }
+        if kind.through {
+            // The renderer's own stage for what is seen through is left out,
+            // and with it the curve, which would be drawn over what is seen
+            // through as well: the shader draws it over the surface alone.
+            if defines.contains(&in_range) {
+                defines.push("THROUGH_IN_RANGE".into());
+            }
+            let stage = ShaderDefVal::from("STANDARD_MATERIAL_SPECULAR_TRANSMISSION");
+            defines.retain(|define| *define != in_range && *define != stage);
         }
         // Every other surface keeps the renderer's own shader, and costs what
         // it would with nothing added.
-        if kind.sheen {
-            fragment.shader = FRAGMENT;
-            fragment.shader_defs.push("SHEEN".into());
+        for (added, define) in [(kind.sheen, "SHEEN"), (kind.through, "THROUGH"), (kind.rectangles, "RECTANGLES")] {
+            if added {
+                fragment.shader = FRAGMENT;
+                defines.push(define.into());
+            }
         }
         Ok(())
     }

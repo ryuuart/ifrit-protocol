@@ -309,9 +309,10 @@ pub struct Transmission {
     /// How much of the light that falls on the back of the surface is
     /// scattered out of its front, as through paper or a leaf, from 0 to 1.
     pub diffuse: f32,
-    /// How thick the body under the surface is, in the scene's units; what
-    /// is seen through it is bent by that much glass. 0 is a thin sheet,
-    /// which bends nothing.
+    /// How thick the body under the surface is, in the units of its mesh, so
+    /// that it grows with the object's scale; what is seen through it is
+    /// bent by that much glass. 0 is a thin sheet, which bends and colours
+    /// nothing.
     pub thickness: f32,
     /// How far light goes through the body before it has taken on
     /// `attenuation_color`, in the scene's units; infinite for a body that

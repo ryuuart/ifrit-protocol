@@ -10,13 +10,19 @@ use super::finish::{Finish, finish};
 use super::textures::Worn;
 use crate::scene::{self, Alpha, Anisotropy, Clearcoat, Transmission};
 
-pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> Finish {
+/// `rectangles` is whether a rectangle of light is among the scene's lights.
+pub(super) fn build_material(
+    material: &scene::Material,
+    textures: &HashMap<String, Worn>,
+    rectangles: bool,
+) -> Finish {
     let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
     // The renderer takes the light a surface gives off through the camera's
     // exposure; what it is given is what that leaves as stated at an
     // exposure of one.
     let [red, green, blue] = material.emissive.map(|part| part / Exposure::default().exposure());
-    let transmission = material.transmission.clone().unwrap_or(Transmission {
+    // A surface that is not lit shows its colour, and nothing through it.
+    let transmission = material.transmission.clone().filter(|_| !material.unlit).unwrap_or(Transmission {
         factor: 0.0,
         ..Transmission::default()
     });
@@ -39,7 +45,7 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
             // workaround: the renderer squares a roughness into the width of
             // a shine, and squares it once more where the shine is drawn out,
             // which leaves it a hair wide. The root takes one square back.
-            material.roughness.sqrt()
+            material.roughness.max(0.0).sqrt()
         } else {
             material.roughness
         },
@@ -68,7 +74,7 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         },
         ..default()
     };
-    finish(base, material)
+    finish(base, material, rectangles)
 }
 
 /// What a surface that is not metal mirrors head on, as the renderer counts

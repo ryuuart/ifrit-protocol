@@ -38,6 +38,8 @@ pub(super) struct Body<'a> {
     pub(super) material: &'a Handle<Finish>,
     pub(super) described: &'a scene::Material,
     pub(super) textures: &'a HashMap<String, Worn>,
+    /// Whether a rectangle of light is among the scene's lights.
+    pub(super) rectangles: bool,
 }
 
 impl Bodies {
@@ -99,7 +101,7 @@ impl Bodies {
 
 fn material(shade: Shade, body: &Body<'_>) -> Finish {
     let [red, green, blue, alpha] = shade.map(|part| f32::from(part) / 255.0);
-    let mut finish = build_material(body.described, body.textures);
+    let mut finish = build_material(body.described, body.textures, body.rectangles);
     finish.base.base_color = color(sigil_core::Color::rgba(red, green, blue, alpha));
     finish
 }

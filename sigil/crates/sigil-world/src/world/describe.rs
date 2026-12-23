@@ -11,6 +11,7 @@ use bevy::light::TransmittedShadowReceiver;
 use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::post_process::bloom::Bloom;
+use bevy::pbr::{ScreenSpaceTransmission, ScreenSpaceTransmissionQuality};
 use bevy::prelude::*;
 use sigil_core::{Error, Result};
 
@@ -146,6 +147,8 @@ impl World {
             world.entity_mut(self.camera).insert(light);
         }
 
+        let rectangles = has_rectangles(&scene.lights);
+        let relit = rectangles != has_rectangles(&self.lit);
         if self.lit != scene.lights {
             for entity in self.lights.drain(..) {
                 world.despawn(entity);
@@ -181,8 +184,8 @@ impl World {
                         let mesh = build_mesh(&object.mesh, &object.material);
                         let _ = world.resource_mut::<Assets<Mesh>>().insert(placed.mesh.id(), mesh);
                     }
-                    if placed.described.material != object.material {
-                        let material = build_material(&object.material, &self.textures);
+                    if relit || placed.described.material != object.material {
+                        let material = build_material(&object.material, &self.textures, rectangles);
                         let _ = world
                             .resource_mut::<Assets<Finish>>()
                             .insert(placed.material.id(), material);
@@ -198,7 +201,7 @@ impl World {
                     let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
                     let material = world
                         .resource_mut::<Assets<Finish>>()
-                        .add(build_material(&object.material, &self.textures));
+                        .add(build_material(&object.material, &self.textures, rectangles));
                     let entity = if object.instances.is_some() {
                         world.spawn((transform, Visibility::default())).id()
                     } else {
@@ -230,8 +233,9 @@ impl World {
                     material: &placed.material,
                     described: &object.material,
                     textures: &self.textures,
+                    rectangles,
                 };
-                if placed.described.material != object.material {
+                if relit || placed.described.material != object.material {
                     bodies.repaint(world, &body);
                 }
                 if placed.described.instances.as_ref() != Some(instances) {
@@ -249,6 +253,15 @@ impl World {
         let far = depth.deepest.max(scene.camera.far);
         let mut camera = world.entity_mut(self.camera);
         camera.insert(lit_parts(far));
+        let steps = glasses(&scene.objects).min(LAYERS);
+        if steps != camera.get::<ScreenSpaceTransmission>().map_or(0, |through| through.steps) {
+            if steps == 0 {
+                camera.remove::<ScreenSpaceTransmission>();
+            } else {
+                let quality = ScreenSpaceTransmissionQuality::High;
+                camera.insert(ScreenSpaceTransmission { steps, quality });
+            }
+        }
         // With a perspective this cuts nothing off, and leaves out the lights
         // whose reach begins beyond it.
         if let Some(mut projection) = camera.get_mut::<Projection>()
@@ -267,6 +280,25 @@ impl World {
         self.described = Some(scene.clone());
         Ok(())
     }
+}
+
+/// How many times at most the frame is copied for what is seen through a
+/// surface. Bodies seen through are drawn from the farthest to the nearest,
+/// and those drawn from one copy are not seen through each other.
+const LAYERS: usize = 4;
+
+/// How many bodies of a scene the frame behind them is seen through.
+fn glasses(objects: &[scene::Object]) -> usize {
+    let seen_through = |object: &&scene::Object| {
+        let through = object.material.transmission.as_ref().is_some_and(|transmission| transmission.factor > 0.0);
+        through && !object.material.unlit
+    };
+    let bodies = |object: &scene::Object| object.instances.as_ref().map_or(1, |instances| instances.places().len());
+    objects.iter().filter(seen_through).map(bodies).sum()
+}
+
+fn has_rectangles(lights: &[Light]) -> bool {
+    lights.iter().any(|light| matches!(light, Light::Rect { .. }))
 }
 
 /// Has the light that comes through a body from behind blocked by what

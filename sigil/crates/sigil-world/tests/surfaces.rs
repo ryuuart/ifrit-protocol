@@ -7,10 +7,11 @@ mod common;
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
-use common::{Opened, SIZE, WHITE, flat, light, object, pixel};
+use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Anisotropy, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Transmission,
+    Ambient, Anisotropy, Camera, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Tonemap,
+    Transmission, World,
 };
 
 const BLACK: Color = Color::BLACK;
@@ -94,17 +95,17 @@ fn what_a_surface_mirrors_head_on_is_its_iors_share_in_its_specular_and_colour()
     let [glass, ..] = shown(plain.clone());
     assert!(glass > 0.05, "{glass}");
     assert_eq!(shown(Material { specular: 0.0, ..plain.clone() }), [0.0; 3]);
-    let near = |got: f32, times: f32| (got / glass / times - 1.0).abs() < 0.12;
+    let times = |got: f32, times: f32| (got / glass / times - 1.0).abs() < 0.12;
     let [half, ..] = shown(Material { specular: 0.5, ..plain.clone() });
-    assert!(near(half, 0.5), "{half} is not half of {glass}");
+    assert!(times(half, 0.5), "{half} is not half of {glass}");
     // The share of an ior is ((ior - 1) / (ior + 1)) squared.
     let [diamond, ..] = shown(Material { ior: 2.42, ..plain.clone() });
-    assert!(near(diamond, 4.31), "{diamond} is not 4.3 times {glass}");
+    assert!(times(diamond, 4.31), "{diamond} is not 4.3 times {glass}");
     let [air, ..] = shown(Material { ior: 1.0, ..plain.clone() });
     assert_eq!(air, 0.0);
     let warm = Color::rgb(1.0, 0.735_36, 0.0);
     let [red, green, blue] = shown(Material { specular_color: warm, ..plain });
-    assert!(near(red, 1.0) && near(green, 0.5) && blue == 0.0, "{red} {green} {blue} of {glass}");
+    assert!(times(red, 1.0) && times(green, 0.5) && blue == 0.0, "{red} {green} {blue} of {glass}");
 
     // A metal mirrors its own colour, whatever these say.
     let metal = Material { color: Color::rgb(0.5, 0.4, 0.3), metallic: 1.0, roughness: 0.6, ..Material::default() };
@@ -347,4 +348,213 @@ fn a_layer_measured_in_what_measures_nothing_is_refused() {
         assert!(refused.contains("the object 'ball'") && refused.contains(says), "{refused}");
     }
     assert_eq!(world.render(&good).unwrap(), before);
+}
+
+/// Clear glass: it mirrors nothing, bends nothing and has no colour.
+fn clear() -> Material {
+    let transmission = Some(Transmission::default());
+    Material { transmission, ior: 1.0, roughness: 0.0, ..Material::default() }
+}
+
+/// What stands behind glass in these cases: a lit ball, a sheet that is not
+/// lit, one that is black, and the background round them.
+fn behind(background: Color, tonemap: Tonemap, bloom: Option<f32>) -> Scene {
+    let at = |[x, y]: [f32; 2], object: Object| Object { translation: [x, y, -1.0], ..object };
+    let patch = Mesh::Rectangle { width: 0.7, height: 0.7 };
+    let objects = vec![
+        at([-0.45, 0.45], object("lit", Mesh::Sphere { radius: 0.35 }, Material::default())),
+        at([0.45, 0.45], object("not lit", patch.clone(), unlit(Color::rgb(0.9, 0.35, 0.1)))),
+        at([-0.45, -0.45], object("black", patch, unlit(BLACK))),
+    ];
+    Scene { background, tonemap, bloom, ..under(sun(0.6), objects) }
+}
+
+fn pane(material: Material) -> Object {
+    object("pane", Mesh::Rectangle { width: 9.0, height: 9.0 }, material)
+}
+
+fn most_apart(one: &[u8], other: &[u8]) -> u8 {
+    one.iter().zip(other).map(|(one, other)| one.abs_diff(*other)).max().unwrap()
+}
+
+#[test]
+fn a_scene_seen_through_clear_glass_is_the_scene() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let grey = Color::rgb(0.3, 0.4, 0.5);
+    for tonemap in [Tonemap::None, Tonemap::Tony, Tonemap::Aces, Tonemap::AgX] {
+        for bloom in [None, Some(0.2)] {
+            let mut scene = behind(grey, tonemap, bloom);
+            let bare = world.render(&scene).unwrap();
+            // The black sheet is black, and no light is lost round it.
+            scene.objects.push(pane(clear()));
+            let through = world.render(&scene).unwrap();
+            let apart = most_apart(&bare, &through);
+            assert!(apart <= 2, "{apart} apart with {tonemap:?} and a bloom of {bloom:?}");
+        }
+    }
+}
+
+#[test]
+fn a_see_through_background_is_as_see_through_behind_glass() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    for background in [Color::rgba(0.3, 0.4, 0.5, 0.5), Color::rgba(0.0, 0.0, 0.0, 0.0)] {
+        for bloom in [None, Some(0.2)] {
+            let mut scene = behind(background, Tonemap::Tony, bloom);
+            let into = |world: &mut World, scene: &Scene| {
+                let texture = opened.texture(SIZE, SIZE);
+                world.render_into(scene, &texture.create_view(&wgpu::TextureViewDescriptor::default())).unwrap();
+                opened.read(&texture)
+            };
+            let bare = into(&mut world, &scene);
+            scene.objects.push(pane(clear()));
+            let apart = most_apart(&bare, &into(&mut world, &scene));
+            assert!(apart <= 3, "{apart} apart over {background:?} with a bloom of {bloom:?}");
+        }
+    }
+    // Glass that lets half of it through covers half of what is open.
+    let mut scene = behind(Color::rgba(0.0, 0.0, 0.0, 0.0), Tonemap::None, None);
+    let mut half = clear();
+    half.transmission = Some(Transmission { factor: 0.5, ..Transmission::default() });
+    scene.objects = vec![pane(half)];
+    let [.., alpha] = pixel(&world.render(&scene).unwrap(), 32, 32);
+    assert!((126..=129).contains(&alpha), "{alpha}");
+}
+
+#[test]
+fn glass_colours_what_is_seen_through_it_by_its_own_colour_and_its_depth() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut shown = |look: Material, scale: f32| {
+        let scene = Scene {
+            background: Color::WHITE,
+            ..under(sun(0.0), vec![Object { scale: [scale; 3], ..pane(look) }])
+        };
+        light(pixel(&world.render(&scene).unwrap(), 32, 32))
+    };
+    let close = |got: [f32; 3], want: [f32; 3]| got.iter().zip(want).all(|(got, want)| (got - want).abs() < 0.015);
+    let blue = Color::rgb(0.2, 0.5, 1.0);
+    let [red, green, _] = light([51, 128, 255, 255]);
+    let own = shown(Material { color: blue, ..clear() }, 1.0);
+    assert!(close(own, [red, green, 1.0]), "{own:?}");
+    let deep = |thickness: f32, distance: f32| {
+        let transmission = Transmission {
+            thickness,
+            attenuation_distance: distance,
+            attenuation_color: blue,
+            ..Transmission::default()
+        };
+        Material { transmission: Some(transmission), ..clear() }
+    };
+    // A thickness of the distance takes on the colour, twice that twice over,
+    // and a thickness grows with the object.
+    let once = shown(deep(0.5, 0.5), 1.0);
+    assert!(close(once, [red, green, 1.0]), "{once:?}");
+    for twice in [shown(deep(1.0, 0.5), 1.0), shown(deep(0.5, 0.5), 2.0)] {
+        assert!(close(twice, [red * red, green * green, 1.0]), "{twice:?}");
+    }
+    for none in [shown(deep(0.0, 0.5), 1.0), shown(deep(0.5, f32::INFINITY), 1.0)] {
+        assert!(close(none, [1.0; 3]), "{none:?}");
+    }
+    // What glass mirrors does not come through it, and nothing comes through
+    // a metal.
+    let mirrored = shown(Material { ior: 1.5, ..clear() }, 1.0);
+    assert!(close(mirrored, [0.96; 3]), "{mirrored:?}");
+    let metal = shown(Material { metallic: 1.0, ..clear() }, 1.0);
+    assert!(close(metal, [0.0; 3]), "{metal:?}");
+    // A coat over it mirrors its own part.
+    let coated = shown(Material { clearcoat: Some(Clearcoat::default()), ..clear() }, 1.0);
+    assert!(close(coated, [0.96; 3]), "{coated:?}");
+}
+
+/// A white half on the right of a black frame, some way behind.
+fn halves(object: Object) -> Scene {
+    let half = Object {
+        translation: [2.0, 0.0, -2.0],
+        ..self::object("half", Mesh::Rectangle { width: 4.0, height: 9.0 }, unlit(Color::WHITE))
+    };
+    Scene { background: BLACK, ..under(sun(0.0), vec![half, object]) }
+}
+
+#[test]
+fn a_thick_body_of_glass_bends_what_is_behind_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut shown = |ior: f32, thickness: f32| {
+        let transmission = Some(Transmission { thickness, ..Transmission::default() });
+        world.render(&halves(ball(Material { transmission, ior, ..clear() }))).unwrap()
+    };
+    // 0.6 of the way out the ball's face leans that far aside. Light bends
+    // toward the middle in glass, so there the other half is seen.
+    let through = |frame: &[u8]| [bright(frame, 32 - 19, 32), bright(frame, 32 + 19, 32)];
+    let [left, right] = through(&shown(1.5, 0.0));
+    assert!(left < 0.01 && right > 0.8, "a thin one shows {left} and {right}");
+    let [left, right] = through(&shown(1.0, 3.0));
+    assert!(left < 0.01 && right > 0.95, "one of air shows {left} and {right}");
+    let [left, right] = through(&shown(1.5, 3.0));
+    assert!(left > 0.8 && right < 0.01, "one of glass shows {left} and {right}");
+}
+
+#[test]
+fn rough_glass_blurs_what_is_behind_it_alike_in_any_unit() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut shown = |roughness: f32, unit: f32| {
+        let mut scene = halves(pane(Material { roughness, ior: 1.5, ..clear() }));
+        scene.camera = Camera::default();
+        for part in scene.camera.position.iter_mut().chain([&mut scene.camera.near, &mut scene.camera.far]) {
+            *part *= unit;
+        }
+        for object in &mut scene.objects {
+            object.translation = object.translation.map(|part| part * unit);
+            object.scale = [unit; 3];
+        }
+        let frame = world.render(&scene).unwrap();
+        // How wide the edge between black and white is, in the frame's middle.
+        let row: Vec<f32> = (0..SIZE).map(|x| (28..36).map(|y| bright(&frame, x, y)).sum::<f32>() / 8.0).collect();
+        assert!(row[0] < 0.05 && row[63] > 0.6, "{row:?}");
+        row.iter().filter(|shown| (0.1..0.8).contains(*shown)).count()
+    };
+    let (sharp, rough) = (shown(0.0, 1.0), shown(0.7, 1.0));
+    assert!(sharp <= 2 && rough >= sharp + 5, "{sharp} and {rough}");
+    for unit in [0.01, 100.0] {
+        assert!(shown(0.7, unit).abs_diff(rough) <= 1, "in a unit of {unit}");
+    }
+}
+
+#[test]
+fn glass_is_seen_through_glass_and_leaves_nothing_behind() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let bare = Scene { background: Color::WHITE, ..under(sun(0.0), Vec::new()) };
+    let before = world.render(&bare).unwrap();
+    let grey = |count: usize| {
+        let half = Material { color: Color::rgb(0.735_36, 0.735_36, 0.735_36), ..clear() };
+        let panes = (0..count).map(|index| Object {
+            key: format!("pane {index}"),
+            translation: [0.0, 0.0, index as f32 * -0.2],
+            ..pane(half.clone())
+        });
+        Scene { objects: panes.collect(), ..bare.clone() }
+    };
+    for count in [1, 4, 2, 0, 3] {
+        let scene = grey(count);
+        let kept = world.render(&scene).unwrap();
+        assert_eq!(kept, opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap(), "{count} panes");
+        let (shown, want) = (bright(&kept, 32, 32), 0.5_f32.powi(count as i32));
+        assert!((shown - want).abs() < 0.02, "{count} panes show {shown}, not {want}");
+    }
+    // The bodies of one object are each seen through the ones before them.
+    let mut many = grey(1);
+    let places = [0.0, -0.3, -0.6];
+    let places = places.map(|z| Place { translation: [0.0, 0.0, z], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] });
+    many.objects[0].instances = Some(Instances::new(places.to_vec(), None).unwrap());
+    let shown = bright(&world.render(&many).unwrap(), 32, 32);
+    assert!((shown - 0.125).abs() < 0.02, "{shown}");
+    // Glass that is not lit is a colour, and lets nothing through.
+    let mut painted = grey(1);
+    painted.objects[0].material = Material { unlit: true, color: Color::rgb(0.2, 0.4, 0.6), ..clear() };
+    assert!(near(pixel(&world.render(&painted).unwrap(), 32, 32), [51, 102, 153, 255]));
+    assert_eq!(world.render(&bare).unwrap(), before);
 }
