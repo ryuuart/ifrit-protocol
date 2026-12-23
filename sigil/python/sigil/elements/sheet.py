@@ -15,7 +15,9 @@ A matching rule is as if its declarations were written on the element,
 beneath the element's own keywords: sorted by the element's kind as the
 element's are, and read by the same readers. Among matching rules the
 more specific wins, then the rule of the sheet given nearer the element,
-then the later rule. What an element reads when it is written, a rule
+then the later rule. ``None`` takes a name back from the rules weaker
+than the one that states it, as ``None`` on the element takes it back from
+every rule. What an element reads when it is written, a rule
 reads when it is written, so a wrong one is refused there, naming the
 selector; a value an element reads only when painted, such as an image's
 ``fit``, is refused when painted, as the element's is. What an element
@@ -46,11 +48,12 @@ class Rule:
 
     ``selector`` is the text as written; ``declared`` the declarations,
     each held and read as an element holds and reads it when it is
-    written. A rule is a value: two written alike are equal, and neither
-    changes.
+    written. A name stated as ``None`` is taken back from the rules weaker
+    than this one, and is not among them. A rule is a value: two written
+    alike are equal, and neither changes.
     """
 
-    __slots__ = ("selector", "declared", "_compounds")
+    __slots__ = ("selector", "declared", "_taken", "_compounds")
 
     def __init__(self, selector: str, /, **declared):
         compounds = parsed(selector)
@@ -60,32 +63,35 @@ class Rule:
         except (TypeError, ValueError) as problem:
             raise type(problem)(f"in the rule '{selector}': {problem}") from None
         for name, value in declared.items():
-            if value is None:
-                continue
             if name in style._GIVEN:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to an element itself, "
                                 f"not a declaration a rule states: {style._GIVEN[name]}")
             if name in style._TEXT_OPTIONS:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to text(...) itself, "
                                 f"not a declaration a rule states: it says how the text is broken and set")
+            if value is None:
+                continue
             try:
                 read[name] = style.read(name, held(value))
             except (TypeError, ValueError) as problem:
                 raise type(problem)(f"in the rule '{selector}': {problem}") from None
         object.__setattr__(self, "selector", selector)
         object.__setattr__(self, "declared", MappingProxyType(read))
+        object.__setattr__(self, "_taken", frozenset(name for name, value in declared.items() if value is None))
         object.__setattr__(self, "_compounds", compounds)
 
     def __setattr__(self, name, value):
         raise AttributeError("a rule is a value and does not change: write another")
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Rule) and self.selector == other.selector and self.declared == other.declared
+        return (isinstance(other, Rule) and self.selector == other.selector and self.declared == other.declared
+                and self._taken == other._taken)
 
     __hash__ = None
 
     def __repr__(self) -> str:
         stated = "".join(f", {name}={value!r}" for name, value in self.declared.items())
+        stated += "".join(f", {name}=None" for name in sorted(self._taken))
         return f"rule({self.selector!r}{stated})"
 
 
@@ -201,6 +207,9 @@ class Matched:
             return
         merged: dict = {}
         for each in rules:
+            for name in each._taken:
+                for taken in border.taken_back(name):
+                    merged.pop(taken, None)
             merged = style.overlaid(merged, each.declared)
         self.settings, self.own, self.inherited, self.relative, _ = style.declarations(kind, merged, reading=False)
 

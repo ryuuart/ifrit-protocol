@@ -3328,9 +3328,9 @@ def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refus
 
 
 def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
-    title = rule(".title", size="12pt", ink="#ff0000", padding=8, fill=None)
+    title = rule(".title", size="12pt", ink="#ff0000", padding=8)
     assert isinstance(title, Rule) and title.selector == ".title"
-    # Read as an element reads them; None states nothing.
+    # Read as an element reads them.
     assert dict(title.declared) == {"size": 16.0, "ink": "#ff0000", "padding": 8}
     assert title == rule(".title", size=16, ink="#ff0000", padding=8) != rule(".title", size=17)
     assert Rule(".title", size=16) == rule(".title", size=16)
@@ -3439,6 +3439,41 @@ def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_w
     # The kind starts a row running across; a rule beats that, and is sorted by the kind as its own keywords are.
     assert found["row"].settings.flex_direction == "column"
     assert found["image"].own == {"fit": "cover"}
+
+
+def test_a_rule_that_states_a_normal_line_height_takes_the_place_of_the_one_the_text_is_in(instrument):
+    tree = Tree(100, 100, family=instrument, line_height=3, sheet=[rule(".face", line_height="normal")])
+    tree.render([text("a", key="ruled", classes="face"), text("a", key="own", line_height="normal"), text("a", key="in")])
+    ruled, own, within = (tree.bounds(key)[3] for key in ("ruled", "own", "in"))
+    assert ruled == own < within
+
+
+def test_none_in_a_rule_takes_a_name_back_from_the_rules_weaker_than_it():
+    under = [rule(".t", ink="#ff0000", fill="#00ff00", padding=4, border_left_color="#0000ff", border_left_width=2)]
+    over = [rule(".t", ink=None, fill=None, padding=None, border=None)]
+
+    def described(*rules, **declared):
+        return box(text("a", key="t", classes="t", **declared), ink="#253b40", sheet=rules)
+
+    def found(*rules, **declared):
+        tree = Tree(100, 100)
+        tree.render(described(*rules, **declared))
+        placed = tree.find("t")
+        return (placed.ink, dict(placed.own), placed.settings.padding, placed.border)
+
+    assert found(*under, *over) == found() == ("#253b40", {}, None, (0, 0, 0, 0))
+    # A stronger rule, or the element itself, states it again.
+    assert found(*under, *over, rule(".t", ink="#111111"))[0] == "#111111"
+    assert found(*over, *under)[0] == "#ff0000" and found(*under, *over, ink="#222222")[0] == "#222222"
+    # What the element's kind starts from is no rule's to take back.
+    tree = Tree(100, 100, sheet=[rule("row", flex_direction=None)])
+    tree.render(row(box(width=10), box(width=10, key="second")))
+    assert tree.bounds("second")[0] == 10
+
+    each_shown([described(*under), described(*under, *over), described(*under, rule(".t")), described(*over, *under)])
+    assert rule(".t", fill=None) != rule(".t") and repr(rule(".t", fill=None)) == "rule('.t', fill=None)"
+    with pytest.raises(TypeError, match="'key' is given to an element itself"):
+        rule(".t", key=None)
 
 
 def test_among_matching_rules_the_more_specific_wins_then_the_nearer_sheet_then_the_later():

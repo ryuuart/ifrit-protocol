@@ -415,7 +415,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 settings[field.name] = value
     declares = kind.declares
     for name, value in given.items():
-        if value is None:
+        # Read already, ``None`` is a value: a ``line_height`` as tall as the face asks.
+        if value is None and reading:
             if name in settings:
                 del settings[name]
             continue
