@@ -211,6 +211,43 @@ def test_a_rule_says_what_the_lower_strand_does_at_each_crossing():
         "over" if crossing.point[1] < 0 else "under" for crossing in found]
 
 
+def woven(strands, strokes, **options):
+    pen = Graphics(100, 100)
+    paths.weave(pen, strands, strokes, **options)
+    return render_cpu(pen.finish(), 100, 100)
+
+
+def test_a_weave_draws_the_strand_that_passes_over_whole_across_the_other():
+    across, down = Path.line(0, 50, 100, 50), Path.line(50, 0, 50, 100)
+    for rule, upper in (("over", "red"), ("under", "blue")):
+        image = woven([across, down], [[("black", 20), ("red", 10)], [("black", 20), ("blue", 10)]], rule=paths.sequence(rule))
+        alone = Graphics(100, 100)
+        alone.no_fill()
+        for strand, color in sorted(((across, "red"), (down, "blue")), key=lambda each: each[1] == upper):
+            alone.stroke([("black", 20), (color, 10)])
+            alone.path(strand)
+        assert image == render_cpu(alone.finish(), 100, 100)
+
+
+def test_a_weave_of_strands_that_never_part_leaves_no_line_between_two_crossings():
+    waves = [Path.polygon([(x, 50 + side * 3 * math.sin(x / 10)) for x in range(101)], False) for side in (-1, 1)]
+    image = woven(waves, [("black", 20), ("white", 14)])
+    # Down the middle of both only the band of one or the other is seen, but for the line where they change over.
+    assert all(image.pixel(x, 50)[:3] == (255, 255, 255) for x in range(5, 95))
+
+
+def test_a_weave_leaves_the_pen_as_it_was_and_takes_its_placement():
+    pen = Graphics(100, 100)
+    pen.stroke("red")
+    pen.dash([3, 2])
+    pen.translate(50, 0)
+    paths.weave(pen, [Path.line(0, 50, 40, 50), Path.line(20, 0, 20, 100)], [("white", 10)])
+    paths.weave(pen, [], [("white", 10)])
+    image = render_cpu(pen.finish(), 100, 100)
+    assert image.pixel(75, 50)[3] == 255 and image.pixel(25, 50)[3] == 0
+    assert pen._state.stroke == "red" and pen._state.dash == (3, 2)
+
+
 def test_paths_that_share_a_side_cross_only_where_one_goes_over_to_the_other_side():
     beside, through = Path.rect(10, 0, 10, 10), Path.polygon([(2, -5), (4, 0), (6, 0), (8, 5), (15, -5)])
     assert paths.crossings(ONE, beside, width=1) == []
@@ -245,6 +282,11 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.pairs((1, 1)), "does not pass over itself"),
     (lambda: paths.pairs((0, 1), (1, 0)), "each pass over the other"),
     (lambda: paths.pinned({0: "up"}), "'orders' says 'over' or 'under'"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], []), "'strokes' is a list"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], "red"), "'strokes' is a list"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], [("red",)]), "'strokes' is a list"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], [[("red", 1)], [("red", 1)]]), "1 of them, not 2"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], [("red", 0)]), "the width a number above 0"),
 ])
 def test_what_cannot_serve_is_refused_by_name(call, words):
     with pytest.raises(ValueError, match=words):

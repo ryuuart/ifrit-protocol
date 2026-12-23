@@ -5,8 +5,8 @@ drawn faintly behind what is kept. The second moves an edge: one outline
 at even distances in and out, a star's corners opened by each join, the
 same star by the other fill rule, and letters of square cells united into
 one outline and grown. The last row is woven: a knot that crosses itself,
-three rings that link, and a star of seven sides, each drawn once and then
-drawn again for a short stretch wherever it passes over. Nothing moves.
+three rings that link, and a star of seven sides, each strand over and
+under in turn. Nothing moves.
 
 EDIT THESE FIRST
   BODY, CUTTER — the two shapes of the first row.
@@ -91,21 +91,8 @@ def letters(pen):
 
 
 def woven(*strands: Path, colors):
-    """Each strand as a band between dark edges, then the upper one of each crossing again over a short stretch."""
-    # The color's stretch is the longer by a little, so that it covers both ends of the edges' and leaves no seam.
-    stretches = [(edges.over.patch, band.over.patch, band.over.path) for edges, band in
-                 zip(paths.crossings(*strands, width=EDGED), paths.crossings(*strands, width=EDGED + 3))]
-
-    def draw(pen):
-        pen.no_fill()
-        for edges, band, index in [(strand, strand, index) for index, strand in enumerate(strands)] + stretches:
-            pen.stroke(PALETTE.cell)
-            pen.stroke_weight(EDGED)
-            pen.path(edges)
-            pen.stroke(colors[index])
-            pen.stroke_weight(BAND)
-            pen.path(band)
-    return draw
+    """Each strand as a band of its colour between dark edges."""
+    return lambda pen: paths.weave(pen, strands, [[(PALETTE.cell, EDGED), (color, BAND)] for color in colors])
 
 
 def knot(x: float, y: float, size: float) -> Path:
@@ -144,10 +131,10 @@ FIRST = [
 ]
 
 LAST = [
-    ("paths.crossings(knot, width=…)", woven(knot(182, 120, 37), colors=[PALETTE.warm])),
-    ("paths.crossings(*rings, width=…)",
+    ("paths.weave(pen, [knot], strokes)", woven(knot(182, 120, 37), colors=[PALETTE.warm])),
+    ("paths.weave(pen, rings, strokes)",
      woven(*(circle(radius=66, x=x, y=y) for x, y in THIRDS), colors=[PALETTE.cool, PALETTE.rose, PALETTE.sky])),
-    ("paths.crossings(heptagram, width=…)", woven(heptagram(182, 134, 112), colors=[PALETTE.figure])),
+    ("paths.weave(pen, [heptagram], strokes)", woven(heptagram(182, 134, 112), colors=[PALETTE.figure])),
 ]
 
 

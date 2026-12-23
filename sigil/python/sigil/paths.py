@@ -13,13 +13,10 @@ subpath left open is closed by a straight line, as a fill closes it. A
 result fills the same by either rule, and where nothing is kept it is a
 path with nothing in it.
 
-:func:`crossings` finds where strands cross. To weave them, draw every
-strand, and then at each crossing the strand that goes over again, inside
-the line of the other::
+:func:`weave` draws strands so that they pass over and under one another,
+each with the strokes it is given, one laid over another::
 
-    for crossing in sorted(paths.crossings(knot, width=20), key=lambda crossing: crossing.turn):
-        with pen.layer(clip=crossing.under.area):
-            pen.path(crossing.over.patch)
+    paths.weave(graphics, [knot], [("#101820", 22), ("#efb87e", 16)])
 
 A rule says which strand passes over at each :class:`Crossing`. It is a
 function of the crossing that answers what the first of the two strands
@@ -29,7 +26,10 @@ strand go over and under in turn, is the one used until another is given.
 passes over the other, and :func:`pinned` turns single crossings of any
 other rule. One of your own is as short::
 
-    paths.crossings(*strands, width=20, rule=lambda crossing: "over" if crossing.point[0] < 100 else "under")
+    paths.weave(graphics, strands, strokes, rule=lambda crossing: "over" if crossing.point[0] < 100 else "under")
+
+:func:`crossings` finds where strands cross and draws nothing, for what is
+to be done at a crossing beside weaving it.
 
 Nothing is kept from one call to the next, so what does not move is worked
 out once, in a sketch's ``setup``.
@@ -38,14 +38,17 @@ out once, in a sketch's ``setup``.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from typing import Literal, NamedTuple, TypeAlias
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 
 from ._checked import count, numbers
 from ._native import Path, combine_paths, offset_path, path_crossings
 
+if TYPE_CHECKING:
+    from .draw import Graphics
+
 __all__ = [
-    "Crossing", "FillRule", "Order", "Pass", "Rule", "alternate", "crossings", "exclude", "intersect", "offset",
-    "pairs", "pinned", "sequence", "subtract", "unite",
+    "Crossing", "FillRule", "Order", "Pass", "Rule", "Strokes", "alternate", "crossings", "exclude", "intersect", "offset",
+    "pairs", "pinned", "sequence", "subtract", "unite", "weave",
 ]
 
 #: Which parts of a path that crosses itself are inside it.
@@ -53,6 +56,9 @@ FillRule: TypeAlias = Literal["nonzero", "evenodd"]
 
 #: What the first strand of a crossing does there.
 Order: TypeAlias = Literal["over", "under"]
+
+#: What a strand is drawn with, the lowest first: each a paint and a width, as ``Graphics.stroke`` takes them.
+Strokes: TypeAlias = Sequence[tuple[object, float]]
 
 
 class Pass(NamedTuple):
@@ -207,7 +213,7 @@ def crossings(*paths: Path, width: float, rule: Rule = alternate) -> list[Crossi
     on or end on one another do not cross. So two closed paths cross an even
     number of times. Where three pass through one place, each pair crosses.
 
-    To weave them, draw every path, and then
+    :func:`weave` draws paths woven so. By hand, draw every path, and then
     at each crossing, by its ``turn``, the ``patch`` of the pass that goes
     over in the same strokes, in a layer whose clip is the ``area`` of the
     one that goes under.
@@ -219,6 +225,39 @@ def crossings(*paths: Path, width: float, rule: Rule = alternate) -> list[Crossi
         return _order("rule", rule(_crossing(found))) == "over"
 
     return [_crossing(found) for found in path_crossings(paths, width, None if rule is alternate else first_goes_over)]
+
+
+def weave(graphics: Graphics, strands: Sequence[Path], strokes: Strokes | Sequence[Strokes], *,
+          rule: Rule = alternate) -> None:
+    """Draws ``strands`` woven, each passing over or under where it crosses another or itself.
+
+    ``strokes`` is a list of ``(paint, width)`` laid one over another, the
+    widest first, such as a band on its dark edge:
+    ``[("black", 15), ("gold", 10)]``; or a list of such lists, one for
+    each strand. ``rule`` says which strand passes over at each crossing,
+    as for :func:`crossings`.
+
+    The strands are drawn in the order they are given, with the pen's cap,
+    join and placement, unfilled and undashed. Then, wherever one passes
+    over, it is drawn again inside the line of the one beneath, so a paint
+    that is not solid shows that one through it. A group of them is faded
+    as a whole by a layer round the call.
+    """
+    strands = list(strands)
+    each = _strokes_of(strokes, len(strands))
+    if not strands:
+        return
+    with graphics.state():
+        graphics.no_fill()
+        graphics.dash(None)
+        for strand, laid in zip(strands, each):
+            graphics.stroke(laid)
+            graphics.path(strand)
+        width = max(width for laid in each for _, width in laid)
+        for crossing in sorted(crossings(*strands, width=width, rule=rule), key=lambda crossing: crossing.turn):
+            graphics.stroke(each[crossing.over.path])
+            with graphics.layer(clip=crossing.under.area):
+                graphics.path(crossing.over.patch)
 
 
 def _crossing(found: tuple) -> Crossing:
@@ -235,6 +274,24 @@ def _order(name: str, value: object) -> Order:
 def _callable(rule: object) -> None:
     if not callable(rule):
         raise TypeError(f"'rule' is a function of a crossing that answers 'over' or 'under', such as paths.alternate, not {rule!r}")
+
+
+def _strokes_of(strokes: Strokes | Sequence[Strokes], strands: int) -> list[list[tuple[object, float]]]:
+    """The strokes of each strand, from those of all or a list of them for each."""
+    expected = "'strokes' is a list of (paint, width), or such a list for each strand"
+    if isinstance(strokes, str) or not isinstance(strokes, Sequence) or not strokes:
+        raise ValueError(f"{expected}, not {strokes!r}")
+
+    def is_stroke(value: object) -> bool:
+        return isinstance(value, (list, tuple)) and len(value) == 2 and hasattr(value[1], "__float__")
+
+    if all(is_stroke(each) for each in strokes):
+        return [list(strokes)] * strands
+    if not all(isinstance(each, (list, tuple)) and each and all(is_stroke(one) for one in each) for each in strokes):
+        raise ValueError(f"{expected}, not {strokes!r}")
+    if len(strokes) != strands:
+        raise ValueError(f"{expected}: {strands} of them, not {len(strokes)}")
+    return [list(each) for each in strokes]
 
 
 def _ruled(paths: tuple[Path, ...], fill_rule: FillRule | Sequence[FillRule]) -> list[tuple[Path, bool]]:
