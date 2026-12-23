@@ -264,25 +264,45 @@ def jitter(index: int, time: float, reach: Move = Move((2.0, 2.0), rotate=0.06),
 
 def scramble(content: str, time: float, *, each: float | str = "30ms", duration: float | str = "450ms",
              characters: str = string.ascii_uppercase + string.digits, frequency: float = 20.0,
-             seed: int | str = 0) -> str:
+             seed: int | str = 0, waiting: str | None = None, settle: float | tuple[float, float] = 1.0,
+             origin: Origin | float = "first") -> str:
     """``content`` with every letter that has not settled yet replaced by chance from ``characters``.
 
     The first letter settles at ``duration`` and each after it ``each``
     later, in step with :func:`enter`; until then it changes ``frequency``
-    times a second. White space stays, and the length is the same. Set it
-    in a fixed-width family, or the letters after one that changes move.
+    times a second. ``origin`` is the letter the others follow, as
+    :func:`sigil.motion.stagger` has it.
+
+    A letter's turn begins at its place in the stagger and lasts for
+    ``duration``. ``waiting`` is the character shown for it until then:
+    ``" "`` leaves it blank, and without one every letter changes from the
+    start. ``settle`` is how much of its
+    ``duration`` a letter goes on changing for, and of two such shares
+    chance gives each letter its own between them.
+
+    White space and combining marks stay, and the length is the same. Set
+    it in a fixed-width family, or the letters after one that changes move.
     """
     if not characters:
         raise ValueError("'characters' is what an unsettled letter is drawn from, and holds none")
-    finite(time=time, frequency=frequency)
+    if waiting is not None and len(waiting) != 1:
+        raise ValueError(f"'waiting' is the one character a letter is until its turn, not {waiting!r}")
+    soonest, latest = settle if isinstance(settle, tuple) else (settle, settle)
+    finite(time=time, frequency=frequency, settle=soonest)
+    finite(settle=latest)
     lasts, step = motion.seconds(duration), motion.seconds(each)
+    changes = [not (character.isspace() or unicodedata.combining(character)) for character in content]
+    count = sum(changes)
     turn = math.floor(time * frequency) * len(content)
-    settled, index = [], 0
-    for character in content:
-        if character.isspace() or unicodedata.combining(character):
-            settled.append(character)
-            continue
-        arrived = time >= lasts + index * step
-        settled.append(character if arrived else motion.random_item(turn + index, characters, seed=seed))
-        index += 1
-    return "".join(settled)
+    shown, index = [], 0
+    for character, changing in zip(content, changes):
+        if changing:
+            opens = motion.stagger(index, step, count=count, origin=origin)
+            share = soonest if soonest == latest else motion.random(index, soonest, latest, seed=f"{seed} settle")
+            if waiting is not None and time < opens:
+                character = waiting
+            elif time < lasts * share + opens:
+                character = motion.random_item(turn + index, characters, seed=seed)
+            index += 1
+        shown.append(character)
+    return "".join(shown)

@@ -187,3 +187,39 @@ def test_scrambled_text_keeps_its_length_and_its_spaces_and_settles_from_the_fir
     settling = glyphs.scramble("ab cd", 1.15, **options)
     assert settling[:3] == "ab " and set(settling[3:]) <= set("#%")
     assert glyphs.scramble("ab cd", 1.31, **options) == "ab cd"
+
+
+def test_a_scrambled_letter_waits_for_its_turn_and_settles_within_the_share_it_is_told():
+    options = dict(each=0.1, duration=1, characters="#%", waiting="_")
+    assert glyphs.scramble("ab cd", -0.01, **options) == "__ __"
+    begun = glyphs.scramble("ab cd", 0.15, **options)
+    assert set(begun[:2]) <= set("#%") and begun[2:] == " __"
+    # A letter waits for its turn even where it is then settled at once.
+    assert glyphs.scramble("ab cd", 0.15, settle=0, **options) == "ab __"
+    assert glyphs.scramble("ab cd", 0.55, settle=0.5, **options)[:1] == "a"
+    assert set(glyphs.scramble("ab cd", 0.45, settle=0.5, **options)) <= set("#% ")
+    with pytest.raises(ValueError, match="'waiting' is the one character a letter is until its turn, not ''"):
+        glyphs.scramble("ab", 0, waiting="")
+
+
+def test_scrambled_letters_settle_by_chance_between_two_shares_and_the_same_way_again():
+    word = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    def settled(time, seed=0) -> str:
+        shown = glyphs.scramble(word, time, each=0, duration=1, characters="#", settle=(0.35, 0.95), seed=seed)
+        return "".join(letter for letter in shown if letter != "#")
+
+    assert settled(0.34) == "" and settled(0.96) == word
+    half = settled(0.65)
+    assert 5 < len(half) < 21 and half != word[:len(half)]
+    assert settled(0.65) == half != settled(0.65, seed="other")
+    assert set(half) <= set(settled(0.8))
+
+
+def test_scrambled_text_settles_from_the_origin_a_stagger_takes():
+    def shown(time, origin) -> str:
+        return glyphs.scramble("ab cde", time, each=0.1, duration=1, characters="#", origin=origin)
+
+    assert shown(1.05, "last") == "## ##e"
+    assert shown(1.15, "center") == "#b cd#"
+    assert shown(1.05, "edges") == "a# ##e"
