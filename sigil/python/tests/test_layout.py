@@ -4,7 +4,7 @@ import pytest
 
 from sigil import render_cpu
 from sigil import text as typesetting
-from sigil.elements import Element, Kind, Span, Tree, box, grid, row, span, text
+from sigil.elements import Element, Kind, Span, Tree, box, grid, row, rule, span, text
 from sigil.elements.kind import TEXT
 from sigil._length import rewritten
 
@@ -293,6 +293,51 @@ def test_one_side_stands_over_every_side_in_a_new_tree_and_after_a_change(family
             assert tree.bounds(last) == stands(stated), (stated, "kept" if tree is kept else "new")
 
 
+@pytest.mark.parametrize("family", [family for family in OVERLAPPING if family not in ("gap", "margin")])
+def test_every_side_stated_by_a_stronger_level_takes_the_place_of_one_side_of_a_weaker(family):
+    every, ones, described = OVERLAPPING[family]
+    one, plain = ones[3], "a" if family == "inset" else "held"
+
+    def left(sheet=None, *restated, **stated):
+        tree = Tree(120, 80, sheet=sheet)
+        tree.render(described(**stated))
+        for again in restated:
+            tree.find(plain).set(**again)
+        return tree.bounds("a")[0]
+
+    for name, sheet, restated, stated, stands in [
+        ("the element's over a rule's", [rule(".it", **{one: 9})], (), {every: 4}, 4),
+        ("a stronger rule's over a weaker's", [rule(".base", **{one: 9}), rule(".it", **{every: 4})], (), {}, 4),
+        ("one side's of the element over a rule's", [rule(".it", **{every: 4})], (), {one: 9}, 9),
+        ("one side's of a stronger rule", [rule(".base", **{every: 4}), rule(".it", **{one: 9})], (), {}, 9),
+        ("None for every side", [rule(".it", **{one: 9})], (), {every: None}, 0),
+        ("None for every side beside one side's own", [rule(".it", **{one: 9, every: 6})], (), {every: None, one: 5}, 5),
+        ("None in a stronger rule", [rule(".base", **{one: 9}), rule(".it", **{every: None})], (), {}, 0),
+        ("a restatement", None, ({every: 4},), {one: 9}, 4),
+        ("a restatement that takes it back", None, ({every: None},), {one: 9}, 0),
+        ("a restatement of one side", None, ({one: 9},), {every: 4}, 9),
+    ]:
+        assert left(sheet, *restated, classes="base it", **stated) == stands, name
+
+
+def test_every_gap_and_overflow_and_line_of_a_stronger_level_takes_the_place_of_a_weaker_ones_part():
+    def described(sheet, **stated):
+        tree = Tree(120, 80, sheet=sheet)
+        tree.render(grid(cell("a"), cell("b"), key="held", classes="it", width=40, height=20,
+                         grid_template_columns="8px 8px", justify_content="start", **stated))
+        return tree
+
+    assert described([rule(".it", column_gap=9)], gap=4).bounds("b")[0] == 12
+    assert described([rule("grid", column_gap=9), rule(".it", gap=None)]).bounds("b")[0] == 8
+    held = described([rule(".it", overflow_x="hidden")], overflow="visible").find("held")
+    assert held.settings.overflow == "visible" and held.settings.overflow_x is None
+
+
+def test_a_style_of_none_adds_no_width_to_an_element_that_states_none():
+    assert "border_width" not in box(border_style="none").settings
+    assert box(border_left_style="none", border_width=3).settings["border_width"] == (3, 3, 3, 0)
+
+
 def test_the_surface_keeps_its_size_as_its_overlapping_settings_change():
     def described():
         tree = Tree(120, 80)
@@ -302,6 +347,9 @@ def test_the_surface_keeps_its_size_as_its_overlapping_settings_change():
     tree, all_stated = described(), {}
     for stated in (dict(padding=4, padding_left=12), dict(padding=8), dict(padding_left=None), dict(margin=5, width=9)):
         tree.root.set(**stated)
+        if "padding" in stated:
+            # Every side's, stated anew, takes the place of one side's stated before.
+            all_stated.pop("padding_left", None)
         all_stated.update(stated)
         fresh = described()
         fresh.root.set(**all_stated)

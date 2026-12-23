@@ -56,7 +56,7 @@ from sigil import _native
 from sigil import _position as positions
 from sigil import _travel as travel
 from sigil.text import STYLE as _TEXT_STYLE
-from . import border, effect, ink
+from . import border, covering, effect, ink
 from . import outline, shadow, stroke, transform, transition, variable
 from .held import held
 from .kept import Kept
@@ -360,7 +360,11 @@ _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke
 
 
 def _laid_over(name: str, value) -> MappingProxyType:
-    """Declarations an element states for a moment of its own, each read as it is where the element states it now."""
+    """Declarations an element states for a moment of its own, each read as it is where the element states it now.
+
+    One stated as ``None`` is kept as :data:`~sigil.elements.variable.UNSET`: at that moment the element does not
+    state it.
+    """
     if not isinstance(value, Mapping):
         raise TypeError(f"'{name}' takes a dictionary of declarations, such as dict(opacity=0), not {value!r}")
     given = {}
@@ -372,8 +376,7 @@ def _laid_over(name: str, value) -> MappingProxyType:
         if (each in _GIVEN or each in _TEXT_OPTIONS or each in ("transition", "variables", *_MOMENTS)
                 or name == "starting_style" and each in transition.NAMES):
             raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
-        if stated is not None:
-            given[each] = read(each, held(stated))
+        given[each] = variable.UNSET if stated is None else read(each, held(stated))
     return MappingProxyType(given)
 
 
@@ -388,12 +391,12 @@ READ.update(transition.READ, starting_style=_laid_over, ending_style=_laid_over)
 
 def overlaid(under: dict, over: dict) -> dict:
     """The declarations ``over`` stated on top of ``under``, and so the ones each states for an element's start or end."""
-    merged = border.overlaid(under, over)
+    merged = covering.overlaid(under, over)
     if "variables" in under and "variables" in over:
         merged["variables"] = MappingProxyType({**under["variables"], **over["variables"]})
     for name in _MOMENTS:
         if name in under and name in over:
-            merged[name] = MappingProxyType(border.overlaid(under[name], over[name]))
+            merged[name] = MappingProxyType(covering.overlaid(under[name], over[name]))
     return merged
 
 
@@ -544,7 +547,7 @@ def bound(declared: dict, find) -> tuple[dict, bool]:
                 continue
             value = read(name, value)
         settled[name] = value
-        relative = relative or name in _RELATIVE and _unresolved(name, value)
+        relative = relative or name in _RELATIVE and value is not variable.UNSET and _unresolved(name, value)
     return settled, relative
 
 

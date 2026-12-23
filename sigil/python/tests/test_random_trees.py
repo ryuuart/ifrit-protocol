@@ -74,13 +74,13 @@ class Description:
                     "padding_left": [0, 7, "0.4em", var("gutter")], "padding_top": [0, 5], "margin": [0, 2, (3, -4)],
                     "margin_left": [-30, -6, 3], "margin_bottom": [-3, 5], "gap": [2, 4.5, var("gutter")],
                     "row_gap": [0, 6], "column_gap": [0, 8], "inset": [4, (0, 10)], "bottom": [0, 9], "flex_grow": [1],
-                    "flex_shrink": [0], "align_items": ["start", "center", "baseline"], "position": ["absolute"], "float": ["left", "right"],
+                    "flex_shrink": [0], "align_items": ["start", "center", "baseline"], "position": ["absolute"],
+                    "float": ["left", "right"],
                     "clear": ["both"], "wrap_flow": ["both", "start"], "border_width": [1, 2, (1, 2, 3, 0)],
                     "border_left_width": [0, 4], "border_bottom_width": [3, "0.3em"],
                     "border_left_style": ["none", "double"],
                     "overflow_x": ["hidden", "clip", "visible"]},
-        # A side of the style "none" states a width, which this layout does not take.
-        Stacked: {"tall": [12, 40, 60, 90.5], "border_left_style": ["dotted", "double"]},
+        Stacked: {"tall": [12, 40, 60, 90.5], "border_left_style": ["none", "dotted", "double"]},
     }
     PAINT = {"overflow": ["hidden"], "display": ["none"], "z_index": [1, -1, 2], "fill": FILLS,
              "fill_blend": ["multiply", ["screen", "normal"], "difference, multiply"], "variables": VARIABLES,

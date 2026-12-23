@@ -35,6 +35,7 @@ from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil._bound import bind
 from . import baseline as baselines
+from . import covering
 from . import flowing
 from .containing import Containing
 from .flows import Flows
@@ -259,14 +260,6 @@ _SURFACE = frozenset({
     "margin", "margin_top", "margin_right", "margin_bottom", "margin_left",
 })
 
-# The settings that cover others, as ``padding`` does ``padding_left``. One
-# writes the fields those write, and what is written later stands, so a box
-# is given these before the rest it states and one side's stands over every
-# side's.
-_COVERING = frozenset({
-    "inset", "margin", "padding", "border_width", "gap", "overflow", "grid_row", "grid_column",
-})
-
 # A number in CSS text, standing on its own: not part of a name, such as ``col-2``.
 _NUMBER = re.compile(r"(?<![\w.\-])[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 # One length in px, as a number is written for the layout.
@@ -464,7 +457,9 @@ class BoxLayout(Layout):
             self._applied[placed.handle] = (placed.settings, dict.fromkeys((*was, *declared)))
             for name in was:
                 self._boxes.reset(placed.handle, name.replace("_", "-"))
-            for name in sorted(declared, key=lambda name: name not in _COVERING):
+            # One that states several sides writes the fields each side's does, and what is written later stands,
+            # so these come first and one side's stands over every side's.
+            for name in sorted(declared, key=lambda name: name not in covering.SIDES):
                 self._boxes.set(placed.handle, name.replace("_", "-"), declared[name])
         self._applied[placed.handle] = (placed.settings, declared)
         return moved

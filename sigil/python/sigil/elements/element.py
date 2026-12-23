@@ -13,7 +13,7 @@ from types import MappingProxyType, MethodType
 from typing import Callable, Iterable, Iterator
 
 from sigil.compositor import is_maker
-from . import border, style, transition, variable
+from . import border, covering, style, transition, variable
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
@@ -126,7 +126,7 @@ class Element:
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
                            content=self.content if content is None else content, layout=self._typed,
                            classes=classes, sheet=sheet, options=self.options,
-                           **border.overlaid(self._declared, transition.expanded(border.expanded(declared))))
+                           **covering.overlaid(self._declared, transition.expanded(border.expanded(declared))))
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
         return restated
@@ -161,10 +161,14 @@ class Element:
 
     def _overlaid(self, given: dict) -> "Element":
         """This element with declarations already read, such as its ``ending_style``, laid over what it states."""
+        taken = [name for name, value in given.items() if value is variable.UNSET]
+        if taken:
+            given = {name: value for name, value in given.items() if value is not variable.UNSET}
         settings, own, inherited, relative, _, varies = style.declarations(self.kind, given, reading=False)
-        own = border.overlaid(self._own, own)
-        return self._stated(border.settled(border.overlaid(self._settings, settings), own), own,
-                            {**self._inherited, **inherited}, relative, self._varies or varies)
+        own = covering.overlaid(covering.without(self._own, taken), own)
+        settings = covering.overlaid(covering.without(self._settings, taken), settings)
+        return self._stated(border.settled(settings, own), own,
+                            {**covering.without(self._inherited, taken), **inherited}, relative, self._varies or varies)
 
     def _alike(self, other: "Element") -> bool:
         """Whether ``other`` states what this element does, whatever children each holds.

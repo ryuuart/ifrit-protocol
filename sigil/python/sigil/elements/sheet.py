@@ -36,7 +36,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Iterable, Iterator
 
-from . import border, style, transition
+from . import border, covering, style, transition
 from .held import held
 from .kept import Kept
 from .selector import Compound, parsed
@@ -84,6 +84,9 @@ class Rule:
     def __setattr__(self, name, value):
         raise AttributeError("a rule is a value and does not change: write another")
 
+    def __delattr__(self, name):
+        raise AttributeError("a rule is a value and does not change: write another")
+
     def __eq__(self, other) -> bool:
         return (isinstance(other, Rule) and self.selector == other.selector and self.declared == other.declared
                 and self._taken == other._taken)
@@ -123,6 +126,9 @@ class Sheet:
         return cls(given)
 
     def __setattr__(self, name, value):
+        raise AttributeError("a sheet is a value and does not change: make another")
+
+    def __delattr__(self, name):
         raise AttributeError("a sheet is a value and does not change: make another")
 
     def __eq__(self, other) -> bool:
@@ -209,10 +215,7 @@ class Matched:
             return
         merged: dict = {}
         for each in rules:
-            for name in each._taken:
-                for taken in border.taken_back(name):
-                    merged.pop(taken, None)
-            merged = style.overlaid(merged, each.declared)
+            merged = style.overlaid(covering.without(merged, each._taken), each.declared)
         self.settings, self.own, self.inherited, self.relative, _, self.varies = style.declarations(
             kind, merged, reading=False)
 
@@ -224,25 +227,24 @@ class Matched:
         """
         if not self.rules:
             return element
-        settings = border.overlaid(self.settings, element._settings)
-        own = style.overlaid(self.own, element._own)
-        inherited = style.overlaid(self.inherited, element._inherited)
-        for name, value in element._declared.items():
-            if value is None:
-                for each in border.taken_back(name):
-                    settings.pop(each, None)
-                    own.pop(each, None)
-                inherited.pop(name, None)
+        settings, own, inherited = self.settings, self.own, self.inherited
+        taken = [name for name, value in element._declared.items() if value is None]
+        if taken:
+            settings, own, inherited = (covering.without(each, taken) for each in (settings, own, inherited))
+        settings = covering.overlaid(settings, element._settings)
+        own = style.overlaid(own, element._own)
+        inherited = style.overlaid(inherited, element._inherited)
         return element._stated(border.settled(settings, own), own, inherited, self.relative,
                                self.varies or element._varies)
 
     def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
         """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""
-        taken = set(element._settings) | {name for name, value in element._declared.items() if value is None}
+        stated = [*element._settings, *(name for name, value in element._declared.items() if value is None)]
+        taken = {each for name in stated for each in covering.covered(name)}
         for each in reversed(self.rules):
             decided = {name: value for name, value in each.declared.items()
                        if name in self.settings and name not in taken}
-            taken |= decided.keys()
+            taken.update(each for name in decided for each in covering.covered(name))
             # What takes a variable is no setting until it is bound.
             decided = {name: value for name, value in decided.items() if not holds(value)}
             if decided:

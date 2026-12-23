@@ -22,9 +22,10 @@ from __future__ import annotations
 
 from sigil import _length as lengths
 from . import ink
+from .covering import SIDES as _SIDED
 
 __all__ = ["JOINED", "NAMES", "OUTLINE", "SIDES", "STYLES", "WIDTHS", "color", "drawn", "expanded", "offset",
-           "outlined", "overlaid", "settled", "style", "taken_back", "width"]
+           "outlined", "settled", "style", "width"]
 
 #: The sides of a box, clockwise from the top.
 SIDES = ("top", "right", "bottom", "left")
@@ -35,18 +36,13 @@ STYLES = ("none", "solid", "dashed", "dotted", "double")
 #: The widths CSS names, in units.
 WIDTHS = {"thin": 1.0, "medium": 3.0, "thick": 5.0}
 
-_COLORS = tuple(f"border_{side}_color" for side in SIDES)
-_STYLED = tuple(f"border_{side}_style" for side in SIDES)
-_WIDE = tuple(f"border_{side}_width" for side in SIDES)
+_COLORS, _STYLED, _WIDE = (_SIDED[f"border_{part}"] for part in ("color", "style", "width"))
 
 #: What an element states of its border's painting. How wide it is, is its layout's.
 NAMES = frozenset({"border_color", "border_style", *_COLORS, *_STYLED})
 
 #: What an element states of its outline.
 OUTLINE = frozenset({"outline_color", "outline_style", "outline_width", "outline_offset"})
-
-# The names that state every side at once, each with one side's names clockwise from the top.
-_SIDED = {"border_color": _COLORS, "border_style": _STYLED, "border_width": _WIDE}
 
 # The names that state a width, a style and a colour in one value, each with the three names it states.
 _WHOLE = {"border": ("border_width", "border_style", "border_color"),
@@ -58,7 +54,7 @@ _WHOLE = {"border": ("border_width", "border_style", "border_color"),
 _DIGITS = frozenset("+-.0123456789")
 
 # Every name that takes the place of others.
-_OVER = _SIDED.keys() | _WHOLE.keys()
+_OVER = _WHOLE.keys() | {"border_color", "border_style", "border_width"}
 _EVERY_STYLE = frozenset({"border_style", *_STYLED})
 _ONE_WIDTH = frozenset(_WIDE)
 
@@ -185,27 +181,10 @@ def expanded(declared: dict) -> dict:
 
 
 def _put(stated: dict, name: str, value) -> None:
-    """States ``name`` after everything in ``stated``."""
-    for side in _SIDED.get(name, ()):
+    """States ``name`` after everything in ``stated``: of a border's, the last written stands."""
+    for side in _SIDED[name] if name in _OVER else ():
         stated.pop(side, None)
     stated[name] = value
-
-
-def overlaid(under: dict, over: dict) -> dict:
-    """The declarations ``over`` stated on top of ``under``: every side's over one side's as well as name over name."""
-    merged = {**under, **over}
-    if not _OVER.isdisjoint(over):
-        for name, sides in _SIDED.items():
-            if name in over:
-                for side in sides:
-                    if side in under and side not in over:
-                        del merged[side]
-    return merged
-
-
-def taken_back(name: str) -> tuple[str, ...]:
-    """Every name an element takes back by stating ``None`` for one: itself, and each side's."""
-    return (name, *_SIDED.get(name, ()))
 
 
 # -- what a border comes to -----------------------------------------------------
@@ -226,7 +205,10 @@ def settled(settings: dict, own: dict) -> dict:
     style is ``"none"`` has none. The same dictionary where the settings
     say no such thing.
     """
-    sided = "border_width" in settings and not _ONE_WIDTH.isdisjoint(settings)
+    alone = _ONE_WIDTH.isdisjoint(settings)
+    if alone and "border_width" not in settings:
+        return settings
+    sided = "border_width" in settings and not alone
     styles = _sides(own, "border_style") if own and not _EVERY_STYLE.isdisjoint(own) else ()
     if not sided and "none" not in styles:
         return settings

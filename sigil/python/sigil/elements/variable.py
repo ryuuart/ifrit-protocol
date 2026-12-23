@@ -31,7 +31,8 @@ __all__ = ["NONE", "UNSET", "Var", "bound", "holds", "in_force", "stated", "var"
 #: The variables in force where no element states any.
 NONE: Mapping = MappingProxyType({})
 
-#: What a value comes to that takes a variable with no value and no fallback.
+#: What a value comes to that takes a variable with no value and no fallback, and what a declaration is that an
+#: element takes back for a moment of its own.
 UNSET = object()
 
 # A name as CSS writes one after its two hyphens, or as Python writes one.

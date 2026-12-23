@@ -166,6 +166,26 @@ def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_i
         assert own(shown(tree, card, 3.0), "opacity") == 0.8
 
 
+def test_a_declaration_taken_back_in_a_starting_or_an_ending_style_is_not_stated_at_that_moment():
+    tree = Tree(100, 100, ink="#ffffff", sheet=[rule(".card", padding=8, opacity=0.5)])
+    card = box(key="a", classes="card", width=40, height=40, ink="#000000", padding_left=12, transition="1s linear",
+               starting_style=dict(opacity=None, padding=None, ink=None),
+               ending_style=dict(opacity=None, padding_top=None))
+    shown(tree, None, 0.0)
+    shown(tree, card, 1.0)
+    held = tree.find("a")
+    assert (own(tree, "opacity"), held.padding, held.inherited["ink"]) == (1, (0, 0, 0, 0), (1, 1, 1, 1))
+    tree.update(1.5)
+    assert own(tree, "opacity") == pytest.approx(0.75)
+    tree.update(2.0)
+    assert (own(tree, "opacity"), held.padding, held.inherited["ink"]) == (0.5, (8, 8, 8, 12), "#000000")
+    shown(tree, None, 3.0)
+    tree.update(3.5)
+    assert held.leaving and (held.own["opacity"], held.padding) == (pytest.approx(0.75), (4, 8, 8, 12))
+    tree.update(5.0)
+    assert not held.leaving and held.parent is None
+
+
 ROW = dict(width=10, height=10, transition="opacity 1s linear", ending_style=dict(opacity=0))
 
 
