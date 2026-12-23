@@ -62,12 +62,12 @@ class P5MixedForms:
         graphics.instances(Path.circle(0, 0, 22), places)
         graphics.fill("white")
         graphics.text_align("center", "center")
-        graphics.text("shaped by weave, drawn by a pen", graphics.width / 2, 60)
+        graphics.text("set by the tree, drawn by a pen", graphics.width / 2, 60)
 
     def draw(self):
         self.tree.render([
             canvas(self.loop, position="absolute", inset=0),
-            box(text("a compose card, retained"),
+            box(text("a card the tree keeps"),
                 text(f"frame {self.context.clock.frame + 1}", size=12),
                 position="absolute", left=210, top=360, width=300, height=80, padding=14, gap=4,
                 border_radius=12, fill=(0.16, 0.20, 0.34, 0.92), size=15),
