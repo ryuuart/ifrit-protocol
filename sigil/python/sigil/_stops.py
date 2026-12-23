@@ -14,7 +14,10 @@ from . import _angle as angles
 from . import _length as lengths
 from . import color as colors
 
-__all__ = ["Stops"]
+__all__ = ["CURRENT", "Stops"]
+
+#: The colour that is the ink of the element a gradient fills, as CSS writes it.
+CURRENT = "currentcolor"
 
 Stops = tuple[tuple[float, object], ...]
 
@@ -57,15 +60,35 @@ def _color(value):
     return tuple(value) if not isinstance(value, str) else value
 
 
-def _stops(given, turning: bool = False) -> Stops:
-    """Stops as ``(place, colour)`` in the order given, with every place worked out unless one of them is a length."""
+def _stops(given, turning: bool = False, inked: bool = False) -> Stops:
+    """Stops as ``(place, colour)`` in the order given, with every place worked out unless one of them is a length.
+
+    One that is ``inked`` is laid where there may be an ink, and may name it.
+    """
     read = []
     for stop in given:
         placed = isinstance(stop, (tuple, list)) and len(stop) == 2
-        read.append((_place(stop[1], turning), _color(stop[0])) if placed else (None, _color(stop)))
+        place, colour = (_place(stop[1], turning), stop[0]) if placed else (None, stop)
+        current = inked and isinstance(colour, str) and colour.strip().lower() == CURRENT
+        read.append((place, CURRENT if current else _color(colour)))
     if len(read) < 2:
         raise ValueError("a gradient needs at least two stops")
     return tuple(read) if any(isinstance(place, _Units) for place, _ in read) else _spaced(read)
+
+
+def _inked(stops: Stops, ink) -> Stops:
+    """Stops with the colour ``ink`` wherever one names it, refused where there is none or it is a paint."""
+    if not any(colour == CURRENT for _, colour in stops):
+        return stops
+    if ink is None:
+        raise ValueError("a gradient has a stop 'currentcolor', and there is no element here whose ink that is: "
+                         "write the colour")
+    try:
+        colors.rgba(ink)
+    except (TypeError, ValueError):
+        raise ValueError(f"a gradient has a stop 'currentcolor', and the ink there is no colour but {ink!r}: write the "
+                         f"colour") from None
+    return tuple((place, ink if colour == CURRENT else colour) for place, colour in stops)
 
 
 def _along(stops: Stops, length: float) -> Stops:

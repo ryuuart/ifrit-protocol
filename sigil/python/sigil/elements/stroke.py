@@ -212,7 +212,7 @@ def draw(graphics: Graphics, placed, listed: tuple[Stroke, ...], shape=None) -> 
     for one in reversed(listed):
         if one.width <= 0.0 or one.end <= one.start:
             continue
-        paint, placing = laying.laid(placed.ink if one.paint == ink.CURRENT else one.paint, width, height)
+        paint, placing = laying.laid(placed.ink if one.paint == ink.CURRENT else one.paint, width, height, placed.ink)
         line = _Line(graphics, one, paint, None if placing is None else coefficients(placing))
         near, far = {"inside": (-one.width, 0.0), "center": (-one.width / 2, one.width / 2),
                      "outside": (0.0, one.width)}[one.alignment]

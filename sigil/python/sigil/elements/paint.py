@@ -662,7 +662,7 @@ def _fill(graphics: Graphics, placed, filled, shape) -> None:
     if width <= 0 or height <= 0:
         return
     path = outlines.of(placed, shape)
-    paint, placing = laying.laid(placed.ink if filled == ink.CURRENT else filled, width, height)
+    paint, placing = laying.laid(placed.ink if filled == ink.CURRENT else filled, width, height, placed.ink)
     if placing is None:
         graphics.no_stroke()
         graphics.fill(paint)

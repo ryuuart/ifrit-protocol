@@ -9,7 +9,8 @@ box, made by :mod:`sigil.elements.fill` or a function of the box's size,
 is taken by ``fill`` and ``stroke`` alone, since a border, an outline and
 a text's glyphs are not laid against a box. ``"currentcolor"`` is the ink
 of the element, and as an ``ink`` that of the element it is in, as CSS has
-it of ``color``. Anything else is refused, naming the declaration.
+it of ``color``; a stop of a gradient laid against the box may be it too, where
+the ink is a colour. Anything else is refused, naming the declaration.
 
 A ``fill`` is one of these or a list of them, the first on top, and CSS
 text may name several gradients with commas between them.
@@ -24,12 +25,10 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil import color as colors
 from sigil import compositor
+from sigil._stops import CURRENT
 from . import fill as laid
 
 __all__ = ["CURRENT", "fills", "parts", "read", "several"]
-
-#: The colour that is the element's own ink, as CSS writes it.
-CURRENT = "currentcolor"
 
 # The declarations whose paint may be laid against the box.
 _LAID = frozenset({"fill", "stroke"})

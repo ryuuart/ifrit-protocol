@@ -17,7 +17,7 @@ IMAGE = _native.Image.from_rgba8(4, 4, bytes(index * 37 % 256 for index in range
 FILLS = ["#203040", "#80202099", "#2080201a", "#c0c0f033", "#ffcc0080", linear("#ff0000", "#0000ff80"),
          radial("#ffffff33", "#000000"), "currentcolor", [linear("#ff000080", "#0000ff00"), "#40a060"],
          ["#ffffff20", "currentcolor", radial("#ffffff", "#00000000")], var("accent"), var("accent", "#808080"),
-         [linear("#00000080", "#ffffff00"), var("accent", "currentcolor")]]
+         [linear("#00000080", "#ffffff00"), var("accent", "currentcolor")], linear("currentcolor", "#00000000")]
 INKS = ["#e0e0e0", "#10101080", "#ff8800", "currentcolor", var("accent"), var("word", "#ff00ff")]
 VARIABLES = [{"accent": "#40c0a0"}, {"accent": "#c04080", "gutter": 6}, {"accent": None, "gutter": "0.5em"},
              {"accent": var("word", "#2060c0"), "word": "#f0e060"}, {"word": var("accent"), "faded": 0.6}, {}]

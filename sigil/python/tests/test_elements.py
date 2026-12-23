@@ -10,7 +10,7 @@ from typing import NamedTuple
 import numpy
 import pytest
 
-from sigil import Gradient, Graphics, Path, _native, glyphs
+from sigil import Gradient, Graphics, Path, _native, glyphs, io
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
                             Sheet, Span, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span,
                             sweep, text, var)
@@ -22,6 +22,7 @@ from sigil import text as typesetting
 from sigil.elements.kind import IMAGE, TEXT
 from sigil.elements.layout import length
 from sigil.geometry import Transform
+from sigil.masks import mask
 
 
 def pixels(tree):
@@ -3964,6 +3965,37 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
     assert (placed.ink, placed.inherited["size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
     assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
 
+
+
+def test_a_stop_of_a_gradient_may_be_the_ink_wherever_that_is_a_colour():
+    lime = (0, 255, 0, 255)
+
+    def described(ink, **declared):
+        return box(width=10, height=10, ink=ink, **declared)
+
+    same = [f"{kind}-gradient(currentcolor, currentColor)" for kind in ("linear", "radial", "conic")]
+    same += [make("currentcolor", ("currentcolor", 1)) for make in (linear, radial, sweep)]
+    same += [radial(("currentcolor", -0.5), "currentcolor"), linear("currentcolor", ("#00ff00", "4px"))]
+    shown = each_shown([described("#00ff00", fill=fill) for fill in same]
+                       + [described((0, 1, 0), stroke=fill, stroke_width=20) for fill in same])
+    assert [picture.pixel(5, 5) for picture in shown] == [lime] * (2 * len(same))
+    clear = each_shown([described("#00ff00", fill="lime", mask_image=linear("currentcolor", "currentcolor")),
+                        described("#00ff0000", fill="lime", mask_image=linear("currentcolor", "currentcolor"))])
+    assert [picture.pixel(5, 5) for picture in clear] == [lime, (0, 0, 0, 0)]
+
+    # Kept from one frame to the next, it follows the ink.
+    fading = linear("currentcolor", "#0000ff")
+    kept = Tree(10, 10)
+    for ink in ("#ff0000", "#00ff00", "#00ff0080", "#ff0000"):
+        assert kept.picture(described(ink, fill=fading)).transcript() == \
+            Tree(10, 10).picture(described(ink, fill=fading)).transcript(), ink
+
+    with pytest.raises(ValueError, match="a stop 'currentcolor', and the ink there is no colour but"):
+        Tree(10, 10).picture(described(Gradient.linear(0, 0, 1, 0, [(0, "red"), (1, "blue")]), fill=fading))
+    with pytest.raises(ValueError, match="there is no element here whose ink that is"):
+        mask(Graphics(10, 10), fading)
+    with pytest.raises(TypeError, match="a stop is a colour"):
+        io.image([[0.0]], colors=["currentcolor", "red"])
 
 def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
     def found(*held, key="it", **declared):

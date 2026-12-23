@@ -11,10 +11,10 @@ from the size layout gave it, the way CSS lays a gradient::
     box(fill=radial("#ffffff", "#101820"))                    # out from the centre to the corners
     box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
 
-A stop is a colour, or ``(colour, place)`` with the place a number,
-0 where the colours start and 1 where they end, or a percentage. Stops
-given no place are spread evenly between the ones beside them, the first
-at 0 and the last at 1. A place before 0 or past 1 stands where it is
+A stop is a colour, ``"currentcolor"`` being the ink of the element, or
+``(colour, place)`` with the place a number, 0 where the colours start and
+1 where they end, or a percentage. Stops given no place are spread evenly
+between the ones beside them, the first at 0 and the last at 1. A place before 0 or past 1 stands where it is
 written, as in CSS: the box shows the colours from 0 to 1 of a gradient
 that runs on beyond them, and a radial fill shows its colours past 1
 where the box reaches past its edge. A place may be a length too, such as
@@ -50,7 +50,7 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil import _position as positions
 from sigil._laid import Laid
-from sigil._stops import Stops, _along, _from_zero, _once_round, _spanned, _stops
+from sigil._stops import Stops, _along, _from_zero, _inked, _once_round, _spanned, _stops
 from sigil.geometry import Transform
 
 __all__ = ["Linear", "Radial", "Sweep", "css", "linear", "listed", "radial", "sweep"]
@@ -100,7 +100,8 @@ class Linear(Laid):
     stops: Stops
     spread_method: str = "pad"
 
-    def lay(self, width, height):
+    def lay(self, width, height, ink=None):
+        stops = _inked(self.stops, ink)
         angle = self.toward
         if isinstance(angle, str):
             diagonal = math.atan2(height, width)
@@ -110,7 +111,7 @@ class Linear(Laid):
         half = (abs(width * across) + abs(height * down)) / 2
         x, y = width / 2, height / 2
         # The line runs on past its ends to the first and last stops.
-        low, high, stops = _spanned(_along(self.stops, 2 * half), self.spread_method)
+        low, high, stops = _spanned(_along(stops, 2 * half), self.spread_method)
         if low == high:
             return (stops[-1][1], None)
         start, end = half * (2 * low - 1), half * (2 * high - 1)
@@ -128,7 +129,8 @@ class Radial(Laid):
     size: str
     spread_method: str = "pad"
 
-    def lay(self, width, height):
+    def lay(self, width, height, ink=None):
+        stops = _inked(self.stops, ink)
         x, y = positions._along(self.at[0], width), positions._along(self.at[1], height)
         sides = (abs(x), abs(width - x)), (abs(y), abs(height - y))
         nearest = self.size.startswith("closest")
@@ -144,8 +146,8 @@ class Radial(Laid):
             across, down = across * math.sqrt(2.0), down * math.sqrt(2.0)
         if across <= 0.0 or down <= 0.0:
             # Nothing to spread the colours over: the box is all the last one.
-            return (self.stops[-1][1], None)
-        stops, spread_method = _along(self.stops, across), self.spread_method
+            return (stops[-1][1], None)
+        stops, spread_method = _along(stops, across), self.spread_method
         if spread_method == "pad":
             # The colours run out from the centre, where they are what they are at 0, and on past the edge to the last.
             _, high, stops = _spanned(_from_zero(stops))
@@ -170,14 +172,15 @@ class Sweep(Laid):
     at: tuple
     spread_method: str = "pad"
 
-    def lay(self, width, height):
+    def lay(self, width, height, ink=None):
+        stops = _inked(self.stops, ink)
         x, y = positions._along(self.at[0], width), positions._along(self.at[1], height)
         # A gradient's own angles start pointing right and do not wrap past
         # a whole turn, so the colours are laid from there and the paint is
         # turned to where they start.
         turned = Transform.translate(x, y) @ Transform.rotate(self.start - math.pi / 2) @ Transform.translate(-x, -y)
         # The turn shows the colours from 0 to 1 of a sweep that runs on past them to the first and last stops.
-        low, high, stops = _spanned(self.stops, self.spread_method)
+        low, high, stops = _spanned(stops, self.spread_method)
         if low == high:
             return (stops[-1][1], None)
         return (_native.Gradient.sweep(x, y, low * math.tau, high * math.tau, list(stops),
@@ -198,8 +201,8 @@ def linear(*parts, spread_method: str = "pad") -> Linear:
     spread_method = _spread(spread_method)
     toward = _toward(parts[0]) if parts else None
     if toward is None:
-        return Linear(math.pi, _stops(parts), spread_method)
-    return Linear(toward, _stops(parts[1:]), spread_method)
+        return Linear(math.pi, _stops(parts, inked=True), spread_method)
+    return Linear(toward, _stops(parts[1:], inked=True), spread_method)
 
 
 def _spread(value: str) -> str:
@@ -223,7 +226,7 @@ def radial(*stops, at="center", shape: str = "ellipse", size: str = "farthest-co
         raise ValueError(f"'{shape}' is not a shape of a radial fill: use {' or '.join(SHAPES)}")
     if size not in SIZES:
         raise ValueError(f"'{size}' is not how far a radial fill reaches: use {', '.join(SIZES)}")
-    return Radial(_stops(stops), _point(at), shape, size, _spread(spread_method))
+    return Radial(_stops(stops, inked=True), _point(at), shape, size, _spread(spread_method))
 
 
 def sweep(*stops, start=0.0, at="center", spread_method: str = "pad") -> Sweep:
@@ -234,7 +237,7 @@ def sweep(*stops, start=0.0, at="center", spread_method: str = "pad") -> Sweep:
     ``transform_origin`` is. A stop's place may be an angle from there,
     such as ``"90deg"``. ``spread_method`` is as :func:`linear` takes it.
     """
-    return Sweep(_stops(stops, turning=True), angles.read("start", start), _point(at), _spread(spread_method))
+    return Sweep(_stops(stops, turning=True, inked=True), angles.read("start", start), _point(at), _spread(spread_method))
 
 
 def _point(value) -> tuple:
