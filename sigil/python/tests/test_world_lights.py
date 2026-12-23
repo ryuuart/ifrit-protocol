@@ -54,9 +54,9 @@ def test_the_lumens_of_a_rectangle_go_out_of_one_face():
         lumens(100, 1, width=2, height=0)
 
 
-def shown(world, *things):
+def shown(world, *things, seen_through=camera(orthographic=2.0)):
     """What a world shows of things on black with no light but their own, held to what one made afresh shows."""
-    seen = scene(*things, camera(orthographic=2.0), ambient=0.0, background="#000000", tonemap="none")
+    seen = scene(*things, seen_through, ambient=0.0, background="#000000", tonemap="none")
     fresh = World(world.width, world.height)
     images = []
     for each in (world, fresh):
@@ -64,6 +64,20 @@ def shown(world, *things):
         images.append(each.image())
     assert images[0].rgba8() == images[1].rgba8()
     return images[0]
+
+
+def test_a_rectangle_of_light_delivers_the_lux_it_is_stated_in(needs_device):
+    kept, matte, near = World(33, 33), sheet(9, 9, roughness=1.0), camera((0, 0, 3))
+    for distance in (0.5, 4, 40):
+        for width, height in ((2, 1), (0.5, 3)):
+            size = dict(width=width, height=height)
+            light = rect_light((0, 0, distance), intensity=lumens(0.4 * WHITE, distance, **size), **size)
+            lit = _linear(shown(kept, matte, light, seen_through=near).pixel(16, 16)[0] / 255)
+            assert lit == pytest.approx(0.4, abs=0.03), light.describe()
+    # Nothing behind it is lit, and a range ends it.
+    full = dict(intensity=lumens(WHITE, 4, width=1, height=1))
+    for dark in (rect_light((0, 0, 4), (0, 0, 9), **full), rect_light((0, 0, 4), range=3, **full)):
+        assert shown(kept, matte, dark, seen_through=near).pixel(16, 16) == (0, 0, 0, 255)
 
 
 def test_a_light_from_a_ball_is_mirrored_as_large_as_it_is(needs_device):
