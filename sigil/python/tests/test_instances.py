@@ -399,3 +399,24 @@ def test_marks_that_add_are_drawn_on_the_device_as_the_reference_draws_them(need
     # Some of them stand off the surface, and some across its edge.
     graphics.instances(Path.circle(0, 0, 6), scattered(200, 2, 90) - 15, blend="add")
     assert np.abs(on_the_device(graphics) - array(pixels(graphics))).max() <= 4
+
+
+def test_a_stroke_is_scaled_with_its_mark_or_as_wide_on_every_one():
+    at, sizes = [(12, 12), (40, 20), (18, 44)], [2.0, 6.5, 11.0]
+
+    def begun():
+        graphics = Graphics(60, 60)
+        graphics.scale(1.1, 0.9)
+        graphics.fill("teal")
+        graphics.stroke("white")
+        graphics.stroke_weight(1.5)
+        return graphics
+
+    even, single = begun(), begun()
+    even.instances(Path.rect(-1, -1, 2, 2), at, scale=sizes, stroke_scaling=False)
+    for (x, y), size in zip(at, sizes):
+        single.rect(x - size, y - size, 2 * size, 2 * size)
+    assert pixels(even) == pixels(single)
+    scaled = begun()
+    scaled.instances(Path.rect(-1, -1, 2, 2), at, scale=sizes)
+    assert pixels(scaled) != pixels(even)

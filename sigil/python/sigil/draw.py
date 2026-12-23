@@ -535,7 +535,7 @@ class Graphics:
         self.picture.append(self._apart(picture), coefficients(self._state.transform @ Transform.translate(x, y)))
 
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
-                  stroke=None, opacity=None, tint=None, blend: str = "normal") -> None:
+                  stroke=None, opacity=None, tint=None, blend: str = "normal", stroke_scaling: bool = True) -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
         ``at`` is an array of ``(x, y)``, a row for each place, and the
@@ -543,7 +543,10 @@ class Graphics:
         ``rotate`` and scaled by ``scale``, once for each in their order.
         ``rotate`` is an angle in radians and ``scale`` a number, one for
         all or one for each; ``scale`` may be a row ``(across, down)`` for
-        each too. A stroke is scaled with its mark.
+        each too. A stroke is scaled with its mark, but with
+        ``stroke_scaling=False`` it is as wide wherever the mark is put as
+        the pen draws it here, and a gradient or an image it is painted
+        with stays where the pen is.
 
         A path is filled and stroked with the current paint about its own
         origin. A gradient or an image it is painted with goes with it; a
@@ -605,7 +608,7 @@ class Graphics:
         if isinstance(mark, (Graphics, Picture)) and picture.surfaces():
             raise ValueError("a graphics or a picture drawn at many places shows no composition and is painted with none")
         self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints,
-                               blend=blend)
+                               even_strokes=not stroke_scaling, blend=blend)
 
     def _show(self, shown: composition.Node, width: float, height: float, density: float = 1.0) -> str:
         """The name the picture has a composition under at a size and a density, entering it if it is new here."""
