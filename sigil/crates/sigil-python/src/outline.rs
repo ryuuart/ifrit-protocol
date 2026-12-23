@@ -90,22 +90,47 @@ impl Path {
         })
     }
 
+    /// The straight sides between `points`, one after another, and with
+    /// `closed` the one back to the first. The points are any run of pairs
+    /// `(x, y)`, or an array of shape `(n, 2)`, which is read whole.
     #[staticmethod]
     #[pyo3(signature = (points, closed=true))]
-    fn polygon(points: Vec<(f64, f64)>, closed: bool) -> PyResult<Self> {
-        let mut inner = BezPath::new();
-        for (index, point) in points.into_iter().enumerate() {
-            finite([("points", point.0), ("points", point.1)])?;
-            if index == 0 {
-                inner.move_to(point);
-            } else {
-                inner.line_to(point);
+    fn polygon(points: &Bound<'_, PyAny>, closed: bool) -> PyResult<Self> {
+        let mut elements = Vec::new();
+        sides(&mut elements, "points", &corners("points", points)?, closed)?;
+        Ok(Self {
+            inner: BezPath::from_vec(elements),
+        })
+    }
+
+    /// Many polygons, each a subpath of its own as `polygon` makes one, from
+    /// an array of shape `(n, corners, 2)`, which is read whole, or from a
+    /// run of polygons that need not have as many corners as one another.
+    #[staticmethod]
+    #[pyo3(signature = (polygons, closed=true))]
+    fn polygons(polygons: &Bound<'_, PyAny>, closed: bool) -> PyResult<Self> {
+        const EXPECTED: &str = "'polygons' is an array of shape (n, corners, 2), or a run of polygons, each a run of (x, y)";
+        let mut elements = Vec::new();
+        if let Some(read) = array(polygons) {
+            let (shape, numbers) = read?;
+            if !numbers.is_empty() {
+                let [_, across, 2] = shape[..] else {
+                    return Err(PyValueError::new_err(format!("{EXPECTED}, not an array of shape {shape:?}")));
+                };
+                elements.reserve(numbers.len() / 2 + shape[0]);
+                for polygon in numbers.as_chunks().0.chunks(across) {
+                    sides(&mut elements, "polygons", polygon, closed)?;
+                }
+            }
+        } else {
+            for polygon in polygons.try_iter().map_err(|_| PyTypeError::new_err(EXPECTED))? {
+                let polygon = corners("polygons", &polygon?).map_err(|_| PyTypeError::new_err(EXPECTED))?;
+                sides(&mut elements, "polygons", &polygon, closed)?;
             }
         }
-        if closed && !inner.is_empty() {
-            inner.close_path();
-        }
-        Ok(Self { inner })
+        Ok(Self {
+            inner: BezPath::from_vec(elements),
+        })
     }
 
     /// A path from the `d` attribute of an SVG `<path>`.
@@ -305,26 +330,77 @@ impl Path {
     }
 }
 
-/// The two ends of each of many lines, from a buffer of numbers of any kind
-/// an array holds, or from a sequence.
+/// Adds the sides between `corners` to a path, as a subpath.
+fn sides(elements: &mut Vec<PathEl>, name: &str, corners: &[[f64; 2]], closed: bool) -> PyResult<()> {
+    for (index, [x, y]) in corners.iter().copied().enumerate() {
+        finite([(name, x), (name, y)])?;
+        let corner = Point::new(x, y);
+        elements.push(if index == 0 { PathEl::MoveTo(corner) } else { PathEl::LineTo(corner) });
+    }
+    if closed && !corners.is_empty() {
+        elements.push(PathEl::ClosePath);
+    }
+    Ok(())
+}
+
+/// Points given as `name`: from an array of shape `(n, 2)`, or from any run
+/// of pairs.
+fn corners(name: &str, points: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 2]>> {
+    let expected = || format!("'{name}' is a run of points (x, y), or an array of shape (n, 2)");
+    if let Some(read) = array(points) {
+        let (shape, numbers) = read?;
+        if !numbers.is_empty() && !matches!(shape[..], [_, 2]) {
+            return Err(PyValueError::new_err(format!("{}, not one of shape {shape:?}", expected())));
+        }
+        return Ok(numbers.as_chunks().0.to_vec());
+    }
+    let refused = |_| PyTypeError::new_err(expected());
+    points.try_iter().map_err(refused)?.map(|point| row(&point?).map_err(refused)).collect()
+}
+
+/// So many numbers in a run of any kind: a tuple, a list, a row of an array.
+fn row<const COUNT: usize>(value: &Bound<'_, PyAny>) -> PyResult<[f64; COUNT]> {
+    let mut given = value.try_iter()?;
+    let mut numbers = [0.0; COUNT];
+    for number in &mut numbers {
+        *number = given.next().ok_or_else(|| PyValueError::new_err("too few numbers"))??.extract()?;
+    }
+    if given.next().is_some() {
+        return Err(PyValueError::new_err("too many numbers"));
+    }
+    Ok(numbers)
+}
+
+/// The two ends of each of many lines, from an array of numbers or from any
+/// run of rows.
 fn line_ends(ends: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 4]>> {
     const EXPECTED: &str = "'ends' is an array of (x0, y0, x1, y1), or of two points (x, y), a row for each line";
-    let buffer = numbers::<f64>(ends, |number| number)
-        .or_else(|| numbers::<f32>(ends, f64::from))
-        .or_else(|| numbers::<i64>(ends, |number| number as f64))
-        .or_else(|| numbers::<i32>(ends, f64::from));
-    if let Some(read) = buffer {
+    if let Some(read) = array(ends) {
         let (shape, numbers) = read?;
         if !numbers.is_empty() && !matches!(shape[..], [_, 4] | [_, 2, 2]) {
             return Err(PyValueError::new_err(format!("{EXPECTED}, not one of shape {shape:?}")));
         }
         return Ok(numbers.as_chunks().0.to_vec());
     }
-    if let Ok(rows) = ends.extract::<Vec<[f64; 4]>>() {
-        return Ok(rows);
-    }
-    let pairs = ends.extract::<Vec<[[f64; 2]; 2]>>().map_err(|_| PyTypeError::new_err(EXPECTED))?;
-    Ok(pairs.into_iter().map(|[[x0, y0], [x1, y1]]| [x0, y0, x1, y1]).collect())
+    let refused = |_| PyTypeError::new_err(EXPECTED);
+    let line = |line: PyResult<Bound<'_, PyAny>>| {
+        let line = line?;
+        if let Ok(ends) = row(&line) {
+            return Ok(ends);
+        }
+        let ends: [[f64; 2]; 2] = corners("ends", &line).map_err(refused)?.try_into().map_err(|_| PyTypeError::new_err(EXPECTED))?;
+        Ok([ends[0][0], ends[0][1], ends[1][0], ends[1][1]])
+    };
+    ends.try_iter().map_err(refused)?.map(line).collect()
+}
+
+/// The shape and the numbers of an array, of any kind of number one is
+/// commonly made of, or `None` for anything else.
+fn array(value: &Bound<'_, PyAny>) -> Option<PyResult<(Vec<usize>, Vec<f64>)>> {
+    numbers::<f64>(value, |number| number)
+        .or_else(|| numbers::<f32>(value, f64::from))
+        .or_else(|| numbers::<i64>(value, |number| number as f64))
+        .or_else(|| numbers::<i32>(value, f64::from))
 }
 
 /// The shape and the numbers of a buffer of `T`, or `None` for anything else.

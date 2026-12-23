@@ -17,7 +17,7 @@ from __future__ import annotations
 import itertools
 import math
 from contextlib import contextmanager
-from typing import Iterator, Sequence
+from typing import TYPE_CHECKING, Iterable, Iterator, Sequence
 
 from . import _instances as many
 from . import compositor as composition
@@ -25,6 +25,9 @@ from . import text as typesetting
 from ._native import Gradient, Image, Path, Pattern, Picture, check_paint
 from .color import in_range
 from .geometry import IDENTITY, Transform, coefficients
+
+if TYPE_CHECKING:
+    from typing_extensions import Buffer
 
 __all__ = ["Graphics"]
 
@@ -454,8 +457,12 @@ class Graphics:
              x3: float, y3: float) -> None:
         self.path(Path.polygon([(x0, y0), (x1, y1), (x2, y2), (x3, y3)]))
 
-    def polygon(self, points: Sequence[tuple[float, float]], closed: bool = True) -> None:
-        self.path(Path.polygon([(float(x), float(y)) for x, y in points], closed))
+    def polygon(self, points: "Buffer | Iterable[Iterable[float]]", closed: bool = True) -> None:
+        """The straight sides between ``points``, any run of pairs or an array of shape ``(n, 2)``.
+
+        Many are one path, ``graphics.path(Path.polygons(corners))``.
+        """
+        self.path(Path.polygon(points, closed))
 
     def arc(self, x: float, y: float, width: float, height: float, start: float, stop: float,
             mode: str = "open") -> None:

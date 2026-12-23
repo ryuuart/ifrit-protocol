@@ -1,6 +1,6 @@
 """The Rust primitives as the package's modules call them: what the built extension holds, with its types."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from os import PathLike
 from typing import Any, ClassVar, Protocol, TypeAlias, final
 
@@ -437,14 +437,26 @@ class Path:
     @staticmethod
     def line(x0: float, y0: float, x1: float, y1: float) -> Path: ...
     @staticmethod
-    def lines(ends: Buffer | Sequence[Sequence[float]] | Sequence[Sequence[Sequence[float]]]) -> Path:
+    def lines(ends: Buffer | Iterable[Iterable[float]] | Iterable[Iterable[Iterable[float]]]) -> Path:
         """Separate lines, each a subpath of its own, from an array of their
         ends: a row `(x0, y0, x1, y1)` for each line, or two points for each.
         An array of numbers is read whole.
         """
 
     @staticmethod
-    def polygon(points: Sequence[tuple[float, float]], closed: bool = True) -> Path: ...
+    def polygon(points: Buffer | Iterable[Iterable[float]], closed: bool = True) -> Path:
+        """The straight sides between `points`, one after another, and with
+        `closed` the one back to the first. The points are any run of pairs
+        `(x, y)`, or an array of shape `(n, 2)`, which is read whole.
+        """
+
+    @staticmethod
+    def polygons(polygons: Buffer | Iterable[Buffer | Iterable[Iterable[float]]], closed: bool = True) -> Path:
+        """Many polygons, each a subpath of its own as `polygon` makes one, from
+        an array of shape `(n, corners, 2)`, which is read whole, or from a
+        run of polygons that need not have as many corners as one another.
+        """
+
     @staticmethod
     def from_svg(data: str) -> Path:
         """A path from the `d` attribute of an SVG `<path>`."""
