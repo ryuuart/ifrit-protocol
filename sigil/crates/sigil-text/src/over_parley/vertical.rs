@@ -14,7 +14,7 @@ use sigil_picture::kurbo::{Affine, Rect};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::over_parley::{Layout, Run};
+use crate::over_parley::{Layout, Paragraph, Run};
 
 /// Which way lines run and stack. The names are those of the CSS
 /// `writing-mode` property.
@@ -71,9 +71,11 @@ impl<'a> Face<'a> {
 }
 
 impl Layout {
-    /// The layout stood on end: its lines as columns that stack from the
-    /// right, or from the left when `mode` is [`WritingMode::VerticalLr`].
-    pub(crate) fn upend(self, text: &str, mode: WritingMode) -> Layout {
+    /// The layout of `paragraph` stood on end: its lines as columns that
+    /// stack from the right, or from the left where its mode is
+    /// [`WritingMode::VerticalLr`].
+    pub(crate) fn upend(self, paragraph: &Paragraph) -> Layout {
+        let text = paragraph.text.as_str();
         let across = self.height;
         let quarter = Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]);
         // Where a line's left edge and its baseline go across the page.
@@ -81,7 +83,7 @@ impl Layout {
             .lines
             .iter()
             .map(|line| {
-                let left = match mode {
+                let left = match paragraph.writing_mode {
                     WritingMode::VerticalLr => line.top,
                     _ => across - line.bottom,
                 };
@@ -169,7 +171,11 @@ impl Layout {
         let boxes = self
             .boxes
             .iter()
-            .filter_map(|placed| Some(placed.upend(columns.get(placed.line)?.0, self.lines[placed.line].bottom)))
+            .filter_map(|placed| {
+                let (left, _, middle) = *columns.get(placed.line)?;
+                let align = paragraph.inline_boxes.get(placed.index)?.vertical_align;
+                Some(placed.upend(align, left, middle, self.lines[placed.line].bottom))
+            })
             .collect();
         let lines = self
             .lines
@@ -204,7 +210,7 @@ mod tests {
     use sigil_picture::kurbo::Shape;
 
     use super::*;
-    use crate::over_parley::{Fonts, Paragraph, Style};
+    use crate::over_parley::{Fonts, Style};
 
     /// A face of Latin letters that advance 0.6 em and one of a Han
     /// character and a kana that advance a whole em.

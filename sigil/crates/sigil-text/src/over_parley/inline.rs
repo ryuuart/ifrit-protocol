@@ -3,6 +3,7 @@
 
 use parley::PositionedInlineBox;
 
+use crate::over_parley::paragraph::Ink;
 use crate::over_parley::{Layout, Paragraph, WritingMode};
 
 /// The character of a text that a box stands in for.
@@ -19,8 +20,9 @@ pub struct InlineBox {
 }
 
 /// Where a box stands against the line it is in. The names are those of the
-/// CSS `vertical-align` property. In a column "up" is towards the side its
-/// lines stack from.
+/// CSS `vertical-align` property. In a column "up" is to the right, and the
+/// baseline a box is raised from is the column's middle, which its own
+/// middle stands on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum VerticalAlign {
     /// Its foot this far above the baseline, or below it when negative.
@@ -87,11 +89,14 @@ impl PlacedBox {
         }
     }
 
-    /// The box in the column its line becomes, whose left edge is `left`,
-    /// when the line's bottom is `bottom`.
-    pub(crate) fn upend(self, left: f32, bottom: f32) -> Self {
+    /// The box in the column its line becomes, whose left edge is `left`
+    /// and whose middle is `middle`, when the line's bottom is `bottom`.
+    pub(crate) fn upend(self, align: VerticalAlign, left: f32, middle: f32, bottom: f32) -> Self {
         Self {
-            x: left + bottom - self.y - self.height,
+            x: match align {
+                VerticalAlign::Raised(distance) => middle + distance - self.height / 2.0,
+                _ => left + bottom - self.y - self.height,
+            },
             y: self.x,
             width: self.height,
             height: self.width,
@@ -118,6 +123,25 @@ impl Paragraph {
                 vertical_align: object.vertical_align.into(),
             }
         })
+    }
+}
+
+/// Raises the boxes of text shaped for a column to where the characters
+/// that stand upright are centred, so that a box thicker than its column
+/// opens it on both sides alike. Where that is follows from the face, which
+/// is known only once the text is shaped.
+pub(crate) fn center_in_column(set: &mut parley::Layout<Ink>, boxes: &[InlineBox]) {
+    let Some(face) = set.root_span_metrics() else {
+        return;
+    };
+    let middle = (face.ascent - face.descent) / 2.0;
+    let count = set.inline_boxes().len().min(boxes.len());
+    for index in 0..count {
+        if let VerticalAlign::Raised(distance) = boxes[index].vertical_align {
+            set.edit_inline_box(index, |placed| {
+                placed.vertical_align = parley::VerticalAlign::length(middle + distance - placed.height / 2.0);
+            });
+        }
     }
 }
 
@@ -221,8 +245,33 @@ mod tests {
         let layout = text.layout(&mut fonts());
         let placed = layout.boxes[0];
         assert_eq!((placed.width, placed.height, placed.y), (5.0, 20.0, 6.0));
-        assert_eq!(placed.x, layout.lines[0].baseline);
         assert_eq!(layout.height, 32.0);
+    }
+
+    #[test]
+    fn in_a_column_a_box_stands_on_the_middle_the_upright_characters_do() {
+        let set = |width: f32, vertical_align| {
+            let style = Style {
+                family: crate::over_parley::testing::HAN_THEN_SANS.into(),
+                size: 10.0,
+                line_height: Some(2.0),
+                ..Style::default()
+            };
+            let layout = Paragraph {
+                inline_boxes: vec![InlineBox { width, height: 10.0, vertical_align }],
+                writing_mode: WritingMode::VerticalRl,
+                ..Paragraph::new("\u{4E2D}\u{FFFC}\u{3042}", style)
+            }
+            .layout(&mut fonts());
+            let character = layout.glyphs()[0].x + 5.0;
+            (layout.width, character, layout.boxes[0].x + width / 2.0)
+        };
+        // The column is twenty wide, and one with a wider box is as wide as it.
+        assert_eq!(set(10.0, VerticalAlign::default()), (20.0, 10.0, 10.0));
+        let (width, character, middle) = set(30.0, VerticalAlign::default());
+        assert!((width - 30.0).abs() < 0.01 && (character - 15.0).abs() < 0.01, "{width} {character}");
+        assert!((middle - 15.0).abs() < 0.01, "{middle}");
+        assert_eq!(set(4.0, VerticalAlign::Raised(3.0)), (20.0, 10.0, 13.0));
     }
 
     #[test]

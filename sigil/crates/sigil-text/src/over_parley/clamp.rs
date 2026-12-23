@@ -26,7 +26,7 @@ impl Paragraph {
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
         let layout = self.clamped(fonts, None);
         if self.writing_mode.is_vertical() {
-            layout.upend(&self.text, self.writing_mode)
+            layout.upend(self)
         } else {
             layout
         }

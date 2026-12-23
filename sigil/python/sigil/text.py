@@ -95,7 +95,10 @@ class InlineBox(NamedTuple):
     beside it as beside a word. ``vertical_align`` is CSS's:
     ``"baseline"``, ``"sub"``, ``"super"``, ``"text-top"``,
     ``"text-bottom"``, ``"middle"``, ``"top"`` or ``"bottom"``, or a
-    number, how far its foot is above the baseline.
+    number, how far its foot is above the baseline. In a column the
+    baseline is the column's middle, as it is for the characters that
+    stand upright there, and a number is how far to the right of it the
+    middle of the box stands.
     """
 
     width: float

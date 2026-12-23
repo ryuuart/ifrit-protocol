@@ -11,7 +11,7 @@ use parley::{
 };
 use sigil_core::Color;
 
-use crate::over_parley::{Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, Wrap, WritingMode};
+use crate::over_parley::{Block, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, Wrap, WritingMode, inline};
 use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -354,15 +354,19 @@ impl Paragraph {
     /// The text shaped and styled, with no lines yet and nothing set on it
     /// that is not read while shaping: what a kept text holds.
     pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
-        if !self.has_optical_kerning() {
-            return self.shape_moved(context, scratch, &[]);
+        let mut moves = Vec::new();
+        if self.has_optical_kerning() {
+            // Letters kerned by their outlines are shaped once with nothing
+            // between them to be measured, and again with the room each pair is
+            // given.
+            let mut measured = self.shape_moved(context, scratch, &[(0..self.text.len(), 0.0)]);
+            moves = self.optical_kerning(&mut measured);
         }
-        // Letters kerned by their outlines are shaped once with nothing
-        // between them to be measured, and again with the room each pair is
-        // given.
-        let mut measured = self.shape_moved(context, scratch, &[(0..self.text.len(), 0.0)]);
-        let moves = self.optical_kerning(&mut measured);
-        self.shape_moved(context, scratch, &moves)
+        let mut set = self.shape_moved(context, scratch, &moves);
+        if self.writing_mode.is_vertical() {
+            inline::center_in_column(&mut set, &self.inline_boxes);
+        }
+        set
     }
 
     /// The text shaped with the letter spacing of each range in `spacing`

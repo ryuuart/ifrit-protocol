@@ -321,6 +321,14 @@ def test_a_box_stands_in_the_line_where_the_text_keeps_its_place(instrument):
     assert top.inline_boxes[0].y == top.lines[0].top
 
 
+def test_in_a_column_a_box_stands_on_the_middle_the_characters_do(instrument):
+    han = f"'Sigil Instrument Han Sans', '{instrument}'"
+    layout = text.layout("\u4e2d\ufffc\u4e2d", size=10, line_height=2, height=60, writing_mode="vertical-rl", family=han,
+                         inline_boxes=[text.InlineBox(10, 10)])
+    (box,), character = layout.inline_boxes, layout.glyphs[0]
+    assert box.x + box.width / 2 == character.x + character.advance / 2 == layout.width / 2
+
+
 def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
     with pytest.raises(ValueError, match="1 inline boxes are given for a text with 0 places for one"):
         text.layout("ab", inline_boxes=[text.InlineBox(5, 5)])
