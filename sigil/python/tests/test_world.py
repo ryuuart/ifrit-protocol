@@ -286,7 +286,7 @@ def test_a_lamp_reaches_as_far_as_its_range(needs_device):
         lamp(range=0)
 
 
-def test_a_camera_whose_near_and_far_hold_no_depth_is_refused_by_name():
+def test_a_camera_whose_lens_or_depth_shows_nothing_is_refused_by_name():
     for made in (camera, lambda **given: facing(2, **given), lambda **given: kit.turntable(0, **given)):
         for far in (0, -1, math.nan, math.inf):
             with pytest.raises(ValueError, match="a camera's far is a finite number of more than 0"):
@@ -296,6 +296,9 @@ def test_a_camera_whose_near_and_far_hold_no_depth_is_refused_by_name():
                 made(near=near)
         with pytest.raises(ValueError, match="a camera's near is less than its far"):
             made(near=2, far=1)
+        for fov in (0, -1, math.pi, math.nan, math.inf):
+            with pytest.raises(ValueError, match="a camera's fov is more than 0 and less than pi radians"):
+                made(fov=fov)
     assert camera(near=-5, orthographic=3).near == -5
 
 

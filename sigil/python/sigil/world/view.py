@@ -48,6 +48,13 @@ def _depth(near: float, far: float, orthographic: float | None) -> tuple[float, 
     return near, far
 
 
+def _field(fov: float) -> float:
+    """A field of view as a number of radians that some of a scene is seen in."""
+    if not 0.0 < fov < math.pi:
+        raise ValueError(f"a camera's fov is more than 0 and less than pi radians, not {fov!r}")
+    return float(fov)
+
+
 def camera(position=(0.0, 0.0, 5.0), target=(0.0, 0.0, 0.0), *, up=(0.0, 1.0, 0.0),
            fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0,
            orthographic: float | None = None) -> Camera:
@@ -59,7 +66,7 @@ def camera(position=(0.0, 0.0, 5.0), target=(0.0, 0.0, 0.0), *, up=(0.0, 1.0, 0.
     """
     near, far = _depth(near, far, orthographic)
     return Camera(_vector(position, "a camera's position"), _vector(target, "a camera's target"),
-                  _vector(up, "a camera's up"), float(fov), near, far,
+                  _vector(up, "a camera's up"), _field(fov), near, far,
                   None if orthographic is None else float(orthographic))
 
 
@@ -71,7 +78,7 @@ def facing(height: float, *, fov: float = math.radians(35.0), target=(0.0, 0.0, 
     as tall as the frame, so what it wears is seen at the size it was
     drawn until something moves.
     """
-    near, far = _depth(near, far, None)
+    fov, (near, far) = _field(fov), _depth(near, far, None)
     x, y, z = _vector(target, "a camera's target")
     distance = (height / 2.0) / math.tan(fov / 2.0)
-    return Camera((x, y, z + distance), (x, y, z), (0.0, 1.0, 0.0), float(fov), near, far)
+    return Camera((x, y, z + distance), (x, y, z), (0.0, 1.0, 0.0), fov, near, far)
