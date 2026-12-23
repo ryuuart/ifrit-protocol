@@ -14,6 +14,7 @@ mod convert;
 mod device;
 mod layout;
 mod page;
+mod paths;
 mod picture;
 mod syphon;
 mod text;
@@ -31,6 +32,8 @@ mod _native {
     use crate::layout::Boxes;
     #[pymodule_export]
     use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
+    #[pymodule_export]
+    use crate::paths::{combine_paths, offset_path, path_crossings};
     #[pymodule_export]
     use crate::picture::{Gradient, Image, Path, Pattern, Picture, check_paint, compare_images, render_cpu};
     #[pymodule_export]

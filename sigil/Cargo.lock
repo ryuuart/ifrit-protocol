@@ -3942,6 +3942,7 @@ dependencies = [
  "sigil-elements",
  "sigil-layout",
  "sigil-page",
+ "sigil-path",
  "sigil-picture",
  "sigil-syphon",
  "sigil-text",

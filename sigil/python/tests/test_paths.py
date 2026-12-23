@@ -1,10 +1,10 @@
-"""What a path refuses, what it says of itself, and where a distance along it comes to."""
+"""What a path refuses, what it says of itself, where a distance along it comes to, and what is made of several."""
 
 import math
 
 import pytest
 
-from sigil import Path
+from sigil import Graphics, Path, paths, render_cpu, shapes
 
 
 def test_an_ellipse_is_closed_as_a_circle_is():
@@ -88,3 +88,105 @@ def test_a_closed_shape_says_the_point_it_began_at_once():
 
 def test_a_curve_is_no_finer_than_rounding_tells_its_lines_from_it():
     assert len(Path.circle(0, 0, 100).points(1e-300)) < 100_000
+
+
+# sigil.paths: what is made of other paths, and where they cross.
+
+ONE, OTHER = Path.rect(0, 0, 10, 10), Path.rect(5, 5, 10, 10)
+#: A star drawn in one line, whose middle is outside it by the even-odd rule.
+STAR = Path.polygon([(50, 0), (79, 91), (2, 35), (98, 35), (21, 91)])
+
+
+@pytest.mark.parametrize("operation, area", [
+    (paths.unite, 175), (paths.intersect, 25), (paths.subtract, 75), (paths.exclude, 150),
+])
+def test_an_operation_answers_the_path_round_what_it_keeps(operation, area):
+    result = operation(ONE, OTHER)
+    assert isinstance(result, Path) and result.is_closed()
+    assert result.area() == pytest.approx(area)
+    # What it was made of is as it was.
+    assert ONE == Path.rect(0, 0, 10, 10)
+
+
+def test_any_number_of_paths_are_taken_at_once():
+    row = [Path.rect(index, 0, 1, 1) for index in range(5)]
+    assert len(paths.unite(*row).segments()) == 5
+    assert paths.subtract(Path.rect(0, 0, 5, 1), *row[1:3]).area() == pytest.approx(3)
+    assert paths.unite() == paths.intersect() == paths.exclude() == Path()
+    assert paths.subtract(ONE).area() == pytest.approx(100)
+    assert paths.intersect(ONE, Path()) == Path()
+
+
+def test_a_curve_stays_a_curve():
+    lens = paths.intersect(shapes.circle(radius=50), shapes.circle(radius=50, x=50))
+    assert {letter for letter, _ in lens.segments()} == {"M", "C", "Z"}
+    assert lens.area() == pytest.approx(2500 * (2 * math.pi / 3 - math.sqrt(3) / 2), rel=1e-3)
+
+
+def test_each_path_is_read_by_its_own_fill_rule():
+    whole, arms = paths.unite(STAR), paths.unite(STAR, fill_rule="evenodd")
+    assert len(whole.subpaths()) == 1 and len(arms.subpaths()) == 5
+    page = Path.rect(0, 0, 100, 100)
+    ruled = paths.intersect(page, STAR, fill_rule=["nonzero", "evenodd"])
+    assert ruled.area() == pytest.approx(arms.area())
+    assert paths.offset(STAR, -1, fill_rule="evenodd").area() < arms.area()
+
+
+def test_a_result_fills_the_same_by_either_rule():
+    ring = paths.subtract(shapes.circle(radius=40, x=50, y=50), shapes.circle(radius=20, x=50, y=50))
+
+    def filled(rule):
+        pen = Graphics(100, 100)
+        pen.fill("black")
+        pen.fill_rule(rule)
+        pen.path(ring)
+        return render_cpu(pen.picture, 100, 100)
+
+    assert filled("nonzero") == filled("evenodd")
+
+
+def test_an_offset_moves_the_edge_out_and_in():
+    assert paths.offset(ONE, 2).bounds() == pytest.approx((-2, -2, 12, 12))
+    assert paths.offset(ONE, -2).bounds() == pytest.approx((2, 2, 8, 8))
+    assert paths.offset(ONE, 2, join="round").area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
+    assert paths.offset(ONE, 2, miter_limit=1).area() == pytest.approx(paths.offset(ONE, 2, join="bevel").area())
+    assert paths.offset(ONE, -6) == Path()
+
+
+def test_a_knot_goes_over_and_under_itself_in_turn():
+    turns = [step * math.tau / 200 for step in range(200)]
+    knot = Path.polygon([(100 * (math.sin(turn) + 2 * math.sin(2 * turn)),
+                          100 * (math.cos(turn) - 2 * math.cos(2 * turn))) for turn in turns])
+    found = paths.crossings(knot, width=20)
+    assert len(found) == 3
+    passes = sorted((each.distance, over) for crossing in found
+                    for each, over in ((crossing.over, True), (crossing.under, False)))
+    assert [over for _, over in passes] in ([True, False] * 3, [False, True] * 3)
+    for crossing in found:
+        for each in (crossing.over, crossing.under):
+            assert each.path == 0
+            assert knot.sample(each.distance)[:2] == pytest.approx(crossing.point, abs=0.05)
+            assert 20 < each.patch.length() < 60
+
+
+def test_two_paths_say_which_is_over_and_where():
+    across, down = Path.line(0, 0, 100, 0), Path.line(40, -30, 40, 30)
+    [crossing] = paths.crossings(across, down, width=10)
+    assert crossing.point == pytest.approx((40, 0))
+    assert (crossing.over.path, crossing.over.distance) == (0, pytest.approx(40))
+    assert (crossing.under.path, crossing.under.distance) == (1, pytest.approx(30))
+    left, _, right, _ = crossing.over.patch.bounds()
+    assert left < 35 and right > 45
+
+
+@pytest.mark.parametrize("call, words", [
+    (lambda: paths.unite(ONE, fill_rule="odd"), "not a fill rule"),
+    (lambda: paths.unite(ONE, OTHER, fill_rule=["nonzero"]), "one for each of the 2 paths"),
+    (lambda: paths.offset(ONE, math.nan), "distance"),
+    (lambda: paths.offset(ONE, 1, join="square"), "not a join"),
+    (lambda: paths.offset(ONE, 1, miter_limit=0), "miter_limit"),
+    (lambda: paths.crossings(ONE, width=0), "width"),
+])
+def test_what_cannot_serve_is_refused_by_name(call, words):
+    with pytest.raises(ValueError, match=words):
+        call()
