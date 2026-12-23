@@ -52,6 +52,26 @@ def test_a_column_of_vertical_text_boxes_its_pieces_down_the_column(instrument):
     assert (first.box.x, first.box.width) == pytest.approx((layout.lines[0].left, layout.lines[0].width))
 
 
+def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
+    def boxed(content, **style) -> list:
+        layout = text.layout(content, size=20, family="Sigil Instrument Han Sans, Sigil Instrument Sans",
+                             writing_mode="vertical-rl", **style)
+        pieces = glyphs.split(layout)
+        for piece in pieces:
+            for glyph in piece.glyphs:
+                _, top, _, bottom = layout.outline(glyph).bounds()
+                assert piece.box.y <= glyph.y + top and glyph.y + bottom <= piece.box.y + piece.box.height, content
+        return [(round(piece.box.y, 3), round(piece.box.height, 3)) for piece in pieces]
+
+    # Upright characters are a whole size each, and the letters on their side between them as long as they are.
+    assert boxed("中aあ") == [(0, 20), (20, 12), (32, 20)]
+    assert boxed("中あ", letter_spacing=4) == [(0, 24), (24, 24)]
+    assert boxed("中あ中", height=50, indent=5) == [(5, 20), (25, 20), (0, 20)]
+    # A number set across the column is one character of it, and room kept in the column is in no box.
+    assert boxed("中12あ", text_combine_upright="digits 2") == [(0, 20), (20, 20), (40, 20)]
+    assert boxed("中\ufffcあ", inline_boxes=[text.InlineBox(5, 30)]) == [(0, 20), (50, 20)]
+
+
 def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrument):
     piece = glyphs.split(text.layout("ab cd", size=10, family=instrument), "words")[1]
     middle, glyph = piece.box.center, piece.glyphs[0]

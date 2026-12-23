@@ -189,17 +189,45 @@ def split(layout: Layout, by: Literal["glyphs", "words", "lines"] = "glyphs") ->
     for glyph in layout.glyphs:
         if not layout.text[glyph.character:glyph.character + 1].isspace():
             together.setdefault(_TOGETHER[by](glyph), []).append(glyph)
-    return tuple(Piece(layout, tuple(together[key]), _box(layout, together[key]), index, len(together))
+    rooms = _rooms(layout) if layout.vertical else {}
+    return tuple(Piece(layout, tuple(together[key]), _box(layout, together[key], rooms), index, len(together))
                  for index, key in enumerate(sorted(together)))
 
 
-def _box(layout: Layout, glyphs: Sequence[Glyph]) -> Rectangle:
+def _box(layout: Layout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], tuple[float, float]]) -> Rectangle:
     line = layout.lines[glyphs[0].line]
     if layout.vertical:
-        top = min(glyph.y for glyph in glyphs)
-        return Rectangle(line.left, top, line.width, max(glyph.y + glyph.advance for glyph in glyphs) - top)
+        down = [rooms[glyph.run, glyph.index] for glyph in glyphs]
+        top = min(start for start, _ in down)
+        return Rectangle(line.left, top, line.width, max(end for _, end in down) - top)
     left = min(glyph.x for glyph in glyphs)
     return Rectangle(left, line.top, max(glyph.x + glyph.advance for glyph in glyphs) - left, line.bottom - line.top)
+
+
+def _rooms(layout: Layout) -> dict[tuple[int, int], tuple[float, float]]:
+    """Where the room of each glyph of vertical text starts and ends down its column, by its run and index.
+
+    A character that stands upright has its origin on its own baseline,
+    inside its room, so the rooms are found by going down each column.
+    """
+    objects = [place for place, character in enumerate(layout.text) if character == "\ufffc"]
+    boxes = [(objects[box.index], box) for box in layout.inline_boxes]
+    rooms: dict[tuple[int, int], tuple[float, float]] = {}
+    before, start, end = None, 0.0, 0.0
+    for glyph in layout.glyphs:
+        if before is None or glyph.line != before.line:
+            end = layout.lines[glyph.line].top
+        while boxes and boxes[0][0] < glyph.character:
+            _, box = boxes.pop(0)
+            if box.line == glyph.line:
+                end = box.y + box.height
+        together = before is not None and (before.line, before.cluster, before.y) == (glyph.line, glyph.cluster, glyph.y)
+        # Characters set across the column as one share one room.
+        start = start if together else end
+        end = start + glyph.advance
+        rooms[glyph.run, glyph.index] = start, end
+        before = glyph
+    return rooms
 
 
 def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: float | str = "30ms",
