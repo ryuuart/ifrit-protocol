@@ -78,7 +78,8 @@ class KaraokeWipe:
         self.next = typeset.layout(NEXT, size=46 * 0.78, **LYRIC)
         self.letters = glyphs.split(self.line)
         self.words = glyphs.split(self.line, "words")
-        self.opens = [motion.stagger(letter.index_in_word, EACH, SUNG[letter.word][1] / 1000) for letter in self.letters]
+        self.opens = [motion.stagger(letter.index_in_word, EACH, SUNG[letter.word][1] / 1000)
+                      for letter in self.letters]
         # How long the table takes as it is written, which LINE stretches or shortens.
         self.span = max(self.opens) + SWITCH
         # The ball's arc stands above the sung line and the ruler hangs below it.
