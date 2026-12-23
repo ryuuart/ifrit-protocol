@@ -442,6 +442,14 @@ def test_a_box_is_trimmed_to_the_letters_in_it(instrument):
         seated(text_box_trim="trim-end", flow=text.Flow(40))
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="the face that states no height for its capitals is macOS's")
+def test_a_face_that_does_not_say_how_tall_its_capitals_are_is_measured():
+    for letter, edge in (("H", "cap alphabetic"), ("x", "ex alphabetic")):
+        layout = text.layout(letter, family="Iowan Old Style", size=100, text_box_trim="trim-both", text_box_edge=edge)
+        assert layout.outline().bounds()[1] == pytest.approx(0, abs=0.01)
+        assert 40 < layout.height < 75
+
+
 def test_text_stands_anywhere_along_a_path_by_the_part_of_it_named_and_off_it(instrument):
     # Two letters are twelve long, on a level path of a hundred.
     layout, level = text.layout("ab", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)

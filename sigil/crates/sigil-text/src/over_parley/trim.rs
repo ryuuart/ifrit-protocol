@@ -2,7 +2,7 @@
 //! letters, so that a box holds the type and not the line it stands in.
 
 use parley::PositionedLayoutItem;
-use sigil_picture::kurbo::Vec2;
+use sigil_picture::kurbo::{Shape, Vec2};
 
 use crate::over_parley::{Fonts, Layout, Paragraph, WritingMode};
 
@@ -129,9 +129,10 @@ impl Paragraph {
     }
 
     /// How far above the baseline and below it the lines the text is cut
-    /// back to are, in its own face, which is the one it sets an x in.
+    /// back to are, in the face it sets the letter of its top edge in.
     fn edges(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
-        let letter = Paragraph::new("x", self.style.clone());
+        let letter = if self.text_box_edge.over == OverEdge::Ex { "x" } else { "H" };
+        let letter = Paragraph::new(letter, self.style.clone());
         fonts.shaped(&letter, |shaped| {
             shaped.layout.break_all_lines(None);
             let line = shaped.layout.lines().next()?;
@@ -139,12 +140,18 @@ impl Paragraph {
                 PositionedLayoutItem::GlyphRun(run) => Some(*run.run().font_metrics()),
                 PositionedLayoutItem::InlineBox(_) => None,
             })?;
-            // A face that does not say how tall its capitals or its x are
-            // has them as CSS takes them to be.
+            // Many a face does not say how tall its capitals or its x are,
+            // and the letter itself does.
+            let tall = |stated: Option<f32>| {
+                stated.filter(|height| *height > 0.0).unwrap_or_else(|| {
+                    let outline = Layout::read(&shaped.layout, &letter.text).outline();
+                    line.metrics().baseline - outline.bounding_box().y0 as f32
+                })
+            };
             let over = match self.text_box_edge.over {
                 OverEdge::Text => face.ascent,
-                OverEdge::Cap => face.cap_height.unwrap_or(face.ascent),
-                OverEdge::Ex => face.x_height.unwrap_or(self.style.size / 2.0),
+                OverEdge::Cap => tall(face.cap_height),
+                OverEdge::Ex => tall(face.x_height),
             };
             let under = match self.text_box_edge.under {
                 UnderEdge::Text => face.descent,
@@ -218,7 +225,7 @@ mod tests {
     #[test]
     fn a_text_seated_on_its_capitals_is_as_tall_as_they_are() {
         let layout = set(&paragraph("H", TextBoxTrim::TrimBoth, "cap alphabetic"));
-        let bounds = sigil_picture::kurbo::Shape::bounding_box(&layout.outline());
+        let bounds = layout.outline().bounding_box();
         assert!((bounds.y0.abs()) < 0.01, "{bounds:?}");
         assert!((bounds.y1 - f64::from(layout.height)).abs() < 0.01, "{bounds:?} {}", layout.height);
         let small = set(&paragraph("x", TextBoxTrim::TrimBoth, "ex alphabetic"));
