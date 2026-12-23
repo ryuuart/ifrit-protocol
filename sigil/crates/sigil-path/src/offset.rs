@@ -1,4 +1,4 @@
-use kurbo::{BezPath, Cap, Join, Shape, Stroke, StrokeOpts};
+use kurbo::{BezPath, Cap, Join, ParamCurve, ParamCurveNearest, Point, Shape, Stroke, StrokeOpts, Vec2};
 use peniko::Fill;
 use sigil_core::{Error, Result};
 
@@ -39,13 +39,68 @@ pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miter_limit
     let bounds = area.bounding_box();
     let accuracy = (bounds.width().max(bounds.height()) + distance.abs()) * ACCURACY;
     let band = kurbo::stroke(&area, &stroke, &StrokeOpts::default(), accuracy);
+    let band = without_false_holes(&combine(Operation::Unite, &[(&band, Fill::NonZero)])?, &area, distance.abs());
     let operation = if distance > 0.0 { Operation::Unite } else { Operation::Subtract };
     combine(operation, &[(&area, Fill::NonZero), (&band, Fill::NonZero)])
+}
+
+/// The places within `distance` of the edge of `area`, from the `band` a
+/// stroke of that edge fills, as [`combine`] answers it.
+///
+/// Moved past the middle of a bend, an edge comes out on the other side
+/// running the same way about it, and takes away from the times the band
+/// winds round a place what another part of it adds. Where nothing is left
+/// the band has a hole that the stroke covers all the same.
+fn without_false_holes(band: &BezPath, area: &BezPath, distance: f64) -> BezPath {
+    let mut whole = BezPath::new();
+    for contour in sigil_picture::subpaths(band) {
+        let covered = || {
+            let place = inside(&contour)?;
+            Some(area.segments().any(|edge| {
+                // No nearer than the box round it is, which is quicker to ask.
+                let bounds = edge.bounding_box();
+                let apart = Vec2::new(
+                    (bounds.x0 - place.x).max(place.x - bounds.x1).max(0.0),
+                    (bounds.y0 - place.y).max(place.y - bounds.y1).max(0.0),
+                );
+                apart.hypot() < distance && edge.nearest(place, distance * ACCURACY).distance_sq < distance * distance
+            }))
+        };
+        if contour.area() < 0.0 && covered() == Some(true) {
+            continue;
+        }
+        whole.extend(contour);
+    }
+    whole
+}
+
+/// A place in the area one closed `contour` surrounds, as far from its edge
+/// as the middle of a line across it is.
+fn inside(contour: &BezPath) -> Option<Point> {
+    let bounds = contour.bounding_box();
+    let mut lines = BezPath::new();
+    kurbo::flatten(contour.elements().iter().copied(), bounds.width().max(bounds.height()) * 1e-3, |line| lines.push(line));
+    let height = bounds.center().y;
+    let mut across: Vec<f64> = lines
+        .segments()
+        .filter(|line| (line.start().y <= height) != (line.end().y <= height))
+        .map(|line| line.start().lerp(line.end(), (height - line.start().y) / (line.end().y - line.start().y)).x)
+        .collect();
+    across.sort_by(f64::total_cmp);
+    let (left, right) = across
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[left, right]| (left, right))
+        .max_by(|one, other| (one.1 - one.0).total_cmp(&(other.1 - other.0)))?;
+    Some(Point::new(f64::midpoint(left, right), height))
 }
 
 #[cfg(test)]
 mod tests {
     use std::f64::consts::PI;
+
+    use kurbo::Affine;
 
     use super::*;
     use crate::testing::{ellipse, near, square, svg};
@@ -70,16 +125,43 @@ mod tests {
     #[test]
     fn a_circle_moves_to_another_circle_at_any_size() {
         for size in [1e-3, 1.0, 50.0, 1e5] {
-            for share in [0.5, -0.5, -0.9] {
+            for share in [0.5, -0.5, -0.9, 1.0, 1.5, 2.0, 3.0, 10.0, 100.0] {
                 let moved = moved(&ellipse(0.0, 0.0, size), size * share, Join::Miter);
                 for segment in moved.segments() {
                     for step in 0..8 {
                         let place = kurbo::ParamCurve::eval(&segment, f64::from(step) / 8.0).to_vec2().hypot() / size;
-                        near(place, 1.0 + share, 1e-3);
+                        near(place, 1.0 + share, 1e-3 * (1.0 + share.abs()));
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_area_moved_inward_past_its_middle_is_gone_however_far() {
+        let circle = ellipse(0.0, 0.0, 1.0);
+        let flat = Affine::scale_non_uniform(50.0, 20.0) * circle.clone();
+        let mut two = ellipse(0.0, 0.0, 20.0);
+        two.extend(ellipse(60.0, 0.0, 20.0));
+        for share in [-1.01, -1.2, -1.5, -2.0, -3.0, -10.0] {
+            for (shape, reach) in [(&circle, 1.0), (&flat, 20.0), (&two, 20.0)] {
+                assert_eq!(moved(shape, reach * share, Join::Round), BezPath::new(), "{share} of {reach}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_area_moved_outward_further_than_its_holes_and_gaps_reach_is_one() {
+        let mut ring = ellipse(0.0, 0.0, 50.0);
+        ring.extend(ellipse(0.0, 0.0, 30.0).reverse_subpaths());
+        for distance in [31.0, 45.0, 70.0, 200.0] {
+            let grown = moved(&ring, distance, Join::Round);
+            assert_eq!(sigil_picture::subpaths(&grown).len(), 1);
+            near(grown.area(), PI * (50.0 + distance).powi(2), distance);
+        }
+        let mut two = ellipse(0.0, 0.0, 20.0);
+        two.extend(ellipse(60.0, 0.0, 20.0));
+        assert_eq!(sigil_picture::subpaths(&moved(&two, 70.0, Join::Round)).len(), 1);
     }
 
     #[test]
