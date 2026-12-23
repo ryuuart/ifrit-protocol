@@ -1,3 +1,4 @@
+import copy
 import math
 import re
 from collections import ChainMap, UserDict
@@ -4168,3 +4169,8 @@ def test_a_canvas_starts_in_the_type_and_ink_of_its_element_and_follows_them(ins
     assert (warm.pixel(5, 5), cool.pixel(5, 5)) == ((255, 0, 0, 255), (0, 0, 255, 255))
     for size, width in zip((10, 20), sorted(set(set_in))):
         assert width == typesetting.layout("Hamburg", family=instrument, size=size, letter_spacing=size / 10).width
+
+
+def test_an_element_copied_is_itself_as_any_value_that_does_not_change_is():
+    described = box(text("a"), classes="held")
+    assert copy.copy(described) is described and copy.deepcopy([described])[0] is described

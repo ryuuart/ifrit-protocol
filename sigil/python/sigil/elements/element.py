@@ -210,6 +210,12 @@ class Element:
 
     __hash__ = None
 
+    def __copy__(self) -> "Element":
+        return self
+
+    def __deepcopy__(self, memo: dict) -> "Element":
+        return self
+
     def __repr__(self) -> str:
         named = "".join(f".{name}" for name in sorted(self.classes))
         key = "" if self.key is None else f" key={self.key!r}"
