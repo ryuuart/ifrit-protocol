@@ -43,10 +43,29 @@ def test_a_colour_written_from_0_to_255_is_refused_by_name_wherever_a_colour_is_
 def test_what_arithmetic_leaves_past_an_end_is_that_end():
     assert color.rgba((1 + 1e-9, -1e-9, 0.5)) == (1.0, 0.0, 0.5, 1.0)
     # A colour mixed past either end, as a spring overshoots, is one that paints.
-    for space in ("oklab", "srgb"):
+    for space in ("oklab", "srgb-linear", "srgb"):
         for amount in (-0.4, 1.4):
             mixed = color.mix("rgb(255 0 0 / 50%)", "blue", amount, space)
             assert color.rgba(mixed) == mixed
+
+
+def test_colours_mix_in_the_spaces_css_names():
+    # Half the light of white is a lighter grey than half its encoded level.
+    assert color.mix("black", "white", 0.5, "srgb-linear") == pytest.approx((0.7354, 0.7354, 0.7354, 1), abs=1e-4)
+    assert color.mix("black", "white", 0.5, "srgb") == pytest.approx((0.5, 0.5, 0.5, 1))
+    assert color.mix("red", "lime", 0.5, "srgb-linear") == pytest.approx((0.7354, 0.7354, 0, 1), abs=1e-4)
+    for space in ("oklab", "srgb-linear", "srgb"):
+        for amount, end in ((0, "#336699"), (1, "#ffcc0080")):
+            assert color.mix("#336699", "#ffcc0080", amount, space) == pytest.approx(color.rgba(end), abs=1e-4)
+    with pytest.raises(ValueError, match="'linear' is not a space colours mix in: use oklab, srgb-linear or srgb"):
+        color.mix("red", "blue", 0.5, "linear")
+
+
+def test_a_colour_dodge_multiplies_the_channels_of_a_colour_by_more_than_one():
+    # A channel is divided by what is left of one, so 1 - 1 / 1.45 makes it 1.45 times as much, and no more than full.
+    flared = color.blend("#806040", (0, 1 - 1 / 1.07, 1 - 1 / 1.45), "color-dodge")
+    assert flared == pytest.approx((0x80 / 255, 0x60 / 255 * 1.07, 0x40 / 255 * 1.45, 1))
+    assert color.blend("#8060f0", (0, 0, 0.5), "color-dodge")[2] == 1
 
 
 # How one colour blends with another: the names CSS gives, and the sum.

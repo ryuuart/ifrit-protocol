@@ -86,13 +86,15 @@ def _from_oklab(lightness: float, a: float, b: float) -> tuple[float, float, flo
     )
 
 
-def mix(start: Color, end: Color, amount: float, space: str = "oklab") -> tuple[float, float, float, float]:
-    """The colour ``amount`` of the way from ``start`` to ``end``.
+def mix(start: Color, end: Color, amount: float,
+        space: Literal["oklab", "srgb-linear", "srgb"] = "oklab") -> tuple[float, float, float, float]:
+    """The colour ``amount`` of the way from ``start`` to ``end``, in a space by the name CSS has for it.
 
     In ``"oklab"`` the way between two colours keeps an even lightness, so
     a blue and a yellow meet in a grey that is as light as both; in
-    ``"srgb"`` the encoded channels are mixed as they are, which is what
-    most image editors do and is darker in the middle. An ``amount`` past
+    ``"srgb-linear"`` the light of the two is mixed, as two lamps on one
+    wall are; in ``"srgb"`` the encoded channels are mixed as they are,
+    which is what most image editors do and is darker in the middle. An ``amount`` past
     either end, as a spring overshoots, carries the colour on as far as
     its channels go.
     """
@@ -100,8 +102,11 @@ def mix(start: Color, end: Color, amount: float, space: str = "oklab") -> tuple[
     alpha = min(max(first[3] + (second[3] - first[3]) * amount, 0.0), 1.0)
     if space == "srgb":
         return (*(min(max(a + (b - a) * amount, 0.0), 1.0) for a, b in zip(first[:3], second[:3])), alpha)
+    if space == "srgb-linear":
+        light = ((_linear(a), _linear(b)) for a, b in zip(first[:3], second[:3]))
+        return (*(_encoded(a + (b - a) * amount) for a, b in light), alpha)
     if space != "oklab":
-        raise ValueError(f"'{space}' is not a space colours mix in: use oklab or srgb")
+        raise ValueError(f"'{space}' is not a space colours mix in: use oklab, srgb-linear or srgb")
     lab = (a + (b - a) * amount for a, b in zip(_to_oklab(*first[:3]), _to_oklab(*second[:3])))
     return (*_from_oklab(*lab), alpha)
 
@@ -193,6 +198,10 @@ def blend(backdrop: Color, source: Color, mode: _Mode = "normal") -> tuple[float
     encoded channels are what is blended, and the alpha of ``source`` is
     how much of it there is: ``blend(ink, with_alpha(flash, 0.5), "screen")``
     is an opaque ink half way to ``flash`` screened onto it.
+
+    ``"multiply"`` only darkens. ``"color-dodge"`` is what multiplies a
+    channel by more than one: over a ``source`` channel of ``1 - 1 / 1.45``
+    it is 1.45 times as much, and never more than full.
     """
     (*under, held), (*over, opacity) = rgba(backdrop), rgba(source)
     if mode == "add":
