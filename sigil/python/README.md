@@ -2067,10 +2067,15 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
 - material, on every shape or as `sigil.world.material`: `color`,
   `texture`, `emissive`, `emissive_strength`, `emissive_texture`,
   `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
-  `relief`, `relief_depth`, `relief_shoulder`, `unlit`, `double_sided`,
-  `alpha`
-- lights: `sun` (lux), `lamp` and `spot` (lumens); `shadows=True` casts.
-  The light of a lamp or a spot falls off with the square of the distance
+  `relief`, `relief_depth`, `relief_shoulder`, `normal_texture`, `unlit`,
+  `double_sided`, `alpha`, and the layers below: `clearcoat`,
+  `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
+  `thickness`, `ior`, `attenuation_distance`, `attenuation_color`,
+  `anisotropy`, `anisotropy_rotation`, `sheen_color`, `sheen_roughness`,
+  `specular`, `specular_color`
+- lights: `sun` (lux), `lamp`, `spot` and `rect_light` (lumens);
+  `shadows=True` casts, on all but a `rect_light`. The light of a lamp, a
+  spot or a rectangle falls off with the square of the distance
   and has no end, unless a `range=` brings it to nothing that far off;
   `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
   distance)` is the intensity that delivers so many lux so far away, so
@@ -2087,15 +2092,17 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   orthographic camera shows nothing past `far`. A `near` and a `far` with no
   depth between them are refused, and so is a `fov` that is not more than 0
   and less than pi
-- the scene: `background` (none leaves the frame see-through for what a
-  composition puts under it), `ambient`, `exposure`, `bloom`, `tonemap`.
+- the scene: `background` (a colour, the scene's `environment`, or none,
+  which leaves the frame see-through for what a composition puts under it),
+  `ambient`, `ambient_color`, `ambient_ground`, `environment`, `exposure`,
+  `bloom`, `tonemap`.
   `exposure` is how many times brighter the light in the scene is seen, 1
   unless said. It sets the unit lights are stated in: at 998 a light that
   delivers 1 shows a white matte surface facing it at 1 part in pi of
   white, so `sun(illuminance=2)` lights a scene, and `ambient` and
-  `emissive_strength` are stated as many times less. The background and what
-  is `unlit` keep their colours, but with a `bloom`, when the whole frame
-  goes through the `tonemap`.
+  `emissive_strength` are stated as many times less. A `background` that
+  is a colour and what is `unlit` keep their colours, but with a `bloom`, when
+  the whole frame goes through the `tonemap`.
   `tonemap` is the curve that brings light brighter than white into range:
   `"tony"`, `"aces"`, `"agx"`, `"neutral"`, `"reinhard"`,
   `"reinhard-luminance"`, or `"none"`, which cuts it off
@@ -2116,6 +2123,153 @@ units of the drawing above black, with sharp edges rounded over
 `relief_shoulder`, and the surface is lit as raised. Painting one page
 under several looks, once in its colours and once for each map, makes
 lettering that is raised metal on stone (`sketches/plaque.py`).
+
+**A surface can have layers past its colour, its roughness and its metal.**
+They are glTF's material extensions under glTF's names, and each does
+nothing until it is given. The amounts and the roughnesses run from 0 to 1.
+Each is the same all over the surface: no drawing says where.
+
+```python
+from math import radians
+
+from sigil.world import World, facing, lathe, lumens, material, rect_light, scene, sheet, sphere
+
+lacquer = material("#b0243a", roughness=0.7, clearcoat=1, clearcoat_roughness=0.03)
+glass = material(roughness=0, transmission=1, thickness=0.4, ior=1.5,
+                 attenuation_color="#7fd0c0", attenuation_distance=0.8)
+paper = material("#e8dcc4", roughness=0.9, diffuse_transmission=0.8)
+brushed = material("#c9ccd1", metallic=1, roughness=0.35, anisotropy=0.8, anisotropy_rotation="90deg")
+velvet = material("#34122c", roughness=0.9, sheen_color="#f2a6d8", sheen_roughness=0.4)
+glaze = material("#15171b", roughness=0.25, specular=0.8, specular_color="#ffcf8a", ior=1.9)
+
+world = World(640, 160)
+world.render(scene(
+    sphere(0.4, at=(-2.5, 0, 0), material=lacquer),
+    sphere(0.4, at=(-1.5, 0, 0), material=glass),
+    sheet(0.8, 0.8, at=(-0.5, 0, 0), material=paper),
+    sphere(0.4, at=(0.5, 0, 0), material=brushed).placed(rotate=(radians(-90), 0, 0)),
+    lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], at=(1.5, 0, 0), material=velvet),
+    sphere(0.4, at=(2.5, 0, 0), material=glaze),
+    sheet(7, 2, at=(0, 0, -1), color="#335577", unlit=True),
+    rect_light((0, 2, 3), width=3, height=1, intensity=lumens(5000, 3.6, width=3, height=1)),
+    facing(1.6),
+))
+picture = world.image()
+```
+
+- `clearcoat` is how much there is of a clear layer over the surface, with a
+  shine of its own as rough as `clearcoat_roughness`: lacquer, a glaze.
+- `transmission` lets light through as glass does: what is behind is seen
+  through the surface, blurred by its `roughness`. `thickness` is how much of
+  the body the light goes through, in the units of the mesh, so it grows with
+  the object's `scale`; it bends what is seen by the `ior`. White light has
+  become `attenuation_color` after `attenuation_distance` of the body, in the
+  scene's units, so a body with no `thickness` colours nothing but by its own
+  `color`. Only what is in the frame is seen through glass, and of more than
+  four bodies of glass some are not seen through each other.
+- `diffuse_transmission` lets the light on the back of a surface out at its
+  front, with nothing seen through it: paper, a leaf.
+- `anisotropy` draws the shine out along one direction, as brushing does: the
+  way the texture runs across the surface, turned anticlockwise by
+  `anisotropy_rotation`, in radians or as `"45deg"`. The texture of a
+  `sphere` runs round the point that faces the viewer, since its poles lie
+  along z, so from the front its shine stays round. Turn the ball until its
+  poles stand up, as above, or make it with `lathe`, whose texture runs round
+  y.
+- `sheen_color` is the soft shine of fibres seen along the surface, as on
+  velvet, black being none, and `sheen_roughness` how widely it spreads from
+  the edge, 1 unless given.
+- `specular`, `specular_color` and `ior` are how strongly and in what colour
+  a surface that is not metal mirrors what it faces head on: 1, white and 1.5
+  unless given, 1.5 being glass and most plastics and 1.33 water.
+
+`sketches/surface_layers.py` shows each over the call that made it.
+
+**A light can have a size.** `radius=` on a `lamp` or a `spot` is the ball
+its light comes from: a smooth surface mirrors it that large, and a matte one
+is lit as it would be without. `rect_light(position, target, width=,
+height=)` is a rectangle that lights from one face, a window or a soft box.
+It wraps round what it lights and is mirrored as a rectangle. It lights
+nothing behind it and casts no shadows. All of its lumens leave by that face,
+so `lumens` is given its size as well, and answers the intensity that
+delivers so many lux before its middle:
+
+```python
+from sigil.world import World, box, camera, lamp, lumens, rect_light, scene, sphere, spot
+
+world = World(320, 180)
+world.render(scene(
+    box(7, 0.1, 7, at=(0, -0.85, 0), color="#101216", roughness=0.12),
+    sphere(0.75, color="#e9e6df", roughness=0.85),
+    rect_light((0, 1.6, -1.8), width=2.4, height=0.5, intensity=lumens(9000, 2.4, width=2.4, height=0.5)),
+    lamp((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
+    spot((2, 3, 2), intensity=lumens(3000, 4), radius=0.2, shadows=True),
+    camera((0, 1.2, 4.5)),
+))
+picture = world.image()
+```
+
+**What surrounds a scene lights it too.** `ambient` is light from every side,
+in candela per square metre: 80 of white unless given. With an
+`ambient_ground` it is of two colours, `ambient_color` from straight above and
+the ground's from straight below, and a surface is lit by each as far as it
+faces it:
+
+```python
+from sigil.world import World, facing, scene, sphere
+
+world = World(180, 180)
+world.render(scene(sphere(0.8, roughness=0.9), facing(2.0),
+                   ambient=900, ambient_color="#88b4ff", ambient_ground="#7a4a2a"))
+picture = world.image()
+```
+
+`environment=` is the surroundings as a drawing: a panorama that lights every
+surface and is what a smooth one mirrors. It takes whatever `texture=` does,
+or `sigil.world.environment(drawing, brightness=, rotation=)`:
+
+```python
+from sigil import Gradient, Graphics
+from sigil.world import World, environment, facing, scene, sphere
+
+room = Graphics(1024, 512)
+room.no_stroke()
+room.fill(Gradient.linear(0, 0, 0, 512, [(0, "#1f4f8f"), (0.49, "#f1d9b0"), (0.51, "#6b4a33"), (1, "#3a2a20")]))
+room.rect(0, 0, 1024, 512)
+room.fill("white")
+room.rect(620, 60, 160, 110)
+
+around = environment(room, brightness=1200, rotation="30deg")
+world = World(320, 180)
+world.render(scene(
+    sphere(0.6, at=(-0.8, 0, 0), metallic=1, roughness=0.05),
+    sphere(0.6, at=(0.8, 0, 0), roughness=0.9),
+    facing(2.0),
+    environment=around, background=around,
+))
+picture = world.image()
+```
+
+The panorama is everything round a point on one sheet twice as wide as it is
+high, and any other shape is refused with the size to draw. Its middle is what
+is seen looking along -z, as `facing` does, and its top is straight above;
+`rotation` turns it about y, anticlockwise seen from above. `brightness` is
+what its white stands for, in candela per square metre, 1000 unless given,
+which at an `exposure` of 1 is about where a white matte surface under a
+white panorama shows as white. Nothing in it is brighter than white: a sun
+painted in it lights no more than a white wall and casts no shadows, so give
+the scene a light as well.
+
+An environment takes the place of the ambient light, so one given beside
+`ambient`, `ambient_color` or `ambient_ground` is refused. Given as the
+`background` too, the same panorama is seen where no object is, through the
+`exposure` and the `tonemap` as its reflections are. A panorama given as the
+`background` alone is refused, and so is one that is not the scene's
+`environment`. A camera with no perspective looks one way everywhere, and
+sees a panorama as one flat colour.
+
+`sketches/area_lights.py` shows a rectangle, a lamp with a radius, a sky over
+a ground and an environment, each over the words that light it.
 
 An object keeps its identity from frame to frame by `key`, or by its
 place among the objects.
@@ -3750,8 +3904,11 @@ with what is published on the machine now.
 - A uniform of a `shader` is a number or two to four of them, never a
   longer run. A table goes in as an image, `sigil.io.image` of an array of
   one row, which the program samples.
-- A world has no image-based lighting, and a relief is lit, not
-  displaced; see `crates/sigil-world`.
+- In a world a relief is lit, not displaced, a `rect_light` casts no shadows,
+  no layer of a material wears a drawing, and there is no thin film, no glass
+  that splits colours and no round light but the ball of a `radius`. These and
+  finer limits of surfaces, glass and lights are told in
+  `crates/sigil-world`.
 - A composition shown in a drawing is made at its size in units times
   the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
   pixels with it.
