@@ -95,6 +95,11 @@ def test_corners_are_said_clockwise_from_the_top_left_and_fit_the_rectangle():
         assert shapes.inset(100, 60, corner_radius=radius).area() == pytest.approx(pill.area())
     # Two hollow corners across from each other touch and never cross.
     assert shapes.inset(120, 120, corner_radius=(100, 0), corner_shape="notch").area() == pytest.approx(120 ** 2 / 2)
+    # However large their radii are, hollow corners are cut as far as there is room.
+    for hollow, left in (("scoop", 100 ** 2 * (1 - math.pi / 4)), ("notch", 0)):
+        for radius in (50, 9999, math.inf):
+            cut = shapes.inset(100, 100, corner_radius=radius, corner_shape=hollow)
+            assert cut.area() == pytest.approx(left, abs=5), (hollow, radius)
     # A box with no room answers a path with no area rather than failing.
     assert shapes.inset(0, 60, corner_radius=8).area() == pytest.approx(0)
 

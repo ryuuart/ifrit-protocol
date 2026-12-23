@@ -105,6 +105,9 @@ def xywh(x: float, y: float, width: float, height: float, *, corner_radius: Corn
              for radius in _four("corner_radius", corner_radius)]
     if not any(across > 0.0 and down > 0.0 for across, down in radii):
         return Path.polygon(corners)
+    # A radius without an end asks no more than one as long as the whole outline.
+    most = 2.0 * (width + height)
+    radii = [(min(across, most), min(down, most)) for across, down in radii]
     curvatures = [_curvature(shape) for shape in _four("corner_shape", corner_shapes("corner_shape", corner_shape))]
     # A side runs into the first and third corners down the rectangle and
     # out of them across it, and the other way at the second and fourth.
