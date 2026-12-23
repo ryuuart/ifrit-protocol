@@ -71,8 +71,24 @@ or how anything is drawn.
   pass and pass back nearer than that only touch.
 - Where many strands run along one line, or several double back along a
   stretch that others share, two that only touch may still be answered as
-  two crossings in one place. Each strand goes over and under in turn all
-  the same.
+  two crossings in one place, where none was meant. Of the closed polygons
+  (2,1) (4,4) (0,3) (0,4) (0,0) (4,1), then (2,2) (0,3) (0,4) (0,3), then
+  (0,3) (1,1) (1,1) (3,3), the first and the last only touch, at (0,3), and
+  are answered as crossing there twice. A test should assert that the count
+  for each pair of polygons with whole-number corners is the one worked out
+  in exact fractions.
+- Each strand goes over and under in turn with those crossings too, but for
+  rare sets of many strands through one corner, where two neighbouring
+  passes of a strand may both be over. The five polygons (2,3) (2,1) (0,3)
+  (2,0), then (2,0) (0,2) (1,1), then (0,2) (1,3) (2,1), then (1,2) (1,2)
+  (2,1) (0,2) (0,2) (1,0), then (2,3) (1,0) (2,0) (3,2) (0,2) (0,0) are one.
+  Every strand was meant to alternate, and a test should assert that these
+  do.
+- Many copies of one long outline take `crossings` long, since every line of
+  each meets those of all the others. How much is looked at to take out
+  pairs with nothing between is held to a bound, and past it those left are
+  answered as crossings. A test should assert that copies of one outline do
+  not cross, however many and however long.
 - Along a stretch two strands share, where in it they cross is not chosen
   for its looks.
 - Where three strands cross at one point each pair is a crossing of its
