@@ -30,8 +30,8 @@ pub struct Pass {
     pub patch: BezPath,
 }
 
-/// How far a strand's lines stand from its curves, as a share of the size
-/// of everything given.
+/// How far the lines that stand for a curve are from it, as a share of the
+/// length of that curve alone, so nothing else given moves its crossings.
 const FLATNESS: f64 = 1e-5;
 
 /// How near two places are to be one, as a share of the same size.
@@ -140,7 +140,7 @@ impl Strand {
             return;
         }
         let mut lines = vec![segment.start()];
-        kurbo::flatten([PathEl::MoveTo(segment.start()), segment.as_path_el()], size * FLATNESS, |element| {
+        kurbo::flatten([PathEl::MoveTo(segment.start()), segment.as_path_el()], length * FLATNESS, |element| {
             if let PathEl::LineTo(point) = element {
                 lines.push(point);
             }
@@ -378,12 +378,19 @@ fn in_turn(stops: &[Vec<Stop>], count: usize) -> Vec<bool> {
 
 /// How far a patch about `distance` may reach along `strand`: half way to
 /// the nearest pass before or after it, and no further than the strand.
+/// `stops` are the strand's own, in order.
 fn room(strand: &Strand, stops: &[Stop], distance: f64, same: f64) -> f64 {
     let apart = |other: f64| {
         let direct = (other - distance).abs();
         if strand.closed { direct.min(strand.length - direct) } else { direct }
     };
-    stops.iter().map(|(other, ..)| apart(*other)).filter(|apart| *apart > 4.0 * same).fold(strand.length, f64::min) / 2.0
+    let further = |stop: &Stop| Some(apart(stop.0)).filter(|apart| *apart > 4.0 * same);
+    let (before, after) = stops.split_at(stops.partition_point(|stop| stop.0 < distance));
+    // A closed strand goes on from its last pass to its first.
+    let (first, last) = if strand.closed { (before, after) } else { (&[][..], &[][..]) };
+    let back = before.iter().rev().chain(last.iter().rev()).find_map(further);
+    let on = after.iter().chain(first).find_map(further);
+    [back, on].into_iter().flatten().fold(strand.length, f64::min) / 2.0
 }
 
 #[cfg(test)]

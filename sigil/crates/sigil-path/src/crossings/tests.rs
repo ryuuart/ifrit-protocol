@@ -178,3 +178,15 @@ fn nothing_crosses_nothing_and_a_width_that_cannot_serve_is_refused() {
     endless.line_to((f64::INFINITY, 0.0));
     assert!(crossings(&[&endless], 1.0).is_err());
 }
+
+#[test]
+fn something_far_larger_beside_two_circles_does_not_move_where_they_cross() {
+    let (one, other) = (ellipse(0.0, 0.0, 5.0), ellipse(6.0, 0.0, 5.0));
+    for length in [1e2, 1e4, 1e6] {
+        let line = svg(&format!("M0 100 L{length} 100"));
+        for crossing in crossings(&[&one, &other, &line], 1.0).unwrap() {
+            near(crossing.point.x, 3.0, 2e-3);
+            near(crossing.point.y.abs(), 4.0, 2e-3);
+        }
+    }
+}
