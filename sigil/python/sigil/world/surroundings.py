@@ -47,7 +47,10 @@ def environment(source, *, brightness: float = 1000.0, rotation: float | str = 0
 
     ``brightness`` is what white in the panorama stands for, in candela
     per square metre. At an exposure of 1 about 1000 shows a white matte
-    surface under a white panorama as white. ``rotation`` turns the
+    surface under a white panorama as white. Nothing in the panorama is
+    brighter than its white, so a sun painted in it lights no more than a
+    white wall would and casts no shadows: give the scene a light as well.
+    ``rotation`` turns the
     surroundings about the y axis, anticlockwise seen from above, in
     radians or as CSS text, such as ``"45deg"``.
     """

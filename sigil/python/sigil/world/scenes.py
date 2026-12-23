@@ -250,8 +250,10 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
     :func:`~sigil.world.environment` makes one or as whatever that takes. It
     lights the scene in place of the ambient light, and a smooth surface
     mirrors it. Given as the ``background`` too, it is seen where no
-    object is; a background is otherwise a colour, or ``None`` for a frame
-    that is see-through there.
+    object is, through the exposure and the tonemap as its reflections are;
+    a camera with no perspective looks one way everywhere and sees the one
+    colour that lies there. A background is otherwise a colour, or ``None``
+    for a frame that is see-through there.
 
     ``exposure`` is how many times brighter the light in the scene is
     seen: 0.5 is half of it, which leaves room for what would be brighter

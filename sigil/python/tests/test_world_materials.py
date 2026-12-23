@@ -5,7 +5,7 @@ import math
 import pytest
 
 from sigil.painter import Painter
-from sigil.world import material, scene, shape, sheet, sphere
+from sigil.world import World, camera, lamp, lumens, material, scene, shape, sheet, sphere, sun
 
 #: Each amount of a material that is from 0 to 1.
 SHARES = ("clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmission", "anisotropy", "sheen_roughness",
@@ -83,3 +83,79 @@ def test_a_plain_material_crosses_with_none_of_the_layers():
         (dict(specular=0, specular_color="red", ior=2), {"specular": 0.0, "specular_color": red, "ior": 2.0}),
     ):
         assert crossed(**look) == {**crossed(), **layer}
+
+
+#: The light in lux under which a white matte surface shows white.
+WHITE = 998 * math.pi
+
+SIZE = 64
+
+
+def shown(world, *things):
+    """What a world shows of things on black with no light but their own, held to what one made afresh shows."""
+    seen = scene(*things, camera(orthographic=2.0), ambient=0.0, background="#000000", tonemap="none")
+    images = []
+    for each in (world, World(SIZE, SIZE)):
+        each.render(seen)
+        images.append(each.image())
+    assert images[0].rgba8() == images[1].rgba8()
+    return images[0]
+
+
+#: A light in front of a ball, a little of which a rough black ball gives back.
+FRONT = lamp((0, 0, 4), intensity=lumens(WHITE, 3))
+
+
+def test_a_clear_layer_shines_over_a_rough_surface(needs_device):
+    kept = World(SIZE, SIZE)
+    bare = shown(kept, sphere(0.9, color="black", roughness=1.0), FRONT)
+    coated = shown(kept, sphere(0.9, color="black", roughness=1.0, clearcoat=1, clearcoat_roughness=0.2), FRONT)
+    assert coated.pixel(32, 32)[0] > bare.pixel(32, 32)[0] + 60
+    # Taken off again, nothing of it is left.
+    assert shown(kept, sphere(0.9, color="black", roughness=1.0, clearcoat=0), FRONT).rgba8() == bare.rgba8()
+
+
+def test_what_mirrors_nothing_and_is_black_is_not_seen(needs_device):
+    kept = World(SIZE, SIZE)
+    ball = dict(color="black", roughness=0.4)
+    plain = shown(kept, sphere(0.9, **ball), FRONT)
+    assert plain.pixel(32, 32)[0] > 60
+    assert shown(kept, sphere(0.9, specular=0, **ball), FRONT).pixel(32, 32)[:3] == (0, 0, 0)
+    red, green, blue, _ = shown(kept, sphere(0.9, specular_color="red", **ball), FRONT).pixel(32, 32)
+    assert red > 60 and (green, blue) == (0, 0)
+    assert shown(kept, sphere(0.9, ior=2, **ball), FRONT).pixel(32, 32)[0] > plain.pixel(32, 32)[0] + 20
+
+
+def test_light_on_the_back_of_a_leaf_comes_out_at_its_front(needs_device):
+    kept, back = World(SIZE, SIZE), sun((0, 0, 1), illuminance=WHITE / 2)
+    assert shown(kept, sheet(1, 1), back).pixel(32, 32)[:3] == (0, 0, 0)
+    assert shown(kept, sheet(1, 1, diffuse_transmission=1), back).pixel(32, 32)[0] > 100
+
+
+def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
+    kept, near = World(SIZE, SIZE), lamp((0, 0, 2), intensity=lumens(0.02 * WHITE, 2))
+
+    def away(**look):
+        """How bright brushed metal is to the right of the middle of its shine, above it, and up to the right of it."""
+        image = shown(kept, sheet(9, 9, color="#cccccc", metallic=1.0, roughness=0.2, **look), near)
+        return [image.pixel(*at)[0] for at in ((43, 32), (32, 20), (40, 23), (40, 40))]
+
+    across, up, *_ = away()
+    assert across == pytest.approx(up, abs=4)
+    across, up, *_ = away(anisotropy=0.7)
+    assert across > up + 40
+    across, up, *_ = away(anisotropy=0.7, anisotropy_rotation="90deg")
+    assert up > across + 40
+    # Anticlockwise from the way the texture runs, which is to the right.
+    *_, rising, falling = away(anisotropy=0.7, anisotropy_rotation="45deg")
+    assert rising > falling + 40
+
+
+def test_velvet_shines_along_its_edge(needs_device):
+    kept, ball = World(SIZE, SIZE), dict(color="black", roughness=1.0)
+    lit = lamp((0, 0, 40), intensity=lumens(WHITE, 40))
+    bare = shown(kept, sphere(0.9, **ball), lit)
+    velvet = shown(kept, sphere(0.9, sheen_color="#0000ff", sheen_roughness=0.5, **ball), lit)
+    gained = [velvet.pixel(x, 32)[2] - bare.pixel(x, 32)[2] for x in (32, 32 + 24)]
+    assert gained[1] > gained[0] + 10
+    assert velvet.pixel(56, 32)[0] <= bare.pixel(56, 32)[0]

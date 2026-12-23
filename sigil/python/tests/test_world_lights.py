@@ -4,7 +4,11 @@ import math
 
 import pytest
 
-from sigil.world import lamp, lumens, rect_light, scene, spot
+from sigil.world import World, camera, lamp, lumens, rect_light, scene, sheet, sphere, spot
+from sigil.world.values import _linear
+
+#: The light in lux under which a white matte surface shows white.
+WHITE = 998 * math.pi
 
 
 def test_a_light_from_a_ball_says_how_large_it_is():
@@ -48,3 +52,28 @@ def test_the_lumens_of_a_rectangle_go_out_of_one_face():
         lumens(100, 1, width=2)
     with pytest.raises(ValueError, match="height is more than 0"):
         lumens(100, 1, width=2, height=0)
+
+
+def shown(world, *things):
+    """What a world shows of things on black with no light but their own, held to what one made afresh shows."""
+    seen = scene(*things, camera(orthographic=2.0), ambient=0.0, background="#000000", tonemap="none")
+    fresh = World(world.width, world.height)
+    images = []
+    for each in (world, fresh):
+        each.render(seen)
+        images.append(each.image())
+    assert images[0].rgba8() == images[1].rgba8()
+    return images[0]
+
+
+def test_a_light_from_a_ball_is_mirrored_as_large_as_it_is(needs_device):
+    kept, ball = World(64, 64), sphere(0.9, color="black", roughness=0.1)
+
+    def bright(light):
+        return sum(part > 128 for part in shown(kept, ball, light).rgba8()[::4])
+
+    for made in (lamp, spot):
+        light = dict(intensity=lumens(WHITE, 3))
+        small, large = (bright(made((0, 0, 3), radius=radius, **light)) for radius in (0, 0.6))
+        assert large > 2 * small > 0
+        assert bright(made((0, 0, 3), **light)) == small

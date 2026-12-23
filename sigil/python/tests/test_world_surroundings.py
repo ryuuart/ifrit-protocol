@@ -7,7 +7,7 @@ import pytest
 from sigil import Graphics, Image, Picture
 from sigil.compositor import solid
 from sigil.painter import Painter
-from sigil.world import environment, scene, sheet, sphere, texture
+from sigil.world import World, camera, environment, scene, sheet, sphere, texture
 
 
 def panorama(*columns, width=64, height=32):
@@ -107,3 +107,78 @@ def test_what_surrounds_a_scene_crosses_only_where_it_has_it():
     lowered, wears = crossed(sphere(1), environment=held)
     assert not lowered["environment"]["shown"]
     assert wears == {lowered["environment"]["texture"]: held}
+
+
+SIZE = 64
+
+
+def shown(world, *things, **given):
+    """What a world shows of things with no light but what surrounds them, held to what one made afresh shows."""
+    seen = scene(*things, camera(orthographic=2.0), **{"tonemap": "none", "background": "#000000", **given})
+    images = []
+    for each in (world, World(SIZE, SIZE)):
+        each.render(seen)
+        images.append(each.image())
+    assert images[0].rgba8() == images[1].rgba8()
+    return images[0]
+
+
+def strongest(pixel):
+    """Which of red, green and blue a pixel is, or None where it is no one of them."""
+    ranked = sorted(range(3), key=lambda part: -pixel[part])
+    return "rgb"[ranked[0]] if pixel[ranked[0]] > pixel[ranked[1]] + 60 else None
+
+
+def test_a_surface_is_lit_by_the_sky_and_the_ground_as_far_as_it_faces_each(needs_device):
+    kept = World(SIZE, SIZE)
+    given = dict(ambient=998, ambient_color="#ff0000", ambient_ground="#0000ff")
+    ball = shown(kept, sphere(0.9, roughness=1.0), **given)
+    assert strongest(ball.pixel(32, 8)) == "r" and strongest(ball.pixel(32, 56)) == "b"
+    red, _, blue, _ = ball.pixel(32, 32)
+    assert red == pytest.approx(blue, abs=12)
+    # With no ground the light is of one colour from every side again.
+    even = shown(kept, sphere(0.9, roughness=1.0), ambient=998, ambient_color="#ff0000")
+    assert strongest(even.pixel(32, 56)) == "r"
+
+
+def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
+    kept, matte = World(SIZE, SIZE), sheet(9, 9, roughness=1.0)
+    white = panorama("#ffffff")
+    lit = shown(kept, matte, environment=white).pixel(32, 32)[0]
+    assert lit > 240 > shown(kept, matte, environment=environment(white, brightness=250)).pixel(32, 32)[0] > 90
+    # The ambient light a scene has with no environment is back once there is none.
+    assert shown(kept, matte).pixel(32, 32) == shown(World(SIZE, SIZE), matte, ambient=80).pixel(32, 32)
+
+    # Straight ahead is the middle of the panorama, which a ball mirrors at its rim; what is at the panorama's edges is
+    # behind the camera, and is what the middle of the ball mirrors.
+    halves = panorama("#ff0000", "#0000ff", "#0000ff", "#ff0000")
+    mirror = sphere(0.9, metallic=1.0, roughness=0.0)
+    ball = shown(kept, mirror, environment=halves)
+    assert strongest(ball.pixel(32, 32)) == "r"
+    assert strongest(shown(kept, mirror, environment=environment(halves, rotation="180deg")).pixel(32, 32)) == "b"
+
+
+def test_an_environment_given_as_the_background_is_seen_behind_everything(needs_device):
+    kept = World(SIZE, SIZE)
+    halves = panorama("#ff0000", "#0000ff", "#0000ff", "#ff0000")
+    hidden = shown(kept, environment=halves)
+    assert hidden.pixel(4, 4) == (0, 0, 0, 255)
+    image = shown(kept, environment=halves, background=halves)
+    assert strongest(image.pixel(32, 32)) == "b" and image.pixel(32, 32)[3] == 255
+    behind = environment(halves, rotation="180deg")
+    assert strongest(shown(kept, environment=behind, background=behind).pixel(32, 32)) == "r"
+    assert shown(kept, environment=halves).rgba8() == hidden.rgba8()
+
+
+def test_a_panorama_drawn_on_further_is_what_surrounds_the_scene_from_then_on(needs_device):
+    kept, sky = World(SIZE, SIZE), panorama("#ff0000")
+    matte = sheet(9, 9, roughness=1.0)
+    assert strongest(shown(kept, matte, environment=sky).pixel(32, 32)) == "r"
+    sky.fill("#0000ff")
+    sky.rect(0, 0, 64, 32)
+    assert strongest(kept.image().pixel(32, 32)) == "b"
+    assert strongest(shown(kept, matte, environment=sky).pixel(32, 32)) == "b"
+    # An image is one too, and another in its place is seen at once.
+    for colour, part in ((bytes((0, 255, 0, 255)), "g"), (bytes((255, 0, 0, 255)), "r")):
+        image = Image.from_rgba8(64, 32, colour * 64 * 32)
+        assert strongest(shown(kept, matte, environment=image).pixel(32, 32)) == part
