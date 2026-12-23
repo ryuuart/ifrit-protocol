@@ -57,7 +57,7 @@ def page():
             kit.figure(
                 paired(column("文字を組む。", depth=6 * SIZE, align="end"),
                        column("文字を組む。", depth=6 * SIZE, align="end", hanging_punctuation="force-end"), 6 * SIZE),
-                label="LET THE FULL STOP HANG", code="End aligned · hanging::japanese()",
+                label="LET THE FULL STOP HANG", code='hanging_punctuation="force-end"',
                 caption="Both sentences align to the gold edge. With hanging, the full stop sits beyond it."),
             kit.figure(
                 paired(column(brackets, depth=6 * SIZE, text_spacing_trim="space-all"),
@@ -67,16 +67,15 @@ def page():
                         "The marks and their size stay unchanged."),
             gap=18),
         kit.comparison(
-            kit.figure(tracking(0), label="FULL-WIDTH SPACING", code="tsume = 0",
+            kit.figure(tracking(0), label="FULL-WIDTH SPACING", code='letter_spacing="0em"',
                        caption="A horizontal reference at 26 px."),
-            # A negative tsume opens the gaps by that much of an em.
-            kit.figure(tracking(0.12), label="A TIGHTER TEXTURE", code="tsume = −0.12 em",
-                       caption="Unclassified full-width gaps close in addition to bracket spacing."),
+            kit.figure(tracking(0.12), label="A LOOSER TEXTURE", code='letter_spacing="0.12em"',
+                       caption="Every character is followed by 0.12 em more white."),
             gap=18),
         title="At the edge of a Japanese line",
         subtitle="Paired vertical settings at 22 px · gold rules mark the same measure in each pair",
-        footer="Japanese locale tailoring comes first. A house table adds prohibitions; "
-               "hanging and spacing tables change the room around marks.",
+        footer="Strict line breaking comes first. no_line_start adds prohibitions; "
+               "hanging_punctuation and text_spacing_trim change the room around marks.",
         ruled=True)
 
 
