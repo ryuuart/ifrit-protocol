@@ -120,6 +120,19 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert key.direction == pytest.approx((0, -0.5, -math.cos(math.radians(30))))
     assert fill.direction[0] < 0 and back.direction[2] > 0
 
+    # A turntable starts in front of what it looks at, goes on to the right
+    # and is back after a period; one turned back goes the other way.
+    middle = (1.0, 2.0, 3.0)
+    for time, place in ((0, (1, 3, 8)), (1.5, (6, 3, 3)), (3, (1, 3, -2)), (6, (1, 3, 8)), (-1.5, (-4, 3, 3))):
+        seen = kit.turntable(time, 5, 1, period=6, target=middle, fov=0.7)
+        assert (seen.position, seen.target, seen.fov) == (pytest.approx(place), middle, 0.7)
+        assert kit.turntable(-time, 5, 1, period=-6, target=middle).position == pytest.approx(place)
+    assert kit.turntable(0, 5, 1, azimuth="90deg").position == pytest.approx((5, 1, 0))
+    with pytest.raises(ValueError, match="radius is more than 0 units, not 0"):
+        kit.turntable(0, 0)
+    with pytest.raises(ValueError, match="number of seconds that is not 0, not 0"):
+        kit.turntable(0, period=0)
+
     # A camera that faces a height sees exactly that height at its target.
     seen = facing(4.0, fov=math.radians(90))
     assert seen.position == pytest.approx((0.0, 0.0, 2.0))

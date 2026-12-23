@@ -1,14 +1,16 @@
-"""The look's light: where the suns of a world stand."""
+"""How a subject is shown in a world: where its suns stand, and a camera that goes round it."""
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from dataclasses import replace
 
 from sigil import world
 from sigil.color import Color
 from sigil._angle import read as angle
 
-__all__ = ["three_point"]
+__all__ = ["three_point", "turntable"]
 
 
 def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg", *,
@@ -32,3 +34,25 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
         world.sun(toward_subject(azimuth + math.radians(100.0), elevation * 0.4), color=color, illuminance=fill),
         world.sun(toward_subject(azimuth + math.radians(200.0), elevation * 1.3), color=color, illuminance=back),
     ]
+
+
+def turntable(time: float, radius: float = 6.0, height: float = 2.0, *, period: float = 24.0,
+              target: Sequence[float] = (0.0, 0.0, 0.0), azimuth: float | str = 0.0,
+              fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0) -> world.Camera:
+    """A camera that goes round ``target`` once every ``period`` seconds, looking at it all the way.
+
+    It stands ``radius`` units off to the side of the target and
+    ``height`` above it. At a time of 0 it is at ``azimuth`` around it,
+    zero in front and positive to the viewer's right, as a key light's is,
+    and it goes on to the right; a negative ``period`` takes it the other
+    way. ``fov``, ``near`` and ``far`` are as :func:`sigil.world.camera`
+    takes them.
+    """
+    if not (math.isfinite(radius) and radius > 0):
+        raise ValueError(f"a turntable's radius is more than 0 units, not {radius!r}")
+    if not math.isfinite(period) or period == 0:
+        raise ValueError(f"a turntable's period is a number of seconds that is not 0, not {period!r}")
+    seen = world.camera(target=target, fov=fov, near=near, far=far)
+    x, y, z = seen.target
+    around = angle("azimuth", azimuth) + math.tau * (time / period % 1.0)
+    return replace(seen, position=(x + radius * math.sin(around), y + height, z + radius * math.cos(around)))
