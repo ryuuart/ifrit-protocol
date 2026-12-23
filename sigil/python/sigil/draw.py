@@ -76,9 +76,9 @@ def _named(given) -> str:
     return f"a composition ({type(given).__name__})" if isinstance(given, composition.Node) else repr(given)
 
 
-def _is_cased(paint) -> bool:
-    """Whether what a pen's stroke was given is a list of strokes, not one paint."""
-    return isinstance(paint, (list, tuple)) and not any(isinstance(part, str) or hasattr(part, "__float__") for part in paint)
+def _is_cased(paint: list | tuple) -> bool:
+    """Whether the list a pen's stroke was given is one of strokes, not the numbers of one colour."""
+    return not any(isinstance(part, str) or hasattr(part, "__float__") for part in paint)
 
 
 def _strokes(listed) -> list[tuple[object, float]]:
@@ -259,11 +259,11 @@ class Graphics:
         for each line or mark is its colour.
         """
         state = self._state
-        if not _is_cased(paint):
-            state.stroke, state.casing = _usable("stroke", paint), ()
+        if isinstance(paint, (list, tuple)) and _is_cased(paint):
+            *casing, (state.stroke, state.weight) = _strokes(paint)
+            state.casing = tuple(casing)
             return
-        *casing, (state.stroke, state.weight) = _strokes(paint)
-        state.casing = tuple(casing)
+        state.stroke, state.casing = _usable("stroke", paint), ()
 
     def _paint_of(self, paint):
         """A paint as the picture takes it: a composition as the surface it is made in, by its name here."""
@@ -382,14 +382,20 @@ class Graphics:
     def path(self, path: Path) -> None:
         """Fills and strokes a path with the current paint."""
         state = self._state
+        transform = coefficients(state.transform)
         if state.fill is not None:
-            self.picture.fill(path, self._paint_of(state.fill), coefficients(state.transform), state.even_odd)
-        self._outline(path)
+            self.picture.fill(path, self._paint_of(state.fill), transform, state.even_odd)
+        if state.casing:
+            self._case(path)
+        if state.stroke is not None and state.weight > 0.0:
+            self.picture.stroke(path, self._paint_of(state.stroke), state.weight, transform, state.cap, state.join,
+                                state.miter_limit, None if state.dash is None else list(state.dash),
+                                state.dash_offset)
 
-    def _outline(self, path: Path) -> None:
-        """Draws a path's outline with every stroke of the pen."""
+    def _case(self, path: Path) -> None:
+        """Draws a path's outline with the strokes the pen lays beneath its last."""
         state = self._state
-        for paint, width in state.strokes():
+        for paint, width in state.casing:
             self.picture.stroke(path, self._paint_of(paint), width, coefficients(state.transform), state.cap, state.join,
                                 state.miter_limit, None if state.dash is None else list(state.dash),
                                 state.dash_offset)
@@ -412,7 +418,13 @@ class Graphics:
         self.path(Path.ellipse(x, y, width / 2, height / 2))
 
     def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
-        self._outline(Path.line(x0, y0, x1, y1))
+        state, line = self._state, Path.line(x0, y0, x1, y1)
+        if state.casing:
+            self._case(line)
+        if state.stroke is not None and state.weight > 0.0:
+            self.picture.stroke(line, self._paint_of(state.stroke), state.weight, coefficients(state.transform),
+                                state.cap, state.join, state.miter_limit,
+                                None if state.dash is None else list(state.dash), state.dash_offset)
 
     def lines(self, ends, *, stroke=None, blend: str = "normal") -> None:
         """Many lines, each stroked as :meth:`line` strokes one, from an array of their ends.
