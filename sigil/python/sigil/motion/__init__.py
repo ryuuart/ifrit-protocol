@@ -7,7 +7,7 @@ compared and a timeline be scrubbed. Time is seconds as a float; where a
 length of time is text it is CSS time text such as ``"300ms"``.
 
 Moves are ``tween``, ``spring`` and ``keyframes``, shaped by an easing, and
-``stagger`` has items take turns at one;
+``stagger`` and ``beat`` have items take turns at one;
 ``sine``, ``square``, ``sawtooth`` and ``triangle`` repeat; ``envelope``
 rises when something begins and falls when it is let go; ``random``,
 ``random_item`` and ``noise`` are chance that answers the same each time
@@ -17,12 +17,12 @@ it is asked.
 from .chance import noise, random, random_item
 from .easing import EASINGS, Easing, cubic_bezier, ease, linear, steps
 from .envelopes import envelope
-from .timeline import keyframes, spring, stagger, tween
+from .timeline import beat, keyframes, spring, stagger, tween
 from .values import clamp, lerp, remap, seconds, smoothstep
 from .waves import loop, ping_pong, sawtooth, sine, square, triangle
 
 __all__ = [
-    "EASINGS", "Easing", "clamp", "cubic_bezier", "ease", "envelope", "keyframes", "lerp", "linear", "loop",
+    "EASINGS", "Easing", "beat", "clamp", "cubic_bezier", "ease", "envelope", "keyframes", "lerp", "linear", "loop",
     "noise", "ping_pong", "random", "random_item", "remap", "sawtooth", "seconds", "sine", "smoothstep",
     "spring", "square", "stagger", "steps", "triangle", "tween",
 ]

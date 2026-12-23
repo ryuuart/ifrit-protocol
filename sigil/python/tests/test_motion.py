@@ -87,6 +87,23 @@ def test_a_stagger_sets_out_from_its_origin_and_each_item_waits_for_its_neighbou
         motion.stagger(1, 1, count=4, origin="middle")
 
 
+def test_beats_are_a_stagger_fitted_to_progress():
+    def beats(progress, count=3, **options):
+        return [motion.beat(progress, index, count, **options) for index in range(count)]
+
+    # Three moves of 2, begun 1 apart, take 4 in all.
+    assert beats(0.5, each=1, duration=2) == [1, 0.5, 0]
+    assert beats(0.75, each="100ms", duration="200ms") == pytest.approx([1, 1, 0.5])
+    assert beats(0.5, each=1, duration=2, origin="last") == [0, 0.5, 1]
+    assert beats(1 / 3, each=1, duration=2, origin="edges") == pytest.approx([0.5, 0, 0.5])
+    for origin in ("first", "last", "center", "edges", 1):
+        for count in (1, 4, 5):
+            assert beats(0, count, origin=origin) == beats(-1, count, origin=origin) == [0] * count
+            assert beats(1, count, origin=origin) == beats(2, count, origin=origin) == [1] * count
+            assert min(beats(0.999, count, origin=origin)) < 1  # the last of them lands at the end and no sooner
+    assert beats(0.5, each=1, duration=0) == [1, 1, 0]
+
+
 def test_progress_through_a_period_repeats_from_its_start_or_there_and_back():
     assert [motion.loop(time, 1) for time in (0, 0.5, 1, 2.5)] == [0, 0.5, 0, 0.5]
     assert [motion.ping_pong(time, 1) for time in (0, 0.25, 0.5, 0.75, 1)] == [0, 0.5, 1, 0.5, 0]

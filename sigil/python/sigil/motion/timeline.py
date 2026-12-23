@@ -8,7 +8,7 @@ from typing import Any, Callable, Literal, Sequence
 from .easing import Easing, ease
 from .values import clamp, finite, lerp, seconds
 
-__all__ = ["Origin", "keyframes", "spring", "stagger", "tween"]
+__all__ = ["Origin", "beat", "keyframes", "spring", "stagger", "tween"]
 
 #: Where a run of items sets out from.
 Origin = Literal["first", "last", "center", "edges"]
@@ -99,6 +99,25 @@ def stagger(index: float, each: float | str, start: float | str = 0.0, *, count:
     an index need the ``count`` of the items.
     """
     return seconds(start) + _turn(index, count, origin) * seconds(each)
+
+
+def beat(progress: float, index: float, count: int, *, each: float | str = "30ms", duration: float | str = "450ms",
+         origin: Origin | float = "first") -> float:
+    """How far item ``index`` of ``count`` is through its own move, from 0 to 1, at ``progress`` of all of them.
+
+    Each move lasts ``duration`` and begins as :func:`stagger` has it, and
+    the whole run is fitted to ``progress`` from 0 to 1, so the two times
+    matter only beside each other.
+    """
+    finite(progress=progress)
+    delay, lasts = stagger(index, each, count=count, origin=origin), seconds(duration)
+    if progress >= 1.0:
+        return 1.0
+    whole = lasts + max(stagger(place, each, count=count, origin=origin) for place in (0, (count - 1) // 2, count - 1))
+    since = progress * whole - delay
+    if progress < 0.0 or since < 0.0:
+        return 0.0
+    return min(since / lasts, 1.0) if lasts > 0.0 else 1.0
 
 
 def _turn(index: float, count: int | None, origin: Origin | float) -> float:
