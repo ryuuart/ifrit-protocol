@@ -170,7 +170,7 @@ def test_a_declaration_taken_back_in_a_starting_or_an_ending_style_is_not_stated
     tree = Tree(100, 100, ink="#ffffff", sheet=[rule(".card", padding=8, opacity=0.5)])
     card = box(key="a", classes="card", width=40, height=40, ink="#000000", padding_left=12, transition="1s linear",
                starting_style=dict(opacity=None, padding=None, ink=None),
-               ending_style=dict(opacity=None, padding_top=None))
+               ending_style=dict(opacity=None, padding_left=None))
     shown(tree, None, 0.0)
     shown(tree, card, 1.0)
     held = tree.find("a")
@@ -181,7 +181,7 @@ def test_a_declaration_taken_back_in_a_starting_or_an_ending_style_is_not_stated
     assert (own(tree, "opacity"), held.padding, held.inherited["ink"]) == (0.5, (8, 8, 8, 12), "#000000")
     shown(tree, None, 3.0)
     tree.update(3.5)
-    assert held.leaving and (held.own["opacity"], held.padding) == (pytest.approx(0.75), (4, 8, 8, 12))
+    assert held.leaving and (held.own["opacity"], held.padding) == (pytest.approx(0.75), (8, 8, 8, 8))
     tree.update(5.0)
     assert not held.leaving and held.parent is None
 
