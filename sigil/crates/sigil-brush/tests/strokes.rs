@@ -56,6 +56,17 @@ fn a_part_of_a_stroke_is_what_the_whole_has_there() {
 }
 
 #[test]
+fn a_part_that_ends_where_it_starts_or_before_holds_nothing_and_a_point_is_one_dab_of_any_other() {
+    let of = |data, part| lay(&path(data), &Brush::default(), &Stroke { part, ..Stroke::default() }).unwrap().len();
+    for part in [(0.0, 0.0), (0.5, 0.5), (0.6, 0.4), (0.0, -1.0), (1.0, 2.0)] {
+        assert_eq!((of("M0 0H40", part), of("M5 5H5", part)), (0, 0), "{part:?}");
+    }
+    for part in [(0.0, 1.0), (0.0, 0.1), (-1.0, 2.0)] {
+        assert_eq!((of("M5 5H5", part), of("M5 5Z", part)), (1, 1), "{part:?}");
+    }
+}
+
+#[test]
 fn a_stroke_covers_no_more_than_its_brush_says() {
     // Half the size, for the lanes and the dab in them, and the scatter
     // past it; and a dab grown by chance as far as it is.

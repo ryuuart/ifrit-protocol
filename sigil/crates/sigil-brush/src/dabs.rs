@@ -118,10 +118,15 @@ pub fn lay(path: &BezPath, brush: &Brush, stroke: &Stroke) -> Result<Dabs> {
         return Err(Error::new("a brush follows a path whose every point is finite"));
     }
     let mut dabs = Dabs::default();
+    // A part that ends where it starts, or before, holds nothing.
+    let part = (stroke.part.0.max(0.0), stroke.part.1.min(1.0));
+    if part.1 <= part.0 {
+        return Ok(dabs);
+    }
     let mut tried = 0;
     for (subpath, rail) in Rail::of(path).iter().enumerate() {
         let length = rail.length();
-        let (from, to) = (stroke.part.0 * length, stroke.part.1.min(1.0) * length);
+        let (from, to) = (part.0 * length, part.1 * length);
         let mut distance = 0.0;
         for step in 0.. {
             if distance > to {

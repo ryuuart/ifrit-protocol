@@ -140,10 +140,11 @@ def test_a_paper_stands_still_under_the_stroke():
 
 def test_a_setting_that_cannot_serve_is_refused_by_name():
     for settings in [{"size": 0}, {"spacing": -1}, {"density": 2}, {"bristles": 0}, {"hardness": 3}, {"opacity": -1},
-                     {"scatter": math.nan}, {"rotate": "45"}, {"flow": 1.5}, {"size_by": Drive("pressure", ())}]:
+                     {"scatter": math.nan}, {"rotate": "45"}, {"bristles": 10**9}, {"flow": 1.5}, {"size_by": Drive("pressure", ())}]:
         with pytest.raises(ValueError, match=f"'{next(iter(settings))}'"):
             Brush(**settings)
-    for settings in [{"tip": "star"}, {"size_by": 3}, {"flow_by": [0.5]}, {"size": "wide"}]:
+    for settings in [{"tip": "star"}, {"size_by": 3}, {"flow_by": [0.5]}, {"size": "wide"}, {"bristles": 2.5},
+                     {"follow": "yes"}]:
         with pytest.raises(TypeError, match=f"'{next(iter(settings))}'"):
             Brush(**settings)
     with pytest.raises(ValueError, match="'force' is not an input"):
@@ -160,3 +161,27 @@ def test_a_brush_is_a_value():
     assert Brush(rotate="0.25turn").rotate == math.pi / 2
     assert brush.dabs(Path(), brush.ink).at.shape == (0, 2)
     assert not painted(Path()).any()
+
+
+def test_what_is_no_brush_or_no_paper_is_refused_with_nothing_drawn():
+    graphics = Graphics(200, 100)
+    for refused in (None, "ink", brush):
+        with pytest.raises(TypeError, match="'brush' takes a Brush, such as brush.ink"):
+            brush.paint(graphics, LINE, refused)
+    with pytest.raises(TypeError):
+        brush.paint(graphics, LINE, Brush(paper=object()))
+    assert not covered(graphics).any()
+
+
+def test_a_seed_and_its_negative_draw_two_strokes():
+    assert (brush.dabs(LINE, brush.charcoal, seed=5).at != brush.dabs(LINE, brush.charcoal, seed=-5).at[:1]).any()
+    assert not np.array_equal(painted(seed=5), painted(seed=-5))
+
+
+def test_a_stroke_that_has_not_begun_has_no_dab_and_a_point_that_is_closed_has_one():
+    assert not painted(end=0).any() and not painted(start=0.5, end=0.5).any()
+    dabs = brush.dabs(Path.from_svg("M5 6Z"), Brush())
+    assert dabs.at.tolist() == [[5, 6]]
+    # What is answered is the sketch's to change.
+    dabs.at[0, 0] = 9
+    assert dabs.at.tolist() == [[9, 6]]

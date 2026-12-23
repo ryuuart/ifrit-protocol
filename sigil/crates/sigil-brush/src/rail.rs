@@ -25,13 +25,23 @@ pub(crate) struct Rail {
 }
 
 impl Rail {
-    /// A rail for each subpath that has a segment.
+    /// A rail for each subpath that has a segment, or that is a point and
+    /// closed, which is a line that goes nowhere.
     pub(crate) fn of(path: &BezPath) -> Vec<Self> {
         let elements = path.elements();
         let starts: Vec<usize> =
             (0..elements.len()).filter(|index| matches!(elements[*index], PathEl::MoveTo(_))).collect();
         let ends = starts.iter().skip(1).copied().chain([elements.len()]);
-        starts.iter().zip(ends).filter_map(|(start, end)| Self::through(kurbo::segments(elements[*start..end].iter().copied()))).collect()
+        starts
+            .iter()
+            .zip(ends)
+            .filter_map(|(start, end)| match elements[*start..end] {
+                [PathEl::MoveTo(point), PathEl::ClosePath] => {
+                    Some(Self { stations: vec![Station { distance: 0.0, point, heading: 0.0 }] })
+                }
+                ref elements => Self::through(kurbo::segments(elements.iter().copied())),
+            })
+            .collect()
     }
 
     fn through(segments: impl Iterator<Item = PathSeg>) -> Option<Self> {
@@ -115,6 +125,15 @@ mod tests {
             assert!((turn - 0.02).abs() < 0.004, "{turn} at {step}");
             last = heading;
         }
+    }
+
+    #[test]
+    fn a_point_has_a_rail_where_it_is_closed_and_none_where_it_is_only_moved_to() {
+        let rails = Rail::of(&BezPath::from_svg("M5 6Z M1 1 M7 8 L7 8").unwrap());
+        assert_eq!(rails.iter().map(|rail| (rail.length(), rail.at(0.0).0)).collect::<Vec<_>>(), [
+            (0.0, Point::new(5.0, 6.0)),
+            (0.0, Point::new(7.0, 8.0)),
+        ]);
     }
 
     #[test]

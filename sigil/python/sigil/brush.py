@@ -39,11 +39,11 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 
 from ._angle import read as read_angle
-from ._checked import number, numbers
+from ._checked import count, number, numbers
 from ._checked import seed as read_seed
 from ._native import Gradient, Image, Path, check_brush, lay_dabs
 from ._numpy import numpy
-from .color import rgba
+from .color import Color, rgba
 from .draw import Graphics
 
 if TYPE_CHECKING:
@@ -143,12 +143,16 @@ class Brush:
     #: How the stroke meets what is beneath it: a blend of :meth:`sigil.Graphics.layer`.
     blend: str = "normal"
     #: A paint that stands still on the surface and lets the stroke through
-    #: where it is opaque: the tooth of a paper, as ``image.pattern()``.
+    #: where it is opaque: the tooth of a paper, as ``image.pattern()``. It
+    #: is laid where the pen is placed, and moves with it.
     paper: object = None
 
     def __post_init__(self) -> None:
         numbers(size=self.size, dab=self.dab, spacing=self.spacing, scatter=self.scatter, density=self.density,
                 streak=self.streak, flow=self.flow, roundness=self.roundness)
+        object.__setattr__(self, "bristles", count("bristles", self.bristles, least=1))
+        if not isinstance(self.follow, bool):
+            raise TypeError(f"'follow' takes True or False, not {self.follow!r}")
         object.__setattr__(self, "rotate", read_angle("rotate", self.rotate))
         for name in ("hardness", "opacity"):
             if not 0.0 <= number(name, getattr(self, name)) <= 1.0:
@@ -186,34 +190,38 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
     The arguments are those of :func:`paint`, which draws the brush's tip
     at every one.
     """
+    _is_brush(brush)
     numbers(start=start, end=end)
     hand = [_observed("pressure", pressure), _observed("speed", speed), _observed("tilt", tilt),
             _observed("azimuth", azimuth), _observed("twist", twist), _observed("at", at)]
-    drawn = random.Random(read_seed(seed)).getrandbits(64)
-    places, turns, sizes, opacities = (numpy.frombuffer(laid) for laid in
+    seed = read_seed(seed)
+    # A whole number and its negative seed Python's chance alike, and its text does not.
+    drawn = random.Random(str(seed) if isinstance(seed, int) and seed < 0 else seed).getrandbits(64)
+    places, turns, sizes, opacities = (numpy.frombuffer(bytearray(laid)) for laid in
                                        lay_dabs(path, brush, hand, drawn, (start, end)))
     return Dabs(places.reshape(-1, 2), turns, sizes.reshape(-1, 2), opacities)
 
 
-def paint(graphics: Graphics, path: Path, brush: Brush, *, color=None, size: float | None = None,
+def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None = None, size: float | None = None,
           seed: int | str = 0, pressure: Observed = None, speed: Observed = None, tilt: Observed = None,
           azimuth: Observed = None, twist: Observed = None, at: Observed = None, start: float = 0.0,
           end: float = 1.0) -> None:
     """Paints ``path`` with ``brush``, each subpath a stroke of its own.
 
-    ``color`` is the pen's stroke colour where it is not given, and its
-    alpha fades the stroke as a whole. ``size`` is the brush's own where it
-    is not given.
+    ``color`` is the pen's stroke colour where it is not given, black
+    until the pen is told another, and its alpha fades the stroke as a
+    whole. ``size`` is the brush's own where it is not given.
 
     ``pressure``, ``speed``, ``tilt``, ``azimuth`` and ``twist`` are what
     the hand did, each one number for the whole path or a run of them. A
     run stands evenly along the path, or, where ``at`` gives a distance
     along it for each, there. ``seed`` is what chance is drawn from.
-    ``start`` and ``end`` are the part of the path to paint, as shares of
-    it, and what is painted there is what the whole stroke has there.
+    ``start`` and ``end`` are the part to paint, as shares of each subpath,
+    and what is painted there is what the whole stroke has there.
 
     However many dabs a stroke has, they are one operation of the picture.
     """
+    _is_brush(brush)
     if color is None:
         color = graphics._state.stroke
         if not isinstance(color, (str, tuple, list)):
@@ -233,6 +241,11 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color=None, size: flo
     if opacity == 1.0 and brush.blend == "normal" and brush.paper is None:
         _put(graphics, brush, laid, colors)
         return
+    if brush.paper is not None:
+        # Tried on a picture of its own, so a paper that is no paint is refused with nothing drawn.
+        tried = Graphics(1, 1)
+        tried.fill(brush.paper)
+        tried.rect(0, 0, 1, 1)
     with graphics.layer(opacity=opacity, blend=brush.blend):
         _put(graphics, brush, laid, colors)
         if brush.paper is not None:
@@ -243,6 +256,11 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color=None, size: flo
                 graphics.no_stroke()
                 graphics.fill(brush.paper)
                 graphics.rect(left, top, right - left, bottom - top)
+
+
+def _is_brush(brush: object) -> None:
+    if not isinstance(brush, Brush):
+        raise TypeError(f"'brush' takes a Brush, such as brush.ink, not {brush!r}")
 
 
 def _put(graphics: Graphics, brush: Brush, laid: Dabs, colors: NDArray) -> None:
