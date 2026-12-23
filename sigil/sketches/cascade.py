@@ -17,8 +17,8 @@ from math import cos, sin
 
 from sigil import Graphics, kit, sketch
 from sigil.color import with_alpha
-from sigil.compositor import layer, previous, solid, stack
-from sigil.elements import Tree, box, image, paint, row, rule, span, text
+from sigil.compositor import previous, solid, stack
+from sigil.elements import Tree, box, canvas, image, row, rule, span, text, var
 
 PALE = (0.90, 0.93, 0.97)
 TEAL = (0.38, 0.85, 0.80)
@@ -44,18 +44,13 @@ SHEET = [
 CARD = [
     rule(".label", letter_spacing=1.3),
     rule(".number", size=48, letter_spacing=-0.6),
-    rule(".panel", fill=PANEL, padding=12, border_width=0, border_radius=0),
+    rule(".panel", fill=PANEL, padding=var("gutter"), border_width=0, border_radius=0),
 ]
 
 
-def inked(graphics, placed):
-    """Fills an element with the ink it inherits."""
-    paint.fill(placed.ink)(graphics, placed)
-
-
-def property_row(words, accent):
-    return row(box(width=24, height=24, paint=inked), text(words), classes="panel", ink=accent, gap=12,
-               align_items="center")
+def property_row(words, **stated):
+    return row(box(width=24, height=24, fill="currentcolor"), text(words), classes="panel", ink=var("accent"), gap=12,
+               align_items="center", variables=stated)
 
 
 def relative(size):
@@ -69,13 +64,14 @@ def card(ink):
             box(text("units / second", size=16), text("same inherited ink"), gap=5),
             box(flex_grow=1),
             box(width=42, height=42, stroke="currentcolor", stroke_width=1.5),
-            box(width=42, height=42, paint=inked),
+            box(width=42, height=42, fill="currentcolor"),
             gap=18, align_items="center"),
         text("The base inherits. ", span("This run changes only color. ", ink=TEAL),
              span("A whole style stands alone.", family="Helvetica", size=12, ink=PALE)),
-        row(property_row("Parent accent", TEAL), property_row("Nearer override", WARM), gap=22),
+        row(property_row("Parent accent"), property_row("Nearer override", accent=WARM), gap=22),
         row(relative(9), relative(17), text("1.5 em of 14 px", size="1.5em"), gap=20, align_items="center"),
-        width=660, height=328, padding=24, gap=18, size=14, ink=ink, transition=FADE, sheet=CARD)
+        width=660, height=328, padding=24, gap=18, size=14, ink=ink, transition=FADE, sheet=CARD,
+        variables={"accent": TEAL, "gutter": 12})
 
 
 def reading():
@@ -93,29 +89,28 @@ def reading():
 
 def adoption():
     built_first = box(text("Built before its parent"), text("Adopted into this tree"), gap=12)
-    swatch = box(width=38, height=38, fill=WARM)
+    swatch = box(width=38, height=38, fill=var("figure"))
     return kit.well(
         built_first,
         row(swatch, text("The figure color is read where it lands.", size=13), gap=14, align_items="center"),
-        height=152, padding=24, gap=22, size=15, ink=TEAL)
+        height=152, padding=24, gap=22, size=15, ink=TEAL, variables={"figure": WARM})
 
 
 def nesting():
-    def line(words, accent=UNBOUND):
-        return row(box(width=36, height=22, margin=3, fill=accent), text(words), gap=16, align_items="center")
+    def line(words, **stated):
+        return row(box(width=36, height=22, margin=3, fill=var("accent", UNBOUND)), text(words), gap=16,
+                   align_items="center", variables=stated)
 
     return kit.well(
         line("No binding: the component's default"),
-        line("An outer property reaches through four boxes", TEAL),
-        line("An inner property shadows the outer value", WARM),
+        line("An outer property reaches through four boxes", accent=TEAL),
+        line("An inner property shadows the outer value", accent=WARM),
         height=152, padding=20, gap=10, size=14, ink=PALE)
 
 
-def scopes(pen, placed):
+def scopes(pen):
     """Draws in the ink and the type of the element it stands in, but for one state of its own."""
     pen.no_stroke()
-    pen.fill(placed.ink)
-    pen.text_style(family=placed.inherited["family"], size=placed.inherited["size"])
     pen.circle(48, 48, 38)
     pen.text("The node supplies ink and type", 84, 53)
     with pen.state():
@@ -150,7 +145,7 @@ class Cascade:
                            caption="A property set above reaches every box under it; one set nearer shadows it."),
             ),
             kit.comparison(
-                kit.figure(box(height=HEIGHT, fill=PANEL, size=14, ink=TEAL, paint=[paint.box, scopes]),
+                kit.figure(canvas(scopes, height=HEIGHT, fill=PANEL, size=14, ink=TEAL),
                            label="DRAW AGAIN", code="compose::pen",
                            caption="Fresh shapes inherit the node's type and ink; the final dot shows the restored "
                                    "scope."),
@@ -164,6 +159,4 @@ class Cascade:
                    "a node ran.",
             ruled=True,
         ))
-        # A still draws the frames before it only when the composition of the whole frame reads the last one, and
-        # the trail, read inside the tree, needs every one of them.
-        return stack(self.tree, layer(previous(), opacity=0))
+        return self.tree
