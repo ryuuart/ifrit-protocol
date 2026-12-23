@@ -78,6 +78,6 @@ class Hello:
                 gap=24),
             title="Hello, Grimoire.",
             subtitle="Start with a shape. Give it a rhythm. Make it your own.",
-            footer="Open hello.py  ·  change a colour or a word  ·  save to reload",
+            footer="Open hello_cards.py  ·  change a colour or a word  ·  save to reload",
         ))
         return self.tree
