@@ -42,58 +42,48 @@ def through(time: float, piece: Piece, opens: float, closes: float, each: float,
     return motion.beat(played, piece.index, piece.count, each=each, duration=duration)
 
 
-def lettering(content: str, draw, by: str = "glyphs", **style) -> Element:
-    """A line of text as an element, each piece of it drawn by ``draw(graphics, piece)``."""
-    line = typeset.layout(content, **style)
-
-    def paint(graphics):
-        for piece in glyphs.split(line, by):
-            draw(graphics, piece)
-    return canvas(paint, width=ceil(line.width), height=ceil(line.height))
-
-
 def title(time: float) -> Element:
-    def draw(graphics, piece):
-        beat = through(time, piece, 0, 0.55, 0.06, 0.7)
-        if beat <= 0:
-            return
-        letter = piece.layout.text[piece.glyphs[0].character]
-        if beat < motion.random(piece.index, 0.35, 0.95, seed="settles"):
-            letter = motion.random_item(int(beat * 16) * piece.count + piece.index, CIPHER)
-        graphics.text(typeset.layout(letter, size=64, family=MONO), piece.box.x, piece.glyphs[0].y)
-    return lettering("SIGIL DECODES", draw, size=64, family=MONO, letter_spacing=6)
+    line = typeset.layout("SIGIL DECODES", size=64, family=MONO, letter_spacing=6)
+
+    def draw(graphics):
+        for piece in glyphs.split(line):
+            beat = through(time, piece, 0, 0.55, 0.06, 0.7)
+            if beat <= 0:
+                continue
+            letter = line.text[piece.glyphs[0].character]
+            if beat < motion.random(piece.index, 0.35, 0.95, seed="settles"):
+                letter = motion.random_item(int(beat * 16) * piece.count + piece.index, CIPHER)
+            graphics.text(typeset.layout(letter, size=64, family=MONO), piece.box.x, piece.glyphs[0].y)
+    return canvas(draw, width=ceil(line.width), height=ceil(line.height))
 
 
 def flash(time: float) -> Element:
-    def draw(graphics, piece):
+    def shown(piece: Piece) -> dict:
         opacity, lift, glow = FLARE(through(time, piece, 0.1, 0.75, 0.08, 0.9))
-        piece.draw(graphics, move=Move((0, lift), opacity=opacity),
-                   paint=color.blend(PHOSPHOR, color.with_alpha(FLASH, glow), "screen"))
-    return lettering("PHOSPHOR", draw, size=72, family=MONO, letter_spacing=4)
+        return dict(move=Move((0, lift), opacity=opacity),
+                    paint=color.blend(PHOSPHOR, color.with_alpha(FLASH, glow), "screen"))
+    return text("PHOSPHOR", move=shown, size=72, family=MONO, letter_spacing=4)
 
 
 def sung(time: float) -> Element:
-    def draw(graphics, piece):
-        lit = motion.smoothstep(0, 1, through(time, piece, 0.05, 0.8, 0.35, 0.5))
-        piece.draw(graphics, paint=color.mix(PALE, SUNG, lit, "srgb"))
-    return lettering("every word catches its colour", draw, "words", size=30)
+    def lit(piece: Piece) -> dict:
+        amount = motion.smoothstep(0, 1, through(time, piece, 0.05, 0.8, 0.35, 0.5))
+        return dict(paint=color.mix(PALE, SUNG, amount, "srgb"))
+    return text("every word catches its colour", move=lit, by="words", size=30)
 
 
 def sequence(time: float) -> Element:
-    def draw(graphics, piece):
+    def dropped(piece: Piece) -> dict:
         beat = through(time, piece, 0, 0.7, 0.07, 1)
         wide, high, accent = SQUASH(beat)
-        drop = glyphs.enter(0, beat, Move((0, 36)), duration=0.5)
-        piece.draw(graphics, move=drop + Move(scale=(wide, high)), transform_origin="baseline",
-                   paint=color.blend(INK, color.with_alpha(ACCENT, accent), "multiply"))
-    return lettering("FIRST, THEN", draw, size=52, family=MONO)
+        return dict(move=glyphs.enter(0, beat, Move((0, 36)), duration=0.5) + Move(scale=(wide, high)),
+                    paint=color.blend(INK, color.with_alpha(ACCENT, accent), "multiply"), transform_origin="baseline")
+    return text("FIRST, THEN", move=dropped, size=52, family=MONO)
 
 
 def wave(time: float) -> Element:
-    def draw(graphics, piece):
-        swing = glyphs.wave(piece.index, time, Move((0, 0.14 * 40)), each=0.45 / tau * 1.6, period=1.6)
-        piece.draw(graphics, move=swing)
-    return lettering("the wave keeps rolling", draw, size=40)
+    return text("the wave keeps rolling", size=40, move=lambda piece: glyphs.wave(
+        piece.index, time, Move((0, 0.14 * 40)), each=0.45 / tau * 1.6, period=1.6))
 
 
 def panel(caption: str, content: Element) -> Element:
