@@ -25,11 +25,14 @@ and where each line may go.
   also says the `lang` its text is in, how strictly lines break
   (`line_break`), whether a face made for several sizes is set in the one
   for the text's (`font_optical_sizing`), how letters are kerned
-  (`font_kerning`) and whether full-width marks that meet give up the blank
-  between them (`text_spacing_trim`).
-- A **`Layout`** is the result: `Line`s with their baselines, `Run`s the
-  picture records as glyph runs, and `glyphs()`, each glyph's position,
-  advance, cluster and word.
+  (`font_kerning`), whether full-width marks that meet give up the blank
+  between them (`text_spacing_trim`), and whether the edges of letters are
+  smoothed (`font_smooth`): never smoothed, a pixel is a letter's or it is
+  not, while decorations stay smooth.
+- A **`Layout`** is the result: `Line`s with their baselines, and how far
+  their faces reach above and below them; `Run`s the picture records as
+  glyph runs; and `glyphs()`, each glyph's position, advance, cluster and
+  word.
 
 `Layout::draw` records the whole layout into a picture under a transform.
 Each run is in the colour its style gave it, and `Run::colored_by` says
@@ -99,7 +102,12 @@ those transforms and drawing again; the text is not set again.
 
 `Layout::along` is the placement that runs the layout's lines along a
 curve: the first baseline on the curve itself, later lines beside it,
-each glyph turned to the curve where its middle lies.
+each glyph turned to the curve where its middle lies. An **`Along`** says
+how, in the words of SVG's text on a path: where along the curve the text
+stands and which part of it stands there (`TextAnchor`), the `Side` of the
+curve, how far off it the baseline is, the length each line is brought to
+and whether its gaps or its letters give way (`LengthAdjust`), and whether
+the glyphs turn with the curve and by what angle besides.
 
 ## Outlines
 
@@ -201,6 +209,27 @@ the text the caller gave.
 every line that another follows, for what an author sets there. It is no
 part of a line's box.
 
+## Alignment and the height of a line
+
+`Paragraph::align` sets the lines, and `text_align_last` the last of every
+paragraph, which in justified text stands at the start unless it is stated.
+A justified line opens between its words, which is Parley's, or with
+`TextJustify::InterCharacter` between one cluster or box and the next, which
+is done here once the lines are broken; `TextJustify::None` opens none. A
+line's `width` takes in what justifying it opened.
+
+A `LineHeight` is a multiple of the size, a length or `Normal`, what the
+face asks for. What it leaves over the letters is half above them and half
+below.
+
+`Paragraph::text_box_trim` cuts back the room over the first line, under the
+last or both, to what `TextBoxEdge` names: the top the face gives its
+letters, its capitals or its `x`, and the bottom it gives them or the
+baseline. How tall the capitals and the `x` are is read from the outline of
+one where the face does not say. The names are those of the CSS properties
+of the same names. Text set into a flow stands where the flow opens, and is
+not trimmed.
+
 ## The edges of a line
 
 `Paragraph::kinsoku` holds characters no line may start with and characters
@@ -244,7 +273,13 @@ column, and wrapping, hyphens, indents, limits and the ellipsis are what
 they are across. Each glyph then either stands upright in its column or
 is turned a quarter with its line and lies on its side on the line's
 baseline. Which it does is Unicode's vertical orientation for its
-character.
+character, unless a style says otherwise: `TextOrientation::Upright` stands
+every character up and `Sideways` lays every one on its side, and
+`TextCombineUpright` sets all of a span, or each number of up to so many
+digits, across the column in the room of one character, narrowed where it is
+wider. What is set so is one cluster. The names are those of the CSS
+`text-orientation` and `text-combine-upright` properties, and lines that lie
+across read neither.
 
 The characters that stand are shaped top to bottom, in runs of their
 own, by the fork of Parley this workspace pins. They take the forms their
@@ -260,7 +295,8 @@ and whose face has none, lies on its side in the room it was given.
 where its text starts and ends, and its `baseline` the x that glyphs
 lying on their side stand on. Glyph positions, outlines and placed
 glyphs are in the same coordinates as ever: a glyph that lies on its side
-carries the quarter turn itself.
+carries the quarter turn itself. An inline box stands with its middle on the
+column's.
 
 ## Boundary
 
@@ -274,15 +310,26 @@ crate's `src/over_parley/installed.rs`.
 
 ## Known limits
 
-- A few characters set side by side across a column, as two digits are
-  in Japanese, are not offered: digits lie on their side.
 - Vertical text is not set into a flow: a flow's bands lie across.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - Text that ends in a line break and is set with `Wrap::Balance` or
   `Wrap::Pretty` has no empty line after it, where `Wrap::Wrap` gives
   one.
-- No space is ever narrowed: justified lines are only stretched.
+- Justifying opens the gaps between words or those between characters, and
+  not some of each within bounds. It narrows no gap and changes no glyph.
+- Justifying between characters parts the letters of a script that joins
+  them, such as Arabic, and draws no longer join.
+- A gap that justifying opens after a character with a combining mark is in
+  the advance of neither glyph, so the advances of a line's glyphs do not
+  add up to where the next begins, as they were meant to. A test should
+  assert that they do, for `\u4e8c\u3099` before another character in a line
+  justified between characters.
+- A line may break between an inline box and a closing mark after it, where
+  a word would keep the mark. A word joiner (U+2060) between the two holds
+  them together.
+- There are no tab stops: a tab is as wide as its face has it.
+- The last line of a paragraph has no indent of its own.
 - Marks hang past the edges of text set to a width, and none past those of
   a flow's stretches.
 - A full-width mark is trimmed for meeting another and not for standing at
@@ -291,8 +338,6 @@ crate's `src/over_parley/installed.rs`.
   whole.
 - Optical kerning measures a distance where a designer judges an area, so a
   face with serifs comes out tight.
-- An inline box in a column stands on the line's baseline, not on the
-  column's middle, where the characters that stand upright are centred.
 - The hyphen comes from the face of the run at the line's end, with no
   fallback: a line whose soft hyphen fell to a face with neither U+2010
   nor U+002D ends in no hyphen.
