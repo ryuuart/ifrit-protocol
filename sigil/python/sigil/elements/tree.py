@@ -706,10 +706,13 @@ class Tree:
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
         sizes = tuple(sizes)
         previous, changing = placed._styled, placed._changing
+        # What an em and a rem were times when the settings kept were read: on the way to another
+        # size, those kept are read at the one it is going to.
+        read_at = placed._sizes if changing is None else (changing.target.inherited["size"], placed._sizes[1])
         if settings is None:
             if (previous is None or previous.kind is not element.kind
                     or not clean.same(previous._settings, styled._settings)
-                    or (sizes != placed._sizes and _relative(styled))):
+                    or (sizes != read_at and _relative(styled))):
                 settings = _read(self.layout, element, styled, matched, sizes)
             else:
                 settings = placed.settings if changing is None else changing.target.settings
