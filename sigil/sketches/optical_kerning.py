@@ -121,8 +121,8 @@ class OpticalKerning:
         self.tree = Tree(*self.context.size, sheet=SHEET)
         figure = kit.PALETTE.figure
         self.tree.render(kit.stage(
-            row(box(specimen("FONT TABLE", "opticalKerning = false", (figure, False)),
-                    specimen("OPTICAL FIT", "opticalKerning = true", (figure, True)),
+            row(box(specimen("FONT TABLE", "optical=False", (figure, False)),
+                    specimen("OPTICAL FIT", "optical=True", (figure, True)),
                     specimen("SUPERIMPOSED", "Warm: font table · cool: optical fit", (WARM, False), (COOL, True)),
                     gap=18),
                 differences(), gap=28, align_items="flex-start"),
