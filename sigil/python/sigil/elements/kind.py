@@ -43,12 +43,9 @@ from . import columns as columned
 from . import paint as painting
 from . import thread as threads
 from .span import flat
-from .style import FITS, PAINT, SETTING
+from .style import FITS, PAINT, SETTING, TYPE
 
 __all__ = ["BOX", "CANVAS", "FITS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
-
-# The declarations of an element's that decide how its text is set.
-_TYPE = frozenset(typesetting.STYLE) - {"color"}
 
 
 class Kind:
@@ -72,6 +69,8 @@ class Kind:
     declares: frozenset[str] = PAINT
     #: Whether the kind has content of its own whose size layout must ask for.
     measured = False
+    # Whether the kind's painting sets the graphics for all it draws, so that nothing is set for it.
+    _sets_out = False
 
     def depends(self, placed) -> object:
         """What the size of the element's content depends on.
@@ -119,7 +118,8 @@ class Kind:
 
         The box is already painted when this is called: a kind draws its
         content in ``placed.inner``, the room inside the border and
-        padding. A kind that shows nothing of its own paints nothing.
+        padding. The graphics starts in the element's type and ink, as a
+        canvas does. A kind that shows nothing of its own paints nothing.
         """
 
     def volatile(self, placed) -> bool:
@@ -144,6 +144,8 @@ class Kind:
 
 
 class _Container(Kind):
+    _sets_out = True
+
     def __init__(self, name: str, **layout: str):
         self.name = name
         self.layout = layout
@@ -179,11 +181,12 @@ class _Text(Kind):
 
     name = "text"
     measured = True
+    _sets_out = True
     declares = PAINT | {"text_box_trim"}
 
     def depends(self, placed) -> object:
         inherited = placed.inherited
-        style = {name: value for name, value in inherited.items() if name in _TYPE}
+        style = {name: value for name, value in inherited.items() if name in TYPE}
         # What it shows with its spans' lengths in units, as the tree
         # resolved them, and of each span's ink only whether it states one.
         string, stretches = flat(placed.shows)
@@ -506,6 +509,7 @@ class _Canvas(Kind):
     """An element drawn by a function of a graphics the size of its content, which starts in the element's type and ink."""
 
     name = "canvas"
+    _sets_out = True
 
     def volatile(self, placed) -> bool:
         """A canvas's function is called every time it is painted, and may draw otherwise each time."""
@@ -515,8 +519,7 @@ class _Canvas(Kind):
         x, y, width, height = placed.inner
         if width > 0 and height > 0:
             surface = Graphics(width, height)
-            surface.fill(placed.ink)
-            surface.text_style(**{name: value for name, value in placed.inherited.items() if name in _TYPE})
+            painting.started(surface, placed)
             placed.element.content(surface)
             graphics.draw(surface, x, y)
 
@@ -540,6 +543,7 @@ class _Image(Kind):
 
     name = "image"
     measured = True
+    _sets_out = True
     declares = PAINT | {"fit", "object_position"}
 
     @staticmethod

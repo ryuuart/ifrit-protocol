@@ -2,9 +2,9 @@
 
 An element is painted by a list of steps, each a function of a
 :class:`~sigil.Graphics`, whose origin is the top left corner of the box
-being painted, and the :class:`~sigil.elements.Placed` element. Nothing
-here decides where a box is or what it declares: a step reads a placed
-element and draws.
+being painted and which starts in the element's ink and type, and the
+:class:`~sigil.elements.Placed` element. Nothing here decides where a box
+is or what it declares: a step reads a placed element and draws.
 
 An element that states no ``paint`` is painted by two steps, and then
 what it holds is painted over them, back to front:
@@ -75,15 +75,22 @@ from . import shadow as shadows
 from . import stroke as lines
 from . import transform
 from .outline import corners, grown, inset
+from .style import TYPE
 
 __all__ = ["USUAL", "bevel", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
-           "shadow", "shown", "stroke", "strokes", "subtree"]
+           "shadow", "shown", "started", "stroke", "strokes", "subtree"]
 
 #: A step of an element's painting.
 Step = Callable[[Graphics, object], None]
 
 # What an element that is not faded, blended or blurred is painted inside.
 _UNGROUPED = nullcontext()
+
+
+def started(graphics: Graphics, placed) -> None:
+    """Has a graphics fill with an element's ink and set text in its type, as drawing of an author's own starts."""
+    graphics.fill(placed.ink)
+    graphics.text_style(**{name: value for name, value in placed.inherited.items() if name in TYPE})
 
 
 def shown(placed) -> bool:
@@ -266,6 +273,8 @@ def _record(graphics: Graphics, placed) -> None:
     for step in steps:
         # What one step leaves the graphics set to is not the next one's.
         with graphics.state():
+            if element.painters is not None:
+                started(graphics, placed)
             step(graphics, placed)
     if element.painters is not None:
         steps = _named(steps)
@@ -410,7 +419,10 @@ def box(graphics: Graphics, placed) -> None:
 
 def content(graphics: Graphics, placed) -> None:
     """What the element shows, painted by its kind: a text's lines, an image's source, a canvas's drawing."""
-    placed.element.kind.paint(graphics, placed)
+    kind = placed.element.kind
+    if not kind._sets_out:
+        started(graphics, placed)
+    kind.paint(graphics, placed)
 
 
 def children(graphics: Graphics, placed) -> None:

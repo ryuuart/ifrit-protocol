@@ -62,8 +62,8 @@ from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "bound", "declarations", "in_units", "overlaid", "read",
-           "resolved"]
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TYPE", "bound", "declarations", "in_units", "overlaid",
+           "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with and how its fills blend, its border's colours and styles, how its corners are rounded or cut, the
@@ -78,6 +78,10 @@ GROUP = frozenset({"opacity", "blend", "blur"}) | effect.EFFECTS
 #: The declarations that paint an element: what every kind this package offers reads.
 PAINT = BOX | GROUP | TRANSFORM
 
+#: The declarations that are the type text is set in: every text style
+#: property but its colour, which is the ink.
+TYPE = frozenset(_TEXT_STYLE) - {"color"}
+
 #: The declarations that say how the lines of a whole text are set, each an
 #: argument of that name of :func:`sigil.text.layout`: where they and the last
 #: of them are aligned, where a justified one opens, and what a text's box is
@@ -85,11 +89,10 @@ PAINT = BOX | GROUP | TRANSFORM
 SETTING = frozenset({"align", "text_align_last", "text_justify", "text_box_edge"})
 
 #: The declarations text is set by, which an element takes from the one it
-#: is in when it states none: the ink text is painted in, how its lines are
-#: set, the shadows its glyphs cast, and every text style property but
-#: its colour, which is the ink; how the pixels of images are shown; and the
-#: variables a declaration takes by name.
-INHERITED = (SETTING | {"ink", "text_shadow", "image_rendering", "variables"} | set(_TEXT_STYLE)) - {"color"}
+#: is in when it states none: its type, the ink it is painted in, how its
+#: lines are set and the shadows its glyphs cast; how the pixels of images
+#: are shown; and the variables a declaration takes by name.
+INHERITED = TYPE | SETTING | {"ink", "text_shadow", "image_rendering", "variables"}
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.

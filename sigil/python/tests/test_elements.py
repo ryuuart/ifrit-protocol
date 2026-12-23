@@ -2596,6 +2596,35 @@ def test_an_element_is_painted_by_the_steps_it_states():
         paint.border("#00ff00", "thick")
 
 
+def test_what_an_author_draws_of_an_element_starts_in_its_ink_and_type_whether_a_step_a_canvas_or_a_kind(instrument):
+    def drawn(graphics, placed=None):
+        graphics.text("ab", 0, 20)
+        graphics.rect(0, 30, 10, 10)
+
+    class Drawn(Kind):
+        name = "drawn"
+
+        def paint(self, graphics, placed):
+            drawn(graphics)
+
+    kind, size = Drawn(), dict(width=80, height=60)
+    ways = {"canvas": lambda: canvas(drawn, **size), "step": lambda: box(paint=drawn, **size),
+            "steps": lambda: box(paint=[lambda graphics, placed: graphics.fill("#ffffff"), drawn], **size),
+            "layer": lambda: box(paint=paint.layer(drawn), **size),
+            "text": lambda: text("", paint=[paint.box, drawn], **size),
+            "kind": lambda: Element(kind, **size), "kind's step": lambda: Element(kind, paint=paint.content, **size)}
+    kept = Tree(80, 60, family=instrument)
+    for ink, size_of_type in (("#2040ff", 18), ("#e0a020", 9)):
+        shown = {}
+        for name, way in ways.items():
+            afresh = Tree(80, 60, family=instrument)
+            for tree in (kept, afresh):
+                tree.render(box(way(), ink=ink, size=size_of_type))
+            shown[name] = bytes(pixels(kept).rgba8())
+            assert shown[name] == bytes(pixels(afresh).rgba8()), name
+        assert len(set(shown.values())) == 1, [name for name in shown if shown[name] != shown["canvas"]]
+
+
 def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or_cut():
     red, green = paint.fill("#ff0000"), paint.fill("#00ff00")
     whole = Path.rect(0, 0, 40, 40)
@@ -2609,7 +2638,7 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
     # Steps in one layer do not show through each other, and what one sets is not the next one's.
     assert painted(paint.layer(red, green, opacity=0.5)) == painted(paint.layer(green, opacity=0.5))
     assert painted(paint.layer(lambda graphics, placed: graphics.no_fill(),
-                               lambda graphics, placed: graphics.rect(0, 0, 40, 40))) == (255, 255, 255, 255)
+                               lambda graphics, placed: graphics.rect(0, 0, 40, 40)), ink="#0000ff") == (0, 0, 255, 255)
 
     # Cut to the element's own outline whatever the step's shape is, or to a shape in its box.
     square = paint.fill("#ff0000", lambda width, height: whole)
