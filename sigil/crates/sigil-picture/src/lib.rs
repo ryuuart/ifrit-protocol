@@ -33,6 +33,7 @@ mod subpaths;
 mod test_extremes;
 #[cfg(test)]
 mod test_fonts;
+mod tiers;
 mod transcript;
 
 pub use alone::Alone;

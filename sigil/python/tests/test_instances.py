@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 
+import sigil
 from sigil import Gradient, Graphics, Image, Path, render_cpu
 from sigil import world
+from sigil.painter import Painter, sources
 
 
 def scattered(count: int, across: int, reach: float) -> np.ndarray:
@@ -13,6 +15,18 @@ def scattered(count: int, across: int, reach: float) -> np.ndarray:
 
 def pixels(graphics: Graphics) -> Image:
     return render_cpu(graphics.finish(), graphics.width, graphics.height)
+
+
+def array(image: Image) -> np.ndarray:
+    return np.frombuffer(image.rgba8(), np.uint8).reshape(image.height, image.width, 4).astype(int)
+
+
+def on_the_device(graphics: Graphics) -> np.ndarray:
+    """The pixels a frame that shows the graphics has."""
+    painter = Painter()
+    composed = painter.composition(graphics)
+    return array(sigil.device().render(composed._native(), sources(painter.surfaces, 1.0), graphics.width,
+                                       graphics.height).image())
 
 
 def test_a_thousand_marks_from_one_call_are_the_marks_drawn_one_by_one():
@@ -313,3 +327,48 @@ def test_a_tint_multiplies_the_image_at_each_place():
     assert pixels(after).pixel(0, 0) == pixels(plain).pixel(0, 0)
     with pytest.raises(ValueError, match="'tint' is a colour for each of the 3 places"):
         tinted.instances(sprite, at, tint=colors[:2])
+
+
+def test_marks_that_add_brighten_one_another_as_layers_that_add_do():
+    at = scattered(60, 2, 40)
+    ends = scattered(20, 4, 40)
+
+    def begun():
+        graphics = Graphics(40, 40)
+        graphics.clear("#101828")
+        graphics.fill("#402010")
+        graphics.stroke("#102040")
+        return graphics
+
+    for blend in ("add", "screen"):
+        many, single = begun(), begun()
+        many.instances(Path.circle(0, 0, 4), at, blend=blend)
+        many.lines(ends, blend=blend)
+        for x, y in at.tolist():
+            with single.layer(blend=blend):
+                single.path(Path.circle(x, y, 4))
+        for row in ends.tolist():
+            with single.layer(blend=blend):
+                single.line(*row)
+        assert len(many.finish()) == 3
+        assert pixels(many) == pixels(single)
+
+    beside = Graphics(12, 4)
+    beside.no_stroke()
+    beside.fill("#404040")
+    beside.instances(Path.rect(0, 0, 8, 4), [(0, 0), (4, 0)], blend="add")
+    assert [pixels(beside).pixel(x, 2) for x in (2, 6, 10)] == [(64, 64, 64, 255), (128, 128, 128, 255), (64, 64, 64, 255)]
+    with pytest.raises(ValueError, match="open a layer that blends so"):
+        beside.instances(Path.circle(0, 0, 4), at, blend="destination-in")
+    with pytest.raises(ValueError, match="'glow' is not a blend"):
+        beside.instances(Path.circle(0, 0, 4), at, blend="glow")
+
+
+def test_marks_that_add_are_drawn_on_the_device_as_the_reference_draws_them(needs_device):
+    graphics = Graphics(60, 60)
+    graphics.clear("#101828")
+    graphics.no_stroke()
+    graphics.fill("#30180c")
+    # Some of them stand off the surface, and some across its edge.
+    graphics.instances(Path.circle(0, 0, 6), scattered(200, 2, 90) - 15, blend="add")
+    assert np.abs(on_the_device(graphics) - array(pixels(graphics))).max() <= 4

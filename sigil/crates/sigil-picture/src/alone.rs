@@ -40,8 +40,8 @@ impl Picture {
     /// What the picture drawn alone at `scale` pixels a unit is, or `None`
     /// when a texture of it cannot stand for it, its pixels on the frame's:
     ///
-    /// - a layer outside every other blends or composites otherwise than
-    ///   normally, so the picture reads what lies beneath it. A layer
+    /// - a layer outside every other, or a mark at many places, blends or
+    ///   composites otherwise than normally, so the picture reads what lies beneath it. A layer
     ///   inside another blends only with what that one holds;
     /// - it holds a filter and a layer that mixes its colours with those
     ///   beneath it, which magnifies the little a filter differs by where
@@ -64,6 +64,12 @@ impl Picture {
                 Op::Pop => depth = depth.saturating_sub(1),
                 Op::Glyphs(run) => glyphs += run.glyphs.len(),
                 Op::Instances(instances) => {
+                    if let Some(blend) = instances.blend() {
+                        if depth == 0 {
+                            return None;
+                        }
+                        mixed |= blend.mix != Mix::Normal;
+                    }
                     let of_one = instances.marks().iter().map(|op| if let Op::Glyphs(run) = op { run.glyphs.len() } else { 0 });
                     glyphs += of_one.sum::<usize>() * instances.len();
                 }

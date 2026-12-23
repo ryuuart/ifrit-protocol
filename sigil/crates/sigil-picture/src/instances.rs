@@ -4,9 +4,10 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use kurbo::{Affine, Rect};
+use peniko::BlendMode;
 use sigil_core::{Color, Error, Result};
 
-use crate::reach::{own_reach, union};
+use crate::reach::{own_reach, replaces_beneath, union};
 use crate::{Op, Picture};
 
 /// A mark drawn again at every one of many places, in their order.
@@ -24,6 +25,7 @@ pub struct Instances {
     opacities: Option<Arc<[f32]>>,
     tints: Option<Arc<[Color]>>,
     even_strokes: bool,
+    blend: BlendMode,
     pub transform: Affine,
 }
 
@@ -81,7 +83,7 @@ impl Instances {
         transform: Affine,
     ) -> Result<Self> {
         for op in mark.ops() {
-            if matches!(op, Op::Push(_) | Op::Pop) {
+            if matches!(op, Op::Push(_) | Op::Pop) || matches!(op, Op::Instances(inner) if inner.blend().is_some()) {
                 return Err(Error::new("a mark drawn at many places holds no layer: open one around them all"));
             }
             if op.surface().is_some() {
@@ -107,6 +109,7 @@ impl Instances {
             opacities: None,
             tints: None,
             even_strokes: false,
+            blend: BlendMode::default(),
             transform,
         })
     }
@@ -148,6 +151,23 @@ impl Instances {
         self
     }
 
+    /// The same with the mark at each place blended with what is beneath
+    /// it, the marks at the places before among that, as a layer of that
+    /// blend round it alone would be.
+    ///
+    /// Refused for a blend that changes what lies beneath where the mark
+    /// is not: each mark would do so to all of the marks before it.
+    pub fn with_blend(mut self, blend: BlendMode) -> Result<Self> {
+        if replaces_beneath(blend.compose) {
+            return Err(Error::new(
+                "a mark drawn at many places leaves what is beneath as it is beside it, which this blend does not: \
+                 open a layer that blends so around them all",
+            ));
+        }
+        self.blend = blend;
+        Ok(self)
+    }
+
     /// The operations drawn at each place, none of them a layer's.
     pub fn marks(&self) -> &[Op] {
         &self.marks
@@ -176,6 +196,12 @@ impl Instances {
     /// Whether a stroke is as wide wherever the mark is placed.
     pub(crate) fn has_even_strokes(&self) -> bool {
         self.even_strokes
+    }
+
+    /// How each mark is blended with what is beneath it, where that is
+    /// otherwise than laid over it.
+    pub(crate) fn blend(&self) -> Option<BlendMode> {
+        (self.blend != BlendMode::default()).then_some(self.blend)
     }
 
     /// Whether any place has a colour of its own.
@@ -249,6 +275,7 @@ impl Instances {
 #[cfg(test)]
 mod tests {
     use kurbo::{Circle, Stroke};
+    use peniko::{Compose, Mix};
 
     use super::*;
     use crate::{Layer, Paint, cpu};
@@ -311,6 +338,42 @@ mod tests {
         assert_eq!(many.ink_bounds(), single.ink_bounds());
         let drawn = |picture: &Picture| cpu::render(picture, 80.0, 50.0, &cpu::Options::default()).unwrap();
         assert_eq!(drawn(&many), drawn(&single));
+    }
+
+    #[test]
+    fn marks_blended_are_the_marks_each_in_a_layer_of_that_blend() {
+        let square = Rect::new(-5.0, -3.0, 5.0, 3.0);
+        let mut mark = Picture::new();
+        mark.fill(&square, ink("#804020"), Affine::IDENTITY);
+        mark.stroke(&square, &Stroke::new(1.5), ink("#2060a0c0"), Affine::IDENTITY);
+        let outer = Affine::translate((3.0, 4.0)) * Affine::scale(1.2);
+        let instances = || Instances::new(&mark, places(), None, None, outer).unwrap();
+        for blend in [
+            BlendMode::new(Mix::Normal, Compose::Plus),
+            BlendMode::new(Mix::Difference, Compose::SrcOver),
+            BlendMode::new(Mix::Normal, Compose::Xor),
+        ] {
+            let ground = Rect::new(0.0, 0.0, 70.0, 60.0);
+            let mut many = Picture::new();
+            many.fill(&ground, ink("#102030"), Affine::IDENTITY);
+            many.record(Op::Instances(instances().with_blend(blend).unwrap()));
+            let mut single = Picture::new();
+            single.fill(&ground, ink("#102030"), Affine::IDENTITY);
+            for place in places() {
+                single.push(Layer { blend, ..Layer::default() });
+                single.append(&mark, outer * place);
+                single.pop();
+            }
+            let drawn = |picture: &Picture| cpu::render(picture, 140.0, 60.0, &cpu::Options::default()).unwrap();
+            assert_eq!(drawn(&many), drawn(&single), "{blend:?}");
+            assert!(many.alone(1.0).is_none() && many.transcript().contains(" blend "));
+
+            let mut held = Picture::new();
+            held.record(Op::Instances(instances().with_blend(blend).unwrap()));
+            assert!(Instances::new(&held, places(), None, None, outer).unwrap_err().message().contains("holds no layer"));
+        }
+        let cut = instances().with_blend(BlendMode::new(Mix::Normal, Compose::SrcIn));
+        assert!(cut.unwrap_err().message().contains("open a layer"));
     }
 
     #[test]

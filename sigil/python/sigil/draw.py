@@ -349,7 +349,7 @@ class Graphics:
                                 coefficients(state.transform), state.cap, state.join, state.miter_limit,
                                 None if state.dash is None else list(state.dash), state.dash_offset)
 
-    def lines(self, ends, *, stroke=None) -> None:
+    def lines(self, ends, *, stroke=None, blend: str = "normal") -> None:
         """Many lines, each stroked as :meth:`line` strokes one, from an array of their ends.
 
         ``ends`` is a row ``(x0, y0, x1, y1)`` for each line, or two
@@ -357,7 +357,8 @@ class Graphics:
         colour for each in place of the pen's: an array of three or four
         numbers from 0 to 1 a row, or a list of colours. The lines are one
         operation of the picture, and one laid over another shows
-        through it where they are see-through. A pen that strokes with a
+        through it where they are see-through, or is blended with it as
+        ``blend`` says, in the words of :meth:`instances`. A pen that strokes with a
         composition strokes none of them.
         """
         places = many.segments(ends)
@@ -373,7 +374,7 @@ class Graphics:
         alone.line(0, 0, 1, 0)
         if len(alone.picture):
             self.picture.instances(alone.picture, places, coefficients(self._state.transform),
-                                   strokes=strokes, even_strokes=True)
+                                   strokes=strokes, even_strokes=True, blend=blend)
 
     def point(self, x: float, y: float) -> None:
         """A dot as wide as the stroke, in the stroke's paint."""
@@ -538,7 +539,7 @@ class Graphics:
         self.picture.append(self._apart(picture), coefficients(self._state.transform @ Transform.translate(x, y)))
 
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
-                  stroke=None, opacity=None, tint=None) -> None:
+                  stroke=None, opacity=None, tint=None, blend: str = "normal") -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
         ``at`` is an array of ``(x, y)``, a row for each place, and the
@@ -558,7 +559,15 @@ class Graphics:
         then colour everything it fills and strokes. ``tint``, a colour
         for each place as ``fill`` is, multiplies all that the mark
         paints, so an image or a gradient keeps its shades and what is
-        white in it becomes the colour. A mark holds no
+        white in it becomes the colour.
+
+        ``blend`` is how each mark meets what is beneath it, the marks
+        drawn before it among that, by the names :meth:`layer` takes, so
+        with ``"add"`` marks that overlap brighten one another. A name
+        that changes what is beneath where the mark is not, such as
+        ``"destination-in"``, is for a layer round the whole call.
+
+        A mark holds no
         layer and shows no composition, nor is painted with one: a layer
         goes round the whole call. A graphics given to itself is drawn as
         far as it has come.
@@ -596,7 +605,8 @@ class Graphics:
             else:
                 raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {mark!r}")
             picture = alone.picture
-        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints)
+        self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints,
+                               blend=blend)
 
     def _show(self, shown: composition.Node, width: float, height: float, density: float = 1.0) -> str:
         """The name the picture has a composition under at a size and a density, entering it if it is new here."""

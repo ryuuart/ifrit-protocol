@@ -24,6 +24,7 @@ use crate::clip_mark::{self, Confines};
 use crate::filters::Surround;
 use crate::ink::apart;
 use crate::instances::{Instances, Place, Repainted};
+use crate::tiers::tiers;
 use crate::{GlyphRun, Op, Paint, Picture, faces, outlines};
 
 pub(crate) trait Target {
@@ -190,8 +191,10 @@ pub(crate) fn replay(
                 let missed = |place: &Place| {
                     seen.is_some_and(|seen| instances.reach_at(mark, place).is_none_or(|reach| apart(reach, seen)))
                 };
-                for place in instances.places().filter(|place| !missed(place)) {
-                    marks_at(instances, &place, surface, Repainted::default(), target);
+                let shown = instances.places().filter(|place| !missed(place));
+                match instances.blend() {
+                    Some(blend) => blended(instances, blend, &shown.collect::<Vec<_>>(), surface, target),
+                    None => shown.for_each(|place| marks_at(instances, &place, surface, Repainted::default(), target)),
                 }
             }
             Op::Push(layer) => {
@@ -239,6 +242,21 @@ pub(crate) fn replay(
         target.pop_layer();
     }
     drawn
+}
+
+/// Draws a mark at each of `places`, blended with what is beneath it, those
+/// drawn before it among that.
+fn blended(instances: &Instances, blend: BlendMode, places: &[Place], surface: Affine, target: &mut impl Target) {
+    let mark = instances.mark_reach();
+    let inked = |place| Some((place, surface.transform_rect_bbox(instances.reach_at(mark, place)?)));
+    let (places, boxes): (Vec<&Place>, Vec<Rect>) = places.iter().filter_map(inked).unzip();
+    for tier in tiers(&boxes) {
+        target.push_layer(None, Some(blend), None, None);
+        for index in tier {
+            marks_at(instances, places[index], surface, Repainted::default(), target);
+        }
+        target.pop_layer();
+    }
 }
 
 /// Draws a mark of many places at one of them, `repainted` standing in

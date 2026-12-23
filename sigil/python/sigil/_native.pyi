@@ -480,7 +480,7 @@ class Picture:
 
     def instances(self, mark: Picture, places: Buffer, transform: _Transform | None = None,
                   fills: Buffer | None = None, strokes: Buffer | None = None, opacities: Buffer | None = None,
-                  tints: Buffer | None = None, even_strokes: bool = False) -> None:
+                  tints: Buffer | None = None, even_strokes: bool = False, blend: str = "normal") -> None:
         """`mark` drawn at many places as one operation. `places` is a buffer
         of 64-bit numbers, six a place, the coefficients of the transform
         from the mark's units to those `transform` places. `fills` and
@@ -490,6 +490,8 @@ class Picture:
         and `tints`, laid out as `fills` is, all the colours it paints.
         With `even_strokes` a place moves the outline of a stroke and leaves
         its width and its paint as they are where the mark is placed.
+        `blend` is how each mark meets what is beneath it, the marks before
+        it among that, by a name `push` takes.
         """
 
     def surface(self, name: str, width: float, height: float, transform: _Transform | None = None,

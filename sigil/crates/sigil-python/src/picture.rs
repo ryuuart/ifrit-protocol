@@ -818,7 +818,10 @@ impl Picture {
     /// and `tints`, laid out as `fills` is, all the colours it paints.
     /// With `even_strokes` a place moves the outline of a stroke and leaves
     /// its width and its paint as they are where the mark is placed.
-    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, tints=None, even_strokes=false))]
+    /// `blend` is how each mark meets what is beneath it, the marks before
+    /// it among that, by a name `push` takes.
+    #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, tints=None,
+                        even_strokes=false, blend="normal"))]
     #[allow(clippy::too_many_arguments)]
     fn instances(
         &mut self,
@@ -831,6 +834,7 @@ impl Picture {
         opacities: Option<PyBuffer<f32>>,
         tints: Option<PyBuffer<f32>>,
         even_strokes: bool,
+        blend: &str,
     ) -> PyResult<()> {
         let places: Vec<Affine> = rows("places", py, &places)?.into_iter().map(Affine::new).collect();
         let mut instances = sigil_picture::Instances::new(
@@ -850,6 +854,7 @@ impl Picture {
         if even_strokes {
             instances = instances.with_even_strokes();
         }
+        instances = instances.with_blend(self::blend(blend)?).map_err(refused)?;
         if !instances.is_empty() {
             self.inner.record(Op::Instances(instances));
         }

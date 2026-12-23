@@ -165,6 +165,9 @@ impl fmt::Display for Transcribed<'_> {
                 if instances.has_even_strokes() {
                     f.write_str(" in even strokes")?;
                 }
+                if let Some(blend) = instances.blend() {
+                    write!(f, " blend {:?}/{:?}", blend.mix, blend.compose)?;
+                }
                 write!(f, " {:08x}", checksum(instances))
             }
             Op::Push(layer) => {
