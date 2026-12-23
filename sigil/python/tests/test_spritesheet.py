@@ -67,6 +67,8 @@ def test_a_run_is_asked_for_by_the_number_of_the_frame_and_goes_round():
     assert read.frame("walk", 6) is read.frame("walk", 2) and read.frame("walk") is read.frames["walk0"]
     with pytest.raises(ValueError, match="'run' is not a run of this sheet, which has walk"):
         read.frame("run", 0)
+    with pytest.raises(ValueError, match=r"'walk0' is not a run .* it is one picture, which is frames\['walk0'\]"):
+        read.frame("walk0")
 
 
 def test_a_picture_turned_and_trimmed_to_fit_the_sheet_is_upright_and_whole_again():
@@ -89,6 +91,7 @@ def test_a_picture_turned_and_trimmed_to_fit_the_sheet_is_upright_and_whole_agai
 
 def test_what_does_not_describe_the_sheet_is_refused_by_name():
     image, one = Image.from_rgba8(2, 2, bytes(16)), {"frame": {"x": 1, "y": 0, "w": 2, "h": 2}}
+    whole = {"frame": {"x": 0, "y": 0, "w": 2, "h": 2}}
     cases = [
         ("hero.json", ValueError, "the text of its JSON file, read first"),
         (3, TypeError, "what json.load makes of it, not 3"),
@@ -97,6 +100,17 @@ def test_what_does_not_describe_the_sheet_is_refused_by_name():
         ("[]", ValueError, "a sheet's description has 'frames'"),
         ({"frames": {"a": one}}, ValueError, "the region .* is not inside an image of 2 by 2 pixels"),
         ({"frames": {"a": one}, "meta": {"size": {"w": 4, "h": 2}}}, ValueError, "a sheet of 4 by 2 pixels, and the"),
+        ({"frames": {"a": one}, "meta": {"size": {"w": 4}}}, ValueError, "'meta' has a 'size' of w, h, each a whole"),
+        ({"frames": {"a": 3}}, ValueError, "'frames' has 'a' with parts of its own, not 3"),
+        ({"frames": [whole]}, ValueError, "picture 0 of 'frames' has a 'filename' that is text, not None"),
+        ({"frames": {"a": {}}}, ValueError, "the picture 'a' has 'frame' with parts of its own, not None"),
+        ({"frames": {"a": {"frame": {"x": 0, "y": 0.5, "w": 1, "h": 1}}}}, ValueError, "'a' has a 'frame' of x, y, w, h"),
+        ({"frames": {"a": {**whole, "trimmed": True}}}, ValueError, "the picture 'a' has 'spriteSourceSize' with"),
+        ({"frames": {"a": {**whole, "trimmed": True, "spriteSourceSize": {"x": 1, "y": 0},
+                           "sourceSize": {"w": 2, "h": 2}}}}, ValueError, "the picture 'a' is 2 by 2 pixels at 1, 0"),
+        ({"frames": {"a": whole}, "animations": {"go": ["a", "b"]}}, ValueError, "the run 'go' has a picture 'b'"),
+        ({"frames": {"a": whole}, "meta": {"frameTags": [{"name": "go", "from": 0, "to": 1}]}}, ValueError,
+         "the tag 'go' is from 0 to 1, and the sheet's pictures are 0 to 0"),
     ]
     for described, kind, words in cases:
         with pytest.raises(kind, match=words):

@@ -44,22 +44,25 @@ class Spritesheet:
 
     def __init__(self, image: Image, description: str | bytes | Mapping[str, Any]):
         described = _described(description)
-        meta = described.get("meta") or {}
-        size = meta.get("size")
-        if size and (size["w"], size["h"]) != (image.width, image.height):
-            raise ValueError(f"the description is of a sheet of {size['w']} by {size['h']} pixels, and the image is "
-                             f"{image.width} by {image.height}")
+        meta = _held(described, "meta", "the description") if described.get("meta") else {}
+        if meta.get("size"):
+            width, height = _sides(meta, "size", "wh", "the description's 'meta'")
+            if (width, height) != (image.width, image.height):
+                raise ValueError(f"the description is of a sheet of {width} by {height} pixels, and the image is "
+                                 f"{image.width} by {image.height}")
         entries = described["frames"]
         if isinstance(entries, Mapping):
-            entries = [{"filename": name, **entry} for name, entry in entries.items()]
+            entries = [{"filename": name, **_held(entries, name, "'frames'")} for name in entries]
         pixels = memoryview(image.rgba8()).cast("I")
-        names = [entry["filename"] for entry in entries]
+        names = [_name(entry, "filename", f"picture {place} of 'frames'") for place, entry in enumerate(entries)]
         pictures = [_unpacked(image, pixels, entry) for entry in entries]
         self.frames = dict(zip(names, pictures))
         if meta.get("frameTags"):
-            runs = {tag["name"]: _played(pictures[tag["from"]:tag["to"] + 1], tag) for tag in meta["frameTags"]}
+            runs = {_name(tag, "name", f"tag {place} of 'frameTags'"): _played(pictures, tag)
+                    for place, tag in enumerate(meta["frameTags"])}
         elif described.get("animations"):
-            runs = {name: [self.frames[each] for each in run] for name, run in described["animations"].items()}
+            runs = {name: [self._named(each, name) for each in run]
+                    for name, run in _held(described, "animations", "the description").items()}
         else:
             runs = _numbered(names, pictures)
         self.animations = {name: tuple(run) for name, run in runs.items()}
@@ -72,9 +75,17 @@ class Spritesheet:
         """
         run = self.animations.get(name)
         if not run:
-            raise ValueError(f"{name!r} is not a run of this sheet, which has {', '.join(self.animations) or 'none'}")
+            alone = f"; it is one picture, which is frames[{name!r}]" if name in self.frames else ""
+            raise ValueError(f"{name!r} is not a run of this sheet, which has "
+                             f"{', '.join(self.animations) or 'none'}{alone}")
         numbers(index=index)
         return run[math.floor(index) % len(run)]
+
+    def _named(self, name: str, run: str) -> Image:
+        """The picture a run of the description names."""
+        if name not in self.frames:
+            raise ValueError(f"the run {run!r} has a picture {name!r}, which is not one of the sheet's 'frames'")
+        return self.frames[name]
 
 
 def _described(description: str | bytes | Mapping[str, Any]) -> Mapping[str, Any]:
@@ -95,7 +106,8 @@ def _described(description: str | bytes | Mapping[str, Any]) -> Mapping[str, Any
 
 def _unpacked(image: Image, pixels: memoryview, entry: Mapping[str, Any]) -> Image:
     """One picture as it was before it was packed: ``pixels`` is the sheet's, a whole number to each."""
-    x, y, width, height = (entry["frame"][side] for side in "xywh")
+    of = f"the picture {entry['filename']!r}"
+    x, y, width, height = _sides(entry, "frame", "xywh", of)
     if not entry.get("rotated"):
         _inside(image, x, y, width, height)
         rows = [pixels[start:start + width].tobytes()
@@ -108,8 +120,11 @@ def _unpacked(image: Image, pixels: memoryview, entry: Mapping[str, Any]) -> Ima
                 for column in range(height)]
         rows.reverse()
     if entry.get("trimmed"):
-        left, top = entry["spriteSourceSize"]["x"], entry["spriteSourceSize"]["y"]
-        across, down = entry["sourceSize"]["w"], entry["sourceSize"]["h"]
+        left, top = _sides(entry, "spriteSourceSize", "xy", of)
+        across, down = _sides(entry, "sourceSize", "wh", of)
+        if left + width > across or top + height > down:
+            raise ValueError(f"{of} is {width} by {height} pixels at {left}, {top} of a whole one of {across} by {down}, "
+                             f"which does not hold it")
         clear = bytes(across * 4)
         rows = [clear] * top + [bytes(left * 4) + row + bytes((across - left - width) * 4) for row in rows]
         rows += [clear] * (down - len(rows))
@@ -117,8 +132,38 @@ def _unpacked(image: Image, pixels: memoryview, entry: Mapping[str, Any]) -> Ima
     return Image.from_rgba8(width, height, b"".join(rows))
 
 
-def _played(run: list[Image], tag: Mapping[str, Any]) -> list[Image]:
+def _held(described: object, name: str, of: str) -> Mapping[str, Any]:
+    """The part of a description called ``name``, which has parts of its own."""
+    held = described.get(name) if isinstance(described, Mapping) else None
+    if not isinstance(held, Mapping):
+        raise ValueError(f"{of} has {name!r} with parts of its own, not {held!r}")
+    return held
+
+
+def _name(described: object, part: str, of: str) -> str:
+    """The text a description has for ``part``."""
+    name = described.get(part) if isinstance(described, Mapping) else None
+    if not isinstance(name, str):
+        raise ValueError(f"{of} has a {part!r} that is text, not {name!r}")
+    return name
+
+
+def _sides(described: object, part: str, sides: str, of: str) -> list[int]:
+    """The whole numbers a description has for ``part``, one for each letter of ``sides``."""
+    held = _held(described, part, of)
+    numbers = [held.get(side) for side in sides]
+    if not all(isinstance(number, int) and number >= 0 for number in numbers):
+        raise ValueError(f"{of} has a {part!r} of {', '.join(sides)}, each a whole number of pixels, not {held!r}")
+    return numbers
+
+
+def _played(pictures: list[Image], tag: Mapping[str, Any]) -> list[Image]:
     """The pictures of an Aseprite tag once through, in the direction it says."""
+    first, last = tag.get("from"), tag.get("to")
+    if not (isinstance(first, int) and isinstance(last, int) and 0 <= first <= last < len(pictures)):
+        raise ValueError(f"the tag {tag['name']!r} is from {first!r} to {last!r}, and the sheet's pictures are 0 to "
+                         f"{len(pictures) - 1}")
+    run = pictures[first:last + 1]
     direction = tag.get("direction", "forward")
     if direction not in ("forward", "reverse", "pingpong", "pingpong_reverse"):
         raise ValueError(f"the tag {tag['name']!r} is played {direction!r}, which is not a direction of Aseprite's")
