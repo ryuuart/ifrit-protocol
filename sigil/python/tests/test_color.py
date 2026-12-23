@@ -57,6 +57,10 @@ def test_colours_mix_in_the_spaces_css_names():
     for space in ("oklab", "srgb-linear", "srgb"):
         for amount, end in ((0, "#336699"), (1, "#ffcc0080")):
             assert color.mix("#336699", "#ffcc0080", amount, space) == pytest.approx(color.rgba(end), abs=1e-4)
+        # A colour with nothing of it seen takes no part in the mix.
+        assert color.mix("red", "transparent", 0.5, space) == pytest.approx((1, 0, 0, 0.5), abs=1e-4)
+        assert color.mix("transparent", "#0080ff80", 0.25, space) == pytest.approx((0, 128 / 255, 1, 32 / 255), abs=1e-4)
+        assert color.mix("transparent", "transparent", 0.5, space)[3] == 0
     with pytest.raises(ValueError, match="'linear' is not a space colours mix in: use oklab, srgb-linear or srgb"):
         color.mix("red", "blue", 0.5, "linear")
 

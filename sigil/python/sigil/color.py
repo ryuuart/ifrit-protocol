@@ -75,10 +75,10 @@ def _to_oklab(red: float, green: float, blue: float) -> tuple[float, float, floa
     )
 
 
-def _from_oklab(lightness: float, a: float, b: float) -> tuple[float, float, float]:
-    long = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
-    medium = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
-    short = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+def _from_oklab(lightness: float, redness: float, yellowness: float) -> tuple[float, float, float]:
+    long = (lightness + 0.3963377774 * redness + 0.2158037573 * yellowness) ** 3
+    medium = (lightness - 0.1055613458 * redness - 0.0638541728 * yellowness) ** 3
+    short = (lightness - 0.0894841775 * redness - 1.2914855480 * yellowness) ** 3
     return (
         _encoded(4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short),
         _encoded(-1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short),
@@ -97,18 +97,28 @@ def mix(start: Color, end: Color, amount: float,
     which is what most image editors do and is darker in the middle. An ``amount`` past
     either end, as a spring overshoots, carries the colour on as far as
     its channels go.
+
+    As CSS has it, each colour counts by how opaque it is, so red halfway
+    to ``"transparent"`` is red seen half through.
     """
-    first, second = rgba(start), rgba(end)
-    alpha = min(max(first[3] + (second[3] - first[3]) * amount, 0.0), 1.0)
-    if space == "srgb":
-        return (*(min(max(a + (b - a) * amount, 0.0), 1.0) for a, b in zip(first[:3], second[:3])), alpha)
-    if space == "srgb-linear":
-        light = ((_linear(a), _linear(b)) for a, b in zip(first[:3], second[:3]))
-        return (*(_encoded(a + (b - a) * amount) for a, b in light), alpha)
-    if space != "oklab":
+    if space not in _SPACES:
         raise ValueError(f"'{space}' is not a space colours mix in: use oklab, srgb-linear or srgb")
-    lab = (a + (b - a) * amount for a, b in zip(_to_oklab(*first[:3]), _to_oklab(*second[:3])))
-    return (*_from_oklab(*lab), alpha)
+    into, out = _SPACES[space]
+    first, second = rgba(start), rgba(end)
+    alpha = first[3] + (second[3] - first[3]) * amount
+    channels = [one * first[3] + (other * second[3] - one * first[3]) * amount
+                for one, other in zip(into(*first[:3]), into(*second[:3]))]
+    if alpha > 0.0:
+        channels = [channel / alpha for channel in channels]
+    return (*out(*channels), min(max(alpha, 0.0), 1.0))
+
+
+#: The way into each space colours mix in from encoded channels, and the way back.
+_SPACES = {
+    "oklab": (_to_oklab, _from_oklab),
+    "srgb-linear": (lambda *encoded: tuple(map(_linear, encoded)), lambda *linear: tuple(map(_encoded, linear))),
+    "srgb": (lambda *encoded: encoded, lambda *mixed: tuple(min(max(channel, 0.0), 1.0) for channel in mixed)),
+}
 
 
 def _hard_light(under: float, over: float) -> float:
