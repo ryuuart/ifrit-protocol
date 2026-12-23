@@ -268,7 +268,8 @@ pub fn nearest(path: &BezPath, point: Point) -> Option<(Point, f64)> {
 /// The direction `segment` heads in at `parameter`, in radians.
 ///
 /// Where a control point lies on an end the curve starts or stops there with
-/// no speed, and heads as it does beside that end. Along the x axis for a
+/// no speed, and heads as it does beside that end, at the end and however
+/// near it. Along the x axis for a
 /// segment that goes nowhere.
 pub fn heading(segment: PathSeg, parameter: f64) -> f64 {
     let cubic = segment.to_cubic();
@@ -278,8 +279,11 @@ pub fn heading(segment: PathSeg, parameter: f64) -> f64 {
     let least = legs.iter().fold(0.0_f64, |longest, leg| longest.max(leg.hypot())) * NO_HEADING;
     // Beside a place where the first differences vanish a curve heads along
     // the next that does not. Going into the place those of even order
-    // point the other way.
-    let into = if parameter > 0.0 { -1.0 } else { 1.0 };
+    // point the other way, and there is no going into the start. A speed
+    // grows from nought no slower than as the square of the parameter, so
+    // one that says nothing because the curve starts with none does so
+    // within the root of what says nothing.
+    let into = if parameter > NO_HEADING.sqrt() { -1.0 } else { 1.0 };
     [
         velocity.eval(parameter).to_vec2(),
         change.eval(parameter).to_vec2() * into,
@@ -287,12 +291,14 @@ pub fn heading(segment: PathSeg, parameter: f64) -> f64 {
     ]
     .into_iter()
     .find(|difference| difference.hypot() > least)
-    .map_or(0.0, Vec2::atan2)
+    // A nought turned over is below nought, which would head a way straight
+    // back at minus a half turn beside an end and at a half turn elsewhere.
+    .map_or(0.0, |difference| (difference + Vec2::ZERO).atan2())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::f64::consts::{FRAC_PI_2, PI};
+    use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
     use kurbo::Affine;
 
@@ -443,5 +449,54 @@ mod tests {
             assert!((heading - along).abs() < 1e-6, "{what}: {heading}");
         }
         assert_eq!(sample(&BezPath::new(), 0.0), None);
+    }
+
+    #[test]
+    fn a_place_a_rounding_past_or_short_of_a_corner_heads_along_a_side_that_meets_there() {
+        let heptagon: Vec<PathEl> = (0..7)
+            .map(|index| Point::ORIGIN + Vec2::from_angle(TAU * f64::from(index) / 7.0) * 100.0)
+            .enumerate()
+            .map(|(index, at)| if index == 0 { PathEl::MoveTo(at) } else { PathEl::LineTo(at) })
+            .chain([PathEl::ClosePath])
+            .collect();
+        let bevelled = path("M0 18 L18 0 L150 0 L168 18 L168 150 L150 168 L18 168 L0 150 Z");
+        for shape in [BezPath::from_vec(heptagon), bevelled] {
+            let sides: Vec<(f64, f64)> = shape
+                .segments()
+                .map(|side| (side.arclen(ARCLEN_ACCURACY), (side.end() - side.start()).atan2()))
+                .collect();
+            let mut corner = 0.0;
+            for (index, (length, arrives)) in sides.iter().enumerate() {
+                corner += length;
+                let leaves = sides.get(index + 1).map_or(*arrives, |(_, leaves)| *leaves);
+                for off in [-1e-3, -1e-9, -1e-12, -1e-14, 0.0, 1e-14, 1e-12, 1e-9, 1e-3] {
+                    let (_, heading) = sample(&shape, corner + off).unwrap();
+                    let among = |sides: &[f64]| sides.iter().any(|side| (heading - side).abs() < 1e-9);
+                    // Within rounding either side is as good; further off there is one.
+                    let meets = if off.abs() < 1e-10 { &[*arrives, leaves][..] } else if off < 0.0 { &[*arrives] } else { &[leaves] };
+                    assert!(among(meets), "corner {index} and {off}: {heading} is none of {meets:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_that_stands_still_at_an_end_heads_onward_beside_it_and_one_with_a_cusp_turns_there() {
+        for data in ["M0 0 C0 0 0 10 10 10", "M0 0 C0 0 0 0 0 10", "M0 0 Q0 0 0 10", "M0 0 L0 10", "M0 0 C0 10 0 10 0 10"] {
+            let segment = path(data).segments().next().unwrap();
+            for parameter in [0.0, 1e-300, 1e-17, 1e-12, 1e-9, 1e-7, 1e-5, 1e-4, 1e-3] {
+                let along = heading(segment, parameter);
+                assert!((along - FRAC_PI_2).abs() < 2e-2, "{data} at {parameter}: {along}");
+            }
+        }
+        for data in ["M0 0 C0 10 0 10 0 10", "M0 0 L0 10", "M0 0 Q0 10 0 10"] {
+            let segment = path(data).segments().next().unwrap();
+            for short in [1e-3, 1e-5, 1e-9, 1e-12, 1e-16, 0.0] {
+                assert!((heading(segment, 1.0 - short) - FRAC_PI_2).abs() < 1e-9, "{data} short by {short}");
+            }
+        }
+        // Up into the point halfway and down out of it: the way in is what it heads at the point.
+        let cusp = path("M0 10 C10 0 0 0 10 10").segments().next().unwrap();
+        assert!((heading(cusp, 0.5) + FRAC_PI_2).abs() < 1e-9 && heading(cusp, 0.49) < 0.0 && heading(cusp, 0.51) > 0.0);
     }
 }
