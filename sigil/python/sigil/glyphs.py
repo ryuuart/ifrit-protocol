@@ -110,6 +110,10 @@ class Piece:
     """Glyphs of a layout that move as one: the ``index``-th of the ``count`` it was split into.
 
     ``box`` is the room the piece takes in the layout, as tall as its line.
+    ``word`` is which word of the text its first glyph is of, and
+    ``index_in_word`` its place among the pieces of that word, both counted
+    from 0, so that letters take turns inside a word that has a turn of its
+    own: ``enter(piece.index_in_word, time - cues[piece.word])``.
     """
 
     layout: Layout
@@ -117,6 +121,8 @@ class Piece:
     box: Rectangle
     index: int
     count: int
+    word: int
+    index_in_word: int
 
     def draw(self, graphics: Graphics, x: float = 0.0, y: float = 0.0, move: Move = Move(), *,
              paint: object = None, transform_origin: str | tuple[float | str, float | str] = "center") -> None:
@@ -207,8 +213,12 @@ def split(layout: Layout, by: Literal["glyphs", "words", "lines"] = "glyphs") ->
         if not layout.text[glyph.character:glyph.character + 1].isspace():
             together.setdefault(_TOGETHER[by](glyph), []).append(glyph)
     rooms = _rooms(layout) if layout.vertical else {}
-    return tuple(Piece(layout, tuple(together[key]), _box(layout, together[key], rooms), index, len(together))
-                 for index, key in enumerate(sorted(together)))
+    pieces, place, word = [], 0, None
+    for index, key in enumerate(sorted(together)):
+        held = together[key]
+        place, word = place + 1 if held[0].word == word else 0, held[0].word
+        pieces.append(Piece(layout, tuple(held), _box(layout, held, rooms), index, len(together), word, place))
+    return tuple(pieces)
 
 
 def _box(layout: Layout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], tuple[float, float]]) -> Rectangle:

@@ -41,6 +41,19 @@ def test_a_word_broken_over_two_lines_is_a_piece_in_each(instrument):
     assert [piece.glyphs[0].line for piece in glyphs.split(layout, "words")] == [0, 1]
 
 
+def test_a_piece_knows_its_word_and_its_place_in_it(instrument):
+    layout = text.layout(" ab cde\nx\u0301y", size=10, family=instrument)
+    assert [(piece.word, piece.index_in_word) for piece in glyphs.split(layout)] == [
+        (0, 0), (0, 1), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1)]
+    words = glyphs.split(text.layout("ab cde f", size=10, family=instrument), "words")
+    assert [(piece.word, piece.index_in_word) for piece in words] == [(0, 0), (1, 0), (2, 0)]
+    # A word broken over two lines is one word still, and its letters go on being counted.
+    broken = text.layout("aaaa\u00adbbbb", size=10, width=35, family=instrument)
+    letters = glyphs.split(broken)
+    assert {piece.word for piece in letters} == {0}
+    assert [piece.index_in_word for piece in letters] == list(range(len(letters)))
+
+
 def test_a_letter_and_its_mark_are_one_piece(instrument):
     layout = text.layout("x\u0301y", size=10, family=instrument)
     assert [piece.glyphs[0].cluster for piece in glyphs.split(layout)] == [0, 1]
