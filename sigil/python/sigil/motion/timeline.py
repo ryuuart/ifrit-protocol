@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Literal, Sequence
 
 from .easing import Easing, ease
 from .values import clamp, finite, lerp, seconds
 
-__all__ = ["keyframes", "spring", "stagger", "tween"]
+__all__ = ["Origin", "keyframes", "spring", "stagger", "tween"]
+
+#: Where a run of items sets out from.
+Origin = Literal["first", "last", "center", "edges"]
 
 
 def tween(time: float, start: Any, end: Any, duration: float | str, delay: float | str = 0.0,
@@ -86,6 +89,33 @@ def keyframes(frames: Sequence[tuple], easing: str | Easing = "linear") -> Calla
     return value_at
 
 
-def stagger(index: int, each: float | str, start: float | str = 0.0) -> float:
-    """The delay of item ``index`` when items begin ``each`` apart."""
-    return seconds(start) + index * seconds(each)
+def stagger(index: float, each: float | str, start: float | str = 0.0, *, count: int | None = None,
+            origin: Origin | float = "first") -> float:
+    """The delay of item ``index`` when each begins ``each`` after its neighbour, the first of them at ``start``.
+
+    ``origin`` is where the run sets out from: the ``"first"`` or the
+    ``"last"`` item, the ``"center"`` and on to both ends, both ``"edges"``
+    and on to the middle, or an item by its index. All but the first and
+    an index need the ``count`` of the items.
+    """
+    return seconds(start) + _turn(index, count, origin) * seconds(each)
+
+
+def _turn(index: float, count: int | None, origin: Origin | float) -> float:
+    """How many items begin one after another before this one does."""
+    if origin == "first":
+        return index
+    if not isinstance(origin, str):
+        finite(origin=origin)
+        return abs(index - origin)
+    if origin not in ("last", "center", "edges"):
+        raise ValueError(f"'origin' is first, last, center, edges or the index of an item, not {origin!r}")
+    if count is None:
+        raise TypeError(f"a stagger from {origin!r} takes the 'count' of the items")
+    last = count - 1
+    if origin == "last":
+        return last - index
+    if origin == "edges":
+        return min(index, last - index)
+    # An even count has two items in the middle, and both begin at once.
+    return abs(index - last / 2.0) - last % 2 / 2.0

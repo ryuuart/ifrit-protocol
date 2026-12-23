@@ -6,7 +6,8 @@ give the same frame: that is what lets a still be captured, a plate be
 compared and a timeline be scrubbed. Time is seconds as a float; where a
 length of time is text it is CSS time text such as ``"300ms"``.
 
-Moves are ``tween``, ``spring`` and ``keyframes``, shaped by an easing;
+Moves are ``tween``, ``spring`` and ``keyframes``, shaped by an easing, and
+``stagger`` has items take turns at one;
 ``sine``, ``square``, ``sawtooth`` and ``triangle`` repeat; ``envelope``
 rises when something begins and falls when it is let go; ``random``,
 ``random_item`` and ``noise`` are chance that answers the same each time

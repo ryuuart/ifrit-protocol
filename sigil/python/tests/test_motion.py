@@ -74,6 +74,19 @@ def test_a_stagger_is_the_delay_of_the_item_at_an_index():
     assert motion.stagger(3, "50ms", 0.1) == pytest.approx(0.25)
 
 
+def test_a_stagger_sets_out_from_its_origin_and_each_item_waits_for_its_neighbour():
+    turns = {"first": [0, 1, 2, 3, 4], "last": [4, 3, 2, 1, 0], "center": [2, 1, 0, 1, 2], "edges": [0, 1, 2, 1, 0],
+             1: [1, 0, 1, 2, 3]}
+    for origin, delays in turns.items():
+        assert [motion.stagger(index, 2, 1, count=5, origin=origin) for index in range(5)] == [1 + 2 * turn for turn in delays]
+    assert [motion.stagger(index, 1, count=4, origin="center") for index in range(4)] == [1, 0, 0, 1]
+    assert [motion.stagger(index, 1, count=4, origin="edges") for index in range(4)] == [0, 1, 1, 0]
+    with pytest.raises(TypeError, match="'count'"):
+        motion.stagger(1, 1, origin="edges")
+    with pytest.raises(ValueError, match="'origin'"):
+        motion.stagger(1, 1, count=4, origin="middle")
+
+
 def test_progress_through_a_period_repeats_from_its_start_or_there_and_back():
     assert [motion.loop(time, 1) for time in (0, 0.5, 1, 2.5)] == [0, 0.5, 0, 0.5]
     assert [motion.ping_pong(time, 1) for time in (0, 0.25, 0.5, 0.75, 1)] == [0, 0.5, 1, 0.5, 0]
