@@ -6,7 +6,7 @@ from typing import Any, Callable, Literal, Sequence
 
 from sigil import _checked
 from .easing import Easing, ease
-from .values import clamp, finite, lerp, seconds
+from .values import clamp, finite, lasting, lerp, seconds
 
 __all__ = ["Origin", "beat", "keyframes", "stagger", "tween"]
 
@@ -62,10 +62,18 @@ def stagger(index: float, each: float | str, start: float | str = 0.0, *, count:
     ``"last"`` item, the ``"center"`` and on to both ends, both ``"edges"``
     and on to the middle, or an item by its index. All but the first and
     an index need the ``count`` of the items.
+
+    ``index`` is from 0 to ``count - 1``, or 0 or more where no ``count``
+    is given. Any other is refused, since no item stands there and its
+    turn would come before the first's.
     """
-    finite(index=index)
+    index = _checked.number("index", index)
     if count is not None:
         count = _checked.count("count", count, least=1)
+        if not 0 <= index <= count - 1:
+            raise ValueError(f"'index' is from 0 to {count - 1} where the 'count' is {count}, not {index:g}")
+    elif index < 0:
+        raise ValueError(f"'index' is 0 or more, not {index:g}")
     return seconds(start) + _turn(index, count, origin) * seconds(each)
 
 
@@ -79,8 +87,7 @@ def beat(progress: float, index: float, count: int, *, each: float | str = "30ms
     """
     finite(progress=progress)
     count = _checked.count("count", count, least=1)
-    each, lasts = (_checked.number(name, seconds(value), "a length of time of 0 or more", least=0.0)
-                   for name, value in (("each", each), ("duration", duration)))
+    each, lasts = lasting("each", each), lasting("duration", duration)
     delay = stagger(index, each, count=count, origin=origin)
     if progress >= 1.0:
         return 1.0

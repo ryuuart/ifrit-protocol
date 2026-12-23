@@ -236,3 +236,41 @@ def test_an_array_of_times_answers_as_each_time_does():
 
 def test_smoothstep_is_the_shader_function():
     assert [motion.smoothstep(2, 4, value) for value in (1, 2, 2.5, 3, 4, 9)] == [0, 0, 0.15625, 0.5, 1, 1]
+
+
+def test_octaves_never_weigh_nothing_together():
+    for falloff in (-1, -0.5, math.nan, math.inf, 1e300):
+        with pytest.raises(ValueError, match="'falloff' takes"):
+            motion.noise(0.3, octaves=2, falloff=falloff)
+    assert -1 <= motion.noise(0.3, octaves=motion.chance.OCTAVES, falloff=2.0**24) <= 1
+    for octaves, refused in ((0, ValueError), (2.5, TypeError)):
+        with pytest.raises(refused, match="'octaves'"):
+            motion.noise(0.3, octaves=octaves)
+
+
+def test_what_chance_cannot_draw_from_is_refused_by_name():
+    numpy = pytest.importorskip("numpy")
+    refused = {
+        "'time' is a number or a tuple of coordinates": [
+            lambda: motion.noise("0.5"), lambda: motion.noise([1, 2]), lambda: motion.noise((1, None))],
+        "'time' takes a finite number": [lambda: motion.noise(math.nan), lambda: motion.noise((1, math.inf))],
+        "'index' is a number or a tuple of coordinates": [
+            lambda: motion.random("3"), lambda: motion.random([1, 2]), lambda: motion.random_item((1, None), "abc"),
+            lambda: motion.random(())],
+        "'index' takes a whole number, or a tuple of them": [
+            lambda: motion.random(0.5), lambda: motion.random((1, 2.5)), lambda: motion.random_item(2.0, "abc"),
+            lambda: motion.random(numpy.array([1.0, 1.5])), lambda: motion.random(numpy.array([1.0, math.nan]))],
+        "'index' takes a finite number": [lambda: motion.random(math.nan)],
+        "'index' of random_item is one": [lambda: motion.random_item(numpy.arange(3), "abc")],
+        "'items'": [lambda: motion.random_item(1, "")],
+        "'low' takes": [lambda: motion.random(1, math.nan, 2), lambda: motion.noise(1, "0")],
+        "'high' takes": [lambda: motion.random(1, 0, math.inf), lambda: motion.noise(1, 0, None)],
+        "'step'": [lambda: motion.random(1, 0, 1, step=0), lambda: motion.random(1, 0, 1, step="1")],
+        "'frequency'": [lambda: motion.noise(1, frequency=math.nan), lambda: motion.noise(1, frequency=None)],
+    }
+    for message, calls in refused.items():
+        for call in calls:
+            with pytest.raises((TypeError, ValueError), match=message):
+                call()
+    # An array holds whole numbers whatever type it holds them in.
+    assert motion.random(numpy.array([3.0, -4.0])).tolist() == [motion.random(3), motion.random(-4)]

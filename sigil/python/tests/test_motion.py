@@ -183,3 +183,15 @@ def test_a_run_of_items_that_cannot_be_is_refused_by_name():
     for given in ({"duration": -1}, {"duration": math.inf}, {"each": -0.1}):
         with pytest.raises(ValueError, match=f"'{next(iter(given))}'"):
             motion.beat(0.5, 0, 3, **given)
+
+
+def test_a_stagger_has_a_turn_for_each_item_there_is_and_no_other():
+    for origin in ("first", "last", "center", "edges", 1):
+        for index in (-1, 3, 9):
+            with pytest.raises(ValueError, match="'index' is from 0 to 2 where the 'count' is 3"):
+                motion.stagger(index, 1, count=3, origin=origin)
+        with pytest.raises(ValueError, match="'index' is from 0 to 2"):
+            motion.beat(0.5, 3, 3, origin=origin)
+    with pytest.raises(ValueError, match="'index' is 0 or more, not -1"):
+        motion.stagger(-1, 1)
+    assert motion.stagger(1.5, 2, count=3) == 3 and motion.stagger(np.int64(2), 1, count=3) == 2

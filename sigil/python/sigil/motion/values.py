@@ -7,10 +7,11 @@ from collections.abc import Iterable
 from numbers import Number
 from typing import Any
 
+from sigil import _length as lengths
 from sigil import color
 from sigil._native import parse_duration
 
-__all__ = ["clamp", "finite", "lerp", "remap", "seconds", "smoothstep"]
+__all__ = ["clamp", "finite", "lasting", "lerp", "remap", "seconds", "smoothstep"]
 
 
 def seconds(duration: float | str) -> float:
@@ -23,11 +24,19 @@ def seconds(duration: float | str) -> float:
     return duration
 
 
+def lasting(name: str, duration: float | str) -> float:
+    """A length of time in seconds that is 0 or more and has an end, refused by the ``name`` it was given."""
+    return lengths.ranged(name, seconds(duration), "a length of time of 0 or more", duration, least=0.0)
+
+
 def finite(**given: Any) -> None:
-    """Refuses any of ``given`` that is a number and not a finite one, naming it. An array is taken as it is."""
+    """Refuses any of ``given`` that is no finite number, naming it. An array is taken as it is."""
     for name, value in given.items():
-        if isinstance(value, Number) and not math.isfinite(value):
-            raise ValueError(f"'{name}' takes a finite number, not {value!r}")
+        if isinstance(value, Number):
+            if not math.isfinite(value):
+                raise ValueError(f"'{name}' takes a finite number, not {value!r}")
+        elif not hasattr(value, "dtype"):
+            raise TypeError(f"'{name}' takes a number, not {value!r}")
 
 
 def clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:

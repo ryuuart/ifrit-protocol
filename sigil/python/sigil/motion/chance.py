@@ -13,6 +13,7 @@ import math
 import operator
 import zlib
 from functools import lru_cache
+from numbers import Number
 from typing import TYPE_CHECKING, Any, Sequence, TypeVar, overload
 
 from sigil import _checked
@@ -66,17 +67,34 @@ def _unit(index: Any, key: int) -> Any:
     """A number from 0 up to 1 for a whole number or a place of them, or for each in arrays of them."""
     bits = key
     for part in _coordinates("index", index):
+        if not _is_whole(part):
+            given = "an array with fractions in it" if getattr(part, "ndim", 0) else repr(index)
+            raise TypeError(f"'index' takes a whole number, or a tuple of them such as (column, row), not {given}")
         bits = _folded(part, bits)
     return _fraction(bits)
 
 
 def _coordinates(name: str, place: Any) -> tuple[Any, ...]:
     """The coordinates of a place, one number being a place on a line."""
-    if not isinstance(place, tuple):
-        return (place,)
-    if not place:
+    parts = place if isinstance(place, tuple) else (place,)
+    if not parts:
         raise ValueError(f"'{name}' is a number or a tuple of coordinates, not an empty one")
-    return place
+    for part in parts:
+        if not isinstance(part, Number) and not hasattr(part, "dtype"):
+            raise TypeError(f"'{name}' is a number or a tuple of coordinates such as (x, y), not {place!r}")
+        finite(**{name: part})
+    return parts
+
+
+def _is_whole(part: Any) -> bool:
+    """Whether a coordinate is a whole number, or an array of nothing else, whatever type it holds them in."""
+    if getattr(part, "ndim", 0):
+        return part.dtype.kind in "iub" or bool((part % 1 == 0).all())
+    try:
+        operator.index(part)
+    except TypeError:
+        return False
+    return True
 
 
 @overload
@@ -107,12 +125,13 @@ def random(index: Any, low: float | None = None, high: float | None = None, *, s
         raise TypeError("random takes an index and then a low and a high, or neither: random(index, 1, 6)")
     if low is None:
         low, high = 0.0, 1.0
+    finite(low=low, high=high)
     drawn = _unit(index, _key("random", seed))
     if step is None:
         return low + (high - low) * drawn
     finite(step=step)
     if step <= 0.0:
-        raise ValueError(f"random goes by a step above 0, not {step}")
+        raise ValueError(f"'step' is a number above 0, not {step!r}")
     # A range that is a whole number of steps but for rounding holds its end.
     count = max(math.floor((high - low) / step + 0.001), 0) + 1
     return low + step * (drawn * count // 1)
@@ -120,9 +139,12 @@ def random(index: Any, low: float | None = None, high: float | None = None, *, s
 
 def random_item(index: int | tuple[int, ...], items: Sequence[Item], *, seed: int | str = 0) -> Item:
     """The one of ``items`` that chance gives ``index``, each as likely as another."""
-    if not items:
-        raise ValueError("random_item needs at least one item")
-    return items[int(_unit(index, _key("random_item", seed)) * len(items))]
+    if len(items) == 0:
+        raise ValueError("'items' is what one is chosen from, and holds none")
+    drawn = _unit(index, _key("random_item", seed))
+    if getattr(drawn, "ndim", 0):
+        raise TypeError("'index' of random_item is one whole number or one tuple of them, not an array")
+    return items[int(drawn * len(items))]
 
 
 @overload
@@ -145,15 +167,13 @@ def noise(time: Any, low: float = -1.0, high: float = 1.0, *, frequency: float =
     row with a column being every place of a grid.
 
     Each octave past the first adds a tremble twice as quick and
-    ``falloff`` as strong, and leaves the range as it is.
+    ``falloff`` as strong, a number of 0 or more, and leaves the range as
+    it is.
     """
-    if not 1 <= octaves <= OCTAVES:
-        raise ValueError(f"'octaves' is a whole number from 1 to {OCTAVES}, not {octaves!r}")
-    finite(frequency=frequency, falloff=falloff)
-    place = _coordinates("time", time)
-    for part in place:
-        finite(time=part)
-    place = [part * frequency for part in place]
+    octaves = _checked.count("octaves", octaves, least=1, most=OCTAVES)
+    falloff = _checked.number("falloff", falloff, "a number of 0 or more", least=0.0)
+    finite(low=low, high=high, frequency=frequency)
+    place = [part * frequency for part in _coordinates("time", time)]
     total, weight, weights = 0.0, 1.0, 0.0
     for octave in range(octaves):
         total = total + weight * _smoothed([_cell(part) for part in place], _key(f"noise {octave}", seed))
