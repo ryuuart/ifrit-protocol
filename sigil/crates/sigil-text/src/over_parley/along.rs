@@ -169,13 +169,14 @@ impl Layout {
     ///
     /// Each glyph is turned to the curve where its middle lies. A glyph
     /// whose middle falls past the end of an open contour is left out; a
-    /// closed contour is gone round again.
+    /// closed contour is gone round again. The lines are those of text set
+    /// across: a column runs down the page and not along a path.
     pub fn along(&self, path: &BezPath, along: &Along) -> Vec<Placed> {
         let contour = Contour::of(path);
         let (set, extent) = self.brought_to(along.length.map(|(length, adjust)| (length.of(contour.length), adjust)));
         let start = along.start.of(contour.length);
         let first = |anchor: TextAnchor, start: f64| match anchor {
-            TextAnchor::Start => start,
+            TextAnchor::Start => start - extent.0,
             TextAnchor::Middle => start - (extent.0 + extent.1) / 2.0,
             TextAnchor::End => start - extent.1,
         };
@@ -323,7 +324,7 @@ mod tests {
     use sigil_picture::kurbo::{Circle, Line, Shape};
 
     use super::*;
-    use crate::over_parley::{Paragraph, Style};
+    use crate::over_parley::{Align, Paragraph, Style};
 
     fn layout(text: &str) -> Layout {
         let mut fonts = crate::over_parley::testing::fonts();
@@ -396,6 +397,24 @@ mod tests {
         // Off it is the way the letters rise, and a later line runs below.
         let off = origins("a\nb", Along { offset: 3.0, ..Along::default() });
         assert_eq!(off, [(0.0, -3.0), (0.0, 7.0)]);
+    }
+
+    #[test]
+    fn the_start_named_is_that_of_the_letters_wherever_the_layout_has_its_lines() {
+        let level = Line::new((0.0, 0.0), (100.0, 0.0)).to_path(0.1);
+        let set = |align, indent| {
+            let style = Style { family: crate::over_parley::testing::SANS.into(), size: 10.0, ..Style::default() };
+            Paragraph { align, indent, width: Some(60.0), ..Paragraph::new("abc", style) }
+                .layout(&mut crate::over_parley::testing::fonts())
+        };
+        let whole = Along { length: Some((Distance::Share(1.0), LengthAdjust::Spacing)), ..Along::default() };
+        for layout in [set(Align::Start, 0.0), set(Align::Center, 0.0), set(Align::End, 0.0), set(Align::Start, 20.0)] {
+            for (along, expected) in [(Along::default(), [0.0, 6.0, 12.0]), (whole, [0.0, 47.0, 94.0])] {
+                let placed = layout.along(&level, &along);
+                let origins: Vec<f64> = placed.iter().map(|place| place.transform.translation().x.round()).collect();
+                assert_eq!(origins, expected);
+            }
+        }
     }
 
     #[test]
