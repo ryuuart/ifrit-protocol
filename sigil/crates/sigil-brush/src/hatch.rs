@@ -7,8 +7,12 @@ use crate::chance::draw;
 /// The most lines one hatching has.
 pub const MOST_LINES: usize = 100_000;
 
-/// How far a curve of the region may stand from the straight pieces it is cut by.
-const TOLERANCE: f64 = 0.05;
+/// How far a curve of the region may stand from the straight pieces it is cut
+/// by, and as a share of the size of the region, whichever is less.
+const TOLERANCE: (f64, f64) = (0.05, 1e-4);
+
+/// How long a line is that is none, as a share of the size of the region.
+const NOTHING: f64 = 1e-9;
 
 /// Lines side by side across a region.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,7 +25,9 @@ pub struct Hatch {
     /// Which way the lines run, in radians.
     pub angle: f64,
     /// How far each end of a line may stand to either side of its place, as
-    /// a share of the spacing there. Every end is drawn apart, so lines lean.
+    /// a share of the spacing there, or of the region where several spacings
+    /// stand across one that is narrower. Every end is drawn apart, so lines
+    /// lean.
     pub jitter: f64,
     pub seed: u64,
     /// Whether the region is read by the even-odd rule and not the nonzero one.
@@ -106,11 +112,13 @@ pub fn hatch(region: &BezPath, hatch: &Hatch) -> Result<BezPath> {
     if right.partial_cmp(&left) != Some(std::cmp::Ordering::Greater) {
         return Ok(cut);
     }
+    let least = (right - left).max(bottom - top) * NOTHING;
+    let widest = if hatch.spacing.len() > 1 { bottom - top } else { f64::INFINITY };
     let places = hatch.lines(top, bottom)?;
     let lines: Vec<(Point, Point)> = places
         .iter()
         .map(|&(place, spacing, number)| {
-            let aside = |end| hatch.jitter * spacing * (2.0 * draw(hatch.seed, [end, number, 0]) - 1.0);
+            let aside = |end| hatch.jitter * spacing.min(widest) * (2.0 * draw(hatch.seed, [end, number, 0]) - 1.0);
             (Point::new(left, place + aside(0)), Point::new(right, place + aside(1)))
         })
         .collect();
@@ -143,7 +151,7 @@ pub fn hatch(region: &BezPath, hatch: &Hatch) -> Result<BezPath> {
                 (None, true) => begun = Some(share),
                 (Some(from), false) => {
                     begun = None;
-                    if share > from {
+                    if (share - from) * (right - left) > least {
                         cut.move_to(back * start.lerp(end, from));
                         cut.line_to(back * start.lerp(end, share));
                     }
@@ -165,7 +173,9 @@ fn edges(region: &BezPath) -> Vec<(Point, Point)> {
         }
         *from = point;
     };
-    kurbo::flatten(region, TOLERANCE, |element| match element {
+    let bounds = region.control_box();
+    let tolerance = TOLERANCE.0.min(TOLERANCE.1 * bounds.width().max(bounds.height()));
+    kurbo::flatten(region, tolerance, |element| match element {
         PathEl::MoveTo(point) => {
             to(&mut last, first);
             (first, last) = (point, point);

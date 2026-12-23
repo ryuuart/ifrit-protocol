@@ -63,6 +63,18 @@ fn a_hole_and_a_bay_break_a_line_and_the_fill_rule_says_what_a_hole_is() {
 }
 
 #[test]
+fn a_region_of_any_size_is_cut_by_its_curves() {
+    for (radius, spacing) in [(0.02, 0.001), (0.2, 0.01), (50.0, 2.5), (1e6, 5e4)] {
+        let circle = sigil_brush::kurbo::Circle::new((0.0, 0.0), radius).to_path(radius * 1e-6);
+        let cut = hatch(&circle, &Hatch { spacing: vec![spacing], ..Hatch::default() }).unwrap();
+        let long: f64 = lines(&cut).iter().map(|line| line.p0.distance(line.p1)).sum();
+        // Lines a spacing apart share the area out between them.
+        let expected: f64 = (-20..=20).map(|line| 2.0 * (radius * radius - (f64::from(line) * spacing).powi(2)).max(0.0).sqrt()).sum();
+        assert!((long / expected - 1.0).abs() < 0.01, "{radius}: {long} for {expected}");
+    }
+}
+
+#[test]
 fn several_spacings_stand_across_the_region_and_a_jitter_leans_each_line_by_no_more_than_its_share() {
     let region = path("M0 1000H100V1400H0Z");
     let widening = Hatch { spacing: vec![5.0, 25.0], ..Hatch::default() };
@@ -71,7 +83,12 @@ fn several_spacings_stand_across_the_region_and_a_jitter_leans_each_line_by_no_m
     assert_eq!(places[0], 1002.5);
     assert!(gaps.is_sorted() && gaps[0] < 5.5 && *gaps.last().unwrap() > 20.0);
 
-    // However narrow it is, there is a line along its middle.
+    // However narrow it is, there is a line in it, however unevenly it is drawn.
+    for seed in 0..20 {
+        let bar = path("M20 20H280V24H20Z");
+        let cut = lines(&hatch(&bar, &Hatch { spacing: vec![18.0, 18.0], jitter: 0.25, seed, ..Hatch::default() }).unwrap());
+        assert!(cut.iter().any(|line| (line.p1.x - line.p0.x).abs() > 259.9), "{seed}: {cut:?}");
+    }
     let narrow = Hatch { spacing: vec![50.0, 50.0], ..Hatch::default() };
     assert_eq!(lines(&hatch(&path("M0 3H9V7H0Z"), &narrow).unwrap()), [Line::new((0.0, 5.0), (9.0, 5.0))]);
 
@@ -87,9 +104,14 @@ fn several_spacings_stand_across_the_region_and_a_jitter_leans_each_line_by_no_m
 
 #[test]
 fn a_region_with_nothing_in_it_has_no_line_and_what_cannot_be_hatched_is_refused_by_name() {
-    for data in ["", "M5 5Z", "M0 0H40Z"] {
-        assert!(hatch(&path(data), &Hatch::default()).unwrap().elements().is_empty(), "{data}");
+    for data in ["", "M5 5Z", "M0 0H40Z", "M0 0H100Z"] {
+        for angle in [0.0, 0.25 * PI] {
+            assert!(hatch(&path(data), &Hatch { angle, ..Hatch::default() }).unwrap().elements().is_empty(), "{data}");
+        }
     }
+    // One that only touches a corner is no line either.
+    let corner = Hatch { spacing: vec![7.07], angle: 0.25 * PI, ..Hatch::default() };
+    assert!(lines(&hatch(&path("M0 0L100 0L50 80Z"), &corner).unwrap()).iter().all(|line| line.p0.distance(line.p1) > 1e-6));
     let refusal = |hatching: Hatch| hatch(&path("M0 0H40V40Z"), &hatching).unwrap_err().message().to_owned();
     for spacing in [vec![], vec![0.0], vec![2.0, f64::NAN], vec![1e-7], vec![1e-7, 1e-7]] {
         assert!(refusal(Hatch { spacing, ..Hatch::default() }).contains("'spacing'"));
