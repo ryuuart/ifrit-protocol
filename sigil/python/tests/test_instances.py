@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import sigil
-from sigil import Gradient, Graphics, Image, Path, render_cpu
+from sigil import Gradient, Graphics, Image, Path, Transform, render_cpu
 from sigil import world
 from sigil.painter import Painter, sources
 
@@ -148,7 +148,7 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
         ((Image.from_rgba8(1, 1, bytes(4)), places, {"opacity": np.ones(4)}), ValueError, "'opacity' is one number"),
         (("dot", places), TypeError, "draws a Path, an Image"),
         ((layered, places), ValueError, "holds no layer"),
-        ((window, places), ValueError, "shows no surface"),
+        ((window, places), ValueError, "shows no composition"),
     ):
         *arguments, options = given if isinstance(given[-1], dict) else (*given, {})
         with pytest.raises(error, match=words):
@@ -214,20 +214,47 @@ def test_colours_of_places_need_not_be_written_alike():
         drawn([(1, 0, 0), (0, 1), (0, 0, 1), (1, 0, 0)])
 
 
-def test_marks_painted_with_a_composition_are_refused_by_what_draws_them():
+def test_marks_painted_with_a_composition_are_windows_onto_one_that_does_not_move(needs_device):
     from sigil.compositor import solid
+    from sigil.fills import stripes
 
-    graphics = Graphics(20, 20)
-    graphics.stroke(solid("red"))
-    with pytest.raises(TypeError, match=r"lines\(\) is stroked with a colour, a gradient, an image or a pattern"):
-        graphics.lines([(0, 0, 5, 5)])
-    with pytest.raises(TypeError, match=r"instances\(\) is stroked with"):
-        graphics.instances(Path.rect(0, 0, 4, 4), [(1, 1)])
-    graphics.lines([(0, 0, 5, 5)], stroke=["red"])
-    graphics.no_stroke()
-    graphics.fill(solid("red"))
-    with pytest.raises(TypeError, match=r"instances\(\) is filled with"):
-        graphics.instances(Path.rect(0, 0, 4, 4), [(1, 1)])
+    ink = stripes("red", "lime", "blue", size=5, angle="70deg")
+    at, turns = np.array([(12.0, 12), (40, 14), (22, 40)]), np.array([0.3, 1.2, 2.0])
+    ends = np.array([(4.0, 55, 56, 50), (50, 30, 56, 44)])
+
+    def begun():
+        graphics = Graphics(60, 60)
+        graphics.translate(1, 2)
+        graphics.stroke_weight(3)
+        return graphics
+
+    many, single = begun(), begun()
+    for graphics in (many, single):
+        graphics.fill(ink)
+        graphics.stroke(solid("white"))
+    many.instances(Path.rect(-6, -4, 12, 8), at, rotate=turns, scale=1.5)
+    single.stroke_weight(4.5)
+    for (x, y), turn in zip(at, turns):
+        placed = Transform.translate(x, y) @ Transform.rotate(turn) @ Transform.scale(1.5)
+        single.path(Path.rect(-6, -4, 12, 8).transformed(placed.coefficients))
+    many.stroke(ink)
+    single.stroke(ink)
+    single.stroke_weight(3)
+    many.lines(ends)
+    for row in ends.tolist():
+        single.line(*row)
+    assert len(many.finish()) == 2 and len(many.finish().surfaces()) == 2
+    shown = on_the_device(many)
+    assert len({tuple(pixel) for pixel in shown.reshape(-1, 4)}) > 5
+    # Where an edge crosses a pixel the two may round apart.
+    assert np.abs(shown - on_the_device(single)).max() <= 3
+
+    painted = Graphics(20, 20)
+    painted.fill(ink)
+    painted.circle(0, 0, 4)
+    for mark in (painted, painted.finish()):
+        with pytest.raises(ValueError, match="shows no composition and is painted with none"):
+            Graphics(20, 20).instances(mark, [(1, 1)])
 
 
 def test_a_graphics_is_drawn_into_itself_as_far_as_it_has_come():

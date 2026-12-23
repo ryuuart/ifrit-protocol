@@ -190,7 +190,7 @@ impl Picture {
         let mut met = HashSet::new();
         self.ops
             .iter()
-            .filter_map(Op::surface)
+            .flat_map(Op::surfaces)
             .filter(|name| met.insert(name.as_str()))
             .cloned()
             .collect()
@@ -204,7 +204,6 @@ impl Picture {
     pub fn surfaces_on_whole_pixels(&self, scale: f64) -> HashSet<String> {
         let mut names: HashMap<&str, bool> = HashMap::new();
         for op in &self.ops {
-            let Some(name) = op.surface() else { continue };
             let whole = if let Op::Surface {
                 width,
                 height,
@@ -218,7 +217,9 @@ impl Picture {
             } else {
                 false
             };
-            *names.entry(name).or_insert(true) &= whole;
+            for name in op.surfaces() {
+                *names.entry(name).or_insert(true) &= whole;
+            }
         }
         names
             .into_iter()
@@ -270,10 +271,10 @@ impl Picture {
     /// names.
     pub fn rename_surfaces(&mut self, names: &HashMap<String, String>) {
         for op in self.edit() {
-            if let Some(name) = op.surface_mut()
-                && let Some(renamed) = names.get(name.as_str())
-            {
-                name.clone_from(renamed);
+            for name in op.surfaces_mut() {
+                if let Some(renamed) = names.get(name.as_str()) {
+                    name.clone_from(renamed);
+                }
             }
         }
     }

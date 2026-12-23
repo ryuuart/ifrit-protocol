@@ -226,13 +226,31 @@ impl Op {
         }
     }
 
-    pub(crate) fn surface_mut(&mut self) -> Option<&mut String> {
+    fn surface_mut(&mut self) -> Option<&mut String> {
         match self {
             Op::Surface { name, .. } => Some(name),
             Op::Fill { paint, .. } | Op::Stroke { paint, .. } => paint.surface_mut(),
             Op::Glyphs(run) => run.paint.surface_mut(),
             _ => None,
         }
+    }
+
+    /// The names of the surfaces this operation shows or paints with: its
+    /// own, or those of a mark drawn at many places.
+    pub(crate) fn surfaces(&self) -> impl Iterator<Item = &String> {
+        let ops = match self {
+            Op::Instances(instances) => instances.marks(),
+            op => std::slice::from_ref(op),
+        };
+        ops.iter().filter_map(Op::surface)
+    }
+
+    pub(crate) fn surfaces_mut(&mut self) -> impl Iterator<Item = &mut String> {
+        let ops = match self {
+            Op::Instances(instances) => instances.windows_mut(),
+            op => std::slice::from_mut(op),
+        };
+        ops.iter_mut().filter_map(Op::surface_mut)
     }
 
     /// How many operations drawing this one comes to: one, but for a mark

@@ -8,7 +8,7 @@ use peniko::BlendMode;
 use sigil_core::{Color, Error, Result};
 
 use crate::reach::{own_reach, replaces_beneath, union};
-use crate::{Op, Picture};
+use crate::{Op, Paint, Picture};
 
 /// A mark drawn again at every one of many places, in their order.
 ///
@@ -73,6 +73,10 @@ impl Instances {
     /// for what the mark fills, for what it strokes, or for both, in place
     /// of the mark's paint.
     ///
+    /// A surface the mark is filled or stroked with lies where `transform`
+    /// places it whatever the place, so every mark is a window onto one
+    /// surface. Any other paint goes with the mark.
+    ///
     /// Refused where the mark holds a layer or shows a surface, and where
     /// there is not one colour for each place.
     pub fn new(
@@ -86,8 +90,8 @@ impl Instances {
             if matches!(op, Op::Push(_) | Op::Pop) || matches!(op, Op::Instances(inner) if inner.blend().is_some()) {
                 return Err(Error::new("a mark drawn at many places holds no layer: open one around them all"));
             }
-            if op.surface().is_some() {
-                return Err(Error::new("a mark drawn at many places shows no surface and is painted with none"));
+            if !matches!(op, Op::Fill { .. } | Op::Stroke { .. }) && op.surfaces().next().is_some() {
+                return Err(Error::new("a mark drawn at many places shows no surface: it is filled or stroked with one"));
             }
         }
         for (what, colors) in [("fill", &fills), ("stroke", &strokes)] {
@@ -173,6 +177,16 @@ impl Instances {
         &self.marks
     }
 
+    /// The marks to be changed where any is painted with a surface, and
+    /// none where none is, so that marks are copied for nothing else.
+    pub(crate) fn windows_mut(&mut self) -> &mut [Op] {
+        if self.marks.iter().any(|mark| mark.surface().is_some()) {
+            Arc::make_mut(&mut self.marks)
+        } else {
+            &mut []
+        }
+    }
+
     /// How many places the mark is drawn at.
     pub fn len(&self) -> usize {
         self.places.len()
@@ -244,6 +258,27 @@ impl Instances {
                 };
                 (Cow::Owned(moved), self.transform)
             }
+            Op::Fill {
+                transform,
+                paint: Paint::Surface { .. },
+                ..
+            }
+            | Op::Stroke {
+                transform,
+                paint: Paint::Surface { .. },
+                ..
+            } => {
+                let laid = place.within * *transform;
+                let mut window = mark.clone();
+                // Under a place with no size nothing is drawn, and there is
+                // no way back from it.
+                if let Op::Fill { paint_transform, .. } | Op::Stroke { paint_transform, .. } = &mut window
+                    && laid.determinant() != 0.0
+                {
+                    *paint_transform = laid.inverse() * *paint_transform;
+                }
+                (Cow::Owned(window), place.placed)
+            }
             _ => (Cow::Borrowed(mark), place.placed),
         }
     }
@@ -278,7 +313,7 @@ mod tests {
     use peniko::{Compose, Mix};
 
     use super::*;
-    use crate::{Layer, Paint, cpu};
+    use crate::{Layer, cpu};
 
     fn ink(text: &str) -> Color {
         Color::parse(text).unwrap()
@@ -377,6 +412,30 @@ mod tests {
     }
 
     #[test]
+    fn a_mark_painted_with_a_surface_is_a_window_onto_one_that_does_not_move() {
+        let sky = |name: &str| Paint::Surface { name: name.to_owned(), width: 40.0, height: 30.0 };
+        let square = Rect::new(-5.0, -3.0, 5.0, 3.0);
+        let inner = Affine::translate((1.0, 2.0)) * Affine::rotate(0.4);
+        let mut mark = Picture::new();
+        mark.fill(&square, sky("sky"), inner);
+        let instances = Instances::new(&mark, places(), None, None, Affine::scale(1.5)).unwrap();
+        for place in instances.places() {
+            let (window, placed) = instances.mark_at(&instances.marks()[0], &place);
+            let Op::Fill { transform, paint_transform, .. } = window.as_ref() else { panic!("a fill is a fill") };
+            let laid = (placed * *transform * *paint_transform).as_coeffs();
+            assert!(laid.iter().zip([1.5, 0.0, 0.0, 1.5, 0.0, 0.0]).all(|(is, meant)| (is - meant).abs() < 1e-9), "{laid:?}");
+        }
+
+        let mut many = Picture::new();
+        many.record(Op::Instances(instances));
+        let before = many.clone();
+        assert_eq!(many.surfaces(), ["sky"]);
+        assert!(many.surfaces_on_whole_pixels(1.0).is_empty());
+        many.rename_surfaces(&std::collections::HashMap::from([("sky".to_owned(), "sea".to_owned())]));
+        assert_eq!((many.surfaces(), before.surfaces()), (vec!["sea".to_owned()], vec!["sky".to_owned()]));
+    }
+
+    #[test]
     fn a_mark_that_cannot_be_repeated_is_refused() {
         let refusal = |mark: &Picture, fills| Instances::new(mark, places(), fills, None, Affine::IDENTITY).unwrap_err();
         let mut layered = Picture::new();
@@ -385,8 +444,7 @@ mod tests {
         assert!(refusal(&layered, None).message().contains("holds no layer"));
 
         let mut window = Picture::new();
-        let surface = Paint::Surface { name: "sky".to_owned(), width: 1.0, height: 1.0 };
-        window.fill(&Circle::new((0.0, 0.0), 1.0), surface, Affine::IDENTITY);
+        window.surface("sky", 1.0, 1.0, Affine::IDENTITY, 1.0);
         assert!(refusal(&window, None).message().contains("shows no surface"));
 
         let mut dot = Picture::new();

@@ -61,14 +61,6 @@ def _usable(verb: str, paint):
     return paint
 
 
-def _repeated(verb: str, pen: str, paint):
-    """``paint``, or a refusal by ``verb`` of the pen's where a mark drawn at many places cannot be painted with it."""
-    if isinstance(paint, composition.Node) or paint.__class__ is not str and composition.is_maker(paint):
-        raise TypeError(f"{verb}() is {pen} with a colour, a gradient, an image or a pattern of one, not with a "
-                        f"composition or a maker: {paint!r}")
-    return paint
-
-
 class _State:
     """The paint, type and placement a graphics draws with.
 
@@ -358,8 +350,7 @@ class Graphics:
         numbers from 0 to 1 a row, or a list of colours. The lines are one
         operation of the picture, and one laid over another shows
         through it where they are see-through, or is blended with it as
-        ``blend`` says, in the words of :meth:`instances`. A pen that strokes with a
-        composition strokes none of them.
+        ``blend`` says, in the words of :meth:`instances`.
         """
         places = many.segments(ends)
         strokes = None if stroke is None else many.colors("stroke", stroke, len(places))
@@ -370,7 +361,7 @@ class Graphics:
         state.transform = IDENTITY
         if strokes is not None:
             state.stroke = tuple(strokes[0].tolist())
-        _repeated("lines", "stroked", state.stroke)
+        state.stroke = self._paint_of(state.stroke)
         alone.line(0, 0, 1, 0)
         if len(alone.picture):
             self.picture.instances(alone.picture, places, coefficients(self._state.transform),
@@ -550,15 +541,17 @@ class Graphics:
         each too. A stroke is scaled with its mark.
 
         A path is filled and stroked with the current paint about its own
-        origin, and an image stands with its middle on the place, faded
-        by ``opacity``, one number from 0 to 1 for all or one for each.
-        ``fill`` and ``stroke`` are a colour for each place in place of
-        the pen's: an array of three or four numbers from 0 to 1 a row,
-        or a list of colours. Another graphics or a picture is drawn as
-        it was recorded, about its origin, and ``fill`` and ``stroke``
-        then colour everything it fills and strokes. ``tint``, a colour
-        for each place as ``fill`` is, multiplies all that the mark
-        paints, so an image or a gradient keeps its shades and what is
+        origin. A gradient or an image it is painted with goes with it; a
+        composition stays where the pen is, so that each mark is a window
+        onto one picture. An image stands with its middle on the place,
+        faded by ``opacity``, one number from 0 to 1 for all or one for
+        each. ``fill`` and ``stroke`` are a colour for each place in
+        place of the pen's: an array of three or four numbers from 0 to 1
+        a row, or a list of colours. Another graphics or a picture is
+        drawn as it was recorded, about its origin, and ``fill`` and
+        ``stroke`` then colour everything it fills and strokes. ``tint``,
+        a colour for each place as ``fill`` is, multiplies all that the
+        mark paints, so an image or a gradient keeps its shades and what is
         white in it becomes the colour.
 
         ``blend`` is how each mark meets what is beneath it, the marks
@@ -567,10 +560,10 @@ class Graphics:
         that changes what is beneath where the mark is not, such as
         ``"destination-in"``, is for a layer round the whole call.
 
-        A mark holds no
-        layer and shows no composition, nor is painted with one: a layer
-        goes round the whole call. A graphics given to itself is drawn as
-        far as it has come.
+        A mark holds no layer: one goes round the whole call. A graphics
+        or a picture that shows a composition, or is painted with one, is
+        refused. A graphics given to itself is drawn as far as it has
+        come.
         """
         places = many.transforms(at, rotate, scale)
         count = len(places)
@@ -595,8 +588,7 @@ class Graphics:
                     state.fill = tuple(fills[0].tolist())
                 if strokes is not None:
                     state.stroke = tuple(strokes[0].tolist())
-                _repeated("instances", "filled", state.fill)
-                _repeated("instances", "stroked", state.stroke)
+                state.fill, state.stroke = self._paint_of(state.fill), self._paint_of(state.stroke)
                 alone.path(mark)
             elif isinstance(mark, Image):
                 if fills is not None or strokes is not None:
@@ -605,6 +597,8 @@ class Graphics:
             else:
                 raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {mark!r}")
             picture = alone.picture
+        if isinstance(mark, (Graphics, Picture)) and picture.surfaces():
+            raise ValueError("a graphics or a picture drawn at many places shows no composition and is painted with none")
         self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints,
                                blend=blend)
 
