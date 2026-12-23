@@ -79,12 +79,19 @@ pub struct Environment {
     /// what is straight above.
     pub texture: String,
     /// What white in the panorama stands for, in candela per square metre.
+    /// Nothing in it is brighter than that, a sun no more than a wall, so
+    /// what casts light of its own is a [`Light`]. Where the panorama is
+    /// see-through it gives as much less light.
     pub brightness: f32,
     /// How far the surroundings are turned about the y axis, in radians,
     /// anticlockwise seen from above.
     pub rotation: f32,
     /// Whether the panorama is seen where no object is, in place of the
-    /// scene's background.
+    /// scene's background. It is light, so unlike a background it goes
+    /// through the exposure and the tonemap, as a mirror beside it shows it.
+    /// It covers the frame, over a see-through background too. A camera with
+    /// no perspective looks one way at every point, and sees the one colour
+    /// that lies there.
     pub shown: bool,
 }
 

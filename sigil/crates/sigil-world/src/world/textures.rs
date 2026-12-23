@@ -20,11 +20,11 @@ use crate::texel::Texel;
 /// A texture a material wears, under its name.
 pub(super) struct Worn {
     pub(super) handle: Handle<Image>,
-    width: u32,
-    height: u32,
-    texel: Texel,
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) texel: Texel,
     /// The texture on the device, once the renderer has made it.
-    texture: Option<wgpu::Texture>,
+    pub(super) texture: Option<wgpu::Texture>,
 }
 
 /// Pixels a texture has been given and does not hold yet.
@@ -142,12 +142,13 @@ impl World {
     }
 
     /// Fills every texture that has been given pixels since the last
-    /// render, the renderer making first those it has not made yet.
+    /// render, and what is made of the scene's panorama where that has
+    /// changed, the renderer making first those it has not made yet.
     pub(super) fn fill(&mut self) -> Result<()> {
-        if self.waiting.is_empty() {
+        if self.waiting.is_empty() && !self.surroundings.filtering() {
             return Ok(());
         }
-        if self.textures.values().any(|worn| worn.texture.is_none()) {
+        if self.textures.values().any(|worn| worn.texture.is_none()) || self.surroundings.unmade() {
             // The renderer makes a texture in the step after the one it
             // hears of it in; what that step draws is drawn over.
             self.apps.update();
@@ -161,6 +162,7 @@ impl World {
                     .and_then(|made| made.get(worn.handle.id()))
                     .map(|made| (*made.texture).clone());
             }
+            self.surroundings.panorama_made(&self.apps);
         }
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("sigil world textures"),
@@ -191,6 +193,7 @@ impl World {
             }
             self.exchange.smaller_levels(&self.device, &mut encoder, texture, worn.texel);
         }
+        self.surroundings.fill(&self.device, &mut encoder, &self.exchange, &self.textures)?;
         let _ = self.queue.submit([encoder.finish()]);
         Ok(())
     }
@@ -200,10 +203,14 @@ impl World {
         self.textures.contains_key(name)
     }
 
-    /// Forgets every texture `keep` does not answer for. A scene rendered
+    /// Forgets every texture `keep` does not answer for, but the panorama
+    /// the scene rendered last has for its environment. A scene rendered
     /// afterwards that still wears a forgotten texture is refused.
     pub fn retain_textures(&mut self, mut keep: impl FnMut(&str) -> bool) {
-        self.textures.retain(|name, _| keep(name));
+        let environment = self.described.as_ref().and_then(|scene| scene.environment.as_ref());
+        let panorama = environment.map(|environment| environment.texture.as_str());
+        self.textures.retain(|name, _| keep(name) || panorama == Some(name));
         self.waiting.retain(|name, _| self.textures.contains_key(name));
+        self.surroundings.retain(self.apps.main.world_mut(), &self.textures);
     }
 }

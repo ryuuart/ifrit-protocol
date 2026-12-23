@@ -29,11 +29,12 @@ mod finish;
 mod lights;
 mod materials;
 mod shadows;
+mod sky;
 mod surroundings;
 mod textures;
 
 use describe::Placed;
-use finish::Finish;
+use sky::SkyPlugin;
 use surroundings::Surroundings;
 use textures::{Pixels, Worn};
 
@@ -129,7 +130,8 @@ impl World {
                     // part of.
                     .disable::<TerminalCtrlCHandlerPlugin>(),
             );
-            app.add_plugins(MaterialPlugin::<Finish>::default());
+            app.add_plugins(finish::Finishing);
+            app.add_plugins(SkyPlugin);
             // The device is shared, so what it objects to may be another
             // library's doing and is no reason to stop rendering worlds:
             // the objection is kept, and the render it fell in refuses
@@ -264,32 +266,47 @@ impl World {
 
     /// Renders a scene into `view`, which the renderer writes light through.
     fn draw(&mut self, scene: &Scene, view: wgpu::TextureView) -> Result<()> {
+        self.surroundings.check(&self.apps, scene, &self.textures)?;
         self.describe(scene)?;
+        self.turn_to_panorama(scene);
         let world = self.apps.main.world_mut();
         aim(world, view, self.width, self.height);
         // The camera sizes itself from its target when the target is set.
         world.entity_mut(self.camera).insert(RenderTarget::TextureView(TARGET));
         self.fill()?;
+        self.surround(scene);
         let render = RenderApp.intern();
         for _ in 0..PATIENCE {
+            let filters = self.surroundings.filtering() && self.surroundings.ready(&self.apps);
             self.apps.update();
+            if filters {
+                self.surroundings.filtered(&mut self.apps);
+            }
             let loading = self
                 .apps
                 .sub_apps
                 .get(&render)
                 .and_then(|app| app.world().get_resource::<PipelineCache>())
                 .is_some_and(|cache| cache.waiting_pipelines().next().is_some());
-            if !loading {
+            // A panorama is filtered ahead of the frame, in the same step, so
+            // the frame of the step that filtered it shows it.
+            if !loading && !self.surroundings.filtering() {
                 break;
             }
             // Shaders are read on other threads; a moment lets them land.
             std::thread::sleep(Duration::from_millis(2));
         }
         match self.apps.main.world_mut().remove_resource::<Objection>() {
-            Some(Objection(objection)) => Err(Error::new(format!(
-                "the graphics device objected while a world rendered ({objection}); the device is \
-                 shared, so the cause may lie with whatever else draws on it"
-            ))),
+            Some(Objection(objection)) => {
+                self.surroundings.doubt();
+                Err(Error::new(format!(
+                    "the graphics device objected while a world rendered ({objection}); the device is \
+                     shared, so the cause may lie with whatever else draws on it"
+                )))
+            }
+            None if self.surroundings.filtering() => {
+                Err(Error::new("the renderer did not come to filter the scene's environment"))
+            }
             None => Ok(()),
         }
     }
