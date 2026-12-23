@@ -41,9 +41,8 @@ from __future__ import annotations
 from sigil import _length as lengths
 from sigil.geometry import IDENTITY, Transform
 from . import travel
-from .angle import read as angle
 
-__all__ = ["TRANSFORM", "angle", "distance", "factor", "matrix", "origin", "turn"]
+__all__ = ["TRANSFORM", "distance", "factor", "matrix", "origin", "turn"]
 
 #: The declarations that place what an element paints away from its rectangle.
 TRANSFORM = frozenset({

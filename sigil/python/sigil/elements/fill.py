@@ -48,9 +48,9 @@ from functools import lru_cache
 from sigil import _native
 from sigil import color as colors
 from sigil import _length as lengths
+from sigil import _angle as angles
 from sigil.geometry import Transform
 from . import transform as transforming
-from .angle import UNITS as ANGLES
 
 __all__ = ["Laid", "Linear", "Radial", "Sweep", "css", "laid", "linear", "radial", "sweep"]
 
@@ -100,7 +100,7 @@ def _place(value, turning: bool = False) -> float:
     if isinstance(value, str):
         text = value.strip()
         if turning and _is_angle(text):
-            return transforming.angle("a stop", text) / math.tau
+            return angles.read("a stop", text) / math.tau
         if not turning and text.endswith(("px", "pt")):
             return _Units(lengths.read("a stop", text, relative=False))
         if text.endswith("%"):
@@ -222,7 +222,7 @@ def _premultiplied(colour) -> tuple[float, float, float, float]:
 
 
 def _is_angle(text: str) -> bool:
-    return text.endswith(tuple(ANGLES)) and text[:1] in "+-.0123456789"
+    return text.endswith(tuple(angles.UNITS)) and text[:1] in "+-.0123456789"
 
 
 def _toward(value) -> float | str | None:
@@ -240,7 +240,7 @@ def _toward(value) -> float | str | None:
             return _CORNERS[frozenset(sides)]
         raise ValueError(f"'{value}' is not a direction: write 'to' and a side or a corner, such as 'to top right'")
     if _is_angle(text):
-        return transforming.angle("linear", text)
+        return angles.read("linear", text)
     return None
 
 
@@ -388,7 +388,7 @@ def sweep(*stops, start=0.0, at="center", spread_method: str = "pad") -> Sweep:
     ``transform_origin`` is. A stop's place may be an angle from there,
     such as ``"90deg"``. ``spread_method`` is as :func:`linear` takes it.
     """
-    return Sweep(_stops(stops, turning=True), transforming.angle("start", start), _point(at), _spread(spread_method))
+    return Sweep(_stops(stops, turning=True), angles.read("start", start), _point(at), _spread(spread_method))
 
 
 def _point(value) -> tuple:

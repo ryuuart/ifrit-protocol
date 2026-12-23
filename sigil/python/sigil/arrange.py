@@ -32,7 +32,7 @@ from typing import Literal, NamedTuple
 from ._checked import MOST, numbers
 from ._checked import count as read_count
 from ._native import Path
-from .elements.angle import read as read_angle
+from ._angle import read as read_angle
 from .elements.transform import distance as read_distance
 from .elements.travel import measured, stands, turn
 from .geometry import Transform

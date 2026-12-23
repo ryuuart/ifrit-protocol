@@ -18,7 +18,7 @@ from typing import Any, Iterable, Mapping
 
 from sigil import shapes
 from sigil.elements import Element, box, row, rule, text
-from sigil.elements.transform import angle as read_angle
+from sigil._angle import read as read_angle
 from .pieces import line, piece
 
 __all__ = ["console", "gauge", "legend", "meter", "output", "scrollbar", "timeline"]

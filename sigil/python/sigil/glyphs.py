@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Literal, Sequence
 
 from . import motion
 from .arrange import Rectangle
-from .elements.transform import angle as read_angle
+from ._angle import read as read_angle
 from .geometry import Transform
 from .motion.values import finite
 from .text import Glyph, Layout, Placed

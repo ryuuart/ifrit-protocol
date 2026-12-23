@@ -36,7 +36,7 @@ from ._checked import count as read_count
 from ._checked import seed as read_seed
 from ._numpy import numpy as np
 from .clock import Clock
-from .elements.transform import angle as read_angle
+from ._angle import read as read_angle
 from .motion import noise, random
 
 if TYPE_CHECKING:

@@ -32,7 +32,7 @@ from ._checked import count as read_count
 from ._checked import MOST, endless, numbers
 from ._checked import seed as read_seed
 from ._native import Path
-from .elements.transform import angle as read_angle
+from ._angle import read as read_angle
 
 __all__ = [
     "CornerShape", "CornerShapes", "arrow", "blob", "circle", "contain", "curve", "ellipse", "inset", "polygon", "rect",

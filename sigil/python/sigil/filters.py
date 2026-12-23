@@ -42,7 +42,7 @@ from ._drawn import Drawing
 from ._drawn import node as _node
 from .color import Color, rgba
 from .compositor import Blur, Node, Shader, shader
-from .elements.transform import angle as _radians
+from ._angle import read as _radians
 
 __all__ = [
     "bevel", "blur", "brightness", "color_matrix", "contrast", "css", "displacement_map", "drop_shadow", "glow",

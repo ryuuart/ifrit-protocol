@@ -45,6 +45,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from sigil import _native
+from sigil import _angle as angles
 from sigil import _length as lengths
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, effect, fill, ink
@@ -259,9 +260,9 @@ READ = {
     **effect.READ,
     "translate_x": transform.distance,
     "translate_y": transform.distance,
-    "rotate": transform.angle,
-    "skew_x": transform.angle,
-    "skew_y": transform.angle,
+    "rotate": angles.read,
+    "skew_x": angles.read,
+    "skew_y": angles.read,
     "scale": transform.factor,
     "scale_x": transform.factor,
     "scale_y": transform.factor,

@@ -6,7 +6,7 @@ import math
 
 from sigil import world
 from sigil.color import Color
-from sigil.elements.transform import angle
+from sigil._angle import read as angle
 
 __all__ = ["three_point"]
 

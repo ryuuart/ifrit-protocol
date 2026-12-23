@@ -34,7 +34,7 @@ from urllib.parse import unquote
 from ._checked import count, number
 from ._native import Path
 from ._numpy import numpy
-from .elements.transform import angle
+from ._angle import read as angle
 from .world import Mesh
 
 __all__ = ["FillRule", "Part", "extrude", "lathe", "read"]
