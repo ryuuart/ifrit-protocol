@@ -2610,6 +2610,28 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
             wrong()
 
 
+def test_a_bevel_lights_the_edge_of_an_outline_toward_the_light_and_shades_the_one_away_from_it():
+    def edges(**declared):
+        """The left, top, right and bottom edge of a grey box, and its middle."""
+        tree = Tree(40, 40)
+        tree.render(box(width=40, height=40, **declared))
+        picture = pixels(tree)
+        return [picture.pixel(x, y)[0] for x, y in ((0, 20), (20, 0), (39, 20), (20, 39), (20, 20))]
+
+    left, top, right, bottom, middle = edges(paint=[paint.fill("#808080"), paint.bevel()])
+    assert left == top > middle == 128 > right == bottom
+    turned = edges(paint=[paint.fill("#808080"), paint.bevel(azimuth=0, depth=2, size=0, highlight="#fff", shadow="#000")])
+    assert turned == [0, 128, 255, 128, 128]
+    # It is two shadows an element may declare, and follows a shape it is handed.
+    assert edges(paint=[paint.fill("#808080"), paint.bevel(depth=3, size=4, azimuth="90deg")]) == edges(
+        fill="#808080", box_shadow=[Shadow(0, 3, 4, color="#00000080", inset=True),
+                                    Shadow(0, -3, 4, color="#ffffffb3", inset=True)])
+    inner = lambda width, height: Path.rect(10, 10, 20, 20)
+    assert edges(paint=[paint.fill("#808080"), paint.bevel(shape=inner)]) == [128] * 5
+    with pytest.raises(ValueError, match="'azimuth'"):
+        paint.bevel(azimuth="sideways")
+
+
 def test_a_length_is_a_number_of_units_or_text_that_names_px_pt_em_or_rem():
     # An element of size 10 in a root of size 20: an em is 10, a rem 20, and a point 96/72 of a unit.
     widths = {30: 30, "30px": 30, "30pt": 40, "1.5em": 15, "0.75rem": 15, " 2e1px ": 20}

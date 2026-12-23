@@ -27,7 +27,8 @@ with the corners rounded unless the element declares a ``shape``. The
 parts are steps of their own too, each given what it paints, so a
 ``paint`` list states them one by one, puts a step of the author's
 between them, or hands one of them another shape: :func:`shadow`,
-:func:`fill`, :func:`border` and :func:`stroke`. :func:`layer` paints any
+:func:`fill`, :func:`border` and :func:`stroke`; :func:`bevel` lights an
+element's edge by two shadows cast into it. :func:`layer` paints any
 steps apart and lays them down as one, blended, faded or cut to the
 outline.
 
@@ -57,9 +58,11 @@ shown from a texture the device keeps of it instead, where
 
 from __future__ import annotations
 
+import math
 from contextlib import nullcontext
 from typing import Callable
 
+from sigil import _angle as angles
 from sigil import _laid as laying
 from sigil import _length as lengths
 from sigil import _native
@@ -73,7 +76,7 @@ from . import stroke as lines
 from . import transform
 from .outline import corners, grown, inset
 
-__all__ = ["USUAL", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
+__all__ = ["USUAL", "bevel", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
            "shadow", "shown", "stroke", "strokes", "subtree"]
 
 #: A step of an element's painting.
@@ -550,6 +553,28 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
         _cast(graphics, placed, listed, shape, True)
 
     return step
+
+
+# The step a bevel is painted by, whose name is its own shadow's there.
+_shadow = shadow
+
+
+def bevel(*, depth: float = 1.0, size: float = 2.0, azimuth: float | str = "225deg", highlight="#ffffffb3",
+          shadow="#00000080", shape=None) -> Step:
+    """A step that lights the edge of the element's outline from one side, as if it were raised.
+
+    It is two shadows cast into the outline, away from each other: the
+    edge toward the light is drawn in ``highlight`` and the one away from
+    it in ``shadow``. The light comes from ``azimuth``, clockwise from the
+    right, so ``"225deg"`` is the top left. ``depth`` is how far in each
+    is cast and ``size`` how far its edge fades, as a shadow's ``blur``.
+    Nothing but the outline is read, so what the element holds has no
+    edge of its own: :func:`sigil.filters.bevel` raises that too.
+    """
+    turned = angles.read("azimuth", azimuth)
+    across, down = depth * math.cos(turned), depth * math.sin(turned)
+    return _shadow(shadows.Shadow(across, down, size, color=shadow, inset=True),
+                   shadows.Shadow(-across, -down, size, color=highlight, inset=True), shape=shape)
 
 
 def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float | None = None, clip=None) -> Step:
