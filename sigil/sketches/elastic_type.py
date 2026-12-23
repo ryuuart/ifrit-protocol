@@ -14,11 +14,11 @@ EDIT THESE FIRST
   BLUSH — how far a letter under full strain goes toward its colour, 0 to 1.
 """
 
-from math import atan, radians, tan
+from math import radians
 from typing import Callable, NamedTuple
 
 from sigil import Gradient, color, fills, glyphs, motion, sketch, text as typeset
-from sigil.elements import Element, Tree, box, canvas, linear, radial, row, span, text
+from sigil.elements import Element, Tree, box, linear, radial, row, span, text
 from sigil.plot import axis, dots, line, plot, rules
 
 # When, then how wide, how tall and how many degrees leant both ways.
@@ -35,9 +35,10 @@ LANE_WIDTH = (WIDTH - 2 * MARGIN - 2 * LANE_GAP) / 3
 
 PAPER, LIFT, INK, LABEL, FAINT, REST = "#101014", "#191922", "#f6f2e9", "#848b99", "#2e3440", "#4a5262"
 WARM, COOL = "#ff7a59", "#5ac8f5"
-FACE = [(0, "#fffbf3"), (0.55, "#f3eadb"), (1, "#d9c8ae")]
-SLAB = [(0, "#4a2c26"), (1, "#4a2c26")]
 SPECIMEN = dict(family="Avenir Next, Futura, Helvetica Neue, sans-serif", weight=700)
+WORD = dict(size=60, letter_spacing=3, **SPECIMEN)
+FACE = Gradient.linear(0, 0, 0, typeset.layout("x", **WORD).height, [(0, "#fffbf3"), (0.55, "#f3eadb"), (1, "#d9c8ae")])
+SLAB = "#4a2c26"
 
 GROUND = [
     radial(("#00000000", 0.5), "#00000080"),
@@ -51,13 +52,7 @@ FLOOR = radial("#000000cc", ("#0000004d", 0.55), "#00000000", size="closest-side
 def tint(wide: float, tall: float, lean: float) -> tuple[float, ...]:
     """What the letter's colour is multiplied by at a stop: white at rest, and mixed as light toward its colour."""
     strain = (wide - tall) / 0.5 + abs(lean) / 12.5
-    toward = color.rgba(WARM if strain > 0 else COOL)[:3]
-
-    def mixed(channel: float) -> float:
-        light = channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
-        light = 1 + (light - 1) * BLUSH * min(abs(strain), 1)
-        return light * 12.92 if light <= 0.0031308 else 1.055 * light ** (1 / 2.4) - 0.055
-    return tuple(map(mixed, toward))
+    return color.mix("white", WARM if strain > 0 else COOL, BLUSH * min(abs(strain), 1), "srgb-linear")[:3]
 
 
 def elastic(table: list) -> Callable:
@@ -70,39 +65,20 @@ RUBBER, SHEAR = elastic(RUBBER_BAND), elastic(JELLO)
 
 # -- The words ---------------------------------------------------------
 
-def bent(wide: float, tall: float, lean: float) -> glyphs.Move:
-    """A glyph's move for a scale and CSS's ``skewX(lean) skewY(lean)``, whose product also widens."""
-    slope = tan(radians(lean))
-    more = 1 + slope * slope
-    return glyphs.Move(scale=(wide * more, tall), skew=(atan(slope / more), radians(lean)))
+def lettering(word: str, ink, poses: list, **declared) -> Element:
+    """The word with each letter in its pose, in ``ink`` times the pose's tint."""
+    def posed(piece: glyphs.Piece) -> dict:
+        wide, tall, lean, *shade = poses[piece.index]
+        return dict(move=glyphs.Move(scale=(wide, tall), skew_x=radians(lean), skew_y=radians(lean)), tint=(*shade,),
+                    transform_origin="baseline")
+    return text(word, ink=ink, move=posed, **WORD, **declared)
 
 
-def lettering(word: typeset.Layout, stops: list, poses: list, **declared) -> Element:
-    """The word with each letter in its pose, painted down its height in ``stops`` times the pose's tint."""
-    top = -word.lines[0].baseline  # A letter's paint is laid from its own place on the baseline, and deforms with it.
-
-    def draw(graphics):
-        for piece, (*shape, red, green, blue) in zip(glyphs.split(word), poses):
-            paint = Gradient.linear(0, top, 0, top + word.height, [
-                (at, color.blend(stop, (red, green, blue), "multiply")) for at, stop in stops])
-            piece.draw(graphics, move=bent(*shape), paint=paint, transform_origin="baseline")
-    return canvas(draw, width=word.width, height=word.height, **declared)
-
-
-def keyline(word: typeset.Layout) -> Element:
-    def draw(graphics):
-        graphics.no_fill()
-        graphics.stroke(REST)
-        graphics.stroke_weight(1.1)
-        graphics.path(word.outline())
-    return canvas(draw, width=word.width, height=word.height)
-
-
-def relief(word: typeset.Layout, poses: list, **moved) -> Element:
+def relief(word: str, poses: list, **moved) -> Element:
     """The word at rest as an outline, and over it the slab in its shadow and the face, ``moved`` as one."""
     over = dict(position="absolute", left=0, top=0, **moved)
     return box(
-        keyline(word),
+        text(word, ink="transparent", text_stroke=(1.1, REST), **WORD),
         box(lettering(word, SLAB, poses),
             box(position="absolute", left="-6%", top="70%", width="112%", height="36%", fill=FLOOR),
             translate_x=2.5, translate_y=4, **over),
@@ -110,8 +86,8 @@ def relief(word: typeset.Layout, poses: list, **moved) -> Element:
         position="relative", width=COLUMN, align_items="start")
 
 
-def effect(word: typeset.Layout, name: str, says: str, table: Callable, time: float) -> Element:
-    count = len(word.text)
+def effect(word: str, name: str, says: str, table: Callable, time: float) -> Element:
+    count = len(word)
     wide, tall, lean, *shade = table(time)
     return box(
         text(span(name, family="SF Mono, Menlo, monospace", letter_spacing=0, ink=INK), says,
@@ -182,8 +158,6 @@ class ElasticType:
     def setup(self):
         self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, fill=GROUND, ink=LABEL, size=11.5, weight=500,
                          letter_spacing=0.2, family=".SF NS, SF Pro Text, Helvetica Neue, system-ui")
-        self.rubber_band, self.jello = (typeset.layout(word, size=60, letter_spacing=3, **SPECIMEN)
-                                        for word in ("RUBBERBAND", "JELLO"))
 
     def draw(self):
         time = self.context.clock.time % LOOP
@@ -194,8 +168,8 @@ class ElasticType:
             row(text(f"Per letter · each glyph on its own beat, {EACH * 1000:.0f} ms apart", width=COLUMN),
                 text("One body · the class on the element, as a browser runs it", width=COLUMN),
                 gap=GAP, size=13, ink=INK),
-            effect(self.rubber_band, "rubberBand", " · SEVEN STOPS ON TWO SCALE AXES", RUBBER, time),
-            effect(self.jello, "jello", " · ANSWERS THE FIRST SQUASH · A HALVING SHEAR ON BOTH AXES", SHEAR,
+            effect("RUBBERBAND", "rubberBand", " · SEVEN STOPS ON TWO SCALE AXES", RUBBER, time),
+            effect("JELLO", "jello", " · ANSWERS THE FIRST SQUASH · A HALVING SHEAR ON BOTH AXES", SHEAR,
                    time - ANSWER),
             box(flex_grow=1),
             row((panel(lane, drawn, time) for lane, drawn in zip(LANES, CHARTS)), gap=LANE_GAP),
