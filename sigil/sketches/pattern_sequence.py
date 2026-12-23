@@ -14,8 +14,8 @@ EDIT THESE FIRST
 """
 
 from sigil import Image, kit, sketch
-from sigil.elements import Tree, box, canvas, rule
-from sigil.fills import stripes
+from sigil.elements import Tree, box, rule
+from sigil.fills import stripes, tile
 
 TEAL, GOLD, WINE, MIST = "#21333d", "#dbc270", "#5c2429", "#a8b8b3"
 SETT = [(TEAL, 26), (GOLD, 7), (WINE, 14), (MIST, 5)]
@@ -41,16 +41,6 @@ SHEET = [
 def across(*runs, x=0):
     """Runs of colour laid from left to right."""
     return stripes(*runs, angle="90deg", x=x)
-
-
-def enlarged(image_rendering):
-    """The checker at five times its size, its pixels shown or mixed as ``image_rendering`` says."""
-    def draw(graphics):
-        graphics.no_stroke()
-        graphics.scale(5)
-        graphics.fill(CHECKER.pattern(image_rendering=image_rendering))
-        graphics.rect(0, 0, graphics.width / 5, graphics.height / 5)
-    return canvas(draw, flex_grow=1)
 
 
 def swatch(label, code, caption, *content, **declared):
@@ -84,13 +74,14 @@ class PatternSequence:
                        fill=across(*SETT, x=PAN)),
                 swatch("TURN + SCALE", "rotate(90°) · scale(1.4)",
                        "A continuous repeat after rotation. The baked image never turned.",
-                       fill=stripes(*((color, width * 1.4) for color, width in SETT))),
+                       fill=stripes(*SETT, scale=1.4)),
                 swatch("CROSS THE SAME TILE", "0° + 90° · upper opacity 55%",
                        "Two mappings of one sett make a tartan-like intersection.",
                        box(fill=stripes(*SETT), opacity=0.55, flex_grow=1), fill=across(*SETT)),
                 swatch("CHOOSE THE FILTER", "nearest / linear · both scale 5",
                        "A checker isolates the difference: hard pixels on the left, interpolation on the right.",
-                       enlarged("pixelated"), enlarged("auto"), flex_direction="row", gap=0),
+                       *(box(fill=tile(CHECKER, size=40, image_rendering=way), flex_grow=1)
+                         for way in ("pixelated", "auto")), flex_direction="row", gap=0),
             )),
             title="Bake the pattern, move the sampling",
             subtitle=f"Four coloured runs make one {sum(width for _, width in SETT)} px repeat · "
