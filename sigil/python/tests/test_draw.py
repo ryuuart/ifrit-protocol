@@ -72,7 +72,7 @@ def test_push_and_pop_restore_paint_type_and_placement():
 def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them():
     def settings(pen):
         state = pen._state
-        return (state.fill, state.stroke, state.weight, state.cap, state.join, state.miter_limit, state.dash,
+        return (state.fill, state.stroke, state.weight, state.casing, state.cap, state.join, state.miter_limit, state.dash,
                 state.dash_offset, state.transform, dict(state.type), state.align, state.even_odd)
 
     def change_everything(pen):
@@ -91,6 +91,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
 
     pen = Graphics(100, 100)
     pen.fill("#123456")
+    pen.stroke([("#ff0000", 9), ("#00ff00", 3)])
     pen.stroke_join("round", 2.0)
     pen.text_font("Inter", 12)
     pen.text_style(weight=700)
@@ -273,3 +274,88 @@ def test_a_gradient_and_a_transform_reach_the_picture():
     pen.path(Path.rect(0, 0, 50, 50))
     image = render_cpu(pen.finish(), 100, 100)
     assert image.pixel(2, 50)[0] < 16 and image.pixel(97, 50)[0] > 120
+
+
+def cased(*strokes):
+    pen = Graphics(100, 100)
+    pen.no_fill()
+    pen.stroke_join("round")
+    pen.stroke_cap("round")
+    pen.stroke(list(strokes) if len(strokes) > 1 else strokes[0][0])
+    if len(strokes) == 1:
+        pen.stroke_weight(strokes[0][1])
+    return pen
+
+
+def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap():
+    beneath, over = ("#000000", 20.0), ("#ff0000", 8.0)
+    corner = Path.polygon([(20, 80), (50, 20), (80, 80)], False)
+    whole = cased(beneath, over)
+    whole.path(corner)
+    apart = Graphics(100, 100)
+    for stroke in (beneath, over):
+        one = cased(stroke)
+        one.path(corner)
+        apart.draw(one)
+    assert whole.finish().transcript() == apart.finish().transcript()
+    assert render_cpu(whole.finish(), 100, 100) == render_cpu(apart.finish(), 100, 100)
+
+    # Text with no fill is outlined with each, and a point is a dot of each.
+    dotted = cased(beneath, over)
+    dotted.point(50, 50)
+    assert [render_cpu(dotted.finish(), 100, 100).pixel(x, 50) for x in (43, 50)] == [(0, 0, 0, 255), (255, 0, 0, 255)]
+    lettered = cased(beneath, over)
+    lettered.text("H", 20, 60, size=40)
+    assert len(lettered.finish()) == 2
+
+    # The last is the pen's own stroke, and one paint takes the place of them all.
+    whole.stroke_weight(2)
+    assert whole._state.strokes() == (beneath, ("#ff0000", 2.0))
+    whole.stroke("#00ff00")
+    assert whole._state.strokes() == (("#00ff00", 2.0),)
+    whole.stroke([beneath, over])
+    whole.no_stroke()
+    assert whole._state.strokes() == ()
+
+
+def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
+    cross = [(10, 50, 90, 50), (50, 10, 50, 90)]
+    for draw in (lambda pen, **colors: pen.lines(cross, **colors),
+                 lambda pen, **colors: pen.instances(Path.line(-40, 0, 40, 0), [(50, 50), (50, 50)],
+                                                     rotate=[0, math.pi / 2], **colors)):
+        pen = cased(("#000000", 20), ("#ff0000", 8))
+        draw(pen)
+        image = render_cpu(pen.finish(), 100, 100)
+        assert len(pen.finish()) == 2
+        # Along the first line, over the second's casing on either side of the middle, it is red all the way.
+        assert {image.pixel(x, 50) for x in range(12, 88)} == {(255, 0, 0, 255)}
+        assert image.pixel(20, 42) == image.pixel(42, 20) == (0, 0, 0, 255)
+        # A colour for each is that of the stroke on top.
+        colored = cased(("#000000", 20), ("#ff0000", 8))
+        draw(colored, stroke=["#0000ff", "#00ff00"])
+        image = render_cpu(colored.finish(), 100, 100)
+        assert (image.pixel(20, 50), image.pixel(50, 20), image.pixel(20, 42)) == (
+            (0, 0, 255, 255), (0, 255, 0, 255), (0, 0, 0, 255))
+    filled = cased(("#000000", 6), ("#ff0000", 2))
+    filled.fill("#ffffff")
+    filled.instances(Path.rect(-10, -10, 20, 20), [(30, 50), (60, 50)], fill=["#0000ff", "#00ff00"])
+    image = render_cpu(filled.finish(), 100, 100)
+    assert [image.pixel(x, 50)[:3] for x in (18, 30, 60)] == [(0, 0, 0), (0, 0, 255), (0, 255, 0)]
+
+
+def test_a_list_that_is_not_of_strokes_is_refused_by_what_it_holds():
+    pen = Graphics(10, 10)
+    for given, error, words in (
+        ([], ValueError, r"each \(paint, width\): an empty list draws nothing"),
+        ([("red", 3), None], TypeError, r"each \(paint, width\), not None"),
+        ([("red", 3, 4)], TypeError, r"each \(paint, width\), not \('red', 3, 4\)"),
+        ([("red", -1)], ValueError, "the width a number above 0"),
+        ([("red", "3")], ValueError, "the width a number above 0"),
+        ([(None, 3)], ValueError, "the width a number above 0"),
+        ([(object(), 3)], TypeError, "takes a colour, a Gradient"),
+    ):
+        with pytest.raises(error, match=words):
+            pen.stroke(given)
+    assert pen._state.strokes() == (("#000000", 1.0),)
+    pen.stroke((0.5, 0.5, 0.5))
+    assert pen._state.strokes() == (((0.5, 0.5, 0.5), 1.0),)

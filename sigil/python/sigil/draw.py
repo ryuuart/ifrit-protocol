@@ -66,6 +66,27 @@ def _named(given) -> str:
     return f"a composition ({type(given).__name__})" if isinstance(given, composition.Node) else repr(given)
 
 
+def _is_cased(paint) -> bool:
+    """Whether what a pen's stroke was given is a list of strokes, not one paint."""
+    return isinstance(paint, (list, tuple)) and not any(isinstance(part, str) or hasattr(part, "__float__") for part in paint)
+
+
+def _strokes(listed) -> list[tuple[object, float]]:
+    """A list of strokes read, each a paint and a width, or a refusal of what is not one."""
+    expected = "stroke() takes a paint, or a list of strokes laid one over another, each (paint, width)"
+    if not listed:
+        raise ValueError(f"{expected}: an empty list draws nothing, which no_stroke() says")
+    read = []
+    for each in listed:
+        if not isinstance(each, (list, tuple)) or len(each) != 2:
+            raise TypeError(f"{expected}, not {_named(each)}")
+        paint, width = each
+        if paint is None or not hasattr(width, "__float__") or not 0.0 < float(width) < math.inf:
+            raise ValueError(f"{expected}, the width a number above 0, not {(paint, width)!r}")
+        read.append((_usable("stroke", paint), float(width)))
+    return read
+
+
 class _State:
     """The paint, type and placement a graphics draws with.
 
@@ -74,13 +95,15 @@ class _State:
     that shares every field with the state it copies is a save of it.
     """
 
-    __slots__ = ("fill", "stroke", "weight", "cap", "join", "miter_limit", "dash", "dash_offset", "transform",
+    __slots__ = ("fill", "stroke", "weight", "casing", "cap", "join", "miter_limit", "dash", "dash_offset", "transform",
                  "type", "align", "even_odd")
 
     def __init__(self):
         self.fill: object | None = "#ffffff"
         self.stroke: object | None = "#000000"
         self.weight: float = 1.0
+        #: The strokes laid beneath that one, each a paint and a width, the lowest first.
+        self.casing: tuple[tuple[object, float], ...] = ()
         self.cap: str = "butt"
         self.join: str = "miter"
         self.miter_limit: float = 4.0
@@ -94,15 +117,28 @@ class _State:
     def copy(self) -> "_State":
         copied = _State.__new__(_State)
         copied.fill, copied.stroke, copied.weight = self.fill, self.stroke, self.weight
-        copied.cap, copied.join, copied.miter_limit = self.cap, self.join, self.miter_limit
+        copied.casing, copied.cap, copied.join, copied.miter_limit = self.casing, self.cap, self.join, self.miter_limit
         copied.dash, copied.dash_offset, copied.transform = self.dash, self.dash_offset, self.transform
         copied.type, copied.align, copied.even_odd = self.type, self.align, self.even_odd
         return copied
 
     def unplaced(self) -> tuple:
         """Every field but the transform: what decides how something is drawn, wherever it is placed."""
-        return (self.fill, self.stroke, self.weight, self.cap, self.join, self.miter_limit, self.dash,
+        return (self.fill, self.stroke, self.weight, self.casing, self.cap, self.join, self.miter_limit, self.dash,
                 self.dash_offset, self.type, self.align, self.even_odd)
+
+    def strokes(self) -> tuple[tuple[object, float], ...]:
+        """The strokes an outline is drawn with, each a paint and a width, in the order they are laid."""
+        if self.stroke is None or not self.weight > 0.0:
+            return self.casing
+        return (*self.casing, (self.stroke, self.weight))
+
+    def alone(self, fill: object | None, stroke: object | None, weight: float) -> "_State":
+        """A copy that is placed nowhere and draws with one fill and one stroke."""
+        copied = self.copy()
+        copied.fill, copied.stroke, copied.weight, copied.casing = fill, stroke, weight, ()
+        copied.transform = IDENTITY
+        return copied
 
 
 class _Saving:
@@ -195,9 +231,26 @@ class Graphics:
     def no_fill(self) -> None:
         self._state.fill = None
 
-    def stroke(self, paint) -> None:
-        """What outlines are drawn with: any paint :meth:`fill` takes."""
-        self._state.stroke = _usable("stroke", paint)
+    def stroke(self, paint: object | Sequence[tuple[object, float]]) -> None:
+        """What outlines are drawn with: any paint :meth:`fill` takes, as wide as :meth:`stroke_weight` says.
+
+        A list of ``(paint, width)`` draws every outline once with each,
+        in the order of the list, so the widest comes first and is seen
+        either side of the next: a cased line is
+        ``[("black", 8), ("gold", 5)]``. They all have the pen's cap,
+        join and dash. Each is laid along the whole of what one call
+        draws before the next, every line of :meth:`lines` and every mark
+        of :meth:`instances`, so lines that cross or meet are joined
+        inside one casing. The last is the pen's stroke wherever there is
+        one alone: :meth:`stroke_weight` is the width of that, and a colour
+        for each line or mark is its colour.
+        """
+        state = self._state
+        if not _is_cased(paint):
+            state.stroke, state.casing = _usable("stroke", paint), ()
+            return
+        *casing, (state.stroke, state.weight) = _strokes(paint)
+        state.casing = tuple(casing)
 
     def _paint_of(self, paint):
         """A paint as the picture takes it: a composition as the surface it is made in, by its name here."""
@@ -206,9 +259,10 @@ class Graphics:
         return paint
 
     def no_stroke(self) -> None:
-        self._state.stroke = None
+        self._state.stroke, self._state.casing = None, ()
 
     def stroke_weight(self, weight: float) -> None:
+        """How wide outlines are drawn, the last of them where :meth:`stroke` was given a list."""
         self._state.weight = float(weight)
 
     def stroke_cap(self, cap: str) -> None:
@@ -314,11 +368,15 @@ class Graphics:
     def path(self, path: Path) -> None:
         """Fills and strokes a path with the current paint."""
         state = self._state
-        transform = coefficients(state.transform)
         if state.fill is not None:
-            self.picture.fill(path, self._paint_of(state.fill), transform, state.even_odd)
-        if state.stroke is not None and state.weight > 0.0:
-            self.picture.stroke(path, self._paint_of(state.stroke), state.weight, transform, state.cap, state.join,
+            self.picture.fill(path, self._paint_of(state.fill), coefficients(state.transform), state.even_odd)
+        self._outline(path)
+
+    def _outline(self, path: Path) -> None:
+        """Draws a path's outline with every stroke of the pen."""
+        state = self._state
+        for paint, width in state.strokes():
+            self.picture.stroke(path, self._paint_of(paint), width, coefficients(state.transform), state.cap, state.join,
                                 state.miter_limit, None if state.dash is None else list(state.dash),
                                 state.dash_offset)
 
@@ -340,11 +398,7 @@ class Graphics:
         self.path(Path.ellipse(x, y, width / 2, height / 2))
 
     def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
-        state = self._state
-        if state.stroke is not None and state.weight > 0.0:
-            self.picture.stroke(Path.line(x0, y0, x1, y1), self._paint_of(state.stroke), state.weight,
-                                coefficients(state.transform), state.cap, state.join, state.miter_limit,
-                                None if state.dash is None else list(state.dash), state.dash_offset)
+        self._outline(Path.line(x0, y0, x1, y1))
 
     def lines(self, ends, *, stroke=None, blend: str = "normal") -> None:
         """Many lines, each stroked as :meth:`line` strokes one, from an array of their ends.
@@ -361,23 +415,37 @@ class Graphics:
         strokes = None if stroke is None else many.colors("stroke", stroke, len(places))
         if not len(places):
             return
-        alone = Graphics(self.width, self.height)
-        alone._state = state = self._state.copy()
-        state.transform = IDENTITY
-        if strokes is not None:
-            state.stroke = tuple(strokes[0].tolist())
-        state.stroke = self._paint_of(state.stroke)
-        alone.line(0, 0, 1, 0)
-        if len(alone.picture):
-            self.picture.instances(alone.picture, places, coefficients(self._state.transform),
-                                   strokes=strokes, even_strokes=True, blend=blend)
+        self._scatter(Path.line(0, 0, 1, 0), None, places, strokes=strokes, even_strokes=True, blend=blend)
+
+    def _scatter(self, mark: Path, fill, places, *, fills=None, strokes=None, tints=None, even_strokes: bool = False,
+                 blend: str = "normal") -> None:
+        """Draws a path at many places, filled with ``fill`` and outlined with the strokes of the pen.
+
+        It is one operation of the picture, or where the pen has several
+        strokes one for the fill and one for each of them. ``fills``,
+        ``strokes`` and ``tints`` are a colour for each place; the last
+        stroke is the one that takes ``strokes``.
+        """
+        state = self._state
+        if fills is not None:
+            fill = tuple(fills[0].tolist())
+        last = (state.stroke if strokes is None else tuple(strokes[0].tolist()), state.weight)
+        passes = [(fill, last, fills, strokes)]
+        if state.casing:
+            passes = [(fill, (None, 0.0), fills, None), *((None, stroke, None, None) for stroke in state.casing),
+                      (None, last, None, strokes)]
+        for inside, (paint, width), inside_colors, stroke_colors in passes:
+            alone = Graphics(self.width, self.height)
+            alone._state = state.alone(self._paint_of(inside), self._paint_of(paint), width)
+            alone.path(mark)
+            if len(alone.picture):
+                self.picture.instances(alone.picture, places, coefficients(state.transform), inside_colors, stroke_colors,
+                                       None, tints, even_strokes=even_strokes, blend=blend)
 
     def point(self, x: float, y: float) -> None:
         """A dot as wide as the stroke, in the stroke's paint."""
-        state = self._state
-        if state.stroke is not None and state.weight > 0.0:
-            self.picture.fill(Path.circle(x, y, state.weight / 2), self._paint_of(state.stroke),
-                              coefficients(state.transform))
+        for paint, width in self._state.strokes():
+            self.picture.fill(Path.circle(x, y, width / 2), self._paint_of(paint), coefficients(self._state.transform))
 
     def triangle(self, x0: float, y0: float, x1: float, y1: float, x2: float, y2: float) -> None:
         self.path(Path.polygon([(x0, y0), (x1, y1), (x2, y2)]))
@@ -549,7 +617,8 @@ class Graphics:
         with stays where the pen is.
 
         A path is filled and stroked with the current paint about its own
-        origin. A gradient or an image it is painted with goes with it; a
+        origin, a pen with several strokes laying each at every place
+        before the next. A gradient or an image it is painted with goes with it; a
         composition stays where the pen is, so that each mark is a window
         onto one picture. An image stands with its middle on the place,
         faded by ``opacity``, one number from 0 to 1 for all or one for
@@ -587,24 +656,18 @@ class Graphics:
             picture = self._apart(mark.finish())
         elif isinstance(mark, Picture):
             picture = self._apart(mark)
-        else:
+        elif isinstance(mark, Path):
+            self._scatter(mark, self._state.fill, places, fills=fills, strokes=strokes, tints=tints,
+                          even_strokes=not stroke_scaling, blend=blend)
+            return
+        elif isinstance(mark, Image):
+            if fills is not None or strokes is not None:
+                raise ValueError("instances() takes a fill and a stroke for a shape; an image is coloured by its tint")
             alone = Graphics(self.width, self.height)
-            alone._state = state = self._state.copy()
-            state.transform = IDENTITY
-            if isinstance(mark, Path):
-                if fills is not None:
-                    state.fill = tuple(fills[0].tolist())
-                if strokes is not None:
-                    state.stroke = tuple(strokes[0].tolist())
-                state.fill, state.stroke = self._paint_of(state.fill), self._paint_of(state.stroke)
-                alone.path(mark)
-            elif isinstance(mark, Image):
-                if fills is not None or strokes is not None:
-                    raise ValueError("instances() takes a fill and a stroke for a shape; an image is coloured by its tint")
-                alone.image(mark, -mark.width / 2, -mark.height / 2)
-            else:
-                raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {_named(mark)}")
+            alone.image(mark, -mark.width / 2, -mark.height / 2)
             picture = alone.picture
+        else:
+            raise TypeError(f"instances() draws a Path, an Image, a Picture or a Graphics, not {_named(mark)}")
         if isinstance(mark, (Graphics, Picture)) and picture.surfaces():
             raise ValueError("a graphics or a picture drawn at many places shows no composition and is painted with none")
         self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints,
@@ -736,8 +799,9 @@ class Graphics:
         placed = self._state.transform @ Transform.translate(left, top)
         if self._state.fill is not None:
             set_text._draw(self.picture, placed, self._paint_of(self._state.fill))
-        if self._state.stroke is not None and self._state.weight > 0.0 and self._state.fill is None:
-            set_text._draw(self.picture, placed, self._paint_of(self._state.stroke), self._state.weight)
+        else:
+            for paint, stroke_width in self._state.strokes():
+                set_text._draw(self.picture, placed, self._paint_of(paint), stroke_width)
         return set_text
 
     def glyph(self, layout: typesetting.Layout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
