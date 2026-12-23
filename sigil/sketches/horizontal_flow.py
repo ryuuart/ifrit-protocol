@@ -43,7 +43,7 @@ ACROSS = (
 )
 OPENED = (
     "orizontal setting needs no drop-cap mechanism when the initial is an ornament. The ornament is an element with "
-    "a key and a silhouette, while this paragraph is an ordinary text leaf flowing around that key. The opening "
+    "a box and a silhouette, while this paragraph is an ordinary passage flowing around its edge. The opening "
     "lines take the changing room beside the points; the later lines return to the whole measure. A photograph, "
     "seal, flourish, or illustrated letter uses exactly the same relationship."
 )
