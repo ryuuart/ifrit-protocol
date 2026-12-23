@@ -44,7 +44,9 @@ this crate's: whoever makes them hands them over as numbers.
 match the scene, changing only what differs from the scene before: the
 same key is the same object, moved or repainted, and a key that is gone
 is an object that is gone. A scene that cannot be shown is refused
-whole, before any of it is.
+whole, before any of it is: one whose camera has no depth among them, its
+`near` and `far` being finite and more than 0 with `near` the less, though
+with no perspective `near` may be 0 or behind the camera.
 
 | | The frame | Its colour |
 | --- | --- | --- |
@@ -101,6 +103,10 @@ the objection fell in is refused with the device's words.
   shadow map and not in a length, and the maps of a sun reach as deep as the
   scene does, the first as deep as what the camera looks at. So a scene
   comes out the same whatever unit its lengths are in.
+- With a perspective nothing past the camera's `far` is cut off, and it is lit
+  and shaded as the rest is: the lights and the shadows of a frame reach as
+  deep as `far` or as the scene, whichever is more. A camera with no
+  perspective shows nothing past `far`.
 - Ambient light is surroundings of one colour, a cube of one texel a side
   that every surface mirrors and scatters. Bevy's own ambient light goes
   through a fit made for what a surface mirrors, which loses more than half
@@ -144,6 +150,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   in a scene well under a unit across those shadows are soft. They were
   meant to be the same in every unit. A test should assert that a sun's
   shadow in a scene a hundredth of the size has as sharp an edge.
+- A camera's `fov` is taken as it is given, and one of 0, of half a turn or
+  more, or that is no number shows the background alone. It was meant to be
+  refused as a `near` and a `far` that hold no depth are; `sigil.world`
+  refuses it in Python. A test should assert that `World::render` answers an
+  error that names the `fov` for 0, for pi and for NaN.
 - Under a bloom unlit surfaces and the background go through the tonemap
   with the rest of the frame.
 - A frame is rendered whole every time it is asked for. Whether the
