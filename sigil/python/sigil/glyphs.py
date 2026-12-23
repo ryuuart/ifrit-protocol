@@ -230,10 +230,16 @@ def _rooms(layout: Layout) -> dict[tuple[int, int], tuple[float, float]]:
     return rooms
 
 
-def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: float | str = "30ms",
-          duration: float | str = "450ms", easing: str | motion.Easing = "expo-out", fade: float = 0.35,
-          count: int | None = None, origin: Origin | float = "first") -> Move:
+def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *,
+          each: float | str | Sequence[float | str] | None = None, duration: float | str = "450ms",
+          easing: str | motion.Easing = "expo-out", fade: float = 0.35, count: int | None = None,
+          origin: Origin | float = "first", total: float | str | None = None) -> Move:
     """The move of piece ``index`` arriving from ``start``, each piece setting out ``each`` after the one before.
+
+    ``each`` is 30ms where nothing is said, or a list of when the pieces
+    set out, one time for each. ``total`` stands in its place: the time
+    from the first piece setting out to the last, which with the ``count``
+    of the pieces has any number of them set out in it.
 
     ``origin`` is the piece the others follow, as :func:`sigil.motion.stagger`
     has it, and all but the first and an index need the ``count`` of the
@@ -247,7 +253,7 @@ def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: f
     finite(time=time)
     fade = number("fade", fade, "a share from 0 to 1", least=0.0, most=1.0)
     lasts = lasting("duration", duration)
-    since = time - motion.stagger(index, lasting("each", each), count=count, origin=origin)
+    since = time - _opens(index, "30ms", each, total, count, origin)
     progress = motion.clamp(since / lasts) if lasts > 0.0 else float(since >= 0.0)
     if progress == 1.0:
         return Move()
@@ -255,18 +261,31 @@ def enter(index: float, time: float, start: Move = Move((0.0, 24.0)), *, each: f
     return start * (1.0 - motion.ease(easing)(progress)) + faded
 
 
-def wave(index: float, time: float, reach: Move = Move((0.0, 6.0)), *, each: float | str = "80ms",
-         frequency: float | None = None, period: float | str | None = None, count: int | None = None,
-         origin: Origin | float = "first") -> Move:
+def wave(index: float, time: float, reach: Move = Move((0.0, 6.0)), *,
+         each: float | str | Sequence[float | str] | None = None, frequency: float | None = None,
+         period: float | str | None = None, count: int | None = None, origin: Origin | float = "first",
+         total: float | str | None = None) -> Move:
     """The move of piece ``index`` swinging between ``reach`` and its opposite, ``each`` behind the one before.
 
     It swings once a second, or at the ``frequency`` or ``period`` given.
-    ``origin`` is where the wave sets out from, with the ``count`` of the
-    pieces, as :func:`enter` takes them.
+    ``each`` is 80ms where nothing is said. ``total`` stands in its place,
+    how far the last piece is behind the first, and ``origin`` is where the
+    wave sets out from, with the ``count`` of the pieces, as :func:`enter`
+    takes them.
     """
     finite(time=time)
-    behind = motion.stagger(index, lasting("each", each), count=count, origin=origin)
+    behind = _opens(index, "80ms", each, total, count, origin)
     return reach * motion.sine(time - behind, frequency=frequency, period=period)
+
+
+def _opens(index: float, usual: str, each: float | str | Sequence[float | str] | None, total: float | str | None,
+          count: int | None, origin: Origin | float) -> float:
+    """When a piece sets out: a stagger that runs forwards, ``usual`` between two pieces where nothing is said."""
+    if each is None and total is None:
+        each = usual
+    elif isinstance(each, (int, float, str)):
+        each = lasting("each", each)
+    return motion.stagger(index, each, count=count, origin=origin, total=total)
 
 
 def jitter(index: int, time: float, reach: Move = Move((2.0, 2.0), rotate=0.06), *, frequency: float = 12.0,
@@ -293,16 +312,18 @@ def jitter(index: int, time: float, reach: Move = Move((2.0, 2.0), rotate=0.06),
                 1.0 + (reach.opacity - 1.0) * drawn("opacity", 0.0) if reach.opacity != 1.0 else 1.0)
 
 
-def scramble(content: str, time: float, *, each: float | str = "30ms", duration: float | str = "450ms",
+def scramble(content: str, time: float, *, each: float | str | Sequence[float | str] | None = None,
+             total: float | str | None = None, duration: float | str = "450ms",
              characters: str = string.ascii_uppercase + string.digits, frequency: float = 20.0,
              seed: int | str = 0, waiting: str | None = None, settle: float | tuple[float, float] = 1.0,
              origin: Origin | float = "first") -> str:
     """``content`` with every letter that has not settled yet replaced by chance from ``characters``.
 
     The first letter settles at ``duration`` and each after it ``each``
-    later, in step with :func:`enter`; until then it changes ``frequency``
-    times a second. ``origin`` is the letter the others follow, as
-    :func:`sigil.motion.stagger` has it.
+    later, 30ms where nothing is said, or the last of them a ``total``
+    after the first, in step with :func:`enter`; until then it changes
+    ``frequency`` times a second. ``origin`` is the letter the others
+    follow, as :func:`sigil.motion.stagger` has it.
 
     A letter's turn begins at its place in the stagger and lasts for
     ``duration``. ``waiting`` is the character shown for it until then:
@@ -323,14 +344,14 @@ def scramble(content: str, time: float, *, each: float | str = "30ms", duration:
         raise ValueError(f"'settle' is a share of the duration or two of them, not {settle!r}")
     soonest, latest = (number("settle", share, "a share from 0 to 1", least=0.0, most=1.0) for share in shares)
     finite(time=time, frequency=frequency)
-    lasts, step = lasting("duration", duration), lasting("each", each)
+    lasts = lasting("duration", duration)
     changes = [not (character.isspace() or unicodedata.combining(character)) for character in content]
     count = sum(changes)
     turn = math.floor(time * frequency) * len(content)
     shown, index = [], 0
     for character, changing in zip(content, changes):
         if changing:
-            opens = motion.stagger(index, step, count=count, origin=origin)
+            opens = _opens(index, "30ms", each, total, count, origin)
             share = soonest if soonest == latest else motion.random(index, soonest, latest, seed=f"{seed} settle")
             if waiting is not None and time < opens:
                 character = waiting

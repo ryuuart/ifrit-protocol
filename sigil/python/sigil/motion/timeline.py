@@ -54,8 +54,8 @@ def keyframes(frames: Sequence[tuple], easing: str | Easing = "linear") -> Calla
     return value_at
 
 
-def stagger(index: float, each: float | str, start: float | str = 0.0, *, count: int | None = None,
-            origin: Origin | float = "first") -> float:
+def stagger(index: float, each: float | str | Sequence[float | str] | None = None, start: float | str = 0.0, *,
+            count: int | None = None, origin: Origin | float = "first", total: float | str | None = None) -> float:
     """The delay of item ``index`` when each begins ``each`` after its neighbour, the first of them at ``start``.
 
     ``origin`` is where the run sets out from: the ``"first"`` or the
@@ -63,39 +63,90 @@ def stagger(index: float, each: float | str, start: float | str = 0.0, *, count:
     and on to the middle, or an item by its index. All but the first and
     an index need the ``count`` of the items.
 
+    ``total`` stands in place of ``each``: the time from the first of them
+    setting out to the last, however many the ``count`` says there are.
+
+    ``each`` may be a list of when they begin, one time for each item, as
+    cues are: an item takes its own, or by another ``origin`` that of its
+    turn. The ``count`` is then the length of the list. A stagger inside
+    each cue has the cue for its ``start``:
+    ``stagger(letter, "46ms", cues[word])``.
+
     ``index`` is from 0 to ``count - 1``, or 0 or more where no ``count``
     is given. Any other is refused, since no item stands there and its
     turn would come before the first's.
     """
     index = _checked.number("index", index)
+    if _listed(each):
+        count = _cued(each, count)
     if count is not None:
         count = _checked.count("count", count, least=1)
         if not 0 <= index <= count - 1:
             raise ValueError(f"'index' is from 0 to {count - 1} where the 'count' is {count}, not {index:g}")
     elif index < 0:
         raise ValueError(f"'index' is 0 or more, not {index:g}")
-    return seconds(start) + _turn(index, count, origin) * seconds(each)
+    if total is not None:
+        if each is not None:
+            raise ValueError("a stagger takes the time between 'each' item and the next or the 'total' of them, not both")
+        if count is None:
+            raise TypeError("a stagger over a 'total' takes the 'count' of the items")
+        farthest = max(_turn(place, count, origin) for place in _outermost(count))
+        return seconds(start) + lasting("total", total) * (_turn(index, count, origin) / farthest if farthest else 0.0)
+    if each is None:
+        raise TypeError("a stagger takes the time between 'each' item and the next, or the 'total' of them")
+    turn = _turn(index, count, origin)
+    if not _listed(each):
+        return seconds(start) + turn * seconds(each)
+    if turn % 1 or turn >= len(each):
+        raise ValueError(f"'each' holds the times of whole turns from 0 to {len(each) - 1}, and none for {turn:g}")
+    return seconds(start) + lasting("each", each[int(turn)])
 
 
-def beat(progress: float, index: float, count: int, *, each: float | str = "30ms", duration: float | str = "450ms",
-         origin: Origin | float = "first") -> float:
+def beat(progress: float, index: float, count: int, *, each: float | str | Sequence[float | str] | None = None,
+         duration: float | str = "450ms", origin: Origin | float = "first", total: float | str | None = None) -> float:
     """How far item ``index`` of ``count`` is through its own move, from 0 to 1, at ``progress`` of all of them.
 
-    Each move lasts ``duration`` and begins as :func:`stagger` has it, and
-    the whole run is fitted to ``progress`` from 0 to 1, so the two times
-    matter only beside each other.
+    Each move lasts ``duration`` and begins as :func:`stagger` has it,
+    ``each`` after its neighbour, which is 30ms where nothing else is said,
+    or spread over a ``total``, or at the cues of a list. The whole run is
+    fitted to ``progress`` from 0 to 1, so the times matter only beside
+    each other.
     """
     finite(progress=progress)
     count = _checked.count("count", count, least=1)
-    each, lasts = lasting("each", each), lasting("duration", duration)
-    delay = stagger(index, each, count=count, origin=origin)
+    lasts = lasting("duration", duration)
+    if each is None and total is None:
+        each = "30ms"
+    elif each is not None and not _listed(each):
+        each = lasting("each", each)
+    delay = stagger(index, each, count=count, origin=origin, total=total)
     if progress >= 1.0:
         return 1.0
-    whole = lasts + max(stagger(place, each, count=count, origin=origin) for place in (0, (count - 1) // 2, count - 1))
+    places = range(count) if _listed(each) else _outermost(count)
+    whole = lasts + max(stagger(place, each, count=count, origin=origin, total=total) for place in places)
     since = progress * whole - delay
     if progress < 0.0 or since < 0.0:
         return 0.0
     return min(since / lasts, 1.0) if lasts > 0.0 else 1.0
+
+
+def _listed(each: object) -> bool:
+    """Whether what a stagger was given is a list of cues, not one time."""
+    return each is not None and not isinstance(each, str) and hasattr(each, "__len__")
+
+
+def _cued(each: Sequence[float | str], count: int | None) -> int:
+    """How many items a list of cues is for, which any ``count`` given has to be."""
+    if not len(each):
+        raise ValueError("'each' is a list of when the items begin, and holds none")
+    if count is not None and count != len(each):
+        raise ValueError(f"'each' holds the times of {len(each)} items, where the 'count' is {count}")
+    return len(each)
+
+
+def _outermost(count: int) -> tuple[int, int, int]:
+    """The items one of which is the last to set out, whatever the origin: those at the ends and in the middle."""
+    return 0, (count - 1) // 2, count - 1
 
 
 def _turn(index: float, count: int | None, origin: Origin | float) -> float:

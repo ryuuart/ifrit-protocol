@@ -132,6 +132,54 @@ def test_a_stagger_sets_out_from_its_origin_and_each_item_waits_for_its_neighbou
         motion.stagger(1, 1, count=4, origin="middle")
 
 
+def test_a_stagger_is_stated_by_the_time_all_its_items_spread_over():
+    for origin, delays in {"first": [0, 1, 2, 3, 4], "last": [4, 3, 2, 1, 0], "center": [4, 2, 0, 2, 4],
+                           "edges": [0, 2, 4, 2, 0], 1: [4 / 3, 0, 4 / 3, 8 / 3, 4]}.items():
+        begun = [motion.stagger(index, total="4s", start=1, count=5, origin=origin) for index in range(5)]
+        assert begun == pytest.approx([1 + delay for delay in delays]), origin
+    # One item alone has nothing to spread over.
+    assert motion.stagger(0, total=4, count=1) == 0
+    with pytest.raises(ValueError, match="'each' item and the next or the 'total' of them, not both"):
+        motion.stagger(1, 1, total=4, count=5)
+    with pytest.raises(TypeError, match="'total' takes the 'count' of the items"):
+        motion.stagger(1, total=4)
+    with pytest.raises(TypeError, match="'each' item and the next, or the 'total'"):
+        motion.stagger(1)
+    for wrong in (-1, "-100ms", math.inf):
+        with pytest.raises(ValueError, match="'total' takes"):
+            motion.stagger(1, total=wrong, count=5)
+
+
+def test_a_stagger_takes_a_list_of_when_its_items_begin():
+    cues = [0, "430ms", 0.9, 1.12]
+    assert [motion.stagger(index, cues) for index in range(4)] == [0, 0.43, 0.9, 1.12]
+    assert [motion.stagger(index, cues, 1, origin="last") for index in range(4)] == [2.12, 1.9, 1.43, 1]
+    assert [motion.stagger(index, np.array([0.0, 2.0, 5.0]), origin="center") for index in range(3)] == [2, 0, 2]
+    # A stagger inside a cue starts at it.
+    assert motion.stagger(2, "50ms", motion.stagger(1, cues)) == pytest.approx(0.53)
+    for given, refusal in (((4, cues), "'index' is from 0 to 3"), ((0, []), "'each' is a list .* holds none"),
+                           ((0.5, cues), "'each' holds the times of whole turns from 0 to 3, and none for 0.5"),
+                           ((1, [0, -1]), "'each' takes")):
+        with pytest.raises(ValueError, match=refusal):
+            motion.stagger(*given)
+    with pytest.raises(ValueError, match="'each' holds the times of 4 items, where the 'count' is 3"):
+        motion.stagger(1, cues, count=3)
+    with pytest.raises(ValueError, match="not both"):
+        motion.stagger(1, cues, total=2)
+
+
+def test_beats_on_cues_or_over_a_total_are_fitted_to_progress():
+    def beats(progress, **options):
+        return [motion.beat(progress, index, 3, duration=2, **options) for index in range(3)]
+
+    # Moves of 2, the last begun at 6, take 8 in all, in whatever order the cues are written.
+    assert beats(0.5, each=[0, 3, 6]) == [1, 0.5, 0]
+    assert beats(0.5, each=[0, 6, 3]) == [1, 0, 0.5]
+    assert beats(0.5, total=6) == [1, 0.5, 0]
+    assert beats(1, each=[0, 6, 3]) == [1, 1, 1]
+    assert motion.beat(0.5, 0, 1, total=6, duration=2) == 0.5
+
+
 def test_beats_are_a_stagger_fitted_to_progress():
     def beats(progress, count=3, **options):
         return [motion.beat(progress, index, count, **options) for index in range(count)]

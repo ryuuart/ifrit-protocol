@@ -188,6 +188,24 @@ def test_pieces_enter_and_wave_from_the_origin_a_stagger_takes():
             move(0, 0, origin="center")
 
 
+def test_pieces_enter_and_wave_over_a_total_and_on_cues():
+    for move in (glyphs.enter, glyphs.wave):
+        for origin, longest in (("first", 4), ("center", 2)):
+            for index in range(5):
+                assert near(move(index, 0.3, count=5, origin=origin, total=0.4),
+                            move(index, 0.3, count=5, origin=origin, each=0.4 / longest))
+        assert near(move(2, 0.95, each=[0, "430ms", 0.9]), move(0, 0.05))
+        with pytest.raises(ValueError, match="not both"):
+            move(1, 0.1, each=0.1, total=1, count=3)
+        with pytest.raises(TypeError, match="takes the 'count' of the items"):
+            move(1, 0.1, total=1)
+    # The pieces of a text of any length have all set out by the total, and arrived a duration later.
+    assert glyphs.enter(99, 1.09, count=100, total=1.1).opacity == 0
+    assert glyphs.enter(99, 1.56, count=100, total=1.1) == Move()
+    assert glyphs.scramble("ab cd", 0.75, total=0.3, duration=0.5, characters="#") == "ab c#"
+    assert glyphs.scramble("abc", 0.75, each=[0, 1, 0.2], duration=0.5, characters="#") == "a#c"
+
+
 def test_a_jitter_stays_in_reach_is_each_pieces_own_and_answers_the_same_again():
     reach = Move((3, 0), rotate=0.1, scale=1.2, opacity=0.4)
     moves = [glyphs.jitter(index, step / 7, reach) for index in range(20) for step in range(20)]
