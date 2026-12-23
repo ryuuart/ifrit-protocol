@@ -228,3 +228,26 @@ def test_a_path_says_what_is_inside_it_and_where_on_it_is_nearest():
     for ask in (ring.contains, ring.nearest):
         with pytest.raises(ValueError, match="'y' is a finite number"):
             ask(0, math.inf)
+
+
+def test_an_area_moved_past_its_middle_is_gone_and_one_moved_far_out_has_no_hole():
+    circle = Path.circle(0, 0, 1)
+    assert paths.offset(circle, -1.5) == paths.offset(circle, -3) == Path()
+    for distance in (3, 10):
+        grown = paths.offset(circle, distance)
+        assert len(grown.subpaths()) == 1 and grown.area() == pytest.approx(math.pi * (1 + distance) ** 2, rel=1e-4)
+
+
+def test_a_point_beside_a_cubic_that_loops_is_inside_where_it_is_filled():
+    for data in ("M10 10C10 0 80 20 60 70Z", "M0 40C0 0 60 10 50 70Z", "M70 10C20 60 0 80 50 70Z"):
+        path = Path.from_svg(data)
+        graphics = Graphics(90, 90)
+        graphics.no_stroke()
+        graphics.fill("white")
+        graphics.path(path)
+        drawn = render_cpu(graphics.finish(), 90, 90)
+        for x in range(90):
+            for y in range(90):
+                alpha = drawn.pixel(x, y)[3]
+                if alpha in (0, 255):
+                    assert path.contains(x + 0.5, y + 0.5) == (alpha == 255), (data, x, y)
