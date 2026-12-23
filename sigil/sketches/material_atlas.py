@@ -1,11 +1,12 @@
 """One sheet of eight wedges, cut by position and by the JSON two sprite tools write beside a sheet.
 
-A cut answers sequences: runs of frames by name, each frame an image. By
-position there is one, "all", row by row. TexturePacker writes no
-animations, so frames whose names share a stem make a run in the order of
-their numbers. Aseprite writes tags, each a run from one frame to another.
-A place past the end of a run goes round again. The wedges widen by an
-eighth of a turn a cell, so a run read out of order shows. Nothing moves.
+A cut answers the frame at a place, as an image. By position the places
+go row by row. A sprite tool's JSON makes runs by name: this one from
+TexturePacker says no animations, so frames whose names share a stem make
+a run in the order of their numbers, and Aseprite writes tags, each a run
+from one frame to another. A place past the end of a run goes round
+again. The wedges widen by an eighth of a turn a cell, so a run read out
+of order shows. Nothing moves.
 
 EDIT THESE FIRST
   COLUMNS, ROWS — the grid the sheet is drawn and cut on.
@@ -13,14 +14,13 @@ EDIT THESE FIRST
   PLAYHEAD — the place in the run the wrapping strip begins at.
 """
 
-import json
-import re
+from functools import partial
 from math import pi
 
 import sigil
 from sigil import Graphics, kit, sketch
 from sigil.elements import Tree, rule
-from sigil.fills import frame, region
+from sigil.fills import Spritesheet, frame
 
 COLUMNS, ROWS = 4, 2
 CELL = 64
@@ -83,33 +83,12 @@ def draw_sheet() -> sigil.Image:
     return sigil.render_cpu(drawing.finish(), COLUMNS * CELL, ROWS * CELL)
 
 
-def by_position(sheet, columns, rows):
-    return {"all": [frame(sheet, index, columns=columns, rows=rows) for index in range(columns * rows)]}
-
-
-def by_name_stem(sheet, written):
-    """The frames whose names are alike up to a number at the end, in the order of the numbers."""
-    runs = {}
-    for name, entry in json.loads(written)["frames"].items():
-        stem, number = re.fullmatch(r"(.*?)[_\- ]*(\d*)", name).groups()
-        runs.setdefault(stem, []).append((int(number or -1), region(sheet, *entry["frame"].values())))
-    return {stem: [picture for _, picture in sorted(run, key=lambda each: each[0])] for stem, run in runs.items()}
-
-
-def by_frame_tag(sheet, written):
-    """The frames from one end of each tag to the other."""
-    read = json.loads(written)
-    pictures = [region(sheet, *entry["frame"].values()) for entry in read["frames"]]
-    return {tag["name"]: pictures[tag["from"]:tag["to"] + 1] for tag in read["meta"]["frameTags"]}
-
-
-def strip(run, start=0, count=4):
-    """``count`` frames of a run side by side from ``start``, going round past its end."""
+def strip(cut, start=0, count=4):
+    """``count`` frames side by side from ``start``, each the image ``cut`` answers for its place."""
     def draw(graphics):
         side = (graphics.width - 20) / count
         for place in range(count):
-            graphics.image(run[(start + place) % len(run)], 10 + place * side, (graphics.height - side) / 2,
-                           side - 4, side - 4)
+            graphics.image(cut(start + place), 10 + place * side, (graphics.height - side) / 2, side - 4, side - 4)
     return draw
 
 
@@ -121,28 +100,28 @@ def cell(label, code, caption, draw):
 class MaterialAtlas:
     def setup(self):
         sheet = draw_sheet()
-        grid = by_position(sheet, COLUMNS, ROWS)
-        packed = by_name_stem(sheet, TEXTURE_PACKER)
-        tagged = by_frame_tag(sheet, ASEPRITE)
+        grid = partial(frame, sheet, columns=COLUMNS, rows=ROWS)
+        walk = partial(Spritesheet(sheet, TEXTURE_PACKER).frame, "walk")
+        shut = partial(Spritesheet(sheet, ASEPRITE).frame, "shut")
 
         self.tree = Tree(*self.context.size, sheet=SHEET)
         self.tree.render(kit.stage(
             kit.section("01  CUT BY POSITION", kit.comparison(
                 cell("THE SOURCE SHEET", "the sheet, whole", "Eight wedges progress by 45° in a four-by-two sheet.",
                      lambda graphics: graphics.image(sheet, 10, (graphics.height - 154) / 2, 308, 154)),
-                cell("FIRST FOUR FRAMES", f"by_position(sheet, {COLUMNS}, {ROWS})", "Row-major indices 0–3.",
-                     strip(grid["all"])),
+                cell("FIRST FOUR FRAMES", f"frame(sheet, 0, columns={COLUMNS}, rows={ROWS})",
+                     "Row-major indices 0–3.", strip(grid)),
                 cell("NEXT FOUR FRAMES", "… the second row of it", "Continue the same sequence at index 4.",
-                     strip(grid["all"], start=4)),
+                     strip(grid, start=4)),
             ), note="One sheet feeds a continuous, row-major sequence."),
             kit.section("02  READ THE AUTHORING METADATA", kit.comparison(
-                cell("NAME STEM → WALK", "by_name_stem(sheet, json)",
-                     "TexturePacker derives walk from the numbered name stem.", strip(packed["walk"])),
-                cell("FRAME TAG → SHUT", "by_frame_tag(sheet, json)", "Aseprite derives shut from its frame tag.",
-                     strip(tagged["shut"])),
-                cell("WRAPPING PLAYHEAD", f'strip(packed["walk"], start={PLAYHEAD}) · wrapping',
+                cell("NAME STEM → WALK", "Spritesheet(sheet, json)",
+                     "TexturePacker derives walk from the numbered name stem.", strip(walk)),
+                cell("FRAME TAG → SHUT", "Spritesheet(sheet, json)", "Aseprite derives shut from its frame tag.",
+                     strip(shut)),
+                cell("WRAPPING PLAYHEAD", f'packed.frame("walk", {PLAYHEAD}) · wrapping',
                      f"Playhead {PLAYHEAD} wraps a four-frame run to 2, 3, 0, 1.",
-                     strip(packed["walk"], start=PLAYHEAD)),
+                     strip(walk, start=PLAYHEAD)),
             ), note="Names and tags group the same pixels; playback wraps."),
             title="A sheet becomes a sequence",
             subtitle="Regions select pixels; metadata supplies a reading order",
