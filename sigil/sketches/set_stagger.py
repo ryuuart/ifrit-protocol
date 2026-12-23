@@ -15,7 +15,7 @@ from math import cos, copysign, pi, radians, sin, sqrt
 
 from sigil import motion, sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import Mesh, World, camera, instances, lamp, scene, shape
+from sigil.world import Mesh, World, camera, instances, lamp, lumens, scene, shape
 
 WIDTH, HEIGHT = 900, 460
 COUNT, PITCH = 7, 62
@@ -65,8 +65,7 @@ def light(bearing: float, elevation: float, strength: float):
     """A lamp standing round the middle of the floor, by its bearing and height in degrees and its strength there."""
     away, flat = 418.0, 418.0 * cos(radians(elevation))
     place = (flat * sin(radians(bearing)), away * sin(radians(elevation)), flat * cos(radians(bearing)))
-    # Lumens go out over a whole ball: 4 pi of them deliver one lux a unit away.
-    return lamp(place, intensity=strength * LUX * 4 * pi * away ** 2, range=40_000)
+    return lamp(place, intensity=lumens(strength * LUX, away))
 
 
 LIGHTS = [light(-34, 34, 2.6), light(56, 13.6, 0.9), light(146, 54.4, 1.4)]
@@ -76,9 +75,9 @@ COOL = shape(SLAB, color=(0.62, 0.68, 0.78), roughness=0.45)
 WARM = shape(SLAB, color=(0.86, 0.62, 0.34), roughness=0.38)
 
 
-def row(body, z: float, turns, time: float):
-    """A row of one body, each falling and growing into place when its turn comes."""
-    delays = [motion.stagger(turn, EACH) for turn in turns]
+def row(body, z: float, time: float, each: float, origin: str):
+    """A row of one body, each falling and growing into place ``each`` after its neighbour nearer the ``origin``."""
+    delays = [motion.stagger(index, each, count=COUNT, origin=origin) for index in range(COUNT)]
     return instances(
         body,
         [((index - (COUNT - 1) / 2) * PITCH, motion.tween(time, RISE, 0, LASTS, delay, "quad-out"), z)
@@ -94,10 +93,9 @@ class SetStagger:
 
     def draw(self):
         time = self.context.clock.time
-        near = row(COOL, 60, range(COUNT), time)
-        far = row(WARM, -80, [2 * min(index, COUNT - 1 - index) for index in range(COUNT)], time)
-        # A pale surface shows about half of the ambient light it is given.
-        lit = dict(ambient=2 * 0.06 * LUX, tonemap="none")
+        near = row(COOL, 60, time, EACH, "first")
+        far = row(WARM, -80, time, 2 * EACH, "edges")
+        lit = dict(ambient=0.12 * LUX, tonemap="none")
         self.picture.render(scene(FLOOR, near, far, LIGHTS, VIEW, **lit))
         self.far_alone.render(scene(far, LIGHTS, VIEW, **lit))
         glow = stack(self.far_alone).blurred(9)
