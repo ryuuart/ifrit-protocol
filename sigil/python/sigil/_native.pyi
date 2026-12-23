@@ -316,13 +316,25 @@ class Gradient:
 
     @staticmethod
     def radial(x: float, y: float, radius: float, stops: Sequence[_Stop], *,
-               spread_method: str = "pad") -> Gradient:
-        """Colours outward from a centre to a radius."""
+               focus: tuple[float, float] | None = None, spread_method: str = "pad") -> Gradient:
+        """Colours outward from a centre to a radius. `focus` is the point the
+        first colour stands at, the centre when it is not said: the circle
+        the last colour is reached at stays where it is, as with the `fx` and
+        `fy` of SVG. From a focus outside the circle the colours fill the
+        cone from it to the circle and nothing beside that.
+        """
 
     @staticmethod
     def sweep(x: float, y: float, start: float, end: float, stops: Sequence[_Stop], *,
               spread_method: str = "pad") -> Gradient:
-        """Colours around a centre, between two angles in radians."""
+        """Colours around a centre from the angle `start` to `end`, in radians
+        clockwise from the x axis, as a canvas's conic gradient counts them.
+        The two may be said in any turn, so a whole one from any angle is
+        `start` and `start + tau`, and an `end` before `start` runs the
+        colours the other way. The rest of the turn is the last colour, but
+        where the sweep lies between 0 and a whole turn each end's colour is
+        carried on to the x axis.
+        """
 
     def __eq__(self, other: object, /) -> bool: ...
     __hash__: ClassVar[None]  # type: ignore[assignment]
@@ -386,6 +398,13 @@ class Path:
     @staticmethod
     def line(x0: float, y0: float, x1: float, y1: float) -> Path: ...
     @staticmethod
+    def lines(ends: Buffer | Sequence[Sequence[float]] | Sequence[Sequence[Sequence[float]]]) -> Path:
+        """Separate lines, each a subpath of its own, from an array of their
+        ends: a row `(x0, y0, x1, y1)` for each line, or two points for each.
+        An array of numbers is read whole.
+        """
+
+    @staticmethod
     def polygon(points: Sequence[tuple[float, float]], closed: bool = True) -> Path: ...
     @staticmethod
     def from_svg(data: str) -> Path:
@@ -448,6 +467,18 @@ class Path:
         distance before the start or past the end is held at that end. Where
         a segment goes nowhere the heading is that of the nearest that does,
         and 0 on a path that goes nowhere at all.
+        """
+
+    def contains(self, x: float, y: float, fill_rule: str = "nonzero") -> bool:
+        """Whether `(x, y)` is in the area the path fills, as a canvas's
+        `isPointInPath` says: by the `nonzero` rule or the `evenodd`, with
+        each subpath left open closed by a line, and on the edge too.
+        """
+
+    def nearest(self, x: float, y: float) -> tuple[float, float, float, float]:
+        """The place on the path nearest to `(x, y)`, as `(x, y, distance,
+        gap)`: how far along the path it is, as `sample` counts it, and how
+        far from the point given.
         """
 
     def __eq__(self, other: object, /) -> bool: ...

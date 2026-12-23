@@ -1,5 +1,6 @@
 """Paints that go on past their edge, images drawn in part and by the nearest pixel, and paints refused at once."""
 
+import math
 import re
 
 import pytest
@@ -133,3 +134,34 @@ def test_a_composition_that_is_refused_is_named_by_its_kind_and_not_by_its_progr
         with pytest.raises(TypeError, match=r"not (for )?a composition \(Shader\)$") as refusal:
             refused()
         assert "fn " not in str(refusal.value)
+
+
+def test_a_sweep_begins_at_any_angle_and_goes_round_from_there():
+    quarters = [(0, "red"), (0.25, "red"), (0.25, "lime"), (0.5, "lime"), (0.5, "blue"), (0.75, "blue"), (0.75, "white"),
+                (1, "white")]
+
+    def shown(start, end):
+        image = painted(Gradient.sweep(20, 20, start, end, quarters), 40, 40)
+        return [image.pixel(*place) for place in ((35, 30), (5, 35), (5, 5), (35, 5))]
+
+    row = [RED, GREEN, BLUE, WHITE]
+    assert shown(0, math.tau) == row
+    assert shown(-math.pi / 2, 1.5 * math.pi) == shown(1.5 * math.pi, 3.5 * math.pi) == row[1:] + row[:1]
+    assert shown(math.pi, 3 * math.pi) == row[2:] + row[:2]
+    assert shown(math.tau, 0) == row[::-1]
+
+
+def test_a_radial_with_a_focus_moves_its_first_colour_and_not_its_circle():
+    stops = [(0, "red"), (0.5, "red"), (0.5, "lime"), (0.99, "lime"), (0.99, "blue")]
+
+    def shown(**focus):
+        image = painted(Gradient.radial(20, 20, 16, stops, **focus), 40, 40)
+        return "".join({RED: "r", GREEN: "g", BLUE: "b"}.get(image.pixel(x, 20), " ") for x in range(40))
+
+    plain, moved = shown(), shown(focus=(28, 20))
+    assert plain == shown(focus=(20, 20))
+    assert (plain.index("g"), plain.rindex("g")) == (moved.index("g"), moved.rindex("g")) == (4, 35)
+    # Half way from the focus to the circle, either way.
+    assert (plain.index("r"), plain.rindex("r")) == (12, 27) and (moved.index("r"), moved.rindex("r")) == (16, 31)
+    with pytest.raises(ValueError, match="'focus' is a finite number"):
+        Gradient.radial(20, 20, 16, stops, focus=(math.nan, 0))

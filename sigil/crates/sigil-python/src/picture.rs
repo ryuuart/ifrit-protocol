@@ -4,7 +4,7 @@ use kurbo::{
     Affine, BezPath, Cap, Circle, Join, Line, PathEl, Point, Rect, Shape, Stroke, Vec2,
 };
 use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, Mix};
-use pyo3::buffer::PyBuffer;
+use pyo3::buffer::{Element, PyBuffer};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString, PyTuple};
@@ -76,6 +76,22 @@ impl Path {
     fn line(x0: f64, y0: f64, x1: f64, y1: f64) -> PyResult<Self> {
         finite([("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)])?;
         Ok(Self::of(&Line::new((x0, y0), (x1, y1))))
+    }
+
+    /// Separate lines, each a subpath of its own, from an array of their
+    /// ends: a row `(x0, y0, x1, y1)` for each line, or two points for each.
+    /// An array of numbers is read whole.
+    #[staticmethod]
+    fn lines(ends: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let ends = line_ends(ends)?;
+        let mut elements = Vec::with_capacity(ends.len() * 2);
+        for [x0, y0, x1, y1] in ends {
+            finite([("ends", x0), ("ends", y0), ("ends", x1), ("ends", y1)])?;
+            elements.extend([PathEl::MoveTo((x0, y0).into()), PathEl::LineTo((x1, y1).into())]);
+        }
+        Ok(Self {
+            inner: BezPath::from_vec(elements),
+        })
     }
 
     #[staticmethod]
@@ -242,6 +258,31 @@ impl Path {
             .ok_or_else(|| PyValueError::new_err("an empty path has no points to sample"))
     }
 
+    /// Whether `(x, y)` is in the area the path fills, as a canvas's
+    /// `isPointInPath` says: by the `nonzero` rule or the `evenodd`, with
+    /// each subpath left open closed by a line, and on the edge too.
+    #[pyo3(signature = (x, y, fill_rule="nonzero"))]
+    fn contains(&self, x: f64, y: f64, fill_rule: &str) -> PyResult<bool> {
+        finite([("x", x), ("y", y)])?;
+        let rule = match fill_rule {
+            "nonzero" => Fill::NonZero,
+            "evenodd" => Fill::EvenOdd,
+            other => return Err(PyValueError::new_err(format!("'{other}' is not a fill rule: use nonzero or evenodd"))),
+        };
+        Ok(sigil_picture::contains(&self.inner, Point::new(x, y), rule))
+    }
+
+    /// The place on the path nearest to `(x, y)`, as `(x, y, distance,
+    /// gap)`: how far along the path it is, as `sample` counts it, and how
+    /// far from the point given.
+    fn nearest(&self, x: f64, y: f64) -> PyResult<(f64, f64, f64, f64)> {
+        finite([("x", x), ("y", y)])?;
+        let from = Point::new(x, y);
+        sigil_picture::nearest(&self.inner, from)
+            .map(|(place, distance)| (place.x, place.y, distance, place.distance(from)))
+            .ok_or_else(|| PyValueError::new_err("an empty path has no place nearest to a point"))
+    }
+
     fn __eq__(&self, other: &Self) -> bool {
         self == other
     }
@@ -266,6 +307,35 @@ impl Path {
         }
         Ok(())
     }
+}
+
+/// The two ends of each of many lines, from a buffer of numbers of any kind
+/// an array holds, or from a sequence.
+fn line_ends(ends: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 4]>> {
+    const EXPECTED: &str = "'ends' is an array of (x0, y0, x1, y1), or of two points (x, y), a row for each line";
+    let buffer = numbers::<f64>(ends, |number| number)
+        .or_else(|| numbers::<f32>(ends, f64::from))
+        .or_else(|| numbers::<i64>(ends, |number| number as f64))
+        .or_else(|| numbers::<i32>(ends, f64::from));
+    if let Some(read) = buffer {
+        let (shape, numbers) = read?;
+        if !numbers.is_empty() && !matches!(shape[..], [_, 4] | [_, 2, 2]) {
+            return Err(PyValueError::new_err(format!("{EXPECTED}, not one of shape {shape:?}")));
+        }
+        return Ok(numbers.as_chunks().0.to_vec());
+    }
+    if let Ok(rows) = ends.extract::<Vec<[f64; 4]>>() {
+        return Ok(rows);
+    }
+    let pairs = ends.extract::<Vec<[[f64; 2]; 2]>>().map_err(|_| PyTypeError::new_err(EXPECTED))?;
+    Ok(pairs.into_iter().map(|[[x0, y0], [x1, y1]]| [x0, y0, x1, y1]).collect())
+}
+
+/// The shape and the numbers of a buffer of `T`, or `None` for anything else.
+fn numbers<T: Element>(value: &Bound<'_, PyAny>, read: fn(T) -> f64) -> Option<PyResult<(Vec<usize>, Vec<f64>)>> {
+    let buffer = PyBuffer::<T>::get(value).ok()?;
+    let numbers = buffer.to_vec(value.py());
+    Some(numbers.map(|numbers| (buffer.shape().to_vec(), numbers.into_iter().map(read).collect())))
 }
 
 /// Refuses the first number that is not finite, by the name of the argument
@@ -376,15 +446,33 @@ impl Gradient {
         Self::with(peniko::Gradient::new_linear((x0, y0), (x1, y1)), stops, spread_method)
     }
 
-    /// Colours outward from a centre to a radius.
+    /// Colours outward from a centre to a radius. `focus` is the point the
+    /// first colour stands at, the centre when it is not said: the circle
+    /// the last colour is reached at stays where it is, as with the `fx` and
+    /// `fy` of SVG. From a focus outside the circle the colours fill the
+    /// cone from it to the circle and nothing beside that.
     #[staticmethod]
-    #[pyo3(signature = (x, y, radius, stops, *, spread_method="pad"))]
-    fn radial(x: f64, y: f64, radius: f32, stops: Vec<(f32, Bound<'_, PyAny>)>, spread_method: &str) -> PyResult<Self> {
-        finite([("x", x), ("y", y), ("radius", f64::from(radius))])?;
-        Self::with(peniko::Gradient::new_radial((x, y), radius), stops, spread_method)
+    #[pyo3(signature = (x, y, radius, stops, *, focus=None, spread_method="pad"))]
+    fn radial(
+        x: f64,
+        y: f64,
+        radius: f32,
+        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        focus: Option<(f64, f64)>,
+        spread_method: &str,
+    ) -> PyResult<Self> {
+        let focus = focus.unwrap_or((x, y));
+        finite([("x", x), ("y", y), ("radius", f64::from(radius)), ("focus", focus.0), ("focus", focus.1)])?;
+        Self::with(peniko::Gradient::new_two_point_radial(focus, 0.0, (x, y), radius), stops, spread_method)
     }
 
-    /// Colours around a centre, between two angles in radians.
+    /// Colours around a centre from the angle `start` to `end`, in radians
+    /// clockwise from the x axis, as a canvas's conic gradient counts them.
+    /// The two may be said in any turn, so a whole one from any angle is
+    /// `start` and `start + tau`, and an `end` before `start` runs the
+    /// colours the other way. The rest of the turn is the last colour, but
+    /// where the sweep lies between 0 and a whole turn each end's colour is
+    /// carried on to the x axis.
     #[staticmethod]
     #[pyo3(signature = (x, y, start, end, stops, *, spread_method="pad"))]
     fn sweep(
@@ -396,7 +484,9 @@ impl Gradient {
         spread_method: &str,
     ) -> PyResult<Self> {
         finite([("x", x), ("y", y), ("start", f64::from(start)), ("end", f64::from(end))])?;
-        Self::with(peniko::Gradient::new_sweep((x, y), start, end), stops, spread_method)
+        Ok(Self {
+            inner: sigil_picture::sweep(Point::new(x, y), start, end, &Self::stops(stops)?, extend(spread_method)?),
+        })
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -405,12 +495,13 @@ impl Gradient {
 }
 
 impl Gradient {
-    fn with(
-        gradient: peniko::Gradient,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
-        spread_method: &str,
-    ) -> PyResult<Self> {
-        let extend = extend(spread_method)?;
+    fn with(gradient: peniko::Gradient, stops: Vec<(f32, Bound<'_, PyAny>)>, spread_method: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: gradient.with_extend(extend(spread_method)?).with_stops(Self::stops(stops)?.as_slice()),
+        })
+    }
+
+    fn stops(stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Vec<(f32, peniko::Color)>> {
         if stops.len() < 2 {
             return Err(PyValueError::new_err("a gradient needs at least two stops"));
         }
@@ -419,9 +510,7 @@ impl Gradient {
             finite([("stops", f64::from(*offset))])?;
             read.push((*offset, peniko::Color::from(color(value)?)));
         }
-        Ok(Self {
-            inner: gradient.with_extend(extend).with_stops(read.as_slice()),
-        })
+        Ok(read)
     }
 }
 

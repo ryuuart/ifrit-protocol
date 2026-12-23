@@ -1,8 +1,12 @@
 //! An outline read rather than drawn: the subpaths it is made of, the
-//! straight lines that stand for its curves, and the place a distance along
-//! it comes to.
+//! straight lines that stand for its curves, the place a distance along it
+//! comes to, and what it is to a point beside it.
 
-use kurbo::{BezPath, Ellipse, ParamCurve, ParamCurveArclen, ParamCurveDeriv, PathEl, PathSeg, Point, Shape, Vec2};
+use kurbo::{
+    BezPath, Ellipse, ParamCurve, ParamCurveArclen, ParamCurveDeriv, ParamCurveNearest, PathEl, PathSeg, Point, Shape,
+    Vec2,
+};
+use peniko::Fill;
 
 use crate::outline_tolerance;
 
@@ -172,6 +176,52 @@ pub fn sample(path: &BezPath, distance: f64) -> Option<(Point, f64)> {
     }
 }
 
+/// Whether `point` is in the area `path` fills by `rule`, every subpath left
+/// open closed by a line as a fill closes it. A point on the edge is inside.
+pub fn contains(path: &BezPath, point: Point, rule: Fill) -> bool {
+    let mut winding = 0;
+    let mut on_edge = false;
+    for mut subpath in subpaths(path) {
+        if subpath.elements().last() != Some(&PathEl::ClosePath) {
+            subpath.close_path();
+        }
+        let bounds = subpath.bounding_box();
+        let close = bounds.width().max(bounds.height()) * ROUNDING;
+        if !bounds.inflate(close, close).contains(point) {
+            continue;
+        }
+        winding += subpath.winding(point);
+        on_edge |= subpath
+            .segments()
+            .any(|segment| segment.nearest(point, close.max(f64::MIN_POSITIVE)).distance_sq <= close * close);
+    }
+    on_edge
+        || match rule {
+            Fill::NonZero => winding != 0,
+            Fill::EvenOdd => winding % 2 != 0,
+        }
+}
+
+/// The place on `path` nearest to `point`, and how far along it that is, as
+/// [`sample`] counts it. Of places as near, the first. The start of a
+/// subpath is as far along as the end of the one before it. `None` for an
+/// outline with no point at all.
+pub fn nearest(path: &BezPath, point: Point) -> Option<(Point, f64)> {
+    let mut best: Option<(f64, usize, f64)> = None;
+    for (index, segment) in path.segments().enumerate() {
+        let near = segment.nearest(point, ARCLEN_ACCURACY);
+        if best.is_none_or(|(distance, ..)| near.distance_sq < distance) {
+            best = Some((near.distance_sq, index, near.t));
+        }
+    }
+    let Some((_, index, parameter)) = best else {
+        return sample(path, 0.0).map(|(point, _)| (point, 0.0));
+    };
+    let segment = path.segments().nth(index)?;
+    let before: f64 = path.segments().take(index).map(|segment| segment.arclen(ARCLEN_ACCURACY)).sum();
+    Some((segment.eval(parameter), before + segment.subsegment(0.0..parameter).arclen(ARCLEN_ACCURACY)))
+}
+
 /// The direction `segment` heads in at `parameter`, in radians.
 ///
 /// Where a control point lies on an end the curve starts or stops there with
@@ -269,6 +319,48 @@ mod tests {
         let round = ellipse(Point::ORIGIN, Vec2::new(100.0, 100.0));
         assert!(points(&round, 1e-300).len() < 100_000);
         assert_eq!(points(&path("M3 3 Z"), 1e-300).len(), 1);
+    }
+
+    #[test]
+    fn a_point_is_inside_as_a_fill_by_the_rule_covers_it() {
+        let ring = path("M0 0H10V10H0Z M3 3H7V7H3Z");
+        for (x, y, non_zero, even_odd) in [
+            (1.0, 1.0, true, true),
+            (5.0, 5.0, true, false),
+            (12.0, 5.0, false, false),
+            (0.0, 5.0, true, true),
+            (10.0, 10.0, true, true),
+            (3.0, 5.0, true, true),
+            (10.001, 5.0, false, false),
+        ] {
+            let at = Point::new(x, y);
+            assert_eq!((contains(&ring, at, Fill::NonZero), contains(&ring, at, Fill::EvenOdd)), (non_zero, even_odd), "{at:?}");
+        }
+        // One left open is closed as a fill closes it, whatever follows.
+        let open = path("M0 0 L10 0 L10 10 M20 0 L30 0 L30 10");
+        assert!(contains(&open, Point::new(8.0, 4.0), Fill::NonZero) && contains(&open, Point::new(28.0, 4.0), Fill::NonZero));
+        assert!(!contains(&open, Point::new(2.0, 8.0), Fill::NonZero) && !contains(&open, Point::new(15.0, 1.0), Fill::NonZero));
+        assert!(!contains(&BezPath::new(), Point::ORIGIN, Fill::NonZero));
+    }
+
+    #[test]
+    fn the_nearest_place_is_where_a_sample_that_far_along_is() {
+        let shape = path("M0 0 L10 0 Q20 0 20 10 Z M40 0 C40 20 60 20 60 0");
+        for (x, y) in [(5.0, -3.0), (21.0, 2.0), (9.0, 6.0), (50.0, 30.0), (38.0, 6.0), (30.0, 5.0)] {
+            let from = Point::new(x, y);
+            let (place, along) = nearest(&shape, from).unwrap();
+            let (sampled, _) = sample(&shape, along).unwrap();
+            assert!((place - sampled).hypot() < 5e-3, "{from:?}: {place:?} {sampled:?}");
+            let gap = (place - from).hypot();
+            let closest = (0..4000).map(|step| {
+                let (at, _) = sample(&shape, length(&shape) * f64::from(step) / 4000.0).unwrap();
+                (at - from).hypot()
+            });
+            let closest = closest.fold(f64::INFINITY, f64::min);
+            assert!((gap - closest).abs() < 0.02, "{from:?}: {gap} {closest}");
+        }
+        assert_eq!(nearest(&path("M3 4"), Point::ORIGIN), Some((Point::new(3.0, 4.0), 0.0)));
+        assert_eq!(nearest(&BezPath::new(), Point::ORIGIN), None);
     }
 
     #[test]

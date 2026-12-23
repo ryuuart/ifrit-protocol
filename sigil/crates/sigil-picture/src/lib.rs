@@ -17,6 +17,7 @@ pub mod cpu;
 mod clip_mark;
 mod faces;
 mod filters;
+mod gradients;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 mod image;
@@ -38,12 +39,13 @@ mod transcript;
 
 pub use alone::Alone;
 pub use compare::{Bucket, Comparison, compare};
+pub use gradients::sweep;
 pub use image::{Image, WeakImage};
 pub use instances::Instances;
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
 pub use outlines::{check_dashes, outline_tolerance};
 pub use picture::Picture;
-pub use subpaths::{ellipse, heading, is_closed, joined, length, points, sample, subpaths};
+pub use subpaths::{contains, ellipse, heading, is_closed, joined, length, nearest, points, sample, subpaths};
 
 pub use kurbo;
 pub use peniko;

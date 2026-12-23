@@ -2,6 +2,7 @@
 
 import math
 
+import numpy
 import pytest
 
 from sigil import Graphics, Path, paths, render_cpu, shapes
@@ -190,3 +191,40 @@ def test_two_paths_say_which_is_over_and_where():
 def test_what_cannot_serve_is_refused_by_name(call, words):
     with pytest.raises(ValueError, match=words):
         call()
+
+
+def test_an_array_of_ends_is_a_path_of_separate_lines():
+    rows = [(0, 1, 2, 3), (4, 5, 6, 7.5)]
+    meant = Path.from_svg("M0 1L2 3M4 5L6 7.5")
+    pairs = [((0, 1), (2, 3)), ((4, 5), (6, 7.5))]
+    array = numpy.array(rows)
+    assert Path.lines(rows) == Path.lines(pairs) == Path.lines(array) == Path.lines(numpy.array(pairs)) == meant
+    assert Path.lines(array.astype(numpy.float32)) == meant
+    # One laid out down its columns, and one of whole numbers.
+    assert Path.lines(numpy.asfortranarray(array)) == meant == Path.lines((array * 2).astype(int)).transformed((0.5, 0, 0, 0.5, 0, 0))
+    assert len(meant.subpaths()) == 2 and not meant.is_closed()
+    for empty in ([], numpy.empty((0, 4)), numpy.empty((0, 2, 2))):
+        assert Path.lines(empty) == Path()
+    for wrong, error in ((numpy.zeros((4, 3)), ValueError), (numpy.zeros(4), ValueError), ([(1, 2)], TypeError), ("ends", TypeError)):
+        with pytest.raises(error, match=r"'ends' is an array of \(x0, y0, x1, y1\)"):
+            Path.lines(wrong)
+    with pytest.raises(ValueError, match="'ends' is a finite number"):
+        Path.lines([(0, 0, 1, float("nan"))])
+
+
+def test_a_path_says_what_is_inside_it_and_where_on_it_is_nearest():
+    ring = Path.from_svg("M0 0H20V20H0Z M5 5H15V15H5Z")
+    assert ring.contains(10, 10) and not ring.contains(10, 10, "evenodd")
+    assert ring.contains(2, 2, fill_rule="evenodd") and ring.contains(20, 10) and not ring.contains(21, 10)
+    assert shapes.star(5, radius=10).contains(0, 0)
+    assert ring.nearest(23, 6) == (20, 6, 26, 3)
+    x, y, distance, gap = Path.circle(0, 0, 10).nearest(0, 14)
+    assert (x, y, gap) == pytest.approx((0, 10, 4), abs=0.01)
+    assert Path.circle(0, 0, 10).sample(distance)[:2] == pytest.approx((x, y), abs=0.01)
+    with pytest.raises(ValueError, match="'inside' is not a fill rule: use nonzero or evenodd"):
+        ring.contains(1, 1, "inside")
+    with pytest.raises(ValueError, match="an empty path has no place nearest"):
+        Path().nearest(0, 0)
+    for ask in (ring.contains, ring.nearest):
+        with pytest.raises(ValueError, match="'y' is a finite number"):
+            ask(0, math.inf)
