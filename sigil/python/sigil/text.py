@@ -332,6 +332,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     span's for the size of the span; ``variations`` that set the axis
     ``"opsz"`` choose the drawing instead. ``"none"`` leaves the face at
     the optical size it has by itself.
+
+    ``line_break`` is CSS's too: how strictly the rules of where a line
+    may break are kept. ``"strict"``, which ``"auto"`` is here, keeps a
+    small kana and the prolonged sound mark from starting a line,
+    ``"normal"`` does not, ``"loose"`` keeps the fewest rules, and with
+    ``"anywhere"`` a line may break between any two characters.
     """
     if writing_mode != "horizontal-tb":
         if width is not None:

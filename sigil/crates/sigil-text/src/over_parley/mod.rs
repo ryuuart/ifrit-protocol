@@ -34,7 +34,7 @@ pub use fonts::Fonts;
 pub use frames::Frames;
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
 pub use layout::{Glyph, Layout, Line, Run};
-pub use paragraph::{Align, OpticalSizing, Paragraph, Partial, Span, Style};
+pub use paragraph::{Align, LineBreak, OpticalSizing, Paragraph, Partial, Span, Style};
 pub use place::Placed;
 pub use vertical::WritingMode;
 pub use wrap::Wrap;

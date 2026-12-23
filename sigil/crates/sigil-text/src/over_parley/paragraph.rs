@@ -26,6 +26,34 @@ pub enum OpticalSizing {
     None,
 }
 
+/// How strictly the rules of where a line may break are kept. The names
+/// are those of the CSS `line-break` property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LineBreak {
+    /// The strictest rules.
+    #[default]
+    Auto,
+    /// The fewest rules, for short lines such as a newspaper's.
+    Loose,
+    /// The most common rules: a small kana may start a line.
+    Normal,
+    /// The strictest rules: a small kana may not start a line.
+    Strict,
+    /// A line may break between any two characters, punctuation too.
+    Anywhere,
+}
+
+impl LineBreak {
+    fn property<'a>(self) -> StyleProperty<'a, Ink> {
+        StyleProperty::LineBreak(match self {
+            Self::Auto | Self::Strict => parley::LineBreak::Strict,
+            Self::Loose => parley::LineBreak::Loose,
+            Self::Normal => parley::LineBreak::Normal,
+            Self::Anywhere => parley::LineBreak::Anywhere,
+        })
+    }
+}
+
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
@@ -53,6 +81,8 @@ pub struct Style {
     pub font_optical_sizing: OpticalSizing,
     /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
     pub features: String,
+    /// How strictly the rules of where a line may break are kept.
+    pub line_break: LineBreak,
     pub color: Color,
     pub underline: bool,
     pub strikethrough: bool,
@@ -72,6 +102,7 @@ impl Default for Style {
             variations: String::new(),
             font_optical_sizing: OpticalSizing::Auto,
             features: String::new(),
+            line_break: LineBreak::Auto,
             color: Color::BLACK,
             underline: false,
             strikethrough: false,
@@ -99,6 +130,7 @@ impl Style {
             variations,
             font_optical_sizing,
             features,
+            line_break,
             color,
             underline,
             strikethrough
@@ -125,6 +157,7 @@ pub struct Partial {
     pub variations: Option<String>,
     pub font_optical_sizing: Option<OpticalSizing>,
     pub features: Option<String>,
+    pub line_break: Option<LineBreak>,
     pub color: Option<Color>,
     pub underline: Option<bool>,
     pub strikethrough: Option<bool>,
@@ -321,6 +354,7 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::LetterSpacing(style.letter_spacing));
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(&style.features))));
+    push(style.line_break.property());
     push(StyleProperty::Brush(Ink { color: style.color, span: None }));
     push(StyleProperty::Underline(style.underline));
     push(StyleProperty::Strikethrough(style.strikethrough));
@@ -356,6 +390,9 @@ fn push_partial<'a>(partial: &'a Partial, index: usize, mut push: impl FnMut(Sty
     }
     if let Some(features) = &partial.features {
         push(StyleProperty::FontFeatures(FontFeatures::Source(Cow::Borrowed(features))));
+    }
+    if let Some(line_break) = partial.line_break {
+        push(line_break.property());
     }
     if let Some(color) = partial.color {
         push(StyleProperty::Brush(Ink { color, span: Some(index) }));
@@ -485,6 +522,28 @@ mod tests {
         ] {
             let refused = partial(features, variations).unread().unwrap_or_default();
             assert!(refused.contains(named), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_small_kana_starts_a_line_only_where_the_rules_are_not_strict() {
+        // Two characters fit in a line, and the small kana is the third.
+        let starts = |line_break| {
+            let style = Style {
+                family: crate::over_parley::testing::HAN.to_owned(),
+                size: 10.0,
+                line_break,
+                ..Style::default()
+            };
+            let paragraph = Paragraph { width: Some(20.0), ..Paragraph::new("中中\u{3041}中", style) };
+            let layout = paragraph.layout(&mut fonts());
+            layout.lines.iter().map(|line| line.text.start / 3).collect::<Vec<_>>()
+        };
+        for strict in [LineBreak::Auto, LineBreak::Strict] {
+            assert_eq!(starts(strict), [0, 1, 3], "{strict:?}");
+        }
+        for free in [LineBreak::Normal, LineBreak::Loose, LineBreak::Anywhere] {
+            assert_eq!(starts(free), [0, 2], "{free:?}");
         }
     }
 

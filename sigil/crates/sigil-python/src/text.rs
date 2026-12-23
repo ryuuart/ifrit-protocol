@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_text::{Align, Exclusions, Frames, Interval, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
+use sigil_text::{Align, Exclusions, Frames, Interval, LineBreak, OpticalSizing, Partial, Placed, Span, Style, Wrap, WritingMode};
 
 use crate::convert::{affine, color, refused};
 use crate::picture::{Path, Picture, paint};
@@ -47,9 +47,9 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 14] = [
+const STYLE: [&str; 15] = [
     "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
-    "variations", "font_optical_sizing", "features", "color", "underline", "strikethrough",
+    "variations", "font_optical_sizing", "features", "line_break", "color", "underline", "strikethrough",
 ];
 
 /// How lines are aligned, each by the name Python gives it.
@@ -74,6 +74,15 @@ const WRITING_MODES: [(&str, WritingMode); 3] = [
 
 /// Whether the optical size follows the type size, each by its CSS name.
 const OPTICAL_SIZINGS: [(&str, OpticalSizing); 2] = [("auto", OpticalSizing::Auto), ("none", OpticalSizing::None)];
+
+/// How strictly the rules of line breaking are kept, each by its CSS name.
+const LINE_BREAKS: [(&str, LineBreak); 5] = [
+    ("auto", LineBreak::Auto),
+    ("loose", LineBreak::Loose),
+    ("normal", LineBreak::Normal),
+    ("strict", LineBreak::Strict),
+    ("anywhere", LineBreak::Anywhere),
+];
 
 /// The value `name` stands for in `table`, or a refusal saying what
 /// `table` holds, the last joined by "or".
@@ -114,6 +123,10 @@ fn read_style(style: &Bound<'_, PyDict>) -> PyResult<Partial> {
                 partial.font_optical_sizing = Some(named(&OPTICAL_SIZINGS, &name, "a way to size a face optically")?);
             }
             "features" => partial.features = Some(value.extract()?),
+            "line_break" => {
+                let name: String = value.extract()?;
+                partial.line_break = Some(named(&LINE_BREAKS, &name, "a strictness of line breaking")?);
+            }
             "color" => partial.color = Some(color(&value)?),
             "underline" => partial.underline = Some(value.extract()?),
             "strikethrough" => partial.strikethrough = Some(value.extract()?),

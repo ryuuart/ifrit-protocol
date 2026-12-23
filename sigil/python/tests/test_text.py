@@ -31,7 +31,7 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
-              "features": '"liga" 0', "color": "#ff0000", "underline": True, "strikethrough": True}
+              "features": '"liga" 0', "line_break": "loose", "color": "#ff0000", "underline": True, "strikethrough": True}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -207,6 +207,20 @@ def test_a_word_broken_at_a_line_end_shows_a_hyphen(instrument):
     assert [(glyph.character, glyph.advance) for glyph in layout.glyphs if glyph.line == 0][-1] == (9, 4)
     with pytest.raises(ValueError, match="'tlh' is not a language"):
         text.hyphenate("a", "tlh")
+
+
+def test_line_break_says_how_strictly_the_rules_of_breaking_are_kept():
+    # Two characters fit in a line, and the small kana is the third.
+    def starts(**style):
+        layout = text.layout("\u4e2d\u4e2d\u3041\u4e2d", size=10, width=20, family="Sigil Instrument Han Sans", **style)
+        return [line.start for line in layout.lines]
+
+    assert starts() == starts(line_break="strict") == [0, 1, 3]
+    assert starts(line_break="normal") == [0, 2]
+    # A span is broken by the rules it states.
+    assert starts(spans=[(1, 3, {"line_break": "anywhere"})]) == [0, 2]
+    with pytest.raises(ValueError, match="'tight' is not a strictness of line breaking: use auto, loose, normal, "):
+        starts(line_break="tight")
 
 
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
