@@ -29,9 +29,13 @@ from .style import read
 
 __all__ = ["STATES", "Span", "flat", "resolved", "span", "unresolved"]
 
+# What is of the lines of a whole text, which no stretch of it states.
+_WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"})
+
 #: What a span may state: the ink its stretch is painted in, and every
-#: text style property but the colour, which is the ink.
-STATES = frozenset({"ink"} | (set(STYLE) - {"color"}))
+#: text style property but the colour, which is the ink, and those of the
+#: lines of a whole text.
+STATES = frozenset({"ink"} | (set(STYLE) - _WHOLE - {"color"}))
 
 # What a span states that may be an em or a rem once read.
 _LENGTHS = ("size", "letter_spacing", "word_spacing")
@@ -53,6 +57,9 @@ class Span:
     def __init__(self, *parts, **style):
         self.parts = tuple(_parts(parts))
         for name, value in style.items():
+            if name in _WHOLE:
+                raise TypeError(f"'{name}' is of a whole text and its lines: the text or an element round it states "
+                                f"it, and a span does not")
             if name not in STATES:
                 raise TypeError(f"a span states type and ink, and '{name}' is neither: "
                                 f"use one of {', '.join(sorted(STATES))}")

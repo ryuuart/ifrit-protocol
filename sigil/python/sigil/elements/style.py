@@ -205,6 +205,46 @@ def _truth(name: str, value) -> bool:
     return value
 
 
+# The declarations a text is set by that are text, each with what it says and one of its values.
+_WORDED = {
+    "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
+    "font_kerning": ("how letters are kerned", "normal"),
+    "text_spacing_trim": ("whether full-width marks give up their blank halves", "space-all"),
+    "lang": ("a language's tag", "ja"),
+    "line_break": ("how strictly the rules of where a line may break are kept", "strict"),
+    "no_line_start": ("the characters no line starts with", "\u30fc\u3063"),
+    "no_line_end": ("the characters no line ends with", "\u00a3"),
+    "hanging_punctuation": ("which marks hang past the edges of the lines", "first allow-end last"),
+}
+
+
+def _worded(name: str, value) -> str:
+    """Text a text is set by, tried on one with no words: the names each takes are the extension's."""
+    what, such = _WORDED[name]
+    if not isinstance(value, str):
+        raise TypeError(f"'{name}' takes {what} as text, such as '{such}', not {value!r}")
+    try:
+        _native.Paragraph("", {name: value})
+    except ValueError as problem:
+        raise ValueError(f"'{name}' takes {what}: {problem}") from None
+    return value
+
+
+def _line_margin(name: str, value) -> float | str | tuple:
+    """The room before and after every line: one length of zero or more for both, or the two."""
+    parts = value if isinstance(value, (tuple, list)) else (value,)
+    takes = f"'{name}' takes a length of zero or more, or two, before every line and after it, not {value!r}"
+    if not 1 <= len(parts) <= 2:
+        raise ValueError(takes)
+    try:
+        parts = tuple(lengths.read(name, part) for part in parts)
+    except (TypeError, ValueError) as problem:
+        raise type(problem)(f"{takes}: {problem}") from None
+    if any(lengths.resolved(part, 1.0, 1.0) < 0 for part in parts):
+        raise ValueError(takes)
+    return parts[0] if parts[0] == parts[-1] else parts
+
+
 # How lines of text are aligned: the names sigil.text.layout takes as ``align``.
 _ALIGNS = tuple(_native.Paragraph.ALIGNS)
 
@@ -297,6 +337,8 @@ READ = {
     "family": _text,
     "variations": _text,
     "features": _text,
+    **dict.fromkeys(_WORDED, _worded),
+    "line_margin": _line_margin,
     "italic": _truth,
     "underline": _truth,
     "strikethrough": _truth,
@@ -311,7 +353,7 @@ READ = {
 # ones among them that hold values with lengths of their own, each with
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
-                       "letter_spacing", "word_spacing", "box_shadow", "text_shadow", "outline_width", "outline_offset",
+                       "letter_spacing", "word_spacing", "line_margin", "box_shadow", "text_shadow", "outline_width", "outline_offset",
                        "mask_size", "offset_distance", "object_position",
                        "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS}

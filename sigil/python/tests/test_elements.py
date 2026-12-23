@@ -3132,6 +3132,18 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "text_shadow": ("soft", "'text_shadow' takes a Shadow"),
         "image_rendering": ("crisp", "'image_rendering' takes"),
         "variables": ("accent", "'variables' takes a dictionary of names and their values"),
+        "font_optical_sizing": ("no", "'font_optical_sizing' takes whether a face made for several sizes is set in the "
+                                      "drawing for its size: 'no' is not a way to size a face optically"),
+        "font_kerning": (False, "'font_kerning' takes how letters are kerned as text, such as 'normal', not False"),
+        "text_spacing_trim": ("trim", "'text_spacing_trim' takes whether full-width marks give up their blank halves: "
+                                      "'trim' is not"),
+        "lang": ("??", "'lang' takes a language's tag: '??' is not the tag of a language"),
+        "line_break": ("never", "'line_break' takes how strictly the rules of where a line may break are kept: 'never'"),
+        "no_line_start": (3, "'no_line_start' takes the characters no line starts with as text"),
+        "no_line_end": (["a"], "'no_line_end' takes the characters no line ends with as text"),
+        "hanging_punctuation": ("some", "'hanging_punctuation' takes which marks hang past the edges of the lines: "
+                                        "'some' does not say which"),
+        "line_margin": ((1, -2), "'line_margin' takes a length of zero or more, or two, before every line and after it"),
     }
     assert wrong.keys() == style.INHERITED
     for name, (value, sentence) in wrong.items():
@@ -3142,6 +3154,52 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         for write, prefix in writers:
             with pytest.raises((TypeError, ValueError), match="^" + re.escape(prefix + sentence)):
                 write()
+
+
+def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_one_does(instrument):
+    words = "(\u201caa\u201d), \u300cbb\u300d\u3001\u300ccc\u300d\u3002 aa-aa bb, cc." * 3
+    settings = {
+        "font_optical_sizing": ["none", "auto"], "font_kerning": ["none", "optical"],
+        "text_spacing_trim": ["space-all", "normal"], "lang": ["ja", "en"], "line_break": ["anywhere", "strict"],
+        "no_line_start": ["ab", ""], "no_line_end": [",.b", ""], "hanging_punctuation": ["first allow-end last", "none"],
+        "line_margin": [4, (0, "0.5em"), "0.25rem", 0],
+    }
+
+    def described(**stated):
+        # One states it, one takes it from the box it is in, and one has it from a rule.
+        return [box(text(words, key="inherits"), text(words, key="larger", size=14), width=83.5, **stated),
+                box(text(words, key="states", **stated), width=61),
+                box(text(words, key="ruled", classes="ruled"), width=70)]
+
+    def shown(tree):
+        return [tree.bounds(key) for key in ("inherits", "larger", "states", "ruled")], tree.paint().transcript()
+
+    for name, values in settings.items():
+        kept, seen = Tree(200, 900, family=instrument, size=10), []
+        for value in values:
+            sheet = [rule(".ruled", **{name: value})]
+            seen.append([])
+            for tree in (kept, Tree(200, 900, family=instrument, size=10)):
+                tree.render(box(*described(**{name: value}), sheet=sheet))
+                seen[-1].append(shown(tree))
+            assert seen[-1][0] == seen[-1][1], (name, value)
+        # A face with no optical sizes and no forms for a language is set alike either way.
+        assert name in ("font_optical_sizing", "lang") or seen[0] != seen[-1], name
+
+
+def test_a_line_margin_in_ems_is_times_the_type_that_states_it_as_other_lengths_of_type_are(instrument):
+    tree = Tree(200, 400, family=instrument, size=10, line_height=1.0)
+    tree.render([box(text("a", key="inherits", size=30), line_margin="1em"),
+                 box(text("a", key="states", size=30, line_margin=("1em", 0))),
+                 text("a", key="rem", size=30, line_margin="1rem")])
+    assert [tree.bounds(key)[3] for key in ("inherits", "states", "rem")] == [40, 60, 40]
+
+
+def test_what_is_of_the_lines_of_a_whole_text_is_refused_of_a_span():
+    for name, value in (("line_margin", 3), ("no_line_start", "a"), ("no_line_end", "a"),
+                        ("hanging_punctuation", "first")):
+        with pytest.raises(TypeError, match=f"^'{name}' is of a whole text and its lines"):
+            span("a", **{name: value})
 
 
 def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_saying_what_it_is():
