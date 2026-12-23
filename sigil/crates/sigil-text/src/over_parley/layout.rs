@@ -25,6 +25,12 @@ pub struct Line {
     /// hang past its edges included.
     pub left: f32,
     pub width: f32,
+    /// How far the line's faces reach above the baseline and below it,
+    /// the farthest of any on it, whatever the line height and the boxes
+    /// make of the line. In a column they reach right of the baseline and
+    /// left of it. A line with no glyphs has those of the text's own face.
+    pub ascent: f32,
+    pub descent: f32,
     /// How much of `width` hangs past the edges the line was set between.
     pub(crate) hung: f32,
 }
@@ -111,6 +117,7 @@ impl Layout {
             height: set.height(),
             ..Layout::default()
         };
+        let own = set.root_span_metrics().map_or((0.0, 0.0), |face| (face.ascent, face.descent));
         for (line_index, line) in set.lines().enumerate() {
             let metrics = line.metrics();
             let first_run = layout.runs.len();
@@ -121,8 +128,11 @@ impl Layout {
                 bottom: metrics.block_max_coord,
                 left: metrics.offset + metrics.inline_min_coord,
                 width: metrics.advance - metrics.hanging_advance,
+                ascent: own.0,
+                descent: own.1,
                 hung: 0.0,
             });
+            let mut reach: Option<(f32, f32)> = None;
 
             // One shaped run can come out as several glyph runs, split where
             // the style changes. The clusters of a shaped run are walked
@@ -138,6 +148,9 @@ impl Layout {
                     }
                 };
                 let run = glyph_run.run();
+                let face = run.font_metrics();
+                let (ascent, descent) = reach.unwrap_or((face.ascent, face.descent));
+                reach = Some((ascent.max(face.ascent), descent.max(face.descent)));
                 let style = glyph_run.style();
                 let mut glyphs = Vec::new();
                 let mut advances = Vec::new();
@@ -239,6 +252,10 @@ impl Layout {
                     colored_by: style.brush.span,
                     upright,
                 });
+            }
+
+            if let (Some((ascent, descent)), Some(line)) = (reach, layout.lines.last_mut()) {
+                (line.ascent, line.descent) = (ascent, descent);
             }
 
             // Parley shapes the end of a line broken at a soft hyphen apart

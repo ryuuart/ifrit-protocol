@@ -594,9 +594,10 @@ impl TextLayout {
         self.inner.height
     }
 
-    /// Each line as `(start, end, baseline, top, bottom, left, width)`,
-    /// with `start` and `end` in characters.
-    fn lines(&self) -> Vec<(usize, usize, f32, f32, f32, f32, f32)> {
+    /// Each line as `(start, end, baseline, top, bottom, left, width,
+    /// ascent, descent)`, with `start` and `end` in characters.
+    #[allow(clippy::type_complexity)]
+    fn lines(&self) -> Vec<(usize, usize, f32, f32, f32, f32, f32, f32, f32)> {
         self.inner
             .lines
             .iter()
@@ -609,6 +610,8 @@ impl TextLayout {
                     line.bottom,
                     line.left,
                     line.width,
+                    line.ascent,
+                    line.descent,
                 )
             })
             .collect()

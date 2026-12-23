@@ -58,6 +58,13 @@ class Line(NamedTuple):
     it stands and how thick it is, ``top`` and ``bottom`` where its text
     starts and ends, and ``baseline`` the x that glyphs lying on their
     side stand on.
+
+    ``ascent`` and ``descent`` are how far the line's faces reach above
+    the baseline and below it, the farthest of any on the line, whatever
+    the ``line_height`` and the boxes in it make of ``top`` and
+    ``bottom``. What a ``line_height`` leaves over them is half above and
+    half below. In a column they reach right of the baseline and left of
+    it.
     """
 
     start: int
@@ -67,6 +74,8 @@ class Line(NamedTuple):
     bottom: float
     left: float
     width: float
+    ascent: float
+    descent: float
 
 
 class Glyph(NamedTuple):

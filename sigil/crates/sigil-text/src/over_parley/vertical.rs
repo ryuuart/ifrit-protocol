@@ -188,6 +188,8 @@ impl Layout {
                 bottom: line.left + line.width,
                 left: *left,
                 width: line.bottom - line.top,
+                ascent: line.ascent,
+                descent: line.descent,
                 hung: line.hung,
             })
             .collect::<Vec<_>>();

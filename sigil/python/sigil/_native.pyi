@@ -820,9 +820,9 @@ class TextLayout:
         of the text is set.
         """
 
-    def lines(self) -> list[tuple[int, int, float, float, float, float, float]]:
-        """Each line as `(start, end, baseline, top, bottom, left, width)`,
-        with `start` and `end` in characters.
+    def lines(self) -> list[tuple[int, int, float, float, float, float, float, float, float]]:
+        """Each line as `(start, end, baseline, top, bottom, left, width,
+        ascent, descent)`, with `start` and `end` in characters.
         """
 
     def inline_boxes(self) -> list[tuple[int, int, float, float, float, float]]:

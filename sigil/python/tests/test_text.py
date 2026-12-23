@@ -329,6 +329,19 @@ def test_in_a_column_a_box_stands_on_the_middle_the_characters_do(instrument):
     assert box.x + box.width / 2 == character.x + character.advance / 2 == layout.width / 2
 
 
+def test_a_line_says_where_its_faces_reach_whatever_its_height(instrument):
+    def reach(content, **style):
+        return [(round(line.ascent, 3), round(line.descent, 3))
+                for line in text.layout(content, size=10, family=instrument, **style).lines]
+
+    assert reach("a") == reach("a", line_height=3) == reach("a", line_height=0.5) == [(8, 2)]
+    # The largest type on a line reaches farthest, and an empty line has the text's own.
+    assert reach("ab\n\nc", spans=[(1, 2, {"size": 20})]) == [(16, 4), (8, 2), (8, 2)]
+    line = text.layout("a", size=10, family=instrument, line_height=3).lines[0]
+    assert line.baseline - line.ascent - line.top == line.bottom - line.baseline - line.descent == 10
+    assert reach("a\ufffc", inline_boxes=[text.InlineBox(5, 60)]) == [(8, 2)]
+
+
 def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
     with pytest.raises(ValueError, match="1 inline boxes are given for a text with 0 places for one"):
         text.layout("ab", inline_boxes=[text.InlineBox(5, 5)])
