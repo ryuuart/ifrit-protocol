@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Literal, Sequence
 
+from sigil import _checked
 from .easing import Easing, ease
 from .values import clamp, finite, lerp, seconds
 
@@ -62,6 +63,9 @@ def stagger(index: float, each: float | str, start: float | str = 0.0, *, count:
     and on to the middle, or an item by its index. All but the first and
     an index need the ``count`` of the items.
     """
+    finite(index=index)
+    if count is not None:
+        count = _checked.count("count", count, least=1)
     return seconds(start) + _turn(index, count, origin) * seconds(each)
 
 
@@ -74,7 +78,10 @@ def beat(progress: float, index: float, count: int, *, each: float | str = "30ms
     matter only beside each other.
     """
     finite(progress=progress)
-    delay, lasts = stagger(index, each, count=count, origin=origin), seconds(duration)
+    count = _checked.count("count", count, least=1)
+    each, lasts = (_checked.number(name, seconds(value), "a length of time of 0 or more", least=0.0)
+                   for name, value in (("each", each), ("duration", duration)))
+    delay = stagger(index, each, count=count, origin=origin)
     if progress >= 1.0:
         return 1.0
     whole = lasts + max(stagger(place, each, count=count, origin=origin) for place in (0, (count - 1) // 2, count - 1))

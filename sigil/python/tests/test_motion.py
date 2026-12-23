@@ -158,3 +158,28 @@ def test_a_value_is_carried_from_one_range_to_another_and_past_its_ends():
     assert [motion.remap(value, 10, 20, 0, 1) for value in (5, 10, 15, 20)] == [-0.5, 0, 0.5, 1]
     assert motion.remap(3, 1, 2, 100, 0) == -100
     assert motion.remap(7, 4, 4, 5, 6) == 5
+
+
+def test_a_spring_no_number_can_follow_is_refused_and_so_is_one_that_is_pushed():
+    for given in ({"damping_ratio": -1}, {"damping": -1}, {"period": 1, "damping_ratio": -0.5}):
+        with pytest.raises(ValueError, match=f"'{list(given)[-1]}' of a spring is 0 or more"):
+            motion.spring(0.3, 0, 1, **given)
+    for given in ({"period": 1, "damping_ratio": 1e200}, {"period": 1e-200}, {"damping": 1e300}, {"mass": 1e-300}):
+        with pytest.raises(ValueError):
+            motion.spring(0.3, 0, 1, **given)
+    assert motion.spring(0.0, 0, 1, damping=0) == 0.0
+
+
+def test_a_run_of_items_that_cannot_be_is_refused_by_name():
+    for count in (0, -2):
+        with pytest.raises(ValueError, match="'count' is at least 1"):
+            motion.stagger(0, 1, count=count, origin="last")
+        with pytest.raises(ValueError, match="'count' is at least 1"):
+            motion.beat(0.5, 0, count)
+    with pytest.raises(TypeError, match="'count' takes a whole number"):
+        motion.stagger(1, 1, count=2.5, origin="center")
+    with pytest.raises(ValueError, match="'index' takes a finite number"):
+        motion.stagger(math.nan, 1)
+    for given in ({"duration": -1}, {"duration": math.inf}, {"each": -0.1}):
+        with pytest.raises(ValueError, match=f"'{next(iter(given))}'"):
+            motion.beat(0.5, 0, 3, **given)

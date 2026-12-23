@@ -94,7 +94,8 @@ def _tuned(stiffness: float | None, damping: float | None, mass: float, period: 
         length = seconds(period)
         if not 0.0 < length < math.inf:
             raise ValueError(f"'period' of a spring is more than 0 and has an end, not {period!r}")
-        stiffness = mass * (math.tau / length) ** 2
+        # Squared by multiplying, which answers infinity where it is too much for a number.
+        stiffness = mass * (math.tau / length) * (math.tau / length)
         if damping is None and damping_ratio is None:
             damping_ratio = 1.0
     elif stiffness is None:
@@ -108,6 +109,12 @@ def _tuned(stiffness: float | None, damping: float | None, mass: float, period: 
     elif damping is None:
         damping = 26.0
     finite(damping=damping)
+    if damping < 0.0:
+        name = "damping" if damping_ratio is None else "damping_ratio"
+        raise ValueError(f"'{name}' of a spring is 0 or more, not {damping if damping_ratio is None else damping_ratio!r}")
+    # The fastest it moves, squared, which :func:`_flown` works with.
+    if not math.isfinite((damping / mass) * (damping / mass) + stiffness / mass):
+        raise ValueError("a spring this stiff, this damped or this light moves faster than a number can say")
     return stiffness, damping
 
 
