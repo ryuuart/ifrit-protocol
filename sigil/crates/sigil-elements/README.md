@@ -17,7 +17,9 @@ understood and tested by itself.
   height for text in columns), setting it only when that extent is not
   among the last sixteen asked for. `size` answers how large `set` would
   come to at an extent, and `measure` how large a leaf is in the room a
-  layout offers, in whole units. The last sixteen sizes are kept apart from
+  layout offers, in whole units; `least_size` answers how large the text is made
+  as narrow as it goes, which `measure` answers where a layout asks for the
+  least. The last sixteen sizes are kept apart from
   the settings: a length layout asks about and nothing is painted at has its
   lines broken and no glyph read. A `Text` holds its paragraph shaped, so no
   further length and no other text shaped meanwhile has it shaped again.

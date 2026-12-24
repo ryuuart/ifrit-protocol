@@ -406,12 +406,16 @@ class _Text(Kind):
                 if known_width is not None:
                     self._laid_out(placed, known_height)
                 return (math.ceil(self.set(placed, known_height).width), known_height)
+            if height == 0.0:
+                return self._least(placed)
             set_text = self.set(placed, None if math.isinf(height) else height)
             return (math.ceil(set_text.width), math.ceil(set_text.height))
         if known_width is not None:
             if known_height is not None:
                 self._laid_out(placed, known_width)
             return (known_width, math.ceil(self.set(placed, known_width).height))
+        if width == 0.0:
+            return self._least(placed)
         set_text = self.set(placed, None if math.isinf(width) else width)
         columns = None if set_text.width <= 0.0 else columned.of(placed, set_text.width)
         # As wide as its widest line with the indent before it, or as all the columns of a count of them that wide.
@@ -420,6 +424,11 @@ class _Text(Kind):
             across = across * columns.count + columns.gap * (columns.count - 1)
             set_text = self.set(placed, across)
         return (math.ceil(across), math.ceil(set_text.height))
+
+    def _least(self, placed: Placed) -> tuple[float, float]:
+        """The size of the element's text made as narrow as it goes."""
+        width, height = self.paragraph(placed)._least_size()
+        return (math.ceil(max(width, 0.0)), math.ceil(max(height, 0.0)))
 
     def _measure_shown(self, placed: Placed, thread, index: int, known_width, known_height, width: float) -> tuple:
         """The size of what an element shows of a flow: all of it that the elements before leave."""

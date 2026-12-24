@@ -736,6 +736,14 @@ impl Paragraph {
         let mut text = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(text.size(width, &mut fonts))
     }
+
+    /// The width and the height of the text made as narrow as it goes, no line
+    /// of it broken within a word: as short as its columns go, for vertical text.
+    fn least_size(&self, fonts: &Fonts) -> PyResult<(f32, f32)> {
+        let mut fonts = fonts.setting()?;
+        let mut text = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(text.least_size(&mut fonts))
+    }
 }
 
 /// Text after setting.

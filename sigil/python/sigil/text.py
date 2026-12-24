@@ -479,6 +479,10 @@ class Paragraph:
             raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
         return width
 
+    def _least_size(self) -> tuple[float, float]:
+        """How wide and how tall the text is made as narrow as it goes, no line of it broken within a word."""
+        return self._native.least_size(_fonts())
+
     def _set(self, extent: float | None = None, flow=None) -> TextLayout:
         """The text set into lines ``extent`` long, whichever way they run, or into ``flow``."""
         return TextLayout(self._native.layout(_fonts(), extent, flow), self._text)

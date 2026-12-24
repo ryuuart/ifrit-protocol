@@ -1067,6 +1067,11 @@ class Paragraph:
         placed where the lines alone say them.
         """
 
+    def least_size(self, fonts: Fonts) -> tuple[float, float]:
+        """The width and the height of the text made as narrow as it goes, no line
+        of it broken within a word: as short as its columns go, for vertical text.
+        """
+
 @final
 class TextLayout:
     """Text after setting."""

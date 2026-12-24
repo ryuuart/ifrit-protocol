@@ -104,6 +104,13 @@ impl Text {
         size
     }
 
+    /// How wide and how tall the text is made as narrow as it goes: as wide as
+    /// the widest part of it no line breaks within, and as tall as it is there.
+    pub fn least_size(&mut self, fonts: &mut Fonts) -> (f32, f32) {
+        self.refresh(fonts);
+        *self.least.get_or_insert_with(|| self.paragraph.least_size(fonts))
+    }
+
     /// The size of the text in the room a layout offers, asked as
     /// [`sigil_layout::Boxes::compute`] asks it: the lengths already
     /// decided, if any, and the room along each axis.
@@ -134,7 +141,7 @@ impl Text {
     fn offered(&mut self, known: Option<f32>, offered: Extent, fonts: &mut Fonts) -> (f32, f32) {
         match offered {
             _ if known.is_some() => self.size(known, fonts),
-            Extent::Least => *self.least.get_or_insert_with(|| self.paragraph.least_size(fonts)),
+            Extent::Least => self.least_size(fonts),
             Extent::Within(length) => self.size(length.is_finite().then_some(length), fonts),
             Extent::Most => self.size(None, fonts),
         }
