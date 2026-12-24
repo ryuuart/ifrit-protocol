@@ -183,13 +183,19 @@ _working: list["Painter"] = []
 class Painter:
     """Paints makers at ``time`` seconds on the clock, for a frame of ``scale`` pixels a unit.
 
+    A ``time`` of ``None`` is for a maker painted where no time was told:
+    :attr:`time` is then 0, and a maker that is told the time itself shows
+    what it does at the time it was last told.
+
     ``live`` says the frame is drawn on the graphics device at ``scale``,
     as one of a run of frames shown as they come.
     """
 
-    def __init__(self, time: float = 0.0, scale: float = 1.0, *, canvas=None, names: Names | None = None,
+    def __init__(self, time: float | None = 0.0, scale: float = 1.0, *, canvas=None, names: Names | None = None,
                  live: bool = False):
-        self.time = float(time)
+        self.time = 0.0 if time is None else float(time)
+        #: Whether :attr:`time` was told, and is not 0 for want of one.
+        self.told = time is not None
         self.scale = float(scale)
         #: Whether the frame is drawn on the graphics device at :attr:`scale`, one of a run shown as they come.
         self.live = bool(live)
@@ -214,8 +220,8 @@ class Painter:
         self._sizing = 0
 
     @staticmethod
-    def current(time: float = 0.0) -> "Painter":
-        """The painter at work, or a new one at ``time`` when none is."""
+    def current(time: float | None = 0.0) -> "Painter":
+        """The painter at work, or a new one at ``time``, ``None`` where none was told, when none is."""
         return _working[-1] if _working else Painter(time)
 
     @staticmethod

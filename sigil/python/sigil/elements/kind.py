@@ -642,7 +642,7 @@ class _Image(Kind):
             return
         # With no frame at work it is painted at the time the tree was last told, as the tree itself is.
         made = (source if isinstance(source, _native.Image)
-                else Painter.current(placed._tree._time or 0.0).content(source))
+                else Painter.current(placed._tree._time).content(source))
         if not isinstance(made, _native.Image):
             self._only_images(placed, source)
         natural, own = placed.depends, placed.own

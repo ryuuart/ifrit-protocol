@@ -765,7 +765,7 @@ class Tree:
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         root = self._root
         if root is not None:
-            self._advance(self._time if painter is None else painter.time)
+            self._advance(painter.time if painter is not None and painter.told else self._time)
             self._watch()
             self.lay_out()
             painted = self._painted

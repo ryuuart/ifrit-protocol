@@ -61,6 +61,34 @@ def test_a_guest_that_masks_an_element_is_as_it_is_at_the_time_the_tree_was_told
         assert shown.pixel(seen, 10) == BLUE and shown.pixel(40 - seen, 10) == WHITE
 
 
+def through_a_page(guest):
+    page = Page(40, 20, stylesheet="body { margin: 0 }")
+    page.render(page_image(guest, display="block"))
+    return page
+
+
+@pytest.mark.parametrize("shown_by", [lambda guest: guest, through_a_page], ids=["itself", "through a page"])
+@pytest.mark.parametrize("masking", [False, True], ids=["shown", "masking"])
+def test_a_guest_of_a_tree_that_was_never_told_the_time_rests_as_what_is_beside_it_does(shown_by, masking):
+    maker = shown_by(guest_tree())
+    tree = Tree(40, 40, fill="white")
+    tree.render([box(width=40, height=20, fill="red", mask_image=maker) if masking else image(maker), slider("blue")])
+
+    shown = render_cpu(tree.paint(), 40, 40)
+    assert [[shown.pixel(x, y) for x in (5, 20, 35)] for y in (10, 30)] == [[WHITE, WHITE, RED], [WHITE, WHITE, BLUE]]
+
+
+@pytest.mark.parametrize("made", [guest_tree, guest_page])
+def test_a_guest_told_the_time_itself_is_as_it_was_told_in_a_tree_that_was_told_none(made):
+    guest = made()
+    tree = Tree(40, 20, fill="white")
+    tree.render(image(guest))
+    guest.update(0.0)
+    guest.update(0.5)
+    shown = render_cpu(tree.paint(), 40, 20)
+    assert [shown.pixel(x, 10) for x in (5, 20, 35)] == [WHITE, RED, WHITE]
+
+
 @pytest.mark.parametrize("made", [guest_tree, guest_page])
 def test_a_guest_of_a_page_painted_with_no_frame_is_as_it_is_at_the_time_the_page_was_told(made):
     page = Page(40, 20, stylesheet="body { margin: 0; background: white }")

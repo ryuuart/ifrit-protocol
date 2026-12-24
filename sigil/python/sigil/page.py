@@ -512,7 +512,7 @@ class Page:
             self._laid_out = True
 
     def _paint(self, painter) -> _native.Picture:
-        self.update(painter.time)
+        self.update(painter.time if painter.told else self._time)
         return self.paint()
 
     def _canvases(self, mounted: list[_Mounted]) -> Iterator[_Mounted]:
