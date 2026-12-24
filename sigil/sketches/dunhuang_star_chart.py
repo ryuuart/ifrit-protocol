@@ -135,7 +135,7 @@ def draw_stars(pen: Graphics, places, school: str, radius: float = 3.3):
         pen.no_stroke()
     else:
         pen.stroke(INK)
-        pen.stroke_weight(1.1)
+        pen.stroke_width(1.1)
         radius -= 0.55
     pen.instances(shapes.circle(radius=radius), places)
 
@@ -154,7 +154,7 @@ def paper(length: Length, maps: list[Map], figures: list):
         lines = [sheet.places(line) for line in lines]
         chart.no_fill()
         chart.stroke(INK + "d9")
-        chart.stroke_weight(0.9)
+        chart.stroke_width(0.9)
         for line in lines:
             chart.path(Path.polygon(line, closed=False))
         draw_stars(chart, np.concatenate(lines), school)

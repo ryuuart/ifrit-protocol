@@ -58,7 +58,7 @@ def letter(name: str) -> Path:
     filled = {(x, y) for y, row in enumerate(rows) for x, cell in enumerate(row) if cell == "#"}
     joints = [Path.rect(x + side - JOINT / 2, y + 1 - JOINT / 2, JOINT, JOINT)
               for x, y in filled for side in (0, 1) if (x + 2 * side - 1, y + 1) in filled]
-    return shapes.rounded(paths.unite(*(Path.rect(x, y, 1, 1) for x, y in filled), *joints), ROUNDING)
+    return shapes.rounded(paths.union(*(Path.rect(x, y, 1, 1) for x, y in filled), *joints), ROUNDING)
 
 
 def word(letters: str, unit: float) -> Path:
@@ -107,7 +107,7 @@ def receding(pen):
     pen.no_fill()
     pen.stroke("#cbd6b970")
     for depth in range(13, 0, -1):
-        pen.stroke_weight(1.3 if depth == 13 else 0.75)
+        pen.stroke_width(1.3 if depth == 13 else 0.75)
         with pen.state():
             pen.translate(LETTER[0] - 12 * depth, LETTER[1] - 4.8 * depth)
             pen.path(LARGE)

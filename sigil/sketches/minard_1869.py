@@ -134,7 +134,7 @@ def river(points: list) -> Path:
     course = Path()
     course.move_to(*points[0])
     for (x, y), (next_x, next_y) in pairwise(points[1:]):
-        course.quad_to(x, y, (x + next_x) / 2, (y + next_y) / 2)
+        course.quadratic_curve_to(x, y, (x + next_x) / 2, (y + next_y) / 2)
     course.line_to(*points[-1])
     return course
 

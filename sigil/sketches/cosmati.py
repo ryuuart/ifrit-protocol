@@ -80,9 +80,9 @@ ORBITING = [(0, "porphyry", "giallo", "turquoise"), (6, "serpentine", "marble", 
             (7, "porphyry", "marble", "cobalt"), (8, "serpentine", "giallo", "red")]
 # In the corners: a roundel's stone, then each piece set into it, its outline, its stone and the bed's angle in degrees.
 GREAT = [
-    ("porphyry", (shapes.star(8, inner=0.52, waist=0.045, radius=0.82), "giallo", 30), (disc(0.28), "red", 10)),
+    ("porphyry", (shapes.star(8, inner_radius=0.52, waist=0.045, radius=0.82), "giallo", 30), (disc(0.28), "red", 10)),
     ("serpentine", (lozenges(10, 0.34, 0.82), "marble", 45), (disc(0.34), "porphyry", 10)),
-    ("porphyry", (shapes.star(6, inner=0.56, waist=0.03, radius=0.82), "serpentine", 20), (disc(0.3, 6), "giallo", 70)),
+    ("porphyry", (shapes.star(6, inner_radius=0.56, waist=0.03, radius=0.82), "serpentine", 20), (disc(0.3, 6), "giallo", 70)),
     ("serpentine", (lozenges(16, 0.56, 0.86, width=0.7), "giallo", 15),
      (lozenges(8, 0.18, 0.5, 0.39), "turquoise", 60)),
 ]
@@ -162,7 +162,7 @@ def matrix():
     pen = Graphics(SIDE, SIDE)
     pen.fill(cut("purbeck", 28, veining=0.14, bed_length=260))
     pen.stroke(FILLETS)
-    pen.stroke_weight(FILLET)
+    pen.stroke_width(FILLET)
     for inset in (0, STRIP, BORDER):
         pen.rect(inset + FILLET / 2, inset + FILLET / 2, SIDE - 2 * inset - FILLET, SIDE - 2 * inset - FILLET)
         pen.no_fill()
@@ -244,7 +244,7 @@ def roundel(x, y, radius, stone, *pieces, after, sides=0):
         pen.fill(slab)
         pen.path(outline.transformed(size.coefficients))
     pen.stroke(MORTAR)
-    pen.stroke_weight(0.8)
+    pen.stroke_width(0.8)
     for outline, slab in pieces:
         pen.fill(slab)
         pen.path(outline.transformed(size.coefficients))
@@ -275,7 +275,7 @@ def roundels():
     cuttings = ("porphyry", 8, "marble", "turquoise"), ("serpentine", 10, "giallo", "red")
     for index in range(20):
         stone, count, course, eye = cuttings[index % 2]
-        x, y = Transform.rotate(index // 5 * pi / 2, about=(MIDDLE, MIDDLE)).apply(along[index % 5], LANE)
+        x, y = Transform.rotate(index // 5 * pi / 2, origin=(MIDDLE, MIDDLE)).apply(along[index % 5], LANE)
         yield roundel(x, y, BORDER_ROUNDEL, cut(stone, 15 * index, 50 + index),
                       (lozenges(count, 0.46, 0.86), cut(course, 40, 90 + index)),
                       (disc(0.3), cut(eye, 30, 80 + index)), after=1 + 0.03 * index)
@@ -303,10 +303,10 @@ def guilloche(line):
 
     def lay(path, start):
         pen.stroke(edge)
-        pen.dash(None)
+        pen.stroke_dasharray(None)
         pen.path(path)
         pen.stroke(squares)
-        pen.dash([TESSERA, TESSERA], start)
+        pen.stroke_dasharray([TESSERA, TESSERA], start)
         pen.path(path)
 
     lay(line, 0)
@@ -331,17 +331,17 @@ def inscriptions():
         line = layout(words, font_size=13.2, letter_spacing="0.34em", **face)
         baseline = 8 + line.lines[0].baseline
         edge = Path.line(0, baseline, SIDE, baseline).transformed(
-            Transform.rotate(side * pi / 2, about=(MIDDLE, MIDDLE)).coefficients)
+            Transform.rotate(side * pi / 2, origin=(MIDDLE, MIDDLE)).coefficients)
         begins = start + beat * side
-        yield line, line.along(edge, "50%", text_anchor="middle"), (begins, begins + 1.4 * beat)
+        yield line, line.on_path(edge, "50%", text_anchor="middle"), (begins, begins + 1.4 * beat)
     # The ring stops a little short of where its reading begins, at twelve o'clock.
-    ring = shapes.sector(start=-pi / 2, stop=1.5 * pi, inner=1, radius=ONYX + 7, x=MIDDLE, y=MIDDLE)
+    ring = shapes.sector(start=-pi / 2, end=1.5 * pi, inner_radius=1, radius=ONYX + 7, x=MIDDLE, y=MIDDLE)
     words, spacing = WORDS["inscription"]["ring"].strip(), 0.12
     # At a size of one unit, the run from the first letter to the last, without the spacing after it.
     run = layout(words, font_size=1, letter_spacing=spacing, **face).width - spacing
     size = RING_LETTERED * ring.length() / run
     line = layout(words, font_size=size, letter_spacing=spacing * size, **face)
-    yield line, line.along(ring), (start + 4 * beat, stop)
+    yield line, line.on_path(ring), (start + 4 * beat, stop)
 
 
 def press(pen, line, places, progress):
@@ -349,7 +349,7 @@ def press(pen, line, places, progress):
     for index, (glyph, placed) in enumerate(zip(line.glyphs, places)):
         through = motion.beat(progress, index, len(places), each="40ms", duration="260ms")
         if 0 < through < 1:
-            pressed = Transform.scale(1.5 - 0.5 * through, about=(glyph.advance / 2, -4))
+            pressed = Transform.scale(1.5 - 0.5 * through, origin=(glyph.advance / 2, -4))
             with pen.layer(opacity=min(through / 0.45, 1)):
                 pen.glyphs(line, [placed._replace(transform=placed.transform @ pressed)])
         elif through:
@@ -364,7 +364,7 @@ def setting_out(pen):
     pen.scale(pen.width / SIDE)
     pen.no_fill()
     pen.stroke(INK["rule"])
-    pen.stroke_weight(0.75 * SIDE / pen.width)
+    pen.stroke_width(0.75 * SIDE / pen.width)
     for inset in (0, STRIP, BORDER):
         pen.rect(inset, inset, SIDE - 2 * inset, SIDE - 2 * inset)
     pen.path(shapes.regular_polygon(4, radius=MIDDLE - BORDER, x=MIDDLE, y=MIDDLE))
@@ -443,8 +443,8 @@ class Cosmati:
                 with pen.layer(blend_mode="destination-in"):
                     pen.no_fill()
                     pen.stroke("black")
-                    pen.stroke_weight(BAND + 2)
-                    pen.dash([laid * self.line.length(), self.line.length()])
+                    pen.stroke_width(BAND + 2)
+                    pen.stroke_dasharray([laid * self.line.length(), self.line.length()])
                     pen.path(self.line)
 
     def set_letters(self, pen):

@@ -72,10 +72,10 @@ def disc(graphics):
     graphics.no_fill()
     for diameter, color, width in ((155, "#7ee8ff", 3), (118, "#b18cff", 2), (81, "#7ee8ff", 1)):
         graphics.stroke(color)
-        graphics.stroke_weight(width)
+        graphics.stroke_width(width)
         graphics.circle(84, 84, diameter)
     graphics.stroke("#7ee8ffb3")
-    graphics.stroke_weight(1.4)
+    graphics.stroke_width(1.4)
     corners = [(place.x, place.y) for place in arrange.ring(84, 84, 77, 6, start=0)]
     graphics.polygon(corners[::2])
     graphics.polygon(corners[1::2])

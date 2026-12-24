@@ -107,14 +107,14 @@ def write(pen, words, x, y, size=18, color=DIM, **style):
 
 def line(pen, x, y, to_x, width=0.6, color=DIM):
     pen.stroke(color)
-    pen.stroke_weight(width)
+    pen.stroke_width(width)
     pen.line(x, y, to_x, y)
 
 
 def reading_leaf() -> Graphics:
     """All that stands still on the leaf."""
     pen = Graphics(*LEAF)
-    pen.text_font(SERIF)
+    pen.text_style(SERIF)
     right = LEAF[0] - MARGIN
     write(pen, "MUSICA MUNDANA  /  READING LEAF", 47, 53, 12, font_family=MONO)
     write(pen, "The world as a string", 47, 117, 38, INK)
@@ -156,7 +156,7 @@ def draw_interval(pen, x, ratio, name, proportion, sounding):
     with pen.state():
         pen.no_fill()
         pen.stroke("#736d5a")
-        pen.stroke_weight(0.8)
+        pen.stroke_width(0.8)
         pen.circle(x, 743, 140)
         line(pen, left, 753, x + 65, 1.1)
         line(pen, left, 753, stop, 2.4, RED)
@@ -168,8 +168,8 @@ def draw_interval(pen, x, ratio, name, proportion, sounding):
         write(pen, name, x, 856, 24, INK, font_style="italic")
         pen.fill(DIM)
         pen.text_style(font_size=18, font_style="italic")
-        pen.text_along(proportion, shapes.sector(start="199deg", stop="341deg", inner=1, radius=81, x=x, y=741),
-                       "50%", text_anchor="middle", offset=2)
+        pen.text_on_path(proportion, shapes.sector(start="199deg", end="341deg", inner_radius=1, radius=81, x=x, y=741),
+                       "50%", text_anchor="middle", baseline_shift=2)
 
 
 @sketch(size=(2310, 2190), capture_at=0.36, tags=("Studies/Manuscripts", "Typography/Curved", "Motion/Waves"))
@@ -205,10 +205,10 @@ class FluddMonochord:
             + 0.19 * np.sin(3 * self.partial * pi * along) * self.swing(3 * self.partial))
         pen.no_fill()
         pen.stroke(INK)
-        pen.stroke_weight(0.72)
+        pen.stroke_width(0.72)
         pen.polygon(places, closed=False)
         pen.stroke("#984d3280")
-        pen.stroke_weight(0.85)
+        pen.stroke_width(0.85)
         for still in range(1, self.partial):
             pen.circle(*(STRING[0] + (STRING[1] - STRING[0]) * still / self.partial), 9)
         write(pen, "A living string, read beside the engraved world", 91, 1916, font_style="italic")
@@ -223,7 +223,7 @@ class FluddMonochord:
             along = np.linspace(0, 1, 160)
             pen.no_fill()
             pen.stroke(RED if sounds else "#64786f85")
-            pen.stroke_weight(1.7 if sounds else 1)
+            pen.stroke_width(1.7 if sounds else 1)
             pen.polygon(np.stack([left + (right - left) * along, y - height * np.sin(partial * pi * along)], axis=1),
                         closed=False)
             pen.no_stroke()

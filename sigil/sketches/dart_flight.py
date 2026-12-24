@@ -51,7 +51,7 @@ DART = lathe([(0, -30), (9, -26), (17, -9), (12, 18), (0, 52)], segments=20,
              material=material((0.90, 0.93, 1.0), roughness=0.12))
 # world.torus is always round, so a gate is a circle turned about the axis in five steps, which leaves
 # five sides; the wide crease has them shaded as one round.
-GATE = shape(solids.lathe(shapes.circle(x=26, radius=3), segments=5, start=0, stop="360deg", crease_angle="180deg"),
+GATE = shape(solids.lathe(shapes.circle(x=26, radius=3), segments=5, start=0, end="360deg", crease_angle="180deg"),
              material=material((0.86, 0.62, 0.28), roughness=0.35))
 SET = [
     RAIL,

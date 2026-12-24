@@ -293,7 +293,7 @@ def instrument(graphics):
     axis = 326
     graphics.no_fill()
     graphics.stroke(BLUE)
-    graphics.stroke_weight(1.25)
+    graphics.stroke_width(1.25)
     graphics.lines([(70, axis, 1740, axis), (85, 270, 230, 270), (85, 382, 230, 382)])
     graphics.rect(95, 285, 73, 82)
     graphics.lines([(x, 286, x, 367) for x in range(100, 164, 4)])
@@ -314,7 +314,7 @@ def instrument(graphics):
     graphics.polygon(ray * (1, -1) + (0, axis), closed=False)
     graphics.polygon(ray + (0, axis), closed=False)
 
-    graphics.stroke_weight(0.65)
+    graphics.stroke_width(0.65)
     graphics.lines([(1690, y, 1732, y + 16) for y in range(255, 396, 20)])
     graphics.lines([(x, 610, x, 630) for x in range(90, 1741, 24)])
     graphics.lines([(90, 610, 1740, 610), (882, 150, 882, 470), (859, 150, 905, 150), (859, 470, 905, 470)])
@@ -327,9 +327,9 @@ def response(graphics):
     """Three invented curves over a grid."""
     graphics.no_fill()
     graphics.stroke("#40536b")
-    graphics.stroke_weight(0.8)
+    graphics.stroke_width(0.8)
     graphics.lines([(x, 0, x, 174) for x in range(0, 611, 61)] + [(0, y, 610, y) for y in range(0, 175, 29)])
-    graphics.stroke_weight(1.5)
+    graphics.stroke_width(1.5)
     along = np.arange(306)
     for curve, ink in enumerate(("#c4c8c3", "#ae5992", "#aa3137")):
         peak = np.maximum(0, 1 - abs(along - 120 - curve * 16) / (40 + curve * 12)) ** 2
@@ -342,17 +342,17 @@ def rulers(magnification, edges, graphics):
     """Marks at the middle of each side, a bar 0.4 units of the specimen long and, with ``edges``, ticks along two."""
     width, height = graphics.width, graphics.height
     graphics.stroke("#d1d8cbaa")
-    graphics.stroke_weight(0.7)
+    graphics.stroke_width(0.7)
     for side in (-1, 1):
         graphics.lines([(width / 2 + side * 6, y, width / 2 + side * 22, y) for y in (25, height - 25)])
         graphics.lines([(x, height / 2 + side * 5, x, height / 2 + side * 18) for x in (20, width - 20)])
     end = 25 + min(width, height) * magnification * 0.4 / 5.2
     graphics.stroke("#edf1de")
-    graphics.stroke_weight(1.2)
+    graphics.stroke_width(1.2)
     graphics.lines([(25, height - 28, end, height - 28), (25, height - 33, 25, height - 23),
                     (end, height - 33, end, height - 23)])
     if edges:
-        graphics.stroke_weight(0.65)
+        graphics.stroke_width(0.65)
         graphics.lines([(x, 0, x, 10 if tick % 5 else 18) for tick, x in enumerate(np.linspace(25, width - 25, 41))])
         graphics.lines([(0, y, 8 if tick % 4 else 15, y) for tick, y in enumerate(np.linspace(24, height - 24, 25))])
 

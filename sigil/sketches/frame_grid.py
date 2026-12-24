@@ -73,8 +73,8 @@ def outline(pen, color, weight):
     """What is drawn next is a line of one colour and width, with nothing filled."""
     pen.no_fill()
     pen.stroke(color)
-    pen.stroke_weight(weight)
-    pen.stroke_cap("round")
+    pen.stroke_width(weight)
+    pen.stroke_linecap("round")
 
 
 def disc(pen, color, place, diameter):

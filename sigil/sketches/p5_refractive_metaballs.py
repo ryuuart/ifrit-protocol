@@ -114,7 +114,7 @@ def tendril(start, end, index, time, aside):
 
     path = Path()
     path.move_to(x, y)
-    path.curve_to(*control(0.28, curl + aside), *control(0.72, ripple - 0.58 * curl + aside), end_x, end_y)
+    path.bezier_curve_to(*control(0.28, curl + aside), *control(0.72, ripple - 0.58 * curl + aside), end_x, end_y)
     return path
 
 
@@ -129,13 +129,13 @@ class RefractiveMetaballs:
         def weave(paint, weight, aside):
             """A curve for every link, each adding its light to those it crosses."""
             canvas.stroke(paint)
-            canvas.stroke_weight(weight)
+            canvas.stroke_width(weight)
             for index, (start, end) in enumerate(LINKS):
                 canvas.instances(tendril(glass[start], glass[end], index, time, aside), [(0, 0)],
                                  blend_mode="plus-lighter")
 
         canvas.no_fill()
-        canvas.stroke_cap("round")
+        canvas.stroke_linecap("round")
         weave("rgb(30 205 255 / 11.8%)", 5, 0)
         ink = shader(INK)
         for aside in (-7, 0, 7):

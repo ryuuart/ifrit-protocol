@@ -116,11 +116,11 @@ def eye(inks) -> Graphics:
         """A soft edge: many see-through strokes, each wider than the last and that much further up."""
         for index, width in enumerate(widths):
             pen.stroke(tone(lightness, alpha))
-            pen.stroke_weight(width)
+            pen.stroke_width(width)
             pen.path(line.transformed((1, 0, 0, 1, 0, -rise * index)))
 
     pen = Graphics(WIDTH, HEIGHT)
-    pen.stroke_cap("round")
+    pen.stroke_linecap("round")
     pen.no_stroke()
     pen.fill(glow(820, (0, 0.30), (0.55, 0.17), (1, 0.03)))
     pen.rect(0, 0, WIDTH, HEIGHT)
@@ -143,7 +143,7 @@ def eye(inks) -> Graphics:
         pen.circle(*PUPIL, IRIS_RADIUS * 2)
         fibres = [0.44 + 0.12 * (fibre % 2) + motion.random(fibre, -0.015, 0.015, seed="fibre") for fibre in range(121)]
         with pen.layer(blend_mode="soft-light"):
-            pen.fill(Gradient.sweep(*PUPIL, tau / 4, tau / 4 + tau,
+            pen.fill(Gradient.conic(*PUPIL, tau / 4, tau / 4 + tau,
                                     [(fibre / 120, (grey, grey, grey)) for fibre, grey in enumerate(fibres)]))
             pen.circle(*PUPIL, IRIS_RADIUS * 2)
         pen.no_fill()
@@ -189,7 +189,7 @@ def lash(pen, root, lean, curl, weight):
     """A hair that sets out the way it leans, curls off it and thins to its tip."""
     hair = Path()
     hair.move_to(root.x, root.y)
-    hair.quad_to(root.x + lean[0] / 2, root.y + lean[1] / 2, root.x + lean[0] + curl[0], root.y + lean[1] + curl[1])
+    hair.quadratic_curve_to(root.x + lean[0] / 2, root.y + lean[1] / 2, root.x + lean[0] + curl[0], root.y + lean[1] + curl[1])
     pen.path(brush.ribbon(hair, (weight, weight * 0.1)))
 
 
@@ -223,7 +223,7 @@ class Spiral:
                 for ink, alpha, width in ((figure.glow, 0.14, 9), (figure.ink, 0.9, 1.3)):
                     with canvas.layer(blend_mode="plus-lighter"):
                         canvas.stroke(color.with_alpha(ink, alpha))
-                        canvas.stroke_weight(width)
+                        canvas.stroke_width(width)
                         canvas.path(burned)
         if progress < 1:
             with canvas.state(), canvas.layer(opacity=min(1, progress / 0.02, (1 - progress) / 0.04)):
@@ -260,10 +260,10 @@ class Card:
             width = max(1.4, credit.size / 70)
             with canvas.layer(blur=3):                  # a soft dark under the line holds it over a bright field
                 canvas.stroke("rgb(0 0 0 / 44%)")
-                canvas.stroke_weight(width + 3)
+                canvas.stroke_width(width + 3)
                 canvas.text(self.words, *place)
             canvas.stroke(credit.ink)
-            canvas.stroke_weight(width)
+            canvas.stroke_width(width)
             canvas.text(self.words, *place)
 
 

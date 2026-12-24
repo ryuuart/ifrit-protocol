@@ -261,8 +261,8 @@ def heights() -> Graphics:
 def fittings() -> Graphics:
     """What lies on the paint: covers with their screws, sockets for the lamps, vents, scratches and a sheen."""
     pen = Graphics(WIDTH, HEIGHT)
-    pen.stroke_cap("round")
-    pen.stroke_weight(1.3)
+    pen.stroke_linecap("round")
+    pen.stroke_width(1.3)
     for x, y, width, height, *_ in BANKS:
         pen.no_fill()
         pen.stroke("#8f7855")
@@ -279,10 +279,10 @@ def fittings() -> Graphics:
         pen.fill(color)
         pen.instances(Path.circle(0, 0, radius), lamps)
     pen.stroke("#746044")
-    pen.stroke_weight(0.5)
+    pen.stroke_width(0.5)
     pen.lines([(key.x + 4, y, key.x + 7, y) for key in KEYS for y in np.arange(5) * 3 + key.y + 11])
     pen.stroke("#9f8962")
-    pen.stroke_weight(0.55)
+    pen.stroke_width(0.55)
     for scratch in range(110):
         x, y = 25 + scratch * 143.11 % 1748, 1028 if scratch % 3 else 885
         pen.line(x, y, x + 4 + scratch % 14, y - scratch % 3)
@@ -397,18 +397,18 @@ LINES = [Path.polygon(corners, closed=False).transformed(turn.coefficients)
 def circuit() -> Graphics:
     pen = Graphics(ACROSS, DOWN)
     x, y = ACROSS / 2, DOWN / 2
-    pen.stroke_cap("round")
+    pen.stroke_linecap("round")
     pen.no_fill()
-    pen.stroke_weight(1.05)
+    pen.stroke_width(1.05)
     for index, line in enumerate(LINES):
         pen.stroke("#76d0a1" if index % 7 == 0 else "#398a58" if index % 3 == 0 else "#55b97e")
         pen.path(line)
     pen.stroke(GREEN)
-    pen.stroke_weight(1.6)
+    pen.stroke_width(1.6)
     for ring in range(4):
         pen.path(shapes.regular_polygon(8, start="22.5deg", radius=231 - ring * 3.8, x=x, y=y))
     pen.stroke("#74c991")
-    pen.stroke_weight(1)
+    pen.stroke_width(1)
     for rail in range(6):
         pen.line(x - 247, y - 9 + rail * 3, x + 247, y - 9 + rail * 3)
     pen.stroke(BRIGHT)
@@ -444,7 +444,7 @@ def letters():
 def glass() -> Graphics:
     """What lies on the tube: corners that fall away, the light of the room on it, and scratches."""
     pen = Graphics(ACROSS, DOWN)
-    pen.stroke_cap("round")
+    pen.stroke_linecap("round")
     pen.no_stroke()
     vignette(pen, 0.45, 0.45, 0.58, (0, "transparent"), (0.64, "transparent"), (1, (0.01, 0.01, 0.008, 0.78)),
              width=ACROSS, height=DOWN)
@@ -453,10 +453,10 @@ def glass() -> Graphics:
     pen.rect(5, 5, ACROSS - 10, DOWN - 10, 24)
     pen.no_fill()
     pen.stroke((0.5, 0.44, 0.28, 0.17))
-    pen.stroke_weight(1.3)
+    pen.stroke_width(1.3)
     pen.rect(7, 7, ACROSS - 14, DOWN - 14, 24)
     pen.stroke((0.4, 0.43, 0.32, 0.09))
-    pen.stroke_weight(0.4)
+    pen.stroke_width(0.4)
     for scratch in range(35):
         x, y = 18 + scratch * 113.71 % (ACROSS - 39), 20 + scratch * 179.91 % (DOWN - 42)
         pen.line(x, y, x + scratch % 5 + 1, y + 1)
@@ -502,8 +502,8 @@ class NostromoMonitor:
         if not TYPED[0] < time < TYPED[-1]:
             return
         graphics.no_fill()
-        graphics.stroke_cap("round")
-        graphics.stroke_weight(0.05 * TYPE_SIZE)
+        graphics.stroke_linecap("round")
+        graphics.stroke_width(0.05 * TYPE_SIZE)
         for letter, start in self.letters:
             if time > start:
                 graphics.stroke(with_alpha(GREEN, motion.clamp((time - start) / 0.022)))

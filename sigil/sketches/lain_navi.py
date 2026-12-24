@@ -177,7 +177,7 @@ def eye(graphics):
     x, y, radius = 740, 470, 104
     graphics.no_fill()
     graphics.stroke(EYE)
-    graphics.stroke_weight(14)
+    graphics.stroke_width(14)
     graphics.arc(x + 0.62 * radius, y, radius, 1.56 * radius, radians(-90), radians(90))
     graphics.arc(x - 0.62 * radius, y, radius, 1.56 * radius, radians(90), radians(270))
     graphics.line(x, y + 0.95 * radius, x, y + 1.5 * radius)
@@ -284,7 +284,7 @@ def face(evening):
         at(80, 172, 84, 30, **socket), at(176, 172, 84, 30, **socket),
         (at(x - 8, 179, 16, 16, border_radius=8, background="#b8dcff") for x in (122, 218)),
         at(136, 318, 68, 4, background="#02040c99"),
-        blur=4, opacity=computed(lambda: present() * motion.noise(evening(), 0.68, 1, frequency=2, seed=7, octaves=2)),
+        blur=4, opacity=computed(lambda: present() * motion.noise(evening(), 0.68, 1, frequency=2, seed=7, num_octaves=2)),
     )
 
 

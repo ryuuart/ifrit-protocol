@@ -199,7 +199,7 @@ def page():
             box(chosen, (text(name, classes="file") for name in FILES), flex_grow=1, padding=(15, 12, 0, 11)),
             flex_grow=1),
         flex_grow=1, background="white",
-        stroke=Stroke(white(0.45), alignment="outside"), outline=(1, "solid", black(0.35)), outline_offset=1,
+        stroke=Stroke(white(0.45), align="outside"), outline=(1, "solid", black(0.35)), outline_offset=1,
     )
 
 
@@ -212,7 +212,7 @@ def window():
         box(page(), caption(),
             classes="glass", left=150, top=84, width=600, height=440, padding=(31, 9, 9), border_radius=(6, 6, 0, 0),
             **window_glass(), **opening,
-            stroke=[Stroke(black(0.65), alignment="outside"), Stroke(white(0.55), alignment="inside")]),
+            stroke=[Stroke(black(0.65), align="outside"), Stroke(white(0.55), align="inside")]),
     ]
 
 

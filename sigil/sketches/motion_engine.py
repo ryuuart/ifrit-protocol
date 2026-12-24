@@ -51,7 +51,7 @@ STYLESHEET = [
 ]
 
 
-def advance():
+def step():
     """What each value holds at every tick of the one clock they all read."""
     time = signal(0.0)
     phase = computed(lambda: motion.loop(time(), 1))

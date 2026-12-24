@@ -27,7 +27,7 @@ EYE = camera((0, 520, 1000), fov=radians(34))
 LEFT, RIGHT = -400, 470
 GROUND = (0.04, 0.04, 0.062)
 
-STAR = shapes.star(radius=95, inner=44 / 95, y=95 * (1 - cos(pi / 5)) / 2)  # As far above the middle as below it.
+STAR = shapes.star(radius=95, inner_radius=44 / 95, y=95 * (1 - cos(pi / 5)) / 2)  # As far above the middle as below it.
 VASE = [(46 + 34 * sin(3.1 * t + 0.4) + 18 * sin(8 * t), 240 * (t - 0.5)) for t in (step / 24 for step in range(25))]
 KNOT = curves.curve([(RIGHT + 250 * cos(turn), 105 * sin(3 * turn), 250 * sin(turn))
                      for turn in (tau * step / 10 for step in range(10))], closed=True)
@@ -85,7 +85,7 @@ def line(graphics):
     """The curve itself, drawn over the bodies where the camera sees it."""
     graphics.no_fill()
     graphics.stroke((1, 1, 1, 0.35))
-    graphics.stroke_weight(1.2)
+    graphics.stroke_width(1.2)
     graphics.path(curves.project(KNOT, EYE, WIDTH, HEIGHT))
 
 

@@ -64,7 +64,7 @@ class Key(NamedTuple):
 def sampled(outline):
     """The points of an outline at equal distances along it."""
     distances = np.linspace(0, outline.length(), SAMPLES, endpoint=not outline.is_closed())
-    return np.array([outline.sample(distance)[:2] for distance in distances])
+    return np.array([outline.point_at_length(distance)[:2] for distance in distances])
 
 
 def aligned(points, others):
@@ -101,7 +101,7 @@ def paint(graphics, key):
         graphics.fill(key.color)
     else:
         graphics.stroke(key.color)
-        graphics.stroke_weight(key.width)
+        graphics.stroke_width(key.width)
     graphics.path(key.outline)
 
 
@@ -117,18 +117,18 @@ def shown(*runs):
 # The runs.
 
 STAR_TO_CIRCLE = blend(
-    Key(shapes.star(5, inner=30 / 70, radius=62, x=80, y=MIDDLE), "#ff6b4d"),
+    Key(shapes.star(5, inner_radius=30 / 70, radius=62, x=80, y=MIDDLE), "#ff6b4d"),
     Key(shapes.circle(radius=56, x=LAST, y=MIDDLE), "#4d9eff"),
     steps=8)
 
 WAYPOINT = blend(
-    Key(shapes.star(4, inner=28 / 70, radius=62, x=80, y=MIDDLE), "#ffd940"),
+    Key(shapes.star(4, inner_radius=28 / 70, radius=62, x=80, y=MIDDLE), "#ffd940"),
     Key(shapes.superellipse(log2(3.6), radius=54, x=WIDTH / 2, y=MIDDLE - 28), "#59ffa6"),
-    Key(shapes.star(12, inner=52 / 66, radius=58, x=LAST, y=MIDDLE), "#bf66ff"),
+    Key(shapes.star(12, inner_radius=52 / 66, radius=58, x=LAST, y=MIDDLE), "#bf66ff"),
     steps=5, smooth=True)
 
 THINNING = blend(
-    Key(shapes.star(6, inner=40 / 72, radius=62, x=80, y=MIDDLE), "#33e6ff", 6),
+    Key(shapes.star(6, inner_radius=40 / 72, radius=62, x=80, y=MIDDLE), "#33e6ff", 6),
     Key(shapes.circle(radius=56, x=LAST, y=MIDDLE), "#ff59bf", 1),
     steps=14, smooth=True)
 
@@ -141,7 +141,7 @@ def wave(x0, y0, x1, y1, swing, times):
     """An open line from one point to another that swings about the straight way there."""
     def at(share):
         return lerp(x0, x1, share), lerp(y0, y1, share) + swing * sin(tau * times * share)
-    return shapes.parametric(at, stop=1, samples=96)
+    return shapes.parametric(at, end=1, samples=96)
 
 
 RIBBON = blend(
@@ -155,8 +155,8 @@ MARKS = int(SPIRAL.length() // SPACING) + 1
 
 def beads(offset_rotate):
     """A star of three points becoming one of seven along the spiral, from its one end to the other."""
-    marks = blend(Key(shapes.star(3, inner=16 / 34, radius=30), "#ffe64df2"),
-                  Key(shapes.star(7, inner=12 / 30, radius=26), "#6680fff2"), steps=MARKS - 2, smooth=True)
+    marks = blend(Key(shapes.star(3, inner_radius=16 / 34, radius=30), "#ffe64df2"),
+                  Key(shapes.star(7, inner_radius=12 / 30, radius=26), "#6680fff2"), steps=MARKS - 2, smooth=True)
     return [mark._replace(outline=mark.outline.transformed(place.transform.coefficients))
             for mark, place in zip(marks, arrange.along(SPIRAL, MARKS, offset_rotate=offset_rotate))]
 

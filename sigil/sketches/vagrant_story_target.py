@@ -63,10 +63,10 @@ ATTACKER_AGILITY, ENEMY_AGILITY = 36, 35
 
 BONE, CYAN, AMBER, BLOOD = "#e8e4d8", "#7fd8e8", "#d8a038", "#a81820"
 STYLESHEET = [
-    rule(".plate", position="absolute", stroke="rgb(232 228 216 / 55%)", stroke_width=2, stroke_alignment="center"),
+    rule(".plate", position="absolute", stroke="rgb(232 228 216 / 55%)", stroke_width=2, stroke_align="center"),
     rule(".placed", position="absolute"),
     rule(".gauge", position="absolute", left=122, width=276, height=28, padding=4, background="rgb(8 10 18 / 86%)",
-         stroke="rgb(232 228 216 / 72%)", stroke_width=2, stroke_alignment="inside"),
+         stroke="rgb(232 228 216 / 72%)", stroke_width=2, stroke_align="inside"),
     rule(".words", position="absolute", image_rendering="pixelated", filter="drop-shadow(3px 3px 0 black)"),
 ]
 

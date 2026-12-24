@@ -107,7 +107,7 @@ STYLESHEET = [
     rule(".panel", border_radius=4, background=linear_gradient(*STONE), box_shadow=[
         Shadow(0, 7, 16, color="#000000a6"), Shadow(-1.2, -2.2, 4, 4.3, color="#00000080", inset=True),
         Shadow(1.2, 2.2, 4, 4.3, color=with_alpha(LIT, 0.27), inset=True)],
-         stroke=[Stroke(DIM, 1, alignment="inside"), Stroke(BRONZE, 2)]),
+         stroke=[Stroke(DIM, 1, align="inside"), Stroke(BRONZE, 2)]),
     rule(".rivet", width=6, height=6, border_radius=3,
          background=radial_gradient(LIT, (BRONZE, 0.7), DIM, shape="circle", size="farthest-side")),
 ]

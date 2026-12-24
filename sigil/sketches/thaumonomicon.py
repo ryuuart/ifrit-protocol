@@ -81,7 +81,7 @@ STYLESHEET = [
     rule(".hidden", background=linear_gradient("#c6c1c8", "#86818b")),
     rule(".dark", inset=0, border_radius=6, background="black"),
     rule(".round", border_radius=PLATE),
-    rule(".spikes", background="#7d7882", border_shape=shapes.star(8, inner=0.74, waist=0.15)),
+    rule(".spikes", background="#7d7882", border_shape=shapes.star(8, inner_radius=0.74, waist=0.15)),
     rule(".wire", inset=0, stroke_width=5),
     rule(".arrow", border_shape=shapes.polygon([(0, 0), (16, 9), (0, 18)]), transform_origin="right center"),
     rule(".tooltip", background="#100010f0", outline=(2, "solid", "#5000ff4f"), outline_offset=-3),

@@ -38,7 +38,7 @@ STYLESHEET = [
     rule(".label", font_size=16, letter_spacing=1),
     rule(".caption", font_size=10, letter_spacing=0.8, color="#afc0de"),
     rule(".note", font_size=10, letter_spacing=0.4, color="#8da0c4"),
-    rule(".glint", position="absolute", background="white", border_shape=shapes.star(4, inner=0.1)),
+    rule(".glint", position="absolute", background="white", border_shape=shapes.star(4, inner_radius=0.1)),
     rule(".fades", transition="opacity 500ms quad-out", starting_style=dict(opacity=0)),
     rule(".rises", transition="opacity 400ms quad-out, translate_y 550ms quint-out",
          starting_style=dict(opacity=0, translate_y=14)),
@@ -57,7 +57,7 @@ def edge(color, x=0, y=0, blur=0, width=None):
             graphics.translate(x, y)
             graphics.no_fill()
             graphics.stroke(color)
-            graphics.stroke_weight(width)
+            graphics.stroke_width(width)
             graphics.path(placed.outline)
 
     return step
@@ -103,7 +103,7 @@ fn shade(at: vec2<f32>) -> vec4<f32> {
 
 def metal(fold, haze=0.16, rim=0):
     """A folded sheet that reflects a studio, over the whole outline or, with a ``rim``, that wide just outside it."""
-    covered = paint.stroke("black", rim, alignment="outside") if rim else paint.fill("black")
+    covered = paint.stroke("black", rim, align="outside") if rim else paint.fill("black")
     past = rim + 1  # The reflection runs on past the box, for a rim and for letters that swell over their line.
 
     def step(graphics, placed):
@@ -134,7 +134,7 @@ GLASS = [
     paint.fill(linear_gradient("#263d58", ("#102035", 0.25), ("#060d1b", 0.54), "#1b3552")),
     edge("#000000c7", 0, 3, 6),
     raised(1.3, 0.65, (0.65, 0.82, 1, 0.65), (0.01, 0.025, 0.055)),
-    paint.stroke("#06101d", 1.1, alignment="outside"),
+    paint.stroke("#06101d", 1.1, align="outside"),
 ]
 
 
@@ -250,7 +250,7 @@ def wordmark():
         paint.shadow(Shadow(0, 3, 2.5, color="#000000e6")),
         metal(0.58),
         raised(1.5, 0.7, (1, 1, 1, 0.9), (0.02, 0.04, 0.08, 0.9)),
-        paint.stroke((0.01, 0.025, 0.05, 0.9), 0.65, alignment="outside"),
+        paint.stroke((0.01, 0.025, 0.05, 0.9), 0.65, align="outside"),
     ])
 
 
@@ -300,7 +300,7 @@ def footer():
                   paint.shadow(Shadow(0, 6, 10, color="#00000073")),
                   metal(0.25, haze=0.52),
                   raised(2.2, 1.25, "#ffffff80", "#000000a6"),
-                  paint.stroke("#10141a", alignment="outside"),
+                  paint.stroke("#10141a", align="outside"),
               ])
     return row(
         orb(),

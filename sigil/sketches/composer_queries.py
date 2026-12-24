@@ -141,6 +141,6 @@ class ComposerQueries:
         probe.path(Path.circle(x, y, 5))
         probe.no_fill()
         probe.stroke("white")
-        probe.stroke_weight(1.5)
+        probe.stroke_width(1.5)
         probe.path(Path.circle(x, y, 10))
         return stack(self.context.tree, self.answers, probe)

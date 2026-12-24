@@ -138,7 +138,7 @@ def draw_bars(graphics):
     plane(graphics, RED, (40, 1025), (858, 1025), (858, 1156), (40, 1156))
     graphics.no_fill()
     graphics.stroke(BLACK)
-    graphics.stroke_weight(1.1)
+    graphics.stroke_width(1.1)
     for wave in range(6):
         graphics.ellipse(667, 539, 170 + 22 * wave, 98 + 16 * wave)
     plane(graphics, BLACK, (565, 493), (858, 437), (858, 470), (565, 528))
@@ -158,7 +158,7 @@ def draw_tower(graphics):
     """Rings that shrink along the axis, joined by straight beams that lean both ways."""
     def lines(ends, light, weight):
         graphics.stroke(tone(light))
-        graphics.stroke_weight(weight)
+        graphics.stroke_width(weight)
         graphics.lines(ends)
 
     def beams(stage, begin, end):
@@ -222,7 +222,7 @@ def draw_house(graphics, index, height):
     plane(graphics, tone(0.58 + 0.01 * index), (x, top), (x + 12, top - 7), (right + 12, top - 15), (right, top - 10))
     plane(graphics, tone(0.33), (right, top - 10), (right + 12, top - 15), (right + 12, y - 17), (right, y - 10))
     graphics.stroke(tone(0.62))
-    graphics.stroke_weight(0.6)
+    graphics.stroke_width(0.6)
     for course in np.arange(top + 7, y - 5, 7.5):
         graphics.line(x + 1, course, right - 1, course - 9)
     for row in range(int((y - top) / 20) - 1):
@@ -234,10 +234,10 @@ def draw_house(graphics, index, height):
             graphics.fill(tone(0.66))
             graphics.rect(left + 0.8, head + 0.9, 2.2, 8.8)
             graphics.stroke(tone(0.57))
-            graphics.stroke_weight(0.5)
+            graphics.stroke_width(0.5)
             graphics.line(left - 1, head + 11.5, left + 7, head + 10.1)
     graphics.stroke(tone(0.06))
-    graphics.stroke_weight(1.1)
+    graphics.stroke_width(1.1)
     graphics.line(x + 8, top, x + 8, top - 19)
     graphics.line(x + 3, top - 15, x + 31, top - 23)
 
@@ -251,7 +251,7 @@ def draw_street(graphics):
         draw_house(graphics, index, HOUSES[index])
     graphics.no_fill()
     graphics.stroke(tone(0.1))
-    graphics.stroke_weight(0.65)
+    graphics.stroke_width(0.65)
     for wire in range(4):
         graphics.bezier(-5, 13 + 15 * wire, 121, -13 + 14 * wire, 264, -60 + 13 * wire, 408, -84 + 12 * wire)
 
@@ -268,7 +268,7 @@ def draw_marks(graphics):
     """Register marks, two rules, and the wear along the fold and the right edge."""
     graphics.no_fill()
     graphics.stroke(tone(0.3))
-    graphics.stroke_weight(0.6)
+    graphics.stroke_width(0.6)
     for x in (23, WIDTH - 23):
         for y in (23, HEIGHT - 23):
             graphics.circle(x, y, 11)
@@ -280,7 +280,7 @@ def draw_marks(graphics):
     for y in range(90, 1118, 79):
         graphics.bezier(451, y, 453, y + 12, 460, y + 26, 455, y + 45)
     graphics.stroke(with_alpha(tone(0.68), 0.38))
-    graphics.stroke_weight(0.45)
+    graphics.stroke_width(0.45)
     for scratch in range(9):
         graphics.line(855 - 0.41 * scratch, 43, 855 - 0.43 * scratch, 984)
     graphics.no_stroke()
@@ -323,7 +323,7 @@ LINES = [
 def plate(draw):
     """A sheet-sized graphics that one function has drawn on."""
     graphics = Graphics(*SIZE)
-    graphics.stroke_cap("round")
+    graphics.stroke_linecap("round")
     draw(graphics)
     return graphics
 

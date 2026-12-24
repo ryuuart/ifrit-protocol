@@ -147,7 +147,7 @@ class Conic:
             math.atan2(1 + self.eccentricity * math.cos(around), self.eccentricity * math.sin(around)))
 
     def path(self, start=0, stop=360):
-        return shapes.parametric(self.at, start=start, stop=stop, samples=361)
+        return shapes.parametric(self.at, start=start, end=stop, samples=361)
 
 
 def toward(place, bearing, distance):
@@ -244,9 +244,9 @@ def label(pen, words):
     """Words along an orbit, turned over where they would stand on their heads."""
     path = ORBITS[words["orbit"]].path(words["from"], words["to"])
     pen.fill(words["color"])
-    pen.text_along(pen.text_layout(words["text"], font_size=words.get("size", 8.5),
+    pen.text_on_path(pen.text_layout(words["text"], font_size=words.get("size", 8.5),
                                    letter_spacing=words.get("spacing", 1.3)),
-                   path, words["at"], text_anchor="middle", side="auto", offset=words["offset"])
+                   path, words["at"], text_anchor="middle", side="auto", baseline_shift=words["offset"])
 
 
 def draw_marks(pen):
@@ -261,7 +261,7 @@ def draw_marks(pen):
             if not mark["filled"]:
                 pen.no_fill()
                 pen.stroke(mark["color"])
-                pen.stroke_weight(1.2)
+                pen.stroke_width(1.2)
             pen.path(shapes.regular_polygon(4, radius=4.5, x=x, y=y))
 
     x, y = standing(MAP["mun"])
@@ -294,7 +294,7 @@ def draw_burn(pen):
             pen.fill(color if filled else color + "38")
             if not filled:
                 pen.stroke(color)
-                pen.stroke_weight(1.8)
+                pen.stroke_width(1.8)
             pen.path(shapes.arrow(*toward(hub, bearing, 9), *toward(hub, bearing, 9 + length), width=4.5,
                                   head_width=15, head_length=14))
 
@@ -303,11 +303,11 @@ def draw_burn(pen):
     for bearing, alpha, inner in ((between, "", 6.4 / 9), (between + 180, "9e", 6.8 / 9)):
         with pen.state():
             pen.stroke(NORMAL + "bf")
-            pen.stroke_weight(2)
+            pen.stroke_width(2)
             pen.line(*toward(hub, bearing, 11), *toward(hub, bearing, 31))
         x, y = toward(hub, bearing, 40)
         pen.fill(NORMAL + alpha)
-        pen.path(shapes.sector(inner=inner, radius=9, x=x, y=y))
+        pen.path(shapes.sector(inner_radius=inner, radius=9, x=x, y=y))
         if not alpha:
             pen.circle(x, y, 6)
 
@@ -315,14 +315,14 @@ def draw_burn(pen):
     pen.circle(*hub, 40)
     pen.fill("#12181ccc")
     pen.stroke("#f0f4f5")
-    pen.stroke_weight(1.6)
+    pen.stroke_width(1.6)
     pen.circle(*hub, 19)
 
 
 def on_the_map():
     pen = Graphics(*SIZE)
     pen.no_stroke()
-    pen.text_font(SANS)
+    pen.text_style(SANS)
     for words in MAP["labels"]:
         label(pen, words)
     draw_marks(pen)
@@ -335,7 +335,7 @@ def on_the_map():
 
 def plate(metal, *children, border_radius=4, **declared):
     """A sheet of metal, from the colour of its top to that of its foot."""
-    return box(*children, background=linear_gradient(*metal), stroke=KEYLINE, stroke_alignment="inside",
+    return box(*children, background=linear_gradient(*metal), stroke=KEYLINE, stroke_align="inside",
                border_radius=border_radius, **declared)
 
 
@@ -383,7 +383,7 @@ def dial(readings):
     """All that lies over the globe, about its middle: the ladder, the two tapes with their needles, and the level."""
     pen = Graphics(2 * RIM, 2 * RIM)
     pen.no_stroke()
-    pen.text_font(SANS)
+    pen.text_style(SANS)
     pen.translate(RIM, RIM)
     with pen.state(), pen.layer(clip=Path.circle(0, 0, BALL)):
         draw_ladder(pen, readings)
@@ -392,8 +392,8 @@ def dial(readings):
         with pen.state():
             pen.fill(color)
             pen.stroke("#2a3034")
-            pen.stroke_weight(0.9)
-            pen.path(shapes.sector(start=f"{start}deg", stop=f"{stop}deg", inner=0.845, radius=BEZEL))
+            pen.stroke_width(0.9)
+            pen.path(shapes.sector(start=f"{start}deg", end=f"{stop}deg", inner_radius=0.845, radius=BEZEL))
     pen.fill("#c6cfd3d9")
     for first in (150, -30):
         for step in range(11):
@@ -404,14 +404,14 @@ def dial(readings):
 
     for words, at, side, size, offset in readings["words"]:
         pen.fill("#e8edef" if size > 8 else "#b9c2c6")
-        pen.text_along(pen.text_layout(words, font_size=size, letter_spacing=1.1),
-                       shapes.circle(radius=0.94 * BEZEL), at, text_anchor="middle", side=side, offset=offset)
+        pen.text_on_path(pen.text_layout(words, font_size=size, letter_spacing=1.1),
+                       shapes.circle(radius=0.94 * BEZEL), at, text_anchor="middle", side=side, baseline_shift=offset)
     pen.fill("#eaf4f8d9")
     heading = -readings["yaw"] / 4  # the letters turn a quarter as far as the ball
     for letter, bearing in zip("NESW", range(-90, 270, 90)):
-        rim = shapes.sector(start=heading, stop=heading + math.tau, inner=1, radius=0.83 * BALL)
+        rim = shapes.sector(start=heading, end=heading + math.tau, inner_radius=1, radius=0.83 * BALL)
         words = pen.text_layout(letter, font_size=9, font_weight=700, letter_spacing=0.6)
-        pen.text_along(words, rim, f"{bearing % 360 / 3.6}%", text_anchor="middle", side="auto", offset=2)
+        pen.text_on_path(words, rim, f"{bearing % 360 / 3.6}%", text_anchor="middle", side="auto", baseline_shift=2)
 
     pen.fill(GOLD)
     pen.polygon([(-18.4, -3.1), (0, 8.8), (18.4, -3.1), (16.7, -7.3), (0, 2.6), (-16.7, -7.3)])
@@ -422,8 +422,8 @@ def dial(readings):
 
 def draw_hand(pen, bearing, width, inner, radius=BEZEL):
     """A thin wedge of a ring, so many degrees wide."""
-    pen.path(shapes.sector(start=math.radians(bearing - width / 2), stop=math.radians(bearing + width / 2),
-                           inner=inner, radius=radius))
+    pen.path(shapes.sector(start=math.radians(bearing - width / 2), end=math.radians(bearing + width / 2),
+                           inner_radius=inner, radius=radius))
 
 
 def navball():
@@ -434,7 +434,7 @@ def navball():
                    yaw=readings["yaw"], pitch=readings["pitch"], roll=readings["roll"])
     window = dict(border_radius=4, background="#1c1e20", stroke="#9aa2a6", stroke_width=1.2)
     metal = linear_gradient("145deg", ("#c8cdd0", 0.1), ("#8b9296", 0.46), ("#5a6165", 0.9))
-    left = shapes.sector(start="-72deg", stop="0deg", inner=1, radius=BEZEL + 16, x=x, y=y)
+    left = shapes.sector(start="-72deg", end="0deg", inner_radius=1, radius=BEZEL + 16, x=x, y=y)
     return [
         disc(x, y, BEZEL, background=metal, stroke="#2a3034", stroke_width=1.2),
         disc(x, y, BALL + 5, background="#171b1e"),
@@ -449,7 +449,7 @@ def navball():
             border_shape=DOWN),
         (box(text(name, font_size=10, font_weight=700), classes="placed centred", left=at, top=y - BEZEL + 4,
              width=40, height=20, border_radius=3, background=linear_gradient(top, bottom), stroke="#e8edef80",
-             stroke_alignment="inside")
+             stroke_align="inside")
          for name, at, top, bottom in (("RCS", x - BEZEL - 6, "#97d067", "#73ac43"),
                                        ("SAS", x + BEZEL - 34, "#9bcdd4", "#77a9b0"))),
         filament(left, "#7fe33f", "#ebffda", 0.5),
@@ -473,7 +473,7 @@ def part(glyph, count, fuel):
                 background=linear_gradient("#7a8214", "#666c0a")),
             text("LiquidFuel", font_size=9),
             classes="centred", position="relative", width=96, height=13, background="#14181b", stroke="#3b4147",
-            stroke_alignment="inside"),
+            stroke_align="inside"),
         classes="middle", gap=10,
     )
 
@@ -496,7 +496,7 @@ def tape(name, reading, top):
         text(name, classes="placed bold", left=4, top=1, font_size=8, color="#c7d0d5"),
         caret(6 + 84 * reading, 9, 8, TAB),
         classes="placed", left=168, top=top, width=106, height=16, border_radius=2, background="#1b1f22",
-        stroke="#454c51", stroke_alignment="inside",
+        stroke="#454c51", stroke_align="inside",
     )
 
 
@@ -515,7 +515,7 @@ def staging():
                 text("STAGE", classes="bold", font_size=9, flex_grow=1), row(digits, gap=2),
                 classes="middle", flex_grow=1, gap=5, padding=(0, 6)),
             classes="placed", left=8, top=756, width=152, height=38, border_radius=3, overflow="hidden",
-            background="#2a2e31", stroke="#4a5157", stroke_alignment="inside"),
+            background="#2a2e31", stroke="#4a5157", stroke_align="inside"),
         tape("ROLL", panel["roll"], 756),
         tape("YAW", panel["yaw"], 778),
         classes="whole", color="#f0f3f0",
@@ -525,12 +525,12 @@ def staging():
 def draw_climb(pen, reading):
     """The dial of the vertical speed, about its middle."""
     pen.no_stroke()
-    pen.text_font(SANS)
+    pen.text_style(SANS)
     pen.translate(38, 38)
     with pen.state():
         pen.fill(Gradient.radial(-7.4, -13.3, 52.3, [(0, "#f2f4f5"), (0.7, "#d3d8db"), (1, "#9aa2a7")]))
         pen.stroke("#33393e")
-        pen.stroke_weight(1.4)
+        pen.stroke_width(1.4)
         pen.circle(0, 0, 74)
     pen.fill("#3a4046")
     for index in range(13):
@@ -558,13 +558,13 @@ def altimeter():
         box(classes="placed", left=0, top=0, width=11, height=82, background=HAZARD),
         (box(text(figure, classes="lcd", font_size=20, color=color), classes="placed window", left=18 + 28 * index,
              top=8, width=26, height=34, background=linear_gradient(top, bottom), stroke="#50585e",
-             stroke_alignment="inside")
+             stroke_align="inside")
          for index, (figure, color, top, bottom) in enumerate(figures)),
         box(box(classes="placed", left=2, top=8, width=230, height=12, background=ruled("#e8f4fad9", 5, 0.9)),
             text(gauge["tape"], classes="placed bold", left=6, top=1, font_size=8, letter_spacing=1.4,
                  color="#eaf4fa"),
             caret(30 + 190 * gauge["depth"], 9, 8, "white"),
-            classes="placed", left=18, top=48, width=238, height=22, stroke="#18333f", stroke_alignment="inside",
+            classes="placed", left=18, top=48, width=238, height=22, stroke="#18333f", stroke_align="inside",
             background=linear_gradient("#2e6e9e", "#4e9cc8", "#1e4e72")),
         image(climb, classes="placed", left=262, top=4),
         classes="placed", left=430, top=6, width=356, height=82, overflow="hidden",
@@ -640,11 +640,11 @@ def draw_face(pen):
         pen.fill("#141414")
         pen.circle(x, 71.5, 6.4)
     pen.fill("#2e3a18")
-    pen.path(shapes.sector(start="20deg", stop="160deg", radius=12, x=92, y=91))
+    pen.path(shapes.sector(start="20deg", end="160deg", radius=12, x=92, y=91))
     pen.fill(Gradient.linear(54, 42, 130, 118, [(0, "#bfe0d857"), (0.55, "#6e9a941a"), (1, "#2e4a4642")]))
     pen.stroke("#e8ecea")
-    pen.stroke_weight(1.4)
-    pen.path(shapes.sector(start="150deg", stop="390deg", radius=38, x=92, y=80))
+    pen.stroke_width(1.4)
+    pen.path(shapes.sector(start="150deg", end="390deg", radius=38, x=92, y=80))
 
 
 def pilot():

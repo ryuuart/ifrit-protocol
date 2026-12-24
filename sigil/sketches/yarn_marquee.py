@@ -115,7 +115,7 @@ def seen(place, way, reach):
 def ticks(curve):
     def draw(graphics):
         graphics.stroke(TICK)
-        graphics.stroke_weight(1.6)
+        graphics.stroke_width(1.6)
         graphics.no_fill()
         for place in stations(curve)[::TICK_EVERY]:
             graphics.path(seen(place, across(curve, place), WIDTH / 2))
@@ -134,11 +134,11 @@ def strip(curve):
         for index in range(STATIONS):
             place = places[round(index * STEPS / STATIONS)]
             x = 28 + index * (graphics.width - 56) / (STATIONS - 1)
-            _, _, angle = seen(place, across(curve, place), 1).sample(0)
+            _, _, angle = seen(place, across(curve, place), 1).point_at_length(0)
             right, down = 18 * cos(angle), 18 * sin(angle)
-            graphics.stroke_weight(2)
+            graphics.stroke_width(2)
             graphics.line(x - right, middle - down, x + right, middle + down)
-            graphics.stroke_weight(0)
+            graphics.stroke_width(0)
             graphics.circle(x + right, middle + down, 5)
     return draw
 

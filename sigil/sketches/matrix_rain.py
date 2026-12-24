@@ -124,7 +124,7 @@ class Rain:
 
         with graphics.state():
             graphics.no_stroke()
-            graphics.translate(*(motion.noise(time, -2 * plane.sway, 0, frequency=0.06, octaves=2, seed=f"{seed} {way}")
+            graphics.translate(*(motion.noise(time, -2 * plane.sway, 0, frequency=0.06, num_octaves=2, seed=f"{seed} {way}")
                                  for way in ("across", "down")))
             for index, mark in enumerate(self.marks):
                 here = (shown == index) & (light > 0.004)

@@ -57,8 +57,8 @@ STYLESHEET = [
 def outlined(graphics, color, width):
     graphics.no_fill()
     graphics.stroke(color)
-    graphics.stroke_weight(width)
-    graphics.stroke_cap("round")
+    graphics.stroke_width(width)
+    graphics.stroke_linecap("round")
 
 
 # The star, read by distance.
@@ -70,11 +70,11 @@ def bowed_star():
     `shapes.star` has a waist too, which draws a side in square to it rather than toward the centre.
     """
     x, y = WIDTH / 2, HEIGHT / 2
-    points = shapes.star(5, inner=0.46, radius=90, x=x, y=y).points()
+    points = shapes.star(5, inner_radius=0.46, radius=90, x=x, y=y).points()
     path = Path()
     path.move_to(*points[0])
     for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
-        path.quad_to((x0 + x1) / 2 * (1 - BOW) + x * BOW, (y0 + y1) / 2 * (1 - BOW) + y * BOW, x1, y1)
+        path.quadratic_curve_to((x0 + x1) / 2 * (1 - BOW) + x * BOW, (y0 + y1) / 2 * (1 - BOW) + y * BOW, x1, y1)
     path.close()
     return path
 
@@ -110,7 +110,7 @@ def stations(graphics):
 def past_the_ends(graphics):
     """Twelve distances from before the start to past the end, held at the ends and going round."""
     distances = [LENGTH * (-0.2 + 1.4 * step / 11) - HAIR for step in range(12)]
-    held = [arrange.Placement(*STAR.sample(distance)).transform.apply(0, 11) for distance in distances]
+    held = [arrange.Placement(*STAR.point_at_length(distance)).transform.apply(0, 11) for distance in distances]
     round_again = [arrange.on_path(STAR, distance).transform.apply(0, -11) for distance in distances]
 
     outlined(graphics, FAINT, 1.2)
@@ -134,7 +134,7 @@ def corners(path):
     what lies between them, and what it takes for a corner is not to be said.
     """
     walked, whole = Path(), path.length()
-    draws = {"M": walked.move_to, "L": walked.line_to, "Q": walked.quad_to, "C": walked.curve_to, "Z": walked.close}
+    draws = {"M": walked.move_to, "L": walked.line_to, "Q": walked.quadratic_curve_to, "C": walked.bezier_curve_to, "Z": walked.close}
     for command, numbers in path.segments():
         draws[command](*numbers)
         if (distance := walked.length()) > whole - HAIR:
@@ -184,7 +184,7 @@ def kept(stretches, color):
         graphics.path(STAR)
         outlined(graphics, color, 3)
         for start, end in stretches:
-            graphics.dash([end - start, LENGTH - (end - start)], -start)
+            graphics.stroke_dasharray([end - start, LENGTH - (end - start)], -start)
             graphics.path(STAR)
     return draw
 
@@ -217,7 +217,7 @@ def band(across, side="both"):
     def draw(graphics):
         graphics.fill(WARM + "57")
         graphics.stroke(WARM)
-        graphics.stroke_weight(1.3)
+        graphics.stroke_width(1.3)
         graphics.path(region)
         outlined(graphics, COOL, 1.4)
         graphics.path(HEXAGON)

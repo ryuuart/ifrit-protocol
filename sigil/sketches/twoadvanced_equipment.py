@@ -109,15 +109,15 @@ def emblem(pen, x, y, radius, ink, ground=None):
             pen.circle(0, 0, 1.9)
         pen.no_fill()
         pen.stroke(ink)
-        pen.stroke_weight(0.16)
+        pen.stroke_width(0.16)
         pen.circle(0, 0, 1.84)
         for start, stop in (("186deg", "354deg"), ("6deg", "174deg")):
-            pen.path(shapes.sector(start=start, stop=stop, inner=1, radius=0.69))
-        pen.stroke_weight(0.1)
+            pen.path(shapes.sector(start=start, end=stop, inner_radius=1, radius=0.69))
+        pen.stroke_width(0.1)
         pen.polygon([(-0.46, -0.27), (0.42, -0.27), (0.42, -0.05), (-0.46, -0.05)], closed=False)
         pen.polygon([(0.46, 0.1), (-0.42, 0.1), (-0.42, 0.32), (0.46, 0.32)], closed=False)
         pen.stroke(with_alpha(ink, 0.8))
-        pen.stroke_weight(0.045)
+        pen.stroke_width(0.045)
         pen.line(-0.46, -0.16, 0.34, -0.16)
         pen.line(-0.34, 0.21, 0.46, 0.21)
 
@@ -146,7 +146,7 @@ WORDMARK = [("2", 62.6, 11.2), ("A", 74, 12.6), ("D", 85.2, 10.8), ("V", 95.2, 1
 def wordmark(pen, top, height, color):
     pen.no_fill()
     pen.stroke(color)
-    pen.stroke_weight(0.2)
+    pen.stroke_width(0.2)
     for letter, left, width in WORDMARK:
         with pen.state():
             pen.translate(left, top)
@@ -247,7 +247,7 @@ def plate(pen):
         meter(pen)
         scan_lines(pen)
         pen.stroke("#d8bcc066")
-        pen.stroke_weight(0.5)
+        pen.stroke_width(0.5)
         pen.line(36, 33, 85, 82)
         pen.no_stroke()
         for x, y, radius, alpha in ((162.7, 148.4, 13.4, 0.8), (141, 155, 9.4, 0.4), (178.3, 136, 6.8, 0.4)):
@@ -292,7 +292,7 @@ def meter(pen):
 
 def ring(pen, outer, inner, paint, start=0.0, stop="360deg"):
     pen.fill(paint)
-    pen.path(shapes.sector(start=start, stop=stop, inner=inner / outer, radius=outer, x=130, y=125))
+    pen.path(shapes.sector(start=start, end=stop, inner_radius=inner / outer, radius=outer, x=130, y=125))
 
 
 def mark(pen):
@@ -330,7 +330,7 @@ def mark(pen):
     polygon(pen, SHADE, (90.5, 112), (90.5, 109.5), (93, 108.4), (95, 108.4))
     pen.no_fill()
     pen.stroke(Gradient.linear(92, 0, 130, 0, [(0, "#4a2d32"), (0.4, "#4a2d32"), (1, "#4a2d3200")]))
-    pen.stroke_weight(1.5)
+    pen.stroke_width(1.5)
     with pen.layer(blur=0.4):
         pen.path(Path.from_svg("M 92 126 V 144 Q 92 151 100 151 H 131"))
     pen.no_stroke()
@@ -344,11 +344,11 @@ def scan_lines(pen):
     for y, height in ((71.6, 2.2), (75.6, 2.4), (180.2, 1.8)):
         rectangle(pen, veil(0.3, "#4f0d14"), 0, y, 262, height)
     pen.stroke(veil(0.1, "#3d1016"))
-    pen.stroke_weight(1)
-    pen.dash([1, 1])
+    pen.stroke_width(1)
+    pen.stroke_dasharray([1, 1])
     for y in range(78, 262, 2):
         pen.line(5, y + 0.5, 262, y + 0.5)
-    pen.dash(None)
+    pen.stroke_dasharray(None)
     pen.stroke(veil(0.06, "#3d1016"))
     for place in range(0, 262, 6):
         pen.line(place + 5.5, 78, place + 5.5, 262)
@@ -388,7 +388,7 @@ def shirt(pen, cloth):
             pen.no_fill()
             for alpha, weight, crease in CREASES:
                 pen.stroke(veil(alpha, "black"))
-                pen.stroke_weight(weight)
+                pen.stroke_width(weight)
                 pen.path(Path.from_svg(crease))
             pen.no_stroke()
     polygon(pen, "#f4f2f4", (13.9, 11.2), (18, 11.4), (17.5, 14.8), (13.5, 14.8))
@@ -403,10 +403,10 @@ def badge(pen, x, y, radius, ink, cloth):
         pen.circle(0, 0, 2)
         pen.no_fill()
         pen.stroke(cloth)
-        pen.stroke_weight(0.13)
+        pen.stroke_width(0.13)
         for start, stop in (("200deg", "340deg"), ("20deg", "160deg")):
-            pen.path(shapes.sector(start=start, stop=stop, inner=1, radius=0.72))
-        pen.stroke_weight(0.18)
+            pen.path(shapes.sector(start=start, end=stop, inner_radius=1, radius=0.72))
+        pen.stroke_width(0.18)
         pen.path(Path.from_svg("M -.66 0 Q 0 -.72 .66 0 Q 0 .72 -.66 0 Z"))
         pen.no_stroke()
 
@@ -426,7 +426,7 @@ def drawn(pen, color, weight, path):
     """A drawing in line."""
     pen.no_fill()
     pen.stroke(color)
-    pen.stroke_weight(weight)
+    pen.stroke_width(weight)
     pen.path(Path.from_svg(path))
     pen.no_stroke()
 
@@ -440,10 +440,10 @@ def phiberglass(pen):
         pen.no_fill()
         for weight, color, dash in ((1.3, "#d8a6ac90", (1, 0.9)), (0.7, "#e2bfc2b0", (2.6, 1.7))):
             pen.stroke(color)
-            pen.stroke_weight(weight)
-            pen.dash(dash)
+            pen.stroke_width(weight)
+            pen.stroke_dasharray(dash)
             pen.circle(x, y, 2 * radius - weight)
-        pen.dash(None)
+        pen.stroke_dasharray(None)
     drawn(pen, "#e2bfc2b0", 0.8, "M 13.6 26.4 L 18.6 34 M 14 27.4 H 16.8 M 18.6 26 L 21 33 M 19.6 31.6 L 25.6 37.6")
     drawn(pen, "#c78a9090", 0.7, "M 25 27 L 30.4 32 M 7 28.2 L 9.6 31 M 26 39.6 L 30.6 41.2 M 23.4 30 L 26.6 32")
     drawn(pen, "#c78a90b0", 1, "M 8 38.6 L 22.6 46.6")
@@ -492,7 +492,7 @@ def expansions(pen):
     rectangle(pen, "#99a2b0", 20.5, 37, 17, 1.4)
     pen.fill("#1b3150")
     pen.stroke("#c5cbd3")
-    pen.stroke_weight(1)
+    pen.stroke_width(1)
     pen.circle(8, 32.7, 8.6)
     pen.circle(8, 32.7, 4.8)
     pen.no_stroke()
@@ -524,7 +524,7 @@ def flash_magic(pen):
         with pen.layer(shadow=(0, 0, 0.9, "#e4e8ec60")):
             pen.no_fill()
             pen.stroke("#eef0f2")
-            pen.stroke_weight(0.95)
+            pen.stroke_width(0.95)
             for x, y, radius in STARS:
                 pen.path(shapes.star(5, x=x, y=y, radius=radius))
         pen.no_stroke()

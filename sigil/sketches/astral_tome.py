@@ -34,7 +34,7 @@ SILVER, PALED = (0.80, 0.84, 0.93), 0.66
 TICKS = 12, 16, 15, 16, 15, 20, 12, 18, 20, 19, 18, 17, 13, 20, 14, 18, 15, 13, 20, 19, 14, 18, 21, 15, 13, 16, 21
 
 TAPER = 0.4 + 0.6 * np.sqrt(np.sin(np.linspace(0, np.pi, 33)).clip(0))      # a link is full in the middle
-POINT = shapes.star(4, inner=0.24, waist=0.047)
+POINT = shapes.star(4, inner_radius=0.24, waist=0.047)
 
 RUNS = [                                    # swings across and down, phase, units from star to star, size, opacity
     (3, 4, 40, 78, 0.9, 0.30), (5, 6, 90, 96, 0.6, 0.20), (7, 5, 20, 112, 0.5, 0.14),
@@ -95,7 +95,7 @@ STYLESHEET = [
          border_shape=shapes.arrow(width=0.17, head_width=0.5, head_length=0.42), stroke=color.with_alpha(GILT, 0.7),
          stroke_width=1.2),
     rule(".tab", left=across(402.75), width=72 * UNIT, height=15 * UNIT, stroke="#c2993899",
-         stroke_width=1.2, stroke_alignment="inside",
+         stroke_width=1.2, stroke_align="inside",
          background=linear_gradient("to right", LEATHER, ("#231202", 0.6), DARK)),
     rule(".chosen", width=67 * UNIT, stroke="#c29938",
          background=linear_gradient("to right", WARM, ("#231202", 0.6), DARK)),
@@ -120,7 +120,7 @@ def sky() -> Graphics:
         places = np.stack([np.interp(along, reached, side) for side in corners.T], axis=1)
         places += chance.uniform((-spacing / 2, -300), (spacing / 2, 300), places.shape)
         pen.fill(color.with_alpha("#8f8fb3", opacity))
-        pen.instances(shapes.star(4, inner=0.26, waist=0.042, radius=0.68 * size), places,
+        pen.instances(shapes.star(4, inner_radius=0.26, waist=0.042, radius=0.68 * size), places,
                       scale=chance.uniform(0.15, 1.85, len(places)))
     return pen
 
@@ -135,15 +135,15 @@ def draw_link(pen, chart: Chart, length: float):
     for width, opacity in ((2.1 * LINK, 0.055), (LINK, 0.135)):
         pen.fill(chart.shade(1, opacity))
         pen.path(band(length, width))
-    pen.stroke_cap("round")
+    pen.stroke_linecap("round")
     for width, brightness, opacity in ((25 / 64, 1, 0.309), (9 / 64, 1.45, 0.58)):
         pen.stroke(chart.shade(brightness, opacity))
-        pen.stroke_weight(width * LINK)
+        pen.stroke_width(width * LINK)
         pen.line(0, 0, length, 0)
     pen.stroke(chart.shade(1.35, 0.52))
-    pen.stroke_weight(1.4)
+    pen.stroke_width(1.4)
     for side, offset in ((0.95, 0), (-0.95, 5.8)):
-        pen.dash([2.2, 9.4], offset)
+        pen.stroke_dasharray([2.2, 9.4], offset)
         pen.line(0, side * LINK, length, side * LINK)
 
 

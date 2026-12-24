@@ -52,7 +52,7 @@ PAPER, INK, HAIRLINE = "#f3eee2", "#2e2b27", "#8f8a80"
 STYLESHEET = [
     rule(":root", background=PAPER, color=INK, font_family="Didot, 'Bodoni 72', Baskerville"),
     rule(".plate", position="absolute", padding=(0, 14), justify_content="space-between", background="#eee8da",
-         stroke="#c9c2b2", stroke_alignment="center"),
+         stroke="#c9c2b2", stroke_align="center"),
     rule(".running", height=23, padding=(6, 2), border_bottom=(1, "solid", HAIRLINE)),
     rule(".credits", height=22, padding=(4, 2), border_top=(1, "solid", HAIRLINE), justify_content="space-between"),
     rule(".head", font_size=10, letter_spacing=0.6),
@@ -92,29 +92,29 @@ def draw_circle(graphics):
     graphics.translate(*CENTRE)
     graphics.no_stroke()
     half = radians(PITCH - GAP) / 2
-    blade = shapes.sector(start=-half, stop=half, inner=BLADE_INNER / BLADE_OUTER, radius=RADIUS * BLADE_OUTER)
+    blade = shapes.sector(start=-half, end=half, inner_radius=BLADE_INNER / BLADE_OUTER, radius=RADIUS * BLADE_OUTER)
     graphics.instances(blade, [(0, 0)] * COUNT, rotate=[radians(90 - PITCH * index) for index in range(COUNT)],
                        fill=COLOURS)
     graphics.fill("#d9d5cb")
-    graphics.path(shapes.sector(inner=LIMB_INNER, radius=RADIUS))
+    graphics.path(shapes.sector(inner_radius=LIMB_INNER, radius=RADIUS))
     graphics.fill("#6e6a6373")
     graphics.circle(0, 0, 2 * RADIUS * BLADE_INNER)
 
     graphics.stroke(HAIRLINE)
-    graphics.stroke_weight(0.8)
+    graphics.stroke_width(0.8)
     graphics.fill("#eae6dc")
     graphics.circle(0, 0, 2 * RADIUS * MEDALLION)
     graphics.no_fill()
     graphics.circle(0, 0, 2 * RADIUS * LIMB_INNER)
-    graphics.stroke_weight(1)
+    graphics.stroke_width(1)
     graphics.circle(0, 0, 2 * RADIUS)
-    graphics.stroke_weight(0.6)
-    graphics.path(shapes.ticks(COUNT, inner=LIMB_INNER, start=radians(PITCH / 2), radius=RADIUS))
+    graphics.stroke_width(0.6)
+    graphics.path(shapes.ticks(COUNT, inner_radius=LIMB_INNER, start=radians(PITCH / 2), radius=RADIUS))
 
 
 def labels():
     """Every label at the middle of its cell, dealt anticlockwise from the foot and facing that way."""
-    places = arrange.ring(*CENTRE, LIMB_MIDDLE, COUNT, start="90deg", stop=radians(90 - 360 + PITCH),
+    places = arrange.ring(*CENTRE, LIMB_MIDDLE, COUNT, start="90deg", end=radians(90 - 360 + PITCH),
                           offset_rotate="reverse")
     return (text(label, classes=("label", "numeral" if label.isdigit() else "scale"),
                  left=place.x, top=place.y, rotate=place.angle)

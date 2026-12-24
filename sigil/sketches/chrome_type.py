@@ -101,7 +101,7 @@ def edge(color, x, y, blur):
             graphics.translate(x, y)
             graphics.no_fill()
             graphics.stroke(color)
-            graphics.stroke_weight(width)
+            graphics.stroke_width(width)
             graphics.path(placed.outline)
 
     return step
@@ -120,7 +120,7 @@ def chrome():
         sheet(CHROME, fold=FOLD),
         edge("#0010204d", 0, 3, 4),
         raised(2.2, 1.25, 240, "#ffffff80", "#000000a6"),
-        paint.stroke("#10141a", alignment="outside"),
+        paint.stroke("#10141a", align="outside"),
     ]
 
 
@@ -136,7 +136,7 @@ def gel(height):
         paint.fill(body),
         paint.layer(paint.fill(glow), blend_mode="screen", clip=True),
         paint.fill(radial_gradient("transparent", ("transparent", 0.37), ((0.015, 0.035, 0.08, 0.34), 0.67))),
-        paint.stroke(with_alpha(tint("black", 0.55), 0.6), alignment="inside"),
+        paint.stroke(with_alpha(tint("black", 0.55), 0.6), align="inside"),
         edge(with_alpha(tint("black", 0.64), 0.315), 0, 0.06 * height, 0.12 * height),
         raised(0.85, 0.6, 245, (0.82, 0.94, 1, 0.85), (0.015, 0.035, 0.09, 0.72)),
     ]

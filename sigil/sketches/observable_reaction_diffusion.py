@@ -28,7 +28,7 @@ def laplacian(field):
     return 0.2 * sides + 0.05 * corners - field[1:-1, 1:-1]
 
 
-@sketch(size=(720, 720), capture_at=5, step=1 / STEPS_PER_SECOND)
+@sketch(size=(720, 720), capture_at=5, time_step=1 / STEPS_PER_SECOND)
 class ObservableReactionDiffusion:
     def setup(self):
         self.first = np.ones((CELLS, CELLS), dtype=np.float32)

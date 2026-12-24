@@ -108,7 +108,7 @@ def calls(panel):
 def draw_wire(graphics, line):
     graphics.no_fill()
     graphics.stroke(PALETTE.figure)
-    graphics.stroke_weight(1.6)
+    graphics.stroke_width(1.6)
     graphics.path(line)
 
 
@@ -138,7 +138,7 @@ def traffic(graphics, panel):
     """A wire for each call as wide as its load, and the load beside the middle of it."""
     for load, (x0, y0), (x1, y1) in calls(panel):
         graphics.stroke(PALETTE.figure)
-        graphics.stroke_weight(max(1, load * WEIGHT))
+        graphics.stroke_width(max(1, load * WEIGHT))
         graphics.line(x0, y0, x1, y1)
         graphics.no_stroke()
         graphics.fill(PALETTE.figure)

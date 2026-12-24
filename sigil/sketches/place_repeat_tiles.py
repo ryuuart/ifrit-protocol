@@ -24,7 +24,7 @@ COPIES = 9
 STEP = 26
 TILES = 4
 
-STAR = shapes.star(6, inner=0.46, waist=0.05, radius=17)
+STAR = shapes.star(6, inner_radius=0.46, waist=0.05, radius=17)
 FIGURE, WARM = kit.PALETTE.figure, "rgb(86% 52% 34%)"
 
 CELL, HEIGHT, GAP = 328, 206, 18  # a well's two sides, and what parts it from the next

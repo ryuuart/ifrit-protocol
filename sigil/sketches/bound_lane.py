@@ -42,7 +42,7 @@ STAGES = {
 
 TRACK, MARK, CHIP = 156, 22, 26
 ARROW = shapes.arrow(width=0.36, head_width=1, head_length=0.46)
-ARC = shapes.sector(start="140deg", stop="400deg", inner=1)  # open at the foot, clockwise from its left end
+ARC = shapes.sector(start="140deg", end="400deg", inner_radius=1)  # open at the foot, clockwise from its left end
 
 PALETTE = kit.PALETTE
 RAIL, AMBER, TEAL, BLUE = "rgb(217 77 92 / 75%)", "#ffb847", "#5cd1b8", "#52759e"
@@ -70,7 +70,7 @@ STYLESHEET = [
 
 
 def shake(time, seed, octaves=1):
-    return motion.noise(time, -AMOUNT, AMOUNT, frequency=FREQUENCY, seed=seed, octaves=octaves)
+    return motion.noise(time, -AMOUNT, AMOUNT, frequency=FREQUENCY, seed=seed, num_octaves=octaves)
 
 
 def graph(*layers, **declared):

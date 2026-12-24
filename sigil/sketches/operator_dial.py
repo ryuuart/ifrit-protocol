@@ -48,7 +48,7 @@ STYLESHEET = [
     rule(".comparison", gap=18),
     rule(".figure", gap=7),
     rule(".dial", width=DIAL, height=DIAL, border_radius=DIAL / 2, position="relative", font_size=11, stroke=EDGE),
-    rule(".banded", border_radius=DIAL / 2, stroke=Stroke(PALETTE.rule, 6, alignment="inside")),
+    rule(".banded", border_radius=DIAL / 2, stroke=Stroke(PALETTE.rule, 6, align="inside")),
     rule(".numeral", position="absolute", translate_x="-50%", translate_y="-50%"),
     rule(".callout", position="absolute", width=CALLOUT[0], height=CALLOUT[1], justify_content="center",
          background=PALETTE.cell, stroke=EDGE, border_radius=4),
@@ -96,7 +96,7 @@ def pinned(places):
 def hulled(places):
     """The chosen hours enclosed: points of a ring, joined in the order they go round it, are their own hull."""
     joined = shapes.polygon(places[hour][:2] for hour in sorted(CHOSEN))
-    return box(classes="hull", border_shape=lambda width, height: paths.offset(joined, MARGIN, join="round"))
+    return box(classes="hull", border_shape=lambda width, height: paths.offset(joined, MARGIN, linejoin="round"))
 
 
 def dial(places, *operators):

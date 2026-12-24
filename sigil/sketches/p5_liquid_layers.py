@@ -79,11 +79,11 @@ class LiquidLayers:
 
         canvas.no_fill()
         canvas.stroke("rgb(218 235 242 / 36%)")
-        canvas.stroke_weight(2)
-        canvas.stroke_join("round")
+        canvas.stroke_width(2)
+        canvas.stroke_linejoin("round")
         for ring in range(7):
             canvas.path(Path.circle(*MIDDLE, 38 + ring * 30.5))
-        canvas.path(shapes.star(6, radius=234, inner=0.35, start=time * 0.08, x=MIDDLE[0], y=MIDDLE[1]))
+        canvas.path(shapes.star(6, radius=234, inner_radius=0.35, start=time * 0.08, x=MIDDLE[0], y=MIDDLE[1]))
 
         canvas.no_stroke()
         for index in range(RIBBONS):
