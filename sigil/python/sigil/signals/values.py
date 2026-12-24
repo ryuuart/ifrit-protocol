@@ -20,9 +20,10 @@ A value equal to the one before is no change. Equal is the same object, or
 an ``==`` that answers ``True`` itself: where it raises, or answers
 something else as an array does, the value counts as changed. An object
 altered in place and written again is the same object, and so no change:
-what is held is replaced and never altered. A list, a dictionary, a set or a
-bytearray written again with another length than it had is refused, since it
-was altered; where its length is as it was nothing tells that it was.
+what is held is replaced and never altered. A list, a dictionary or a view of
+its keys, values or items, a set, a deque or a bytearray written again with
+another length than it had is refused, since it was altered; where its length
+is as it was nothing tells that it was.
 
 Both are a :class:`Readable`, which is what an annotation says of whatever
 takes either: ``level: Readable[float]``. Neither is true or false itself,
@@ -46,6 +47,7 @@ short is as if it had not begun.
 from __future__ import annotations
 
 import sys
+from collections import deque
 from reprlib import Repr
 from types import BuiltinMethodType, MemberDescriptorType
 from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
@@ -75,9 +77,11 @@ _OVERTAKEN = 3
 # source ever has it, so the reader's function runs again when next asked.
 _NO_VERSION = -1
 
-# What can be altered in place and has a length, and how another is written with one more in it.
+# What can be altered in place and has a length, and how another is written with one more in it. A view of a
+# dictionary is altered as that is, and equals every other of the same one.
 _ALTERABLE = {list: "[*items(), item]", dict: "{**items(), name: item}", set: "{*items(), item}",
-              bytearray: "items() + more"}
+              bytearray: "items() + more", deque: "deque([*items(), item])",
+              **dict.fromkeys(map(type, ({}.keys(), {}.values(), {}.items())), "[*items()]")}
 _ALTERED = tuple(_ALTERABLE)
 
 _brief = Repr()
@@ -338,9 +342,9 @@ class Signal(Readable[Value]):
     def set(self, value: Value) -> None:
         """Writes the value. One equal to the present value is no change, and is not taken.
 
-        Raises :class:`ValueError` where it is the very list, dictionary, set
-        or bytearray held here and has another length than when it was
-        written, and :class:`RuntimeError` inside the function of a computed,
+        Raises :class:`ValueError` where it is the very list, dictionary, view
+        of one, set, deque or bytearray held here and has another length than
+        when it was written, and :class:`RuntimeError` inside the function of a computed,
         which only reads.
         """
         if _reads is not None:

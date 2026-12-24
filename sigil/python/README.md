@@ -849,8 +849,8 @@ assert label() == "level 6"           # runs it once more, and not again until l
   was.
 - **A list is replaced, never altered.** One altered in place is the same list,
   so nothing that read it is told: write another,
-  `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set or
-  bytearray it holds when that has another length than as it was written,
+  `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set,
+  deque or bytearray it holds when that has another length than as it was written,
   since it was altered then; an alteration that keeps the length is not found.
   Writing the same one again unaltered is no change.
 - **What a computed depends on is what it read the last time it ran**, so a
@@ -2720,9 +2720,13 @@ tracks.set(["Bass", "Keys", "Drums"])
 assert tree.find("Drums") is drums and tree.find("Keys")
 ```
 
-**The items.** `items` is a signal or a computed that holds a list, a tuple, a
-range or a dictionary's keys, values or items, whose changes are followed, or such
-a collection itself. The component is handed the item as it is. An iterator is
+**The items.** `items` is a signal or a computed that holds a list, a tuple or a
+range, whose changes are followed, or such a collection itself. For a dictionary
+the signal holds that, and is written another, `state.set({**state(), "Hat": 0.4})`:
+`each(state, ...)` goes through its keys, and a computed answers its items,
+`each(computed(lambda: state().items()), ..., key=lambda item: item[0])`. A signal
+that holds the view itself shows its dictionary as that is now, so of an alteration
+that keeps the length nothing is known. The component is handed the item as it is. An iterator is
 refused, since it can be read only once, and so is a set, which has no order.
 
 **A key names a row.** It is the item itself, or `key(item)`:

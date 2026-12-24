@@ -3,6 +3,7 @@
 import gc
 import re
 import weakref
+from collections import OrderedDict, deque
 
 import pytest
 
@@ -198,6 +199,7 @@ def test_a_row_no_longer_listed_and_a_list_nobody_holds_are_let_go_at_once():
     ({"a": 1}, lambda held: held.update(b=2), "{**items(), name: item}"),
     ({"a"}, lambda held: held.add("b"), "{*items(), item}"),
     (bytearray(b"a"), lambda held: held.append(1), "items() + more"),
+    (deque("a"), lambda held: held.append("b"), "deque([*items(), item])"),
 ])
 def test_what_was_altered_in_place_and_is_handed_back_is_refused_and_another_is_taken(held, alter, says):
     items = signal(held)
@@ -212,6 +214,29 @@ def test_what_was_altered_in_place_and_is_handed_back_is_refused_and_another_is_
     items.set(type(held)(held))
     assert count() == len(held) != before
     items.set(items())
+
+
+@pytest.mark.parametrize("made", [dict, OrderedDict])
+@pytest.mark.parametrize("view", [lambda held: held.keys(), lambda held: held.items(), lambda held: held.values()])
+def test_a_view_of_a_dictionary_that_was_altered_is_taken_as_another_and_refused_where_it_is_the_one_held(made, view):
+    state = made(a=1)
+    items = signal(view(state))
+    rows, _ = listing(items)
+    assert len(values(rows)) == 1
+    state["b"] = 2
+    with pytest.raises(ValueError, match=r"altered in place.*such as \[\*items\(\)\]"):
+        items.set(items())
+    items.set(view(state))
+    assert len(values(rows)) == 2
+
+
+def test_a_dictionary_that_is_replaced_has_a_row_for_each_of_its_items_through_a_computed():
+    state = signal({"a": 1, "b": 2})
+    rows, ran = listing(computed(lambda: state().items()), key=lambda item: item[0])
+    values(rows)
+    ran.clear()
+    state.set({**state(), "b": 3, "c": 4})
+    assert len(values(rows)) == 3 and ran == [("b", 3), ("c", 4)]
 
 
 def test_a_list_written_again_unaltered_is_no_change():
