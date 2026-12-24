@@ -442,16 +442,18 @@ def test_a_line_that_changes_passes_from_one_look_to_the_other(instrument):
 
 def test_how_a_text_is_set_is_refused_where_it_is_written_naming_what_was_written():
     refused = {
-        lambda: text("a", text_wrap="nowrap"): "'text_wrap' takes wrap, balance or pretty, not 'nowrap'",
+        lambda: text("a", text_wrap="nowrap"): "'text_wrap' says where lines break, by wrap, balance or pretty: a text "
+                                              "whose lines do not break to fit its room states text_wrap_mode='nowrap'",
+        lambda: text("a", text_wrap="even"): "'text_wrap' takes wrap, balance or pretty, not 'even'",
         lambda: text("a", writing_mode="sideways"): "'writing_mode' takes horizontal-tb, vertical-rl or vertical-lr",
         lambda: text("a", max_lines=-1): "'max_lines' takes",
         lambda: text("a", max_lines=1.5): "'max_lines' takes a whole number of lines, such as 2, not 1.5",
         lambda: text("a", max_lines=True): "'max_lines' takes a whole number of lines",
         lambda: text("a", text_overflow=3):
             "'text_overflow' takes 'clip', 'ellipsis' or the text that ends text not all set",
-        lambda: text("a", text_indent="hanging"): "'text_indent' takes a length beside 'hanging'",
-        lambda: text("a", text_indent="4px each-line"): "'text_indent' does not take 'each-line'",
-        lambda: text("a", text_indent="far"): "'text_indent' takes a number of units",
+        lambda: text("a", text_indent="hanging"): "'text_indent' takes one length, and beside it 'hanging', 'each-line' or both",
+        lambda: text("a", text_indent="far"): "'far' is not a length for 'text_indent'",
+        lambda: text("a", text_indent="8%"): "'8%' is not a length for 'text_indent'",
         lambda: text("a", text_indent=math.inf): "'text_indent' takes",
         lambda: text("a", paragraph_spacing=-1): "'paragraph_spacing' takes",
         lambda: text("a", text_align="middle"):
@@ -468,13 +470,13 @@ def test_how_a_text_is_set_is_refused_where_it_is_written_naming_what_was_writte
     taken = text("a", text_wrap="balance", max_lines=2.0, text_indent=numpy.float32(4),
                  paragraph_spacing=Fraction(1, 2),
                  font_feature_settings='"liga" 0, "tnum"', font_variation_settings="normal")
-    assert {name: taken.options[name] for name in ("max_lines", "text_indent", "paragraph_spacing")} == {
-        "max_lines": 2, "text_indent": 4.0, "paragraph_spacing": 0.5}
+    assert {name: taken.options[name] for name in ("max_lines", "paragraph_spacing")} == {
+        "max_lines": 2, "paragraph_spacing": 0.5}
     assert type(taken.options["max_lines"]) is int
-    # An indent that hangs is one text, its length read and the word after it, however the two were written.
-    assert [text("a", text_indent=written).options["text_indent"]
-            for written in ("9pt hanging", " hanging  12px", "1.5em hanging", "9pt")] == [
-        "12.0px hanging", "12.0px hanging", "1.5em hanging", 12.0]
+    # An indent with a word beside it is one text, its length read and the words after it, however they were written.
+    assert [text("a", text_indent=written)._inherited["text_indent"]
+            for written in (numpy.float32(4), "9pt hanging", " each-line hanging  12px", "1.5em hanging", "9pt")] == [
+        4.0, "12.0px hanging", "12.0px hanging each-line", "1.5em hanging", 12.0]
 
 
 def test_an_indent_that_hangs_in_ems_is_times_the_size_the_text_comes_to_have(instrument):
@@ -570,12 +572,21 @@ def test_a_spans_size_in_ems_is_times_the_size_of_the_text_or_span_it_is_in(inst
 
 
 def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_one_does(instrument):
-    words = "(\u201caa\u201d), \u300cbb\u300d\u3001\u300ccc\u300d\u3002 aa-aa bb, cc." * 3
+    words = ("(\u201caa\u201d), \u300cbb\u300d\u3001\u300ccc\u300d\u3002 aa-aa bb, cc.\ta  aa\u00adaaa\u00adaaaaaaaaaaaaaa." * 3
+             + "\nabb cc cc a aa a")
     settings = {
         "font_optical_sizing": ["none", "auto"], "font_kerning": ["none", "optical"],
         "text_spacing_trim": ["space-all", "normal"], "lang": ["ja", "en"], "line_break": ["anywhere", "strict"],
         "no_line_start": ["ab", ""], "no_line_end": [",.b", ""], "hanging_punctuation": ["first allow-end last", "none"],
         "line_margin": [4, (0, "0.5em"), "0.25rem", 0], "font_smooth": ["never", "auto"],
+        "word_break": ["break-all", "keep-all", "normal"], "overflow_wrap": ["anywhere", "break-word", "normal"],
+        "text_wrap_mode": ["nowrap", "wrap"], "white_space_collapse": ["collapse", "break-spaces", "preserve"],
+        "white_space": ["nowrap", "pre-line", "pre-wrap"], "tab_size": [3, "2em", "1.5rem", 0],
+        "hyphenate_character": ["=", "", "auto"], "hyphenate_limit_chars": [30, "auto 3 4", "auto"],
+        "hyphenate_limit_lines": [0, 1, "no-limit"], "hyphenate_limit_zone": ["60%", "2em", 0],
+        "direction": ["rtl", "ltr"], "text_indent": ["1em", "0.5rem hanging", "7px each-line hanging", 0],
+        "last_line_indent": ["1em", 5, 0], "tab_stops": [[60], [("2em", "right", ".")], []],
+        "line_height_step": ["2em", 7, 0], "justification_limits": [dict(letter_spacing=(-0.1, 0.1)), {}],
     }
 
     def described(**stated):
@@ -585,15 +596,19 @@ def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_
                 box(text(words, key="ruled", classes="ruled"), width=70)]
 
     def shown(tree):
-        return [tree.bounds(key) for key in ("inherits", "larger", "states", "ruled")], tree.paint().transcript()
+        keys = ("inherits", "larger", "states", "ruled")
+        return ([tree.bounds(key) for key in keys], tree.paint().transcript(),
+                [glyph[-3:] for key in keys for glyph in tree.find(key).text.glyphs])
 
     for name, values in settings.items():
         kept, seen = Tree(200, 900, font_family=instrument, font_size=10), []
         for value in values:
             stylesheet = [rule(".ruled", **{name: value})]
             seen.append([])
+            # Only the lines of a justified text go by its limits.
+            align = "justify" if name == "justification_limits" else "start"
             for tree in (kept, Tree(200, 900, font_family=instrument, font_size=10)):
-                tree.render(box(*described(**{name: value}), stylesheet=stylesheet))
+                tree.render(box(*described(**{name: value}), stylesheet=stylesheet, text_align=align))
                 seen[-1].append(shown(tree))
             assert seen[-1][0] == seen[-1][1], (name, value)
         # A face with no optical sizes and no forms for a language is set alike either way.
@@ -677,3 +692,52 @@ def test_what_is_of_the_lines_of_a_whole_text_is_refused_of_a_span():
                         ("hanging_punctuation", "first")):
         with pytest.raises(TypeError, match=f"^'{name}' is of a whole text and its lines"):
             span("a", **{name: value})
+
+
+def test_white_space_is_the_two_it_states_in_an_element_a_rule_a_span_and_what_follows_a_signal(instrument):
+    states = {"white_space_collapse": "preserve", "text_wrap_mode": "nowrap"}
+    assert {name: text("a", white_space="pre")._inherited[name] for name in states} == states
+    assert {name: rule(".a", white_space="pre").declared[name] for name in states} == states
+    assert span("a", white_space="pre").style == states
+    # Whichever was written last stands.
+    assert text("a", white_space="pre", text_wrap_mode="wrap")._inherited["text_wrap_mode"] == "wrap"
+    assert text("a", text_wrap_mode="wrap", white_space="pre")._inherited["text_wrap_mode"] == "nowrap"
+    kept = signal("nowrap")
+    tree = Tree(100, 100, font_family=instrument, font_size=10)
+    tree.render(text("aa aa aa", key="t", width=30, white_space=kept))
+    assert len(tree.find("t").text.lines) == 1
+    kept.set("normal")
+    tree.update(0)
+    tree.paint()
+    assert len(tree.find("t").text.lines) == 2
+    with pytest.raises(TypeError, match="'white_space' states two declarations, and which a variable holds is not known"):
+        text("a", white_space=var("spaces"))
+    tree.render(box(text("aa aa aa", key="t", width=30, text_wrap_mode=var("mode")), variables=dict(mode="nowrap")))
+    assert len(tree.find("t").text.lines) == 1
+
+
+def test_a_text_told_which_way_it_reads_is_aligned_in_the_room_it_is_painted_in(instrument):
+    tree = Tree(100, 100, font_family=instrument, font_size=10, align_items="start")
+    tree.render(box(text("ab", key="t"), width=50.4, direction="rtl"))
+    assert tree.find("t").text.lines[0].left + 12 == tree.bounds("t")[2] == 50
+    tree.render(box(text("\u05d0", key="t"), width=50.4, direction="ltr"))
+    assert tree.find("t").text.lines[0].left == 0
+
+
+def test_how_a_texts_lines_are_set_passes_between_two_lengths_and_jumps_between_two_words(instrument):
+    halfway = {
+        "text_indent": (0, 10, 5.0), "last_line_indent": (2, 6, 4.0), "line_height_step": (10, 20, 15.0),
+        "tab_size": (4, 8, 6.0), "hyphenate_limit_zone": ("10%", "20%", "15%"), "hyphenate_limit_lines": (0, 3, 2),
+        "hyphenate_limit_chars": ("5 2 2", "6 3 3", None), "hyphenate_character": ("1", "2", None),
+        "tab_stops": ([10], [(20, "right")], None), "word_break": ("normal", "break-all", None),
+        "justification_limits": ({}, {"word_spacing": (0.5, 2)}, None), "direction": ("ltr", "rtl", None),
+    }
+    for name, (start, end, between) in halfway.items():
+        tree = Tree(100, 100, font_family=instrument, font_size=10)
+        for value in (start, end):
+            tree.render(text("aa bb\taa bb", key="t", width=30, transition="1s linear", **{name: value}))
+            tree.update(0)
+        tree.update(0.5)
+        tree.paint()
+        found = tree.find("t").inherited[name]
+        assert found == (text("a", **{name: end})._inherited[name] if between is None else between), name

@@ -525,7 +525,8 @@ a browser breaks a word its author hyphenated whatever its limits are.
 where a word breaks, and `Paragraph::hyphenate_limit_zone` how much of a line may
 be left empty rather than break a word to fill it, a length or a percentage of the
 line, again by the names in CSS. A line that may not end where a word breaks ends
-before that word, however the breaks are chosen and in a flow as well. A word that
+before that word, however the breaks are chosen and in a flow as well.
+`HyphenateLimitZone::parse` reads the zone as CSS writes it. A word that
 is all there is on its line breaks still, for no line would hold it.
 
 `hyphenate(text, language)` returns the text with a soft hyphen at every
@@ -606,7 +607,8 @@ last of them by `tab_size` again. `align` says what of the text after the tab,
 up to the next tab or the end of the line, stands at the stop: its start with
 `TabAlign::Left`, its end with `Right`, its middle with `Center`, and with
 `Decimal('.')` the first full stop in it, or whichever character marks the
-decimals, or its end where it has none. Text with no room before its stop starts
+decimals, or its end where it has none. `TabAlign::parse` reads one from its
+name, `left` or `decimal ,`. Text with no room before its stop starts
 where its tab does. In text that reads from the right the stops are from the
 right edge and `Left` and `Right` change places; in a column they are from its
 head, and `Left` is upward.
@@ -632,7 +634,8 @@ A line break in the text ends a paragraph. `Paragraph::text_indent` starts the
 first line of the text in from the edge by its `length`, as the CSS property
 does. With `each_line` the first line of every paragraph takes it, and with
 `hanging` every line takes it but those that would. `last_line_indent` starts
-the last line of every paragraph in besides, for which CSS has no word. An
+the last line of every paragraph in besides, for which CSS has no word.
+`TextIndent::parse` reads one as CSS writes it, `24px hanging each-line`. An
 indent is room the line does not have, under every way of wrapping and in a
 flow, so a line that has no room for the last one's is not the last.
 `Paragraph::paragraph_spacing` is the room left between one
@@ -738,7 +741,8 @@ typesetter does, within `JustificationLimits`: on its spaces first, each from
 `word_spacing.0` of its width to `word_spacing.1`, then between its letters, from
 `letter_spacing.0` of the size of the type to `letter_spacing.1`, and then on the
 width of its letters, from `horizontal_scale.0` of it to `horizontal_scale.1`.
-CSS has no words for these. No letter spacing is put beside a space, whose limit
+CSS has no words for these, and `JustificationLimits::checked` says what is wrong
+with limits no line can keep. No letter spacing is put beside a space, whose limit
 is therefore the most there is between two words, nor in a script whose letters
 join. A line may then be too long as well as too short, so one takes the word that
 all but fits where that leaves it nearer its own width than going without, and

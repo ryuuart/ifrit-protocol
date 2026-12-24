@@ -9,7 +9,7 @@ use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
     Align, Along, Distance, Exclusions, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Side, Span,
-    Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextIndent, TextJustify, Wrap, WritingMode,
+    Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextJustify, Wrap, WritingMode,
     parse_variation_settings,
 };
 
@@ -286,8 +286,7 @@ pub(crate) fn hyphenate(text: &str, lang: &str) -> PyResult<String> {
 /// `style` holds the properties of the whole text and each span is
 /// `(start, end, style)` over a range of characters. Positions in a
 /// layout count characters too. `text_wrap` chooses the breaks of text set to
-/// a width: wrap, balance or pretty. `indent` starts the first line of
-/// every paragraph in from the edge, or with `hanging` every other line.
+/// a width: wrap, balance or pretty.
 /// At most `max_lines` lines are set, and `ellipsis` ends text that is
 /// not all set. `writing_mode` is horizontal-tb, vertical-rl or
 /// vertical-lr. `paragraph_spacing` is the room between one paragraph and
@@ -311,10 +310,9 @@ pub(crate) struct Paragraph {
 #[pymethods]
 impl Paragraph {
     #[new]
-    #[pyo3(signature = (text, style, spans=None, text_align="start", text_wrap="wrap", indent=0.0,
-                        hanging=false, max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0,
-                        inline_boxes=Vec::new(), text_align_last="auto", text_justify="auto", text_box_trim="none",
-                        text_box_edge="auto"))]
+    #[pyo3(signature = (text, style, spans=None, text_align="start", text_wrap="wrap", max_lines=None,
+                        ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0, inline_boxes=Vec::new(),
+                        text_align_last="auto", text_justify="auto", text_box_trim="none", text_box_edge="auto"))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         text: &str,
@@ -322,8 +320,6 @@ impl Paragraph {
         spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
         text_align: &str,
         text_wrap: &str,
-        indent: f32,
-        hanging: bool,
         max_lines: Option<usize>,
         ellipsis: Option<String>,
         writing_mode: &str,
@@ -387,7 +383,14 @@ impl Paragraph {
             kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
             hanging_punctuation: whole.hanging_punctuation,
             line_margin: whole.line_margin,
-            text_indent: TextIndent { length: indent, hanging, each_line: true },
+            hyphenate_limit_lines: whole.hyphenate_limit_lines,
+            hyphenate_limit_zone: whole.hyphenate_limit_zone,
+            direction: whole.direction,
+            text_indent: whole.text_indent,
+            last_line_indent: whole.last_line_indent,
+            tab_stops: whole.tab_stops,
+            line_height_step: whole.line_height_step,
+            justification_limits: whole.justification_limits,
             max_lines,
             ellipsis,
             writing_mode,

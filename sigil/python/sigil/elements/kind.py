@@ -238,8 +238,6 @@ class _Text(Kind):
             options["text_box_trim"] = placed.own["text_box_trim"]
         # An em is times the size of the text's own type.
         options["paragraph_spacing"] = lengths.resolved(options["paragraph_spacing"], *placed._sizes)
-        length, hanging = typesetting._indent(options["text_indent"])
-        options["text_indent"] = _indented(lengths.resolved(length, *placed._sizes), hanging)
         return (string, stretches, options, style)
 
     @staticmethod
@@ -383,7 +381,10 @@ class _Text(Kind):
             if align not in ("left", "start") or last not in ("left", "start"):
                 return False
             align = "start"
-        return align == "left" or (align == "start" and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
+        if align != "start":
+            return align == "left"
+        reads = inherited.get("direction")
+        return reads == "ltr" if reads is not None else _RIGHT_TO_LEFT.search(placed.depends[0]) is None
 
     @staticmethod
     def _laid_out(placed: Placed, extent: float) -> None:
@@ -510,15 +511,12 @@ def _named(name: str, value, names) -> str:
     return value
 
 
-def _text_options(text_wrap: str, max_lines, text_overflow, text_indent, writing_mode: str, paragraph_spacing,
-                  move, by: str) -> dict:
+def _text_options(text_wrap: str, max_lines, text_overflow, writing_mode: str, paragraph_spacing, move, by: str) -> dict:
     """How a text element is set, read where it is written: each option refused there, naming itself.
 
     ``text_wrap`` and ``writing_mode`` are among the names text is set by,
     ``max_lines`` is a whole number of lines from zero or ``None``,
-    ``text_overflow`` is text, ``text_indent`` is any length, with the word
-    ``hanging`` beside it or without, ``paragraph_spacing`` is a length from
-    zero, and ``move`` is a function or ``None``, given what ``by`` names. A
+    ``text_overflow`` is text, ``paragraph_spacing`` is a length from zero, and ``move`` is a function or ``None``, given what ``by`` names. A
     length in ems or rems is kept as it was written, and is units where the
     text is placed.
     """
@@ -528,8 +526,7 @@ def _text_options(text_wrap: str, max_lines, text_overflow, text_indent, writing
             raise ValueError(f"'max_lines' takes a whole number of lines, such as 2, not {max_lines!r}")
         max_lines = int(lines)
     typesetting._ellipsis(text_overflow)
-    length, hanging = typesetting._indent(text_indent)
-    length = _spacing("text_indent", length, "a number of units, such as 12")
+    typesetting._wrapping(text_wrap)
     if move is not None and not callable(move):
         raise TypeError(f"'move' takes a function that is given each piece of the text and answers how it is drawn, "
                         f"such as lambda piece: glyphs.enter(piece.index, time), not {move!r}")
@@ -538,18 +535,11 @@ def _text_options(text_wrap: str, max_lines, text_overflow, text_indent, writing
         raise ValueError(f"'by' says which pieces 'move' is given, and a text with no 'move' is painted whole: "
                          f"by={by!r} says nothing")
     return {"text_wrap": _named("text_wrap", text_wrap, _TEXT_WRAPS), "max_lines": max_lines,
-            "text_overflow": text_overflow, "text_indent": _indented(length, hanging),
+            "text_overflow": text_overflow,
             "writing_mode": _named("writing_mode", writing_mode, _WRITING_MODES),
             "paragraph_spacing": _spacing("paragraph_spacing", paragraph_spacing,
                                           "a number of units from zero, such as 8", least=0.0),
             "move": move, "by": by}
-
-
-def _indented(length: float | str, hanging: bool) -> float | str:
-    """A ``text_indent`` in one value: a length that is read, and with it the word ``hanging`` where it hangs."""
-    if not hanging:
-        return length
-    return f"{length} hanging" if isinstance(length, str) else f"{length!r}px hanging"
 
 
 def _spacing(name: str, value, takes: str, least: float | None = None) -> float | str:

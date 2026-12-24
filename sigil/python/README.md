@@ -563,6 +563,17 @@ A layout keeps what setting found, for an author to use:
   They are characters of the string it returns, so spans and positions
   count them.
 
+  CSS's words say how words are broken there. `hyphenate_character=` is
+  what the line ends in: `"auto"`, the hyphen of the face, or any text.
+  `hyphenate_limit_chars=` is the fewest characters of a word that is
+  broken, and after it the fewest before the hyphen and after it: `6`, or
+  `"6 3 2"`, where `"auto"` for any of them limits nothing.
+  `hyphenate_limit_lines=` is the most lines on end that break one, a number
+  or `"no-limit"`, and `hyphenate_limit_zone=` how much of a line may stay
+  empty before a word is broken to fill it, a length or a percentage of the
+  line. A word alone on its line is broken whatever the last two say, since no
+  line would hold it.
+
 - **Lines with the letters.** `text_decoration=` is CSS's shorthand: which
   lines are drawn, any of `"underline"`, `"overline"` and `"line-through"`
   or `"none"`, and beside them, in any order, how they are drawn, `"solid"`,
@@ -635,7 +646,21 @@ A layout keeps what setting found, for an author to use:
 - **Wrapping.** `text_wrap=` chooses where text set to a `width` breaks, by
   CSS's names: `"wrap"` fills each line, `"balance"` keeps that many lines
   and evens them, for a heading, and `"pretty"` leaves the least ragged edge
-  and no word alone on the last line.
+  and no word alone on the last line. Whether lines break to fit at all is
+  another word, `text_wrap_mode=`: `"wrap"`, or `"nowrap"` for lines that end
+  only where the text does, so that a label keeps to one line. With a
+  `text_overflow` such a label ends in it where its room does.
+- **White space.** A text is set as its string is written: every space, every
+  tab and every line break of it counts. `white_space_collapse="collapse"`
+  makes one space of each run of them, for text written over several lines
+  of a source, `"preserve-breaks"` the same but for the line breaks, which it
+  keeps, and `"break-spaces"` keeps all of it and lets no space hang past the end of a
+  line. Unstated it is `"preserve"`, where CSS has `"collapse"`. CSS's
+  `white_space=` states this and `text_wrap_mode` in one: `"normal"` is
+  collapse and wrap, `"nowrap"` collapse and nowrap, `"pre"` preserve and
+  nowrap, `"pre-wrap"` preserve and wrap, `"pre-line"` preserve-breaks and
+  wrap, `"break-spaces"` that and wrap, or it takes a word of each,
+  `"preserve nowrap"`. Of it and those two the last written decides.
 - **Alignment.** `text_align=` is `"start"`, `"end"`, `"left"`, `"right"`,
   `"center"` or `"justify"`. `text_align_last=` takes the same words for the
   last line of every paragraph, which in justified text stands at the start
@@ -645,6 +670,18 @@ A layout keeps what setting found, for an author to use:
   between one character and the next, so that a line of one word reaches both
   edges too, though not between two letters of a script that joins them, such as
   Arabic, and `"none"` nowhere.
+
+  `justification_limits=` has a justified line fitted as typesetting programs
+  fit one, each thing that gives in it going from a least to a most:
+  `dict(word_spacing=(0.8, 1.4), letter_spacing=(-0.01, 0.03),
+  horizontal_scale=(0.98, 1.02))`. The numbers are ratios, of the width of a
+  space, of the size of the type and of the width of the letters. The spaces give
+  first, then the room between letters, then the letters, and a line may be drawn
+  together to take one word more. What none of them may take goes to the
+  spaces all the same, so that both edges are reached. A name left out is
+  `(2/3, 3/2)` for the spaces and gives nothing for the others, and until any are
+  stated a line is only ever opened. It is for text whose `text_align` is
+  `"justify"`.
 - **The height of a line.** `line_height=` is a multiple of the size, a
   number; a length, such as `"18px"` or `"1.2em"`; or `"normal"`, as tall as
   the face asks, which it is until stated. Text with no unit, `"1.2"`, might
@@ -652,7 +689,9 @@ A layout keeps what setting found, for an author to use:
   letters is shared above them and below, and for room above alone there is
   `line_margin=(room, 0)`. A `sigil.text.Line` has its `baseline`, `top` and
   `bottom`, and its `ascent` and `descent`, how far its faces reach above
-  the baseline and below it whatever the height is.
+  the baseline and below it whatever the height is. `line_height_step=` makes
+  every line as high as the fewest whole steps that hold it, by CSS's name, so
+  that columns with headings and notes in them keep their lines level.
 - **The box trimmed to the letters.** `text_box_trim=` cuts back the room
   over the first line, `"trim-start"`, under the last, `"trim-end"`, or
   `"trim-both"`, so that type set against an edge stands on it.
@@ -662,14 +701,34 @@ A layout keeps what setting found, for an author to use:
   the top of the capitals to the baseline. Text in a flow is not trimmed,
   and says so.
 
-- **Paragraphs.** A line break in the text ends a paragraph. `text_indent=`
-  starts the first line of every paragraph in from the edge, and with the
-  word `hanging` beside the length, `"24px hanging"`, every other line
-  instead. A tab goes on to the next stop, one every eight spaces from the edge
-  of the text. `paragraph_spacing=` is the room between one paragraph and the
-  next. Both, and `letter_spacing`,
-  `word_spacing` and `font_size`, are units or text such as `"12pt"` or
-  `"1.5em"`, an em being the size of the text.
+- **Paragraphs.** `text_indent=` starts the first line of the text in from
+  the edge, as in CSS. A line break in the text ends a paragraph, and with
+  `each-line` beside the length, `"24px each-line"`, the first line of every
+  paragraph takes it. `hanging` turns either about, so that the lines that
+  would not take it do: `"24px hanging each-line"` is what the bullets of a
+  list hang into. `last_line_indent=` starts the last line of every paragraph
+  in besides, for which CSS has no word. `paragraph_spacing=` is the room
+  between one paragraph and the next. All three, and `letter_spacing`, `word_spacing`
+  and `font_size`, are units or text such as `"12pt"` or `"1.5em"`, an em
+  being the size of the text.
+- **Tabs.** A tab in the text goes on to the next stop from the edge its lines
+  start at. `tab_size=` is how far apart they are, a number of spaces, 8 until
+  it is stated, or a length as text, `"32px"`; text with no unit is refused,
+  since it might be either. `tab_stops=` are stops of your own, by the words
+  of typesetting programs, for CSS has none: a list of
+  `sigil.text.TabStop(position, align, leader)`, of tuples of the same, or of
+  positions alone. `align` is what of the text after the tab stands there: its
+  `"left"`, its `"center"`, its `"right"`, or with `"decimal"` the first full stop
+  in it, or `"decimal ,"` the first comma. `leader` is set over and over in the
+  gap the tab leaves. `text.layout("Prologue\t9", tab_stops=[(300, "right", ".")])`
+  is a line of a table of contents. Past the last of them a tab goes by
+  `tab_size`. A tab has a stop only where white space is kept.
+- **Direction.** A text reads the way of the first letter in it that has one, so
+  Hebrew and Arabic start at the right untold. `direction="ltr"` or `"rtl"` says
+  it instead, where CSS has `"ltr"` until it is stated: for a line of
+  figures among Arabic, or a name in Latin letters that starts an Arabic
+  sentence. `"start"`, an indent, the tab stops and the hyphen go by it. It
+  turns no row of boxes about.
 - **Clamping.** `max_lines=` is the most lines that are set;
   `layout.overflow_start` is then the character the unset text starts at.
   `text_overflow=` is what ends text that is not all set, for want of lines
@@ -699,7 +758,11 @@ A layout keeps what setting found, for an author to use:
 - **Where lines may break.** `line_break` is CSS's: `"strict"`, which
   `"auto"` is here, keeps small kana from starting a line, `"normal"` and
   `"loose"` keep fewer rules, and `"anywhere"` breaks between any two
-  characters. `no_line_start` and `no_line_end` are characters, written one
+  characters. `word_break="break-all"` lets a line break in any word where
+  it is full, and `"keep-all"` in none, one of Chinese or Japanese among them.
+  `overflow_wrap="anywhere"` or `"break-word"` breaks only a word that no line
+  has room for, which stands past the edge otherwise; with the first of the two
+  an element may be made as narrow as a letter, with the second no narrower than the word. `no_line_start` and `no_line_end` are characters, written one
   after another, that no line may start or end with besides, and each takes
   the character beside it along to its line.
 - **Punctuation.** `hanging_punctuation` stands marks past the edges of the
@@ -725,17 +788,21 @@ A layout keeps what setting found, for an author to use:
   tall box opens the line it stands in and no other
   (`sketches/rich_slot_reserve.py`).
 
-`no_line_start`, `no_line_end`, `hanging_punctuation`, `line_margin`,
-`text_align_last`, `text_justify`, `text_box_trim` and `text_box_edge` are
-of the whole text, and a span that states one is refused.
+What is of the lines of a text is stated by the whole of it, and a span that
+states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
+`line_margin`, `line_height_step`, `text_indent`, `last_line_indent`,
+`tab_stops`, `direction`, `justification_limits`, `hyphenate_limit_lines`,
+`hyphenate_limit_zone`, `text_align_last`, `text_justify`, `text_box_trim`
+and `text_box_edge`.
 `sketches/cjk_rules.py` and `sketches/optical_kerning.py` show the rules of
-the language and the kerning, and `sketches/paragraph_sheet.py` those of the
-lines.
+the language and the kerning, `sketches/breaks_and_paragraphs.py` where lines
+break, what is left of the white space, and the indents, the tabs and the limits,
+and `sketches/paragraph_sheet.py` the rest of what is of the lines.
 
 Some words CSS has for these are not drawn yet, and each is refused by name:
 a `font_stretch` as a percentage or a word (it is a number, 1.25 for CSS's
-`125%`), a `text_wrap` of `nowrap`, a `text_indent` with `each-line`, and a
-`font_synthesis` of `small-caps` or `position`, neither of which is ever made
+`125%`), a `text_wrap` of `nowrap`, which `text_wrap_mode` and `white_space`
+take, a `text_indent` as a percentage, and a `font_synthesis` of `small-caps` or `position`, neither of which is ever made
 up. `font_variant`, the shorthand of the six, is no word here.
 
 `sketches/text_flow.py` uses most of these.
@@ -1062,8 +1129,8 @@ Keyword arguments are declarations, of three groups:
   `text_box_edge`, how its lines stand; and the style properties of
   `sigil.text.layout` (`font_family`, `font_size`, `font_weight`,
   `line_height`, `lang`, `font_kerning`, `font_smooth`, `text_orientation`,
-  `text_combine_upright`, `hanging_punctuation`, `line_margin` and the
-  others), any of which may stand on a box for the texts in it. An element
+  `text_combine_upright`, `hanging_punctuation`, `line_margin`, `text_indent`,
+  `white_space_collapse` and the others), any of which may stand on a box for the texts in it. An element
   that states none has the value of the element it is in. The lines of a
   `text_decoration` are drawn with all the text in the element that states
   them instead, in its colour, whatever an element in it states, as for a span. So is
@@ -1553,9 +1620,9 @@ A text shows strings and spans, in the order they read:
 `text("Signal ", span("lost", font_weight=700, color="#ff5a4e"))`. A
 `sigil.elements.span(*parts, **style)` states the type and colour of its
 stretch: `color`, a colour, and any style property of `sigil.text.layout` but
-`no_line_start`, `no_line_end`, `hanging_punctuation` and `line_margin`,
-which are of a whole text and are refused there, as the words of alignment,
-`text_stroke` and `paint_order` are. What it does not state is
+those of the lines of a whole text, such as `text_indent`, `tab_stops` and
+`direction`, which are refused there, as the words of alignment, `text_stroke`
+and `paint_order` are. What it does not state is
 the text element's, or that of the span it is in. The text is still one
 paragraph, broken, aligned and measured as a whole, and its shadows are cast
 by every span alike. Where no span states a colour the element's colour
@@ -1593,12 +1660,11 @@ written anew with each description, as here. `sketches/elastic_type.py` is
 such a text.
 
 How a text is broken is its own: `text_wrap`, `max_lines`, `text_overflow`,
-`text_indent`, `paragraph_spacing` and `writing_mode` are keyword arguments
+`paragraph_spacing` and `writing_mode` are keyword arguments
 of `text(...)` with the meaning `sigil.text.layout` gives them, stated by
 that text alone, and refused by `text(...)` where they are written: a
 `text_wrap` or `writing_mode` it does not name, a `max_lines` that is not a
-whole number from zero, a `text_indent` that is not a length, with `hanging`
-or without, a `paragraph_spacing` below zero and a `text_overflow` that is
+whole number from zero, a `paragraph_spacing` below zero and a `text_overflow` that is
 not text. A text in a vertical writing mode stands
 in columns that break at the height layout gives it and is as wide as its
 columns come to, so it is told where to break by a `height`, its own or
@@ -2085,7 +2151,7 @@ they change (`rotate`, `font_size`, `transition`), one that states several,
 such as `border`, or what it is given beside them (`key`, `content`,
 `classes`). A tree refuses a layout that has one when it is made. A name
 only one kind declares, such as an image's `object_fit`, or that `text(...)`
-takes as an argument, such as `text_indent`, is that kind's when written as a
+takes as an argument, such as `max_lines`, is that kind's when written as a
 keyword, and the layout's in its settings object.
 
 The box layout's words are refused under such a layout unless it has

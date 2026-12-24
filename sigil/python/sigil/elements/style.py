@@ -125,8 +125,7 @@ TAKEN = (PAINT | INHERITED | transition.NAMES | shorthand.NAMES | _GIVEN.keys()
 #: is broken into lines and set, which nothing states of a text but the call
 #: that makes it. To an element of another kind they are names like any
 #: other, for the kind to declare or the layout to take.
-TEXT_OPTIONS = frozenset({"text_wrap", "max_lines", "text_overflow", "text_indent", "writing_mode", "paragraph_spacing",
-                          "move", "by"})
+TEXT_OPTIONS = frozenset({"text_wrap", "max_lines", "text_overflow", "writing_mode", "paragraph_spacing", "move", "by"})
 
 
 def refuse_options(names, options: frozenset, where: str) -> None:
@@ -193,6 +192,13 @@ def _size(name: str, value) -> float | str:
     if lengths.resolved(size, 1.0, 1.0) < 0:
         raise ValueError(f"'{name}' takes a size of zero or more, not {value!r}")
     return size
+
+
+def _step(name: str, value) -> float | str:
+    step = lengths.read(name, value)
+    if lengths.resolved(step, 1.0, 1.0) < 0:
+        raise ValueError(f"'{name}' takes a length of zero or more, not {value!r}")
+    return step
 
 
 def _line_height(name: str, value) -> float | str:
@@ -265,6 +271,12 @@ _WORDED = {
     "text_decoration_style": ("how the lines with the letters are drawn", "wavy"),
     "text_underline_position": ("where an underline is put", "under"),
     "text_decoration_skip_ink": ("whether lines are broken for the letters that reach into them", "none"),
+    "word_break": ("where a word may be broken", "keep-all"),
+    "overflow_wrap": ("whether a word too long for its line is broken", "anywhere"),
+    "text_wrap_mode": ("whether lines break to fit their room", "nowrap"),
+    "white_space_collapse": ("what is left of the white space a text is written with", "collapse"),
+    "hyphenate_character": ("what a line ends in that breaks a word", "auto"),
+    "direction": ("which way a text reads", "rtl"),
     "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
     "font_kerning": ("how letters are kerned", "normal"),
     "font_smooth": ("whether the edges of letters are smoothed", "never"),
@@ -303,6 +315,7 @@ def _worded(name: str, value) -> str:
 _WORDED_LENGTHS = {
     "text_decoration_thickness": "a length of zero or more, a percentage of the size of the type or 'auto'",
     "text_underline_offset": "a length, a percentage of the size of the type or 'auto'",
+    "hyphenate_limit_zone": "a length of zero or more or a percentage of the line",
     "vertical_align": "a length above the baseline, a percentage of the height of the line or one of CSS's names",
 }
 
@@ -312,9 +325,9 @@ def _reach(name: str, value) -> float | str:
     read = value.strip() if isinstance(value, str) else value
     if not isinstance(read, str) or read[:1] in "+-.0123456789" and not read.endswith("%"):
         read = lengths.read(name, value)
+    tried = {name: lengths.resolved(read, 1.0, 1.0) if lengths.unresolved(read) else read}
     try:
-        # A span states every one of them.
-        _native.Paragraph("", {}, [(0, 0, {name: lengths.resolved(read, 1.0, 1.0) if lengths.unresolved(read) else read})])
+        _native.Paragraph("", tried) if name in _TEXT_STYLE else _native.Paragraph("", {}, [(0, 0, tried)])
     except ValueError as problem:
         raise ValueError(f"'{name}' takes {_WORDED_LENGTHS[name]}: {problem}") from None
     return read
@@ -344,6 +357,57 @@ def _line_margin(name: str, value) -> float | str | tuple:
     if any(lengths.resolved(part, 1.0, 1.0) < 0 for part in parts):
         raise ValueError(takes)
     return parts[0] if parts[0] == parts[-1] else parts
+
+
+def _tab_size(name: str, value) -> float | str:
+    """How far apart the stops of a tab are: a number of spaces, zero or more, or a length.
+
+    A length is text that names its unit, and stays text once it is in
+    units: ``"32.0px"``.
+    """
+    takes = "a number of spaces, such as 4, or a length as text, such as '32px' or '2em'"
+    if not isinstance(value, str):
+        return lengths.number(name, value, takes, least=0.0)
+    size = lengths.read(name, typesetting._tab_length(value))
+    lengths.ranged(name, lengths.resolved(size, 1.0, 1.0), takes, value, least=0.0)
+    return size if isinstance(size, str) else f"{size!r}px"
+
+
+def _indent(name: str, value) -> float | str:
+    """How far the first line starts in from the edge, or the lines the words beside the length say."""
+    length, keywords = typesetting._indent(value)
+    return typesetting._indented(lengths.read(name, length), keywords)
+
+
+def _tab_stops(name: str, value) -> tuple[typesetting.TabStop, ...]:
+    """The places a tab goes on to, each with what stands there of the text and what fills the gap."""
+    stops = tuple(stop._replace(position=lengths.read(name, stop.position)) for stop in typesetting._tab_stops(value))
+    _tried(name, [(0.0, stop.align, stop.leader) for stop in stops])
+    return stops
+
+
+def _limit_chars(name: str, value) -> str:
+    """How many characters a word that is broken has: in all, before the hyphen and after it."""
+    return _tried(name, typesetting._limit_chars(value))
+
+
+def _limit_lines(name: str, value) -> int | str:
+    """How many lines on end may break a word: a whole number, or ``"no-limit"``."""
+    return _tried(name, typesetting._limit_lines(value))
+
+
+def _limits(name: str, value) -> MappingProxyType:
+    """The least and the most of each thing that gives in a justified line."""
+    return MappingProxyType(_tried(name, typesetting._limits(value)))
+
+
+def _tried(name: str, value):
+    """``value``, once a text with no words has taken it for ``name``: what each takes is the extension's to say."""
+    try:
+        _native.Paragraph("", {name: value})
+    except (TypeError, ValueError) as problem:
+        raise type(problem)(f"'{name}': {problem}") from None
+    return value
 
 
 # How lines of text are aligned: the names sigil.text.layout takes as ``text_align``.
@@ -444,6 +508,14 @@ READ = {
     "font_feature_settings": _text,
     **dict.fromkeys(_WORDED, _worded),
     "line_margin": _line_margin,
+    "tab_size": _tab_size,
+    "tab_stops": _tab_stops,
+    "text_indent": _indent,
+    "last_line_indent": lengths.read,
+    "line_height_step": _step,
+    "hyphenate_limit_chars": _limit_chars,
+    "hyphenate_limit_lines": _limit_lines,
+    "justification_limits": _limits,
     "text_align": _align,
     "object_fit": _fit,
     "object_position": positions.origin,
@@ -456,7 +528,8 @@ READ = {
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "font_size",
                        "letter_spacing", "word_spacing", "line_height", "line_margin", "text_decoration_thickness",
-                       "text_underline_offset", "vertical_align", "box_shadow", "text_shadow", "outline_width", "outline_offset",
+                       "text_underline_offset", "vertical_align", "hyphenate_limit_zone", "tab_size", "tab_stops",
+                       "text_indent", "last_line_indent", "line_height_step", "box_shadow", "text_shadow", "outline_width", "outline_offset",
                        "mask_size", "offset_distance", "object_position",
                        "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners", "text_stroke"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS,
@@ -697,13 +770,18 @@ def _unresolved(name: str, value) -> bool:
 
 def in_units(name: str, value, em: float, rem: float):
     """What a declaration :data:`READ` has read is with every em in it times ``em`` and every rem times ``rem``."""
-    if name == "line_height":
-        # A number is a multiple of the size, so a length keeps its unit.
+    if name in ("line_height", "tab_size"):
+        # A number is a multiple of the size, or of a space, so a length keeps its unit.
         return f"{lengths.resolved(value, em, rem)!r}px" if lengths.unresolved(value) else value
     if name in _HOLDING:
         return tuple(dataclasses.replace(each, **{part: lengths.resolved(getattr(each, part), em, rem)
                                                   for part in _HOLDING[name]})
                      for each in value)
+    if name == "text_indent":
+        length, keywords = typesetting._indent(value)
+        return typesetting._indented(lengths.resolved(length, em, rem), keywords)
+    if name == "tab_stops":
+        return tuple(stop._replace(position=lengths.resolved(stop.position, em, rem)) for stop in value)
     if name in _WORDED_LENGTHS and not lengths.unresolved(value):
         # A percentage or a word is as it was written.
         return value

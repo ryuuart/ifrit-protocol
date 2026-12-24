@@ -12,7 +12,7 @@ measured as a whole, and a span changes only how its own characters are
 set and painted.
 
 A span's ``font_size``, ``letter_spacing``, ``word_spacing``,
-``line_height``, ``vertical_align`` and the thickness and the offset of its
+``line_height``, ``tab_size``, ``vertical_align`` and the thickness and the offset of its
 lines take lengths, read as an element's are. Its ``font_size`` in
 ems is times the size of what it is in, the text or the span round it;
 the others in ems are times its own size; a rem is times the size of the
@@ -27,14 +27,16 @@ from typing import Iterable, Iterator
 
 from sigil import color as colors
 from sigil import _length as lengths
-from sigil.text import SPAN_STYLE, STYLE
+from sigil.text import _SHORTHANDS, SPAN_STYLE, STYLE
 from . import following, shorthand
 from .style import in_units, read
 
 __all__ = ["STATES", "Span", "bound", "flat", "resolved", "sources", "span", "unresolved"]
 
 # What is of the lines of a whole text, which no stretch of it states.
-_WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"})
+_WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines",
+                    "hyphenate_limit_zone", "direction", "text_indent", "last_line_indent", "tab_stops",
+                    "line_height_step", "justification_limits"})
 
 #: What a span may state: every text style property, the colour its stretch
 #: is painted in among them, but those of the lines of a whole text, and how
@@ -43,7 +45,7 @@ STATES = (frozenset(STYLE) - _WHOLE) | frozenset(SPAN_STYLE)
 
 # What a span states that may be an em or a rem once read.
 _LENGTHS = ("font_size", "letter_spacing", "word_spacing", "line_height", "text_decoration_thickness",
-            "text_underline_offset", "vertical_align")
+            "text_underline_offset", "vertical_align", "tab_size")
 
 
 class Span:
@@ -68,16 +70,16 @@ class Span:
             if name in _WHOLE:
                 raise TypeError(f"'{name}' is of a whole text and its lines: the text or an element round it states "
                                 f"it, and a span does not")
-            if name not in STATES and name != "text_decoration":
+            if name not in STATES and name not in _SHORTHANDS:
                 raise TypeError(f"a span states type and its colour, and '{name}' is neither: "
-                                f"use one of {', '.join(sorted(STATES | {'text_decoration'}))}")
+                                f"use one of {', '.join(sorted(STATES | _SHORTHANDS.keys()))}")
             if name == "color" and value is not None and value.__class__ not in following.LIVE:
                 try:
                     colors.rgba(value)
                 except (TypeError, ValueError) as problem:
                     raise type(problem)(f"a span's 'color' takes a colour, not {value!r}: {problem}") from None
-        if "text_decoration" in style:
-            live = following.holds(style["text_decoration"])
+        if several := _SHORTHANDS.keys() & style.keys():
+            live = any(following.holds(style[name]) for name in several)
             style = shorthand.spread(style) if live else shorthand.expanded(style, False)
         self.style = {name: read(name, value) for name, value in style.items() if value is not None} if style else {}
         # Whether this span, or one inside it, states an em or a rem: a

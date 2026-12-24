@@ -1,22 +1,24 @@
 //! The style of a text and of a span of it, read from the dictionary Python
 //! hands over.
 
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedStr;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyString};
 use sigil_core::Color;
 use sigil_text::{
-    FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji, FontVariantLigatures,
-    FontVariantNumeric, FontVariantPosition, HangingPunctuation, Kerning, LineBreak, LineHeight, OpticalSizing, Partial,
-    SpacingTrim, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
-    TextDecorationThickness, TextOrientation, TextTransform, TextUnderlineOffset, TextUnderlinePosition, VerticalAlign,
+    Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, HangingPunctuation, HyphenateCharacter,
+    HyphenateLimitChars, HyphenateLimitZone, JustificationLimits, Kerning, LineBreak, LineHeight, OpticalSizing,
+    OverflowWrap, Partial, SpacingTrim, TabAlign, TabSize, TabStop, TextCombineUpright, TextDecorationLine,
+    TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextIndent, TextOrientation, TextTransform,
+    TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak,
 };
 
 use crate::convert::color;
 
 /// The properties a text style holds, in the order a refusal lists them.
-pub(super) const STYLE: [&str; 39] = [
+pub(super) const STYLE: [&str; 54] = [
     "font_family", "font_size", "font_weight", "font_style", "font_synthesis", "font_stretch", "horizontal_scale",
     "line_height", "letter_spacing", "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
     "font_feature_settings", "font_variant_position", "font_variant_caps", "font_variant_numeric",
@@ -24,7 +26,9 @@ pub(super) const STYLE: [&str; 39] = [
     "lang", "line_break", "text_orientation", "text_combine_upright", "font_smooth", "color", "text_decoration_line",
     "text_decoration_style", "text_decoration_color", "text_decoration_thickness", "text_underline_offset",
     "text_underline_position", "text_decoration_skip_ink", "no_line_start", "no_line_end", "hanging_punctuation",
-    "line_margin",
+    "line_margin", "word_break", "overflow_wrap", "text_wrap_mode", "white_space_collapse", "tab_size",
+    "hyphenate_character", "hyphenate_limit_chars", "hyphenate_limit_lines", "hyphenate_limit_zone", "direction",
+    "text_indent", "last_line_indent", "tab_stops", "line_height_step", "justification_limits",
 ];
 
 /// The properties a span of a text holds beside those of [`STYLE`], which say
@@ -109,6 +113,31 @@ const LINE_BREAKS: [(&str, LineBreak); 5] = [
     ("anywhere", LineBreak::Anywhere),
 ];
 
+/// Where a word may be broken, each by its CSS name.
+const WORD_BREAKS: [(&str, WordBreak); 3] =
+    [("normal", WordBreak::Normal), ("break-all", WordBreak::BreakAll), ("keep-all", WordBreak::KeepAll)];
+
+/// Whether a word too long for its line is broken, each by its CSS name.
+const OVERFLOW_WRAPS: [(&str, OverflowWrap); 3] = [
+    ("normal", OverflowWrap::Normal),
+    ("break-word", OverflowWrap::BreakWord),
+    ("anywhere", OverflowWrap::Anywhere),
+];
+
+/// Whether lines break to fit their room, each by its CSS name.
+const TEXT_WRAP_MODES: [(&str, TextWrapMode); 2] = [("wrap", TextWrapMode::Wrap), ("nowrap", TextWrapMode::Nowrap)];
+
+/// What is left of the white space a text is written with, each by its CSS name.
+const WHITE_SPACE_COLLAPSES: [(&str, WhiteSpaceCollapse); 4] = [
+    ("collapse", WhiteSpaceCollapse::Collapse),
+    ("preserve", WhiteSpaceCollapse::Preserve),
+    ("preserve-breaks", WhiteSpaceCollapse::PreserveBreaks),
+    ("break-spaces", WhiteSpaceCollapse::BreakSpaces),
+];
+
+/// Which way a text reads, each by its CSS name.
+const DIRECTIONS: [(&str, Direction); 2] = [("ltr", Direction::Ltr), ("rtl", Direction::Rtl)];
+
 /// How the characters of a column stand, each by its CSS name.
 const TEXT_ORIENTATIONS: [(&str, TextOrientation); 3] = [
     ("mixed", TextOrientation::Mixed),
@@ -146,7 +175,21 @@ pub(super) struct Whole {
     pub(super) no_line_end: String,
     pub(super) hanging_punctuation: HangingPunctuation,
     pub(super) line_margin: (f32, f32),
+    pub(super) hyphenate_limit_lines: Option<usize>,
+    pub(super) hyphenate_limit_zone: HyphenateLimitZone,
+    pub(super) direction: Option<Direction>,
+    pub(super) text_indent: TextIndent,
+    pub(super) last_line_indent: f32,
+    pub(super) tab_stops: Vec<TabStop>,
+    pub(super) line_height_step: f32,
+    pub(super) justification_limits: Option<JustificationLimits>,
 }
+
+/// The names of what a [`Whole`] holds.
+const WHOLE: [&str; 12] = [
+    "no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines", "hyphenate_limit_zone",
+    "direction", "text_indent", "last_line_indent", "tab_stops", "line_height_step", "justification_limits",
+];
 
 impl Whole {
     fn read(&mut self, name: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
@@ -174,9 +217,108 @@ impl Whole {
                     ))
                 })?;
             }
+            "hyphenate_limit_lines" => {
+                self.hyphenate_limit_lines = match value.cast::<PyString>() {
+                    Ok(word) if word == "no-limit" => None,
+                    _ => Some(value.extract().map_err(|_| {
+                        PyValueError::new_err(format!(
+                            "'{value}' is not how many lines on end may break a word: use a whole number of 0 or more, or \
+                             'no-limit'"
+                        ))
+                    })?),
+                }
+            }
+            "hyphenate_limit_zone" => {
+                self.hyphenate_limit_zone = worded(
+                    value,
+                    HyphenateLimitZone::parse,
+                    "how much of a line may be left empty before a word is broken",
+                    "a length of 0 or more, or a percentage of the line, such as '8%'",
+                )?;
+            }
+            "direction" => {
+                let name: String = value.extract()?;
+                self.direction = Some(named(&DIRECTIONS, &name, "a way a text reads")?);
+            }
+            "text_indent" => {
+                self.text_indent = worded(
+                    value,
+                    TextIndent::parse,
+                    "a 'text_indent'",
+                    "a length, and beside it hanging, each-line or both, such as '24px hanging'",
+                )?;
+            }
+            "last_line_indent" => self.last_line_indent = finite(name, value, f32::NEG_INFINITY)?,
+            "tab_stops" => self.tab_stops = tab_stops(value)?,
+            "line_height_step" => self.line_height_step = finite(name, value, 0.0)?,
+            "justification_limits" => self.justification_limits = Some(justification_limits(value)?),
             _ => {}
         }
         Ok(())
+    }
+}
+
+/// The number `name` was given, or a refusal of one that is not finite or is below `least`.
+fn finite(name: &str, value: &Bound<'_, PyAny>, least: f32) -> PyResult<f32> {
+    let number: f32 = value.extract()?;
+    if number.is_finite() && number >= least {
+        return Ok(number);
+    }
+    let of = if least.is_finite() { format!(" of {least} or more") } else { String::new() };
+    Err(PyValueError::new_err(format!("'{name}' takes a finite number{of}, not {}", value.str()?)))
+}
+
+/// The places a tab goes on to, each where it is, what of the text stands there and what fills the gap.
+fn tab_stops(value: &Bound<'_, PyAny>) -> PyResult<Vec<TabStop>> {
+    let stops: Vec<(f32, String, String)> = value.extract()?;
+    let read = stops.into_iter().map(|(position, align, leader)| {
+        if !position.is_finite() {
+            return Err(PyValueError::new_err(format!("a tab stop is at a finite distance, not {position}")));
+        }
+        let align = TabAlign::parse(&align).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "'{align}' is not what of a text stands at a tab stop: use left, center, right, or decimal, which may have \
+                 its mark beside it, as in 'decimal ,'"
+            ))
+        })?;
+        Ok(TabStop { position, align, leader })
+    });
+    read.collect()
+}
+
+/// How far a justified line may go with each of what gives, from a dictionary of the least and the most of each.
+fn justification_limits(value: &Bound<'_, PyAny>) -> PyResult<JustificationLimits> {
+    let mut limits = JustificationLimits::default();
+    for (name, bounds) in value.cast::<PyDict>()?.iter() {
+        let name: String = name.extract()?;
+        let held = match name.as_str() {
+            "word_spacing" => &mut limits.word_spacing,
+            "letter_spacing" => &mut limits.letter_spacing,
+            "horizontal_scale" => &mut limits.horizontal_scale,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "'{other}' is not what gives in a justified line: use word_spacing, letter_spacing or horizontal_scale"
+                )));
+            }
+        };
+        *held = bounds
+            .extract()
+            .map_err(|_| PyTypeError::new_err(format!("the {name} of justification limits is a least and a most, not {bounds}")))?;
+    }
+    limits.checked().map_err(PyValueError::new_err)
+}
+
+/// How far apart the stops of a tab are: a number of spaces, or a length such as `"32px"`.
+fn tab_size(value: &Bound<'_, PyAny>) -> PyResult<TabSize> {
+    let size = match value.extract::<f32>() {
+        Ok(spaces) => Some(TabSize::Spaces(spaces)),
+        Err(_) => value.extract::<String>()?.strip_suffix("px").and_then(|units| units.parse().ok()).map(TabSize::Length),
+    };
+    match size {
+        Some(size @ (TabSize::Spaces(amount) | TabSize::Length(amount))) if amount >= 0.0 && amount.is_finite() => Ok(size),
+        _ => Err(PyValueError::new_err(format!(
+            "'{value}' is not a 'tab_size': use a number of spaces of 0 or more, or a length such as '32px'"
+        ))),
     }
 }
 
@@ -207,9 +349,10 @@ fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
 }
 
 /// The value `parse` reads of the text `value`, or a refusal saying that it
-/// is `refusal` and what `takes`.
+/// is `refusal` and what `takes`. A number is read as text that says it.
 fn worded<T>(value: &Bound<'_, PyAny>, parse: fn(&str) -> Option<T>, refusal: &str, takes: &str) -> PyResult<T> {
-    let written: String = value.extract()?;
+    let written = value.extract().or_else(|problem| value.extract::<f32>().map(|number| number.to_string()).map_err(|_| problem))?;
+    let written: String = written;
     parse(&written).ok_or_else(|| PyValueError::new_err(format!("'{written}' is not {refusal}: use {takes}")))
 }
 
@@ -394,6 +537,39 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
                     ))
                 })?);
             }
+            "word_break" => {
+                let name: String = value.extract()?;
+                partial.word_break = Some(named(&WORD_BREAKS, &name, "a 'word_break'")?);
+            }
+            "overflow_wrap" => {
+                let name: String = value.extract()?;
+                partial.overflow_wrap = Some(named(&OVERFLOW_WRAPS, &name, "an 'overflow_wrap'")?);
+            }
+            "text_wrap_mode" => {
+                let name: String = value.extract()?;
+                partial.text_wrap_mode = Some(named(&TEXT_WRAP_MODES, &name, "a 'text_wrap_mode'")?);
+            }
+            "white_space_collapse" => {
+                let name: String = value.extract()?;
+                partial.white_space_collapse = Some(named(&WHITE_SPACE_COLLAPSES, &name, "a 'white_space_collapse'")?);
+            }
+            "tab_size" => partial.tab_size = Some(tab_size(&value)?),
+            "hyphenate_character" => {
+                let written: String = value.extract()?;
+                partial.hyphenate_character = Some(match written.as_str() {
+                    "auto" => HyphenateCharacter::Auto,
+                    _ => HyphenateCharacter::Text(written),
+                });
+            }
+            "hyphenate_limit_chars" => {
+                partial.hyphenate_limit_chars = Some(worded(
+                    &value,
+                    HyphenateLimitChars::parse,
+                    "how many characters a word that is broken has",
+                    "one to three whole numbers, for the word, before the hyphen and after it, or auto for any of them, \
+                     such as '6 3 2'",
+                )?);
+            }
             "font_smooth" => {
                 let name: String = value.extract()?;
                 partial.font_smooth = Some(named(&FONT_SMOOTHS, &name, "a way to smooth the edges of letters")?);
@@ -441,8 +617,8 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
                     ));
                 }
             },
-            "no_line_start" | "no_line_end" | "hanging_punctuation" | "line_margin" => match &mut whole {
-                Some(whole) => whole.read(&key, &value)?,
+            name if WHOLE.contains(&name) => match &mut whole {
+                Some(whole) => whole.read(name, &value)?,
                 None => {
                     return Err(PyValueError::new_err(format!(
                         "'{key}' is of a whole text and its lines: a span of the text does not state it"

@@ -255,7 +255,7 @@ def wordmark(ink, size):
 def body(words, size, width):
     """How running text is set: a book face, justified with hyphens."""
     return dict(text=hyphenate(words), font_family=BOOK, font_size=size, width=width, line_height=1.32,
-                text_indent=1.6 * size, text_align="justify", text_wrap="pretty")
+                text_indent="1.6em each-line", text_align="justify", text_wrap="pretty")
 
 
 def eyebrow(words):

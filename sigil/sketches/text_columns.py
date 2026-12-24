@@ -70,7 +70,7 @@ class TextColumns:
         flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
 
         canvas.text_style(kit.SANS, 15, font_weight=400, letter_spacing=0, line_height=1.45)
-        body = canvas.text_layout(BODY, flow=flow, text_indent=18, text_overflow=" …")
+        body = canvas.text_layout(BODY, flow=flow, text_indent="18px each-line", text_overflow=" …")
         with canvas.state():
             canvas.translate(left, top)
             canvas.fill(kit.PALETTE.ash)

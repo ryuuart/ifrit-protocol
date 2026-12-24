@@ -58,7 +58,8 @@ _UNSTATED = {
     "object_position": _CENTRE,
     "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
     "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
-    "horizontal_scale": 1.0, "text_decoration_color": CURRENT,
+    "horizontal_scale": 1.0, "text_decoration_color": CURRENT, "tab_size": 8.0, "hyphenate_limit_zone": 0.0,
+    "text_indent": 0.0, "last_line_indent": 0.0, "line_height_step": 0.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
     "flex_grow": "0", "flex_shrink": "1", "z_index": "0",
@@ -68,16 +69,19 @@ _SIDE = re.compile(r"(margin|padding)_(?:top|right|bottom|left)$")
 
 # The least and the most a declaration's number may be.
 _LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "font_size": 0.0, "line_height": 0.0, "font_stretch": 0.0,
-          "horizontal_scale": 0.0, "text_decoration_thickness": 0.0,
-          "font_weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
+          "horizontal_scale": 0.0, "text_decoration_thickness": 0.0, "tab_size": 0.0, "hyphenate_limit_zone": 0.0,
+          "line_height_step": 0.0, "font_weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
 _MOST = {"opacity": 1.0, "font_weight": 1000.0}
 # The settings whose numbers are zero or more.
-_UNSIGNED = re.compile(r"(?:(?:min_|max_|line_)?(?:width|height)|padding.*|border.*_width|text_decoration_thickness|.*gap|flex_.*|"
-                       r"grid_(?:template|auto)_.*)$")
+_UNSIGNED = re.compile(r"(?:(?:min_|max_|line_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|"
+                       r"text_decoration_thickness|tab_size|hyphenate_limit_zone|grid_(?:template|auto)_.*)$")
 # The settings that hold numbers with nothing between them: which line of a grid.
 _LINES = re.compile(r"grid_(?:row|column)(?:_start|_end)?$")
-# The settings that hold a count of one or more.
-_COUNTS = frozenset({"column_count", "orphans", "widows"})
+# The settings that hold a count, each with the least it may be.
+_COUNTS = {"column_count": 1.0, "orphans": 1.0, "widows": 1.0, "hyphenate_limit_lines": 0.0}
+# The settings whose text says no lengths, so that there is nothing between two of them though both have numbers in them.
+_SAID = frozenset({"font_family", "font_feature_settings", "hyphenate_character", "hyphenate_limit_chars",
+                   "text_combine_upright", "no_line_start", "no_line_end"})
 # How many times less than both its ends an ``aspect_ratio`` on its way may come to.
 _NARROWEST = 100.0
 # The settings that take one part for every side, or two, three or four.
@@ -123,10 +127,10 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
     if name in ("stroke", "text_stroke"):
         return _strokes(start, end, inks)
     if name in _COUNTS:
-        counted = _numbers(start, end, 1.0)
+        counted = _numbers(start, end, _COUNTS[name])
         return None if counted is None else lambda amount: math.floor(counted(amount) + 0.5)
     if isinstance(start, str) and isinstance(end, str):
-        if name in ("font_family", "font_feature_settings") or _LINES.match(name):
+        if name in _SAID or _LINES.match(name):
             return None
         return _text(name, start, end)
     return _numbers(start, end, _LEAST.get(name, -math.inf), _MOST.get(name, math.inf))

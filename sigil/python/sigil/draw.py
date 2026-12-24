@@ -791,7 +791,7 @@ class Graphics:
         # The type is replaced, never changed in place, so a saved state keeps the one it had.
         typed = dict(self._state.type)
         stated = {"font_family": font_family, "font_size": font_size, **style}
-        for name, value in typesetting._decorated(stated).items():
+        for name, value in typesetting._expanded(stated).items():
             if value is _UNSAID:
                 continue
             if name not in typesetting.STYLE or name == "color":
@@ -819,14 +819,13 @@ class Graphics:
         """Sets text in the current type without drawing it.
 
         ``options`` are those of :func:`sigil.text.layout`: a ``flow``
-        to fill, a ``text_wrap``, a ``text_indent``, ``max_lines`` and a
-        ``text_overflow``, and any style property to set this text apart from
+        to fill, a ``text_wrap``, ``max_lines`` and a ``text_overflow``, and any style property to set this text apart from
         the current type.
         """
         broken = width is not None or options.get("flow") is not None
         options.setdefault("text_align", self._state.align[0] if broken else "start")
         return typesetting.layout(str(text), width=width,
-                                  **{**self._state.type, **typesetting._decorated(options)})
+                                  **{**self._state.type, **typesetting._expanded(options)})
 
     def text(self, text, x: float, y: float, width: float | None = None,
              **options) -> typesetting.TextLayout:

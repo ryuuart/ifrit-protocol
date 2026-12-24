@@ -394,8 +394,7 @@ def test_a_layout_of_a_sketchs_own_may_have_any_setting_that_not_every_element_t
 
 
 def test_a_rule_and_a_starting_style_take_the_names_a_kind_declares_that_a_text_is_told_by():
-    names = {"text_wrap", "max_lines", "text_overflow", "text_indent", "writing_mode", "paragraph_spacing",
-             "move", "by"}
+    names = {"text_wrap", "max_lines", "text_overflow", "writing_mode", "paragraph_spacing", "move", "by"}
 
     class Legend(Kind):
         name = "legend"
@@ -407,19 +406,19 @@ def test_a_rule_and_a_starting_style_take_the_names_a_kind_declares_that_a_text_
         tree.render(Element(legend, key="a", classes="x", by="rows"))
         assert tree.find("a").own == {**dict.fromkeys(names, 3), "by": "rows"}
     tree = Tree(100, 40)
-    away = dict(text_indent=0, by=None)
-    tree.render(Element(legend, key="a", text_indent=4, by="rows", transition="1s linear", starting_style=away,
+    away = dict(paragraph_spacing=0, by=None)
+    tree.render(Element(legend, key="a", paragraph_spacing=4, by="rows", transition="1s linear", starting_style=away,
                         ending_style=away))
-    for time, indent in ((0, 0), (0.5, 2), (1, 4)):
+    for time, room in ((0, 0), (0.5, 2), (1, 4)):
         tree.update(time)
-        assert tree.find("a").own["text_indent"] == indent
+        assert tree.find("a").own["paragraph_spacing"] == room
 
 
 class Taking(Placing):
     """A layout whose elements may state how they are wrapped, so the surface may be told too."""
 
     Settings = make_dataclass("Settings", [(name, object, None) for name in (
-        "text_wrap", "max_lines", "text_overflow", "text_indent", "writing_mode", "paragraph_spacing", "move", "by")],
+        "text_wrap", "max_lines", "text_overflow", "writing_mode", "paragraph_spacing", "move", "by")],
                               frozen=True)
 
 
@@ -466,8 +465,8 @@ def test_a_kind_of_a_sketchs_own_called_text_starts_from_the_settings_its_layout
         name = "text"
 
     tree = Tree(100, 40, layout=Taking())
-    for moment in (dict(text_indent=0), dict(max_lines=1)):
-        tree.render(Element(Mine(), key="a", text_indent=4, max_lines=3, transition="1s linear", starting_style=moment))
+    for moment in (dict(paragraph_spacing=0), dict(max_lines=1)):
+        tree.render(Element(Mine(), key="a", paragraph_spacing=4, max_lines=3, transition="1s linear", starting_style=moment))
         (name, starts), = moment.items()
         tree.update(0)
         assert getattr(tree.find("a").settings, name) == starts

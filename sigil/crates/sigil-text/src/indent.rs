@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use parley::IndentOptions;
 
+use crate::paragraph::units;
 use crate::{Paragraph, unicode};
 
 /// Which lines start in from the edge, and by how much. The names are those of
@@ -20,6 +21,23 @@ pub struct TextIndent {
 }
 
 impl TextIndent {
+    /// The value CSS writes as `text`: a length, a number of the layout's units
+    /// with `px` after it or without, and beside it, in any order, `hanging`,
+    /// `each-line` or both. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut length = None;
+        let mut indent = Self::default();
+        for word in text.split_whitespace() {
+            match word {
+                "hanging" if !indent.hanging => indent.hanging = true,
+                "each-line" if !indent.each_line => indent.each_line = true,
+                _ if length.is_none() => length = Some(units(word)?),
+                _ => return None,
+            }
+        }
+        length.map(|length| Self { length, ..indent })
+    }
+
     pub(crate) fn options(self) -> IndentOptions {
         IndentOptions { each_line: self.each_line, hanging: self.hanging }
     }
@@ -61,6 +79,18 @@ mod tests {
 
     /// Two paragraphs, each of a line of two words and one of one.
     const TWO: &str = "aaa bbb ccc\nddd eee fff";
+
+    #[test]
+    fn an_indent_is_read_as_css_writes_one() {
+        let indent = |length, hanging, each_line| Some(TextIndent { length, hanging, each_line });
+        assert_eq!(TextIndent::parse("24px"), indent(24.0, false, false));
+        assert_eq!(TextIndent::parse(" -3.5 "), indent(-3.5, false, false));
+        assert_eq!(TextIndent::parse("hanging 24px"), indent(24.0, true, false));
+        assert_eq!(TextIndent::parse("each-line 0 hanging"), indent(0.0, true, true));
+        for wrong in ["", "hanging", "24px 8px", "24px hanging hanging", "8%", "2em", "infpx", "far"] {
+            assert_eq!(TextIndent::parse(wrong), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn a_first_line_out_from_the_others_holds_what_it_has_room_for_however_the_breaks_are_chosen() {

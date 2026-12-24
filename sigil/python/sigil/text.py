@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import math
 import threading
+from collections.abc import Mapping
 from functools import lru_cache
-from typing import Iterable, Literal, NamedTuple, Sequence
+from typing import Callable, Iterable, Literal, NamedTuple, Sequence
 
 from . import _angle as angles
 from . import _length as lengths
@@ -33,7 +34,8 @@ from ._native import Flow, Path, hyphenate
 from ._stops import CURRENT
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "layout",
+__all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "TabStop",
+           "layout",
            "hyphenate", "families", "installed"]
 
 #: The properties a text style holds, as the extension reads them.
@@ -126,6 +128,22 @@ class InlineBox(NamedTuple):
     width: float
     height: float
     vertical_align: str | float = "baseline"
+
+
+class TabStop(NamedTuple):
+    """A place along the lines of a text that a tab goes on to, one of its ``tab_stops``.
+
+    ``position`` is how far it is from the edge the lines start at, a
+    length. ``align`` is what stands there of the text after the tab, up to
+    the next tab or the end of the line: its ``"left"``, its ``"center"``, its
+    ``"right"``, or with ``"decimal"`` the first full stop in it, and with
+    ``"decimal ,"`` the first of that character, or the end of what has none. ``leader``
+    is text set over and over in the gap the tab leaves, such as ``"."``.
+    """
+
+    position: float | str
+    align: str = "left"
+    leader: str = ""
 
 
 class PlacedBox(NamedTuple):
@@ -341,6 +359,8 @@ _WORDS = {
     "text_decoration_skip_ink": "none",
     "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal", "line_break": "strict",
     "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
+    "word_break": "keep-all", "overflow_wrap": "anywhere", "text_wrap_mode": "nowrap", "white_space": "pre-line",
+    "white_space_collapse": "collapse", "hyphenate_character": "auto", "direction": "rtl",
     "hanging_punctuation": "first", "text_anchor": "middle", "side": "left", "length_adjust": "spacing",
 }
 
@@ -394,20 +414,56 @@ def _decoration(written: str) -> tuple[str, str, str, str]:
     return tuple(stated.get(name, unsaid) for name, unsaid in _DECORATION.items())
 
 
-def _decorated(stated: dict, taking: bool = True) -> dict:
-    """Properties with a ``text_decoration`` named by the four it states, over any of those before it; the same dict without one.
+#: What one ``white_space`` states, each with what it is where the value does not say.
+_WHITE_SPACE = {"white_space_collapse": "collapse", "text_wrap_mode": "wrap"}
 
-    ``None`` for it takes the four back, or says nothing where ``taking`` is false.
+# The words that state both, and those that state one of the two.
+_SPACES = {"normal": ("collapse", "wrap"), "pre": ("preserve", "nowrap"), "pre-wrap": ("preserve", "wrap"),
+           "pre-line": ("preserve-breaks", "wrap")}
+_COLLAPSES = ("collapse", "preserve", "preserve-breaks", "break-spaces")
+_WRAP_MODES = ("wrap", "nowrap")
+
+
+@lru_cache(maxsize=64)
+def _white_space(written: str) -> tuple[str, str]:
+    """What is left of the white space and whether lines break to fit, as one ``white_space`` states them."""
+    words = written.split()
+    if len(words) == 1 and words[0] in _SPACES:
+        return _SPACES[words[0]]
+    stated: dict[str, str] = {}
+    for word in words:
+        name = ("white_space_collapse" if word in _COLLAPSES else "text_wrap_mode" if word in _WRAP_MODES else "")
+        if not name or name in stated:
+            break
+        stated[name] = word
+    else:
+        if stated:
+            return tuple(stated.get(name, unsaid) for name, unsaid in _WHITE_SPACE.items())
+    raise ValueError(f"{written!r} is not a 'white_space': use normal, nowrap, pre, pre-wrap, pre-line or break-spaces, "
+                     f"or one of {', '.join(_COLLAPSES)} and one of {', '.join(_WRAP_MODES)}")
+
+
+#: What states several properties in one value: the ones it states, and what reads the value as theirs in that order.
+_SHORTHANDS: dict[str, tuple[dict, Callable[[str], tuple]]] = {
+    "text_decoration": (_DECORATION, _decoration), "white_space": (_WHITE_SPACE, _white_space)}
+
+
+def _expanded(stated: dict, taking: bool = True) -> dict:
+    """Properties with each that states several named by those it states, over any of them before it; the same dict without one.
+
+    ``None`` for one takes all it states back, or says nothing where ``taking`` is false.
     """
-    if "text_decoration" not in stated:
+    if _SHORTHANDS.keys().isdisjoint(stated):
         return stated
     expanded: dict = {}
     for name, value in stated.items():
-        if name != "text_decoration":
+        if name not in _SHORTHANDS:
             expanded[name] = value
         elif value is not None or taking:
-            _worded(text_decoration="none" if value is None else value)
-            for each, part in zip(_DECORATION, (None,) * 4 if value is None else _decoration(value)):
+            states, reading = _SHORTHANDS[name]
+            if value is not None:
+                _worded(**{name: value})
+            for each, part in zip(states, (None,) * len(states) if value is None else reading(value)):
                 expanded.pop(each, None)
                 expanded[each] = part
     return expanded
@@ -436,19 +492,20 @@ def _style(properties: dict, around: float | None = None) -> dict:
     ``font_size`` is times, and ``None`` for text's own style. An em in its
     other lengths is times its own size.
     """
-    properties = _decorated(properties)
+    properties = _expanded(properties)
     for name in properties:
         if name not in STYLE and name not in SPAN_STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
     style = {name: value for name, value in properties.items() if value is not None}
     if isinstance(style.get("font_size"), str):
         style["font_size"] = _units("font_size", style["font_size"], around)
-    for name in ("letter_spacing", "word_spacing"):
+    size = style.get("font_size", _SIZE if around is None else around)
+    for name in ("letter_spacing", "word_spacing", "last_line_indent", "line_height_step"):
         if isinstance(style.get(name), str):
-            style[name] = _units(name, style[name], style.get("font_size", _SIZE if around is None else around))
-    for name in ("text_decoration_thickness", "text_underline_offset", "vertical_align"):
+            style[name] = _units(name, style[name], size)
+    for name in ("text_decoration_thickness", "text_underline_offset", "vertical_align", "hyphenate_limit_zone"):
         if name in style:
-            style[name] = _reach(name, style[name], style.get("font_size", _SIZE if around is None else around))
+            style[name] = _reach(name, style[name], size)
     if "font_style" in style:
         style["font_style"] = _slanted(style["font_style"])
     for name, what in (("font_stretch", "the face's normal width"), ("horizontal_scale", "the width the letters have")):
@@ -460,12 +517,24 @@ def _style(properties: dict, around: float | None = None) -> dict:
         if not height.strip()[-1:].isalpha():
             raise ValueError(f"'line_height' takes a multiple of the size, a number such as 1.2, a length as text, such as "
                              f"'22px' or '1.2em', or 'normal', not {height!r}")
-        size = style.get("font_size", _SIZE if around is None else around)
         style["line_height"] = f"{_units('line_height', height, size)!r}px"
     if (margin := style.get("line_margin")) is not None:
         before, after = margin if isinstance(margin, (tuple, list)) else (margin, margin)
-        size = style.get("font_size", _SIZE if around is None else around)
         style["line_margin"] = (_units("line_margin", before, size), _units("line_margin", after, size))
+    if isinstance(tab := style.get("tab_size"), str):
+        style["tab_size"] = f"{_units('tab_size', _tab_length(tab), size)!r}px"
+    if "text_indent" in style:
+        length, keywords = _indent(style["text_indent"])
+        style["text_indent"] = _indented(_units("text_indent", length, size), keywords)
+    if "tab_stops" in style:
+        style["tab_stops"] = [(_units("tab_stops", stop.position, size), stop.align, stop.leader)
+                              for stop in _tab_stops(style["tab_stops"])]
+    if "hyphenate_limit_chars" in style:
+        style["hyphenate_limit_chars"] = _limit_chars(style["hyphenate_limit_chars"])
+    if "hyphenate_limit_lines" in style:
+        style["hyphenate_limit_lines"] = _limit_lines(style["hyphenate_limit_lines"])
+    if "justification_limits" in style:
+        style["justification_limits"] = _limits(style["justification_limits"])
     return style
 
 
@@ -486,20 +555,79 @@ def _boxes(inline_boxes: Iterable[InlineBox], size: float) -> list[tuple]:
     return [(box.width, box.height, _reach("vertical_align", box.vertical_align, size)) for box in boxes]
 
 
-def _indent(text_indent) -> tuple[object, bool]:
-    """A ``text_indent`` taken apart: its length as it is written, and whether every line but the first takes it."""
+def _indent(text_indent) -> tuple[object, tuple[str, ...]]:
+    """A ``text_indent`` taken apart: its length as it is written, and the words beside it that say which lines take it."""
     if not isinstance(text_indent, str):
-        return text_indent, False
+        return lengths.number("text_indent", text_indent, "a length, a number of units, such as 12, or text such as "
+                                                          "'1.5em' or '24px hanging'"), ()
     words = text_indent.split()
-    if "each-line" in words:
-        raise ValueError("'text_indent' does not take 'each-line': the first line after every line break of the text "
-                         "is indented without it")
-    if "hanging" not in words:
-        return text_indent, False
-    words.remove("hanging")
-    if not words:
-        raise ValueError(f"'text_indent' takes a length beside 'hanging', such as '24px hanging', not {text_indent!r}")
-    return " ".join(words), True
+    keywords = tuple(word for word in ("hanging", "each-line") if word in words)
+    if len(words) != len(keywords) + 1:
+        raise ValueError(f"'text_indent' takes one length, and beside it 'hanging', 'each-line' or both, such as "
+                         f"'24px hanging', not {text_indent!r}")
+    return next(word for word in words if word not in keywords), keywords
+
+
+def _indented(length: float | str, keywords: tuple[str, ...]) -> float | str:
+    """A ``text_indent`` in one value again: a length that is read, and the words that say which lines take it."""
+    if not keywords:
+        return length
+    return " ".join((length if isinstance(length, str) else f"{length!r}px", *keywords))
+
+
+def _tab_length(written: str) -> str:
+    """A ``tab_size`` that is text, which is a length: text with no unit might mean a number of spaces, so it is refused."""
+    if not written.strip()[-1:].isalpha():
+        raise ValueError(f"'tab_size' takes a number of spaces, such as 4, or a length as text, such as '32px' or '2em', "
+                         f"not {written!r}")
+    return written
+
+
+def _tab_stops(value) -> tuple[TabStop, ...]:
+    """A list of ``tab_stops`` as it is written, each stop a :class:`TabStop` or one written as a tuple or as its position."""
+    takes = "'tab_stops' takes a list of places a tab goes on to, each a length, such as 120, or a length, what stands "
+    takes += "there and what fills the gap, such as (120, 'right', '.')"
+    if isinstance(value, (str, TabStop)) or not isinstance(value, Iterable):
+        raise TypeError(f"{takes}, not {value!r}")
+    stops = []
+    for each in value:
+        parts = tuple(each) if isinstance(each, (tuple, list)) else (each,)
+        if not 1 <= len(parts) <= 3 or not all(isinstance(part, str) for part in parts[1:]):
+            raise TypeError(f"{takes}, not {each!r}")
+        if not isinstance(parts[0], str):
+            lengths.number("tab_stops", parts[0], "a length for where a stop is, a number, or text such as '12px' or '1.5em'")
+        stops.append(TabStop(*parts))
+    return tuple(stops)
+
+
+def _limit_chars(value) -> str:
+    """How many characters a word that is broken has, as CSS writes it: a whole number is that many in all of the word."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise TypeError(f"'hyphenate_limit_chars' takes a whole number, or one to three as text, for the word, before the "
+                        f"hyphen and after it, such as '6 3 2', not {value!r}")
+    return str(value)
+
+
+def _limit_lines(value) -> int | str:
+    """How many lines on end may break a word: a whole number, or ``"no-limit"``."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise TypeError(f"'hyphenate_limit_lines' takes a whole number, such as 2, or 'no-limit', not {value!r}")
+    return value
+
+
+def _limits(value) -> dict:
+    """The least and the most of each thing that gives in a justified line, by its name."""
+    if not isinstance(value, Mapping):
+        raise TypeError(f"'justification_limits' takes a dictionary of the least and the most of word_spacing, "
+                        f"letter_spacing and horizontal_scale, such as dict(word_spacing=(0.8, 1.4)), not {value!r}")
+    return {name: tuple(bounds) if isinstance(bounds, list) else bounds for name, bounds in value.items()}
+
+
+def _wrapping(text_wrap) -> None:
+    """Refuses a ``text_wrap`` that says whether lines break and not where, naming what does say it."""
+    if text_wrap == "nowrap":
+        raise ValueError("'text_wrap' says where lines break, by wrap, balance or pretty: a text whose lines do not break "
+                         "to fit its room states text_wrap_mode='nowrap', or white_space='nowrap'")
 
 
 def _ellipsis(text_overflow) -> str | None:
@@ -531,20 +659,18 @@ class Paragraph:
     __slots__ = ("_native", "_text", "_vertical")
 
     def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, text_align: str = "start",
-                 text_wrap: str = "wrap", text_indent: float | str = 0.0, max_lines: int | None = None,
-                 text_overflow: str = "clip", writing_mode: str = "horizontal-tb",
-                 paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
+                 text_wrap: str = "wrap", max_lines: int | None = None, text_overflow: str = "clip",
+                 writing_mode: str = "horizontal-tb", paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
                  text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
                  text_box_edge: str = "auto", **style):
         style = _style(style)
         size = style.get("font_size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
-        indent, hanging = _indent(text_indent)
+        _wrapping(text_wrap)
         ellipsis = _ellipsis(text_overflow)
         try:
-            self._native = _native.Paragraph(text, style, spans, text_align, text_wrap,
-                                             _units("text_indent", indent, size), hanging, max_lines, ellipsis,
-                                             writing_mode,
+            self._native = _native.Paragraph(text, style, spans, text_align, text_wrap, max_lines,
+                                             ellipsis, writing_mode,
                                              _units("paragraph_spacing", paragraph_spacing, size),
                                              _boxes(inline_boxes, size), text_align_last,
                                              text_justify, text_box_trim, text_box_edge)
@@ -603,7 +729,7 @@ class Paragraph:
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, text_align: str = "start",
-           width: float | None = None, flow=None, text_wrap: str = "wrap", text_indent: float | str = 0.0,
+           width: float | None = None, flow=None, text_wrap: str = "wrap",
            max_lines: int | None = None, text_overflow: str = "clip",
            writing_mode: str = "horizontal-tb", height: float | None = None,
            paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
@@ -647,16 +773,69 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     length as they can be, for a heading; ``"pretty"`` leaves the least
     ragged edge and no word alone on the last line, for running text.
 
-    ``text_indent`` starts the first line of every paragraph in from the
-    edge; a line break in the text ends a paragraph. With the word
-    ``hanging`` beside the length, as in ``"24px hanging"``, every line but
-    the first takes the indent instead, which is what a bullet hangs into.
-    A tab goes on to the next stop, one every eight spaces from the edge of
-    the text. ``paragraph_spacing`` is the room left between one paragraph
-    and the next. ``text_indent``, ``paragraph_spacing``, ``letter_spacing``,
-    ``word_spacing`` and ``font_size`` are numbers of units or text such as
-    ``"12pt"``; an em is times the size of the text, and in a span's ``font_size`` times the
-    size of the text it is in.
+    ``word_break`` and ``overflow_wrap`` are where a word may be broken, by
+    CSS's names: ``"break-all"`` between any two letters, ``"keep-all"``
+    nowhere in a word, one of Chinese or Japanese too; and for a word that no line
+    has room for, ``"break-word"`` or ``"anywhere"``, which also lets the
+    text be made as narrow as a letter. ``text_wrap_mode`` is ``"wrap"``, or
+    ``"nowrap"`` for lines that end only where the text does.
+
+    ``white_space_collapse`` is what is left of the spaces, the tabs and the
+    line breaks a text is written with: ``"preserve"``, all of it, as it is when
+    it is not stated and where CSS has ``"collapse"``, each run of it one
+    space, for text written over several lines of a source;
+    ``"preserve-breaks"``, the breaks alone; or ``"break-spaces"``, all of
+    it, with no space hanging past the end of a line. ``white_space`` states
+    it and ``text_wrap_mode`` in one, as CSS does: ``"normal"``,
+    ``"nowrap"``, ``"pre"``, ``"pre-wrap"``, ``"pre-line"``,
+    ``"break-spaces"``, or a word of each.
+
+    A word broken at a soft hyphen ends its line in ``hyphenate_character``,
+    ``"auto"`` for the face's hyphen or any text. ``hyphenate_limit_chars`` is
+    how many characters a word must have to be broken, and how many before
+    the hyphen and after it: ``6``, or ``"6 3 2"``, any of them ``"auto"``.
+    ``hyphenate_limit_lines`` is the most lines on end that break one, or
+    ``"no-limit"``, and ``hyphenate_limit_zone`` how much of a line may be
+    left empty before one is broken to fill it, a length or a percentage of
+    the line.
+
+    ``direction`` is which way the text reads, ``"ltr"`` or ``"rtl"``: at
+    which edge its lines start, and at which side of it the marks stand
+    that have no way of their own. Unstated, it is the way its first letter that has
+    one reads, where CSS has ``"ltr"``.
+
+    ``text_indent`` starts the first line of the text in from the edge, as
+    CSS has it. The word ``each-line`` beside the length has the first line
+    after every line break take it too, each being a paragraph's, and
+    ``hanging`` all the lines that otherwise would not: ``"24px hanging
+    each-line"`` is what the bullets of a list hang into.
+    ``last_line_indent``, for which CSS has no word, starts the last line of
+    every paragraph in besides. ``paragraph_spacing`` is the room left
+    between one paragraph and the next.
+
+    A tab goes on to the next stop, one every ``tab_size`` from the edge of the
+    text: a number of spaces, 8 when it is not stated, or a length as text,
+    ``"32px"``. ``tab_stops`` are stops of the author's own, which CSS has
+    not, a list of :class:`TabStop` or of what one is made of:
+    ``[120, (300, "right", ".")]``.
+
+    ``line_height_step`` makes every line as high as the fewest whole steps
+    that hold it, so that the lines of one text stand level with those of
+    another. ``justification_limits`` is how far a justified line goes with
+    what may give in it, the least and the most of each as a ratio, spent in this
+    order: ``word_spacing``, of the width of a space, ``letter_spacing``, of
+    the size of the type and 0 for none, and ``horizontal_scale``, of the
+    width of the letters; ``dict(word_spacing=(0.8, 1.4),
+    letter_spacing=(-0.01, 0.03))``. A line may then be drawn together as
+    well as opened, and what none of them may take goes to its spaces. One
+    that is not named is from two thirds to one and a half for the
+    spaces, and nothing for the others.
+
+    ``text_indent``, ``last_line_indent``, ``paragraph_spacing``,
+    ``line_height_step``, ``letter_spacing``, ``word_spacing`` and
+    ``font_size`` are numbers of units or text such as ``"12pt"``; an em is
+    times the size of the text, and in a span's ``font_size`` times the size
+    of the text it is in.
 
     ``inline_boxes`` are room in the lines for what the author draws
     there, one :class:`InlineBox` for each ``"\\ufffc"`` of the text, in
@@ -810,11 +989,13 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     ``(before, after)``, or one length for both. A line's ``top`` and
     ``bottom`` leave it out.
 
-    The characters kept from a line's edges, the marks that hang and the
-    room about the lines are stated by the whole text, and refused in a
-    span. A ``vertical_align`` is a span's alone.
+    What is of the lines and not of the letters is stated by the whole text,
+    and refused in a span: the characters kept from a line's edges, the marks
+    that hang, the room about the lines and their step, the indents, the tab
+    stops, the direction, the limits of justifying, and how many lines break
+    a word and for how much room. A ``vertical_align`` is a span's alone.
     """
-    paragraph = Paragraph(text, spans=spans, text_align=text_align, text_wrap=text_wrap, text_indent=text_indent,
+    paragraph = Paragraph(text, spans=spans, text_align=text_align, text_wrap=text_wrap,
                           max_lines=max_lines, text_overflow=text_overflow, writing_mode=writing_mode,
                           paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes,
                           text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,

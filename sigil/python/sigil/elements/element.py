@@ -701,7 +701,7 @@ def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None 
 
 
 def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
-         text_overflow: str = "clip", text_indent: float | str = 0.0, writing_mode: str = "horizontal-tb",
+         text_overflow: str = "clip", writing_mode: str = "horizontal-tb",
          paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
          by: Literal["characters", "words", "lines"] = "characters", **declared) -> Element:
     """Text, set in the type and colour of the element it is in unless it states its own.
@@ -710,8 +710,7 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     makes, read one after the other as one paragraph: a span sets its
     stretch in the type and colour it states. The text breaks into lines at
     the width layout gives it. ``text_wrap``, ``max_lines``,
-    ``text_overflow``, ``text_indent``, ``writing_mode`` and
-    ``paragraph_spacing`` are those of :func:`sigil.text.layout`, and are
+    ``text_overflow``, ``writing_mode`` and ``paragraph_spacing`` are those of :func:`sigil.text.layout`, and are
     refused here when that would refuse them. ``text_align``,
     ``text_align_last``, ``text_justify`` and ``text_box_edge`` are its too,
     stated by the text or by any element it is in, and ``text_box_trim`` by
@@ -743,12 +742,11 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     """
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
-                                    and text_indent == 0.0 and text_indent is not False
                                     and writing_mode == "horizontal-tb"
                                     and paragraph_spacing == 0.0 and paragraph_spacing is not False
                                     and move is None and by == "characters")
-               else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, text_indent, writing_mode,
-                                                  paragraph_spacing, move, by)))
+               else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, writing_mode, paragraph_spacing,
+                                                  move, by)))
     if len(parts) == 1 and parts[0].__class__ is str:
         if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
                 and (key is None or key.__class__ is str or key.__class__ is int)):
@@ -768,8 +766,7 @@ def _worded(spanned: Span) -> str | Span:
 
 # What a text is set by when its call states nothing of how.
 _TEXT_AS_UNASKED = MappingProxyType({"text_wrap": "wrap", "max_lines": None, "text_overflow": "clip",
-                                     "text_indent": 0.0, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0,
-                                     "move": None, "by": "characters"})
+                                     "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0, "move": None, "by": "characters"})
 
 
 def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,

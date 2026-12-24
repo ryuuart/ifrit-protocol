@@ -17,7 +17,7 @@ use parley::{FontContext, LayoutContext};
 use sigil_core::{Error, Result};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::paragraph::Ink;
+use crate::paragraph::{Ink, units};
 use crate::rewriting::Written;
 use crate::{Layout, Paragraph, Partial, Run, Span, Style, unicode};
 
@@ -90,6 +90,18 @@ pub enum HyphenateLimitZone {
 }
 
 impl HyphenateLimitZone {
+    /// The value CSS writes as `text`: a length, a number of the layout's units
+    /// with `px` after it or without, or a percentage, neither below zero.
+    /// `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let (zone, amount) = match text.strip_suffix('%') {
+            Some(share) => share.parse().ok().map(|share: f32| (Self::Percentage(share), share))?,
+            None => units(text).map(|length| (Self::Length(length), length))?,
+        };
+        (amount >= 0.0 && amount.is_finite()).then_some(zone)
+    }
+
     /// It in a line so `long`.
     pub(crate) fn of(self, long: f32) -> f32 {
         match self {
@@ -611,6 +623,16 @@ mod tests {
         assert_eq!(left("aa|bb cc|dd", "auto", vec![]), "aa|bb cc|dd");
         let span = Span { range: 0..4, style: Partial { hyphenate_limit_chars: HyphenateLimitChars::parse("9"), ..Partial::default() } };
         assert_eq!(left("aa|bb cc|dd", "auto", vec![span]), "aabb cc|dd");
+    }
+
+    #[test]
+    fn a_zone_is_read_as_css_writes_one() {
+        assert_eq!(HyphenateLimitZone::parse("24px"), Some(HyphenateLimitZone::Length(24.0)));
+        assert_eq!(HyphenateLimitZone::parse("0"), Some(HyphenateLimitZone::default()));
+        assert_eq!(HyphenateLimitZone::parse(" 8.5% "), Some(HyphenateLimitZone::Percentage(8.5)));
+        for wrong in ["", "%", "-1", "-1%", "inf", "inf%", "NaN%", "2em", "8 %px", "wide"] {
+            assert_eq!(HyphenateLimitZone::parse(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

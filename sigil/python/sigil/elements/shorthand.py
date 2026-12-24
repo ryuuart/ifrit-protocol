@@ -1,8 +1,9 @@
 """The declarations that each state several others in one value, and what they state them as.
 
 A ``border`` states a width, a style and a colour, a ``transition`` what
-changes and how, and a ``text_decoration`` the lines drawn with a text and
-how they look. An element and a rule keep the declarations stated and none
+changes and how, a ``text_decoration`` the lines drawn with a text and
+how they look, and a ``white_space`` what is left of the white space of a
+text and whether its lines break to fit. An element and a rule keep the declarations stated and none
 of these names, so that whichever was written last decides.
 """
 
@@ -16,13 +17,13 @@ from .variable import Var
 __all__ = ["JOINED", "NAMES", "expanded", "spread"]
 
 #: The declarations that state several others in one value.
-NAMES = border._WHOLE.keys() | {"transition", "text_decoration"}
+NAMES = border._WHOLE.keys() | {"transition"} | typesetting._SHORTHANDS.keys()
 
 #: The declarations that say something of one another: which of these stand,
 #: and as what, is known of them together. What any other is read as depends
 #: on none of them.
 JOINED = (border.JOINED | border._OVER | {"transition"} | transition.READ.keys()
-          | {"text_decoration"} | typesetting._DECORATION.keys())
+          | typesetting._SHORTHANDS.keys() | typesetting._DECORATION.keys() | typesetting._WHITE_SPACE.keys())
 
 
 def expanded(declared: dict, taking: bool = True) -> dict:
@@ -32,16 +33,20 @@ def expanded(declared: dict, taking: bool = True) -> dict:
     there to take back, ``taking`` false, it says nothing. The same
     dictionary where none states several.
     """
-    return transition.expanded(_decorated(border.expanded(declared, taking), taking), taking)
+    return transition.expanded(_of_text(border.expanded(declared, taking), taking), taking)
 
 
-def _decorated(declared: dict, taking: bool) -> dict:
-    """Declarations with ``text_decoration`` named by the four it states; a variable is the lines it draws."""
+def _of_text(declared: dict, taking: bool) -> dict:
+    """Declarations with what states several of a text's named by those; a variable is the lines a ``text_decoration`` draws."""
+    if declared.get("white_space").__class__ is Var:
+        raise TypeError("'white_space' states two declarations, and which a variable holds is not known here: take it in "
+                        "'white_space_collapse' or in 'text_wrap_mode'")
     if declared.get("text_decoration").__class__ is not Var:
-        return typesetting._decorated(declared, taking)
+        return typesetting._expanded(declared, taking)
     stated: dict = {}
     for name, value in declared.items():
-        parts = {**typesetting._DECORATION, "text_decoration_line": value} if name == "text_decoration" else {name: value}
+        parts = ({**typesetting._DECORATION, "text_decoration_line": value} if name == "text_decoration"
+                 else typesetting._expanded({name: value}, taking))
         for each, part in parts.items():
             stated.pop(each, None)
             stated[each] = part

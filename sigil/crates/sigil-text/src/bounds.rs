@@ -28,6 +28,26 @@ impl Default for JustificationLimits {
 }
 
 impl JustificationLimits {
+    /// These, or why they are none a line can be set within: each is a least and
+    /// a most with what is unchanged between them, a space being no narrower than
+    /// nothing, two letters no nearer than the size of their type and a letter no
+    /// narrower than a tenth of its width.
+    pub fn checked(self) -> Result<Self, String> {
+        let of = |name: &str, (least, most): (f32, f32), own: f32, floor: f32| {
+            if (floor..=own).contains(&least) && most >= own && most.is_finite() {
+                return Ok(());
+            }
+            Err(format!(
+                "the {name} of justification limits is a least from {floor} to {own} and a most of {own} or more, not \
+                 ({least}, {most})"
+            ))
+        };
+        of("word_spacing", self.word_spacing, 1.0, 0.0)?;
+        of("letter_spacing", self.letter_spacing, 0.0, -1.0)?;
+        of("horizontal_scale", self.horizontal_scale, 1.0, 0.1)?;
+        Ok(self)
+    }
+
     /// These with every bound on its side of what is unchanged.
     fn sorted(self) -> Self {
         let around = |(least, most): (f32, f32), own: f32, floor: f32| {
@@ -140,6 +160,24 @@ mod tests {
 
     fn limits(word_spacing: (f32, f32), letter_spacing: (f32, f32), horizontal_scale: (f32, f32)) -> JustificationLimits {
         JustificationLimits { word_spacing, letter_spacing, horizontal_scale }
+    }
+
+    #[test]
+    fn limits_that_leave_out_what_is_unchanged_are_none() {
+        let own = JustificationLimits::default();
+        assert_eq!(own.checked(), Ok(own));
+        assert!(limits((0.0, 1.0), (-1.0, 0.2), (0.1, 1.0)).checked().is_ok());
+        for (wrong, name) in [
+            (limits((1.1, 1.5), (0.0, 0.0), (1.0, 1.0)), "word_spacing"),
+            (limits((-0.1, 1.5), (0.0, 0.0), (1.0, 1.0)), "word_spacing"),
+            (limits((0.8, 0.9), (0.0, 0.0), (1.0, 1.0)), "word_spacing"),
+            (limits((0.8, f32::INFINITY), (0.0, 0.0), (1.0, 1.0)), "word_spacing"),
+            (limits((0.8, 1.5), (0.1, 0.2), (1.0, 1.0)), "letter_spacing"),
+            (limits((0.8, 1.5), (0.0, f32::NAN), (1.0, 1.0)), "letter_spacing"),
+            (limits((0.8, 1.5), (0.0, 0.0), (0.0, 1.0)), "horizontal_scale"),
+        ] {
+            assert!(wrong.checked().is_err_and(|refusal| refusal.contains(name)), "{wrong:?}");
+        }
     }
 
     fn set(own: &Paragraph) -> Layout {

@@ -67,6 +67,28 @@ pub enum TabAlign {
     Decimal(char),
 }
 
+impl TabAlign {
+    /// The name of one: `left`, `center`, `right` or `decimal`, which is at the
+    /// first full stop, or at the first of the one character written after it,
+    /// as in `decimal ,`. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut words = text.split_whitespace();
+        let align = match (words.next()?, words.next()) {
+            ("left", None) => Self::Left,
+            ("center", None) => Self::Center,
+            ("right", None) => Self::Right,
+            ("decimal", None) => Self::Decimal('.'),
+            ("decimal", Some(mark)) => {
+                let mut characters = mark.chars();
+                let mark = characters.next()?;
+                characters.next().is_none().then_some(Self::Decimal(mark))?
+            }
+            _ => return None,
+        };
+        words.next().is_none().then_some(align)
+    }
+}
+
 /// A gap before a tab's stop that a leader fills.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Led {
@@ -354,6 +376,25 @@ mod tests {
 
     fn set(paragraph: &Paragraph) -> Vec<(char, usize, f32)> {
         letters(&paragraph.layout(&mut fonts()), &paragraph.text)
+    }
+
+    #[test]
+    fn what_stands_at_a_stop_is_read_by_name() {
+        let named = [
+            ("left", Some(TabAlign::Left)),
+            (" center ", Some(TabAlign::Center)),
+            ("right", Some(TabAlign::Right)),
+            ("decimal", Some(TabAlign::Decimal('.'))),
+            ("decimal ,", Some(TabAlign::Decimal(','))),
+            ("", None),
+            ("middle", None),
+            ("left right", None),
+            ("decimal ,.", None),
+            ("decimal , .", None),
+        ];
+        for (text, align) in named {
+            assert_eq!(TabAlign::parse(text), align, "{text}");
+        }
     }
 
     #[test]

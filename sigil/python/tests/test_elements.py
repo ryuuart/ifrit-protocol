@@ -1709,6 +1709,30 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "text_box_edge": ("cap", "'text_box_edge' takes what of the letters a text is cut back to: 'cap' does not say"),
         "text_combine_upright": ("digits 5", "'text_combine_upright' takes what is set across a column in the room of "
                                              "one character: 'digits 5' does not say"),
+        "word_break": ("break-word", "'word_break' takes where a word may be broken: 'break-word' is not a 'word_break': "
+                                     "use normal, break-all or keep-all"),
+        "overflow_wrap": ("break", "'overflow_wrap' takes whether a word too long for its line is broken: 'break' is not"),
+        "text_wrap_mode": ("balance", "'text_wrap_mode' takes whether lines break to fit their room: 'balance' is not a "
+                                      "'text_wrap_mode': use wrap or nowrap"),
+        "white_space_collapse": ("pre", "'white_space_collapse' takes what is left of the white space a text is written "
+                                        "with: 'pre' is not a 'white_space_collapse': use collapse, preserve"),
+        "tab_size": ("4", "'tab_size' takes a number of spaces, such as 4, or a length as text, such as '32px' or '2em', "
+                          "not '4'"),
+        "hyphenate_character": (0x2010, "'hyphenate_character' takes what a line ends in that breaks a word as text"),
+        "hyphenate_limit_chars": ("5 two", "'hyphenate_limit_chars': '5 two' is not how many characters a word that is "
+                                           "broken has: use one to three whole numbers"),
+        "hyphenate_limit_lines": (-1, "'hyphenate_limit_lines': '-1' is not how many lines on end may break a word: use a "
+                                      "whole number of 0 or more, or 'no-limit'"),
+        "hyphenate_limit_zone": ("-8%", "'hyphenate_limit_zone' takes a length of zero or more or a percentage of the "
+                                        "line: '-8%' is not how much of a line may be left empty"),
+        "direction": ("auto", "'direction' takes which way a text reads: 'auto' is not a way a text reads: use ltr or rtl"),
+        "text_indent": ("8%", "'8%' is not a length for 'text_indent'"),
+        "last_line_indent": ("2px hanging", "'2px hanging' is not a length for 'last_line_indent'"),
+        "tab_stops": ([(40, "middle")], "'tab_stops': 'middle' is not what of a text stands at a tab stop: use left, "
+                                        "center, right, or decimal"),
+        "line_height_step": (-4, "'line_height_step' takes a length of zero or more, not -4"),
+        "justification_limits": ({"word_spacing": (1.2, 1.5)}, "'justification_limits': the word_spacing of justification "
+                                 "limits is a least from 0 to 1 and a most of 1 or more, not (1.2, 1.5)"),
     }
     assert wrong.keys() == style.INHERITED
     for name, (value, sentence) in wrong.items():

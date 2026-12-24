@@ -70,7 +70,7 @@ def chain(name: str, measure: float):
     # A text has one indent and one room between paragraphs, so the heading, which has others, is a text beside it.
     disc = box(position="absolute", left=0.45 * measure, top=58, width=74, height=74, background=DISC,
                border_radius=37, wrap_flow="both", shape_outside="border-box", shape_margin=MARGIN)
-    story = text(STORY, flow_into=name, flow_from=name, text_indent=INDENT, paragraph_spacing=7,
+    story = text(STORY, flow_into=name, flow_from=name, text_indent=f"{INDENT}px each-line", paragraph_spacing=7,
                  text_overflow="ellipsis", orphans=1, widows=1, flex_grow=1, flex_basis=0, min_height=0)
 
     def column():

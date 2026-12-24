@@ -47,8 +47,16 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "text_decoration_color": "currentcolor", "text_decoration_thickness": "10%",
               "text_underline_offset": "0.1em", "text_underline_position": "under left",
               "text_decoration_skip_ink": "all",
-              "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3)}
-    whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"}
+              "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3),
+              "word_break": "break-all", "overflow_wrap": "anywhere", "text_wrap_mode": "nowrap",
+              "white_space_collapse": "collapse", "tab_size": "2em", "hyphenate_character": "=",
+              "hyphenate_limit_chars": "auto 3 2", "hyphenate_limit_lines": 2, "hyphenate_limit_zone": "8%",
+              "direction": "rtl", "text_indent": "1em hanging each-line", "last_line_indent": 4,
+              "tab_stops": [40, text.TabStop("8em", "decimal ,", ".")], "line_height_step": 12,
+              "justification_limits": {"word_spacing": (0.8, 1.4)}}
+    whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines",
+             "hyphenate_limit_zone", "direction", "text_indent", "last_line_indent", "tab_stops", "line_height_step",
+             "justification_limits"}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -661,10 +669,178 @@ def test_text_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
         text.layout("a", text_wrap="even", font_family=instrument)
 
 
+def lines_of(words, width=None, **style):
+    """Each line of a text as it is written, without the white space it ends in: letters are 6 wide, a space 3, a hyphen 4."""
+    set_text = text.layout(words, width=width, **{"font_size": 10, **style})
+    return [words[line.start:line.end].rstrip(" \n") for line in set_text.lines]
+
+
+def test_word_break_and_overflow_wrap_say_where_a_word_is_broken_and_a_span_says_it_for_itself(instrument):
+    set_in = dict(font_family=instrument)
+    assert lines_of("aaa bbb", 30, **set_in) == ["aaa", "bbb"]
+    assert lines_of("aaa bbb", 30, word_break="break-all", **set_in) == ["aaa b", "bb"]
+    # A word no line has room for stands past the edge until it may be broken, and is then on a line of its own.
+    assert lines_of("a bbbbbb", 21, **set_in) == ["a", "bbbbbb"]
+    for value in ("break-word", "anywhere"):
+        assert lines_of("a bbbbbb", 21, overflow_wrap=value, **set_in) == ["a", "bbb", "bbb"]
+    # The two differ in how narrow the text can be made.
+    least = {value: text.Paragraph("a bbbbbb", font_size=10, overflow_wrap=value, **set_in)._least_size()[0]
+             for value in ("normal", "break-word", "anywhere")}
+    assert least == {"normal": 36, "break-word": 36, "anywhere": 6}
+    spanned = text.layout("bbbbbb bbbbbb", font_size=10, width=21, spans=[(7, 13, {"overflow_wrap": "anywhere"})], **set_in)
+    assert [(line.start, line.end) for line in spanned.lines] == [(0, 7), (7, 10), (10, 13)]
+
+
+def test_keep_all_breaks_no_word_of_characters_that_may_be_parted(instrument):
+    han = f"'{instrument}', 'Sigil Instrument Han Sans'"
+    assert lines_of("\u4e2d\u3042\u4e2d \u4e2d", 22, font_family=han) == ["\u4e2d\u3042", "\u4e2d", "\u4e2d"]
+    assert lines_of("\u4e2d\u3042\u4e2d \u4e2d", 22, word_break="keep-all", font_family=han) == [
+        "\u4e2d\u3042\u4e2d", "\u4e2d"]
+
+
+def test_white_space_states_what_is_left_of_it_and_whether_lines_break_to_fit(instrument):
+    words = "aa   aa\n aa"
+
+    def shown(**style):
+        set_text = text.layout(words, font_size=10, width=20, font_family=instrument, **style)
+        return [round(line.width) for line in set_text.lines]
+
+    pairs = {"normal": ("collapse", "wrap"), "nowrap": ("collapse", "nowrap"), "pre": ("preserve", "nowrap"),
+             "pre-wrap": ("preserve", "wrap"), "pre-line": ("preserve-breaks", "wrap"),
+             "break-spaces": ("break-spaces", "wrap"), "preserve nowrap": ("preserve", "nowrap"),
+             "nowrap preserve-breaks": ("preserve-breaks", "nowrap"), "collapse": ("collapse", "wrap")}
+    seen = {}
+    for written, (collapse, mode) in pairs.items():
+        seen[written] = shown(white_space=written)
+        assert seen[written] == shown(white_space_collapse=collapse, text_wrap_mode=mode), written
+    assert seen["normal"] == [12, 12, 12] and seen["nowrap"] == [42]
+    assert seen["pre"] == [33, 15] and seen["nowrap preserve-breaks"] == [27, 12]
+    # A text is set as it is written until it says otherwise.
+    assert shown() == seen["pre-wrap"]
+    # The last written stands, whichever of the names wrote it.
+    assert shown(white_space="pre", text_wrap_mode="wrap") == seen["pre-wrap"]
+    assert shown(text_wrap_mode="wrap", white_space="nowrap") == seen["nowrap"]
+    for wrong in ("pree", "normal nowrap", "preserve collapse", "wrap wrap", ""):
+        with pytest.raises(ValueError, match=re.escape(f"{wrong!r} is not a 'white_space': use normal, nowrap, pre")):
+            shown(white_space=wrong)
+    with pytest.raises(TypeError, match="'white_space' takes a word as text, such as 'pre-line', not 3"):
+        shown(white_space=3)
+
+
+def test_a_line_that_may_not_break_to_fit_ends_in_the_ellipsis_its_text_states(instrument):
+    label = text.layout("aaaa bbbb", font_size=10, width=40, white_space="nowrap", text_overflow=".", font_family=instrument)
+    assert len(label.lines) == 1 and label.width <= 40 and label.overflow_start == 6
+
+
+def test_a_tab_goes_on_to_the_next_stop_a_number_of_spaces_or_a_length_apart(instrument):
+    def second(**style):
+        return text.layout("a\tb", font_size=10, font_family=instrument, **style).glyphs[-1].x
+
+    assert (second(), second(tab_size=4), second(tab_size="20px"), second(tab_size="1.5em")) == (24, 12, 20, 15)
+    with pytest.raises(ValueError, match="'tab_size' takes a number of spaces, such as 4, or a length as text"):
+        second(tab_size="4")
+
+
+def test_tab_stops_say_where_a_tab_goes_what_stands_there_and_what_fills_the_gap(instrument):
+    def glyphs(words, *stops, **style):
+        set_text = text.layout(words, font_size=10, font_family=instrument, tab_stops=stops, **style)
+        return [(words[glyph.character], round(glyph.x, 2)) for glyph in set_text.glyphs if words[glyph.character] != "\t"]
+
+    # A letter is 6 wide and a full stop 4.
+    assert glyphs("a\tbb", 40) == glyphs("a\tbb", (40,)) == glyphs("a\tbb", text.TabStop("4em")) == [
+        ("a", 0), ("b", 40), ("b", 46)]
+    assert glyphs("a\tbb", (40, "center"))[1:] == [("b", 34), ("b", 40)]
+    assert glyphs("a\tbb", (40, "right"))[1:] == [("b", 28), ("b", 34)]
+    assert glyphs("a\tb.b", (40, "decimal"))[1:] == [("b", 34), (".", 40), ("b", 44)]
+    assert glyphs("a\tb,b", (40, "decimal ,"))[2] == (",", 40)
+    # Past the last of them a tab goes by tab_size.
+    assert glyphs("a\tb\tc", 40, tab_size="25px")[1:] == [("b", 40), ("c", 50)]
+    # The leader is whole copies of itself counted from the stop, and glyphs of the tab.
+    led = text.layout("a\tb", font_size=10, font_family=instrument, tab_stops=[(40, "left", ".")])
+    assert [glyph.x for glyph in led.glyphs if glyph.character == 1][-3:] == [28, 32, 36]
+    # No stop is reached by a tab that collapses.
+    assert glyphs("a\tb", 40, white_space="normal")[-1] == ("b", 9)
+    for wrong in (40, "40", text.TabStop(40), [None], [(1, 2)], [()], [(1, "left", ".", 3)]):
+        with pytest.raises(TypeError, match="'tab_stops' takes "):
+            text.layout("a", tab_stops=wrong)
+    with pytest.raises(ValueError, match="'up' is not what of a text stands at a tab stop: use left, center, right, or decimal"):
+        text.layout("a", tab_stops=[(40, "up")])
+
+
+def test_how_a_word_is_broken_is_limited_by_its_length_by_the_lines_before_it_and_by_the_room_left(instrument):
+    set_in = dict(font_family=instrument)
+    shy = "\u00ad"
+    # What breaks it is the face's hyphen until it is stated.
+    broken = text.layout(f"aaa{shy}aaa", font_size=10, width=30, hyphenate_character="..", **set_in)
+    assert [line.width for line in broken.lines] == [26, 18]
+    assert [line.width for line in text.layout(f"aaa{shy}aaa", font_size=10, width=30, hyphenate_character="",
+                                               **set_in).lines] == [18, 18]
+
+    word = f"bb aa{shy}aaa"
+    assert lines_of(word, 33, **set_in) == [f"bb aa{shy}", "aaa"]
+    for limit in (6, "6", "auto 3", "auto 1 4"):
+        assert lines_of(word, 33, hyphenate_limit_chars=limit, **set_in) == ["bb", f"aa{shy}aaa"], limit
+    for limit in (5, "5 2 3", "auto"):
+        assert lines_of(word, 33, hyphenate_limit_chars=limit, **set_in) == [f"bb aa{shy}", "aaa"], limit
+
+    # Of the line of 33 the first word leaves 21, which is more than half of it.
+    assert lines_of(word, 33, hyphenate_limit_zone="50%", **set_in) == [f"bb aa{shy}", "aaa"]
+    for zone in ("70%", 22, "2.2em"):
+        assert lines_of(word, 33, hyphenate_limit_zone=zone, **set_in) == ["bb", f"aa{shy}aaa"], zone
+
+    many = f"bb aa{shy}aa aa{shy}aa aa"
+    ends = lambda **limit: [line.endswith(shy) for line in lines_of(many, 33, **limit, **set_in)]
+    assert ends() == ends(hyphenate_limit_lines="no-limit") == ends(hyphenate_limit_lines=2) == [True, True, False]
+    assert ends(hyphenate_limit_lines=1) == [True, False, False, False] and not any(ends(hyphenate_limit_lines=0))
+
+
+def test_a_direction_says_which_edge_a_text_starts_at_and_unstated_its_first_letter_does(instrument):
+    def left(words, **style):
+        return text.layout(words, font_size=10, width=50, font_family=instrument, **style).lines[0].left
+
+    assert (left("ab"), left("ab", direction="ltr"), left("ab", direction="rtl")) == (0, 0, 38)
+    assert left("\u05d0", direction="ltr") == 0 < left("\u05d0")
+    # The indent is from the edge the text starts at.
+    assert left("ab", direction="rtl", text_indent=5) == 33
+
+
+def test_the_last_line_is_indented_besides_and_every_line_keeps_to_a_step(instrument):
+    set_in = dict(font_size=10, font_family=instrument)
+    lefts = [line.left for line in text.layout("aaa bbb\nccc ddd", width=30, last_line_indent="0.4em", **set_in).lines]
+    assert lefts == [0, 4, 0, 4]
+    assert [line.left for line in text.layout("aaa", width=30, text_indent=5, last_line_indent=-2, **set_in).lines] == [3]
+    stepped = text.layout("aaa\nbbb", line_height=1, spans=[(4, 7, {"font_size": 15})], line_height_step="1.4em", **set_in)
+    assert [(line.top, line.bottom) for line in stepped.lines] == [(0, 14), (14, 42)]
+
+
+def test_a_justified_line_spends_its_room_on_its_spaces_then_its_letters_then_their_width_within_its_limits(instrument):
+    def set_to(limits):
+        lines = text.layout("aaaa aaaa aaaa", font_size=10, width=60, text_align="justify", justification_limits=limits,
+                            font_family=instrument)
+        first = [glyph for glyph in lines.glyphs if glyph.line == 0]
+        return round(first[5].x - first[3].x - 6, 2), round(first[1].x, 2), lines.lines[0].width
+
+    # The words are 24 each and the space 3, so that the line is 9 short of its room.
+    assert set_to(None) == (12, 6, 60)
+    space, letter, width = set_to(dict(word_spacing=(1, 1.5), letter_spacing=(0, 0.05)))
+    assert width == 60 and letter == 6.5 and space < 12
+    assert set_to(dict(word_spacing=(1, 1), letter_spacing=(0, 1)))[1] > 7
+    wider = set_to(dict(word_spacing=(1, 1), horizontal_scale=(1, 1.1)))
+    assert wider[1] == 6.6 and wider[2] == 60
+    for wrong, sentence in ((3, "takes a dictionary of the least and the most"), ({"word_spacing": 2}, "is a least and a most"),
+                            ({"word_spacing": (1, 2, 3)}, "is a least and a most")):
+        with pytest.raises(TypeError, match=sentence):
+            set_to(wrong)
+    for wrong, sentence in (({"spaces": (1, 1)}, "'spaces' is not what gives in a justified line: use word_spacing"),
+                            ({"word_spacing": (1.5, 0.5)}, "is a least from 0 to 1 and a most of 1 or more")):
+        with pytest.raises(ValueError, match=sentence):
+            set_to(wrong)
+
+
 def test_text_is_indented_clamped_and_ended_with_an_ellipsis(instrument):
     # Words are eighteen wide, a space three and a full stop four.
     indented = text.layout("aaa bbb ccc\nddd eee fff", font_size=10, width=40, text_indent=7, font_family=instrument)
-    assert [line.left for line in indented.lines] == [7, 0, 7, 0]
+    assert [line.left for line in indented.lines] == [7, 0, 0, 0]
     apart = text.layout("aaa bbb ccc\nddd", font_size=10, line_height=1, width=40, paragraph_spacing=5,
                         font_family=instrument)
     assert [line.top for line in apart.lines] == [0, 10, 25]
@@ -679,20 +855,21 @@ def test_text_is_indented_clamped_and_ended_with_an_ellipsis(instrument):
     assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]
 
 
-def test_a_text_indent_is_a_length_and_the_word_hanging_on_either_side_of_it(instrument):
+def test_a_text_indent_is_the_first_lines_of_the_text_or_with_each_line_of_every_paragraph_and_hanging_all_the_others(instrument):
     def lefts(text_indent, **style):
-        layout = text.layout("aaa bbb ccc\nddd eee fff", width=45, text_indent=text_indent, font_family=instrument,
+        layout = text.layout("aaa bbb ccc\nddd eee fff", width=47, text_indent=text_indent, font_family=instrument,
                              **{"font_size": 10, **style})
         return [line.left for line in layout.lines]
 
-    assert lefts(7) == lefts("7px") == lefts(" 7 ") == [7, 0, 7, 0]
-    assert lefts("7px hanging") == lefts("hanging 7px") == lefts("7 hanging") == [0, 7, 0, 7]
-    # An em is times the size of the text, with the word beside it as without.
-    assert lefts("0.5em") == [5, 0, 5, 0] and lefts("0.5em hanging") == [0, 5, 0, 5]
-    refused = {"hanging": "'text_indent' takes a length beside 'hanging', such as '24px hanging', not 'hanging'",
-               "7px each-line": "'text_indent' does not take 'each-line': the first line after every line break",
-               "7px hanging hanging": "'7px hanging' is not a length for 'text_indent'",
-               "7px 8px hanging": "'7px 8px' is not a length for 'text_indent'",
+    assert lefts(7) == lefts("7px") == lefts(" 7 ") == [7, 0, 0, 0]
+    assert lefts("7px each-line") == lefts("each-line 7") == [7, 0, 7, 0]
+    assert lefts("7px hanging") == lefts("hanging 7px") == lefts("7 hanging") == [0, 7, 7, 7]
+    assert lefts("7px hanging each-line") == lefts("each-line 7px hanging") == [0, 7, 0, 7]
+    # An em is times the size of the text, with the words beside it as without.
+    assert lefts("0.5em") == [5, 0, 0, 0] and lefts("0.5em each-line hanging") == [0, 5, 0, 5]
+    one = "'text_indent' takes one length, and beside it 'hanging', 'each-line' or both, such as '24px hanging', not "
+    refused = {"hanging": one + "'hanging'", "7px hanging hanging": one, "7px 8px hanging": one, "": one,
+               "8% each-line": "'8%' is not a length for 'text_indent'",
                "2rem hanging": "'2rem' is not a length for 'text_indent'"}
     for written, sentence in refused.items():
         with pytest.raises(ValueError, match=re.escape(sentence)):
@@ -821,7 +998,8 @@ def test_a_font_style_leans_the_letters_by_its_angle_and_what_a_face_lacks_is_ma
     with pytest.raises(TypeError, match="'font_stretch' takes a multiple of the face's normal width, a number such as "
                                         "1.25, not '125%'"):
         text.layout("abc", font_stretch="125%")
-    with pytest.raises(ValueError, match="'nowrap' is not a way to wrap text: use wrap, balance or pretty"):
+    with pytest.raises(ValueError, match="'text_wrap' says where lines break, by wrap, balance or pretty: .* "
+                                             "states text_wrap_mode='nowrap'"):
         text.layout("abc", text_wrap="nowrap")
 
 
@@ -932,7 +1110,9 @@ HELD = [{}, {"text_wrap": "balance"}, {"text_wrap": "pretty", "text_align": "jus
         {"text_align": "end", "text_indent": 7.5},
         {"text_indent": "9px hanging", "paragraph_spacing": 4.5}, {"max_lines": 2, "text_overflow": "."},
         {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {"letter_spacing": -8},
-        {"spans": [(3, 9, {"font_size": 17.5})]}]
+        {"spans": [(3, 9, {"font_size": 17.5})]}, {"white_space": "normal", "overflow_wrap": "anywhere"},
+        {"text_align": "justify", "justification_limits": {"letter_spacing": (-0.03, 0.05)}, "last_line_indent": 11},
+        {"direction": "rtl", "line_height_step": 7, "word_break": "break-all"}, {"text_wrap_mode": "nowrap"}]
 
 
 @pytest.mark.parametrize("stated", HELD)

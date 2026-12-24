@@ -71,7 +71,7 @@ GIVEN = {
                    ["background 1s", "font_size 2s"]],
     "transition_delay": ["1s", 1, True, None], "background": [*COLORS, linear_gradient("#000000", "#ffffff"), max],
     "box_shadow": [Shadow(1, 1, 2), None, (Shadow(1, 1, 2), Shadow(2, 2, 0))], "opacity": NUMBERS, "font_size": NUMBERS,
-    "color": COLORS, "letter_spacing": NUMBERS, "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS,
+    "color": COLORS, "letter_spacing": NUMBERS, "text_indent": [*NUMBERS, "4px hanging"], "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS,
     "stray": NUMBERS, "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3],
     "stylesheet": [None, [rule("box", background="#ff0000")]],
     "layout": [None, BoxSettings(padding=3), BoxSettings(border_top_width=2)], "content": [None, "a"], "children": [None],
@@ -79,7 +79,7 @@ GIVEN = {
 CHILDREN = [(), (box(),), (text("a"), box(key=1)), ("a", 1), (None, box(), False), ([box(), "a"],), ({"a"},),
             (box(background=signals.signal("#ff0000")),)]
 UNASKED = dict(making._TEXT_AS_UNASKED)
-SET_BY = {"max_lines": [2], "text_indent": [0, False, "1em", "4px hanging"], "text_overflow": ["ellipsis", "clip", None],
+SET_BY = {"max_lines": [2], "paragraph_spacing": [0, False, "1em"], "text_overflow": ["ellipsis", "clip", None],
           "text_wrap": ["nowrap", "no such"], "move": [max], "by": ["words"]}
 MAKERS = {
     BOX: (box, column, CHILDREN), ROW: (row, None, CHILDREN), GRID: (grid, None, CHILDREN),
@@ -108,7 +108,7 @@ def test_an_element_made_twice_from_the_same_is_the_one_made_the_long_way_in_eve
                 asked = {**UNASKED, **{name: pick.choice(SET_BY[name]) for name in pick.choice([(), (), *zip(SET_BY)])}}
                 parts = making._worded(making.Span(*content)) if len(content) != 1 or type(content[0]) is not str else content[0]
                 whole = made(lambda: the_long_way(kind, None, parts, making._TEXT_AS_UNASKED if asked == UNASKED and not any(
-                    asked[name] is False for name in ("text_indent", "paragraph_spacing")) else making.MappingProxyType(
+                    asked[name] is False for name in asked) else making.MappingProxyType(
                     making._text_options(**asked)), given))
                 given = {**given, **asked}
             elif kind in (CANVAS, IMAGE):

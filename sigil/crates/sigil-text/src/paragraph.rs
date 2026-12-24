@@ -904,6 +904,11 @@ fn push_partial<'a>(
     }
 }
 
+/// A finite number of the layout's units, with `px` after it or without.
+pub(crate) fn units(text: &str) -> Option<f32> {
+    text.strip_suffix("px").unwrap_or(text).parse().ok().filter(|length: &f32| length.is_finite())
+}
+
 fn line_height<'a>(height: LineHeight) -> StyleProperty<'a, Ink> {
     StyleProperty::LineHeight(match height {
         LineHeight::Normal => parley::LineHeight::NORMAL,
