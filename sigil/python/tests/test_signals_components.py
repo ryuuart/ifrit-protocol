@@ -249,3 +249,16 @@ def test_a_list_written_again_unaltered_is_no_change():
     shown.set(pages[1])
     shown.set(pages[1])
     assert count() == 2 and ran == [1, 1]
+
+
+def test_an_item_replaced_in_a_new_list_runs_its_row_alone_and_one_altered_in_place_runs_none():
+    cards = signal([{"name": "a", "on": False}, {"name": "b", "on": False}])
+    rows, ran = listing(cards, key=lambda card: card["name"])
+    values(rows)
+    ran.clear()
+    cards()[0]["on"] = True
+    cards.set([*cards(), {"name": "c", "on": False}])
+    assert len(values(rows)) == 3 and [card["name"] for card in ran] == ["c"]
+    ran.clear()
+    cards.set([{**card, "on": True} if card["name"] == "b" else card for card in cards()])
+    assert values(rows) and ran == [{"name": "b", "on": True}]

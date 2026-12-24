@@ -84,6 +84,11 @@ def each(
     has that row again with all its component made. Once that has gone the
     row is a new one.
 
+    An item is replaced as the list is, and never altered: one altered in
+    place equals itself, so its row is not run. Write another in its place,
+    ``cards.set([{**card, "on": True} if card["name"] == name else card for
+    card in cards()])``, or have the item hold a signal.
+
     Values that change and may be equal are listed by position, each read
     in a computed: ``each(range(8), lambda index: bar(computed(lambda:
     levels()[index])))``.

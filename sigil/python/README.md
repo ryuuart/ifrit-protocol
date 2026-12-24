@@ -852,6 +852,8 @@ assert label() == "level 6"           # runs it once more, and not again until l
   `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set,
   deque or bytearray it holds when that has another length than as it was written,
   since it was altered then; an alteration that keeps the length is not found.
+  Nor is one of something the list holds: a copy of the list has the same thing in
+  it, altered too, and equals it, so write a list with another in its place.
   Writing the same one again unaltered is no change.
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads without
@@ -2746,6 +2748,18 @@ refused without a `key=`, and so are two rows of one key.
 - An element that is alone in its row and states no `key` is known by the row's:
   `tree.find("Drums")` above, and its `placed.key`. Where a component answers
   several, each has only the key it states.
+
+**An item is replaced,** as the list is. One altered in place is the very item its
+row was made for, so the row goes on showing what it did, in a new list too. Write
+another in its place, or have the item hold a signal, which the component gives to
+what shows it:
+
+```python
+from sigil.signals import signal
+
+cards = signal([{"name": "Kick", "on": False}, {"name": "Hat", "on": False}])
+cards.set([{**card, "on": True} if card["name"] == "Hat" else card for card in cards()])
+```
 
 **What changes in every frame** is best not an item, whose component would run in
 every frame too. Values are listed by position, each read in a computed, so that
