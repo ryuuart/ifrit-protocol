@@ -167,7 +167,10 @@ impl Paragraph {
                         None => stretch,
                     };
                     let length = stretch.length.min(widest);
-                    if length <= 0.0 {
+                    // No band is wider for the line an initial starts, which is
+                    // set past the edge where that leaves nothing of it.
+                    let widens = if own.is_some() && lines == 0 { whole } else { length };
+                    if length <= 0.0 && widens < widest - 0.5 {
                         continue;
                     }
                     let before_line = (breaker.state().clone(), pieces);
@@ -182,8 +185,6 @@ impl Paragraph {
                     let Some(Broken { text, width: content, height: line_height, last, due }) = broken else {
                         break;
                     };
-                    // No band is wider for the line an initial starts.
-                    let widens = if own.is_some() && lines == 0 { whole } else { length };
                     if content > length + 0.5 && widens < widest - 0.5 {
                         breaker.revert_to(before_line.0);
                         pieces = before_line.1;

@@ -280,6 +280,31 @@ fn a_word_with_no_room_beside_an_initial_is_set_all_the_same() {
 }
 
 #[test]
+fn an_initial_as_wide_as_its_flow_leaves_none_of_the_text_unset() {
+    for (text, starts, at) in [("A aa aa aa", [0], 0), ("Aaa aa", [0], 0), ("aa aa\nA aa aa aa", [6], 6)] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            // Its room is a little over twenty-three.
+            for width in [10.0, 22.0, 23.0, 24.0] {
+                let own = Paragraph { direction: Some(direction), width: Some(width), ..paragraph(text, "3", &starts) };
+                let layout = own.layout_in(&mut fonts(), &mut Block { width, height: None });
+                assert_eq!(layout.overflow, None, "{text:?} {width}");
+                let count = text.bytes().filter(|byte| !byte.is_ascii_whitespace()).count();
+                assert_eq!(layout.glyphs().iter().filter(|glyph| text.as_bytes()[glyph.text] > b' ').count(), count);
+                // What is on its line stands past the edge, where it does in
+                // text set to that width, and the rest below it.
+                let plain = own.layout(&mut fonts());
+                let first = layout.lines.iter().position(|line| line.text.start == at).unwrap();
+                let (line, below) = (&layout.lines[first], &layout.lines[first + 1]);
+                assert_eq!((line.left, line.width, &line.text), (plain.lines[first].left, plain.lines[first].width, &plain.lines[first].text));
+                assert_eq!(ink(&layout, at), ink(&plain, at));
+                assert!(near(below.top, line.top + 30.0), "{line:?} {below:?}");
+                assert!(near(if direction == Direction::Ltr { below.left } else { below.left + below.width - width }, 0.0), "{below:?} {width}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_han_character_is_as_tall_as_its_square() {
     let mut own = paragraph("中中中中中中中中中中中中中中中中中", "3", &[0]);
     own.style.family = HAN.into();
