@@ -15,7 +15,7 @@ EDIT THESE FIRST
   LOOP — the seconds after which it all begins again.
 """
 
-from math import cos, pi, sin, tau
+from math import pi, sin, tau
 from typing import NamedTuple
 
 import numpy as np
