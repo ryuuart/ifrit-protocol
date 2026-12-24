@@ -71,11 +71,16 @@ textures. All are a dash where there is no device. ``--json`` writes the
 same results to a file as well, and ``--case`` runs one case alone, in
 every scene that has it.
 
-A last table is of one canvas of many marks, each case a sketch of its own,
+Another table is of one canvas of many marks, each case a sketch of its own,
 of which the whole of ``session.frame`` is timed and of which it says how
 often the drawing ran in a frame. ``a still drawing`` is of a sketch that is
 a function and ``a drawing of the time`` reads the time in one; ``a drawing
 asked again`` is the still one in a sketch that is a class.
+
+A last table is of sketches that are functions, in which 1, 100 or 1,000
+small boxes move in every frame, and one among 10,000 that stand. ``moved by
+handle`` assigns to each box, and ``moved by signal`` writes the signal that
+each follows; the whole of ``session.frame`` is timed.
 
 Only the public API is used, and a session is open throughout, so the
 garbage collector runs as it does for a sketch.
@@ -555,19 +560,84 @@ def drawings(only=None):
     for doing, made in {"a still drawing": still, "a drawing of the time": timed, "a drawing asked again": Asked}.items():
         if only not in (None, doing):
             continue
-        session, took = Session(sigil.sketch(size=(WIDTH, HEIGHT))(made)), []
-        for number in range(WARM_UP):
-            session.frame(number / 60)
-        ran, began = 0, time.perf_counter()
-        while len(took) < FRAMES[1] and (len(took) < FRAMES[0] or time.perf_counter() - began < SECONDS):
-            start = time.perf_counter_ns()
-            session.frame((WARM_UP + len(took)) / 60)
-            took.append(time.perf_counter_ns() - start)
-        session.finish()
-        took.sort()
-        results.append({"scene": "drawing", "case": doing, "frames": len(took), "frame": statistics.median(took) / 1000,
-                        "p95": took[min(len(took) - 1, len(took) * 19 // 20)] / 1000, "drawn": ran / len(took)})
+        session = warmed_up(made)
+        ran = 0
+        took = whole_frames(session)
+        results.append({"scene": "drawing", "case": doing, **took, "drawn": ran / took["frames"]})
     return results
+
+
+def warmed_up(made):
+    """A session of a sketch that is ``made``, with the frames of warm-up behind it."""
+    session = Session(sigil.sketch(size=(WIDTH, HEIGHT))(made))
+    for number in range(WARM_UP):
+        session.frame(number / 60)
+    return session
+
+
+def whole_frames(session):
+    """What a frame of a session takes, which is finished after: how many were timed, their median and their ``p95``."""
+    took, began = [], time.perf_counter()
+    while len(took) < FRAMES[1] and (len(took) < FRAMES[0] or time.perf_counter() - began < SECONDS):
+        start = time.perf_counter_ns()
+        session.frame((WARM_UP + len(took)) / 60)
+        took.append(time.perf_counter_ns() - start)
+    session.finish()
+    took.sort()
+    return {"frames": len(took), "frame": statistics.median(took) / 1000,
+            "p95": took[min(len(took) - 1, len(took) * 19 // 20)] / 1000}
+
+
+def bar(number, **declared):
+    """One of many small boxes, each at a place of its own."""
+    return box(position="absolute", left=8 * (number % 100), top=4 * (number // 100), width=6, height=3,
+               background="#61d9cc", **declared)
+
+
+def by_handle(moving, standing):
+    """A sketch of so many boxes that are assigned to in every frame, among others that stand."""
+    def page():
+        bars = [bar(number) for number in range(moving + standing)]
+
+        @sigil.use_frame
+        def move(frame):
+            for number, one in enumerate(bars[:moving]):
+                one.translate_y = 8 * sin(frame.time + number)
+        return box(bars)
+    return page
+
+
+def by_signal(moving, standing):
+    """The same boxes, of which the ones that move follow a signal each."""
+    def page():
+        moved = [signal(0.0) for _ in range(moving)]
+
+        @sigil.use_frame
+        def move(frame):
+            for number, one in enumerate(moved):
+                one.set(8 * sin(frame.time + number))
+        return box((bar(number, translate_y=one) for number, one in enumerate(moved)),
+                   (bar(number) for number in range(moving, moving + standing)))
+    return page
+
+
+def moves(only=None):
+    """What a frame costs in which elements move, by how many do, beside how many, and by what moves them."""
+    results = []
+    for moving, standing in ((1, 0), (100, 0), (1000, 0), (1, 10_000)):
+        for doing, made in {"moved by handle": by_handle, "moved by signal": by_signal}.items():
+            if only in (None, doing):
+                results.append({"scene": "moves", "case": doing, "moving": moving, "standing": standing,
+                                **whole_frames(warmed_up(made(moving, standing)))})
+    return results
+
+
+def moves_table(results):
+    lines = ["", "elements that move: microseconds a frame",
+             f"{'case':<24}  moving  beside   frame     p95"]
+    lines += [f"{one['case']:<24}{one['moving']:8}{one['standing']:8}{one['frame']:8.0f}{one['p95']:8.0f}"
+              for one in results]
+    return "\n".join(lines)
 
 
 def drawings_table(results):
@@ -589,17 +659,19 @@ def main():
     arguments = parser.parse_args()
     session = Session(Idle, start=True)
     results = [one for scene in SCENES for one in measure(*scene, only=arguments.case)]
-    drawn = drawings(arguments.case)
+    drawn, moved = drawings(arguments.case), moves(arguments.case)
     session.finish()
-    if not results and not drawn:
+    if not (results or drawn or moved):
         parser.error(f"no scene has a case named {arguments.case!r}")
     if results:
         print(table(results))
     if drawn:
         print(drawings_table(drawn))
+    if moved:
+        print(moves_table(moved))
     if arguments.json:
         with open(arguments.json, "w") as file:
-            json.dump(results + drawn, file, indent=2)
+            json.dump(results + drawn + moved, file, indent=2)
 
 
 if __name__ == "__main__":
