@@ -164,9 +164,9 @@ pub(crate) struct Base {
     /// Its place among the paragraph's.
     pub index: usize,
     pub range: Range<usize>,
-    /// The bytes of what is at its left end and at its right, or in a column at
-    /// its top and at its foot, and how far its room starts and ends from where
-    /// the room of each starts.
+    /// The bytes of the glyph or the box at its left end and at its right, or in a
+    /// column at its top and at its foot, and how far its room starts and ends
+    /// from where the room of each starts.
     pub left: (usize, f32),
     right: (usize, f32),
     /// Whether it reads from the right.
@@ -202,12 +202,42 @@ struct Unit {
     object: Option<usize>,
     advance: f32,
     right_to_left: bool,
+    /// How many before it are drawn with it, in one glyph that is the first's.
+    joined: usize,
     /// The room it is given at its left and at its right.
     left: f32,
     right: f32,
     /// How much of it an annotation of what is before it stands over, and one
     /// of what is after it.
     covered: (f32, f32),
+}
+
+/// What draws a character: a glyph of its own, or one that it has with those
+/// beside it.
+struct Drawn {
+    /// Of all it draws.
+    bytes: Range<usize>,
+    /// The room given at its left and at its right.
+    left: f32,
+    right: f32,
+    /// How much of it is left of the character.
+    before: f32,
+}
+
+impl Drawn {
+    /// What draws the one of `units` at `index`.
+    fn of(units: &[Unit], index: usize) -> Self {
+        let first = index - units[index].joined;
+        let end = first + 1 + units[first + 1..].iter().take_while(|unit| unit.joined > 0).count();
+        let (all, unit) = (&units[first..end], &units[index]);
+        let before = if unit.right_to_left { &units[index + 1..end] } else { &units[first..index] };
+        Self {
+            bytes: all[0].bytes.start..all[all.len() - 1].bytes.end,
+            left: all.iter().map(|unit| unit.left).sum(),
+            right: all.iter().map(|unit| unit.right).sum(),
+            before: before.iter().map(|unit| unit.advance).sum(),
+        }
+    }
 }
 
 /// What is reported of a ruby whose bytes are not those of whole characters.
@@ -386,27 +416,31 @@ impl Paragraph {
             });
         }
         for (base, (leftmost, left, rightmost, right)) in bases.iter_mut().zip(given) {
+            let (first, last) = (Drawn::of(&units, leftmost), Drawn::of(&units, rightmost));
             // A box starts after the room at its left, and a character's own
             // room takes that in.
-            let start = |unit: &Unit| if unit.object.is_some() { 0.0 } else { unit.left };
-            base.lead = start(&units[leftmost]);
-            base.left.1 = base.lead - left;
-            base.right.1 = start(&units[rightmost]) + units[rightmost].advance + right;
+            let start = |glyph: &Drawn, unit: &Unit| if unit.object.is_some() { 0.0 } else { glyph.left };
+            base.lead = start(&first, &units[leftmost]);
+            base.left = (first.bytes.start, base.lead + first.before - left);
+            base.right = (last.bytes.start, start(&last, &units[rightmost]) + last.before + units[rightmost].advance + right);
         }
         // 5. Two pairs that end at one place stand over what is beside it by the
         //    farther of the two.
         overlaps.sort_by(|one, other| (one.0, one.1).cmp(&(other.0, other.1)).then(other.2.total_cmp(&one.2)));
         overlaps.dedup_by_key(|(between, left, _)| (*between, *left));
-        let opening = |unit: &Unit, left: f32, right: f32, between: Option<usize>| Opening {
-            at: unit.bytes.clone(),
-            object: unit.object,
-            left,
-            right,
+        let opening = |index: usize, glyph: Drawn, between: Option<usize>| Opening {
+            at: glyph.bytes,
+            object: units[index].object,
+            left: glyph.left,
+            right: glyph.right,
             between,
         };
-        let openings = units.iter().filter(|unit| unit.left != 0.0 || unit.right != 0.0);
-        let openings = openings.map(|unit| opening(unit, unit.left, unit.right, None));
-        let overlaps = overlaps.iter().map(|(between, left, by)| opening(&units[*left], 0.0, -by, Some(*between)));
+        let firsts = (0..units.len()).filter(|index| units[*index].joined == 0).map(|index| (index, Drawn::of(&units, index)));
+        let openings = firsts.filter(|(_, glyph)| glyph.left != 0.0 || glyph.right != 0.0);
+        let openings = openings.map(|(index, glyph)| opening(index, glyph, None));
+        let overlaps = overlaps.iter().map(|(between, left, by)| {
+            opening(*left, Drawn { left: 0.0, right: -by, ..Drawn::of(&units, *left) }, Some(*between))
+        });
         adjustments.stand_on(bases, openings.chain(overlaps).collect());
     }
 
@@ -421,7 +455,7 @@ impl Paragraph {
             for run in line.runs() {
                 let face = run.font_metrics();
                 let reach = square(face.ascent, face.descent, run.font_size());
-                clusters.extend(run.clusters().map(|cluster| (cluster.text_range(), cluster.advance(), cluster.is_rtl(), reach)));
+                clusters.extend(run.clusters().map(|cluster| (cluster.text_range(), cluster.advance(), cluster.is_rtl(), cluster.is_ligature_continuation(), reach)));
             }
             if adjustments.is_scaled() {
                 widened.extend(Widened::of(&line, &self.text).clusters());
@@ -433,7 +467,7 @@ impl Paragraph {
         let edges: Vec<usize> = unicode::grapheme_boundaries(&self.text).collect();
         let mut units: Vec<Unit> = Vec::with_capacity(clusters.len());
         let mut reaches: Vec<Option<(f32, f32)>> = Vec::with_capacity(clusters.len());
-        for (bytes, advance, right_to_left, reach) in clusters {
+        for (bytes, advance, right_to_left, continues, reach) in clusters {
             let by = widened.binary_search_by_key(&bytes.start, |(at, _)| *at).map_or(0.0, |found| widened[found].1);
             let advance = advance + by;
             if let Some(last) = units.last_mut()
@@ -446,7 +480,13 @@ impl Paragraph {
             let object = objects.binary_search(&bytes.start).ok();
             reaches.push(object.is_none().then_some(reach));
             let character = self.text[bytes.clone()].chars().next().filter(|_| object.is_none());
-            units.push(Unit { bytes, character, object, advance, right_to_left, left: 0.0, right: 0.0, covered: (0.0, 0.0) });
+            let joined = units.last().filter(|_| continues).map_or(0, |last| last.joined + 1);
+            units.push(Unit { bytes, character, object, advance, right_to_left, joined, left: 0.0, right: 0.0, covered: (0.0, 0.0) });
+        }
+        // Letters drawn as one have equal shares of it, however wide it is made.
+        for joined in units.chunk_by_mut(|_, next| next.joined > 0).filter(|joined| joined.len() > 1) {
+            let share = joined.iter().map(|unit| unit.advance).sum::<f32>() / joined.len() as f32;
+            joined.iter_mut().for_each(|unit| unit.advance = share);
         }
         (units, reaches)
     }

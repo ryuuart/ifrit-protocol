@@ -104,6 +104,48 @@ fn a_base_is_opened_to_its_annotation_and_the_line_with_it() {
 }
 
 #[test]
+fn a_base_that_ends_in_letters_drawn_as_one_has_its_annotation_over_all_of_it() {
+    // Three letters in one glyph thirty wide, past a letter and a space.
+    let along = |text: &str, range, annotation: &str, scale| {
+        let mut own = paragraph(text, vec![ruby(range, annotation)]);
+        own.style.horizontal_scale = scale;
+        let layout = set(&own);
+        let [one] = &layout.annotations[..] else { panic!("{text}: {:?}", layout.annotations) };
+        let xs = layout.glyphs().iter().map(|glyph| round(glyph.x)).collect::<Vec<_>>();
+        (round(one.rect.x0 as f32), round(one.rect.x1 as f32), xs, layout.width)
+    };
+    assert_eq!(along("a ffi b", 2..5, "abc", 1.0), (24.0, 42.0, vec![0.0, 12.0, 18.0, 48.0, 54.0], 66.0));
+    assert_eq!(along("a ffi b", 2..5, "abc", 0.5), (12.0, 21.0, vec![0.0, 6.0, 9.0, 24.0, 27.0], 33.0));
+    assert_eq!(along("affib", 0..4, "abc", 1.0), (12.0, 30.0, vec![0.0, 12.0, 42.0], 54.0));
+    // Forty over thirty opens the base by five at each end.
+    assert_eq!(along("affib", 1..4, "ああああ", 1.0), (12.0, 52.0, vec![0.0, 17.0, 52.0], 64.0));
+    // A base that is some of the letters has its share of the glyph under it.
+    assert_eq!(along("ffi", 1..2, "a", 1.0).0, 12.0);
+    assert_eq!(along("ffi", 1..3, "a", 1.0).0, 17.0);
+}
+
+/// Geeza Pro joins the two letters at the end of the word into one glyph.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_base_that_reads_from_the_right_ends_in_letters_drawn_as_one_too() {
+    let text = "\u{0628} \u{0633}\u{0644}\u{0627} \u{0628}";
+    for annotation in ["\u{0628}", "\u{0628}\u{0628}\u{0628}\u{0628}\u{0628}\u{0628}"] {
+        let mut own = paragraph(text, vec![ruby(3..9, annotation)]);
+        own.style.family = "Geeza Pro".into();
+        let layout = set(&own);
+        let [one] = &layout.annotations[..] else { panic!("{:?}", layout.annotations) };
+        let glyphs = layout.glyphs();
+        assert!(!glyphs.iter().any(|glyph| glyph.text == 7), "no ligature");
+        // The room between the space at the right of the word and the one at its
+        // left holds the annotation in its middle.
+        let space = |byte| glyphs.iter().find(|glyph| glyph.text == byte).expect("a space");
+        let (from, to) = (space(9).x + space(9).advance, space(2).x);
+        assert!((one.rect.center().x as f32 - (from + to) / 2.0).abs() < 0.05, "{:?} in {from}..{to}", one.rect);
+        assert!(one.rect.width() < f64::from(to - from) + 0.05, "{:?} in {from}..{to}", one.rect);
+    }
+}
+
+#[test]
 fn an_annotation_stands_over_kana_and_white_space_beside_its_base() {
     let own = |text: &str, overhang, range| {
         let own = paragraph(text, vec![ruby(range, "ああああ")]);
