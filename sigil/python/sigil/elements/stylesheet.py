@@ -217,7 +217,8 @@ def _flattened(given: Iterable) -> Iterator:
         elif isinstance(each, Iterable) and not isinstance(each, (str, bytes)):
             yield from _flattened(each)
         elif each is not None:
-            wrap = ": to have what a function answers followed wrap it, computed(...)" if callable(each) else ""
+            wrap = (": to have what a function answers followed wrap it, computed(...)" if callable(each)
+                    else ": None stands for no rules" if each is False else "")
             raise TypeError(f"a stylesheet holds rules and stylesheets, such as rule('.title', font_size=32), "
                             f"not {each!r}{wrap}")
 

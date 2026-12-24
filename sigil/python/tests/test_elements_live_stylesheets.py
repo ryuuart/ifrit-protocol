@@ -169,7 +169,7 @@ def test_a_live_stylesheet_is_refused_where_it_is_not_followed_and_what_it_holds
     with pytest.raises(TypeError, match=r"not <function.*wrap it, computed\(\.\.\.\)"):
         box(stylesheet=[DAY, lambda: NIGHT])
     tree = shown(page([DAY, night]))
-    for wrong, says in ((".card", "a stylesheet holds rules and stylesheets"), (iter(NIGHT), "read again.*answer a list"),
+    for wrong, says in ((False, "not False: None stands for no rules"), (".card", "a stylesheet holds rules and stylesheets"), (iter(NIGHT), "read again.*answer a list"),
                         ([signal(NIGHT)], "a signal holds a value and not another signal")):
         night.set(wrong)
         with pytest.raises(TypeError, match=f"'stylesheet' follows .*{says}"):
@@ -248,13 +248,21 @@ def test_a_class_with_a_condition_is_described_again_and_set_as_any_other():
 
 @pytest.mark.parametrize("classes, says", [
     ({"near": lambda: True}, r"'near' is carried while its condition is true.*wrap it, computed\(\.\.\.\)"),
-    (["disc", {"near by": False}], "'near by' is not a class name"),
-    ({"near by": signal(False)}, "'near by' is not a class name"),
+    (["disc", {"near by": False}], "'near by' is not a class name.*holds a space: give each name an entry of its own"),
+    ({"near by": signal(False)}, "'near by' is not a class name.*holds a space: give each name an entry of its own"),
+    (["disc", False], "False is not a class name.*None stands for no class"),
+    (False, "'classes' takes names.*not False: None stands for no class"),
     ({"near": signal(False), 3: False}, "3 is not a class name"),
 ])
 def test_a_condition_that_is_none_and_a_name_that_is_none_are_refused_where_they_are_written(classes, says):
     with pytest.raises((TypeError, ValueError), match=says):
         box(classes=classes)
+
+
+def test_a_signal_that_holds_false_for_classes_is_refused_saying_what_stands_for_none():
+    for given in (signal(False), ["disc", signal(False)]):
+        with pytest.raises(TypeError, match="'classes' follows Signal\\(False\\).*not False: None stands for no class"):
+            shown(box(classes=given))
 
 
 def test_an_error_names_the_element_by_the_conditions_of_its_classes():

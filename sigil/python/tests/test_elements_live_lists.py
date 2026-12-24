@@ -107,7 +107,7 @@ def test_a_changed_item_under_a_kept_key_runs_that_row_alone_and_plays_the_trans
 def test_a_row_that_read_a_signal_directly_is_described_again_when_it_changes_and_its_neighbours_are_not():
     fills = {name: signal("#101010") for name in "abc"}
     component, ran = counted(lambda name: bar(background=fills[name]()))
-    tree = shown(box(each("abc", component)))
+    tree = shown(box(each(list("abc"), component)))
     ran.clear()
     work = did(tree, lambda: fills["b"].set("#ff0000"))
     assert ran == ["b"] and (work.stated, work.paired) == (1, 1) and tree.find("b").own["background"] == "#ff0000"

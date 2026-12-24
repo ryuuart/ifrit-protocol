@@ -113,6 +113,9 @@ class Drawn:
     (lambda: each({"a", "b"}, row), "a set has no order: give a list"),
     (lambda: each(frozenset("ab"), row), "a set has no order"),
     (lambda: each(lambda: ["a"], row), r"to have what it answers followed wrap it, computed\(\.\.\.\)"),
+    (lambda: each("Bass", row), r"it is one text: give a list, \['Bass'\], or \[\*text\] for a row of each letter"),
+    (each(signal("Bass"), row), r"it is one text: give a list, \['Bass'\]"),
+    (lambda: each(b"Bass", row), r"give a list, such as \[\*items\]"),
     (lambda: each(7, row), "give a list, or a signal or a computed that holds one"),
     (lambda: each(["a"], Drawn()), "given one item.*give the function itself, without calling it"),
     (lambda: each(["a"], row, "name"), "the key of each is a function"),
@@ -129,6 +132,14 @@ class Drawn:
 def test_what_is_no_list_no_condition_or_no_component_is_refused_with_what_to_write(wrong, says):
     with pytest.raises((TypeError, ValueError), match=says):
         wrong()
+
+
+def test_what_a_key_function_raises_says_of_which_item():
+    rows = each(signal([{"name": "a"}, {"nme": "b"}]), row, lambda item: item["name"])
+    for _ in range(2):
+        with pytest.raises(KeyError, match="name") as raised:
+            rows()
+        assert raised.value.__notes__ == ["raised by the key= given to each, for the item {'nme': 'b'}"]
 
 
 def test_a_condition_runs_its_component_as_it_comes_to_hold_and_not_again_while_it_goes_on():

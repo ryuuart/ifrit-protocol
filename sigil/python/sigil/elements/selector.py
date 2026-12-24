@@ -138,7 +138,7 @@ def classes(given) -> frozenset[str]:
         names = tuple(names)
     except TypeError:
         raise TypeError(f"'classes' takes names in one text separated by spaces, a list of names, or a dictionary with "
-                        f"a condition for each name, not {given!r}") from None
+                        f"a condition for each name, not {given!r}{_none_for(given)}") from None
     if any(name.__class__ is not str and isinstance(name, Mapping) for name in names):
         names = tuple(name for each in names for name in (_carried(each) if isinstance(each, Mapping) else (each,)))
     for name in names:
@@ -162,5 +162,11 @@ def _carried(conditions: Mapping) -> Iterator:
 
 def _check(name) -> None:
     if not isinstance(name, str) or _NAMED.fullmatch(name) is None:
+        apart = "; this one holds a space: give each name an entry of its own" if isinstance(name, str) and " " in name else ""
         raise ValueError(f"{name!r} is not a class name: a class is a name such as 'title' or 'card-header', "
-                         f"which a selector spells as '.title'")
+                         f"which a selector spells as '.title'{apart}{_none_for(name)}")
+
+
+def _none_for(given) -> str:
+    """What a refusal of a class ends in where a condition was written as for a child, ``lit() and "lit"``."""
+    return ": None stands for no class" if given is False else ""

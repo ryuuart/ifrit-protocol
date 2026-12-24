@@ -2730,7 +2730,7 @@ the signal holds that, and is written another, `state.set({**state(), "Hat": 0.4
 that holds the view itself shows its dictionary as that is now, so of an alteration
 that keeps the length nothing is known. The component is handed the item as it is.
 An iterator is refused, since it can be read only once, and so is a set, which has
-no order.
+no order, and a text, which is one item: `[*word]` is a list of its letters.
 
 **A key names a row.** It is the item itself, or `key(item)`:
 `each(cards, card, key=lambda card: card["name"])`. What cannot be hashed is

@@ -73,7 +73,8 @@ def each(
     ``items`` is a signal or a computed that holds a collection, whose
     changes are followed, or the collection itself: a list, a tuple, a
     range, the keys, values or items of a dictionary. An iterator is
-    refused, since it can be read only once, and a set, which has no order.
+    refused, since it can be read only once, and a set, which has no order,
+    and a text, which is one item and not its letters.
 
     An item is known by itself, or by ``key(item)``, so no two may have one
     key. ``component`` is handed the item and runs once for each key: again
@@ -123,7 +124,11 @@ def each(
             else:
                 del before[row]
         for item in found:
-            known = item if key is None else key(item)
+            try:
+                known = item if key is None else key(item)
+            except Exception as problem:
+                problem.add_note(f"raised by the key= given to each, for the item {_brief.repr(item)}")
+                raise
             try:
                 hash(known)
             except TypeError:
@@ -192,6 +197,10 @@ def _check_items(items: object) -> None:
     """Refuses what is no collection that can be gone through again and again in one order."""
     if isinstance(items, (set, frozenset)):
         wrong = "a set has no order: give a list, such as sorted(...)"
+    elif isinstance(items, str):
+        wrong = f"it is one text: give a list, [{_brief.repr(items)}], or [*text] for a row of each letter"
+    elif isinstance(items, bytes):
+        wrong = "give a list, such as [*items]"
     elif isinstance(items, Iterator):
         wrong = "it can be gone through only once: give a list, such as [*items]"
     elif isinstance(items, Iterable):
