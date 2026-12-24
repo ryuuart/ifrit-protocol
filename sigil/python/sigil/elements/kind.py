@@ -96,6 +96,12 @@ class Kind:
         infinity for all it wants. When both are known they are the room
         the content is laid out in: the box layout tells each content it
         lays out so last, before it rounds the box's edges to whole units.
+
+        So the room the content is painted in may be a fraction of a unit
+        less than what was answered. Content that comes out otherwise in
+        less room than it asked for, as text breaks into another line,
+        answers whole units, each rounded up, or keeps in ``placed.state``
+        what it worked out for the room it was told last and paints that.
         """
         return (0.0, 0.0)
 
