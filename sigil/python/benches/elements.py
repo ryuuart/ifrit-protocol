@@ -37,7 +37,8 @@ page's colour on its way`` is every frame of a change of that element's
 colour, which each text takes from it.
 ``a row in``, ``a row out`` and ``a row changed`` write the signal of a list
 shown by ``each``, of marks beside the cards or of the records, with one item
-more in its middle, one less, or another in place of one; ``each in a draw``
+more in its middle, one less, or, of a dictionary whose keys are listed, another
+value under one key, which the row looks up; ``each in a draw``
 describes the cards in every frame as ``described again`` does, each row and
 each card by an ``each`` made anew.
 What these need put back is put back and painted before each frame,
@@ -77,10 +78,14 @@ often the drawing ran in a frame. ``a still drawing`` is of a sketch that is
 a function and ``a drawing of the time`` reads the time in one; ``a drawing
 asked again`` is the still one in a sketch that is a class.
 
-A last table is of sketches that are functions, in which 1, 100 or 1,000
-small boxes move in every frame, and one among 10,000 that stand. ``moved by
-handle`` assigns to each box, and ``moved by signal`` writes the signal that
-each follows; the whole of ``session.frame`` is timed.
+Two more are of sketches that are functions, of which the whole of
+``session.frame`` is timed. In the one 1, 100 or 1,000 small boxes move in every
+frame, and one among 10,000 that stand: ``moved by handle`` assigns to each box,
+and ``moved by signal`` writes the signal that each follows. In the other the
+signal of a list is written that has 100 or 1,000 rows, whose components are run
+once: ``its row in`` and ``its row out`` make one row in the middle and end it,
+and ``its row changed`` replaces what one looks up. The frame that puts the
+list back is not timed.
 
 Only the public API is used, and a session is open throughout, so the
 garbage collector runs as it does for a sketch.
@@ -93,6 +98,7 @@ import functools
 import json
 import statistics
 import time
+from itertools import count as count_up
 from math import sin
 
 import sigil
@@ -262,17 +268,21 @@ def a_list_cleared(rows):
 
 
 def a_row(around, component, count):
-    """The cases in which one of ``count`` items of a list comes, goes or is another, its rows among ``around(...)``."""
-    items = [(line, 0) for line in range(count)]
-    middle = count // 2
-
-    def case(change, before=items):
-        shown = signal(before)
-        return described_once(around(each(shown, component, key=lambda item: item[0])), lambda number: shown.set(change(number)),
-                              lambda: shown.set(before))
+    """The cases in which one of ``count`` items of a list comes, goes or has another value, its rows among ``around(...)``."""
+    items, middle = [*range(count)], count // 2
     less = [*items[:middle], *items[middle + 1:]]
-    return {"a row in": case(lambda number: items, less), "a row out": case(lambda number: less),
-            "a row changed": case(lambda number: [*items[:middle], (middle, 1 + number % 199), *items[middle + 1:]])}
+
+    def case(before, after):
+        shown = signal(before)
+        return described_once(around(each(shown, lambda line: component(line, 0))), lambda number: shown.set(after),
+                              lambda: shown.set(before))
+
+    values = signal(dict.fromkeys(items, 0))
+    looked_up = [computed(lambda line=line: values()[line]) for line in items]
+    changed = described_once(around(each(values, lambda line: component(line, looked_up[line]()))),
+                             lambda number: values.set({**values(), middle: 1 + number % 199}),
+                             lambda: values.set({**values(), middle: 0}))
+    return {"a row in": case(less, items), "a row out": case(items, less), "a row changed": changed}
 
 
 DIMMED = [rule(":root", background="#101418", color="#7d8894"), rule(".title", color="#9fb0c0")]
@@ -301,8 +311,7 @@ def a_colour_on_its_way(rows, columns):
     return case
 
 
-def mark(item):
-    line, number = item
+def mark(line, number):
     return box(height=2, width=20 + line, background=ink(number))
 
 
@@ -330,7 +339,7 @@ def cases(scene, rows, columns):
 
     if scene is records:
         return {"one row by its own signal": a_row_of_its_own(rows), "a list cleared": a_list_cleared(rows),
-                **a_row(lambda listed: [listed], lambda item: record(*item), rows)}
+                **a_row(lambda listed: [listed], record, rows)}
     if scene is labels:
         return {"every text": lambda number, first: labels(rows, columns, lambda line, column: f"{line}.{column} {number}"),
                 "texts that come back": lambda number, first: labels(
@@ -575,13 +584,19 @@ def warmed_up(made):
     return session
 
 
-def whole_frames(session):
-    """What a frame of a session takes, which is finished after: how many were timed, their median and their ``p95``."""
-    took, began = [], time.perf_counter()
+def whole_frames(session, every=1):
+    """What a frame of a session takes, which is finished after: how many were timed, their median and their ``p95``.
+
+    Timed is the last of ``every`` so many frames.
+    """
+    took, began, shown = [], time.perf_counter(), WARM_UP
     while len(took) < FRAMES[1] and (len(took) < FRAMES[0] or time.perf_counter() - began < SECONDS):
-        start = time.perf_counter_ns()
-        session.frame((WARM_UP + len(took)) / 60)
-        took.append(time.perf_counter_ns() - start)
+        for _ in range(every):
+            start = time.perf_counter_ns()
+            session.frame(shown / 60)
+            passed = time.perf_counter_ns() - start
+            shown += 1
+        took.append(passed)
     session.finish()
     took.sort()
     return {"frames": len(took), "frame": statistics.median(took) / 1000,
@@ -632,6 +647,44 @@ def moves(only=None):
     return results
 
 
+def a_row_of_a_body(count, change):
+    """A sketch of a list of so many rows, each made once, in which ``change`` is made in every other frame and put back
+    in the one before."""
+    middle = count // 2
+
+    def page():
+        whole = {line: 0 for line in range(count)}
+        less = {line: 0 for line in whole if line != middle}
+        before = less if change == "in" else whole
+        values, frames = signal(before), count_up(WARM_UP + 1)
+
+        @sigil.use_frame
+        def write(frame):
+            number = next(frames)
+            values.set(before if number % 2 else {"in": whole, "out": less, "changed": {**whole, middle: number}}[change])
+
+        def line(number):
+            return bar(number, translate_y=computed(lambda: values()[number] % 7))
+        return box(each(values, line))
+    return page
+
+
+def rows_of_a_body(only=None):
+    """What a frame costs in which one row of a list comes, goes or shows another value, by how many rows there are."""
+    return [{"scene": "rows of a body", "case": doing, "rows": count,
+             **whole_frames(warmed_up(a_row_of_a_body(count, change)), every=2)}
+            for count in (100, 1000)
+            for doing, change in {"its row in": "in", "its row out": "out", "its row changed": "changed"}.items()
+            if only in (None, doing)]
+
+
+def rows_table(results):
+    lines = ["", "rows whose components are run once: microseconds a frame",
+             f"{'case':<24}    rows   frame     p95"]
+    lines += [f"{one['case']:<24}{one['rows']:8}{one['frame']:8.0f}{one['p95']:8.0f}" for one in results]
+    return "\n".join(lines)
+
+
 def moves_table(results):
     lines = ["", "elements that move: microseconds a frame",
              f"{'case':<24}  moving  beside   frame     p95"]
@@ -659,9 +712,9 @@ def main():
     arguments = parser.parse_args()
     session = Session(Idle, start=True)
     results = [one for scene in SCENES for one in measure(*scene, only=arguments.case)]
-    drawn, moved = drawings(arguments.case), moves(arguments.case)
+    drawn, moved, listed = drawings(arguments.case), moves(arguments.case), rows_of_a_body(arguments.case)
     session.finish()
-    if not (results or drawn or moved):
+    if not (results or drawn or moved or listed):
         parser.error(f"no scene has a case named {arguments.case!r}")
     if results:
         print(table(results))
@@ -669,9 +722,11 @@ def main():
         print(drawings_table(drawn))
     if moved:
         print(moves_table(moved))
+    if listed:
+        print(rows_table(listed))
     if arguments.json:
         with open(arguments.json, "w") as file:
-            json.dump(results + drawn + moved, file, indent=2)
+            json.dump(results + drawn + moved + listed, file, indent=2)
 
 
 if __name__ == "__main__":
