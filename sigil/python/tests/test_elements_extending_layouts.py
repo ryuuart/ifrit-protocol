@@ -1,0 +1,90 @@
+"""Layouts of a sketch's own: what a tree tells one, what it takes from one, and what it refuses of one."""
+
+import math
+from dataclasses import dataclass
+
+import pytest
+
+from sigil.elements import Layout, Place, Tree, box
+
+
+class Placing(Layout):
+    """Gives the root the surface and every child of it what ``places`` says for its key, answering ``answers``."""
+
+    def __init__(self, places=None, answers=None):
+        self.places, self.answers, self.asked = places or {}, answers, 0
+
+    def arrange(self, root, width, height):
+        self.asked += 1
+        root.place = Place(0, 0, width, height)
+        for child in root.children:
+            child.place = self.places.get(child.key, Place(30, 30, 20, 20))
+        return None if self.answers is None else self.answers(root)
+
+
+def painted(tree):
+    return tree.paint().transcript()
+
+
+@pytest.mark.parametrize("answers", [lambda root: [None], lambda root: 3, lambda root: [root, "a"]])
+def test_an_arrange_that_answers_what_is_no_placed_element_is_refused_naming_the_layout_and_is_asked_again(answers):
+    described = [box(key="a", fill="#ff0000"), box(key="b", fill="#00ff00")]
+    layout = Placing(answers=answers)
+    tree = Tree(60, 60, layout=layout)
+    tree.render(described)
+    for question in range(2):
+        with pytest.raises(TypeError, match="^Placing.arrange answers the placed elements .* is not a placed element$"):
+            tree.bounds("a")
+    # Mended, it is asked again, and what it had already placed need not be among what it answers.
+    layout.answers = lambda root: []
+    assert [tree.bounds("a"), tree.bounds("b")] == [(30, 30, 20, 20)] * 2 and layout.asked == 3
+    fresh = Tree(60, 60, layout=Placing())
+    fresh.render(described)
+    assert painted(tree) == painted(fresh)
+
+
+@pytest.mark.parametrize("place, error", [
+    ((0, 0, 5, 5), TypeError), (None, TypeError), (Place("1", 0, 5, 5), TypeError), (Place(0, 0, 5, 5, padding=2), TypeError),
+    (Place(math.nan, 0, 5, 5), ValueError), (Place(0, 0, math.inf, 5), ValueError), (Place(0, 0, 5, 5, z=math.nan), ValueError),
+    (Place(0, 0, 5, 5, border=(1, 1)), ValueError), (Place(0, 0, 5, 5, padding=(0, 0, math.nan, 0)), ValueError)])
+@pytest.mark.parametrize("answers", [None, lambda root: root.children])
+def test_a_place_that_is_not_one_of_finite_numbers_is_refused_naming_the_layout_and_the_element(place, error, answers):
+    described = [box(key="a"), box(key="b", fill="#00ff00"), box(key="c")]
+    layout = Placing({"a": Place(1, 2, 3, 4), "b": place, "c": Place(5, 6, 7, 8)}, answers)
+    tree = Tree(60, 60, layout=layout)
+    tree.render(described)
+    for question in range(2):
+        with pytest.raises(error, match="^Placing gives <box key='b' .*> the place .*: a place is a Place of finite numbers"):
+            tree.bounds("c")
+    with pytest.raises(error, match="^Placing gives"):
+        tree.paint()
+    layout.places["b"] = Place(9, 9, 9, 9)
+    assert [tree.bounds(key) for key in "abc"] == [(1, 2, 3, 4), (9, 9, 9, 9), (5, 6, 7, 8)]
+    fresh = Tree(60, 60, layout=layout)
+    fresh.render(described)
+    assert painted(tree) == painted(fresh)
+
+
+def test_what_an_arrange_placed_before_it_raised_stands_there_once_it_has_arranged():
+    class Changed(Placing):
+        """Answers only what it gave another place, and raises the second time, once it has given them."""
+
+        def arrange(self, root, width, height):
+            were = {placed: placed.place for placed in (root, *root.children)}
+            super().arrange(root, width, height)
+            if self.asked == 2:
+                raise RuntimeError("not placed")
+            return [placed for placed, place in were.items() if placed.place != place]
+
+    layout = Changed({"a": Place(1, 1, 5, 5)})
+    tree = Tree(60, 60, layout=layout)
+    tree.render([box(key="a", fill="#ff0000")])
+    tree.paint()
+    layout.places["a"] = Place(20, 20, 5, 5)
+    tree.render([box(key="a", fill="#00ff00")])
+    with pytest.raises(RuntimeError):
+        tree.bounds("a")
+    assert tree.bounds("a") == (20, 20, 5, 5)
+    fresh = Tree(60, 60, layout=Placing(layout.places))
+    fresh.render([box(key="a", fill="#00ff00")])
+    assert painted(tree) == painted(fresh)

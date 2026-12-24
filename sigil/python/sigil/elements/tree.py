@@ -20,6 +20,7 @@ and paints what did not change since it last painted from what it kept.
 from __future__ import annotations
 
 import dataclasses
+import math
 from contextlib import suppress
 from typing import Iterator
 
@@ -896,7 +897,8 @@ class Tree:
         surface is worked out again for those the layout answers it placed
         otherwise, for those mounted since it last arranged, and for what
         is in them; or for every element when the layout does not say. An
-        arrange that raises is asked again by the next question.
+        arrange that raises, or that gives or answers what is no place and
+        no placed element, is asked again by the next question.
         """
         if not self._stale or self._root is None:
             return
@@ -906,17 +908,42 @@ class Tree:
         busy, self._busy = self._busy, "laying out"
         try:
             changed = self.layout.arrange(self._root, self.width, self.height)
+            if type(self.layout) is not BoxLayout:
+                # The boxes are laid out in finite numbers, and are not looked through for others.
+                changed = self._placings(changed)
+            if changed is None:
+                self._locate(self._root, 0.0, 0.0)
+            else:
+                # An element mounted since is worked out whether answered or not: it had no place to differ from.
+                self._relocate([*changed, *self._unlocated])
         except BaseException:
-            self._stale = True
+            # Some may have been given their places and never been worked out there. The layout need not answer
+            # those again, so every element is worked out once it has arranged them.
+            self._stale, self._unlocated = True, dict.fromkeys(self._mounted.values())
             raise
         finally:
             self._busy = busy
-        unlocated, self._unlocated = self._unlocated, {}
+        self._unlocated = {}
+
+    def _placings(self, changed) -> list | None:
+        """What an arrange answered, refused where it holds what is no placed element or one whose place is none."""
         if changed is None:
-            self._locate(self._root, 0.0, 0.0)
+            placings = answered = None
         else:
-            # An element mounted since is worked out whether answered or not: it had no place to differ from.
-            self._relocate([*changed, *unlocated])
+            try:
+                answered = list(changed)
+            except TypeError:
+                answered = [changed]
+            for placed in answered:
+                if placed.__class__ is not Placed:
+                    raise TypeError(f"{type(self.layout).__name__}.arrange answers the placed elements it gave another "
+                                    f"place, or None where any may have one, and {placed!r} is not a placed element")
+            placings = [*answered, *self._unlocated]
+        for placed in self._mounted.values() if placings is None else placings:
+            # One worked out where it stands was looked at then.
+            if placed.place is None or placed.place is not placed._located:
+                _refuse_no_place(self.layout, placed)
+        return answered
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
@@ -1161,6 +1188,23 @@ def _pinned(placed: Placed, ending) -> dict:
               "height": placed.place.height, "box_sizing": "border-box",
               **{f"margin_{side}": 0.0 for side in SIDES}}
     return {name: value for name, value in stands.items() if name not in ending}
+
+
+def _refuse_no_place(layout: Layout, placed: Placed) -> None:
+    """Refuses what ``layout`` gave an element for its place where that is not a :class:`Place` of finite numbers."""
+    place = placed.place
+    takes = (f"{type(layout).__name__} gives {placed.element!r} the place {place!r}: a place is a Place of finite "
+             f"numbers, such as Place(x, y, width, height)")
+    if not isinstance(place, Place):
+        raise TypeError(takes)
+    try:
+        sides = (*place.padding, *place.border)
+        finite = len(place.padding) == len(place.border) == 4 and all(
+            map(math.isfinite, (place.x, place.y, place.width, place.height, place.z, *sides)))
+    except TypeError:
+        raise TypeError(takes) from None
+    if not finite:
+        raise ValueError(takes)
 
 
 def _refuse_released(asked: str) -> None:
