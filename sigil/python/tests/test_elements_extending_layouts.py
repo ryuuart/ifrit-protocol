@@ -339,6 +339,25 @@ def test_a_settings_object_states_the_fields_that_are_not_what_they_are_when_uns
     assert tree.find("a").settings.mark == "object"
 
 
+def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_those_it_is_worked_out_from():
+    class Ring(Placing):
+        @dataclass(frozen=True)
+        class Settings:
+            turn: float = 0.0
+            twice: float = field(init=False)
+
+            def __post_init__(self):
+                object.__setattr__(self, "twice", 2 * self.turn)
+
+    tree = Tree(100, 100, layout=Ring(), sheet=[rule(".x", turn=4.0)])
+    tree.render([box(key="a", turn=3.0), box(key="b", layout=Ring.Settings(turn=3.0)),
+                 box(key="c", layout=Ring.Settings(turn=3.0), turn=5.0), box(key="d", layout=Ring.Settings(), classes="x")])
+    assert [tree.find(key).settings.twice for key in "abcd"] == [6, 6, 10, 8]
+    assert Ring.settings().keys() == {"turn"}
+    with pytest.raises(TypeError, match="'twice' is not something a box declares under Ring. Ring takes turn;"):
+        tree.render(box(twice=3.0))
+
+
 def test_a_layout_with_a_setting_every_element_takes_for_itself_is_refused_by_the_tree_naming_both():
     for name in ("rotate", "fill", "opacity", "size", "ink", "key", "paint", "content", "classes", "sheet", "layout",
                  "options", "border", "border_left", "border_color", "outline", "transition", "starting_style"):

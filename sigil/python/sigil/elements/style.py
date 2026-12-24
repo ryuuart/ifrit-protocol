@@ -525,7 +525,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     layout. ``typed`` is a layout's settings object, whose fields that
     are not what they are when unstated are settings too: one that is says
     nothing, as an object holds a value for every field whether or not
-    its author wrote one. Each value in ``given`` is put back into it as
+    its author wrote one, and neither does one the object works out itself. Each value in ``given`` is put back into it as
     :func:`~sigil.elements.held.held` has it, and own and inherited
     declarations are read by :func:`read` on the way, unless ``reading``
     is false because ``given`` was held and read already, as a rule's
@@ -539,7 +539,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     relative, simple, varies = False, True, False
     if typed is not None:
         for field in dataclasses.fields(typed):
-            value = getattr(typed, field.name)
+            value = getattr(typed, field.name) if field.init else None
             if value is not None and not _unstated(field, value):
                 if settings is NOTHING:
                     settings = {}

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import operator
 import re
 from typing import Any, ClassVar, Collection, Iterable, TypeAlias
 
@@ -65,8 +66,10 @@ class Layout:
 
     #: A dataclass whose fields are the settings an element may state for
     #: this layout, each with the value it has when unstated. ``None`` for
-    #: a layout that takes no settings. A field cannot have the name of a
-    #: declaration every element states for its text, such as ``size``.
+    #: a layout that takes no settings. One the class works out for itself,
+    #: with ``init=False``, is no setting. A field cannot have a name every
+    #: element takes for itself, for its painting (``rotate``), its text
+    #: (``size``) or what it is given (``key``).
     Settings: ClassVar[type | None] = None
 
     @classmethod
@@ -75,7 +78,18 @@ class Layout:
         if cls.Settings is None:
             return {}
         return {field.name: field.type if isinstance(field.type, str) else getattr(field.type, "__name__", str(field.type))
-                for field in dataclasses.fields(cls.Settings)}
+                for field in dataclasses.fields(cls.Settings) if field.init}
+
+    @classmethod
+    def _unstated(cls) -> dict[str, Any]:
+        """What each setting that has a value when an element does not state it then is."""
+        found = {}
+        for field in () if cls.Settings is None else dataclasses.fields(cls.Settings):
+            if field.init and field.default is not dataclasses.MISSING:
+                found[field.name] = field.default
+            elif field.init and field.default_factory is not dataclasses.MISSING:
+                found[field.name] = field.default_factory()
+        return found
 
     def read(self, element: Element, em: float = ROOT["size"], rem: float = ROOT["size"]) -> Any:
         """An element's settings as this layout's :attr:`Settings`, or a refusal naming what it does not take.
@@ -167,9 +181,6 @@ _PASSES = 12
 #: the others in its box, and what :mod:`~sigil.elements.flowing` reads of
 #: text that flows.
 LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties()) | _OWN
-
-# The settings the boxes laid out are given.
-_BOXES = LAYOUT - _OWN
 
 # What a setting of a box is given as: a number, CSS text, or its parts in
 # order. It has a name because :class:`BoxSettings` has a field called
@@ -285,6 +296,10 @@ for _field in dataclasses.fields(BoxSettings):
     _field.type = "float | str | tuple | None"
 del _field
 
+# The settings the boxes laid out are given, in the order they are given in, and what answers them all of a settings object.
+_BOXES = tuple(field.name for field in dataclasses.fields(BoxSettings) if field.name not in _OWN)
+_boxed = operator.attrgetter(*_BOXES)
+
 
 # Box properties whose numbers are numbers, not lengths.
 _BARE = frozenset({
@@ -385,7 +400,9 @@ class BoxLayout(Layout):
     A subclass takes settings of its own beside those by a ``Settings``
     that extends :class:`BoxSettings`. Each is on ``placed.settings`` as
     it was written, for the subclass's :meth:`arrange` to read, and the
-    boxes know nothing of it. One that changed asks for an arrange.
+    boxes know nothing of it. One that changed asks for an arrange. A field
+    of a box that it gives a value of its own has that value, read as a
+    stated one is, on every element that states no other.
     """
 
     Settings: ClassVar[type[BoxSettings]] = BoxSettings
@@ -397,6 +414,8 @@ class BoxLayout(Layout):
                             f"'{min(LAYOUT - names)}': the settings of a BoxLayout extend BoxSettings")
         # The settings an element may state, and those among them a subclass added.
         self._names, self._added = names, names - LAYOUT
+        # What a subclass has a box start from where neither it nor its kind states otherwise.
+        self._started = {name: value for name, value in self._unstated().items() if name in LAYOUT and value is not None}
         self._boxes = _native.Boxes()
         bind(self, self._boxes)
         self._placed: dict[int, object] = {}
@@ -429,12 +448,17 @@ class BoxLayout(Layout):
         self.refuse(element, element._settings.keys() - self._names)
         stated = {name: value for name, value in element.kind.layout.items() if name in self._names}
         stated.update(element._settings)
+        if self._started:
+            stated = covering.overlaid(self._started, stated)
         read = {name: self._flowing(element, name, value, em, rem) if name in flowing.NAMES
                 else self._checked(element, name, value, em, rem) if name in LAYOUT
                 else value for name, value in stated.items()}
         if read.get("flow_into") is not None and read.get("flow_from") is None:
             # Its text is shown elsewhere, and it takes no room where it stands.
             read["display"] = "none"
+        if self._started:
+            # One side's that every side's was stated over is not stated, whatever it starts as.
+            read = {**dict.fromkeys(self._started), **read}
         return self.Settings(**read)
 
     def _flowing(self, element, name: str, written, em: float, rem: float):
@@ -524,8 +548,7 @@ class BoxLayout(Layout):
         states in the order any box is, and is what a new one would be.
         """
         was = self._applied.get(placed.handle, (None, {}))[1]
-        declared = {name: value for name, value in vars(placed.settings).items()
-                    if value is not None and name in _BOXES}
+        declared = {name: value for name, value in zip(_BOXES, _boxed(placed.settings)) if value is not None}
         if placed.parent is None:
             # The surface is the tree's size at its corner: what would size or place it otherwise is not applied.
             declared = {name: value for name, value in declared.items() if name not in _SURFACE}

@@ -1,7 +1,7 @@
 """Extending elements where they are painted, laid out and shown: the steps, the box layout, and a tree in a frame."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, make_dataclass
 
 import pytest
 
@@ -157,6 +157,47 @@ def test_a_setting_a_box_layout_was_extended_with_is_placed_by_anew_when_it_alon
     asked = kept.layout.asked
     kept.render([described(4, "#0000ff")])
     assert kept.bounds("a") == (4, 0, 10, 10) and kept.layout.asked == asked
+
+
+def test_a_box_layout_extended_by_settings_with_slots_lays_out_the_boxes():
+    class Slotted(Leaning):
+        @dataclass(frozen=True, slots=True)
+        class Settings(BoxSettings):
+            lean: float | None = None
+
+    kept = Tree(100, 100, layout=Slotted(), align_items="start")
+    for stated in (dict(width=20, height=10), dict(width=30, padding=4, lean=5), dict(margin_left="1em")):
+        kept.render([box(key="a", **stated)])
+        assert kept.bounds("a") == leaning(box(key="a", **stated)).bounds("a")
+    assert kept.bounds("a")[0] == 16
+
+
+def test_a_box_layout_extended_by_settings_that_give_a_box_a_value_starts_every_box_from_it():
+    def tree(size=16, **starting):
+        class Starting(BoxLayout):
+            Settings = make_dataclass("Settings", [(name, object, value) for name, value in starting.items()],
+                                      bases=(BoxSettings,), frozen=True)
+
+        return Tree(100, 100, layout=Starting(), size=size, align_items="start")
+
+    def stood(tree, **stated):
+        tree.render([box(box(key="a", width=10, height=10), box(key="b", width=10, height=10), key="held", **stated)])
+        return tree.bounds("b")
+
+    kept = tree(gap=8.0)
+    assert stood(kept) == (0, 18, 10, 10)
+    assert kept.find("held").settings.gap == "8px"
+    # What the element states is over it, and what it states of every side over what it gives one.
+    assert [stood(kept, **stated)[1] for stated in (dict(gap=2), dict(row_gap=3), dict(gap=None))] == [12, 13, 18]
+    padded = tree(padding_left=5)
+    assert (stood(padded)[0], stood(padded, padding=2)[0]) == (10, 7)
+    # A length in ems is times the size of the type each element has now.
+    ems = tree(gap="1em")
+    for size in (16, 20, 10):
+        assert stood(ems, size=size) == stood(tree(gap="1em"), size=size) == (0, 10 + size, 10, 10)
+    # One a box does not take is refused as one an element states, where the tree is made.
+    with pytest.raises(ValueError, match="'gap' takes lengths of zero or more, not -1"):
+        tree(gap=-1)
 
 
 def test_a_box_layout_whose_settings_are_not_those_of_a_box_is_refused_where_it_is_made():

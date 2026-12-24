@@ -79,6 +79,8 @@ class Tree:
             raise TypeError(f"{type(self.layout).__name__} names a setting {', '.join(taken)}, which every element "
                             f"already declares for its painting or its text or is given itself, so nothing stated by "
                             f"that name would reach the layout: the setting needs another name")
+        # Whether what an element does not state for the layout holds an em or a rem.
+        self._relative = any(map(lengths.unresolved, self.layout._unstated().values()))
         # Refused here, where they were written, if the layout does not take them.
         surface = box(**declared)
         matched = (sheets.UNMATCHED if surface.sheet is None
@@ -465,7 +467,7 @@ class Tree:
         if settings is None:
             if (previous is None or previous.kind is not element.kind
                     or not clean.same(previous._settings, styled._settings) or not _asks_as(previous, styled)
-                    or (sizes != read_at and _relative(styled))):
+                    or (sizes != read_at and self._sized(styled))):
                 settings = _read(self.layout, element, styled, matched, sizes)
             else:
                 settings = placed.settings if changing is None else changing.target.settings
@@ -547,7 +549,7 @@ class Tree:
     def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
         """What an element shows, with the ems it states times the size its type has come to on the way to ``target``'s."""
         size = shown.inherited["size"]
-        if size == target.inherited["size"] or not (styled._unresolved or _relative(styled)):
+        if size == target.inherited["size"] or not (styled._unresolved or self._sized(styled)):
             return shown
         # What it comes to under the type in force has every one it states but those times its size.
         stated = style.resolved({name: value for name, value in styled._inherited.items() if name not in ("size", "ink")},
@@ -555,6 +557,11 @@ class Tree:
         resized = Values({**target.inherited, **stated}, style.resolved(styled._own, size, self._rem),
                          self.layout.read(styled, size, self._rem))
         return resized.replaced({name: shown.get(name) for name in shown.differing(target)})
+
+    def _sized(self, element: Element) -> bool:
+        """Whether an element's layout settings, those its kind starts it from or those unstated, hold an em or a rem."""
+        return (self._relative or any(lengths.unresolved(value) for value in element._settings.values())
+                or any(lengths.unresolved(value) for value in element.kind.layout.values()))
 
     def update(self, seconds: float) -> None:
         """Shows the transitions under way as they are at ``seconds``, and begins those stated since the last time.
@@ -1018,12 +1025,6 @@ def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Mat
             except (TypeError, ValueError) as refused:
                 raise type(refused)(f"in the rule '{rule.selector}': {refused}") from None
         raise
-
-
-def _relative(element: Element) -> bool:
-    """Whether an element's layout settings, or those its kind starts it from, hold an em or a rem."""
-    return (any(lengths.unresolved(value) for value in element._settings.values())
-            or any(lengths.unresolved(value) for value in element.kind.layout.values()))
 
 
 def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
