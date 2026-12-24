@@ -2422,7 +2422,8 @@ no longer stated changes to what the declaration for every side gives it.
   `position="absolute"` in it, the element stands where it stood, out of the
   flow, and the others take its place at once. That is so under the box
   layout; a layout of a sketch's own that has a `position` is told it, and
-  places what leaves as it sees fit. What it holds stays as it was. A
+  places what leaves as it sees fit. What it holds stays as it was described,
+  and follows a `color` or whatever else is inherited from it. A
   `transition`, or a `transition_delay` alone, in it is how the element
   changes as it leaves, in place of the one it states, so the last of a list
   may be the first to go. `placed.leaving` says that one is; `tree.find`,

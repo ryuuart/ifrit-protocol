@@ -215,6 +215,25 @@ def test_an_element_leaves_in_its_place_and_is_let_go_once_it_has():
     assert not b.leaving and b.parent is None and tree.bounds("c")[1] == 10.0 and len(tree) == 3
 
 
+def test_what_an_element_holds_follows_the_type_it_leaves_in_at_once_or_over_time():
+    tree = Tree(100, 100, color="#ffffff")
+
+    def described(held, transition):
+        return held and box(box(text("a", key="inside"), key="between"), key="a", height=10, transition=transition,
+                            ending_style=dict(opacity=0, color="#000000", font_size=8))
+
+    shown(tree, described(True, "opacity 1s linear"), 0)
+    inside = tree.find("inside")
+    shown(tree, described(False, "opacity 1s linear"), 1)
+    assert inside.color == inside.parent.color == "#000000" and inside.inherited["font_size"] == 8
+    shown(tree, described(True, "1s linear"), 1)
+    tree.update(5)
+    assert tree.find("inside") is inside and inside.color == "#ffffff"
+    shown(tree, described(False, "1s linear"), 5)
+    tree.update(5.5)
+    assert inside.color == inside.parent.parent.color == (0.5, 0.5, 0.5, 1.0) and inside.inherited["font_size"] == 12
+
+
 def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood():
     gone = {**ROW, "ending_style": dict(opacity=0, position="absolute")}
     for around in ({}, {"position": "relative"}):

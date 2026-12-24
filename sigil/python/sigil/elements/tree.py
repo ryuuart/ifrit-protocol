@@ -518,7 +518,7 @@ class Tree:
                 if not placed._leaving:
                     if change.returning:
                         self._note(placed, change)
-                    (leaving if self._leave(placed) else gone).append(placed)
+                    (leaving if self._leave(placed, change) else gone).append(placed)
         if self._moving:
             dropped, at_once = {each for each in change.gone if each.__class__ is Stretch}, set(gone)
             for holder, before, _ in change.levels:
@@ -655,12 +655,12 @@ class Tree:
             error.add_note(f"having the tree back as it was, the layout raised {problem!r}, so everything is let go")
             self._let_go(error)
 
-    def _leave(self, placed: Placed) -> bool:
+    def _leave(self, placed: Placed, change: Change) -> bool:
         """Has an element no longer described change to its ``ending_style``; ``False`` when nothing of it would.
 
-        Nothing of it does either where it cannot be stated so, as when a
-        variable it takes is of another sort now, along with what stands in
-        its place.
+        What it holds is stated under what of that shows at once. Nothing
+        of it changes either where it cannot be stated so, as when a variable
+        it takes is of another sort now, along with what stands in its place.
         """
         ending = placed._styled._own.get("ending_style")
         if ending is None:
@@ -670,12 +670,15 @@ class Tree:
             placed._pinned = _pinned(placed, ending, self.layout.settings())
         try:
             self._state(placed, placed.element, placed.element, placed._context)
+            if placed._changing is None or not placed._changing.under_way:
+                return False
+            self._state_inside(placed, change if change.returning else None)
         except (RecursionError, MemoryError):
             raise
         except Exception:
             placed._leaving = False
             return False
-        return placed._changing is not None and placed._changing.under_way
+        return True
 
     # -- what follows a signal -----------------------------------------------------
 
