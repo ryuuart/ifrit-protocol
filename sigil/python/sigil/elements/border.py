@@ -162,15 +162,19 @@ def _three(name: str, value) -> tuple:
     return (stated.get("width", WIDTHS["medium"]), stated.get("style", "solid"), stated.get("color", ink.CURRENT))
 
 
-def expanded(declared: dict) -> dict:
+def expanded(declared: dict, taking: bool = True) -> dict:
     """Declarations with each that states three named by the three, and no side's that a later one took the place of.
 
-    The same dictionary where none does either.
+    ``None`` takes a name back, and so the three where it is given for
+    them; where nothing is there to take back, ``taking`` false, it says
+    nothing. The same dictionary where none does either.
     """
     if _EXPANDED.isdisjoint(declared) or _OVER.isdisjoint(declared):
         return declared
     stated: dict = {}
     for name, value in declared.items():
+        if value is None and not taking:
+            continue
         if name in _WHOLE:
             three = (None, None, None) if value is None else _three(name, value)
             for each, part in zip(_WHOLE[name], three):

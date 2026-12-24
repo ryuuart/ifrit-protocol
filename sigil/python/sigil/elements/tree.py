@@ -865,7 +865,7 @@ class Tree:
         alone.resize(self.width, self.height)
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
         # with everything a rule for every box may state taken back.
-        alone.render(box(element, **{**_BARE, "position": "absolute", "left": 0, "top": 0, "width": width}))
+        alone.render(box(element, sheet=_BARE, position="absolute", left=0, top=0, width=width))
         # With no time told, what changes is what it changes to.
         alone._advance(None)
         measured = alone._root.children[0].children
@@ -938,8 +938,8 @@ class Tree:
         return len(self._mounted)
 
 
-# Every setting of the box layout, taken back.
-_BARE = dict.fromkeys(BoxLayout.settings())
+# Every setting of the box layout, taken back for the box that holds it from the rules in force there.
+_BARE = sheets.Sheet(sheets.rule(":root", **dict.fromkeys(BoxLayout.settings())))
 
 # What a tree is in the middle of, and from where a call made there comes.
 _INSIDE = {

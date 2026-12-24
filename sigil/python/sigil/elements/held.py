@@ -17,7 +17,7 @@ from types import MappingProxyType
 
 from sigil import _native
 
-__all__ = ["held", "typed"]
+__all__ = ["held", "typed", "without"]
 
 # The classes of values that hold nothing.
 _PLAIN = frozenset({str, int, float, bool, type(None)})
@@ -66,4 +66,19 @@ def typed(settings):
     for name, value in changed.items():
         # Set past the class's own refusal, which a frozen one has.
         object.__setattr__(settings, name, value)
+    return settings
+
+
+def without(settings, names):
+    """A layout's settings object that states none of ``names``, itself where it states none of them now.
+
+    A field that is not stated holds ``None``.
+    """
+    stated = [field.name for field in dataclasses.fields(settings)
+              if field.name in names and getattr(settings, field.name) is not None]
+    if not stated:
+        return settings
+    settings = copy.copy(settings)
+    for name in stated:
+        object.__setattr__(settings, name, None)
     return settings

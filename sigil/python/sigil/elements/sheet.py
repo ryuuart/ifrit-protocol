@@ -16,8 +16,8 @@ beneath the element's own keywords: sorted by the element's kind as the
 element's are, and read by the same readers. Among matching rules the
 more specific wins, then the rule of the sheet given nearer the element,
 then the later rule. ``None`` takes a name back from the rules weaker
-than the one that states it, as ``None`` on the element takes it back from
-every rule. What an element reads when it is written, a rule
+than the one that states it; on the element it says nothing, and what the
+rules state shows. What an element reads when it is written, a rule
 reads when it is written, so a wrong one is refused there, naming the
 selector; a value an element reads only when painted, such as an image's
 ``fit``, is refused when painted, as the element's is. What an element
@@ -237,18 +237,13 @@ class Matched:
     def styled(self, element):
         """``element`` as if the rules' declarations were written on it beneath its own keywords.
 
-        ``None`` on the element takes a name back from the rules too. The
-        element itself when no rule matches.
+        The element itself when no rule matches.
         """
         if not self.rules:
             return element
-        settings, own, inherited = self.settings, self.own, self.inherited
-        taken = [name for name, value in element._declared.items() if value is None]
-        if taken:
-            settings, own, inherited = (covering.without(each, taken) for each in (settings, own, inherited))
-        settings = covering.overlaid(settings, element._settings)
-        own = style.overlaid(own, element._own)
-        inherited = style.overlaid(inherited, element._inherited)
+        settings = covering.overlaid(self.settings, element._settings)
+        own = style.overlaid(self.own, element._own)
+        inherited = style.overlaid(self.inherited, element._inherited)
         return element._stated(border.settled(settings, own), own, inherited, self.relative,
                                self.varies or element._varies, self.asked)
 
@@ -258,14 +253,12 @@ class Matched:
         Those are the ones nothing over it states: what the element is
         stated with, and then what it starts from and what it ends as.
         """
-        gone = [name for name, value in element._declared.items() if value is None]
-        yield from self._decided([*element._settings, *gone], [(f"in the rule '{each.selector}'", each.declared)
-                                                               for each in reversed(self.rules)], element.kind)
+        yield from self._decided(element._settings, [(f"in the rule '{each.selector}'", each.declared)
+                                                     for each in reversed(self.rules)], element.kind)
         for moment in ("starting_style", "ending_style"):
-            if moment not in gone:
-                yield from self._decided(element._own.get(moment, ()), [
-                    (f"in the rule '{each.selector}': '{moment}'", each.declared[moment])
-                    for each in reversed(self.rules) if moment in each.declared], element.kind)
+            yield from self._decided(element._own.get(moment, ()), [
+                (f"in the rule '{each.selector}': '{moment}'", each.declared[moment])
+                for each in reversed(self.rules) if moment in each.declared], element.kind)
 
     @staticmethod
     def _decided(over, levels: list[tuple[str, dict]], kind) -> Iterator[tuple[str, dict]]:

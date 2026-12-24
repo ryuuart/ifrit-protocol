@@ -446,11 +446,11 @@ def test_what_text_is_told_by_its_maker_is_refused_of_a_rule_and_a_starting_styl
                 tree.render(text("a", classes="x", sheet=[described]))
             with pytest.raises(TypeError, match=f"{named}'{moment}': 'max_lines' is not something a box declares"):
                 tree.render(box(classes="x", sheet=[described]))
-            # A stronger rule, or the element, that states the name itself is the one refused, and what is taken back is not.
+            # A stronger rule that states the name itself is the one refused, and what it takes back is not.
             with pytest.raises(ValueError, match=f"^in the rule 'box.x': '{moment}': on a box .*'width' .*-2"):
                 tree.render(box(classes="x", sheet=[rule(".x", **{moment: dict(width=-1)}),
                                                     rule("box.x", **{moment: dict(width=-2)})]))
-            tree.render(box(key="a", classes="x", sheet=[described], **{moment: None}))
+            tree.render(box(key="a", classes="x", sheet=[described, rule("box.x", **{moment: None})]))
             assert tree.bounds("a") is not None
 
 

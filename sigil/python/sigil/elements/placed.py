@@ -311,9 +311,12 @@ class Placed:
     def set(self, *, content: Any = None, **declared: Any) -> None:
         """States declarations of this element anew where it is mounted, with no new description.
 
-        The element keeps its children and its place; ``None`` takes a
-        declaration back, and ``content`` replaces what the element shows,
-        such as a text's string. This is how what was described once is
+        The element keeps its children and its place. ``None`` takes a
+        declaration back, so that the element is what it would be described
+        without it: what a rule or the element it is in states shows again.
+        ``content`` replaces what the element shows, such as a text's
+        string, and is refused of one that shows nothing of its own, such
+        as a box, whose children are given where it is described. This is how what was described once is
         changed afterwards. What the element holds is stated again only
         where what the element passes down to it changed, and nothing else
         in the tree is visited. A later description given to the tree

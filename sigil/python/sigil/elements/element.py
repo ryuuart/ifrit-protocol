@@ -16,7 +16,7 @@ from sigil.glyphs import Move, Piece
 from . import border, covering, style, transition, variable
 from .asked import live, told
 from .clean import same
-from .held import held, typed
+from .held import held, typed, without
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .paint import Step
 from .selector import _NONE as _NO_CLASSES, classes as class_names
@@ -57,6 +57,9 @@ class Element:
     ``sheet`` is a :class:`~sigil.elements.Sheet`, or rules and sheets in
     order, that applies to this element and everything in it. A rule
     that matches states its declarations beneath the element's own.
+
+    ``None`` for a declaration says nothing, as if it had not been
+    written, so what a rule or the element it is in states shows.
 
     A declaration that is neither the kind's own nor type and ink is a
     setting of the layout that will place the element, kept in
@@ -112,19 +115,20 @@ class Element:
 
     @property
     def declared(self) -> dict[str, Any]:
-        """Every declaration as written, one that states three named by the three, and ``None`` for one taken back.
-
-        Read, never written.
-        """
+        """Every declaration as written, one that states three named by the three. Read, never written."""
         return style.Stated(self._declared)
 
     def restated(self, *, content=None, **declared) -> "Element":
-        """This element with some declarations stated anew, and ``None`` taking one back.
+        """This element with some declarations stated anew, and without those given as ``None``.
 
-        ``content`` replaces what the element shows, and ``classes`` and
-        ``sheet`` replace the element's, ``None`` taking them away. The
-        children, the key and the rest stay, and are refused here: each is
-        given where the element is described.
+        So it is the element described with what it stated and these over
+        it. A name of every side takes the place of each side's, and with
+        ``None`` takes each back too. ``content`` replaces what the
+        element shows, and is refused of one that shows nothing: one
+        described with none, of a kind that paints nothing of its own, such
+        as a box. ``classes`` and ``sheet`` replace the element's, ``None``
+        taking them away. The children, the key and the rest stay, and are
+        refused here: each is given where the element is described.
         """
         for name in declared:
             if name in style._GIVEN and name not in ("classes", "sheet"):
@@ -133,14 +137,24 @@ class Element:
             if name in self.options:
                 raise TypeError(f"'{name}' is given to {self.kind.name}(...) where it is described, not set: "
                                 f"it is one of its kind's own settings that are not declarations")
-        if content is not None and self.kind is IMAGE:
-            IMAGE.natural(content)
+        if content is not None:
+            if self.content is None and type(self.kind).paint is Kind.paint:
+                raise TypeError(f"'content' is what an element shows, and a {self.kind.name} shows nothing of its own: "
+                                f"what is in it is its children, which are given where it is described, or changed "
+                                f"one by one with their own placed.set")
+            if self.kind is IMAGE:
+                IMAGE.natural(content)
         classes = declared.pop("classes", self.classes)
         sheet = declared.pop("sheet", self.sheet)
+        declared = transition.expanded(border.expanded(declared))
+        layout = self._typed
+        if layout is not None:
+            layout = without(layout, {each for name, value in declared.items() if value is None
+                                      for each in covering.covered(name)})
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
-                           content=self.content if content is None else content, layout=self._typed,
+                           content=self.content if content is None else content, layout=layout,
                            classes=classes, sheet=sheet, options=self.options,
-                           **covering.overlaid(self._declared, transition.expanded(border.expanded(declared))))
+                           **{**covering.without(self._declared, declared), **declared})
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
         return restated
@@ -225,17 +239,12 @@ class Element:
                 and (self.options is other.options or self.options == other.options)
                 and ((self._declared == other._declared and self._typed == other._typed)
                      or (self._own == other._own and self._inherited == other._inherited
-                         and self._settings == other._settings and _taken(self) == _taken(other))))
+                         and self._settings == other._settings)))
         except Exception:
             return False
 
     def __eq__(self, other) -> bool:
-        """Whether ``other`` states what this element does, and holds equal children.
-
-        Two equal elements paint alike under any sheet, so a name taken
-        back with ``None``, which takes it back from the rules too, makes
-        an element differ from one that does not name it.
-        """
+        """Whether ``other`` states what this element does, and holds equal children: the two paint alike under any sheet."""
         if self is other:
             return True
         return (isinstance(other, Element) and len(self.children) == len(other.children) and self._states_as(other)
@@ -351,7 +360,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     asked = None
     if declared or layout is not None:
         if not plain:
-            declared = transition.expanded(border.expanded(declared))
+            declared = transition.expanded(border.expanded(declared, False), False)
         # Every declaration as it was written, one that states three named by the three.
         element._declared = declared
         settings, own, inherited, relative, simple, element._varies = style.declarations(kind, declared, layout)
@@ -387,11 +396,6 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # Made: from here on it refuses to change.
     element.__class__ = _Made
     return element
-
-
-def _taken(element: Element) -> set[str]:
-    """The names an element takes back with ``None``, which take them back from the rules that match it too."""
-    return {name for name, value in element._declared.items() if value is None}
 
 
 def _steps(paint) -> tuple[Step, ...] | None:

@@ -3,12 +3,13 @@
 import math
 import re
 from dataclasses import dataclass
+from functools import partial
 
 import numpy
 import pytest
 
 from sigil import Graphics
-from sigil.elements import (BoxLayout, Counts, Tree, Element, Kind, Layout, Place, Sheet, box, canvas, grid,
+from sigil.elements import (BoxLayout, Counts, Tree, Element, Kind, Layout, Place, Shadow, Sheet, box, canvas, grid,
                             image, paint, row, rule, span, text, var)
 from sigil.elements import selector, sheet as sheets, style
 
@@ -1073,6 +1074,65 @@ def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument)
     tree.render(row(box(key="b")))
     with pytest.raises(ValueError, match="no longer mounted"):
         a.set(width=10)
+
+
+def test_none_says_nothing_so_what_a_rule_or_the_element_round_it_states_shows_through(instrument):
+    ruled = rule(".track", ink="#e6edf3", size=20, letter_spacing="0.1em", fill="#203040", border="2px solid #ff0000",
+                 padding_left=7, width=90, rotate=0.1, variables=dict(accent="#00ff00"), box_shadow=Shadow(0, 2, 4))
+    # One of each group: type, paint, settings of the layout, and what each kind declares of its own.
+    stated = dict(ink="#ff00ff", size=11, letter_spacing=3, fill=var("accent", "#0000ff"), border="5px dashed #0000ff",
+                  border_top_width=1, padding=1, width=60, rotate=0.4, variables=dict(accent="#ffff00"),
+                  box_shadow=Shadow(0, 0, 9), transition="opacity 1s")
+    makes = [(partial(text, "one", key="one", classes="track"), rule("text", text_box_trim="trim-both"),
+              dict(text_box_trim="none")),
+             (partial(Element, GAUGE, "one", key="one", classes="track"), rule("gauge", level=0.75), dict(level=0.25))]
+
+    def shown(sheet, element, *restated):
+        tree = Tree(120, 60, family=instrument, ink="#808080", sheet=sheet)
+        tree.render(row(element))
+        placed = tree.find("one")
+        for again in restated:
+            placed.set(**again)
+        return pixels(tree), placed.bounds, placed.own, placed.inherited, placed.settings
+
+    for make, of_kind, own in makes:
+        for sheet in (None, [ruled, of_kind]):
+            without = shown(sheet, make())
+            for name, value in {**stated, **own}.items():
+                assert make(**{name: None}) == make() and shown(sheet, make(**{name: None})) == without, name
+                described = shown(sheet, make(**{name: value}))
+                assert described == shown(sheet, make(), {name: value}) != without or name == "transition", name
+                # Taken back, whether it was described or set, the element is what it is described as without it.
+                assert shown(sheet, make(**{name: value}), {name: None}) == without, name
+                assert shown(sheet, make(), {name: value}, {name: None}) == without, name
+
+    # Of an object of the layout's settings it takes back the field, and every side's where it is of them all.
+    held = box(key="one", layout=BoxLayout.Settings(width=70, padding_left=3))
+    assert shown(None, held, dict(width=None)) == shown(None, box(key="one", padding_left=3))
+    assert shown(None, held, dict(padding=None)) == shown(None, box(key="one", width=70))
+    assert box(layout=BoxLayout.Settings(width=70), width=None) == box(width=70)
+
+
+def test_what_an_element_shows_is_set_only_where_it_shows_something():
+    class Badge(Kind):
+        name = "badge"
+
+        def paint(self, graphics, placed):
+            graphics.fill(placed.shows or "#000000")
+            graphics.rect(0, 0, 5, 5)
+
+    tree = Tree(60, 60)
+    tree.render([box("a", key="box"), row(key="row"), grid(box(), key="grid"), text("a", key="text"),
+                 Element(Badge(), "held", key="badge", width=5, height=5)])
+    before = pixels(tree)
+    for name in ("box", "row", "grid"):
+        with pytest.raises(TypeError, match=f"^'content' is what an element shows, and a {name} shows nothing of its "
+                                            f"own: .* its children, which are given where it is described"):
+            tree.find(name).set(content=[text("b")])
+    assert pixels(tree) == before
+    # A kind that paints something of its own is told what, whatever it holds.
+    tree.find("badge").set(content="#ff0000")
+    assert pixels(tree) != before
 
 
 def test_an_element_let_go_refuses_what_layout_would_give_it_as_it_refuses_a_statement():

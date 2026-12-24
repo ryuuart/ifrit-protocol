@@ -164,12 +164,17 @@ def _refuse(value):
                      f"'opacity 300ms ease-out, translate_y 1s', not {value!r}")
 
 
-def expanded(declared: dict) -> dict:
-    """Declarations with ``transition`` named by the five properties it states; the same dictionary without one."""
+def expanded(declared: dict, taking: bool = True) -> dict:
+    """Declarations with ``transition`` named by the five properties it states; the same dictionary without one.
+
+    ``None`` for it takes the five back, or says nothing where ``taking`` is false.
+    """
     if "transition" not in declared:
         return declared
     stated: dict = {}
     for name, value in declared.items():
+        if value is None and not taking:
+            continue
         if name == "transition":
             for each, part in zip(READ, (None,) * 5 if value is None else _shorthand(value)):
                 stated.pop(each, None)

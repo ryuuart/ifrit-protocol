@@ -641,9 +641,9 @@ so `condition and child` is a child or nothing; `0` and `""` are text. A
 dict, a set and bytes are refused: the first two hold no children in an
 order, and bytes are not text. Two elements are equal when they hold
 equal children and state the same, each declaration as it is read:
-`box(size=12) == box(size="9pt")`, and `box(fill=None) != box()`, since
-`None` takes a name back from the rules too. A component is any function
-from data to an element:
+`box(size=12) == box(size="9pt")`, and `box(fill=None) == box()`, since
+`None` for a declaration says nothing, so a component hands on what it was
+given or was not. A component is any function from data to an element:
 
 ```python
 from sigil.elements import Tree, box, row, text
@@ -842,12 +842,14 @@ saying which form it is.
 A matching rule is as if its declarations were written on the element,
 beneath the element's own keywords: they are sorted by the element's
 kind and read as its own are. The element's keywords beat every rule, a
-rule beats what the element's kind starts from, `None` on the
-element takes a name back from the rules too, and `None` in a rule takes it
-back from the rules weaker than that one. As in CSS, what a stronger level
+rule beats what the element's kind starts from. `None` on an element is as
+if the name were not written, so what a rule says of it shows, and an
+element that is to have none of what a rule gives states that:
+`fill="transparent"`, `padding=0`. `None` in a rule takes the name back from
+the rules weaker than that one. As in CSS, what a stronger level
 states of every side takes the place of what a weaker one says of one of
 them: with `padding=10` on an element a rule's `padding_left` says nothing,
-and `padding=None` takes that back too. So do `margin`, `inset`, `gap`,
+and `padding=None` in a stronger rule takes that back too. So do `margin`, `inset`, `gap`,
 `overflow`, `border_width` and the others that state several at once, and
 so does what `placed.set` states over what stood. Among matching rules the
 more specific wins (its classes and `:root` counted first, then its
@@ -1522,8 +1524,12 @@ so a sketch can stand between any two:
   described again.
 - `placed.set(**declared)` states declarations anew on what is mounted,
   with no new description: a tree described once in `setup` is changed
-  this way afterwards. `None` takes a declaration back, `content=`
-  replaces a text's string, and `classes=` and `sheet=` replace the
+  this way afterwards. `None` takes a declaration back, so the element is
+  what it would be described without it and what a rule or the element it
+  is in states shows again; `padding=None` takes back each side's too.
+  `content=` replaces a text's string, and is refused of an element that
+  shows nothing of its own, such as a box, whose children are described.
+  `classes=` and `sheet=` replace the
   element's. What only a description gives (`key`, `paint`, `options`,
   `layout`, the children, and the arguments of `text(...)` that say how
   it is broken) is refused, saying what it is. What the element holds is stated again only where what it

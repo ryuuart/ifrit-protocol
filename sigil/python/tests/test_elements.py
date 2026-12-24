@@ -155,9 +155,10 @@ def test_two_elements_are_equal_only_where_they_paint_alike_under_any_sheet():
         return tree.paint()
 
     alike = [(box(width=20), box(layout=BoxLayout.Settings(width=20))), (box(size=12), box(size="9pt")),
-             (box(box(fill="#0000ff")), box(box(fill="#0000ff")))]
-    # A name taken back with None takes it back from the rules too.
-    unlike = [(box(fill=None), box()), (box(width=None), box()), (box(box(fill=None)), box(box()))]
+             (box(box(fill="#0000ff")), box(box(fill="#0000ff"))),
+             # A name given None says nothing, so a rule's stands under it.
+             (box(fill=None), box()), (box(width=None), box()), (box(box(fill=None)), box(box()))]
+    unlike = [(box(fill="transparent"), box()), (box(width=10), box()), (box(box(height=0)), box(box()))]
     assert [one == other and picture(one) == picture(other) for one, other in alike] == [True] * len(alike)
     assert [one != other and picture(one) != picture(other) for one, other in unlike] == [True] * len(unlike)
 
@@ -2073,12 +2074,12 @@ def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_w
     tree = Tree(100, 100, sheet=[rule(".t", size=32, fill="#ff0000", padding=4), rule("row", flex_direction="column"),
                                  rule("image", fit="cover")])
     tree.render([text("a", key="own", classes="t", size=10, padding=2), text("a", key="ruled", classes="t"),
-                 text("a", key="taken", classes="t", fill=None, padding=None, size=None),
+                 text("a", key="unsaid", classes="t", fill=None, padding=None, size=None),
                  row(key="row"), image(Graphics(2, 2), key="image")])
-    found = {key: tree.find(key) for key in ("own", "ruled", "taken", "row", "image")}
+    found = {key: tree.find(key) for key in ("own", "ruled", "unsaid", "row", "image")}
     assert {key: (placed.inherited["size"], placed.own.get("fill"), placed.settings.padding)
-            for key, placed in found.items() if key in ("own", "ruled", "taken")} == {
-        "own": (10, "#ff0000", "2px"), "ruled": (32, "#ff0000", "4px"), "taken": (16.0, None, None)}
+            for key, placed in found.items() if key in ("own", "ruled", "unsaid")} == {
+        "own": (10, "#ff0000", "2px"), "ruled": (32, "#ff0000", "4px"), "unsaid": (32, "#ff0000", "4px")}
     # The kind starts a row running across; a rule beats that, and is sorted by the kind as its own keywords are.
     assert found["row"].settings.flex_direction == "column"
     assert found["image"].own == {"fit": "cover"}

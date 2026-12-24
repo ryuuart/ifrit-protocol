@@ -331,12 +331,14 @@ def test_every_side_stated_by_a_stronger_level_takes_the_place_of_one_side_of_a_
         ("a stronger rule's over a weaker's", [rule(".base", **{one: 9}), rule(".it", **{every: 4})], (), {}, 4),
         ("one side's of the element over a rule's", [rule(".it", **{every: 4})], (), {one: 9}, 9),
         ("one side's of a stronger rule", [rule(".base", **{every: 4}), rule(".it", **{one: 9})], (), {}, 9),
-        ("None for every side", [rule(".it", **{one: 9})], (), {every: None}, 0),
-        ("None for every side beside one side's own", [rule(".it", **{one: 9, every: 6})], (), {every: None, one: 5}, 5),
+        ("None for every side, which says nothing", [rule(".it", **{one: 9})], (), {every: None}, 9),
+        ("None for every side after one side's own", [rule(".it", **{one: 9, every: 6})], (), {one: 5, every: None}, 5),
         ("None in a stronger rule", [rule(".base", **{one: 9}), rule(".it", **{every: None})], (), {}, 0),
         ("a restatement", None, ({every: 4},), {one: 9}, 4),
         ("a restatement that takes it back", None, ({every: None},), {one: 9}, 0),
         ("a restatement of one side", None, ({one: 9},), {every: 4}, 9),
+        ("a restatement of every side and one", None, ({every: 4, one: 9},), {one: 3}, 9),
+        ("a restatement taken back from over a rule's", [rule(".it", **{one: 9})], ({every: 4}, {every: None}), {}, 9),
     ]:
         assert left(sheet, *restated, classes="base it", **stated) == stands, name
 

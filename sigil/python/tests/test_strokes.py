@@ -68,7 +68,9 @@ def test_a_stronger_value_for_every_side_takes_the_place_of_a_weaker_one_for_one
     # A style of none in a rule is not the end of the width beside it.
     assert ruled(rule(".x", border_width=3, border_style="none"), border_style="solid")[0] == (3, 3, 3, 3)
     assert ruled(rule(".x", border_width=3), border_style="none")[0] == (0, 0, 0, 0)
-    assert ruled(side, border_color=None, border_width=None) == ((0, 0, 0, 0), None, None)
+    assert ruled(side, border_color=None, border_width=None) == ruled(side) == ((4, 0, 0, 0), None, "red")
+    # None for every side says nothing of one side's beside it, wherever it is written.
+    assert ruled(border_top="4px solid red", border=None, border_color=None) == ruled(border_top="4px solid red")
 
     tree = Tree(60, 60)
     tree.render(box(key="a", border_width=2, border_top_width=6))

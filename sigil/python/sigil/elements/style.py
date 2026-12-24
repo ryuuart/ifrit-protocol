@@ -521,7 +521,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
     ``declares`` are the names the element may state of its own, a type
     or ink name is inherited, and every other name is a setting of the
-    layout. ``typed`` is a layout's settings object, whose fields that
+    layout. ``None`` says nothing: a name given it is taken out of
+    ``given``, as if it had not been written. ``typed`` is a layout's settings object, whose fields that
     are not what they are when unstated are settings too: one that is says
     nothing, as an object holds a value for every field whether or not
     its author wrote one, and neither does one the object works out itself. Each value in ``given`` is put back into it as
@@ -535,7 +536,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     """
     # Each is a dict of its own from the first declaration it holds.
     settings = own = inherited = NOTHING
-    relative, simple, varies = False, True, False
+    relative, simple, varies, silent = False, True, False, False
     if typed is not None:
         for field in dataclasses.fields(typed):
             value = getattr(typed, field.name) if field.init else None
@@ -547,8 +548,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     declares = kind.declares
     for name, value in given.items():
         if value is None:
-            if name in settings:
-                del settings[name]
+            silent = True
             continue
         declaring = name in declares
         if declaring or name in transition.NAMES:
@@ -587,6 +587,9 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             elif not relative and name in _RELATIVE:
                 relative = _unresolved(name, value)
         declared[name] = value
+    if silent:
+        for name in [name for name, value in given.items() if value is None]:
+            del given[name]
     return settings, own, inherited, relative, simple, varies
 
 
