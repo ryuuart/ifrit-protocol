@@ -64,6 +64,23 @@ fn a_grid_places_children_in_its_tracks() {
 }
 
 #[test]
+fn a_grid_that_holds_nothing_has_the_tracks_it_states() {
+    let mut boxes = Boxes::new();
+    let tracks = [("display", "grid"), ("grid-template-columns", "30px 12px"), ("grid-template-rows", "20px 25px"),
+                  ("gap", "5px"), ("padding", "1px"), ("align-self", "start")];
+    let grid = styled(&mut boxes, &tracks);
+    let root = styled(&mut boxes, &[("display", "flex"), ("width", "200px")]);
+    boxes.set_children(root, &[grid]).unwrap();
+    boxes.compute(root, Some(200.0), None, unmeasured).unwrap();
+    assert_eq!(rect(&boxes, grid), (0.0, 0.0, 49.0, 52.0));
+
+    // One with content of its own is as large as that.
+    boxes.set_content(grid, Some(9)).unwrap();
+    boxes.compute(root, Some(200.0), None, sized).unwrap();
+    assert_eq!(rect(&boxes, grid), (0.0, 0.0, 11.0, 12.0));
+}
+
+#[test]
 fn a_leaf_with_content_is_asked_its_size_until_it_is_marked() {
     // Content that is 120 wide on one line and wraps to 60 by 40 when it must.
     fn wrapping(_: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
@@ -465,6 +482,10 @@ fn a_tree_stands_as_taffys_own_tree_of_the_same_styles_does() {
             let of = |nodes: &[NodeId]| held.iter().map(|&child| nodes[child]).collect::<Vec<_>>();
             boxes.set_children(nodes[index], &of(&nodes)).unwrap();
             taffy.set_children(theirs[index], &of(&theirs)).unwrap();
+            if held.is_empty() {
+                // Taffy's own tree lays out a grid that holds nothing as a box with no tracks.
+                boxes.set_content(nodes[index], Some(chance.u64(0..90))).unwrap();
+            }
             taffy.set_node_context(theirs[index], boxes.tree()[nodes[index]].content).unwrap();
         }
         boxes.compute(nodes[0], Some(200.0), Some(90.5), sized).unwrap();

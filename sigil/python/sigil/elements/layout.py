@@ -451,10 +451,10 @@ class BoxLayout(Layout):
         self._texts: dict[int, object] = {}
         # What the elements out of the flow are measured against, and the
         # contents lined up by their baselines.
-        self._containing = Containing(self._boxes)
+        self._containing = Containing()
         self._baselines = baselines.Baselines(self._boxes)
         # What text runs round, and on into.
-        self._flows = Flows(self._boxes, self._mark, self._baselines.lining, self._emptied)
+        self._flows = Flows(self._boxes, self._mark, self._baselines.lining, self._baselines.parts)
         # A box no element has, on which CSS text is tried before an element is given it.
         self._scratch = self._boxes.create()
         # The CSS text tried and taken, by setting.
@@ -550,8 +550,6 @@ class BoxLayout(Layout):
         for inside in parted:
             if inside is not placed:
                 self._give(inside)
-        if not placed.children and (None if settings is None else settings.display) != placed.settings.display:
-            self.ordered(placed)
         if settings is None or settings.z_index != placed.settings.z_index:
             self._deepened.add(placed)
             moved = True
@@ -586,11 +584,9 @@ class BoxLayout(Layout):
 
     def ordered(self, placed: Placed) -> None:
         if not self._flows.ordered(placed):
-            self._boxes.set_children(placed.handle, [child.handle for child in placed.children] or self._emptied(placed))
-
-    def _emptied(self, placed: Placed) -> list[int]:
-        """The boxes in the box of an element with no children: the two parts of a parted content, or what stands for none."""
-        return list(self._baselines.parts(placed)) or self._containing.emptied(placed)
+            # An element with no children may have its content in two parts.
+            self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
+                                     or self._baselines.parts(placed))
 
     def remeasure(self, placed: Placed) -> None:
         self._flows.remeasured(placed)

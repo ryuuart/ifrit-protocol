@@ -49,12 +49,12 @@ class Flows:
     """The floats, the elements wrapped round, and the threads of one tree of boxes.
 
     ``remeasure`` is told of each text to be measured anew; ``lined`` and
-    ``emptied`` are what the floats ask, as :class:`Floats` has them.
+    ``parts`` are what the floats ask, as :class:`Floats` has them.
     """
 
-    def __init__(self, boxes, remeasure, lined, emptied):
+    def __init__(self, boxes, remeasure, lined, parts):
         self._remeasure = remeasure
-        self._floats = Floats(boxes, lined, emptied)
+        self._floats = Floats(boxes, lined, parts)
         # The elements that state one of ``_FLOWING``.
         self._flowing: set = set()
         # The elements whose children are to be given to the boxes anew.

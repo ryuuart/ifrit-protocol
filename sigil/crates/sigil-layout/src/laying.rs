@@ -61,6 +61,8 @@ where
             let held = &laying.tree[node];
             let mut output = match (held.style.display, held.children.is_empty()) {
                 (Display::None, _) => compute_hidden_layout(laying, node),
+                // A grid has the tracks it states whether or not it holds anything.
+                (Display::Grid, true) if held.content.is_none() => compute_grid_layout(laying, node, inputs),
                 (_, true) => lay_out_leaf(inputs, &held.style, held.content, &mut laying.measure),
                 (Display::Block, false) => compute_block_layout(laying, node, inputs, block),
                 (Display::FlowRoot, false) => compute_block_layout(laying, node, inputs, None),

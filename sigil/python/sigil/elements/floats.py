@@ -94,12 +94,12 @@ class Floats:
     """The floats of one tree of boxes.
 
     ``lined`` answers whether any elements are lined up by their
-    baselines, and ``emptied`` the boxes an element that holds nothing is
-    given in place of children.
+    baselines, and ``parts`` the boxes an element's content is given as
+    where it is parted at its baseline.
     """
 
-    def __init__(self, boxes, lined, emptied):
-        self._boxes, self._lined, self._emptied = boxes, lined, emptied
+    def __init__(self, boxes, lined, parts):
+        self._boxes, self._lined, self._parts = boxes, lined, parts
         self._held: dict[object, _Held] = {}
 
     def __bool__(self) -> bool:
@@ -131,7 +131,7 @@ class Floats:
         self.let_go(placed)
         if not _stacks(placed) or not any(side(child) for child in placed.children):
             self._boxes.set_children(placed.handle, [child.handle for child in placed.children]
-                                     or self._emptied(placed))
+                                     or self._parts(placed))
             return
         gap = _gap(placed.settings)
         held = self._held[placed] = _Held(self._add(0.0))
