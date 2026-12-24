@@ -12,9 +12,9 @@ from __future__ import annotations
 from types import MappingProxyType, MethodType
 from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
 
-from sigil.compositor import is_maker
 from sigil.glyphs import Move, Piece
 from . import border, covering, style, transition, variable
+from .asked import live, told
 from .clean import same
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
@@ -348,7 +348,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         element._declared = declared
         settings, own, inherited, relative, simple, element._varies = style.declarations(kind, declared, layout)
         if not simple:
-            asked = _live(declared) or None
+            asked = live(declared) or None
         # A layout given as an object may state one side's border beside every side's.
         if not plain or layout is not None:
             settings = border.settled(settings, own)
@@ -359,7 +359,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         element._declared = element._settings = element._own = element._inherited = style.NOTHING
         element._unresolved, element._varies = isinstance(content, Span) and content._unresolved, False
     if options is not None and options is not _TEXT_AS_UNASKED:
-        asked = [*(asked or ()), *_live(options)] or None
+        asked = [*(asked or ()), *live(options)] or None
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as
@@ -370,46 +370,11 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # as the whole is.
     element._whole = (kind, key, content if content.__class__ in _COMPARED else id(content), element.classes,
                       element.sheet, element.options, element._declared, asked, layout,
-                      element.painters and [_told(step) for step in element.painters],
+                      element.painters and [told(step) for step in element.painters],
                       [child._whole for child in children] if children else None)
     # Made: from here on it refuses to change.
     element.__class__ = _Made
     return element
-
-
-def _told(value, unhashable: Callable = id):
-    """What tells a paint step, or a maker or a function that is declared, from another.
-
-    Each is asked what it shows whenever the element is painted. One that
-    can be hashed is a value that stays as it is, and is told by equality;
-    one that cannot may equal another and show otherwise later, and is told
-    by what ``unhashable`` answers of it, which it is unless another is given.
-    """
-    try:
-        hash(value)
-    except Exception:
-        return unhashable(value)
-    return value
-
-
-def _live(declared: Mapping) -> list:
-    """What tells apart the makers and functions among declared values or a kind's options, alone or in a list of them.
-
-    What a maker makes is asked for whenever the element is painted, so it
-    is told as a paint step is. What a function answers is kept with what
-    the element painted, so one that cannot be hashed, which may have
-    changed since it was last given, is told from everything, itself in
-    another element among them.
-    """
-    return [_told(value) if is_maker(value) else _told(value, _anew) for stated in declared.values()
-            if stated.__class__ not in style.SIMPLE
-            for value in (stated if isinstance(stated, tuple) else (stated,))
-            if value.__class__ not in style.SIMPLE and (callable(value) or is_maker(value))]
-
-
-def _anew(value) -> object:
-    """What nothing else is told by, for a value that may have changed each time it is given."""
-    return object()
 
 
 def _taken(element: Element) -> set[str]:
