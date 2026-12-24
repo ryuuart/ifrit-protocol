@@ -11,7 +11,7 @@ use crate::paragraph::Ink;
 use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::wrap::Pieces;
-use crate::{Flow, Fonts, Interval, Layout, LineHeight, Paragraph};
+use crate::{Flow, Fonts, Interval, Layout, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -34,7 +34,7 @@ impl Paragraph {
         let raises = if self.stands() { self.raises(&mut fonts.context, &mut fonts.scratch) } else { Raises::default() };
         let mut kept = Vec::new();
         let initials = hand.initials();
-        let mut round = Round { initials: &initials, ..Round::default() };
+        let mut round = Round { own_height: self.own_height(fonts), initials: &initials, ..Round::default() };
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();
             let plain = self.last_line_indent == 0.0
@@ -80,8 +80,7 @@ impl Paragraph {
     /// that of the `pieces`, where lines are given what Parley does not count,
     /// and `dues` then takes what is due to each. `kept` takes the room each
     /// is given before it and after it for what stands `besides` it or is raised
-    /// in it, and the
-    /// lines go `round` the initials of its paragraphs.
+    /// in it, and the lines go `round` the initials of its paragraphs.
     fn fill(
         &self,
         set: &mut parley::Layout<Ink>,
@@ -92,17 +91,9 @@ impl Paragraph {
         flow: &mut dyn Flow,
     ) -> bool {
         let widest = flow.width();
+        let own_height = round.own_height;
         // A line stands in its band below the room kept before it.
         let (before, after) = self.line_margin;
-        // A band is asked for before the line that will stand in it has
-        // been broken, so its height is a guess: the height of the line
-        // before, and the em for the first. A line that comes out taller
-        // is broken again in a band of its real height.
-        let mut pitch = match self.style.line_height {
-            LineHeight::Normal => self.style.size,
-            LineHeight::Multiple(multiple) => self.style.size * multiple,
-            LineHeight::Length(length) => length,
-        };
         let mut top = 0.0_f32;
         let mut empty = 0;
         // How far down the page the last band stood from its place in the flow,
@@ -114,7 +105,11 @@ impl Paragraph {
             pieces.as_ref().map_or_else(|| breaker.is_done(), Pieces::is_done)
         };
         'bands: while !done(&breaker, &pieces) {
-            let mut height = pitch;
+            // A band is asked for before the line that will stand in it has
+            // been broken, so its height is a guess: that of a line in the
+            // text's own style, which none is lower than. A line that comes out
+            // taller is broken again in a band of its real height.
+            let mut height = own_height;
             let mut retried = 0;
             let own = pieces.as_ref().and_then(Pieces::opens).and_then(|opened| round.starting(opened));
             if own.is_some() {
@@ -125,10 +120,9 @@ impl Paragraph {
             let mut edge = 0.0;
             // What the lines of a band are opened by is known only once they
             // are broken too, and is the same for all of them, so that they
-            // stay on one baseline.
-            // So is how much is added for them to be whole steps of a grid,
-            // which is as much as for the band before as a rule.
-            let mut open = (self.step_over(pitch) / 2.0, self.step_over(pitch) / 2.0);
+            // stay on one baseline. So is how much is added for them to be whole
+            // steps of a grid.
+            let mut open = (self.step_over(own_height) / 2.0, self.step_over(own_height) / 2.0);
             // The most they were opened by over them. A line that is shortened for
             // what stands there stays so, though what is left on it needs less.
             let mut opened_over = 0.0_f32;
@@ -250,10 +244,9 @@ impl Paragraph {
                     round.stood.push(Stood { initial, line: before_band.2, along, zero: 0.0 });
                     // It goes down with the baseline of a line that larger type
                     // is on, by no more than the line is higher for it.
-                    let lower = (tallest - (own.pitch - own.between)).max(0.0);
+                    let lower = (tallest - own_height).max(0.0);
                     round.beside = Some(Sunk { initial, edge, indent, top: line_top + lower, page: page_top + lower });
                 }
-                pitch = tallest;
                 kept.resize(kept.len() + lines, open);
                 top += before + open.0 + tallest + open.1 + after;
                 if ended {
@@ -271,6 +264,8 @@ impl Paragraph {
 /// them.
 #[derive(Default)]
 struct Round<'a> {
+    /// How high a line in the text's own style is.
+    own_height: f32,
     initials: &'a [Initial],
     stood: Vec<Stood>,
     beside: Option<Sunk>,
@@ -313,7 +308,7 @@ impl Round<'_> {
         // What a line under it is opened for may be beside it still, down to the
         // foot of the line it stands on.
         let least = initial.pitch * 0.05;
-        let clear = down > initial.depth() - least && down - opened > initial.depth() - initial.between - least;
+        let clear = down > initial.depth() - least && down - opened > initial.down + self.own_height - least;
         if elsewhere || clear {
             return stretch;
         }
@@ -404,7 +399,7 @@ impl Paragraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use crate::{Align, Block, Exclusions, Fonts, LineHeight, Paragraph, Style, Wrap};
+    use crate::{Align, Block, Exclusions, Fonts, LineHeight, Paragraph, Partial, Span, Style, Wrap};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
@@ -494,6 +489,31 @@ mod tests {
         flow.exclude(&Rect::new(0.0, 0.0, 20.0, 6.0).to_path(0.1), 0.0);
         let layout = text.layout_in(&mut fonts(), &mut flow);
         assert_eq!((layout.lines[0].left, layout.lines[0].top), (20.0, 8.0));
+    }
+
+    #[test]
+    fn a_line_after_a_taller_one_takes_no_more_room_than_it_needs() {
+        let large = Partial { size: Some(20.0), ..Partial::default() };
+        for line_height in [LineHeight::Multiple(1.0), LineHeight::Normal] {
+            let own = Paragraph {
+                spans: vec![Span { range: 0..2, style: large.clone() }],
+                ..Paragraph::new("aa aa aa aa", Style { line_height, ..ten() })
+            };
+            // The last line that has room is as low as any after the first.
+            let whole = own.layout_in(&mut fonts(), &mut Block { width: 25.0, height: None });
+            let [first, second, third, ..] = &whole.lines[..] else { panic!("{:?}", whole.lines) };
+            let low = third.bottom - third.top;
+            assert!(first.bottom - first.top > low + 5.0);
+            assert_eq!(second.bottom - second.top, low);
+            let height = Some(second.bottom + low / 2.0);
+            let layout = own.layout_in(&mut fonts(), &mut Block { width: 25.0, height });
+            assert_eq!((&layout.lines[..], layout.overflow), (&whole.lines[..2], Some(6)), "{line_height:?}");
+            // Nor is it narrowed for what is under it.
+            let mut flow = Exclusions::new(25.0, None);
+            let under = f64::from(second.bottom + 1.0);
+            flow.exclude(&Rect::new(0.0, under, 25.0, under + 20.0).to_path(0.1), 0.0);
+            assert_eq!(own.layout_in(&mut fonts(), &mut flow).lines[1], whole.lines[1], "{line_height:?}");
+        }
     }
 
     #[test]

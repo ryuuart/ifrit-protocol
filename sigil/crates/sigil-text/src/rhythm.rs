@@ -1,7 +1,7 @@
 //! Lines that keep to a grid: every line as high as a whole number of steps,
 //! whatever stands on it, so that the baselines of text beside other text meet.
 
-use crate::{Fonts, Layout, Paragraph};
+use crate::{Fonts, Layout, LineHeight, Paragraph};
 
 impl Paragraph {
     /// How much is added to a line so `high`, half of it over the line and half
@@ -23,10 +23,23 @@ impl Paragraph {
         self.open_by(layout, &opened);
     }
 
+    /// How high a line is that holds nothing but text in this one's own style.
+    pub(crate) fn own_height(&self, fonts: &mut Fonts) -> f32 {
+        if self.style.line_height != LineHeight::Normal {
+            return crate::raising::line_height(&self.style, &mut fonts.context, &mut fonts.scratch);
+        }
+        // Every text in the style asks again, so what it is read from is kept.
+        let blank = Paragraph::new(" ", self.style.clone());
+        fonts.shaped(&blank, |shaped| {
+            let line = shaped.lines(&blank).lines().next();
+            line.map_or(self.style.size, |line| line.metrics().line_height)
+        })
+    }
+
     /// How far it is from the top of a line of this text to that of the next,
     /// where nothing but text in its own style is on them.
     pub(crate) fn pitch(&self, fonts: &mut Fonts) -> f32 {
-        let own = crate::raising::line_height(&self.style, &mut fonts.context, &mut fonts.scratch);
+        let own = self.own_height(fonts);
         own + self.step_over(own) + self.line_margin.0 + self.line_margin.1
     }
 }
