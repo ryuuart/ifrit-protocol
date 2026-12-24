@@ -900,7 +900,8 @@ states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
 `hyphenate_limit_zone`, `text_align_last`, `text_justify`, `text_box_trim`
 and `text_box_edge`.
 `sketches/cjk_rules.py` and `sketches/optical_kerning.py` show the rules of
-the language and the kerning, `sketches/breaks_and_paragraphs.py` where lines
+the language and the kerning, `sketches/cjk_spacing.py` the room between Chinese
+and Japanese characters and columns round a shape, `sketches/breaks_and_paragraphs.py` where lines
 break, what is left of the white space, and the indents, the tabs and the limits,
 and `sketches/paragraph_sheet.py` the rest of what is of the lines.
 

@@ -560,6 +560,7 @@ a page or a world holds it and returns it.
 | `lines_and_forms.py` | lines under, over and through type and whose they are, letters leant, narrowed and thickened by hand, a face's other forms, case, raised spans, and a grade that swells letter by letter |
 | `breaks_and_paragraphs.py` | where a word breaks and what holds a hyphen back, what is left of white space, which way a text reads, indents, tab stops and their leaders, lines kept to a step, and justifying within limits |
 | `notes_and_initials.py` | readings over characters and words, on either side, spread and leaning over what is beside them, marks of stress, both beside columns, where a layout put them, initials several lines tall, and a font read from its file |
+| `cjk_spacing.py` | the room between Chinese and Japanese characters: beside letters and digits, the blank half of a bracket by where on a line it is, a house's own tables of the room and of what hangs, and columns that part round a shape, start beneath a float and go on in rows |
 | `annotated_margin.py` | numbers, notes, a rule and meters placed beside a text from the type as it was laid out |
 | `elastic_type.py` | two elastic moves run letter by letter and on the whole word, over plots of their keyframes |
 | `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
