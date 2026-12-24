@@ -10,7 +10,9 @@ declaration with nothing between its two values changes at once.
 
 from __future__ import annotations
 
+import dataclasses
 from typing import NamedTuple
+from weakref import WeakKeyDictionary
 
 from .between import mixing
 from .clean import same
@@ -62,22 +64,34 @@ class Values(NamedTuple):
         """These with some declarations at other values, ``None`` for one not stated."""
         inherited, own, settings = {}, {}, {}
         for name, value in values.items():
-            (inherited if name in INHERITED else settings if name in _fields(self.settings) else own)[name] = value
+            (inherited if name in INHERITED else settings if name in _settings(self.settings) else own)[name] = value
         return Values(_over(self.inherited, inherited), _over(self.own, own),
-                      type(self.settings)(**{**vars(self.settings), **settings}) if settings else self.settings)
+                      type(self.settings)(**{**_settings(self.settings), **settings}) if settings else self.settings)
 
     def differing(self, other: "Values") -> set[str]:
         """The names of the declarations two hold otherwise."""
         names = set()
         for one, another in ((self.inherited, other.inherited), (self.own, other.own),
-                             (_fields(self.settings), _fields(other.settings))):
+                             (self.settings, other.settings)):
             if one is not another:
+                if one is self.settings:
+                    one, another = _settings(one), _settings(another)
                 names.update(name for name in one.keys() | another.keys() if not same(one.get(name), another.get(name)))
         return names
 
 
-def _fields(settings) -> dict:
-    return {} if settings is None else vars(settings)
+# The names an object of each class of settings is made from, which are asked for in every frame a setting moves in.
+_NAMES: WeakKeyDictionary[type, tuple[str, ...]] = WeakKeyDictionary()
+
+
+def _settings(settings) -> dict:
+    """What a layout's settings object says, under the names it is made from."""
+    if settings is None:
+        return {}
+    names = _NAMES.get(type(settings))
+    if names is None:
+        names = _NAMES[type(settings)] = tuple(field.name for field in dataclasses.fields(settings) if field.init)
+    return {name: getattr(settings, name) for name in names}
 
 
 def _over(under: dict, values: dict) -> dict:
