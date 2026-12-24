@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -8,7 +9,7 @@ use pyo3::pybacked::PyBackedStr;
 use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
-    Align, Along, Distance, Exclusions, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Side, Span,
+    Align, Along, Distance, Exclusions, FontError, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Side, Span,
     Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextJustify, Wrap, WritingMode,
     parse_variation_settings,
 };
@@ -21,7 +22,8 @@ mod style;
 
 use style::{DECORATION_STYLES, SPAN_STYLE, STYLE, Whole, named, read_style, vertical_align};
 
-/// The fonts installed on this machine. They set one text at a time.
+/// The fonts installed on this machine and those registered here. They set
+/// one text at a time.
 #[pyclass(module = "sigil._native", unsendable)]
 pub(crate) struct Fonts {
     pub(crate) inner: Rc<RefCell<sigil_text::Fonts>>,
@@ -49,14 +51,35 @@ impl Fonts {
         }
     }
 
-    /// Every family name the machine has, sorted.
+    /// Every family name text can be set in, sorted.
     fn families(&self) -> PyResult<Vec<String>> {
         Ok(self.setting()?.families())
     }
 
-    /// Whether a family of exactly this name is installed.
+    /// Whether a family of exactly this name is installed or registered.
     fn has(&self, family: &str) -> PyResult<bool> {
         Ok(self.setting()?.has(family))
+    }
+
+    /// Registers every face of a font's bytes, under `family` or the family
+    /// each states, and answers the names they are found by. `path` is the
+    /// file the bytes are of, for a refusal to name.
+    #[pyo3(signature = (data, family=None, path=None))]
+    fn register(&self, data: Vec<u8>, family: Option<&str>, path: Option<PathBuf>) -> PyResult<Vec<String>> {
+        self.setting()?.register(data, family).map_err(|error| {
+            let named = match error {
+                FontError::Face { problem, .. } => FontError::Face { path, problem },
+                FontError::Family { .. } => FontError::Family { path },
+                other => other,
+            };
+            PyValueError::new_err(named.to_string())
+        })
+    }
+
+    /// A number that is another once a font has been registered here.
+    #[getter]
+    fn revision(&self) -> PyResult<u64> {
+        Ok(self.setting()?.revision())
     }
 }
 

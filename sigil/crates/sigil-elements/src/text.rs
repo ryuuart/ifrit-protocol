@@ -87,6 +87,7 @@ impl Text {
     /// what [`Text::set`] would set there, whose glyphs are read only where
     /// its lines alone do not say.
     pub fn size(&mut self, extent: Option<f32>, fonts: &mut Fonts) -> (f32, f32) {
+        self.refresh(fonts);
         if let Some((_, size)) = self.sizes.iter().find(|(length, _)| *length == extent) {
             return *size;
         }

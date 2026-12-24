@@ -264,6 +264,19 @@ fn a_font_that_is_registered_has_every_text_in_its_fonts_laid_out_again() {
 }
 
 #[test]
+fn a_size_kept_of_a_text_is_let_go_of_once_a_font_is_registered() {
+    const FACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/Variable.ttf");
+    let mut fonts = fonts();
+    let mut own = paragraph("ab");
+    own.style.family = format!("'A Face Of Another', '{SANS}'");
+    own.style.weight = 900.0;
+    let mut text = Text::new(own);
+    assert_eq!(text.size(None, &mut fonts), (12.0, 10.0));
+    fonts.register_file(FACE, Some("A Face Of Another")).unwrap();
+    assert_eq!(text.size(None, &mut fonts), (16.0, 10.0));
+}
+
+#[test]
 fn fonts_that_are_setting_another_text_are_refused() {
     let mut page = Page::new(1);
     page.show(0, paragraph("ab"));

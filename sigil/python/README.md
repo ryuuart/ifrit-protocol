@@ -808,10 +808,33 @@ up. `font_variant`, the shorthand of the six, is no word here.
 `sketches/text_flow.py` uses most of these.
 
 `font_family` names a font installed on this machine, in a graphics, a
-layout or a page's CSS alike. `sigil.text.families()` lists the families the
-machine has and `sigil.text.installed(name)` asks about one. A sketch never
-loads a font file: a machine that must show a sketch's type has its fonts
-installed.
+layout or a page's CSS alike, or one a sketch registers.
+`sigil.text.families()` lists the families there are and
+`sigil.text.installed(name)` asks about one. A sketch that carries its type
+with it looks the same on a machine that has none of it:
+
+```python
+def setup(self):
+    text.register_font(Path(__file__).parent / "Signal.ttf", family="Signal")
+    self.line = text.layout("Carried along", font_family="Signal", font_size=24)
+```
+
+`sigil.text.register_font(source, family=None)` takes a TrueType or OpenType
+font, or a collection of them, as the path of its file or as its bytes, and
+returns the family names it is found by: the `family` it is given, or the one
+each of its faces states for itself. A sketch finds a file of its own by
+`Path(__file__).parent`, and registers it in `setup`, or where its module is
+read. From then on the family is a `font_family` like any other, in every
+graphics, layout and element of the program, on every thread, for as long as
+the program runs, and stands in place of one of its name that the machine has.
+Several fonts registered under one family are its weights, its widths and its
+italics, as each states of itself; of two that state the same the later is
+used. Registering the same font again, as a sketch read again does, changes
+nothing. A tree and a `sigil.text.Paragraph` that set text before are set
+again in the faces there are now, and a `TextLayout` stays as it was set. A
+file that is not there raises `FileNotFoundError`, or whichever `OSError`
+opening it raises, and what is no font a `ValueError`; a font packed for the
+web, as WOFF, is refused so too. The CSS of a page finds installed fonts alone.
 
 ## The glyphs of a text: `sigil.glyphs`
 

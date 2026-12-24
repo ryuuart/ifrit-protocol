@@ -1013,13 +1013,25 @@ class Flow:
 
 @final
 class Fonts:
-    """The fonts installed on this machine. They set one text at a time."""
+    """The fonts installed on this machine and those registered here. They set
+    one text at a time.
+    """
     def __new__(cls) -> Fonts: ...
     def families(self) -> list[str]:
-        """Every family name the machine has, sorted."""
+        """Every family name text can be set in, sorted."""
 
     def has(self, family: str) -> bool:
-        """Whether a family of exactly this name is installed."""
+        """Whether a family of exactly this name is installed or registered."""
+
+    def register(self, data: bytes, family: str | None = None, path: str | PathLike[str] | None = None) -> list[str]:
+        """Registers every face of a font's bytes, under `family` or the family
+        each states, and answers the names they are found by. `path` is the
+        file the bytes are of, for a refusal to name.
+        """
+
+    @property
+    def revision(self) -> int:
+        """A number that is another once a font has been registered here."""
 
 @final
 class Paragraph:

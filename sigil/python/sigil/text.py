@@ -19,6 +19,7 @@ Every position counts characters of the Python string, never bytes.
 from __future__ import annotations
 
 import math
+import os
 import threading
 from collections.abc import Mapping
 from functools import lru_cache
@@ -35,8 +36,7 @@ from ._stops import CURRENT
 from .geometry import Transform, coefficients
 
 __all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "TabStop",
-           "layout",
-           "hyphenate", "families", "installed"]
+           "layout", "hyphenate", "families", "installed", "register_font"]
 
 #: The properties a text style holds, as the extension reads them.
 STYLE: tuple[str, ...] = tuple(_native.Paragraph.STYLE)
@@ -46,23 +46,82 @@ SPAN_STYLE: tuple[str, ...] = tuple(_native.Paragraph.SPAN_STYLE)
 
 _machine = threading.local()
 
+# Every font registered, its bytes and the family it was given, in the order they were: the fonts of each thread take
+# those they have not. One is added under the lock, so that every thread takes them in one order.
+_registered: list[tuple[bytes, str | None]] = []
+_registering = threading.Lock()
+
 
 def _fonts() -> _native.Fonts:
-    """The machine's fonts, searched once for each thread that sets text."""
+    """The machine's fonts and those registered, searched once for each thread that sets text."""
     fonts = getattr(_machine, "fonts", None)
     if fonts is None:
-        fonts = _machine.fonts = _native.Fonts()
+        fonts, _machine.taken = _native.Fonts(), 0
+        _machine.fonts = fonts
+    while _machine.taken < len(_registered):
+        fonts.register(*_registered[_machine.taken])
+        _machine.taken += 1
     return fonts
 
 
+def _revision() -> int:
+    """A number that is another once a font has been registered, by which what was set before is known to be stale."""
+    return len(_registered)
+
+
 def families() -> list[str]:
-    """Every font family installed on this machine, sorted."""
+    """Every font family text can be set in, installed on this machine or registered, sorted."""
     return _fonts().families()
 
 
 def installed(family: str) -> bool:
-    """Whether a family of exactly this name is installed on this machine."""
+    """Whether a family of exactly this name is installed on this machine, or registered."""
     return _fonts().has(family)
+
+
+def register_font(source: str | os.PathLike[str] | bytes | bytearray | memoryview, family: str | None = None) -> list[str]:
+    """Registers a font for text to be set in, from its file or its bytes, and returns the family names it is found by.
+
+    ``source`` is a TrueType or OpenType font or a collection of them: the
+    path of its file, or its bytes. Its faces are found from then on by
+    ``font_family`` as any installed one is, under ``family``, or under the
+    name each states for itself. A family registered stands in place of one
+    of its name that the machine has. Several fonts registered under one
+    family are its weights, its widths and its italics, by what each states
+    of itself, and of two that state the same the later is used::
+
+        path = Path(__file__).parent / "Signal.ttf"
+        [family] = register_font(path)
+        text("Signal", font_family=family)
+
+    It is registered for the whole program, for as long as it runs, and
+    registering the same again changes nothing. A tree and a
+    :class:`Paragraph` that set text before are set again; a
+    :class:`TextLayout` stays as it was set.
+
+    A file that cannot be read raises the :class:`OSError` that opening it
+    does, and what is no font a :class:`ValueError`, a font packed for the web as
+    WOFF among them. The text of a :class:`sigil.page.Page` is not set in
+    what is registered here.
+    """
+    path = None
+    if isinstance(source, (str, os.PathLike)):
+        path = os.fspath(source)
+        with open(path, "rb") as file:
+            source = file.read()
+    elif not isinstance(source, (bytes, bytearray, memoryview)):
+        raise TypeError(f"a font is registered from the path of its file or from its bytes, not {source!r}")
+    if family is not None and not isinstance(family, str):
+        raise TypeError(f"'family' takes the name a font is to be found by, such as 'Signal', not {family!r}")
+    data = bytes(source)
+    with _registering:
+        fonts = _fonts()
+        before = fonts.revision
+        families = fonts.register(data, family, path)
+        if fonts.revision != before:
+            _registered.append((data, family))
+            _machine.taken += 1
+    return families
 
 
 class Line(NamedTuple):

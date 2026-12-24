@@ -134,6 +134,8 @@ class Tree:
         # Whether something the layout reads changed since it last arranged:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
+        # The fonts there were when text was last known to be set in those there are.
+        self._fonts = typesetting._revision()
         # Whether the layout answers a statement as this package's own do,
         # which read nothing of what an element shows: worked out in a render
         # when it is first asked, and ``None`` from one render to the next.
@@ -480,6 +482,12 @@ class Tree:
             self._busy = busy
         if self._stale is _HEARD and not self._heard and not self._marked:
             self._stale = False
+
+    def _refont(self) -> None:
+        """Marks every element, a font having been registered since any was measured: its text may be set in another face."""
+        self._fonts = typesetting._revision()
+        for placed in self._mounted.values():
+            self._remeasure(placed)
 
     def _remade(self, placed: Placed) -> None:
         """Has a marked element's content measured anew, and it painted anew."""
@@ -916,6 +924,8 @@ class Tree:
         arrange that raises, or that gives or answers what is no place and
         no placed element, is asked again by the next question.
         """
+        if self._fonts != typesetting._revision():
+            self._refont()
         if not self._stale:
             return
         if self._heard or self._marked:
@@ -1031,6 +1041,8 @@ class Tree:
         if self._busy == "painting":
             raise ValueError("a tree is shown inside itself, through the makers that show it: "
                              "a maker cannot be its own input")
+        if self._fonts != typesetting._revision():
+            self._refont()
         if (self._heard or self._marked) and self._busy is None:
             self._catch_up()
         busy, self._busy = self._busy, "painting"
