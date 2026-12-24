@@ -725,16 +725,13 @@ impl ShapedParagraph {
     /// [`OverflowWrap::Anywhere`](crate::OverflowWrap::Anywhere) has it broken: under
     /// [`OverflowWrap::BreakWord`](crate::OverflowWrap::BreakWord) it counts whole.
     pub fn least_size(&mut self, fonts: &mut Fonts) -> (f32, f32) {
-        let whole = self.paragraph.with_words_whole();
-        // Lines of no width say it themselves, where no word is broken in them.
-        if whole.is_none()
-            && let Some(size) = self.measure(Some(0.0), fonts)
-        {
-            return size;
-        }
-        let least = match whole.map(Self::new) {
+        let least = match self.paragraph.with_words_whole().map(Self::new) {
             Some(mut whole) => whole.widest_part(fonts),
-            None => self.widest_part(fonts),
+            // Lines of no width say it themselves, where no word is broken in them.
+            None => match self.measure(Some(0.0), fonts) {
+                Some((width, _)) => width,
+                None => self.widest_part(fonts),
+            },
         };
         let (width, height) = self.measure(Some(least), fonts).unwrap_or_else(|| {
             let set = self.layout(Some(least), fonts);

@@ -201,6 +201,25 @@ mod tests {
     }
 
     #[test]
+    fn the_least_size_of_a_text_is_that_of_the_text_made_as_narrow() {
+        let fonts = &mut fonts();
+        for text in ["a b cdefg", "ab cd", "a bb c dddd e f "] {
+            for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+                for writing_mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+                    let own = Paragraph { wrap, writing_mode, ..paragraph(text, 0.0, Style::default()) };
+                    let least = ShapedParagraph::new(own.clone()).least_size(fonts);
+                    let narrow = if writing_mode.is_vertical() { least.1 } else { least.0 };
+                    let set = Paragraph { width: Some(narrow), ..own }.layout(fonts);
+                    assert_eq!(least, (set.width, set.height), "{text:?} {wrap:?} {writing_mode:?}");
+                }
+            }
+        }
+        // The two short words are on one line beside the long one's.
+        let least = ShapedParagraph::new(paragraph("a b cdefg", 0.0, Style::default())).least_size(fonts);
+        assert_eq!(least, (30.0, 20.0));
+    }
+
+    #[test]
     fn a_text_cut_short_is_as_narrow_as_all_of_it() {
         let fonts = &mut fonts();
         for (max_lines, text) in [(1, "aaa bbbbbbbb"), (1, "aaa bbbbbbbb c"), (2, "aaa bb bbbbbbbb")] {
