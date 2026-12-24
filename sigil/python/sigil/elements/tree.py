@@ -1010,19 +1010,16 @@ class Tree:
         """
         try:
             self._stated_anew(placed, element, Change(True))
+            return
         except Exception:
             if self._root is None or placed not in _around(each.owner if each.__class__ is Stretch else each.parent
                                                            for each in self._heard):
                 raise
-            change = Change(True)
-            try:
-                self._stated_anew(placed, element, change, True)
-            except Exception:
-                awaited += change.awaited
-                if self._root is None:
-                    raise
-            else:
-                return
+        change = Change(True)
+        try:
+            self._stated_anew(placed, element, change, True)
+        except Exception:
+            awaited += change.awaited
             raise
 
     def _stated_anew(self, placed: Placed, element: Element, change: Change, told: bool = False) -> None:

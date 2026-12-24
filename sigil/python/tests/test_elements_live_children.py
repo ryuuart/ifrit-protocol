@@ -399,7 +399,8 @@ def test_a_change_that_takes_an_element_and_what_it_holds_together_awaits_all_th
     tree = shown(described())
     before = pixels(tree)
     mode.set(1)
-    with pytest.raises((TypeError, ValueError)):
+    # It is what stands there now that is raised, and not what the children about to go would say.
+    with pytest.raises(ValueError, match="'nonsense'"):
         tree.paint()
     assert pixels(tree) == before
     fill.set("#00ff00")
