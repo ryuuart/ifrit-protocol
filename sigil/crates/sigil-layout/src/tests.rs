@@ -279,6 +279,46 @@ fn what_changed_answers_the_boxes_a_compute_moved_and_no_others() {
 }
 
 #[test]
+fn a_box_out_of_the_flow_is_removed_from_a_box_that_is_hidden_since() {
+    // By the box itself, or by its style first put back into the flow; hidden, or left with nothing in it.
+    for (reset, hidden) in [(false, true), (true, true), (false, false)] {
+        let mut boxes = Boxes::new();
+        let placed = styled(&mut boxes, &[("position", "absolute"), ("left", "5px"), ("width", "10px")]);
+        let inside = styled(&mut boxes, &[("width", "4px")]);
+        let innermost = styled(&mut boxes, &[("position", "absolute"), ("width", "2px")]);
+        boxes.set_children(placed, &[inside, innermost]).unwrap();
+        let against = styled(&mut boxes, &[("display", "flex"), ("position", "relative"), ("width", "50px")]);
+        boxes.set_children(against, &[placed]).unwrap();
+        let outer = styled(&mut boxes, &[("display", "flex")]);
+        boxes.set_children(outer, &[against]).unwrap();
+        let root = styled(&mut boxes, &[("display", "flex")]);
+        boxes.set_children(root, &[outer]).unwrap();
+        boxes.compute(root, Some(200.0), Some(100.0), unmeasured).unwrap();
+        assert_eq!(rect(&boxes, placed).0, 5.0);
+
+        if reset {
+            boxes.reset(placed, "position").unwrap();
+        }
+        boxes.remove(placed).unwrap();
+        boxes.remove(innermost).unwrap();
+        assert_eq!((boxes.len(), boxes.layout(placed).is_err()), (4, true));
+        if hidden {
+            boxes.set(outer, "display", "none").unwrap();
+        }
+        // What was in it may be given elsewhere, as after any removal.
+        boxes.set_children(root, &[outer, inside]).unwrap();
+        boxes.compute(root, Some(200.0), Some(100.0), unmeasured).unwrap();
+        assert_eq!(rect(&boxes, inside).2, 4.0);
+        assert_eq!(boxes.changed(root).unwrap().len(), 4);
+
+        // Once what listed it is gone, nothing is held of it.
+        boxes.remove(against).unwrap();
+        boxes.compute(root, Some(200.0), Some(100.0), unmeasured).unwrap();
+        assert!(boxes.holds_no_box_removed());
+    }
+}
+
+#[test]
 fn children_are_replaced_whole_and_a_removed_box_is_gone() {
     let mut boxes = Boxes::new();
     let (a, b, c) = (

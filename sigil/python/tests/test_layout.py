@@ -640,6 +640,21 @@ def test_a_grid_that_holds_nothing_is_as_tall_as_the_tracks_it_states_whatever_t
     assert tree.bounds("grid")[3] == 37
 
 
+def test_a_text_out_of_the_flow_goes_as_what_it_was_in_is_hidden():
+    def described(shown):
+        held = [text("loose", position="absolute")] if shown else []
+        return box(box(box(*held, key="around", position="relative" if shown else None), key="inner"), key="outer",
+                   display=None if shown else "none")
+
+    tree = Tree(120, 90)
+    for shown in (True, False, True):
+        tree.render(described(shown))
+        tree.paint()
+    fresh = Tree(120, 90)
+    fresh.render(described(True))
+    assert tree.paint().transcript() == fresh.paint().transcript()
+
+
 @pytest.mark.parametrize("whose", ["its own", "that of the box it is in"])
 def test_an_em_in_a_layout_setting_is_times_the_size_come_to_when_a_change_of_size_is_taken_back(whose):
     def described(size):

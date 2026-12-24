@@ -59,6 +59,12 @@ pub struct Boxes {
     /// The boxes whose style lines up by baselines: what they hold, or
     /// themselves in the box that holds them.
     lined: HashSet<NodeId>,
+    /// The boxes that were ever out of the flow, so that a list of Taffy's
+    /// may name them.
+    positioned: HashSet<NodeId>,
+    /// Those of them that were taken out and that Taffy still holds, each in
+    /// no box and holding none, until a layout leaves it in no list.
+    lingering: HashSet<NodeId>,
 }
 
 impl Default for Boxes {
@@ -69,7 +75,14 @@ impl Default for Boxes {
 
 impl Boxes {
     pub fn new() -> Self {
-        Self { tree: TaffyTree::new(), live: HashSet::new(), answered: HashMap::new(), lined: HashSet::new() }
+        Self {
+            tree: TaffyTree::new(),
+            live: HashSet::new(),
+            answered: HashMap::new(),
+            lined: HashSet::new(),
+            positioned: HashSet::new(),
+            lingering: HashSet::new(),
+        }
     }
 
     /// A box with Taffy's default style and no children.
@@ -85,7 +98,15 @@ impl Boxes {
     /// Takes a box out of the tree. Its children stay, with no parent.
     pub fn remove(&mut self, node: NodeId) -> Result<()> {
         self.known(node)?;
-        self.tree.remove(node).map_err(taffy_error)?;
+        if self.positioned.remove(&node) {
+            if let Some(parent) = self.tree.parent(node) {
+                self.tree.remove_child(parent, node).map_err(taffy_error)?;
+            }
+            self.tree.set_children(node, &[]).map_err(taffy_error)?;
+            self.lingering.insert(node);
+        } else {
+            self.tree.remove(node).map_err(taffy_error)?;
+        }
         self.live.remove(&node);
         self.answered.remove(&node);
         self.lined.remove(&node);
@@ -150,6 +171,9 @@ impl Boxes {
             self.lined.insert(node);
         } else {
             self.lined.remove(&node);
+        }
+        if style.position.is_out_of_flow() {
+            self.positioned.insert(node);
         }
         self.tree.set_style(node, style).map_err(taffy_error)
     }
@@ -246,7 +270,35 @@ impl Boxes {
                 }
                 output
             })
-            .map_err(taffy_error)
+            .map_err(taffy_error)?;
+        self.let_go()
+    }
+
+    /// Takes the lingering boxes that Taffy lists nowhere any more out of it.
+    ///
+    /// workaround: Taffy lists each box out of the flow in the box it is
+    /// placed against, and goes through that list after every layout. A list
+    /// is written again only when its box is laid out, so that of a box
+    /// inside a hidden one, or of a box that holds nothing, goes on naming a
+    /// box that was removed, and Taffy panics as it looks that one up. So a
+    /// box that may be in a list stays in Taffy, empty and in no box, until
+    /// none names it.
+    fn let_go(&mut self) -> Result<()> {
+        if self.lingering.is_empty() {
+            return Ok(());
+        }
+        // One that is listed is gone through in its turn, with a list of its own.
+        let mut gone = self.lingering.clone();
+        let mut listing: Vec<NodeId> = self.live.iter().copied().collect();
+        while let Some(node) = listing.pop() {
+            let listed = self.tree.hoisted_children(node).map_err(taffy_error)?;
+            listing.extend(listed.iter().filter(|listed| gone.remove(listed)));
+        }
+        for node in gone {
+            self.lingering.remove(&node);
+            self.tree.remove(node).map_err(taffy_error)?;
+        }
+        Ok(())
     }
 
     /// Marks every box whose children are lined up by their baselines.
@@ -302,6 +354,11 @@ impl Boxes {
     pub fn layout(&self, node: NodeId) -> Result<&Layout> {
         self.known(node)?;
         self.tree.layout(node).map_err(taffy_error)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn holds_no_box_removed(&self) -> bool {
+        self.tree.total_node_count() == self.live.len()
     }
 
     #[cfg(test)]
