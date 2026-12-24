@@ -461,6 +461,7 @@ a page or a world holds it and returns it.
 | `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
 | `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
+| `live_values.py` | elements described once that follow signals: a dial of the sketch's own, its figure, a class that turns it warm, a line that names the loudest |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
 | `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
