@@ -274,6 +274,8 @@ frame.
 `Session.run_to(time)` moves the clock a frame at a time at the sketch's
 `fps`, drawing every frame on the way as a live host would, so a still of
 a sketch whose state builds up does not depend on how fast a machine is.
+`Session.frames(count, time)` is that many frames from a time on, one a
+step of `fps`, each drawn by the sketch once.
 A frame drawn at another pixel ratio than the sketch's own is asked for with
 it, `Session.run_to(time, pixel_ratio)`, so that what in it is made of
 pixels lands on whole ones; `Session.render` and the command line do so.

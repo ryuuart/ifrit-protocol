@@ -374,6 +374,29 @@ def test_a_still_is_reached_by_even_steps_whatever_came_before():
         first.run_to(0.1)
 
 
+def test_a_run_of_frames_draws_each_once_from_the_time_it_begins_at():
+    drawn = []
+
+    @sketch(size=(20, 10), fps=10)
+    class Counted:
+        updates = 0
+
+        def update(self):
+            self.updates += 1
+
+        def draw(self):
+            clock = self.context.clock
+            drawn.append((clock.frame_count, round(clock.time, 6), round(clock.delta, 6), self.updates))
+
+    session = Session(Counted)
+    assert [round(frame.time, 6) for frame in session.frames(3)] == [0.0, 0.1, 0.2]
+    assert drawn == [(0, 0.0, 0.0, 0), (1, 0.1, 0.1, 1), (2, 0.2, 0.1, 2)]
+    # One that begins later has the frames on the way to it behind it, as a still has.
+    drawn.clear()
+    assert [frame.index for frame in Session(Counted).frames(2, 0.2)] == [2, 3]
+    assert drawn == [(0, 0.0, 0.0, 0), (1, 0.1, 0.1, 1), (2, 0.2, 0.1, 2), (3, 0.3, 0.1, 3)]
+
+
 def test_a_composition_that_needs_a_device_says_so_on_the_cpu():
     @sketch(size=(20, 20))
     class Blurred:

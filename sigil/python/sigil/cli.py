@@ -151,12 +151,8 @@ def _render(options) -> int:
         print(out)
         return 0
     stem, extension = os.path.splitext(out)
-    step = 1.0 / session.settings.fps
-    first = 0.0 if options.time is None else options.time
-    session.run_to(first, options.pixel_ratio)
-    for index in range(options.frames):
-        frame = session.frame(first + index * step, options.pixel_ratio)
-        io.save(frame.render(options.target, options.pixel_ratio), f"{stem}_{index + 1:04d}{extension}")
+    for number, frame in enumerate(session.frames(options.frames, options.time, options.pixel_ratio), start=1):
+        io.save(frame.render(options.target, options.pixel_ratio), f"{stem}_{number:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
     return 0
 

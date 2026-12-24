@@ -23,6 +23,7 @@ import itertools
 import threading
 import warnings
 import weakref
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -527,6 +528,19 @@ class Session:
                 frame.feed(pixel_ratio)
             frame = self._frame(moment, None, pixel_ratio)
         return frame
+
+    def frames(self, count: int, time: float | None = None, pixel_ratio: float | None = None) -> Iterator[Frame]:
+        """``count`` frames one after another at the sketch's ``fps``, the first at ``time`` or at the present time.
+
+        The first is reached as :meth:`run_to` reaches it, and each is
+        described when it is asked for, once. A frame that reads the one
+        before it finds it where each was drawn on the device before the
+        next was asked for.
+        """
+        first = self.time if time is None else time
+        for index in range(count):
+            moment = first + index / self.settings.fps
+            yield self._frame(moment, None, pixel_ratio) if index else self.run_to(moment, pixel_ratio)
 
     def render(self, time: float | None = None, target: str = "auto",
                pixel_ratio: float | None = None) -> _native.Image:
