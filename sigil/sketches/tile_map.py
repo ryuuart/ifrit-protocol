@@ -5,7 +5,7 @@ chunk anew and the tree is handed the other three as they were. The chunk
 made anew is washed in orange, which fades. The wash lies over the chunk and
 follows a signal of its own, so it fades with nothing described. The map is
 a tree by itself, shown in the sheet as an image, and the counts at the foot
-are the work of that tree alone at the latest change.
+are the work of that tree alone at the change before the latest.
 
 EDIT THESE FIRST
   TILESET: the four tiles, each a ground and the marks on it, in a square of 16.
@@ -45,6 +45,7 @@ STYLESHEET = [
     rule(".footer.ruled", padding_top=9),
     rule(".label, .note, .prose, .output, .reading, .footer", line_height="13px"),
     rule(".content, .section", gap=24),
+    rule(".heading", translate_y=-0.5),
     rule(".well", height=220, gap=14, align_items="center", justify_content="center"),
     rule(".prose", width=440, gap=14, font_size=11),
     rule(".output", font_size=11, letter_spacing=0.5),
@@ -96,13 +97,21 @@ def edit_at(step):
     return index, cell, (tile_at(index, cell % COLUMNS, cell // COLUMNS) + 1 + chance % 3) % len(TILESET)
 
 
+def elements(root):
+    """An element and all that is in it."""
+    yield root
+    for child in root.children:
+        yield from elements(child)
+
+
 def readout(readings):
     """Each name and its value, a hairline between one and the next."""
     lines = [kit.output({name: value}) for name, value in readings.items()]
     return box(lines[0], ((box(classes="divider"), line) for line in lines[1:]), width=250, gap=5)
 
 
-@sketch(size=(1120, 710), capture_at=5.9, tags=("Geometry/Layout", "Runtime/Caching"))
+# The still is taken 0.3 seconds after the eighth change, with its wash half gone.
+@sketch(size=(1120, 710), pixel_ratio=2, capture_at=5.9, tags=("Geometry/Layout", "Runtime/Caching"))
 class TileMap:
     def setup(self):
         self.step = 0
@@ -110,7 +119,9 @@ class TileMap:
         self.edited = {}  # when each chunk last changed
         self.flash = [signal(0.0) for _ in range(CHUNKS)]
         self.map = Tree(CHUNKS * COLUMNS * TILE, ROWS * TILE)
-        self.work = dict.fromkeys(self.measured(), 0)  # the map is described, and nothing in it changed yet
+        self.described = []  # every element of the map as it was last described
+        self.latest = self.measured()
+        self.work = dict.fromkeys(self.latest, 0)  # what the change before the latest took: none was made yet
         return self.sheet()
 
     def update(self):
@@ -122,7 +133,7 @@ class TileMap:
             self.edits[index] = tuple(edit)
             self.revisions[index] += 1
             self.edited[index] = time
-            self.work = self.measured()
+            self.work, self.latest = self.latest, self.measured()
             self.context.tree.render(self.sheet())
         for index, since in self.edited.items():
             self.flash[index].set(motion.decay(time - since, FADE))
@@ -131,17 +142,18 @@ class TileMap:
         """Describes and paints the map, and answers what that took."""
         self.map.paint()  # so that what the washes did since the last painting is not counted
         counts, memo = self.map.counts, chunk.cache_info()
-        self.map.render(self.chunks())
+        before, chunks = set(map(id, self.described)), self.chunks()
+        self.described = list(elements(chunks))
+        self.map.render(chunks)
         self.map.paint()
         done = self.map.counts - counts
-        made = chunk.cache_info().misses - memo.misses
         return {
-            # The row, a box and a wash for each chunk, and a chunk made anew with all its tiles.
-            "Described elements": 1 + 2 * CHUNKS + made * (1 + CELLS),
+            # A chunk that is remembered holds the very elements it held before, which are not described again.
+            "Described nodes": sum(id(element) not in before for element in self.described),
             "Memo hits": chunk.cache_info().hits - memo.hits,
-            "Stated anew": done.stated,
-            "Drawn again": done.recorded,
-            "Painted as kept": done.kept,
+            "Patched instances": done.stated,
+            "Recordings kept": done.kept,
+            "Painted anew": done.recorded,
         }
 
     def chunks(self):
@@ -173,6 +185,6 @@ class TileMap:
                         note="Measured on the map alone"),
             title="Edit one tile. Keep three chunks.",
             subtitle="One atlas, four memoized regions. The warm wash marks the chunk whose description changed.",
-            footer="describe and paint: counted here, not timed",
+            footer="reconcile and paint: counted here, not timed",
             ruled=True, stylesheet=STYLESHEET,
         )
