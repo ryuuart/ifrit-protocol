@@ -55,6 +55,26 @@ pub(crate) fn orientation(character: char) -> Orientation {
     }
 }
 
+/// Whether a character is one of those Chinese and Japanese are written in,
+/// which stand side by side with no spaces between words: Han characters,
+/// kana and bopomofo, and the marks and full-width forms among them. Korean
+/// parts its words with spaces, and its letters are none of these.
+pub(crate) fn is_ideographic(character: char) -> bool {
+    matches!(
+        character,
+        '\u{2E80}'..='\u{312F}'
+            | '\u{3190}'..='\u{31FF}'
+            | '\u{3220}'..='\u{325F}'
+            | '\u{3280}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FE30}'..='\u{FE4F}'
+            | '\u{FF01}'..='\u{FF9F}'
+            | '\u{FFE0}'..='\u{FFE6}'
+            | '\u{1AFF0}'..='\u{1B16F}'
+            | '\u{20000}'..='\u{3FFFD}'
+    )
+}
+
 /// Whether a character is white space that separates words: the space
 /// separators, the line and paragraph separators, the controls tab through
 /// carriage return, the information separators U+001C to U+001F, and next
@@ -126,6 +146,16 @@ mod tests {
         }
         for character in ['a', '('] {
             assert_eq!(orientation(character), Orientation::Sideways, "{character}");
+        }
+    }
+
+    #[test]
+    fn chinese_and_japanese_are_written_in_their_own_characters_and_korean_is_not() {
+        for character in ['中', 'あ', 'ア', 'ㄅ', '々', '\u{30FC}', '。', '「', '\u{3000}', '（', '𠮷'] {
+            assert!(is_ideographic(character), "{character}");
+        }
+        for character in ['a', '(', '한', 'ㄱ', ' ', '\u{2014}', '\u{1F642}', '\u{FFFC}'] {
+            assert!(!is_ideographic(character), "{character}");
         }
     }
 

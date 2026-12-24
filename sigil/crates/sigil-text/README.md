@@ -284,13 +284,16 @@ part of a line's box.
 
 `Paragraph::align` sets the lines, and `text_align_last` the last of every
 paragraph, which in justified text stands at the start unless it is stated.
-A justified line opens between its words, which is Parley's, or with
-`TextJustify::InterCharacter` between one cluster or box and the next, which
-is done here once the lines are broken; `TextJustify::None` opens none. A
+A justified line opens between its words, which is Parley's. In text that
+holds characters Chinese and Japanese are written in, which have no spaces
+between words, it opens there and on either side of each such character
+alike, which is done here once the lines are broken: a Latin word among them
+keeps its letters together. `TextJustify::InterWord` opens between words and
+nowhere else, `TextJustify::InterCharacter` between one cluster or box and
+the next, and `TextJustify::None` opens none. A
 mark stays with its letter, and a line read from the right reaches both edges
 as one read from the left does. A line's `width` takes in what justifying it
-opened. Chinese and Japanese have no spaces between words, so only
-`InterCharacter` justifies them.
+opened.
 
 A `LineHeight` is a multiple of the size, a length or `Normal`, what the
 face asks for. What it leaves over the letters is half above them and half
@@ -392,6 +395,9 @@ crate's `src/installed.rs`.
   one.
 - Justifying opens the gaps between words or those between characters, and
   not some of each within bounds. It narrows no gap and changes no glyph.
+- Where a span lays Han characters or kana on their side in a column
+  (`TextOrientation::Sideways`), a justified column opens none of the places
+  between two of them.
 - Justifying between characters parts the letters of a script that joins
   them, such as Arabic, and draws no longer join.
 - Vertical text with two emoji beside one another and a right-to-left letter

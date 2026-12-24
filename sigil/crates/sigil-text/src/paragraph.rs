@@ -417,10 +417,10 @@ impl Paragraph {
     /// that Parley does not justify.
     pub(crate) fn read(&self, set: &parley::Layout<Ink>) -> Layout {
         let mut layout = Layout::read(set, &self.text);
-        match self.text_justify {
-            TextJustify::Auto | TextJustify::InterWord => self.widen_opened(set, &mut layout),
-            TextJustify::InterCharacter => self.open_characters(set, &mut layout),
-            TextJustify::None => {}
+        if self.opens_characters() {
+            self.open_characters(set, &mut layout);
+        } else if self.text_justify != TextJustify::None {
+            self.widen_opened(set, &mut layout);
         }
         layout
     }
@@ -502,9 +502,7 @@ impl Paragraph {
             Align::Left => Alignment::Left,
             Align::Right => Alignment::Right,
             // Parley opens a line between its words and nowhere else.
-            Align::Justify if matches!(self.text_justify, TextJustify::Auto | TextJustify::InterWord) => {
-                Alignment::Justify
-            }
+            Align::Justify if self.text_justify != TextJustify::None && !self.opens_characters() => Alignment::Justify,
             Align::Justify => Alignment::Start,
         };
         set.set_alignment(

@@ -3,20 +3,21 @@
 //!
 //! Parley justifies a line by the spaces between its words alone. Here the
 //! lines are set to one side, and those a justified text fills are opened
-//! afterwards, evenly between one cluster or box and the next.
+//! afterwards, evenly between those of its clusters and boxes that may part.
 
 use std::collections::HashMap;
 
 use parley::BreakReason;
 
 use crate::paragraph::Ink;
-use crate::{Align, Layout, Paragraph, Run};
+use crate::{Align, Layout, Paragraph, Run, unicode};
 
 /// Where a justified line is opened to reach both edges. The names are
 /// those of the CSS `text-justify` property.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextJustify {
-    /// Between words, as `InterWord` is.
+    /// Between words, and on either side of a character that Chinese and
+    /// Japanese are written in, as neither has spaces between its words.
     #[default]
     Auto,
     /// Nowhere: the line starts where it would were it not justified.
@@ -24,6 +25,27 @@ pub enum TextJustify {
     InterWord,
     /// Between one character and the next, a space being one of them.
     InterCharacter,
+}
+
+impl TextJustify {
+    /// Whether room opens between two things that stand side by side on a
+    /// line, each the first character of a cluster, or none for a box.
+    fn opens_between(self, left: Option<char>, right: Option<char>) -> bool {
+        match self {
+            Self::None => false,
+            Self::InterWord => left.is_some_and(is_separator),
+            Self::Auto => {
+                left.is_some_and(is_separator) || [left, right].into_iter().flatten().any(unicode::is_ideographic)
+            }
+            Self::InterCharacter => true,
+        }
+    }
+}
+
+/// Whether a character is a space that parts words, which is what widens
+/// where a line is opened between them.
+fn is_separator(character: char) -> bool {
+    matches!(character, ' ' | '\u{a0}')
 }
 
 /// One thing on a line that room opens beside.
@@ -34,6 +56,17 @@ enum Unit {
 }
 
 impl Paragraph {
+    /// Whether the lines this text justifies are opened here, where Parley
+    /// has nothing to open them between.
+    pub(crate) fn opens_characters(&self) -> bool {
+        (self.align == Align::Justify || self.text_align_last == Some(Align::Justify))
+            && match self.text_justify {
+                TextJustify::Auto => self.text.chars().any(unicode::is_ideographic),
+                TextJustify::InterCharacter => true,
+                TextJustify::None | TextJustify::InterWord => false,
+            }
+    }
+
     /// Opens the lines this text justifies between their characters. `set`
     /// is the text `layout` was read from.
     pub(crate) fn open_characters(&self, set: &parley::Layout<Ink>, layout: &mut Layout) {
@@ -41,7 +74,8 @@ impl Paragraph {
             let metrics = line.metrics();
             let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent - layout.lines[index].width;
             if room > 0.0 && room.is_finite() {
-                layout.open_line(index, room, set.is_rtl());
+                let character = |byte: usize| self.text.get(byte..).and_then(|rest| rest.chars().next());
+                layout.open_line(index, room, set.is_rtl(), self.text_justify, character);
             }
         }
     }
@@ -81,14 +115,22 @@ fn opens_between_words(text: &str, line: &parley::Line<'_, Ink>) -> bool {
     };
     let mut before_the_last = set.chars();
     before_the_last.next_back();
-    before_the_last.any(|character| matches!(character, ' ' | '\u{a0}'))
+    before_the_last.any(is_separator)
 }
 
 impl Layout {
-    /// Shares `room` out between the characters and boxes of a line, which
-    /// a line of one has nowhere to put. A line set to the right grows
-    /// leftward.
-    fn open_line(&mut self, line: usize, room: f32, from_the_right: bool) {
+    /// Shares `room` out between the characters and boxes of a line, wherever
+    /// `justify` opens it between two of them, which in a line of one is
+    /// nowhere. A line set to the right grows leftward. `character` is the
+    /// one at a byte of the text.
+    fn open_line(
+        &mut self,
+        line: usize,
+        room: f32,
+        from_the_right: bool,
+        justify: TextJustify,
+        character: impl Fn(usize) -> Option<char>,
+    ) {
         self.numbered();
         let Some(numbered) = self.units.asked() else {
             return;
@@ -99,32 +141,40 @@ impl Layout {
         let clusters = &numbered.clusters[glyphs(&self.runs[..first])..];
         let mut from = 0;
         let (left, right) = (self.lines[line].left, self.lines[line].left + self.lines[line].width);
-        let mut units: Vec<(f32, Unit)> = Vec::new();
+        let mut units: Vec<(f32, Unit, Option<char>)> = Vec::new();
         for run in self.runs[first..].iter().take_while(|run| run.line == line) {
             let clusters = &clusters[from..from + run.text.len()];
             from += run.text.len();
-            for ((start, advance), cluster) in run.starts().iter().zip(&run.advances).zip(clusters) {
+            for (((start, advance), cluster), byte) in run.starts().iter().zip(&run.advances).zip(clusters).zip(&run.text) {
                 // White space past the end of the line is not among them,
                 // and neither is what takes no room.
                 if *advance > 0.0 && *start >= left - 0.01 && *start < right - 0.01 {
-                    units.push((*start, Unit::Cluster(*cluster)));
+                    units.push((*start, Unit::Cluster(*cluster), character(*byte)));
                 }
             }
         }
-        units.extend(self.boxes.iter().filter(|placed| placed.line == line).map(|placed| (placed.x, Unit::Box(placed.index))));
+        let boxes = self.boxes.iter().filter(|placed| placed.line == line);
+        units.extend(boxes.map(|placed| (placed.x, Unit::Box(placed.index), None)));
         units.sort_by(|before, after| before.0.total_cmp(&after.0));
-        units.dedup_by_key(|(_, unit)| *unit);
-        let Some(gaps) = units.len().checked_sub(1).filter(|gaps| *gaps > 0) else {
+        units.dedup_by_key(|(_, unit, _)| *unit);
+        // How many of the places that open are before each, and in all.
+        let mut opened = Vec::with_capacity(units.len());
+        let mut gaps = 0_usize;
+        for (index, (_, _, character)) in units.iter().enumerate() {
+            gaps += usize::from(index > 0 && justify.opens_between(units[index - 1].2, *character));
+            opened.push(gaps);
+        }
+        if gaps == 0 {
             return;
-        };
+        }
         let gap = room / gaps as f32;
         let start = if from_the_right { -room } else { 0.0 };
-        let places: HashMap<Unit, usize> = units.iter().enumerate().map(|(place, (_, unit))| (*unit, place)).collect();
+        let places: HashMap<Unit, usize> = units.iter().enumerate().map(|(place, (_, unit, _))| (*unit, place)).collect();
         // How far what stands at `x` and is no unit itself moves: as the unit
-        // it is in or after does, a gap for each before that one.
+        // it is in or after does.
         let moved = |x: f32| {
-            let before = units.partition_point(|(from, _)| *from <= x + 0.001).saturating_sub(1);
-            start + gap * before as f32
+            let before = units.partition_point(|(from, ..)| *from <= x + 0.001).saturating_sub(1);
+            start + gap * opened[before] as f32
         };
         from = 0;
         for run in self.runs[first..].iter_mut().take_while(|run| run.line == line) {
@@ -135,13 +185,14 @@ impl Layout {
                 // A mark goes with its letter, whichever side of the letter
                 // its face has it start from.
                 let place = places.get(&Unit::Cluster(clusters[index])).copied();
-                let by = place.map_or_else(|| moved(starts[index]), |place| start + gap * place as f32);
+                let by = place.map_or_else(|| moved(starts[index]), |place| start + gap * opened[place] as f32);
                 // As letter spacing does, the room counts with the last
                 // glyph that advances of the character it follows.
                 let closes = (index + 1..starts.len())
                     .take_while(|next| clusters[*next] == clusters[index])
                     .all(|next| run.advances[next] <= 0.0);
-                if closes && run.advances[index] > 0.0 && place.is_some_and(|place| place < gaps) {
+                let widens = place.is_some_and(|place| opened.get(place + 1).is_some_and(|next| *next > opened[place]));
+                if closes && run.advances[index] > 0.0 && widens {
                     run.advances[index] += gap;
                 }
                 run.glyphs.glyphs[index].x += by;
@@ -197,6 +248,33 @@ mod tests {
         assert_eq!(layout.width, 19.0);
         assert_eq!(places(&layout)[4..], [0.0, 6.0, 12.0]);
         assert_eq!(layout.lines[1].width, 18.0);
+    }
+
+    #[test]
+    fn chinese_and_japanese_open_between_their_characters_unless_told_otherwise() {
+        let own = |text: &str, text_justify| {
+            let mut own = Paragraph { text_justify, ..paragraph(text, 46.0) };
+            own.style.family = crate::testing::HAN_THEN_SANS.into();
+            set(&own)
+        };
+        // Four of ten in forty-six leave two between each and the next.
+        let layout = own("中中あ中中あ", TextJustify::Auto);
+        assert_eq!(places(&layout), [0.0, 12.0, 24.0, 36.0, 0.0, 10.0]);
+        assert_eq!((layout.lines[0].left, layout.lines[0].width, layout.width), (0.0, 46.0, 46.0));
+        // A word among them keeps its letters together, and the space beside
+        // one opens as it does between words.
+        let mixed = own("中aa中あ中", TextJustify::Auto);
+        assert_eq!(places(&mixed)[..5], [0.0, 11.3, 17.3, 24.7, 36.0]);
+        let spaced = own("aa aa中 中中", TextJustify::Auto);
+        assert_eq!(places(&spaced)[..6], [0.0, 6.0, 12.0, 19.5, 25.5, 36.0]);
+        // The gaps between words are no others than Parley's.
+        assert_eq!(places(&own("aa aa aa bb bb", TextJustify::Auto)), places(&own("aa aa aa bb bb", TextJustify::InterWord)));
+        for none in [TextJustify::None, TextJustify::InterWord] {
+            assert_eq!(places(&own("中中あ中中あ", none)), [0.0, 10.0, 20.0, 30.0, 0.0, 10.0], "{none:?}");
+        }
+        // Down a column it is as it is across.
+        let column = Paragraph { text_justify: TextJustify::Auto, writing_mode: WritingMode::VerticalRl, ..paragraph("中中中中中", 46.0) };
+        assert_eq!(set(&column).lines[0].bottom, 46.0);
     }
 
     #[test]
