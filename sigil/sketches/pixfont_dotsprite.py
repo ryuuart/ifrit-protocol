@@ -66,7 +66,7 @@ def advance(words, face):
 
 
 def drawn(words, face):
-    """The words in white, standing on row ``face.size``, each pixel theirs or not and each letter from a whole one on."""
+    """The words in white, standing on row ``face.size``, each pixel theirs or not, letters begun on whole ones."""
     picture = Image.new("RGBA", (len(words) * face.size, 2 * face.size))
     pen = ImageDraw.Draw(picture)
     pen.fontmode = "1"
