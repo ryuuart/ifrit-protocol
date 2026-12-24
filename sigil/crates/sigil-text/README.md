@@ -603,6 +603,10 @@ crate's `src/installed.rs`.
 - A face with no forms for an index or an exponent is not given any made from
   its other glyphs by `font_variant_position`, as browsers do: a span is raised
   and made small instead.
+- Small capitals are those of the face, asked for as its feature `smcp`, and a
+  face with none sets the letters as they are: none are made up from its
+  capitals, so `FontSynthesis` has no word for them, where the CSS property has
+  `small-caps`.
 - A span placed against the face or the line (`VerticalAlign::TextTop`,
   `Middle`, `Top` and their like) stands as if it were not in a column whose
   characters stand in its middle.
