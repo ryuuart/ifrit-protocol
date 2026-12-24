@@ -6,10 +6,9 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
-use sigil_text::paragraph::Kinsoku;
 use sigil_text::{
     Align, Along, Distance, Exclusions, FontSmooth, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
-    LengthAdjust, LineBreak, LineHeight, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
+    Kinsoku, LengthAdjust, LineBreak, LineHeight, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
     TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, VerticalAlign, Wrap, WritingMode, OBJECT,
 };
 

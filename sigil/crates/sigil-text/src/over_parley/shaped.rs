@@ -13,10 +13,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
+use crate::Kinsoku;
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
 use crate::over_parley::{Fonts, InlineBox, LineHeight, Paragraph, Partial, Span, Style};
-use crate::paragraph::Kinsoku;
 
 /// How much the kept texts of one [`Fonts`] may weigh together, in the
 /// units a kept text is weighed in. A behavioural constant: it bounds the

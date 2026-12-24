@@ -16,7 +16,7 @@ use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::{Affine, Rect};
 
 use crate::over_parley::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, units};
-use crate::unicode::{self, LineBreakRules, Orientation};
+use crate::unicode::{self, Orientation};
 
 /// How the characters of a column stand. The names are those of the CSS
 /// `text-orientation` property.
@@ -511,8 +511,7 @@ impl Paragraph {
             from = cell.range.end;
         }
         text.push_str(&self.text[from..]);
-        let rules = LineBreakRules { language: self.style.lang.parse().ok(), ..LineBreakRules::default() };
-        let breaks: Vec<usize> = unicode::line_breaks(&text, &rules).map(|place| place.offset).collect();
+        let breaks: Vec<usize> = unicode::line_breaks(&text).collect();
         let mut joined: Vec<usize> = edges
             .into_iter()
             .filter(|(_, there)| {

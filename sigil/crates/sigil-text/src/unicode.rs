@@ -1,0 +1,151 @@
+//! What Unicode says of a text before any font is involved: where a line
+//! may break, where one cluster ends and the next starts, how a character
+//! stands in a vertical column, and whether one is white space or ends its
+//! line. Positions are byte offsets into the text.
+
+use icu_properties::CodePointMapData;
+use icu_properties::props::{GeneralCategory, LineBreak, VerticalOrientation};
+use icu_segmenter::options::LineBreakOptions;
+use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
+
+/// Every place in `text` a line may end, in order: the byte offset just
+/// past the last character the line would hold. The end of the text is the
+/// last, and the start is never one, so an empty text has none.
+///
+/// The places are those of the Unicode line breaking algorithm at its
+/// strictest, so a small kana starts no line, and the scripts written
+/// without spaces between words (Thai, Lao, Khmer, Myanmar) break between
+/// the words of a dictionary.
+pub(crate) fn line_breaks(text: &str) -> impl Iterator<Item = usize> + '_ {
+    // The segmenter reports the start of the text first, which is no place
+    // a line can end.
+    LineSegmenter::new_dictionary(LineBreakOptions::default()).segment_str(text).skip(1)
+}
+
+/// The byte offsets between the grapheme clusters of `text`, in order:
+/// the first is 0 and the last is the length of the text, and the clusters
+/// are the ranges between neighbours. An empty text answers with 0 alone.
+///
+/// A cluster is what a reader takes for one character: a base and its
+/// combining marks, a Hangul syllable, a pair of regional indicators, or
+/// an emoji joined by zero-width joiners.
+pub(crate) fn grapheme_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
+    GraphemeClusterSegmenter::new().segment_str(text)
+}
+
+/// How a character stands in a vertical column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Orientation {
+    /// Upright, shaped top to bottom.
+    Upright,
+    /// Turned a quarter clockwise, shaped as a horizontal line would be.
+    Sideways,
+}
+
+/// How a character stands in a vertical column when nothing overrides it.
+///
+/// Only the characters whose vertical orientation is rotated lie sideways.
+/// Those that are transformed, rotated or upright (brackets, the prolonged
+/// sound mark, the ideographic comma) stand upright: a face shaping top to
+/// bottom substitutes the vertical forms that turn or move them.
+pub(crate) fn orientation(character: char) -> Orientation {
+    match CodePointMapData::<VerticalOrientation>::new().get(character) {
+        VerticalOrientation::Rotated => Orientation::Sideways,
+        _ => Orientation::Upright,
+    }
+}
+
+/// Whether a character is white space that separates words: the space
+/// separators, the line and paragraph separators, the controls tab through
+/// carriage return, the information separators U+001C to U+001F, and next
+/// line. The no-break spaces (U+00A0, U+2007, U+202F) are not, because
+/// they hold two words together.
+pub(crate) fn is_white_space(character: char) -> bool {
+    match character {
+        '\t'..='\r' | '\u{1C}'..='\u{1F}' | '\u{85}' => true,
+        '\u{A0}' | '\u{2007}' | '\u{202F}' => false,
+        _ => matches!(
+            CodePointMapData::<GeneralCategory>::new().get(character),
+            GeneralCategory::SpaceSeparator | GeneralCategory::LineSeparator | GeneralCategory::ParagraphSeparator
+        ),
+    }
+}
+
+/// Whether a character forces a line to end after itself: a line-break
+/// class that breaks unconditionally, which is the vertical tab, form feed,
+/// line and paragraph separators (class BK), carriage return, line feed and
+/// next line.
+pub(crate) fn is_hard_line_break(character: char) -> bool {
+    matches!(
+        CodePointMapData::<LineBreak>::new().get(character),
+        LineBreak::MandatoryBreak | LineBreak::CarriageReturn | LineBreak::LineFeed | LineBreak::NextLine
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_breaks_after_a_space_between_ideographs_and_at_the_end_of_the_text() {
+        let table: [(&str, &[usize]); 9] = [
+            ("one two\nthree", &[4, 8, 13]),
+            ("word", &[4]),
+            ("", &[]),
+            // A carriage return and line feed together are one break.
+            ("a\r\nb", &[3, 4]),
+            ("中文字", &[3, 6, 9]),
+            // Not at a no-break space, and right after a soft hyphen.
+            ("a\u{A0}b c", &[5, 6]),
+            ("co\u{AD}op", &[4, 6]),
+            // A small kana starts no line.
+            ("\u{3068}\u{3063}\u{3066}", &[6, 9]),
+            // Five words with no spaces between them: ภาษา ไทย ง่าย นิด เดียว.
+            ("ภาษาไทยง่ายนิดเดียว", &[12, 21, 33, 42, 57]),
+        ];
+        for (text, breaks) in table {
+            assert_eq!(line_breaks(text).collect::<Vec<_>>(), breaks, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn grapheme_clusters_are_what_a_reader_calls_characters() {
+        assert_eq!(grapheme_boundaries("e\u{0301}x").collect::<Vec<_>>(), [0, 3, 4]);
+        assert_eq!(grapheme_boundaries("\u{1F1EF}\u{1F1F5}").collect::<Vec<_>>(), [0, 8]);
+        assert_eq!(grapheme_boundaries("").collect::<Vec<_>>(), [0]);
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+        assert_eq!(grapheme_boundaries(family).collect::<Vec<_>>(), [0, family.len()]);
+    }
+
+    #[test]
+    fn each_character_says_whether_a_column_stands_it_upright_or_turns_it() {
+        // The ideographic comma, the prolonged sound mark and the corner
+        // bracket stand upright for the face's vertical form to turn.
+        for character in ['中', '\u{3001}', '\u{30FC}', '\u{300C}'] {
+            assert_eq!(orientation(character), Orientation::Upright, "{character}");
+        }
+        for character in ['a', '('] {
+            assert_eq!(orientation(character), Orientation::Sideways, "{character}");
+        }
+    }
+
+    #[test]
+    fn white_space_excludes_the_no_break_spaces() {
+        for character in [' ', '\t', '\n', '\u{3000}'] {
+            assert!(is_white_space(character), "{character:?}");
+        }
+        for character in ['\u{A0}', '\u{2007}', '\u{202F}', 'a'] {
+            assert!(!is_white_space(character), "{character:?}");
+        }
+    }
+
+    #[test]
+    fn every_character_that_must_end_its_line_says_so_and_no_other_does() {
+        for character in ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{B}', '\u{C}'] {
+            assert!(is_hard_line_break(character), "{character:?}");
+        }
+        for character in [' ', '\t', 'a'] {
+            assert!(!is_hard_line_break(character), "{character:?}");
+        }
+    }
+}

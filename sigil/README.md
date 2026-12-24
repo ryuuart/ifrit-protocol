@@ -384,10 +384,6 @@ listed here.
   new place; and an element is stroked with a brush only by a step of the
   sketch's own. A shape is painted and
   cut to, not laid out or hit: those read the box.
-- `sigil-text`'s own engine, the modules beside the Parley adapter that
-  no caller reaches yet, keeps a registry of faces made from font files'
-  bytes. The rule has it find the machine's fonts by family name, as the
-  adapter does.
 - `sigil.elements` resolves styles, steps transitions and walks what is
   painted in Python, one element at a time, and painting one change
   visits every unchanged element beside the path to it. The rule has a
@@ -404,8 +400,8 @@ listed here.
 - Every crate returns `sigil_core::Error`, one struct that carries a
   message. The rule has each crate name its failures in an error type of
   its own.
-- `sigil-text` names its modules `name/mod.rs`. The rule is `name.rs`
-  beside `name/`.
+- `sigil-text` holds its adapter in `over_parley/mod.rs`. The rule is
+  `over_parley.rs` beside `over_parley/`.
 - `sigil-compositor`, `sigil-world` and `sigil-syphon` take and return
   `wgpu` types and do not re-export `wgpu`. The functions the page engine
   calls back in `sigil-page` are `unsafe` and state no `# Safety`.

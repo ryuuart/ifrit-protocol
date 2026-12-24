@@ -6,7 +6,10 @@ Shaping, bidirectional reordering, font matching and line breaking are
 Parley's. This crate is the adapter that makes text one more thing a
 picture records, and that keeps what Parley found within an author's
 reach: every glyph, the cluster and the word it belongs to, its outline,
-and where each line may go.
+and where each line may go. Beside the adapter the crate has a caller's own
+rules for the ends of a line, a `Kinsoku`, and what it asks of Unicode
+itself: where text standing in a column may break and what is one character
+of it. The places a word may be hyphenated are the `hyphenation` crate's.
 
 - **`Fonts`** is the fonts installed on this machine, searched when it
   is made. `families` lists them and `has` asks about one. A style names

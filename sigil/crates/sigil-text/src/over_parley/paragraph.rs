@@ -11,12 +11,12 @@ use parley::{
 };
 use sigil_core::Color;
 
+use crate::Kinsoku;
 use crate::over_parley::standing::JOINER;
 use crate::over_parley::{
     Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline,
 };
-use crate::paragraph::Kinsoku;
 
 /// Whether a face drawn for several sizes is set in the drawing for the
 /// size of the type. The names are those of the CSS `font-optical-sizing`
