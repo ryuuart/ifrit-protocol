@@ -359,9 +359,10 @@ A box counts as a letter does. The space that stays is of the style and of the
 byte its run starts at, and everything a layout says is of the text as it was
 written, white space that is left out being of the line before it.
 
-White space that is kept hangs past the end of a line, but with
+White space that is kept hangs past the end of a line that breaks at it, and
+past that of a paragraph's last where there is no room for it. None hangs with
 `WhiteSpaceCollapse::BreakSpaces`, which has every space take its room and lets
-a line break after each, and where the lines do not wrap.
+a line break after each, nor where the lines do not wrap.
 
 The values of the CSS `white-space` property are each a pair of this and
 `text_wrap_mode`: `normal` is `Collapse` and `Wrap`, `nowrap` is `Collapse` and

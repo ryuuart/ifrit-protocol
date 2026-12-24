@@ -20,8 +20,8 @@ pub enum WhiteSpaceCollapse {
     /// Any run of them is one space, and none at the start or the end of the
     /// text.
     Collapse,
-    /// All are set, and those at the end of a line hang past it where lines
-    /// wrap.
+    /// All are set, and those a line that wraps has no room for at its end hang
+    /// past it.
     #[default]
     Preserve,
     /// Every break is kept. Spaces and tabs are one space, and none on either
@@ -236,9 +236,10 @@ mod tests {
             let second = if wrap == Wrap::Wrap { [(3, 6.0), (5, 12.0)] } else { [(3, 3.0), (4, 15.0)] };
             assert_eq!(lines, [&[(0, 15.0)], &second[..]].concat(), "{wrap:?}");
         }
-        // Where lines do not wrap, spaces at the end are part of the line.
-        let mut own = paragraph("ab  ", WhiteSpaceCollapse::Preserve);
-        assert_eq!(own.layout(&mut fonts()).lines[0].width, 12.0);
+        // At the end of the text what there is room for is part of the line,
+        // and all of it where lines do not wrap.
+        let mut own = Paragraph { width: Some(14.0), ..paragraph("ab  ", WhiteSpaceCollapse::Preserve) };
+        assert_eq!(own.layout(&mut fonts()).lines[0].width, 14.0);
         own.style.text_wrap_mode = TextWrapMode::Nowrap;
         assert_eq!(own.layout(&mut fonts()).lines[0].width, 18.0);
     }
