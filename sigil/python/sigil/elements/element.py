@@ -300,8 +300,6 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
             key = declared.pop("key")
         if "classes" in declared:
             classes = declared.pop("classes")
-        if "paint" in declared:
-            paint = declared.pop("paint")
         if "layout" in declared:
             layout = declared.pop("layout")
         if "sheet" in declared:
@@ -425,23 +423,23 @@ def _gather(children, gathered: list) -> None:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
 
 
-def box(*children, **declared) -> Element:
+def box(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children stack downward."""
-    return _described(_new(Element), BOX, children, None, None, declared)
+    return _described(_new(Element), BOX, children, None, None, declared, paint=paint)
 
 
 #: A box whose children stack downward, named for what it does.
 column = box
 
 
-def row(*children, **declared) -> Element:
+def row(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children run across."""
-    return _described(_new(Element), ROW, children, None, None, declared)
+    return _described(_new(Element), ROW, children, None, None, declared, paint=paint)
 
 
-def grid(*children, **declared) -> Element:
+def grid(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
-    return _described(_new(Element), GRID, children, None, None, declared)
+    return _described(_new(Element), GRID, children, None, None, declared, paint=paint)
 
 
 def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
@@ -499,7 +497,8 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
                                     and move is None and by == "glyphs")
                else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
                                                   paragraph_spacing, move, by)))
-    return _described(_new(Element), TEXT, None, content, options, declared)
+    return _described(_new(Element), TEXT, None, content, options, declared,
+                      paint=declared.pop("paint", None))
 
 
 # What a text is set by when its call states nothing of how.
@@ -508,7 +507,7 @@ _TEXT_AS_UNASKED = MappingProxyType({"wrap": "wrap", "max_lines": None, "ellipsi
                                      "move": None, "by": "glyphs"})
 
 
-def canvas(draw: Callable, **declared) -> Element:
+def canvas(draw: Callable, *, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
 
     The graphics starts in the type and ink of the element: its fill is
@@ -517,10 +516,10 @@ def canvas(draw: Callable, **declared) -> Element:
     """
     if not callable(draw):
         raise TypeError("canvas takes a function of a graphics")
-    return _described(_new(Element), CANVAS, None, draw, None, declared)
+    return _described(_new(Element), CANVAS, None, draw, None, declared, paint=paint)
 
 
-def image(source, **declared) -> Element:
+def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """An image, or what a maker makes, stretched over the element's content.
 
     With no size declared the element is as large as the source: an
@@ -534,7 +533,7 @@ def image(source, **declared) -> Element:
     :func:`sigil.io.image`, and anything else is refused here.
     """
     IMAGE.natural(source)
-    return _described(_new(Element), IMAGE, None, source, None, declared)
+    return _described(_new(Element), IMAGE, None, source, None, declared, paint=paint)
 
 
 def each(items: Iterable, component: Callable) -> list[Element]:

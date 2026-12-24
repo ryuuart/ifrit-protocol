@@ -91,10 +91,48 @@ class Placed:
                  "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
                  "_located", "_released", "_changing", "_leaving", "_pinned", "__weakref__")
 
+    #: The description this was last given, or an earlier one that equals
+    #: it in all it holds.
+    element: _Element
+    parent: Placed | None
+    children: list[Placed]
+    #: The type and ink in force here: what the element and the rules
+    #: that match it state, over what the element it is in has, every
+    #: length in units.
+    inherited: dict[str, Any]
+    #: The element's own paint declarations over those of the rules
+    #: that match it, every length in units. It is the very dict the
+    #: element holds when no rule matches and it states no em or rem,
+    #: so it is read and never written, as :attr:`inherited`, which the
+    #: elements in it share, and :attr:`shows` are: :meth:`set` is how
+    #: a declaration is changed.
+    own: dict[str, Any]
+    #: What the element shows, ``element.content``, with every length
+    #: its spans state in units. It is ``element.content`` itself when
+    #: no span in it states an em or a rem.
+    shows: Any
+    #: The rules of the sheets in force that match the element, weakest
+    #: first: where what it was not given itself came from.
+    rules: tuple[sheets.Rule, ...]
+    #: What the element's kind last said its content's size depends on.
+    depends: Any
+    #: The kind's own workings for this element, emptied when
+    #: :attr:`depends` changes.
+    state: dict[Any, Any]
+    #: The layout's own: whatever it keeps for this element.
+    handle: Any
+    #: The element's layout settings, over those of the rules that
+    #: match it, as the tree's layout read them: an object of the
+    #: layout's ``Settings`` class. The box layout's hold every length
+    #: in px.
+    settings: Any
+    #: Where the layout last put the element, from the corner of the
+    #: box it is in. A sketch reads :attr:`bounds`, which is this on
+    #: the surface and is brought up to date first.
+    place: Place
+
     def __init__(self, tree: Any, element: _Element, parent: Placed | None):
-        #: The description this was last given, or an earlier one that equals
-        #: it in all it holds.
-        self.element: _Element = element
+        self.element = element
         # The description last given that equals ``element`` in all it
         # holds, while what is mounted here is what both describe; else
         # ``None``. Given again, it is known without being compared. It is
@@ -103,43 +141,18 @@ class Placed:
         # when it was last gone into and when it was last passed over, so
         # parts one in another may keep elements of as many descriptions.
         self._given: _Element | None = None
-        self.parent: Placed | None = parent
-        self.children: list[Placed] = []
+        self.parent = parent
+        self.children = []
         self._offset = (0.0, 0.0)
-        #: The type and ink in force here: what the element and the rules
-        #: that match it state, over what the element it is in has, every
-        #: length in units.
-        self.inherited: dict[str, Any] = {}
-        #: The element's own paint declarations over those of the rules
-        #: that match it, every length in units. It is the very dict the
-        #: element holds when no rule matches and it states no em or rem,
-        #: so it is read and never written, as :attr:`inherited`, which the
-        #: elements in it share, and :attr:`shows` are: :meth:`set` is how
-        #: a declaration is changed.
-        self.own: dict[str, Any] = element._own
-        #: What the element shows, ``element.content``, with every length
-        #: its spans state in units. It is ``element.content`` itself when
-        #: no span in it states an em or a rem.
-        self.shows: Any = element.content
-        #: The rules of the sheets in force that match the element, weakest
-        #: first: where what it was not given itself came from.
-        self.rules: tuple[sheets.Rule, ...] = ()
-        #: What the element's kind last said its content's size depends on.
-        self.depends: Any = None
-        #: The kind's own workings for this element, emptied when
-        #: :attr:`depends` changes.
-        self.state: dict[Any, Any] = {}
-        #: The layout's own: whatever it keeps for this element.
-        self.handle: Any = None
-        #: The element's layout settings, over those of the rules that
-        #: match it, as the tree's layout read them: an object of the
-        #: layout's ``Settings`` class. The box layout's hold every length
-        #: in px.
-        self.settings: Any = None
-        #: Where the layout last put the element, from the corner of the
-        #: box it is in. A sketch reads :attr:`bounds`, which is this on
-        #: the surface and is brought up to date first.
-        self.place: Place = Place()
+        self.inherited = {}
+        self.own = element._own
+        self.shows = element.content
+        self.rules = ()
+        self.depends = None
+        self.state = {}
+        self.handle = None
+        self.settings = None
+        self.place = Place()
         self._tree = tree
         self._origin = (0.0, 0.0)
         # The sizes of the element's own type and of the root's when the

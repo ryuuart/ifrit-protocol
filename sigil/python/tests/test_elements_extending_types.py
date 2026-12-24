@@ -5,17 +5,15 @@ over, so they are held where the package states them: a checker reads the
 same annotations as :func:`typing.get_type_hints` does here.
 """
 
-import ast
-import inspect
-import textwrap
+import dataclasses
 import typing
 from typing import Any
 
 import pytest
 
 from sigil import Graphics, Path
-from sigil.elements import LAYOUT, BoxLayout, BoxSettings, Element, Kind, Layout, Place, Placed, Tree, box, paint
-from sigil.elements import placed as placing
+from sigil.elements import (LAYOUT, BoxLayout, BoxSettings, Element, Kind, Layout, Place, Placed, Tree, box, canvas, column, grid,
+                            image, paint, row)
 
 SIZE = tuple[float, float]
 RECTANGLE = tuple[float, float, float, float]
@@ -52,15 +50,8 @@ def test_a_measure_of_a_placed_element_says_its_type(name, answered):
     assert hints(getattr(Placed, name).fget)["return"] == answered
 
 
-def fields() -> dict[str, object]:
-    """The types a placed element's own fields are given where it is made."""
-    made = ast.parse(textwrap.dedent(inspect.getsource(Placed.__init__)))
-    return {node.target.attr: eval(ast.unparse(node.annotation), vars(placing))
-            for node in ast.walk(made) if isinstance(node, ast.AnnAssign)}
-
-
 def test_a_field_of_a_placed_element_says_its_type():
-    stated = fields()
+    stated = hints(Placed)
     assert {name for name in Placed.__slots__ if not name.startswith("_")} <= stated.keys()
     assert stated["own"] == stated["inherited"] == dict[str, Any]
     assert stated["children"] == list[Placed] and stated["parent"] == Placed | None and stated["place"] is Place
@@ -69,7 +60,7 @@ def test_a_field_of_a_placed_element_says_its_type():
 
 
 def test_what_a_placed_element_says_of_its_description_is_what_an_element_has():
-    described = fields()["element"]
+    described = hints(Placed)["element"]
     told = {name for name in vars(described) if not name.startswith("_")}
     has = {name for name in {*Element.__slots__, *vars(Element)} if not name.startswith("_")}
     assert told == has
@@ -97,9 +88,7 @@ def test_an_arrange_answers_placed_elements_or_nothing():
 
 def test_the_settings_of_a_box_are_a_class_an_editor_completes():
     assert typing.get_type_hints(BoxLayout)["Settings"] == typing.ClassVar[type[BoxSettings]]
-    # A checker reads the class as it is written and never runs what would make one.
-    (written,) = ast.parse(inspect.getsource(BoxSettings)).body
-    named = {field.target.id for field in written.body if isinstance(field, ast.AnnAssign)}
+    named = {field.name for field in dataclasses.fields(BoxSettings)}
     assert named == LAYOUT, (f"write in BoxSettings a field for each of {sorted(LAYOUT - named)}, "
                              f"and none for {sorted(named - LAYOUT)}")
     # One of the fields is called float, which leaves the type of that name what it is in the others.
@@ -120,6 +109,14 @@ def test_a_step_is_a_public_type_of_the_graphics_and_the_placed_element():
     assert {"Step", "Shape"} <= set(paint.__all__)
     assert typing.get_args(paint.Step) == ([Graphics, Placed], object)
     assert hints(Element.__init__)["paint"] == paint.Step | typing.Sequence[paint.Step] | None
+
+
+@pytest.mark.parametrize("maker", [box, column, row, grid, canvas, image])
+def test_a_maker_of_an_element_says_that_paint_takes_steps(maker):
+    assert hints(maker)["paint"] == hints(Element.__init__)["paint"]
+    element = maker(lambda graphics: None, paint=paint.box) if maker is canvas else \
+        maker(Graphics(4, 4), paint=paint.box) if maker is image else maker(paint=paint.box)
+    assert element.painters == (paint.box,) and "paint" not in element.declared
 
 
 @pytest.mark.parametrize("step", [paint.box, paint.content, paint.children, paint.strokes, paint.outline,
