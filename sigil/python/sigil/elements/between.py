@@ -47,7 +47,7 @@ _NOTHING = (0.0, 0.0, 0.0, 0.0)
 
 # The declarations whose value is a colour, or one for each side.
 _COLOURS = frozenset({"background", "color", "outline_color", "border_color", "border_top_color", "border_right_color",
-                      "border_bottom_color", "border_left_color", "text_decoration_color"})
+                      "border_bottom_color", "border_left_color", "text_decoration_color", "text_emphasis_color"})
 
 # What an element that states none of these has.
 _UNSTATED = {
@@ -58,7 +58,8 @@ _UNSTATED = {
     "object_position": _CENTRE,
     "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
     "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
-    "horizontal_scale": 1.0, "text_decoration_color": CURRENT, "tab_size": 8.0, "hyphenate_limit_zone": 0.0,
+    "horizontal_scale": 1.0, "text_decoration_color": CURRENT, "text_emphasis_color": CURRENT,
+    "tab_size": 8.0, "hyphenate_limit_zone": 0.0,
     "text_indent": 0.0, "last_line_indent": 0.0, "line_height_step": 0.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
@@ -81,7 +82,7 @@ _LINES = re.compile(r"grid_(?:row|column)(?:_start|_end)?$")
 _COUNTS = {"column_count": 1.0, "orphans": 1.0, "widows": 1.0, "hyphenate_limit_lines": 0.0}
 # The settings whose text says no lengths, so that there is nothing between two of them though both have numbers in them.
 _SAID = frozenset({"font_family", "font_feature_settings", "hyphenate_character", "hyphenate_limit_chars",
-                   "text_combine_upright", "no_line_start", "no_line_end"})
+                   "text_combine_upright", "text_emphasis_style", "no_line_start", "no_line_end"})
 # How many times less than both its ends an ``aspect_ratio`` on its way may come to.
 _NARROWEST = 100.0
 # The settings that take one part for every side, or two, three or four.

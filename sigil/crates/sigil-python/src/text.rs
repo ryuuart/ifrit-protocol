@@ -3,13 +3,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyIndexError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedStr;
 use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
-    Align, Along, Distance, Exclusions, FontError, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Side, Span,
+    Align, Along, Distance, Exclusions, FontError, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Ruby, Side, Span,
     Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextJustify, Wrap, WritingMode,
     parse_variation_settings,
 };
@@ -20,7 +20,7 @@ use crate::picture::{Picture, paint, stroke};
 
 mod style;
 
-use style::{DECORATION_STYLES, SPAN_STYLE, STYLE, Whole, named, read_style, vertical_align};
+use style::{DECORATION_STYLES, Of, SPAN_STYLE, STYLE, Whole, named, read_style, vertical_align};
 
 /// The fonts installed on this machine and those registered here. They set
 /// one text at a time.
@@ -316,7 +316,9 @@ pub(crate) fn hyphenate(text: &str, lang: &str) -> PyResult<String> {
 /// the next. `inline_boxes` are the room for what the author draws at each
 /// U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
 /// name, how far above the baseline the box stands or that as a percentage
-/// of the height of its line. `text_align_last` is
+/// of the height of its line. `ruby` are texts set small beside parts of the
+/// text, each `(start, end, text, style)` over a range of characters.
+/// `text_align_last` is
 /// where the last line of each paragraph sits, auto or an alignment,
 /// `text_justify` where justified lines open, and `text_box_trim` and
 /// `text_box_edge` which ends are cut back to the letters and to which of
@@ -335,7 +337,8 @@ impl Paragraph {
     #[new]
     #[pyo3(signature = (text, style, spans=None, text_align="start", text_wrap="wrap", max_lines=None,
                         ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0, inline_boxes=Vec::new(),
-                        text_align_last="auto", text_justify="auto", text_box_trim="none", text_box_edge="auto"))]
+                        text_align_last="auto", text_justify="auto", text_box_trim="none", text_box_edge="auto",
+                        ruby=Vec::new()))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         text: &str,
@@ -352,6 +355,7 @@ impl Paragraph {
         text_justify: &str,
         text_box_trim: &str,
         text_box_edge: &str,
+        ruby: Vec<(usize, usize, String, Bound<'_, PyDict>)>,
     ) -> PyResult<Self> {
         let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
         let wrap = named(&TEXT_WRAPS, text_wrap, "a way to wrap text")?;
@@ -381,13 +385,17 @@ impl Paragraph {
         for (start, end, style) in spans.unwrap_or_default() {
             read.push(Span {
                 range: byte(start)..byte(end.max(start)),
-                style: read_style(&style, None)?,
+                style: read_style(&style, Of::Span)?,
             });
         }
+        let ruby = ruby.into_iter().map(|(start, end, text, style)| {
+            Ok(Ruby { range: byte(start)..byte(end.max(start)), text, style: read_style(&style, Of::Annotation)? })
+        });
+        let ruby = ruby.collect::<PyResult<Vec<Ruby>>>()?;
         let mut whole = Whole::default();
         // No word says whether a Han character stands off a letter, so none does.
         let initial = Style { text_autospace: TextAutospace::NONE, ..Style::default() };
-        let style = initial.with(&read_style(style, Some(&mut whole))?);
+        let style = initial.with(&read_style(style, Of::Text(&mut whole))?);
         let mut characters = vec![0; text.len() + 1];
         for (character, start) in starts.iter().enumerate() {
             characters[*start] = character;
@@ -396,6 +404,7 @@ impl Paragraph {
             text: text.to_owned(),
             style,
             spans: read,
+            ruby,
             align,
             text_align_last,
             text_justify,
@@ -580,6 +589,27 @@ impl TextLayout {
             .collect()
     }
 
+    /// Each text set small beside a line, and the marks beside each stretch of
+    /// a line in one style, as `(line, start, end, x, y, width, height)`, with
+    /// `start` and `end` in characters.
+    #[allow(clippy::type_complexity)]
+    fn annotations(&self) -> Vec<(usize, usize, usize, f64, f64, f64, f64)> {
+        let read = |annotation: &sigil_text::Annotation| {
+            let (text, rect) = (&annotation.text, annotation.rect);
+            let (start, end) = (self.character(text.start), self.character(text.end));
+            (annotation.line, start, end, rect.x0, rect.y0, rect.width(), rect.height())
+        };
+        self.inner.annotations.iter().map(read).collect()
+    }
+
+    /// The outline of what is set beside a line, by its place among
+    /// `annotations`, in the layout's coordinates.
+    fn annotation_outline(&self, index: usize) -> PyResult<Path> {
+        let annotation = self.inner.annotations.get(index);
+        let annotation = annotation.ok_or_else(|| PyIndexError::new_err(format!("the layout has no annotation {index}")))?;
+        Ok(Path { inner: annotation.outline() })
+    }
+
     /// Whether the lines are columns that read downward.
     #[getter]
     fn vertical(&self) -> bool {
@@ -635,7 +665,7 @@ impl TextLayout {
     }
 
     /// Records the whole layout into a picture: the lines under the letters,
-    /// the letters, then the lines through them. With `paint` all of it takes
+    /// the letters, the lines through them, then what is set beside them. With `paint` all of it takes
     /// that paint, whose coordinates are the layout's own, but a run or a line
     /// whose colour a span stated: that keeps its colour, and with
     /// `over_spans` takes the paint like the rest. With `stroke_width` the

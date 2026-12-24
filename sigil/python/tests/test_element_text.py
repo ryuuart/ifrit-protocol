@@ -87,8 +87,8 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
     assert box(span("a", font_weight=700)).children[0] == text(span("a", font_weight=700))
     # A span lies under the spans inside it, and its colour is the one its stretch is painted in.
     mixed = span("a", span("bc", span("d", color="#0000ff"), font_size=20, color="#ff0000"), "e", [None, "f"])
-    assert flat(mixed) == ("abcdef", ((1, 4, {"font_size": 20, "color": "#ff0000"}), (3, 4, {"color": "#0000ff"})))
-    assert flat(span("a", span("", color="#ff0000"))) == ("a", ())
+    assert flat(mixed) == ("abcdef", ((1, 4, {"font_size": 20, "color": "#ff0000"}), (3, 4, {"color": "#0000ff"})), ())
+    assert flat(span("a", span("", color="#ff0000"))) == ("a", (), ())
 
     tree = Tree(200, 60, font_family=instrument, font_size=10, line_height=1.0, color="#ffffff", align_items="start")
     tree.render([text(mixed, key="mixed"), text("ab ", span("cd ef", color="#00ff00"), key="broken", width=40),
@@ -586,6 +586,7 @@ def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_
         "hyphenate_limit_lines": [0, 1, "no-limit"], "hyphenate_limit_zone": ["60%", "2em", 0],
         "direction": ["rtl", "ltr"], "text_indent": ["1em", "0.5rem hanging", "7px each-line hanging", 0],
         "last_line_indent": ["1em", 5, 0], "tab_stops": [[60], [("2em", "right", ".")], []],
+        "text_emphasis": ["dot", "open #ff0000", "none"],
         "line_height_step": ["2em", 7, 0], "justification_limits": [dict(letter_spacing=(-0.1, 0.1)), {}],
     }
 

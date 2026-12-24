@@ -224,7 +224,7 @@ class _Text(Kind):
         style = {name: value for name, value in inherited.items() if name in TYPE or name == decorating.AROUND}
         # What it shows with its spans' lengths in units, as the tree
         # resolved them, and of each span's colour only whether it states one.
-        string, stretches = flat(placed.shows)
+        string, stretches, ruby = flat(placed.shows)
         if stretches:
             stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
                               for start, end, stated in stretches)
@@ -238,6 +238,7 @@ class _Text(Kind):
             options["text_box_trim"] = placed.own["text_box_trim"]
         # An em is times the size of the text's own type.
         options["paragraph_spacing"] = lengths.resolved(options["paragraph_spacing"], *placed._sizes)
+        options["ruby"] = ruby
         return (string, stretches, options, style)
 
     @staticmethod

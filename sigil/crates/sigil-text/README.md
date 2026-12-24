@@ -311,8 +311,8 @@ cuts out.
 
 `Layout::annotations` holds what comes of it, an **`Annotation`** for each base
 that is set, with its line, the bytes of the base, its glyph runs and the room it takes.
-They are drawn with the layout and are in `Layout::outline`, but are not among its
-`runs` nor its `glyphs()`. One takes the colour the base's span states, and is
+They are drawn with the layout and are in `Layout::outline`, each by itself in
+`Annotation::outline`, but are not among its `runs` nor its `glyphs()`. One takes the colour the base's span states, and is
 painted with it, unless it states a colour itself.
 
 ## Emphasis marks

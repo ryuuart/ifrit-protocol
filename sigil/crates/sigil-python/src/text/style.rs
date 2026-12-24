@@ -9,23 +9,26 @@ use sigil_core::Color;
 use sigil_text::{
     Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
     FontVariantLigatures, FontVariantNumeric, FontVariantPosition, HangingPunctuation, HyphenateCharacter,
-    HyphenateLimitChars, HyphenateLimitZone, JustificationLimits, Kerning, LineBreak, LineHeight, OpticalSizing,
-    OverflowWrap, Partial, SpacingTrim, TabAlign, TabSize, TabStop, TextCombineUpright, TextDecorationLine,
-    TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextIndent, TextOrientation, TextTransform,
+    HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, JustificationLimits, Kerning,
+    LineBreak, LineHeight, OpticalSizing, OverflowWrap, Partial, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim,
+    TabAlign, TabSize, TabStop, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
+    TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextOrientation, TextTransform,
     TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak,
 };
 
 use crate::convert::color;
 
 /// The properties a text style holds, in the order a refusal lists them.
-pub(super) const STYLE: [&str; 54] = [
+pub(super) const STYLE: [&str; 61] = [
     "font_family", "font_size", "font_weight", "font_style", "font_synthesis", "font_stretch", "horizontal_scale",
     "line_height", "letter_spacing", "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
     "font_feature_settings", "font_variant_position", "font_variant_caps", "font_variant_numeric",
     "font_variant_ligatures", "font_variant_east_asian", "font_variant_emoji", "text_transform", "text_spacing_trim",
     "lang", "line_break", "text_orientation", "text_combine_upright", "font_smooth", "color", "text_decoration_line",
     "text_decoration_style", "text_decoration_color", "text_decoration_thickness", "text_underline_offset",
-    "text_underline_position", "text_decoration_skip_ink", "no_line_start", "no_line_end", "hanging_punctuation",
+    "text_underline_position", "text_decoration_skip_ink", "ruby_position", "ruby_align", "ruby_overhang",
+    "text_emphasis_style", "text_emphasis_color", "text_emphasis_position", "initial_letter_wrap",
+    "no_line_start", "no_line_end", "hanging_punctuation",
     "line_margin", "word_break", "overflow_wrap", "text_wrap_mode", "white_space_collapse", "tab_size",
     "hyphenate_character", "hyphenate_limit_chars", "hyphenate_limit_lines", "hyphenate_limit_zone", "direction",
     "text_indent", "last_line_indent", "tab_stops", "line_height_step", "justification_limits",
@@ -33,7 +36,15 @@ pub(super) const STYLE: [&str; 54] = [
 
 /// The properties a span of a text holds beside those of [`STYLE`], which say
 /// how it stands against the text it is in.
-pub(super) const SPAN_STYLE: [&str; 1] = ["vertical_align"];
+pub(super) const SPAN_STYLE: [&str; 2] = ["vertical_align", "initial_letter"];
+
+/// The properties the annotation of a ruby does not hold beside those of
+/// [`SPAN_STYLE`] and of the lines of a whole text: nothing stands beside it,
+/// and it is one line whatever white space is in it.
+const BESIDE: [&str; 6] = [
+    "text_emphasis_style", "text_emphasis_color", "text_emphasis_position", "initial_letter_wrap",
+    "white_space_collapse", "text_wrap_mode",
+];
 
 /// Where a box or a span stands against the line it is in, each by its CSS name.
 const VERTICAL_ALIGNS: [(&str, VerticalAlign); 8] = [
@@ -80,6 +91,26 @@ const VARIANT_CAPS: [(&str, FontVariantCaps); 7] = [
     ("unicase", FontVariantCaps::Unicase),
     ("titling-caps", FontVariantCaps::TitlingCaps),
 ];
+
+/// Which side of its base an annotation is on, each by its CSS name.
+const RUBY_POSITIONS: [(&str, RubyPosition); 3] =
+    [("alternate", RubyPosition::Alternate), ("over", RubyPosition::Over), ("under", RubyPosition::Under)];
+
+/// How a base and its annotation stand in the room of the wider, each by its CSS name.
+const RUBY_ALIGNS: [(&str, RubyAlign); 4] = [
+    ("space-around", RubyAlign::SpaceAround),
+    ("space-between", RubyAlign::SpaceBetween),
+    ("center", RubyAlign::Center),
+    ("start", RubyAlign::Start),
+];
+
+/// What an annotation wider than its base stands over, each by its CSS name.
+const RUBY_OVERHANGS: [(&str, RubyOverhang); 3] =
+    [("auto", RubyOverhang::Auto), ("spaces", RubyOverhang::Spaces), ("none", RubyOverhang::None)];
+
+/// Which lines beside an initial go by the shape of its letter, each by its CSS name.
+const INITIAL_LETTER_WRAPS: [(&str, InitialLetterWrap); 3] =
+    [("none", InitialLetterWrap::None), ("first", InitialLetterWrap::First), ("all", InitialLetterWrap::All)];
 
 /// Whether a character is drawn as text or as an emoji, each by its CSS name.
 const VARIANT_EMOJIS: [(&str, FontVariantEmoji); 4] = [
@@ -409,20 +440,53 @@ fn thickness(value: &Bound<'_, PyAny>) -> PyResult<TextDecorationThickness> {
     }
 }
 
-/// The colour of the lines drawn with the letters, or `None` for that of the letters.
-fn decoration_color(value: &Bound<'_, PyAny>) -> PyResult<Option<Color>> {
+/// The colour of the lines or the marks drawn with the letters, or `None` for that of the letters.
+fn color_beside(value: &Bound<'_, PyAny>) -> PyResult<Option<Color>> {
     if value.extract::<PyBackedStr>().is_ok_and(|written| written.trim().eq_ignore_ascii_case("currentcolor")) {
         return Ok(None);
     }
     color(value).map(Some)
 }
 
+/// What a style is of, which is what says the properties it may hold.
+pub(super) enum Of<'a> {
+    /// A whole text, with where the properties of its lines are read into.
+    Text(&'a mut Whole),
+    Span,
+    /// The annotation of a ruby.
+    Annotation,
+}
+
+impl Of<'_> {
+    /// Why `name`, a property a style may hold, is none of what this is, if it is none.
+    fn refuses(&self, name: &str) -> Option<String> {
+        match self {
+            Self::Text(_) if name == "vertical_align" => {
+                Some("'vertical_align' is of a span and the text it is in: a whole text does not state it".into())
+            }
+            Self::Text(_) if name == "initial_letter" => Some(
+                "'initial_letter' is of a span that starts a text or a paragraph of it: a whole text does not state it".into(),
+            ),
+            Self::Span if WHOLE.contains(&name) => {
+                Some(format!("'{name}' is of a whole text and its lines: a span of the text does not state it"))
+            }
+            Self::Annotation if [&WHOLE[..], &SPAN_STYLE, &BESIDE].iter().any(|names| names.contains(&name)) => Some(format!(
+                "'{name}' is not of the annotation of a ruby, which is one line by itself with nothing beside it"
+            )),
+            _ => None,
+        }
+    }
+}
+
 /// The properties a style dictionary may hold, as a partial style, with
-/// those of the whole text read into `whole`, which a span has none of.
-pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyResult<Partial> {
+/// those of the lines of a whole text read into what `of` has for them.
+pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<Partial> {
     let mut partial = Partial::default();
     for (key, value) in style.iter() {
         let key: String = key.extract()?;
+        if let Some(refusal) = of.refuses(&key) {
+            return Err(PyValueError::new_err(refusal));
+        }
         match key.as_str() {
             "font_family" => partial.family = Some(value.extract()?),
             "font_size" => partial.size = Some(value.extract()?),
@@ -587,7 +651,7 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
                 let name: String = value.extract()?;
                 partial.text_decoration_style = Some(named(&DECORATION_STYLES, &name, "a 'text_decoration_style'")?);
             }
-            "text_decoration_color" => partial.text_decoration_color = Some(decoration_color(&value)?),
+            "text_decoration_color" => partial.text_decoration_color = Some(color_beside(&value)?),
             "text_decoration_thickness" => partial.text_decoration_thickness = Some(thickness(&value)?),
             "text_underline_offset" => {
                 let read = reach("text_underline_offset", &value, &[("auto", ())], "how far an underline is moved")?;
@@ -609,22 +673,56 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
                 let name: String = value.extract()?;
                 partial.text_decoration_skip_ink = Some(named(&SKIP_INKS, &name, "a 'text_decoration_skip_ink'")?);
             }
-            "vertical_align" => match &whole {
-                None => partial.vertical_align = Some(vertical_align(&value, "a way a span stands in its line")?),
-                Some(_) => {
-                    return Err(PyValueError::new_err(
-                        "'vertical_align' is of a span and the text it is in: a whole text does not state it",
-                    ));
+            "ruby_position" => {
+                let name: String = value.extract()?;
+                partial.ruby_position = Some(named(&RUBY_POSITIONS, &name, "a 'ruby_position'")?);
+            }
+            "ruby_align" => {
+                let name: String = value.extract()?;
+                partial.ruby_align = Some(named(&RUBY_ALIGNS, &name, "a 'ruby_align'")?);
+            }
+            "ruby_overhang" => {
+                let name: String = value.extract()?;
+                partial.ruby_overhang = Some(named(&RUBY_OVERHANGS, &name, "a 'ruby_overhang'")?);
+            }
+            "text_emphasis_style" => {
+                partial.text_emphasis_style = Some(worded(
+                    &value,
+                    TextEmphasisStyle::parse,
+                    "a 'text_emphasis_style'",
+                    "none, or one of dot, circle, double-circle, triangle and sesame, with filled or open beside it or \
+                     alone, or a character of your own in quotes, such as '\"x\"'",
+                )?);
+            }
+            "text_emphasis_color" => partial.text_emphasis_color = Some(color_beside(&value)?),
+            "text_emphasis_position" => {
+                partial.text_emphasis_position = Some(worded(
+                    &value,
+                    TextEmphasisPosition::parse,
+                    "a 'text_emphasis_position'",
+                    "over or under, and beside it right or left, which is where the marks of a column are, such as \
+                     'under left'",
+                )?);
+            }
+            "initial_letter_wrap" => {
+                let name: String = value.extract()?;
+                partial.initial_letter_wrap = Some(named(&INITIAL_LETTER_WRAPS, &name, "an 'initial_letter_wrap'")?);
+            }
+            "initial_letter" => {
+                partial.initial_letter = worded(
+                    &value,
+                    |written| if written.trim() == "normal" { Some(None) } else { InitialLetter::parse(written).map(Some) },
+                    "an 'initial_letter'",
+                    "normal, or how many lines tall it is, 1 or more, and beside it the line it stands on, drop or raise, \
+                     such as 3, '3 2' or '3 raise'",
+                )?;
+            }
+            "vertical_align" => partial.vertical_align = Some(vertical_align(&value, "a way a span stands in its line")?),
+            name if WHOLE.contains(&name) => {
+                if let Of::Text(whole) = &mut of {
+                    whole.read(name, &value)?;
                 }
-            },
-            name if WHOLE.contains(&name) => match &mut whole {
-                Some(whole) => whole.read(name, &value)?,
-                None => {
-                    return Err(PyValueError::new_err(format!(
-                        "'{key}' is of a whole text and its lines: a span of the text does not state it"
-                    )));
-                }
-            },
+            }
             other => {
                 return Err(PyValueError::new_err(format!(
                     "'{other}' is not a text style property: use {}",

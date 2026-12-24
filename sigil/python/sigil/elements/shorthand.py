@@ -2,7 +2,8 @@
 
 A ``border`` states a width, a style and a colour, a ``transition`` what
 changes and how, a ``text_decoration`` the lines drawn with a text and
-how they look, and a ``white_space`` what is left of the white space of a
+how they look, a ``text_emphasis`` the mark beside its characters and its
+colour, and a ``white_space`` what is left of the white space of a
 text and whether its lines break to fit. An element and a rule keep the declarations stated and none
 of these names, so that whichever was written last decides.
 """
@@ -23,7 +24,12 @@ NAMES = border._WHOLE.keys() | {"transition"} | typesetting._SHORTHANDS.keys()
 #: and as what, is known of them together. What any other is read as depends
 #: on none of them.
 JOINED = (border.JOINED | border._OVER | {"transition"} | transition.READ.keys()
-          | typesetting._SHORTHANDS.keys() | typesetting._DECORATION.keys() | typesetting._WHITE_SPACE.keys())
+          | typesetting._SHORTHANDS.keys()
+          | {name for states, _ in typesetting._SHORTHANDS.values() for name in states})
+
+
+# Those of a text's that state two others, of which a variable may hold either.
+_PAIRS = {name: tuple(typesetting._SHORTHANDS[name][0]) for name in ("text_emphasis", "white_space")}
 
 
 def expanded(declared: dict, taking: bool = True) -> dict:
@@ -38,9 +44,10 @@ def expanded(declared: dict, taking: bool = True) -> dict:
 
 def _of_text(declared: dict, taking: bool) -> dict:
     """Declarations with what states several of a text's named by those; a variable is the lines a ``text_decoration`` draws."""
-    if declared.get("white_space").__class__ is Var:
-        raise TypeError("'white_space' states two declarations, and which a variable holds is not known here: take it in "
-                        "'white_space_collapse' or in 'text_wrap_mode'")
+    for name, (one, other) in _PAIRS.items():
+        if declared.get(name).__class__ is Var:
+            raise TypeError(f"'{name}' states two declarations, and which a variable holds is not known here: take it in "
+                            f"'{one}' or in '{other}'")
     if declared.get("text_decoration").__class__ is not Var:
         return typesetting._expanded(declared, taking)
     stated: dict = {}

@@ -7,6 +7,11 @@ does not state is the text element's, or that of the span it is in::
     text("Signal ", span("lost", font_weight=700, color="#ff5a4e"), " on channel ",
          span(3, text_decoration="underline"))
 
+A :class:`Ruby` is a stretch with a short text set small beside it, which
+says how it is read or what it means::
+
+    text(ruby("東京", "とうきょう"), "へ行く")
+
 The text is still one paragraph: it breaks into lines, aligns and is
 measured as a whole, and a span changes only how its own characters are
 set and painted.
@@ -31,7 +36,7 @@ from sigil.text import _SHORTHANDS, SPAN_STYLE, STYLE
 from . import following, shorthand
 from .style import in_units, read
 
-__all__ = ["STATES", "Span", "bound", "flat", "resolved", "sources", "span", "unresolved"]
+__all__ = ["STATES", "Ruby", "Span", "bound", "flat", "holds_ruby", "resolved", "ruby", "sources", "span", "unresolved"]
 
 # What is of the lines of a whole text, which no stretch of it states.
 _WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines",
@@ -42,6 +47,11 @@ _WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line
 #: is painted in among them, but those of the lines of a whole text, and how
 #: it stands against the text it is in.
 STATES = (frozenset(STYLE) - _WHOLE) | frozenset(SPAN_STYLE)
+
+# What the annotation of a ruby does not state, which is one line by itself:
+# how it stands in a line, what is beside it, and where it is broken.
+_BESIDE = frozenset({*SPAN_STYLE, "initial_letter_wrap", "text_emphasis", "text_emphasis_style", "text_emphasis_color",
+                     "text_emphasis_position", "white_space", "white_space_collapse", "text_wrap_mode"})
 
 # What a span states that may be an em or a rem once read.
 _LENGTHS = ("font_size", "letter_spacing", "word_spacing", "line_height", "text_decoration_thickness",
@@ -117,6 +127,61 @@ def span(*parts, **style) -> Span:
     return Span(*parts, **style)
 
 
+class Ruby(Span):
+    """A stretch of text, its base, with a short text set small beside it, its annotation.
+
+    ``parts`` are those of the base, set as what the ruby is in is, or as a
+    span among them states. ``annotation`` is a :class:`Span` with what the
+    annotation states for itself, its size among it, which is half that
+    of the base unless it says so.
+    """
+
+    __slots__ = ("annotation",)
+
+    def __init__(self, base, annotation, **style):
+        super().__init__(base)
+        for name in style:
+            if name in _BESIDE:
+                raise TypeError(f"'{name}' is not of the annotation of a ruby, which is one line by itself with nothing "
+                                f"beside it: a span round the ruby states it")
+        self.annotation = annotation = Span(annotation, **style)
+        if any(isinstance(part, Span) for part in annotation.parts):
+            raise TypeError("the annotation of a ruby is one text in one style, which the ruby states, and holds no spans")
+        self._unresolved = self._unresolved or annotation._unresolved
+        self._follows = self._follows or annotation._follows
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, Ruby) and (self.parts, self.annotation) == (other.parts, other.annotation)
+
+    __hash__ = None
+
+    def __repr__(self) -> str:
+        base = repr(self.parts[0]) if len(self.parts) == 1 else repr(list(self.parts))
+        return f"ruby({base}, {repr(self.annotation)[len('span('):]}"
+
+
+def ruby(base, annotation, **style) -> Ruby:
+    """A part of a text with a short text set small beside it: how it is read, or what it means.
+
+    ``base`` and ``annotation`` are the ``<ruby>`` and the ``<rt>`` of HTML. The
+    base is a string, a span, or a list of parts, set as the text round it
+    is. The annotation is a string, or a list of strings, numbers and
+    signals, set as the base is, in half its size, but for what ``style``
+    states of the type and the colour of the annotation alone. An em in
+    its ``font_size`` is times the size of the base.
+
+    ``ruby_position`` is which side of the base it is on, ``ruby_align`` how
+    the narrower of the two stands in the room of the wider, and
+    ``ruby_overhang`` what an annotation wider than its base may stand over:
+    each is stated here, or by the text or any element round it.
+
+    A line does not break within a base. A word whose characters each have a
+    reading of their own is a ruby for each, and a base with two
+    annotations is a ruby in a ruby.
+    """
+    return Ruby(base, annotation, **style)
+
+
 # What is iterable but holds no parts, nor children, in an order: bytes,
 # which are not text, and a dict or a set.
 _UNORDERED = (bytes, bytearray, memoryview, Mapping, Set)
@@ -151,18 +216,20 @@ def _parts(parts) -> Iterator:
             raise TypeError(f"a part of a text is a string, a number or a span, not {part!r}")
 
 
-def flat(content) -> tuple[str, tuple[tuple[int, int, dict], ...]]:
-    """What a text element shows as one string, and the stretches of it that are set apart.
+def flat(content) -> tuple[str, tuple[tuple[int, int, dict], ...], tuple[tuple[int, int, str, dict], ...]]:
+    """What a text element shows as one string, the stretches of it that are set apart, and what is set beside some.
 
     Each stretch is ``(start, end, style)`` in characters of the string,
     its style in the words of :func:`sigil.text.layout`. A span is listed
     before the spans inside it, which is the order that lays the inner
-    one's style over the outer's.
+    one's style over the outer's. Each annotation is ``(start, end, text,
+    style)``, that of a ruby within another before the other's.
     """
     if not isinstance(content, Span):
-        return (str(content), ())
+        return (str(content), (), ())
     pieces: list[str] = []
     stretches: list = []
+    beside: list = []
 
     def walk(part: Span, start: int) -> int:
         slot = len(stretches)
@@ -176,10 +243,17 @@ def flat(content) -> tuple[str, tuple[tuple[int, int, dict], ...]]:
                 end += len(piece)
         if part.style and end > start:
             stretches[slot] = (start, end, dict(part.style))
+        if part.__class__ is Ruby and end > start and (written := "".join(part.annotation.parts)):
+            beside.append((start, end, written, dict(part.annotation.style)))
         return end
 
     walk(content, 0)
-    return ("".join(pieces), tuple(stretch for stretch in stretches if stretch is not None))
+    return ("".join(pieces), tuple(stretch for stretch in stretches if stretch is not None), tuple(beside))
+
+
+def holds_ruby(content: Span) -> bool:
+    """Whether a ruby is among the parts of a span, or in a span inside it."""
+    return any(isinstance(part, Span) and (part.__class__ is Ruby or holds_ruby(part)) for part in content.parts)
 
 
 def sources(content: Span) -> Iterator:
@@ -190,15 +264,19 @@ def sources(content: Span) -> Iterator:
         else:
             yield from following.sources(part)
     yield from following.sources(content.style)
+    if content.__class__ is Ruby:
+        yield from sources(content.annotation)
 
 
 def bound(content: Span, values: Mapping) -> Span:
     """A span with what ``values`` has for each signal and computed in its place."""
     if not content._follows:
         return content
-    return Span(*(bound(part, values) if isinstance(part, Span) else following.bound(part, values)
-                  for part in content.parts),
-                **{name: following.bound(value, values) for name, value in content.style.items()})
+    parts = [bound(part, values) if isinstance(part, Span) else following.bound(part, values) for part in content.parts]
+    if content.__class__ is Ruby:
+        annotation = bound(content.annotation, values)
+        return Ruby(parts, annotation.parts, **annotation.style)
+    return Span(*parts, **{name: following.bound(value, values) for name, value in content.style.items()})
 
 
 def unresolved(content) -> bool:
@@ -211,17 +289,30 @@ def resolved(content, size: float, rem: float):
 
     ``size`` is the text element's own size and ``rem`` the root's. A
     span's ``font_size`` in ems is times the size of what it is in, and its
-    spacing and its ``line_height`` in ems times its own size. Content with no em or rem in it is
-    answered as it is.
+    spacing and its ``line_height`` in ems times its own size. What an
+    annotation is in is its base, half whose size is its own where it
+    states none. Content with no em or rem in it is answered as it is.
     """
     if not unresolved(content):
         return content
 
-    def within(part: Span, around: float) -> Span:
+    def within(part: Span, around: float, unstated: float) -> Span:
         style = part.style
-        own = lengths.resolved(style["font_size"], around, rem) if "font_size" in style else around
+        own = lengths.resolved(style["font_size"], around, rem) if "font_size" in style else unstated
         style = {name: own if name == "font_size" else in_units(name, value, own, rem) if name in _LENGTHS else value
                  for name, value in style.items()}
-        return Span(*(within(piece, own) if isinstance(piece, Span) else piece for piece in part.parts), **style)
+        parts = [within(piece, own, own) if isinstance(piece, Span) else piece for piece in part.parts]
+        if part.__class__ is not Ruby:
+            return Span(*parts, **style)
+        base = _size(parts, own)
+        annotation = within(part.annotation, base, base / 2.0)
+        return Ruby(parts, annotation.parts, **annotation.style)
 
-    return within(content, size)
+    return within(content, size, size)
+
+
+def _size(parts, around: float) -> float:
+    """The size a base is in, whose lengths are in units: that of a span that is all of it, or of the text round it."""
+    while len(parts) == 1 and isinstance(parts[0], Span):
+        around, parts = parts[0].style.get("font_size", around), parts[0].parts
+    return around

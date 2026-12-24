@@ -271,6 +271,12 @@ _WORDED = {
     "text_decoration_style": ("how the lines with the letters are drawn", "wavy"),
     "text_underline_position": ("where an underline is put", "under"),
     "text_decoration_skip_ink": ("whether lines are broken for the letters that reach into them", "none"),
+    "ruby_position": ("which side of its base what is set beside it is on", "under"),
+    "ruby_align": ("how the narrower of a base and what is set beside it stands", "center"),
+    "ruby_overhang": ("what an annotation wider than its base stands over", "none"),
+    "text_emphasis_style": ("the mark beside each character", "filled dot"),
+    "text_emphasis_position": ("which side of the text its marks are on", "under right"),
+    "initial_letter_wrap": ("which lines beside an initial go by its shape", "first"),
     "word_break": ("where a word may be broken", "keep-all"),
     "overflow_wrap": ("whether a word too long for its line is broken", "anywhere"),
     "text_wrap_mode": ("whether lines break to fit their room", "nowrap"),
@@ -334,7 +340,7 @@ def _reach(name: str, value) -> float | str:
 
 
 def _line_color(name: str, value):
-    """The colour of the lines drawn with the letters, or the name of the letters' own."""
+    """The colour of the lines or the marks drawn with the letters, or the name of the letters' own."""
     if isinstance(value, str) and value.strip().lower() == ink.CURRENT:
         return ink.CURRENT
     try:
@@ -396,6 +402,11 @@ def _limit_lines(name: str, value) -> int | str:
     return _tried(name, typesetting._limit_lines(value))
 
 
+def _initial_letter(name: str, value) -> int | float | str:
+    """How many lines tall a span is set that starts a text, and the line it stands on."""
+    return _tried(name, typesetting._initial_letter(value))
+
+
 def _limits(name: str, value) -> MappingProxyType:
     """The least and the most of each thing that gives in a justified line."""
     return MappingProxyType(_tried(name, typesetting._limits(value)))
@@ -404,7 +415,7 @@ def _limits(name: str, value) -> MappingProxyType:
 def _tried(name: str, value):
     """``value``, once a text with no words has taken it for ``name``: what each takes is the extension's to say."""
     try:
-        _native.Paragraph("", {name: value})
+        _native.Paragraph("", {name: value}) if name in _TEXT_STYLE else _native.Paragraph("", {}, [(0, 0, {name: value})])
     except (TypeError, ValueError) as problem:
         raise type(problem)(f"'{name}': {problem}") from None
     return value
@@ -502,6 +513,7 @@ READ = {
     "font_stretch": _stretch,
     "horizontal_scale": _horizontal_scale,
     "text_decoration_color": _line_color,
+    "text_emphasis_color": _line_color,
     **dict.fromkeys(_WORDED_LENGTHS, _reach),
     "font_family": _text,
     "font_variation_settings": _text,
@@ -513,6 +525,7 @@ READ = {
     "text_indent": _indent,
     "last_line_indent": lengths.read,
     "line_height_step": _step,
+    "initial_letter": _initial_letter,
     "hyphenate_limit_chars": _limit_chars,
     "hyphenate_limit_lines": _limit_lines,
     "justification_limits": _limits,

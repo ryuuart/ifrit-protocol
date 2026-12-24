@@ -35,7 +35,7 @@ from ._native import Flow, Path, hyphenate
 from ._stops import CURRENT
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "TabStop",
+__all__ = ["Flow", "TextLayout", "Line", "Glyph", "Annotation", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "TabStop",
            "layout", "hyphenate", "families", "installed", "register_font"]
 
 #: The properties a text style holds, as the extension reads them.
@@ -216,6 +216,23 @@ class PlacedBox(NamedTuple):
     height: float
 
 
+class Annotation(NamedTuple):
+    """Where something set small beside a line stands: which line, the characters it is beside, and the room it takes.
+
+    It is the annotation of a ruby, or the emphasis marks of a stretch of the
+    line that is in one style, from the first character that is marked to
+    the last.
+    """
+
+    line: int
+    start: int
+    end: int
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 class PlacedGlyph(NamedTuple):
     """One glyph of a layout and where to draw it.
 
@@ -283,6 +300,15 @@ class TextLayout:
     def inline_boxes(self) -> list[PlacedBox]:
         """Where each inline box stands, for the boxes in lines that are set."""
         return [PlacedBox(*box) for box in self._native.inline_boxes()]
+
+    @property
+    def annotations(self) -> list[Annotation]:
+        """What is set small beside the lines, rubies and emphasis marks, in the order the text has them.
+
+        Their glyphs are none of :attr:`glyphs`: they are drawn with the whole
+        layout, and are in its :meth:`outline`.
+        """
+        return [Annotation(*annotation) for annotation in self._native.annotations()]
 
     @property
     def words(self) -> list[list[Glyph]]:
@@ -415,7 +441,9 @@ _WORDS = {
     "font_variant_ligatures": "no-common-ligatures", "font_variant_east_asian": "full-width",
     "font_variant_emoji": "emoji", "text_transform": "uppercase", "text_decoration": "underline",
     "text_decoration_line": "underline", "text_decoration_style": "wavy", "text_underline_position": "under",
-    "text_decoration_skip_ink": "none",
+    "text_decoration_skip_ink": "none", "ruby_position": "under", "ruby_align": "center", "ruby_overhang": "none",
+    "text_emphasis": "filled dot", "text_emphasis_style": "filled dot", "text_emphasis_position": "under right",
+    "initial_letter_wrap": "first",
     "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal", "line_break": "strict",
     "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
     "word_break": "keep-all", "overflow_wrap": "anywhere", "text_wrap_mode": "nowrap", "white_space": "pre-line",
@@ -434,6 +462,15 @@ def _worded(**given: object) -> None:
 #: What one ``text_decoration`` states, each with what it is where the value does not say.
 _DECORATION = {"text_decoration_line": "none", "text_decoration_style": "solid", "text_decoration_color": CURRENT,
               "text_decoration_thickness": "auto"}
+
+
+def _is_ink(written: str) -> bool:
+    """Whether a part of what states several properties is its colour, or the name of the letters' own."""
+    try:
+        return written.lower() == CURRENT or bool(colors.rgba(written))
+    except ValueError:
+        return False
+
 
 _LINES = ("underline", "overline", "line-through")
 _LINE_STYLES = frozenset(_native.Paragraph.TEXT_DECORATION_STYLES)
@@ -455,11 +492,7 @@ def _decoration(written: str) -> tuple[str, str, str, str]:
         elif part in ("auto", "from-font") or part[:1] in "+-.0123456789":
             name = "text_decoration_thickness"
         else:
-            name = "text_decoration_color"
-            try:
-                part.lower() == CURRENT or colors.rgba(part)
-            except ValueError:
-                name = ""
+            name = "text_decoration_color" if _is_ink(part) else ""
         if not name or part and name in stated:
             raise ValueError(f"'{part or written}' is not of a 'text_decoration' beside what else it says: use none, or any "
                              f"of {', '.join(_LINES)}, and beside them one of {', '.join(sorted(_LINE_STYLES))}, a "
@@ -471,6 +504,23 @@ def _decoration(written: str) -> tuple[str, str, str, str]:
     if lines:
         stated["text_decoration_line"] = " ".join(line for line in _LINES if line in lines)
     return tuple(stated.get(name, unsaid) for name, unsaid in _DECORATION.items())
+
+
+#: What one ``text_emphasis`` states, each with what it is where the value does not say.
+_EMPHASIS = {"text_emphasis_style": "none", "text_emphasis_color": CURRENT}
+
+
+@lru_cache(maxsize=256)
+def _emphasis(written: str) -> tuple[str, str]:
+    """The mark and the colour a ``text_emphasis`` states, in either order."""
+    marks: list[str] = []
+    inks: list[str] = []
+    for part in colors.parts(written):
+        (inks if _is_ink(part) else marks).append(part)
+    if len(inks) > 1 or not (marks or inks):
+        raise ValueError(f"{written!r} is not a 'text_emphasis': use none, or a mark, such as 'filled dot' or 'open', and a "
+                         f"colour beside it, such as 'filled dot #ff0000'")
+    return " ".join(marks) or "none", inks[0] if inks else CURRENT
 
 
 #: What one ``white_space`` states, each with what it is where the value does not say.
@@ -504,7 +554,8 @@ def _white_space(written: str) -> tuple[str, str]:
 
 #: What states several properties in one value: the ones it states, and what reads the value as theirs in that order.
 _SHORTHANDS: dict[str, tuple[dict, Callable[[str], tuple]]] = {
-    "text_decoration": (_DECORATION, _decoration), "white_space": (_WHITE_SPACE, _white_space)}
+    "text_decoration": (_DECORATION, _decoration), "text_emphasis": (_EMPHASIS, _emphasis),
+    "white_space": (_WHITE_SPACE, _white_space)}
 
 
 def _expanded(stated: dict, taking: bool = True) -> dict:
@@ -544,12 +595,13 @@ def _reach(name: str, value, size: float):
     return lengths.number(name, value, "a length, a percentage as text, or a word")
 
 
-def _style(properties: dict, around: float | None = None) -> dict:
+def _style(properties: dict, around: float | None = None, unstated: float | None = None) -> dict:
     """A style's properties as the extension reads them, every length in units.
 
     ``around`` is the size of the type a span is in, which an em in its
     ``font_size`` is times, and ``None`` for text's own style. An em in its
-    other lengths is times its own size.
+    other lengths is times its own size, which is ``unstated`` where it states
+    none, or that of what it is in.
     """
     properties = _expanded(properties)
     for name in properties:
@@ -558,7 +610,7 @@ def _style(properties: dict, around: float | None = None) -> dict:
     style = {name: value for name, value in properties.items() if value is not None}
     if isinstance(style.get("font_size"), str):
         style["font_size"] = _units("font_size", style["font_size"], around)
-    size = style.get("font_size", _SIZE if around is None else around)
+    size = style.get("font_size", unstated or (_SIZE if around is None else around))
     for name in ("letter_spacing", "word_spacing", "last_line_indent", "line_height_step"):
         if isinstance(style.get(name), str):
             style[name] = _units(name, style[name], size)
@@ -594,6 +646,8 @@ def _style(properties: dict, around: float | None = None) -> dict:
         style["hyphenate_limit_lines"] = _limit_lines(style["hyphenate_limit_lines"])
     if "justification_limits" in style:
         style["justification_limits"] = _limits(style["justification_limits"])
+    if "initial_letter" in style:
+        style["initial_letter"] = _initial_letter(style["initial_letter"])
     return style
 
 
@@ -612,6 +666,36 @@ def _boxes(inline_boxes: Iterable[InlineBox], size: float) -> list[tuple]:
     """Inline boxes as the extension reads them, what stands above the baseline in units."""
     boxes = [InlineBox(*box) for box in inline_boxes]
     return [(box.width, box.height, _reach("vertical_align", box.vertical_align, size)) for box in boxes]
+
+
+def _rubies(ruby: Iterable[tuple], spans: Sequence[tuple[int, int, dict]], size: float) -> list[tuple]:
+    """What is set small beside parts of a text as the extension reads it, its lengths in units.
+
+    An em in the ``font_size`` of one is times the size its base is in, and in
+    its other lengths times its own, which is half of that where it states
+    none. ``spans`` are read already, and ``size`` is that of the text.
+    """
+    read = []
+    for each in ruby:
+        parts = tuple(each) if isinstance(each, (tuple, list)) else ()
+        if (len(parts) not in (3, 4) or not isinstance(parts[2], str)
+                or len(parts) == 4 and not isinstance(parts[3], Mapping)):
+            raise TypeError(f"'ruby' takes a list of what is set beside parts of the text, each the characters it is beside, "
+                            f"its text and its style if it has one of its own, such as (0, 2, 'reading') or "
+                            f"(0, 2, 'reading', dict(ruby_position='under')), not {each!r}")
+        start, end, written = parts[:3]
+        base = next((span["font_size"] for first, last, span in reversed(spans)
+                     if first <= start and end <= last and "font_size" in span), size)
+        read.append((start, end, written, _style(dict(parts[3]) if len(parts) == 4 else {}, base, base / 2.0)))
+    return read
+
+
+def _initial_letter(value) -> int | float | str:
+    """How tall an initial is and where it stands, as CSS writes it: a number is how many lines."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError(f"'initial_letter' takes how many lines tall it is, such as 3, or that and the line it stands on as "
+                        f"text, such as '3 2' or '3 raise', not {value!r}")
+    return value
 
 
 def _indent(text_indent) -> tuple[object, tuple[str, ...]]:
@@ -721,10 +805,11 @@ class Paragraph:
                  text_wrap: str = "wrap", max_lines: int | None = None, text_overflow: str = "clip",
                  writing_mode: str = "horizontal-tb", paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
                  text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
-                 text_box_edge: str = "auto", **style):
+                 text_box_edge: str = "auto", ruby: Iterable[tuple] = (), **style):
         style = _style(style)
         size = style.get("font_size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
+        ruby = _rubies(ruby, spans, size)
         _wrapping(text_wrap)
         ellipsis = _ellipsis(text_overflow)
         try:
@@ -732,14 +817,14 @@ class Paragraph:
                                              ellipsis, writing_mode,
                                              _units("paragraph_spacing", paragraph_spacing, size),
                                              _boxes(inline_boxes, size), text_align_last,
-                                             text_justify, text_box_trim, text_box_edge)
+                                             text_justify, text_box_trim, text_box_edge, ruby)
         except (TypeError, ValueError):
             # The extension takes nothing but text for a word, and what it was given instead is named only then.
             _worded(text_align=text_align, text_wrap=text_wrap, writing_mode=writing_mode,
                     text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
                     text_box_edge=text_box_edge, **style)
-            for _, _, span in spans:
-                _worded(**span)
+            for *_, own in (*spans, *ruby):
+                _worded(**own)
             raise
         self._text = text
         self._vertical = writing_mode != "horizontal-tb"
@@ -793,8 +878,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
            writing_mode: str = "horizontal-tb", height: float | None = None,
            paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
            text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
-           text_box_edge: str = "auto", **style) -> TextLayout:
-    """Sets ``text`` in ``style``, in the fonts installed on this machine.
+           text_box_edge: str = "auto", ruby: Iterable[tuple] = (), **style) -> TextLayout:
+    """Sets ``text`` in ``style``, in the fonts installed on this machine and those :func:`register_font` was given.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
     ``width`` is where lines break, and with none a line ends only where
@@ -962,6 +1047,36 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     length or a percentage of the height of its line. Its letters are as
     large as they were: a ``font_size`` beside it makes them smaller.
 
+    ``ruby`` is what is set small beside parts of the text, how a word is
+    read or what it means, each ``(start, end, annotation)`` over a range of
+    characters, its base, or ``(start, end, annotation, style)``, in half the size
+    of its base unless its style states a ``font_size``. No line breaks
+    within a base, and two over the same characters are two annotations of
+    one base. ``ruby_position`` is ``"over"`` the base, or at the right of a column,
+    ``"under"`` it, or ``"alternate"``, over it and a second one under.
+    ``ruby_align`` is how the narrower of a base and its annotation stands
+    in the room of the wider: ``"space-around"``, ``"space-between"``,
+    ``"center"`` or ``"start"``. ``ruby_overhang`` is what an annotation
+    wider than its base may stand over beside it: ``"auto"``, kana, marks
+    and spaces, ``"spaces"`` alone, or ``"none"``.
+
+    ``text_emphasis`` sets a small mark beside each character, as Chinese and
+    Japanese are stressed: ``"dot"``, ``"circle"``, ``"double-circle"``,
+    ``"triangle"`` or ``"sesame"``, ``"filled"`` as it is unasked or ``"open"``,
+    or a character of your own in quotes, and beside it a colour,
+    ``"open dot #ff0000"``. ``text_emphasis_style`` and
+    ``text_emphasis_color`` are its two parts. ``text_emphasis_position`` is
+    ``"over"`` or ``"under"`` a line, and at the ``"right"`` or the ``"left"``
+    of a column, ``"under left"``. :attr:`TextLayout.annotations` says where all
+    that is set beside the lines stands.
+
+    A span's ``initial_letter`` makes it an initial, where it starts the text
+    or a paragraph: so many lines tall, ``3``, with the lines beside it made
+    shorter, and standing on the third of them, on another, ``"3 2"``, or on
+    the first, ``"3 raise"``. Its ``font_size`` comes from that. With an
+    ``initial_letter_wrap`` of ``"first"`` the first line goes by the shape of the
+    letter, as is wanted of an A, and with ``"all"`` each of them.
+
     ``writing_mode`` is ``"horizontal-tb"``, or ``"vertical-rl"`` for
     columns that read downward and stack from the right, as Chinese and
     Japanese are set, or ``"vertical-lr"`` for columns that stack from
@@ -1052,13 +1167,14 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     and refused in a span: the characters kept from a line's edges, the marks
     that hang, the room about the lines and their step, the indents, the tab
     stops, the direction, the limits of justifying, and how many lines break
-    a word and for how much room. A ``vertical_align`` is a span's alone.
+    a word and for how much room. A ``vertical_align`` and an
+    ``initial_letter`` are a span's alone.
     """
     paragraph = Paragraph(text, spans=spans, text_align=text_align, text_wrap=text_wrap,
                           max_lines=max_lines, text_overflow=text_overflow, writing_mode=writing_mode,
                           paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes,
                           text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
-                          text_box_edge=text_box_edge, **style)
+                          text_box_edge=text_box_edge, ruby=ruby, **style)
     return paragraph.layout(width, height=height, flow=flow)
 
 
@@ -1100,6 +1216,11 @@ class _Part(TextLayout):
                 if self._first <= box.line < self._last]
 
     @property
+    def annotations(self) -> list[Annotation]:
+        return [each._replace(line=each.line - self._first) for each in self._whole.annotations
+                if self._first <= each.line < self._last]
+
+    @property
     def words(self) -> list[list[Glyph]]:
         """The glyphs these lines have of each word they hold any of, in the order the text has its words."""
         return self._gathered("word")
@@ -1132,6 +1253,9 @@ class _Part(TextLayout):
             except ValueError:
                 # A space, or a glyph that is a picture, has no outline.
                 continue
+        for index, each in enumerate(self._whole.annotations):
+            if self._first <= each.line < self._last:
+                path.extend(self._native.annotation_outline(index))
         return path
 
     def on_path(self, path: Path, start_offset: float | str = 0.0, *,

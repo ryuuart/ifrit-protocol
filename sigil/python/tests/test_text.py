@@ -46,7 +46,9 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "color": "#ff0000", "text_decoration_line": "underline line-through", "text_decoration_style": "wavy",
               "text_decoration_color": "currentcolor", "text_decoration_thickness": "10%",
               "text_underline_offset": "0.1em", "text_underline_position": "under left",
-              "text_decoration_skip_ink": "all",
+              "text_decoration_skip_ink": "all", "ruby_position": "under", "ruby_align": "space-between",
+              "ruby_overhang": "spaces", "text_emphasis_style": "open sesame", "text_emphasis_color": "currentcolor",
+              "text_emphasis_position": "under left", "initial_letter_wrap": "all",
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3),
               "word_break": "break-all", "overflow_wrap": "anywhere", "text_wrap_mode": "nowrap",
               "white_space_collapse": "collapse", "tab_size": "2em", "hyphenate_character": "=",
@@ -65,10 +67,12 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
                 text.layout("ab", spans=[(0, 1, {name: value})])
         else:
             text.layout("ab", spans=[(0, 1, {name: value})])
-    assert text.SPAN_STYLE == tuple(sigil._native.Paragraph.SPAN_STYLE) == ("vertical_align",)
-    text.layout("ab", spans=[(0, 1, {"vertical_align": "super"})])
-    with pytest.raises(ValueError, match="'vertical_align' is of a span and the text it is in: a whole text does not state it"):
-        text.layout("ab", vertical_align="super")
+    assert text.SPAN_STYLE == tuple(sigil._native.Paragraph.SPAN_STYLE) == ("vertical_align", "initial_letter")
+    for name, value, of in (("vertical_align", "super", "a span and the text it is in"),
+                            ("initial_letter", 3, "a span that starts a text or a paragraph of it")):
+        text.layout("ab", spans=[(0, 1, {name: value})])
+        with pytest.raises(ValueError, match=f"'{name}' is of {of}: a whole text does not state it"):
+            text.layout("ab", **{name: value})
 
 
 def test_settings_that_cannot_be_read_whole_are_refused_and_normal_is_none(instrument):
@@ -1112,7 +1116,9 @@ HELD = [{}, {"text_wrap": "balance"}, {"text_wrap": "pretty", "text_align": "jus
         {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {"letter_spacing": -8},
         {"spans": [(3, 9, {"font_size": 17.5})]}, {"white_space": "normal", "overflow_wrap": "anywhere"},
         {"text_align": "justify", "justification_limits": {"letter_spacing": (-0.03, 0.05)}, "last_line_indent": 11},
-        {"direction": "rtl", "line_height_step": 7, "word_break": "break-all"}, {"text_wrap_mode": "nowrap"}]
+        {"direction": "rtl", "line_height_step": 7, "word_break": "break-all"}, {"text_wrap_mode": "nowrap"},
+        {"ruby": [(0, 6, "a long one over it"), (7, 13, "ab", {"font_size": "1em"})], "text_emphasis": "dot"},
+        {"spans": [(0, 1, {"initial_letter": 2}), (25, 26, {"initial_letter": "2 1"})], "initial_letter_wrap": "first"}]
 
 
 @pytest.mark.parametrize("stated", HELD)

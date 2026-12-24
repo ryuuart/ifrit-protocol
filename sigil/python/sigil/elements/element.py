@@ -706,9 +706,10 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
          by: Literal["characters", "words", "lines"] = "characters", **declared) -> Element:
     """Text, set in the type and colour of the element it is in unless it states its own.
 
-    ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
-    makes, read one after the other as one paragraph: a span sets its
-    stretch in the type and colour it states. The text breaks into lines at
+    ``parts`` are strings, numbers and what :func:`~sigil.elements.span` and
+    :func:`~sigil.elements.ruby` make, read one after the other as one
+    paragraph: a span sets its stretch in the type and colour it states, and
+    a ruby has a short text set small beside its own. The text breaks into lines at
     the width layout gives it. ``text_wrap``, ``max_lines``,
     ``text_overflow``, ``writing_mode`` and ``paragraph_spacing`` are those of :func:`sigil.text.layout`, and are
     refused here when that would refuse them. ``text_align``,
@@ -734,7 +735,8 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     ``"words"`` or of the ``"lines"``, as :func:`sigil.glyphs.split` parts
     a text. The text is set, measured and laid out as it stands still, and
     only its painting asks the function; the lines of a ``text_decoration``
-    belong to no piece, and are not painted. A function is told from
+    and the marks of a ``text_emphasis`` belong to no piece, and are not
+    painted, and a text with a ruby in it is not painted so. A function is told from
     another by which it is, as a shape's is, so a text that moves is given
     a new one for each frame, such as a ``lambda`` written where the text
     is described: the same function, or the same method, is taken to
@@ -753,6 +755,9 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
             return _undeclared(TEXT, (), parts[0], options, key, classes)
         return _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
     content = Span(*parts)
+    if move is not None and spans.holds_ruby(content):
+        raise TypeError("'move' paints a text piece by piece, and the annotation of a ruby belongs to no piece: "
+                        "set the text with no ruby in it, or paint it with no 'move'")
     if content._follows:
         return _following(_described(_new(Element), TEXT, None, content, options, declared, None, key, None, classes))
     return _described(_new(Element), TEXT, None, _worded(content), options, declared, None, key, None, classes)
@@ -760,8 +765,8 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
 
 def _worded(spanned: Span) -> str | Span:
     """What a text shows of parts gathered in a span: their string, however many they are, where no span sets one apart."""
-    string, stretches = flat(spanned)
-    return spanned if stretches else string
+    string, stretches, ruby = flat(spanned)
+    return spanned if stretches or ruby else string
 
 
 # What a text is set by when its call states nothing of how.

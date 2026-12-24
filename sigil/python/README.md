@@ -475,8 +475,8 @@ by glyph (`sketches/letters.py`). Style keywords are `font_family`,
 `font_size`, `font_weight`, `font_style`, `font_stretch`, `line_height`,
 `letter_spacing`, `word_spacing`, `font_variation_settings`,
 `font_feature_settings`, `color`, `font_smooth`, and those of the lines
-drawn with the letters, of faces and forms, of columns, of the language and
-of the punctuation, below. `spans`
+drawn with the letters, of faces and forms, of what is set beside a text, of
+columns, of the language and of the punctuation, below. `spans`
 restyle ranges of characters, each `(start, end, style)`, a later one over
 an earlier. A `color` a span states is the colour its range is drawn in
 whatever the fill; the `color` of the whole text is what it is drawn in
@@ -643,6 +643,70 @@ A layout keeps what setting found, for an author to use:
   or a percentage of the height of its line. Its letters stay as large as they
   were, so an exponent made this way states a `font_size` too, and a span in a raised span is
   raised from there. A whole text and an element refuse it.
+- **Ruby.** `ruby=` sets a short text small beside a part of the text, as
+  HTML's `<ruby>` and `<rt>` do: how a word is read, or what it means. It is a
+  list of `(start, end, annotation)`, over a range of characters that is its
+  base, or `(start, end, annotation, style)`:
+
+  ```python
+  text.layout("東京へ", font_size=40, ruby=[(0, 2, "とうきょう", dict(color="#c74d33"))])
+  ```
+
+  The annotation is set as its base is, in half its size, but for what its
+  own style states; an em in its `font_size` is times the size of the base. It is no part of
+  the text, whose characters count as they did. A line does not break within a
+  base, so a word whose characters each have a reading is a ruby for each,
+  side by side, between which it may. Two over the same characters are two
+  annotations of one base. Three words, of CSS's, stated by the text, by a
+  span or by the annotation's own style, say how it stands.
+  `ruby_position=` is `"over"` the base, or at the right of a column,
+  `"under"` it, or at the left, or `"alternate"`, as it is unasked: over, and a second one
+  under. `ruby_align=` is how the narrower of the two stands in the room of
+  the wider: `"space-around"`, as it is unasked, opens it between Chinese or
+  Japanese characters and at its ends, `"space-between"` between them alone, `"center"` and
+  `"start"` not at all, and a word in Latin letters is not opened but
+  centred. `ruby_overhang=` is what an annotation wider than its base may
+  lean over beside it: `"auto"`, kana, marks and spaces, `"spaces"` those
+  alone, or `"none"`, which gives its base all the room it needs.
+- **Emphasis marks.** `text_emphasis=` sets a small mark beside each
+  character, which is how Chinese and Japanese are stressed: `"dot"`,
+  `"circle"`, `"double-circle"`, `"triangle"` or `"sesame"`, with
+  `"filled"`, as it is unasked, or `"open"` beside it or alone, or a character
+  of your own in quotes, `"'×'"`; and with it, before or after, a colour,
+  the text's until it is stated: `"open dot #c74d33"`. CSS's two words for the parts are
+  `text_emphasis_style`, `"none"` until it is stated, and
+  `text_emphasis_color`, and what the one does not say of them is as if it had not been
+  stated. `text_emphasis_position=` is `"over"` or `"under"` a line, and
+  beside it the `"right"` or the `"left"` of a column: `"under left"`.
+  White space and punctuation have no mark, nor has a character with a
+  ruby on that side. A mark takes no room along the line.
+
+  `layout.annotations` says where all of this stands: a
+  `sigil.text.Annotation` for each ruby, and for the marks of each stretch
+  of a line that is in one style, with its `line`, the `start` and `end` of the characters it
+  is beside, and its `x`, `y`, `width` and `height`. A line too low for
+  them is opened by what it lacks, and no other is. They are drawn with
+  the layout and are in its `outline()`, but are none of its `glyphs`, so
+  glyphs placed one by one or along a path have none beside them
+  (`sketches/notes_and_initials.py`).
+- **Initial letters.** A span's `initial_letter=` makes it an initial, set
+  several lines tall with the lines beside it made shorter, where it starts
+  the text or a paragraph of it: a letter, or a letter with the quote before
+  it.
+
+  ```python
+  text.layout("Once there was a road.", width=140, font_size=14, spans=[(0, 1, dict(initial_letter=3))])
+  ```
+
+  `3` is three lines tall and stands on the third, `"3 2"` on the second and
+  `"3 raise"` on the first, rising above it. Half a line is as good: `2.5`. Its size comes from that and
+  from its own face, so a `font_size` its span states is not read; its
+  face, its weight, its colour and its `letter_spacing`, which is room after it, are the span's.
+  `initial_letter_wrap=`, of the text or of any element round it, says
+  whether the lines beside it go by the shape of the letter: not at all with `"none"`, the
+  first with `"first"`, as is wanted of an A, or `"all"`. A span that starts no
+  paragraph is set as the text round it, which is reported once, and a whole
+  text or an element that states an `initial_letter` is refused.
 - **Wrapping.** `text_wrap=` chooses where text set to a `width` breaks, by
   CSS's names: `"wrap"` fills each line, `"balance"` keeps that many lines
   and evens them, for a heading, and `"pretty"` leaves the least ragged edge
@@ -776,7 +840,8 @@ A layout keeps what setting found, for an author to use:
   widths in a face that has the feature.
 - **Room about the lines.** `line_margin=(before, after)`, or one length
   for both, is kept clear before every line and after every line that
-  another follows, for readings, notes or marks a sketch draws there.
+  another follows, for notes or marks a sketch draws there itself; a
+  `ruby` and a `text_emphasis` ask for the room they need.
 - **Boxes in a line.** `inline_boxes=[InlineBox(width, height), ...]` keeps
   room in the lines for what a sketch draws itself, one box for each
   `"\ufffc"` in the text. A box stands on the baseline unless its
@@ -1153,7 +1218,7 @@ Keyword arguments are declarations, of three groups:
   `sigil.text.layout` (`font_family`, `font_size`, `font_weight`,
   `line_height`, `lang`, `font_kerning`, `font_smooth`, `text_orientation`,
   `text_combine_upright`, `hanging_punctuation`, `line_margin`, `text_indent`,
-  `white_space_collapse` and the others), any of which may stand on a box for the texts in it. An element
+  `white_space_collapse`, `text_emphasis`, `ruby_position` and the others), any of which may stand on a box for the texts in it. An element
   that states none has the value of the element it is in. The lines of a
   `text_decoration` are drawn with all the text in the element that states
   them instead, in its colour, whatever an element in it states, as for a span. So is
@@ -1646,7 +1711,13 @@ stretch: `color`, a colour, and any style property of `sigil.text.layout` but
 those of the lines of a whole text, such as `text_indent`, `tab_stops` and
 `direction`, which are refused there, as the words of alignment, `text_stroke`
 and `paint_order` are. What it does not state is
-the text element's, or that of the span it is in. The text is still one
+the text element's, or that of the span it is in. A
+`sigil.elements.ruby(base, annotation, **style)` is a stretch with a short text
+set small beside it: `text(ruby("東京", "とうきょう"), "へ行く")`. Its base is a
+string, a span or a list of parts, set as the text round it is; its
+annotation is one text, in half the size of the base, and `style` is of the
+annotation alone, `ruby_position`, `ruby_align` and `ruby_overhang` among it.
+A ruby in a ruby is a base with two annotations. The text is still one
 paragraph, broken, aligned and measured as a whole, and its shadows are cast
 by every span alike. Where no span states a colour the element's colour
 paints, so stating another colour sets nothing again.
@@ -1678,7 +1749,8 @@ It answers a `Move`, `None` for a piece that stays, or a dictionary of what
 `Piece.draw` takes, `{"move": ..., "tint": ...}`. The text is set, broken
 and measured as it stands still, so what is round it does not move, and its
 colour, stroke and shadows go with each piece; a line under it or through it
-is not drawn. A function is known by its identity, so one that reads a time is
+and the marks of a `text_emphasis` are not drawn, and a text with a `ruby` in
+it is refused. A function is known by its identity, so one that reads a time is
 written anew with each description, as here. `sketches/elastic_type.py` is
 such a text.
 
@@ -4978,7 +5050,10 @@ with what is published on the machine now.
   the background on what is inside.
 - A text along a path is drawn by the pen, in a `canvas` or a paint step,
   and is no element of its own. A text whose pieces `move` has no line
-  under it or through it.
+  under it or through it and no emphasis marks, and may hold no `ruby`: none
+  of them belongs to a piece.
+- An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
+  the edge of the room also where the lines beside it are centred.
 - A `sigil.text.Flow` is laid out along the lines of its text, so for text
   in columns its `width` is how long a column is, its `height` how far the
   columns stack, and a shape cut out of it is taken with its x down the column.

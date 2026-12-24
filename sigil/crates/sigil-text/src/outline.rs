@@ -12,7 +12,7 @@ use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
 use crate::place::varied;
-use crate::{Layout, Run};
+use crate::{Annotation, Layout, Run};
 
 /// Writes a face's outline, whose y runs up, into a path whose y runs down.
 struct Downward(BezPath);
@@ -85,27 +85,37 @@ impl Layout {
     /// Every glyph's outline as one path, in the layout's coordinates, those set
     /// beside its lines among them. Decorations are not part of it.
     pub fn outline(&self) -> BezPath {
-        let mut whole = BezPath::new();
-        for run in self.runs.iter().chain(self.annotations.iter().flat_map(|annotation| &annotation.runs)) {
-            for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
-                let Some(mut path) = run.outline(index) else {
-                    continue;
-                };
-                let place = run.glyphs.transform
-                    * Affine::translate((f64::from(glyph.x), f64::from(glyph.y)));
-                path.apply_affine(place);
-                whole.extend(path);
-            }
-        }
-        whole
+        outline_of(self.runs.iter().chain(self.annotations.iter().flat_map(|annotation| &annotation.runs)))
     }
+}
+
+impl Annotation {
+    /// The outline of all its glyphs as one path, in the layout's coordinates.
+    pub fn outline(&self) -> BezPath {
+        outline_of(self.runs.iter())
+    }
+}
+
+/// Every glyph of `runs` as one path, each where its layout has it.
+fn outline_of<'a>(runs: impl Iterator<Item = &'a Run>) -> BezPath {
+    let mut whole = BezPath::new();
+    for run in runs {
+        for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
+            let Some(mut path) = run.outline(index) else {
+                continue;
+            };
+            path.apply_affine(run.glyphs.transform * Affine::translate((f64::from(glyph.x), f64::from(glyph.y))));
+            whole.extend(path);
+        }
+    }
+    whole
 }
 
 #[cfg(test)]
 mod tests {
     use sigil_picture::kurbo::Shape;
 
-    use crate::{Fonts, Paragraph, Style};
+    use crate::{Fonts, Paragraph, Partial, Ruby, Style};
 
     fn fonts() -> Fonts {
         crate::testing::fonts()
@@ -139,5 +149,15 @@ mod tests {
         let baseline = f64::from(layout.lines[0].baseline);
         assert!(whole.x1 > 6.0 && whole.x1 <= 12.0, "{whole:?}");
         assert!((whole.y1 - (baseline + first.y1.max(0.0))).abs() < 0.01, "{whole:?} {first:?}");
+    }
+
+    #[test]
+    fn what_is_beside_a_line_has_an_outline_of_its_own_which_is_in_that_of_the_whole() {
+        let ruby = vec![Ruby { range: 0..2, text: "x".into(), style: Partial::default() }];
+        let layout = Paragraph { ruby, ..Paragraph::new("ab", ten()) }.layout(&mut fonts());
+        let (beside, room) = (layout.annotations[0].outline().bounding_box(), layout.annotations[0].rect);
+        assert!(beside.area() > 0.0 && room.contains(beside.center()), "{beside:?} {room:?}");
+        assert!(beside.y1 < f64::from(layout.lines[0].baseline - layout.lines[0].ascent) + 0.01, "{beside:?}");
+        assert_eq!(layout.outline().bounding_box().y0, beside.y0);
     }
 }

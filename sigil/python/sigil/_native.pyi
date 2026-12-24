@@ -1048,7 +1048,9 @@ class Paragraph:
     the next. `inline_boxes` are the room for what the author draws at each
     U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
     name, how far above the baseline the box stands or that as a percentage
-    of the height of its line. `text_align_last` is
+    of the height of its line. `ruby` are texts set small beside parts of the
+    text, each `(start, end, text, style)` over a range of characters.
+    `text_align_last` is
     where the last line of each paragraph sits, auto or an alignment,
     `text_justify` where justified lines open, and `text_box_trim` and
     `text_box_edge` which ends are cut back to the letters and to which of
@@ -1065,7 +1067,8 @@ class Paragraph:
                 writing_mode: str = "horizontal-tb", paragraph_spacing: float = 0.0,
                 inline_boxes: Sequence[tuple[float, float, str | float]] = ..., text_align_last: str = "auto",
                 text_justify: str = "auto", text_box_trim: str = "none",
-                text_box_edge: str = "auto") -> Paragraph: ...
+                text_box_edge: str = "auto",
+                ruby: Sequence[tuple[int, int, str, dict[str, Any]]] = ...) -> Paragraph: ...
     def layout(self, fonts: Fonts, width: float | None = None, flow: _Flowing | None = None) -> TextLayout:
         """The text set into lines `width` long, or with none broken only where
         the text breaks, or with a `flow` into the stretches the flow opens,
@@ -1118,6 +1121,17 @@ class TextLayout:
     def inline_boxes(self) -> list[tuple[int, int, float, float, float, float]]:
         """Each inline box that is set, as `(index, line, x, y, width, height)`."""
 
+    def annotations(self) -> list[tuple[int, int, int, float, float, float, float]]:
+        """Each text set small beside a line, and the marks beside each stretch of
+        a line in one style, as `(line, start, end, x, y, width, height)`, with
+        `start` and `end` in characters.
+        """
+
+    def annotation_outline(self, index: int) -> Path:
+        """The outline of what is set beside a line, by its place among
+        `annotations`, in the layout's coordinates.
+        """
+
     def glyphs(self) -> list[tuple[int, int, int, int, int, int, float, float, float]]:
         """Each glyph as
         `(run, index, line, character, cluster, word, x, y, advance)`.
@@ -1133,7 +1147,7 @@ class TextLayout:
              linejoin: str = "miter", miterlimit: float = 4.0, dasharray: Sequence[float] | None = None,
              dashoffset: float = 0.0) -> None:
         """Records the whole layout into a picture: the lines under the letters,
-        the letters, then the lines through them. With `paint` all of it takes
+        the letters, the lines through them, then what is set beside them. With `paint` all of it takes
         that paint, whose coordinates are the layout's own, but a run or a line
         whose colour a span stated: that keeps its colour, and with
         `over_spans` takes the paint like the rest. With `stroke_width` the

@@ -78,13 +78,13 @@ from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
 from .placed import Place, Placed
 from .shadow import Shadow
 from .stylesheet import Rule, Stylesheet, rule
-from .span import Span, span
+from .span import Ruby, Span, ruby, span
 from .stroke import Stroke
 from .style import INHERITED, PAINT
 from .variable import var
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
-    "Placed", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "conic_gradient", "each",
-    "grid", "image", "linear_gradient", "paint", "radial_gradient", "row", "rule", "span", "text", "var",
+    "Placed", "Ruby", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "conic_gradient", "each",
+    "grid", "image", "linear_gradient", "paint", "radial_gradient", "row", "ruby", "rule", "span", "text", "var",
 ]

@@ -47,11 +47,11 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 161 |
-| nothing is absent, and something is by hand | 33 |
-| something is absent | 22 |
+| every word is said | 164 |
+| nothing is absent, and something is by hand | 34 |
+| something is absent | 18 |
 
-Of the 22, one thing is absent for 14, two for 5 and three for 3. Point
+Of the 18, one thing is absent for 10, two for 5 and three for 3. Point
 operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 2 with something by
 hand and 3 with something absent.
@@ -65,17 +65,15 @@ draw them want a word that no row above counts, told under
 "Alone" is the sketches for which the row is the only thing absent.
 What a scene's surroundings and a surface's layers still lack leads: 8
 sketches dial the matte and the mirrored light of an environment apart, and
-6 put a drawing on a layer of a surface. For 11 of the 22 everything absent
+6 put a drawing on a layer of a surface. For 11 of the 18 everything absent
 is in the scene: its surroundings and lights, the layers of its surfaces,
-its materials, the textures another library holds. For 7 it is in the 2D
-picture: annotations of a text, vertical text round a shape, an element
-turned in depth.
+its materials, the textures another library holds. For 3 it is in the 2D
+picture: vertical text round a shape, an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
 | The matte and the mirrored light of an environment dialled apart | an environment's `diffuse` and `specular` | 8 | 1 | `environment(intensity=)` turns both together |
 | A drawing on a layer of a surface: a clear coat only where it says, a coat's own normals, brushing that follows an outline, several finishes on one page | `clearcoat` given a map, `clearcoatNormal`, `brushed`, finishes laid over one page | 6 | 0 | `clearcoat`, `anisotropy` and `sheen_color` are one amount over a whole material; a drawing says its colour, roughness, metal, relief and glow |
-| Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 4 | none |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a plane in a world wears |
 | A thin film's colours, and glass that splits colours | `iridescence`, `iridescenceIor`, `iridescenceThickness`, `dispersion` | 3 | 0 | `specular_color` tints what a surface mirrors with one colour; `ior` bends every colour alike |
 | A light with an area that casts a shadow, or is round | `rectLight` with `castShadow`, `diskLight` | 2 | 1 | `rect_light` casts none; a `point_light` or a `spot_light` with a `radius` casts the shadow of a point |
@@ -111,13 +109,14 @@ counted as lacking it.
 | Surfaces that add their light: flames with a soft foot, a pane that only adds its reflection, heat haze | `PlusLighter`, `depthFade`, `depthWrite`, `distortion` | 3 | the flames in a second world over black, the bodies before them `unlit` and black, laid over the first with `blend_mode="plus-lighter"`; a pane or a haze is a sheet with `transmission=1` and no thickness, a haze with a `normal_texture` of noise |
 | Points scattered inside a region by chance or evenly | `path::sample`, `path::distribution` | 2 | points drawn by chance over the bounds and kept where `Path.contains` says they are inside, and for even ones where no point kept before is too near |
 | A motif repeated along an outline, with a piece of its own at each corner | `brush::Pattern`, `CornerArt` | 1 | `sigil.arrange.along` the outline and a drawing put at each place by the pen; the corners from `Path.points` |
+| Notes set in two small lines within a line | `warichuSplit` | 1 | an `InlineBox` keeps the room in a layout of `sigil.text`, and the note is a layout of its own of two lines, `text_wrap="balance"`, drawn where the box is; a note too long for its line is cut in two by hand |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element (`threaded_story`) |
 
-Of the 194 sketches for which nothing is absent, 161 have every word. With
-generated fills past the stock ones said there are 167; with effects that
-reach inside a glyph as well, 172; with messages sent back and served as
-well, 177; and with washes that bleed and lines bent by a field as well,
-182.
+Of the 198 sketches for which nothing is absent, 164 have every word. With
+generated fills past the stock ones said there are 170; with effects that
+reach inside a glyph as well, 175; with messages sent back and served as
+well, 180; and with washes that bleed and lines bent by a field as well,
+185.
 
 ## What is said
 
@@ -176,6 +175,7 @@ well, 177; and with washes that bleed and lines bent by a field as well,
 | Passes over a frame | `geometryPass`, `postPass` | 4 | `sigil.compositor`: `stack`, `layer`, `shader`, `previous`, `faded` toward a colour for a trail that ends, and layers that erase or mask what their stack holds |
 | Curves traced by a rule: Lissajous figures, roses, trochoids, a harmonograph, any function of one number | `shapes::lissajous`, `rose`, `trochoid`, `harmonograph`, `parametric` | 4 | `sigil.shapes`: `lissajous`, `rose`, `trochoid`, `harmonograph` and `parametric`, each a `Path` |
 | The rules of a line's edges and its brackets: characters kept from a line's ends, punctuation hung past the measure, the white inside pairs of brackets, characters set tight | `kinsoku`, `kit::hanging`, `mojikumi`, `tsume` | 4 | `no_line_start`, `no_line_end`, `line_break`, `hanging_punctuation` and `text_spacing_trim` on a text, which trims marks that meet and those a line's end has no room for, and `font_feature_settings='"palt"'` or `letter_spacing`. Not said: a house's own table of the room between kinds of marks |
+| Ruby, emphasis marks and initial letters | `textAnnotation`, `kit::ruby`, `kit::kenten`, `initialLetter` | 3 | `ruby` among the parts of a text, or the `ruby=` of a layout, with `ruby_position`, `ruby_align` and `ruby_overhang`; `text_emphasis` and its longhands; `initial_letter` of a span, with `initial_letter_wrap`; `layout.annotations` says where notes and marks stand |
 | Wires routed between elements | `connect::`, `routers::orthogonal`, `arc`, `straight`, `Bend` | 4 | `sigil.route.wire` from one box to another: an elbow with a `corner_radius`, a curve, a straight line or an arc, leaving and entering by the sides that face each other unless told; a box is four numbers or what `Tree.find` answers |
 | Particles, flocking and constrained bodies | `physics::` | 4 | `sigil.physics`: `Points` moved on by `step` on a fixed `time_step`, under `gravity`, `drag`, `attract`, `wind`, `flock` or any function of positions and velocities; an `Emitter` bears points and a lifetime retires them; `connect` and `pinned` hold them, with `rope` and `cloth` made so. Weights per point, and mouths that are tilted or round, are NumPy by hand |
 | Another program's picture, read as the texture it is | `sketch::Guest`, Syphon | 3 | `sigil.guest.Guest`, a maker shown by whatever shows one; a sketch's own frames go out with `watch --syphon` |
@@ -456,8 +456,8 @@ what is set aside is told beside them and counts for neither.
 | `soft_boxes` | shadows of area lights | lights seen |  |
 | `surface_lobes` | thin films, environment dials, layer maps | painted surroundings |  |
 | `ocio_view` | OCIO |  |  |
-| `ruby_kenten` | annotations |  |  |
-| `warichu_placeholder` | annotations |  |  |
+| `ruby_kenten` |  |  |  |
+| `warichu_placeholder` |  | notes in two lines |  |
 | `pop_operators` |  |  | points |
 | `video_compose` |  |  |  |
 | `slang_portable` |  |  |  |
@@ -479,9 +479,9 @@ what is set aside is told beside them and counts for neither.
 | `environment_maps` | environment dials | painted surroundings |  |
 | `severance_macrodata` |  |  |  |
 | `lain_navi` |  |  |  |
-| `bullets_dropcap` | annotations |  |  |
+| `bullets_dropcap` |  |  |  |
 | `daemon_console` | OCIO |  |  |
-| `kumiko_asanoha` | annotations |  |  |
+| `kumiko_asanoha` |  |  |  |
 | `cosmati` |  |  |  |
 | `python_plaque` |  | painted surroundings |  |
 | `python_mixed_materials` | thin films, layer maps | painted surroundings |  |
