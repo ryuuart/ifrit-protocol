@@ -5,18 +5,19 @@ use parley::{FontContext, LayoutContext};
 
 use crate::installed::installed;
 use crate::paragraph::Ink;
+use crate::registered::Registered;
 use crate::shaped::Store;
 
 /// Whether this crate's Parley tries the file registered last in a family
 /// before the others.
 pub(crate) const LATEST_FIRST: bool = true;
 
-/// The fonts installed on this machine, the scratch space setting reuses,
-/// and the texts already shaped in them.
+/// The fonts installed on this machine and those an author has registered, the
+/// scratch space setting reuses, and the texts already shaped in them.
 ///
-/// Text names a family and the machine's own search finds it, the same face
-/// in every process. No font file is taken from a caller: a face that text
-/// must be set in is installed on the machine that sets it.
+/// Text names a family, and it is one registered here with [`Fonts::register`]
+/// or [`Fonts::register_file`], or else the machine's own search finds it, the
+/// same face in every process.
 ///
 /// A text set in these faces is shaped once and kept, so setting it again,
 /// at another width, in another flow or with another alignment, shapes
@@ -26,11 +27,13 @@ pub(crate) const LATEST_FIRST: bool = true;
 /// set in columns. A text a [`ShapedParagraph`](crate::ShapedParagraph)
 /// holds is kept; of the rest, those set most recently, up to a budget each
 /// weighs against by its text's length, which is brought back to it as
-/// another text is shaped. Two collections share nothing.
+/// another text is shaped. All go when a font is registered. Two collections
+/// share nothing.
 pub struct Fonts {
     pub(crate) context: FontContext,
     pub(crate) scratch: LayoutContext<Ink>,
     pub(crate) kept: Store,
+    pub(crate) registered: Vec<Registered>,
 }
 
 impl Fonts {
@@ -43,18 +46,20 @@ impl Fonts {
             },
             scratch: LayoutContext::new(),
             kept: Store::default(),
+            registered: Vec::new(),
         }
     }
 
-    /// Every family name the machine has, sorted.
+    /// The name of every family text can be set in, sorted.
     pub fn families(&mut self) -> Vec<String> {
         let mut names: Vec<String> =
             self.context.collection.family_names().map(str::to_owned).collect();
         names.sort();
+        names.dedup();
         names
     }
 
-    /// Whether a family of exactly this name is installed.
+    /// Whether a family of exactly this name is installed or registered.
     pub fn has(&mut self, family: &str) -> bool {
         self.context.collection.family_id(family).is_some()
     }

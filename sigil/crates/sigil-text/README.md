@@ -12,14 +12,24 @@ itself: where text standing in a column may break and what is one character
 of it. The places a word may be hyphenated are the `hyphenation` crate's.
 
 - **`Fonts`** is the fonts installed on this machine, searched when it
-  is made. `families` lists them and `has` asks about one. A style names
-  a family, and a generic name such as `sans-serif` resolves the way the
+  is made, and those an author registers. `families` lists them and `has`
+  asks about one. A style names a family, and a generic name such as `sans-serif` resolves the way the
   machine resolves it. A family name finds the same face in every process.
   On macOS, where the search lists font files in no settled order, a family
   whose files hold several faces of one width, style and weight is tried in
   this one: the file with the face called Regular, then one with a face
   called Italic, Bold or Bold Italic, then the rest by path, so
   `Hoefler Text` is its text face and not its ornaments.
+- **`Fonts::register_file`** takes a font from a TrueType or OpenType file or
+  a collection of them, and `Fonts::register` from the bytes of one, under the
+  family it states or one its author gives, so a sketch that carries its face
+  looks the same on any machine. It is found from then on as any other family
+  is, before one of its name that the machine has. Fonts registered under one
+  name are one family, told apart by the width, the style and the weight each
+  states, and of two that state the same the later is used. The bytes and the
+  name given identify a font, so registering it again changes nothing, and it
+  stays for as long as the `Fonts` do. What cannot be read is a **`FontError`**
+  that names the file.
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`. Feature and
   variation settings are read as CSS writes them, and
@@ -90,7 +100,10 @@ once it is set, such as justified text, text in columns or text cut short.
   return, and until something new is shaped what lies idle may weigh more
   than the budget. A text heavier than the whole budget is not kept once it
   is idle. A font installed after a `Fonts` was made is not seen by
-  it, so nothing kept is ever set in a face that changed.
+  it. One that is registered lets every text go, any of which may name it, so
+  a text that is held is shaped again when it is next set, and nothing kept is
+  ever set in a face that changed. `Fonts::revision` is another number from
+  then on, for whoever keeps a `Layout`.
 
 Limits:
 
@@ -547,8 +560,9 @@ The crate sets text; it does not decide what a heading is or where a
 paragraph sits. Text inside a CSS page is set by the page's engine with
 the same machine's fonts, found by that engine's own search, not through
 this crate, and by a Parley of the engine's own: a line of a page that
-ends at a soft hyphen gets none of the hyphens described here. Which face
-a family name finds is one rule in both, as the engine compiles this
+ends at a soft hyphen gets none of the hyphens described here, and a font
+registered here is not found by a page. Which face a family name of the
+machine's finds is one rule in both, as the engine compiles this
 crate's `src/installed.rs`.
 
 ## Known limits
@@ -610,8 +624,9 @@ crate's `src/installed.rs`.
 - A span placed against the face or the line (`VerticalAlign::TextTop`,
   `Middle`, `Top` and their like) stands as if it were not in a column whose
   characters stand in its middle.
-- A font is found only when it is installed on the machine; nothing
-  registers a font file from elsewhere.
+- A registered font is not let go of before its `Fonts` are, and what it
+  states of its weight, its width and its style is what it is found by: nothing
+  hands it others, as the descriptors of `@font-face` do.
 - On macOS a character no named family has can be drawn in another face
   from one process to the next, where the family the machine falls back to
   for its script has several faces of one width, style and weight in files

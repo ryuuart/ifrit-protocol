@@ -31,7 +31,9 @@ for a caller that describes its boxes one property at a time:
   lengths as decided, in a block as in a flex box or a grid: the room the
   content is laid out in, before the box's edges are rounded. Taffy
   remembers what it was told, so a layout after no change asks nothing, and
-  **`Boxes::mark`** says a content's size has changed. A box that lines up
+  **`Boxes::mark`** says a content's size has changed, as
+  **`Boxes::mark_contents`** does of all those whose numbers a caller picks
+  out. A box that lines up
   what it holds by baselines is the exception: it is marked before every
   layout and laid out again, since Taffy places its children anew while it
   only measures it.

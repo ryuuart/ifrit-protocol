@@ -2,12 +2,12 @@
 //!
 //! Shaping, bidirectional reordering, font matching and line breaking are
 //! Parley's here, and this crate is the adapter around it: [`Fonts`] is
-//! the fonts installed on the machine, a [`Paragraph`] is the comparable
-//! description of some text and how it is styled, and a [`Layout`] is the
-//! result, as glyph runs a picture records and as glyphs an author can
-//! address one at a time. A [`Flow`] says where lines may go when that is
-//! not the full width of a column, and a [`Kinsoku`] says which characters
-//! may not open a line or close one.
+//! the fonts installed on the machine and those an author registers, a
+//! [`Paragraph`] is the comparable description of some text and how it is
+//! styled, and a [`Layout`] is the result, as glyph runs a picture records
+//! and as glyphs an author can address one at a time. A [`Flow`] says where
+//! lines may go when that is not the full width of a column, and a
+//! [`Kinsoku`] says which characters may not open a line or close one.
 
 mod adjust;
 mod along;
@@ -34,6 +34,7 @@ mod outline;
 mod paragraph;
 mod place;
 mod raising;
+mod registered;
 mod rewriting;
 mod settings;
 mod shaped;
@@ -72,6 +73,7 @@ pub use layout::{Glyph, Layout, Line, Run};
 pub use paragraph::{Align, Kerning, LineBreak, LineHeight, OpticalSizing, Paragraph, Partial, Span, Style};
 pub use place::Placed;
 pub use raising::FontVariantPosition;
+pub use registered::FontError;
 pub use shaped::ShapedParagraph;
 pub use smoothing::FontSmooth;
 pub use spacing::SpacingTrim;

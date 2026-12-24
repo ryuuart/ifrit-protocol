@@ -379,8 +379,9 @@ struct Entry {
 
 /// The shaped texts of one [`Fonts`].
 ///
-/// What identifies one is its [`Name`], and nothing makes one stale: a font
-/// installed later is not seen by the `Fonts` it is of. It lives for as long
+/// What identifies one is its [`Name`], and a font that is registered makes
+/// all of them stale, so the `Fonts` they are of then starts a store anew. One
+/// installed on the machine later is not seen by it. A text lives for as long
 /// as it is held, and once nobody holds it until texts let go of since weigh
 /// more than the budget. Those go, the one let go of longest ago first, only
 /// as another text is shaped: a page that changes to texts it showed a

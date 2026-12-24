@@ -167,6 +167,28 @@ fn a_page_after_edits_is_laid_out_as_a_page_made_so() {
 }
 
 #[test]
+fn a_font_that_is_registered_has_every_text_in_its_fonts_laid_out_again() {
+    const FACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/Variable.ttf");
+    let mut page = Page::new(2);
+    let mut own = paragraph("ab");
+    own.style.family = format!("'A Face Of Its Own', '{SANS}'");
+    own.style.weight = 900.0;
+    page.show(0, own);
+    page.show(1, paragraph("ab cd"));
+    page.set(1, "width", "45.5px");
+    page.lay_out();
+    assert_eq!(page.size(0), (12.0, 10.0));
+    page.fonts.borrow_mut().register_file(FACE, Some("A Face Of Its Own")).unwrap();
+    // Both are answered, as which text names the face is not told apart, and
+    // the letters of the one that does are eight wide at that weight.
+    let mut answered = page.lay_out();
+    answered.sort_by(|one, other| one.1.total_cmp(&other.1));
+    assert_eq!(answered, [(page.leaves[0], 16.0), (page.leaves[1], 45.5)]);
+    assert_eq!(page.size(0), (16.0, 10.0));
+    assert_eq!(page.lay_out(), []);
+}
+
+#[test]
 fn fonts_that_are_setting_another_text_are_refused() {
     let mut page = Page::new(1);
     page.show(0, paragraph("ab"));
