@@ -138,8 +138,8 @@ def mixing_by_value(start, end, inks: tuple = (None, None)) -> Mixing | None:
         if _reads_as_colour(start) and _reads_as_colour(end):
             return _colours(start, end, inks)
         return _text("", start, end) if isinstance(start, str) and isinstance(end, str) else None
-    if isinstance(start, tuple) and isinstance(end, tuple) and len(start) == len(end) and start:
-        return _together([mixing_by_value(one, other, inks) for one, other in zip(start, end)])
+    if isinstance(start, tuple) and isinstance(end, tuple):
+        return _each(start, end, lambda one, other: mixing_by_value(one, other, inks))
     return _numbers(start, end)
 
 
@@ -155,16 +155,24 @@ def _numbers(start, end, least: float = -math.inf, most: float = math.inf) -> Mi
     """Between two numbers, or two lists of as many."""
     if _is_number(start) and _is_number(end):
         return lambda amount: min(most, max(least, start + (end - start) * amount))
-    if isinstance(start, tuple) and isinstance(end, tuple) and len(start) == len(end) and start:
-        return _together([_numbers(one, other, least, most) for one, other in zip(start, end)])
+    if isinstance(start, tuple) and isinstance(end, tuple):
+        return _each(start, end, lambda one, other: _numbers(one, other, least, most))
     return None
 
 
-def _together(parts: list[Mixing | None]) -> Mixing | None:
+def _each(start: tuple, end: tuple, between: Callable) -> Mixing | None:
+    """Between two lists of as many, part by part; one whose parts have names keeps them, and two named otherwise are two things."""
+    named = {each.__class__ for each in (start, end) if hasattr(each, "_make")}
+    if len(start) != len(end) or not start or len(named) > 1:
+        return None
+    return _together([between(one, other) for one, other in zip(start, end)], named.pop()._make if named else tuple)
+
+
+def _together(parts: list[Mixing | None], made: Callable = tuple) -> Mixing | None:
     """A tuple of what lies between each pair, where something lies between every one of them."""
     if None in parts:
         return None
-    return lambda amount: tuple(part(amount) for part in parts)
+    return lambda amount: made(part(amount) for part in parts)
 
 
 def _matched(start, end) -> tuple:

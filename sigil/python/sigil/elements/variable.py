@@ -13,7 +13,8 @@ in ems is times the size of the type there. A value may take other
 variables itself, those of the element that states it, and one that comes
 round to itself has none. Where the name has no value the ``fallback`` is
 taken, and with none either the declaration is as if it were taken back.
-A part of a list may be a variable as the whole value may.
+A part of a list or a value of a dictionary may be a variable as the whole
+value may, and one with no value leaves nothing of the list or dictionary.
 """
 
 from __future__ import annotations
@@ -54,8 +55,8 @@ class Var:
 def var(name: str, fallback=None) -> Var:
     """The value of the variable ``name`` where a declaration takes it, or ``fallback`` where no element states one.
 
-    It is written where a declaration's value is, or a part of a list
-    that is one: ``fill=var("accent", "#58a6ff")``, ``padding=(var("gutter"), 8)``.
+    It is written where a declaration's value is, or a part of a list or a
+    dictionary that is one: ``fill=var("accent", "#58a6ff")``, ``padding=(var("gutter"), 8)``.
     The fallback may be a variable too.
     """
     return Var(name, fallback)
@@ -95,8 +96,12 @@ def bound(value, find: Callable[[str], object]):
             return found
         return UNSET if value.fallback is None else bound(value.fallback, find)
     if isinstance(value, tuple) and holds(value):
-        parts = tuple(bound(part, find) for part in value)
-        return UNSET if any(part is UNSET for part in parts) else parts
+        parts = [bound(part, find) for part in value]
+        # A tuple with names is made again with them.
+        return UNSET if any(part is UNSET for part in parts) else getattr(value, "_make", tuple)(parts)
+    if value.__class__ is MappingProxyType and holds(value):
+        named = {name: bound(part, find) for name, part in value.items()}
+        return UNSET if any(part is UNSET for part in named.values()) else MappingProxyType(named)
     return value
 
 
