@@ -820,3 +820,6 @@ def test_a_number_the_type_is_set_by_is_refused_alike_for_a_text_a_span_an_eleme
     for name in ("last_line_indent", "line_height_step"):
         with pytest.raises(TypeError, match=f"^'{name}' takes a finite number.*, not \\[1\\]"):
             typesetting.layout("a", **{name: [1]})
+    for name in ("line_height", "tab_size"):
+        with pytest.raises(TypeError, match=f"^'\\[1\\]' is not a '{name}': use a number of "):
+            typesetting.layout("a", spans=[(0, 1, {name: [1]})])

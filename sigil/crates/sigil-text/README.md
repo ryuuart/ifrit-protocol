@@ -232,7 +232,9 @@ stands on the ascent of that face. What an author states instead:
 
 The words CSS writes for these, and for the forms and the case below, are read
 from its text by a `parse` of the type that holds them, which is `None` for what
-is no value of the property.
+is no value of the property, a thickness below zero among it. `LineHeight`,
+`TabSize` and `VerticalAlign` have one too, in which a number with nothing after it
+is a multiple of the size, so many spaces, and a length.
 
 As CSS has it, the colour, the style and the thickness are of the lines the
 same style or span asks for, and are not taken from the text a span is in. The

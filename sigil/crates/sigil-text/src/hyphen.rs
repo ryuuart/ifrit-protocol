@@ -17,7 +17,7 @@ use parley::{FontContext, LayoutContext};
 use sigil_core::{Error, Result};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::paragraph::{Ink, units};
+use crate::paragraph::{Ink, Reach};
 use crate::rewriting::Written;
 use crate::{Layout, Paragraph, Partial, Run, Span, Style, unicode};
 
@@ -94,12 +94,10 @@ impl HyphenateLimitZone {
     /// with `px` after it or without, or a percentage, neither below zero.
     /// `None` for anything else.
     pub fn parse(text: &str) -> Option<Self> {
-        let text = text.trim();
-        let (zone, amount) = match text.strip_suffix('%') {
-            Some(share) => share.parse().ok().map(|share: f32| (Self::Percentage(share), share))?,
-            None => units(text).map(|length| (Self::Length(length), length))?,
-        };
-        (amount >= 0.0 && amount.is_finite()).then_some(zone)
+        Some(match Reach::parse(text)?.not_below_zero()? {
+            Reach::Length(length) => Self::Length(length),
+            Reach::Percentage(share) => Self::Percentage(share),
+        })
     }
 
     /// It in a line so `long`.

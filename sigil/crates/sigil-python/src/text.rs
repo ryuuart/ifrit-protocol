@@ -103,7 +103,7 @@ fn read_boxes(text: &str, boxes: Vec<(f32, f32, Bound<'_, PyAny>)>) -> PyResult<
             if !(width >= 0.0 && height >= 0.0 && width.is_finite() && height.is_finite()) {
                 return Err(PyValueError::new_err(format!("an inline box is not {width} by {height}")));
             }
-            let vertical_align = vertical_align(&align, "a way to align a box in its line")?;
+            let vertical_align = vertical_align(&align, "a box")?;
             Ok(InlineBox { width, height, vertical_align })
         })
         .collect()

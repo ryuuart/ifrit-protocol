@@ -49,18 +49,6 @@ pub(super) const BESIDE: [&str; 6] = [
     "white_space_collapse", "text_wrap_mode",
 ];
 
-/// Where a box or a span stands against the line it is in, each by its CSS name.
-const VERTICAL_ALIGNS: [(&str, VerticalAlign); 8] = [
-    ("baseline", VerticalAlign::Raised(0.0)),
-    ("sub", VerticalAlign::Sub),
-    ("super", VerticalAlign::Super),
-    ("text-top", VerticalAlign::TextTop),
-    ("text-bottom", VerticalAlign::TextBottom),
-    ("middle", VerticalAlign::Middle),
-    ("top", VerticalAlign::Top),
-    ("bottom", VerticalAlign::Bottom),
-];
-
 /// Which way a line drawn with the letters is drawn, each by its CSS name.
 pub(super) const DECORATION_STYLES: [(&str, TextDecorationStyle); 5] = [
     ("solid", TextDecorationStyle::Solid),
@@ -381,105 +369,26 @@ fn justification_limits(value: &Bound<'_, PyAny>) -> PyResult<JustificationLimit
     limits.checked().map_err(PyValueError::new_err)
 }
 
-/// How far apart the stops of a tab are: a number of spaces, or a length such as `"32px"`.
-fn tab_size(value: &Bound<'_, PyAny>) -> PyResult<TabSize> {
-    let size = match value.extract::<f32>() {
-        Ok(spaces) => Some(TabSize::Spaces(spaces)),
-        Err(_) => value.extract::<String>()?.strip_suffix("px").and_then(|units| units.parse().ok()).map(TabSize::Length),
-    };
-    match size {
-        Some(size @ (TabSize::Spaces(amount) | TabSize::Length(amount))) if amount >= 0.0 && amount.is_finite() => Ok(size),
-        _ => Err(PyValueError::new_err(format!(
-            "'{value}' is not a 'tab_size': use a number of spaces of 0 or more, or a length such as '32px'"
-        ))),
-    }
-}
-
-/// The distance between baselines: a number of times the size of the type,
-/// `"normal"`, or a length such as `"18px"`.
-fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
-    let height = match value.extract::<f32>() {
-        Ok(multiple) => Some(LineHeight::Multiple(multiple)),
-        Err(_) => match value.extract::<String>()?.as_str() {
-            "normal" => Some(LineHeight::Normal),
-            written => written.strip_suffix("px").and_then(|units| units.parse().ok()).map(LineHeight::Length),
-        },
-    };
-    match height {
-        Some(LineHeight::Multiple(amount) | LineHeight::Length(amount)) if !(amount >= 0.0 && amount.is_finite()) => {
-            Err(PyValueError::new_err(format!(
-                "'line_height' takes a finite number of 0 or more, not {}",
-                value.str()?
-            )))
-        }
-        Some(height) => Ok(height),
-        None => Err(PyValueError::new_err(format!(
-            "'{}' is not a 'line_height': use a number of times the size of the type, 'normal' or a length such as \
-             '18px'",
-            value.str()?
-        ))),
-    }
-}
-
 /// The value `parse` reads of the text `value`, or a refusal saying that it
-/// is `refusal` and what `takes`. A number is read as text that says it.
-fn worded<T>(value: &Bound<'_, PyAny>, parse: fn(&str) -> Option<T>, refusal: &str, takes: &str) -> PyResult<T> {
-    let written = value.extract().or_else(|problem| value.extract::<f32>().map(|number| number.to_string()).map_err(|_| problem))?;
-    let written: String = written;
-    parse(&written).ok_or_else(|| PyValueError::new_err(format!("'{written}' is not {refusal}: use {takes}")))
-}
-
-/// A length in the layout's units, a percentage such as `"8%"`, or a word that
-/// `named` has.
-enum Reach<T> {
-    Length(f32),
-    Percentage(f32),
-    Named(T),
-}
-
-/// How far `name` says a text's line or a span of it reaches, or a refusal
-/// saying that it is not `refusal`.
-fn reach<T: Copy>(name: &str, value: &Bound<'_, PyAny>, table: &[(&str, T)], refusal: &str) -> PyResult<Reach<T>> {
-    let read = match value.extract::<f32>() {
-        Ok(length) => Reach::Length(length),
-        Err(_) => {
-            let written: String = value.extract()?;
-            match written.trim().strip_suffix('%').and_then(|share| share.parse().ok()) {
-                Some(share) => Reach::Percentage(share),
-                None => Reach::Named(named(table, &written, refusal)?),
-            }
-        }
+/// is not `refusal` and what `takes`. A number is read as text that says it.
+fn worded<T>(value: &Bound<'_, PyAny>, parse: impl Fn(&str) -> Option<T>, refusal: &str, takes: &str) -> PyResult<T> {
+    let says = |written: &dyn std::fmt::Display| format!("'{written}' is not {refusal}: use {takes}");
+    let written: String = match value.extract() {
+        Ok(written) => written,
+        Err(_) => value.extract::<f32>().map_err(|_| PyTypeError::new_err(says(value)))?.to_string(),
     };
-    match read {
-        Reach::Length(amount) | Reach::Percentage(amount) if !amount.is_finite() => {
-            Err(PyValueError::new_err(format!("'{name}' takes a finite distance, not {}", value.str()?)))
-        }
-        read => Ok(read),
-    }
+    parse(&written).ok_or_else(|| PyValueError::new_err(says(&written)))
 }
 
-/// Where a box or a span stands against the line it is in: a CSS name, how far
-/// above the baseline, or that as a percentage of the height of its line.
-pub(super) fn vertical_align(value: &Bound<'_, PyAny>, refusal: &str) -> PyResult<VerticalAlign> {
-    Ok(match reach("vertical_align", value, &VERTICAL_ALIGNS, refusal)? {
-        Reach::Length(distance) => VerticalAlign::Raised(distance),
-        Reach::Percentage(share) => VerticalAlign::Percentage(share),
-        Reach::Named(align) => align,
-    })
-}
-
-/// How thick the lines drawn with the letters are.
-fn thickness(value: &Bound<'_, PyAny>) -> PyResult<TextDecorationThickness> {
-    let names = [("auto", ()), ("from-font", ())];
-    match reach("text_decoration_thickness", value, &names, "a thickness of the lines drawn with a text")? {
-        Reach::Length(amount) | Reach::Percentage(amount) if amount < 0.0 => Err(PyValueError::new_err(format!(
-            "'text_decoration_thickness' takes a thickness of 0 or more, not {}",
-            value.str()?
-        ))),
-        Reach::Length(units) => Ok(TextDecorationThickness::Length(units)),
-        Reach::Percentage(share) => Ok(TextDecorationThickness::Percentage(share)),
-        Reach::Named(()) => Ok(TextDecorationThickness::Auto),
-    }
+/// Where a box or a span, which is `what`, stands against the line it is in.
+pub(super) fn vertical_align(value: &Bound<'_, PyAny>, what: &str) -> PyResult<VerticalAlign> {
+    worded(
+        value,
+        VerticalAlign::parse,
+        &format!("a 'vertical_align', how {what} stands in its line"),
+        "baseline, sub, super, text-top, text-bottom, middle, top or bottom, how far above the baseline, or a percentage of the \
+         height of the line such as '20%'",
+    )
 }
 
 /// The colour of the lines or the marks drawn with the letters, or `None` for that of the letters.
@@ -551,7 +460,14 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
             }
             "font_stretch" => partial.stretch = Some(value.extract()?),
             "horizontal_scale" => partial.horizontal_scale = Some(finite("horizontal_scale", &value, 0.0)?),
-            "line_height" => partial.line_height = Some(line_height(&value)?),
+            "line_height" => {
+                partial.line_height = Some(worded(
+                    &value,
+                    LineHeight::parse,
+                    "a 'line_height'",
+                    "a number of times the size of the type, 'normal' or a length such as '18px', of 0 or more",
+                )?);
+            }
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
             "word_spacing" => partial.word_spacing = Some(value.extract()?),
             "font_variation_settings" => partial.variations = Some(value.extract()?),
@@ -665,7 +581,10 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
                 let name: String = value.extract()?;
                 partial.white_space_collapse = Some(named(&WHITE_SPACE_COLLAPSES, &name, "a 'white_space_collapse'")?);
             }
-            "tab_size" => partial.tab_size = Some(tab_size(&value)?),
+            "tab_size" => {
+                partial.tab_size =
+                    Some(worded(&value, TabSize::parse, "a 'tab_size'", "a number of spaces or a length such as '32px', of 0 or more")?);
+            }
             "hyphenate_character" => {
                 let written: String = value.extract()?;
                 partial.hyphenate_character = Some(match written.as_str() {
@@ -700,14 +619,21 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
                 partial.text_decoration_style = Some(named(&DECORATION_STYLES, &name, "a 'text_decoration_style'")?);
             }
             "text_decoration_color" => partial.text_decoration_color = Some(color_beside(&value)?),
-            "text_decoration_thickness" => partial.text_decoration_thickness = Some(thickness(&value)?),
+            "text_decoration_thickness" => {
+                partial.text_decoration_thickness = Some(worded(
+                    &value,
+                    TextDecorationThickness::parse,
+                    "a 'text_decoration_thickness'",
+                    "auto, from-font, or a length or a percentage of the size of the type such as '8%', of 0 or more",
+                )?);
+            }
             "text_underline_offset" => {
-                let read = reach("text_underline_offset", &value, &[("auto", ())], "how far an underline is moved")?;
-                partial.text_underline_offset = Some(match read {
-                    Reach::Length(units) => TextUnderlineOffset::Length(units),
-                    Reach::Percentage(share) => TextUnderlineOffset::Percentage(share),
-                    Reach::Named(()) => TextUnderlineOffset::Auto,
-                });
+                partial.text_underline_offset = Some(worded(
+                    &value,
+                    TextUnderlineOffset::parse,
+                    "a 'text_underline_offset'",
+                    "auto, or a length or a percentage of the size of the type such as '8%'",
+                )?);
             }
             "text_underline_position" => {
                 partial.text_underline_position = Some(worded(
@@ -765,7 +691,7 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
                      such as 3, '3 2' or '3 raise'",
                 )?;
             }
-            "vertical_align" => partial.vertical_align = Some(vertical_align(&value, "a way a span stands in its line")?),
+            "vertical_align" => partial.vertical_align = Some(vertical_align(&value, "a span")?),
             name if WHOLE.contains(&name) => {
                 if let Of::Text(whole) = &mut of {
                     whole.read(name, &value)?;

@@ -15,6 +15,7 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{BezPath, PathSeg, Rect, flatten};
 
 use crate::ligature::Shares;
+use crate::paragraph::Reach;
 use crate::raising::Edge;
 use crate::unicode::{self, Orientation};
 use crate::vertical::RunFace;
@@ -84,6 +85,21 @@ pub enum TextDecorationThickness {
     Percentage(f32),
 }
 
+impl TextDecorationThickness {
+    /// The value CSS writes as `text`: `auto`, `from-font`, a length in the
+    /// layout's units with `px` after it or without, or a percentage of the
+    /// size of the type, neither below zero. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        if matches!(text.trim(), "auto" | "from-font") {
+            return Some(Self::Auto);
+        }
+        Some(match Reach::parse(text)?.not_below_zero()? {
+            Reach::Length(length) => Self::Length(length),
+            Reach::Percentage(share) => Self::Percentage(share),
+        })
+    }
+}
+
 /// How far an underline is moved off the text. The names are those of the CSS
 /// `text-underline-offset` property.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -96,6 +112,21 @@ pub enum TextUnderlineOffset {
     Length(f32),
     /// The same in hundredths of the size of the type.
     Percentage(f32),
+}
+
+impl TextUnderlineOffset {
+    /// The value CSS writes as `text`: `auto`, a length in the layout's units
+    /// with `px` after it or without, or a percentage of the size of the type.
+    /// `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        if text.trim() == "auto" {
+            return Some(Self::Auto);
+        }
+        Some(match Reach::parse(text)? {
+            Reach::Length(length) => Self::Length(length),
+            Reach::Percentage(share) => Self::Percentage(share),
+        })
+    }
 }
 
 /// Where an underline is put before it is moved. The names are those of the
@@ -728,6 +759,25 @@ mod tests {
                 (one.line, round(x0), round(x1), round(y0 - baseline), round(y1 - y0))
             })
             .collect()
+    }
+
+    #[test]
+    fn how_thick_a_line_is_and_how_far_it_is_moved_are_read_as_css_writes_them() {
+        use super::{TextDecorationThickness as Thickness, TextUnderlineOffset as Offset};
+        for (written, thickness) in
+            [("auto", Thickness::Auto), ("from-font", Thickness::Auto), ("2px", Thickness::Length(2.0)), (" 8% ", Thickness::Percentage(8.0))]
+        {
+            assert_eq!(Thickness::parse(written), Some(thickness), "{written:?}");
+        }
+        for (written, offset) in [("auto", Offset::Auto), ("-2", Offset::Length(-2.0)), ("-8%", Offset::Percentage(-8.0))] {
+            assert_eq!(Offset::parse(written), Some(offset), "{written:?}");
+        }
+        for wrong in ["", "fat", "-1px", "-1%", "inf"] {
+            assert_eq!(Thickness::parse(wrong), None, "{wrong:?}");
+        }
+        for wrong in ["", "from-font", "NaN%", "inf"] {
+            assert_eq!(Offset::parse(wrong), None, "{wrong:?}");
+        }
     }
 
     #[test]

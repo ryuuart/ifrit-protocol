@@ -13,7 +13,7 @@ use std::ops::Range;
 use parley::{FontContext, LayoutContext};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::paragraph::Ink;
+use crate::paragraph::{Ink, units};
 use crate::settings::stretches;
 use crate::shaped::Hand;
 use crate::units::Units;
@@ -26,6 +26,17 @@ pub enum TabSize {
     /// This many spaces, each with the spacing the style adds to one.
     Spaces(f32),
     Length(f32),
+}
+
+impl TabSize {
+    /// The value CSS writes as `text`: a number of spaces, or a length in the
+    /// layout's units with `px` after it, neither below zero. `None` for
+    /// anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let amount = units(text).filter(|amount| *amount >= 0.0)?;
+        Some(if text.ends_with("px") { Self::Length(amount) } else { Self::Spaces(amount) })
+    }
 }
 
 impl Default for TabSize {
@@ -376,6 +387,15 @@ mod tests {
 
     fn set(paragraph: &Paragraph) -> Vec<(char, usize, f32)> {
         letters(&paragraph.layout(&mut fonts()), &paragraph.text)
+    }
+
+    #[test]
+    fn a_tab_size_is_read_as_css_writes_it() {
+        assert_eq!(TabSize::parse("4"), Some(TabSize::Spaces(4.0)));
+        assert_eq!(TabSize::parse(" 32px "), Some(TabSize::Length(32.0)));
+        for wrong in ["", "wide", "-1", "-1px", "inf", "10%"] {
+            assert_eq!(TabSize::parse(wrong), None, "{wrong:?}");
+        }
     }
 
     #[test]

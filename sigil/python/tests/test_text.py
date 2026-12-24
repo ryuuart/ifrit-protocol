@@ -618,8 +618,8 @@ def test_a_line_height_is_a_number_a_length_or_what_the_face_asks(instrument):
     spans = [(0, 1, {"font_size": 30})]
     assert (height("2em", spans=spans), height(2, spans=spans)) == (26, 60)
     assert height(1, spans=[(0, 1, {"line_height": "40px"})]) == 40
-    for wrong, refusal in (("tall", "'tall' is not a length for 'line_height'"), (-1, "a finite number of 0 or more, not -1"),
-                           ("-2px", "a finite number of 0 or more"), (math.inf, "a finite number of 0 or more, not inf"),
+    for wrong, refusal in (("tall", "'tall' is not a length for 'line_height'"), (-1, "'-1' is not a 'line_height': use .* of 0 or more"),
+                           ("-2px", "'-2.*px' is not a 'line_height': use .* of 0 or more"), (math.inf, "'inf' is not a 'line_height'"),
                            ("1rem", "a rem is times"), ("1.5", "takes a multiple of the size, .* not '1.5'")):
         with pytest.raises(ValueError, match=refusal):
             height(wrong)
@@ -822,7 +822,7 @@ def test_a_place_on_a_path_that_is_none_is_refused_by_name(instrument):
 def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
     with pytest.raises(ValueError, match="1 inline boxes are given for a text with 0 places for one"):
         text.layout("ab", inline_boxes=[text.InlineBox(5, 5)])
-    with pytest.raises(ValueError, match="'high' is not a way to align a box in its line: use baseline, sub, super, "):
+    with pytest.raises(ValueError, match="'high' is not a 'vertical_align', how a box stands in its line: use baseline, sub, super, "):
         text.layout("\ufffc", inline_boxes=[text.InlineBox(5, 5, "high")])
     with pytest.raises(ValueError, match="an inline box is not -5 by 5"):
         text.layout("\ufffc", inline_boxes=[text.InlineBox(-5, 5)])
@@ -1149,14 +1149,14 @@ def test_a_line_is_as_thick_as_far_off_and_as_whole_as_it_is_told_to_be():
     assert top > 1 and moved == pytest.approx(top + 2)
     # A letter that reaches down into it breaks it, until told otherwise.
     assert len(places("aga")) == 2 and len(places("aga", **whole)) == 1
-    with pytest.raises(ValueError, match="'text_decoration_thickness' takes a thickness of 0 or more, not -1"):
+    with pytest.raises(ValueError, match="'-1' is not a 'text_decoration_thickness': use auto, from-font, .* of 0 or more"):
         places(text_decoration_thickness=-1)
     for name, value, refusal in (
         ("text_decoration_style", "zigzag", "'zigzag' is not a 'text_decoration_style': use solid, double, dotted, dashed or wavy"),
         ("text_underline_position", "above", "'above' is not a 'text_underline_position': use auto, or one of from-font"),
         ("text_decoration_skip_ink", "some", "'some' is not a 'text_decoration_skip_ink': use auto, none or all"),
-        ("text_decoration_thickness", "fat", "'fat' is not a thickness of the lines drawn with a text: use auto or from-font"),
-        ("text_underline_offset", "far", "'far' is not how far an underline is moved: use auto"),
+        ("text_decoration_thickness", "fat", "'fat' is not a 'text_decoration_thickness': use auto, from-font, or a length"),
+        ("text_underline_offset", "far", "'far' is not a 'text_underline_offset': use auto, or a length"),
     ):
         with pytest.raises(ValueError, match=refusal):
             places(**{name: value})
@@ -1238,7 +1238,7 @@ def test_a_span_stands_above_or_below_its_text_and_a_box_a_share_of_its_line(ins
     # An em is times the size of the span, and a percentage of its own line.
     assert (raised("0.5em", font_size=10), raised("50%", font_size=10)) == (5, 10)
     assert raised("text-top", font_size=10) > raised("middle", font_size=10) > raised("text-bottom", font_size=10)
-    with pytest.raises(ValueError, match="'high' is not a way a span stands in its line: use baseline, sub, super, "):
+    with pytest.raises(ValueError, match="'high' is not a 'vertical_align', how a span stands in its line: use baseline, sub, super, "):
         raised("high")
 
     def foot(align):

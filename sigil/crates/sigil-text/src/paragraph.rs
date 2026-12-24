@@ -98,6 +98,20 @@ pub enum LineHeight {
     Length(f32),
 }
 
+impl LineHeight {
+    /// The value CSS writes as `text`: `normal`, a number of times the size of
+    /// the type, or a length in the layout's units with `px` after it, neither
+    /// below zero. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if text == "normal" {
+            return Some(Self::Normal);
+        }
+        let amount = units(text).filter(|amount| *amount >= 0.0)?;
+        Some(if text.ends_with("px") { Self::Length(amount) } else { Self::Multiple(amount) })
+    }
+}
+
 /// How text looks, with every property stated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
@@ -904,6 +918,31 @@ fn push_partial<'a>(
     }
 }
 
+/// How far what CSS writes as a length or a percentage reaches.
+pub(crate) enum Reach {
+    /// In the layout's units.
+    Length(f32),
+    /// In hundredths of what the property says.
+    Percentage(f32),
+}
+
+impl Reach {
+    /// A finite length or percentage, or `None` for anything else.
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        match text.strip_suffix('%') {
+            Some(share) => share.parse().ok().filter(|share: &f32| share.is_finite()).map(Self::Percentage),
+            None => units(text).map(Self::Length),
+        }
+    }
+
+    /// It, where it is not below zero.
+    pub(crate) fn not_below_zero(self) -> Option<Self> {
+        let (Self::Length(amount) | Self::Percentage(amount)) = self;
+        (amount >= 0.0).then_some(self)
+    }
+}
+
 /// A finite number of the layout's units, with `px` after it or without.
 pub(crate) fn units(text: &str) -> Option<f32> {
     text.strip_suffix("px").unwrap_or(text).parse().ok().filter(|length: &f32| length.is_finite())
@@ -936,6 +975,16 @@ mod tests {
             family: INSTRUMENT.to_owned(),
             size: 10.0,
             ..Style::default()
+        }
+    }
+
+    #[test]
+    fn a_line_height_is_read_as_css_writes_it() {
+        assert_eq!(LineHeight::parse(" normal "), Some(LineHeight::Normal));
+        assert_eq!(LineHeight::parse("1.5"), Some(LineHeight::Multiple(1.5)));
+        assert_eq!(LineHeight::parse("18px"), Some(LineHeight::Length(18.0)));
+        for wrong in ["", "tall", "-1", "-1px", "inf", "NaNpx", "120%", "18 px"] {
+            assert_eq!(LineHeight::parse(wrong), None, "{wrong:?}");
         }
     }
 

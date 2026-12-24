@@ -3,7 +3,7 @@
 
 use parley::PositionedInlineBox;
 
-use crate::paragraph::Ink;
+use crate::paragraph::{Ink, Reach};
 use crate::{Layout, Paragraph, WritingMode};
 
 /// The character of a text that a box stands in for.
@@ -44,6 +44,28 @@ pub enum VerticalAlign {
     Top,
     /// Its foot at the bottom of the line.
     Bottom,
+}
+
+impl VerticalAlign {
+    /// The value CSS writes as `text`: one of its names, a length above the
+    /// baseline in the layout's units with `px` after it or without, or a
+    /// percentage of the height of its line. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text.trim() {
+            "baseline" => Self::default(),
+            "sub" => Self::Sub,
+            "super" => Self::Super,
+            "text-top" => Self::TextTop,
+            "text-bottom" => Self::TextBottom,
+            "middle" => Self::Middle,
+            "top" => Self::Top,
+            "bottom" => Self::Bottom,
+            reach => match Reach::parse(reach)? {
+                Reach::Length(distance) => Self::Raised(distance),
+                Reach::Percentage(share) => Self::Percentage(share),
+            },
+        })
+    }
 }
 
 impl Default for VerticalAlign {
@@ -185,6 +207,17 @@ mod tests {
 
     fn rects(layout: &Layout) -> Vec<(usize, usize, f32, f32)> {
         layout.boxes.iter().map(|placed| (placed.index, placed.line, placed.x, placed.y)).collect()
+    }
+
+    #[test]
+    fn a_vertical_align_is_read_as_css_writes_it() {
+        assert_eq!(VerticalAlign::parse("baseline"), Some(VerticalAlign::Raised(0.0)));
+        assert_eq!(VerticalAlign::parse("text-top"), Some(VerticalAlign::TextTop));
+        assert_eq!(VerticalAlign::parse("-3px"), Some(VerticalAlign::Raised(-3.0)));
+        assert_eq!(VerticalAlign::parse("25%"), Some(VerticalAlign::Percentage(25.0)));
+        for wrong in ["", "high", "Super", "inf", "NaN%"] {
+            assert_eq!(VerticalAlign::parse(wrong), None, "{wrong:?}");
+        }
     }
 
     #[test]
