@@ -57,7 +57,13 @@ frame has come, and another then. A `Video` hands over the same `Texture` for th
 of the file, for as long as one turn after another asks for it.
 
 `Video.frame` lets other Python threads run while it waits for a decoder,
-and told not to wait it never does. `sigil-video` is no feature of this
+and told not to wait it never does. Any of them may ask the same `Video`
+for its size, its length and its rate meanwhile, or for a frame, which
+comes after the one waited for; told not to wait, it still waits its turn.
+A `Texture` is used and let go only on the thread it was made on, so each
+thread is given its own. Limit: a thread that ends leaves the last textures
+it was given with the `Video`, and they are reported and never freed when
+that is let go. `sigil-video` is no feature of this
 crate that a build may leave out: on a Mac it reads through the system's
 own framework, and what it reads otherwise it reads through the program
 `ffmpeg`, looked for when a file is opened, so it asks nothing of whoever
