@@ -206,5 +206,5 @@ def test_kinds_that_declare_other_names_each_have_their_own_read_as_theirs():
 def test_an_element_made_from_what_was_read_before_keeps_it_when_another_is_stated_over_it():
     given = dict(border="1px solid #ff0000", padding=2)
     first, second = box(**given), box(**given)
-    second.restated(border_top_width=9, padding=None)
+    second.replace(border_top_width=9, padding=None)
     assert slots(first) == slots(second) == slots(box(**given)) and first.declared["padding"] == 2

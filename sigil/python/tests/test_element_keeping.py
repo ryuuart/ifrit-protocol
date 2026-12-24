@@ -1344,7 +1344,7 @@ def test_matching_costs_a_lookup_and_an_equal_stylesheet_built_anew_each_frame_i
     assert len(scope._matched) == 2 and first._index is not None
     # The same scope, with what it matched, and the stylesheet built anew is
     # never indexed, whether or not the holder is stated anew with it.
-    for again, stated in ((described(), 0), (described().restated(background="#ffffff"), 1)):
+    for again, stated in ((described(), 0), (described().replace(background="#ffffff"), 1)):
         before = tree.counts
         tree.render(again)
         assert ((tree.counts - before).stated, holder._scope is scope, again.stylesheet._index) == (stated, True, None)

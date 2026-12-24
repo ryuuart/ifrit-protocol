@@ -139,7 +139,7 @@ def _render(options) -> int:
 
     sketch = loader.load(sketchbook.find(options.sketch))
     if options.fps:
-        sketch = sketch.with_settings(fps=options.fps)
+        sketch = sketch.replace(fps=options.fps)
     session = Session(sketch)
     start = session.settings.capture_at if options.at is None else options.at
     if options.transcript:

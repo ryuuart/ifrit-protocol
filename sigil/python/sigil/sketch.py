@@ -113,7 +113,7 @@ class Sketch:
             return os.path.splitext(os.path.basename(self.path))[0]
         return "sketch"
 
-    def with_settings(self, **changes) -> "Sketch":
+    def replace(self, **changes) -> "Sketch":
         return replace(self, settings=replace(self.settings, **changes))
 
 

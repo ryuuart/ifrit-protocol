@@ -42,8 +42,8 @@ def test_a_scale_left_out_is_found_from_everything_the_layers_hold():
     ]
     for layers, x, y in cases:
         field = fields(*layers)
-        assert field.x.restated(range=(0, 1)) == x
-        assert field.y.restated(range=(0, 1)) == y
+        assert field.x.replace(range=(0, 1)) == x
+        assert field.y.replace(range=(0, 1)) == y
 
 
 def test_a_domain_alone_is_the_scale_that_reads_it():

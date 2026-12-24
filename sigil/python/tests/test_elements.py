@@ -131,7 +131,7 @@ def test_an_element_refuses_to_change_once_it_is_made_however_it_was_made():
     card = box(text("a"), key="card", width=20, background="#ff0000")
     tree = Tree(40, 40, stylesheet=[rule("box", padding=1)])
     tree.render(card)
-    made = {"described": card, "restated": card.restated(background="#0000ff"), "text": text("a", text_wrap="pretty"),
+    made = {"described": card, "replaced": card.replace(background="#0000ff"), "text": text("a", text_wrap="pretty"),
             "stated by the rules": tree.find("card")._styled}
     for how, element in made.items():
         for name in ("children", "key", "own", "inherited", "settings", "options", "content", "kind", "_unresolved"):
@@ -269,8 +269,8 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
     assert moved != still and seen == [(20, 0, 20, 20)] * 2
     # Layout did not move: the offset is paint's alone, and it is hit where it is painted.
     assert tree.bounds("b") == (20, 0, 20, 20)
-    assert tree.hit(25, 25) is tree.find("b") and tree.hit(25, 5) is None
-    assert tree.hit(5, 5) is tree.find("a") and tree.hit(90, 5) is None
+    assert tree.hit_test(25, 25) is tree.find("b") and tree.hit_test(25, 5) is None
+    assert tree.hit_test(5, 5) is tree.find("a") and tree.hit_test(90, 5) is None
 
     # Describing again puts the element back where layout has it.
     tree.render(described)
@@ -302,9 +302,9 @@ def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
     assert tree.find("b").transform.apply(0, 0) == (10, 30)
 
     # A quarter turn about its centre stands the first box on end, and it is hit there.
-    assert tree.hit(10, 14) is tree.find("a") and tree.hit(1, 5) is None
-    assert tree.hit(35, 35) is tree.find("b") and tree.hit(25, 5) is None
-    assert tree.hit(75, 5) is tree.find("c")
+    assert tree.hit_test(10, 14) is tree.find("a") and tree.hit_test(1, 5) is None
+    assert tree.hit_test(35, 35) is tree.find("b") and tree.hit_test(25, 5) is None
+    assert tree.hit_test(75, 5) is tree.find("c")
 
     # The lanes combine in one order however they are written: sheared, scaled, turned, then slid.
     lanes = dict(translate_x=7, rotate=0.5, scale=2, scale_y=0.5, skew_x=0.25, skew_y="10deg", transform_origin=(0, 0))
@@ -445,7 +445,7 @@ def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions
         tree.render(box(box(key="held", width=200, height=200, background="#0000ff", flex_shrink=0),
                         key="frame", width=50, height=50, **overflow))
         image = pixels(tree)
-        return tuple(image.pixel(x, y)[3] == 0 and tree.hit(x, y) is None for x, y in ((75, 25), (25, 75)))
+        return tuple(image.pixel(x, y)[3] == 0 and tree.hit_test(x, y) is None for x, y in ((75, 25), (25, 75)))
 
     cuts = {"overflow_x hidden": cut(overflow_x="hidden"), "overflow_y hidden": cut(overflow_y="hidden"),
             "overflow scroll": cut(overflow="scroll"), "overflow_x clip": cut(overflow_x="clip"),
@@ -458,14 +458,14 @@ def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions
     tree = Tree(100, 100)
     tree.render(box(box(box(key="held", width=200, height=200, flex_shrink=0, margin=-30), key="frame", width=60,
                         height=60, border_width=10, overflow="hidden")))
-    assert (tree.hit(3, 30).key, tree.hit(30, 30).key, tree.hit(70, 30)) == ("frame", "held", None)
+    assert (tree.hit_test(3, 30).key, tree.hit_test(30, 30).key, tree.hit_test(70, 30)) == ("frame", "held", None)
 
     # Cut across alone, what runs far below the box is painted and hit along all its length.
     tree = Tree(100, 200)
     tree.render(box(box(box(key="tall", width=20, height=150, background="#ff0000", flex_shrink=0), width=40, height=40,
                         overflow_x="clip"), padding=10))
     image = numpy.frombuffer(pixels(tree).rgba8(), numpy.uint8).reshape(200, 100, 4)
-    assert (int((image[..., 3] > 128).sum()), tree.hit(20, 155).key) == (3000, "tall")
+    assert (int((image[..., 3] > 128).sum()), tree.hit_test(20, 155).key) == (3000, "tall")
 
     # Turned and drawn four pixels a unit, a cut in one direction stands where a rectangle just covering what it
     # holds would cut it.
@@ -745,9 +745,9 @@ def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
                    box(key="b", width=20, height=20, background="#00ff00", margin_left=-10))
 
     tree.render(described(None))
-    assert pixels(tree).pixel(15, 10) == (0, 255, 0, 255) and tree.hit(15, 10) is tree.find("b")
+    assert pixels(tree).pixel(15, 10) == (0, 255, 0, 255) and tree.hit_test(15, 10) is tree.find("b")
     tree.render(described(1))
-    assert pixels(tree).pixel(15, 10) == (255, 0, 0, 255) and tree.hit(15, 10) is tree.find("a")
+    assert pixels(tree).pixel(15, 10) == (255, 0, 0, 255) and tree.hit_test(15, 10) is tree.find("a")
     # It moves nothing, and it is the layout's depth for the element.
     assert tree.bounds("b") == (10, 0, 20, 20)
     assert (tree.find("a").place.z_index, tree.find("a").settings.z_index,
@@ -761,7 +761,7 @@ def test_what_layout_leaves_out_or_a_box_cuts_off_is_neither_painted_nor_hit(ins
     tree = Tree(60, 20, font_family=instrument, font_size=10)
     tree.render(row(box(text("abc"), key="gone", width=20, height=20, background="#ff0000", display="none"),
                     box(key="shown", width=20, height=20, background="#00ff00")))
-    assert tree.bounds("shown") == (0, 0, 20, 20) and tree.hit(5, 5) is tree.find("shown")
+    assert tree.bounds("shown") == (0, 0, 20, 20) and tree.hit_test(5, 5) is tree.find("shown")
     shown = tree.paint().transcript()
     assert "#ff0000" not in shown and "glyph" not in shown
 
@@ -771,10 +771,10 @@ def test_what_layout_leaves_out_or_a_box_cuts_off_is_neither_painted_nor_hit(ins
                    key="frame", width=20, height=20, overflow=overflow)
 
     tree.render(described("visible"))
-    assert pixels(tree).pixel(30, 5) == (255, 0, 0, 255) and tree.hit(30, 5) is tree.find("inside")
+    assert pixels(tree).pixel(30, 5) == (255, 0, 0, 255) and tree.hit_test(30, 5) is tree.find("inside")
     tree.render(described("hidden"))
-    assert pixels(tree).pixel(30, 5)[3] == 0 and tree.hit(30, 5) is None
-    assert tree.hit(10, 5) is tree.find("inside") and tree.hit(10, 15) is tree.find("frame")
+    assert pixels(tree).pixel(30, 5)[3] == 0 and tree.hit_test(30, 5) is None
+    assert tree.hit_test(10, 5) is tree.find("inside") and tree.hit_test(10, 15) is tree.find("frame")
 
 
 def test_an_image_element_takes_its_source_size_and_shows_a_maker():
@@ -972,7 +972,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
     assert tree.bounds("a") == (0, 0, 20, 20)
     assert tree.bounds("b") == (10, 5, 20, 20)
     assert tree.bounds("label") == (0, 0, 18, 10)
-    assert tree.hit(25, 20) is tree.find("b")
+    assert tree.hit_test(25, 20) is tree.find("b")
     assert "#ff0000" in tree.paint().transcript()
 
     tree.render([box(key="b", width=20, height=20)])
@@ -998,7 +998,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
     # The nearer of two that overlap is painted last and is the one a point hits.
     tree.render([box(key="near", width=20, height=20, lift=1, background="#00ff00"),
                  box(key="far", width=20, height=20, background="#0000ff")])
-    assert tree.hit(15, 10) is tree.find("near")
+    assert tree.hit_test(15, 10) is tree.find("near")
     painted = tree.paint().transcript()
     assert painted.index("#0000ff") < painted.index("#00ff00")
 
@@ -1888,7 +1888,7 @@ def _with_a_list_to_edit():
 
 # A layout's settings object, and what an element starts from, are given where it is described.
 @pytest.mark.parametrize("stated, name", [
-    (stated, name) for stated in ("made", "restated", "set", "ruled") for name in _with_a_list_to_edit()
+    (stated, name) for stated in ("made", "replaced", "set", "ruled") for name in _with_a_list_to_edit()
     if (stated, name) not in {("set", "a layout's settings"), ("ruled", "a layout's settings"),
                               ("set", "a starting style")}])
 def test_a_list_edited_after_it_is_given_changes_no_element_and_a_kept_tree_shows_what_a_new_one_does(stated, name):
@@ -1906,8 +1906,8 @@ def test_a_list_edited_after_it_is_given_changes_no_element_and_a_kept_tree_show
 
     stylesheet = [rule(".ruled", **given)] if stated == "ruled" else None
     element = holding(classes="ruled") if stated == "ruled" else holding() if stated == "set" else holding(**given)
-    if stated == "restated":
-        element = element.restated(opacity=0.5)
+    if stated == "replaced":
+        element = element.replace(opacity=0.5)
     kept = Tree(60, 60, stylesheet=stylesheet)
     kept.render(element)
     if stated == "set":
@@ -1923,7 +1923,7 @@ def test_a_list_edited_after_it_is_given_changes_no_element_and_a_kept_tree_show
     fresh = Tree(60, 60, stylesheet=stylesheet)
     fresh.render(element)
     again = Tree(60, 60, stylesheet=stylesheet)
-    again.render(element.restated(opacity=element.declared.get("opacity")))
+    again.render(element.replace(opacity=element.declared.get("opacity")))
     assert shown(kept) == shown(fresh) == shown(again) == before
 
 
@@ -2471,7 +2471,7 @@ def test_an_element_is_measured_as_a_box_of_its_width_would_hold_it_before_it_is
         "out of the flow": (box(position="absolute", width=20, height=30), None)}
     for name, (element, width) in measured.items():
         placed = Tree(200, 100, font_family=instrument, font_size=20, stylesheet=tree._declared["stylesheet"])
-        placed.render(box(element.restated(), position="absolute", padding=0, width=width))
+        placed.render(box(element.replace(), position="absolute", padding=0, width=width))
         assert tree.measure(element, width) == placed.root.children[0].children[0].bounds[2:], name
         # Measured again after others, it is as large.
         assert tree.measure(element, width) == Tree(200, 100, font_family=instrument, font_size=20,

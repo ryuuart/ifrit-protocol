@@ -1135,7 +1135,7 @@ class Tree:
             alone.render(None)
         return size
 
-    def hit(self, x: float, y: float) -> Placed | None:
+    def hit_test(self, x: float, y: float) -> Placed | None:
         """The topmost element with a key whose box holds a point, as the elements are painted.
 
         An element is hit where its offset and its transform paint it, and

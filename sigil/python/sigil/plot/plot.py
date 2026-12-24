@@ -69,7 +69,7 @@ class _Plot:
                 right, bottom = max(right, needed["right"]), max(bottom, needed["bottom"])
         left, top = float(round(left)), float(round(top))
         right, bottom = float(round(width - right)), float(round(height - bottom))
-        return Field(self.x.restated(range=(left, right)), self.y.restated(range=(bottom, top)), left, top, right,
+        return Field(self.x.replace(range=(left, right)), self.y.replace(range=(bottom, top)), left, top, right,
                      bottom, color, set_text)
 
 

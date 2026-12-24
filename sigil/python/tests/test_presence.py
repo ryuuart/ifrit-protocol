@@ -210,7 +210,7 @@ def test_an_element_leaves_in_its_place_and_is_let_go_once_it_has():
     assert b.leaving and b.own["opacity"] == 0.5 and tree.root.children[1] is b
     assert tree.bounds("c")[1] == 20.0
     # No question of the description finds it.
-    assert tree.find("b") is None and tree.hit(5, 15) is None
+    assert tree.find("b") is None and tree.hit_test(5, 15) is None
     tree.update(2.0)
     assert not b.leaving and b.parent is None and tree.bounds("c")[1] == 10.0 and len(tree) == 3
 

@@ -91,7 +91,7 @@ is a class that works with no sketch at all:
 - `tree`: a frame-sized `sigil.elements.Tree`, the one a description is
   rendered into. It is made the first time it is asked for, is the same
   tree in every frame, and is there to be asked and changed: `find(key)`,
-  `bounds(key)`, `hit(x, y)`.
+  `bounds(key)`, `hit_test(x, y)`.
 
 ### A description
 
@@ -120,7 +120,7 @@ STYLESHEET = [
 class Channels:
     def draw(self):
         pointer = self.context.pointer
-        under = self.context.tree.hit(pointer.x, pointer.y)
+        under = self.context.tree.hit_test(pointer.x, pointer.y)
         return box(
             text("Channels", classes="title"),
             (box(text(name), key=name, classes="card", opacity=1 if under and under.key == name else 0.5)
@@ -865,13 +865,13 @@ assert printed.line() == "2.0"
 printed.watcher.close()
 ```
 
-`Watcher(source, tell)` listens from the first `read()` on. At the next
-write that may have changed the value it calls `tell()`, once, and not again
-until it has been read again. `tell` is called inside the write, so it only
+`Watcher(source, notify)` listens from the first `read()` on. At the next
+write that may have changed the value it calls `notify()`, once, and not again
+until it has been read again. `notify` is called inside the write, so it only
 marks something of its own and runs nothing an author wrote; a read or a
 write of a signal in it is refused. `close()` ends it, and one that is let go
 of is closed. A layout and a kind of elements follow a value so as well, and
-have the tree marked by what `tell` is given: `layout.rearrange`,
+have the tree marked by what `notify` is given: `layout.rearrange`,
 `placed.repaint` or `placed.remeasure`, which *Components* tells of.
 
 ## Components: `sigil.elements`
@@ -1782,7 +1782,7 @@ so a sketch can stand between any two:
   its `bounds`, `padding`, `border`, `inner`, `content`, `outline`,
   `transform`, `text`, a new `offset` and `set` with `ValueError`.
   `tree.bounds(key)` is the rectangle alone, and
-  `tree.hit(x, y)` the topmost element with a key at a point: an element
+  `tree.hit_test(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
   cuts it off.
 - `tree.measure(element, width=None)` answers the `(width, height)` an
@@ -1905,7 +1905,7 @@ Taffy. A layout is told what is mounted, restated, reordered and let go
 `sigil.elements.Place`: a rectangle from the corner of the box it is in,
 with its padding and border, and a depth `z_index`. Of two elements in the
 same box the one with the greater `z_index` is painted over the other and is
-the one `hit` finds; a layout that places in the plane leaves it zero. A
+the one `hit_test` finds; a layout that places in the plane leaves it zero. A
 `Place` is a named tuple, so two compare field by field and
 `place._replace(z_index=1)` is another with one field changed.
 
@@ -1991,7 +1991,7 @@ The box layout's words are refused under such a layout unless it has
 fields by those names, and what most of them mean is then its own to say.
 A few the tree obeys itself, under any layout that has the field:
 `display="none"` leaves an element and what it holds out of the picture
-and out of `hit`; `overflow`, `overflow_x` and `overflow_y` cut what it
+and out of `hit_test`; `overflow`, `overflow_x` and `overflow_y` cut what it
 holds to the room inside its border, in both; and `position`, as
 `"absolute"` or `"fixed"` in an `ending_style`, has an element on its way
 out told where it stood, in those of `left`, `top`, `width`, `height`,
@@ -2368,11 +2368,11 @@ no longer stated changes to what the declaration for every side gives it.
   `transition`, or a `transition_delay` alone, in it is how the element
   changes as it leaves, in place of the one it states, so the last of a list
   may be the first to go. `placed.leaving` says that one is; `tree.find`,
-  `tree.bounds` and `tree.hit` pass it over. Described again before it has
-  gone, an element with a `key` is the same one and turns back; one without
-  is another. Nothing stated, or nothing that takes time, and an element is
-  let go in the render that leaves it out: its `parent` is `None`, as a
-  node's taken out of a document is.
+  `tree.bounds` and `tree.hit_test` pass it over. Described again before it
+  has gone, an element with a `key` is the same one and turns back; one
+  without is another. Nothing stated, or nothing that takes time, and an
+  element is let go in the render that leaves it out: its `parent` is
+  `None`, as a node's taken out of a document is.
 
 A change begins at the first time the tree is told after the description
 that made it, so between `tree.render` and the frame's painting a tree
@@ -3493,7 +3493,7 @@ The words are d3-scale's. The range is 0 to 1 unless stated, and so is
 the domain of `linear`, `power` and `symlog`; `log`'s is 1 to 10, and a
 `time` states its own. A range that runs down is how an axis runs up. `nice=True` rounds
 the domain outward to a tick, `clamp=True` holds a value past an end at
-that end, and `scale.restated(range=(0, 480))` is the scale with
+that end, and `scale.replace(range=(0, 480))` is the scale with
 something stated anew. `ticks(count)` answers about that many round
 values and never one outside the domain. A tick is written with the
 digits the ticks need, or as `tick_format(count, format)` is told: a

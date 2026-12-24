@@ -76,7 +76,7 @@ class _Element(Protocol):
     def inherited(self) -> dict[str, Any]: ...
     @property
     def declared(self) -> dict[str, Any]: ...
-    def restated(self, *, content: Any = None, **declared: Any) -> _Element: ...
+    def replace(self, *, content: Any = None, **declared: Any) -> _Element: ...
 
 
 class Placed:
@@ -333,7 +333,7 @@ class Placed:
             _refuse_released("set")
         self._tree._refuse_while_busy("placed.set")
         described = self.element if self._following is None else self._following.described
-        self._tree._restate(self, described.restated(content=content, **declared))
+        self._tree._restate(self, described.replace(content=content, **declared))
 
     def paint_own(self, graphics: Graphics) -> None:
         """Paints the element's box and what it shows, with the box's top left corner at the origin.

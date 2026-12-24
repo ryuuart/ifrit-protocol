@@ -582,19 +582,19 @@ class Watcher(Generic[Answer]):
                     self.kept = f"{self.watcher.read():.1f}"
                 return self.kept
 
-    *Made*: ``Watcher(source, tell)`` takes the signal or the computed, and
+    *Made*: ``Watcher(source, notify)`` takes the signal or the computed, and
     a function of no arguments. It is told of nothing until it has read.
 
     *Read*: :meth:`read` answers the source's value and listens from then on.
 
-    *Told*: at the next write that may have changed the value, ``tell`` is
+    *Told*: at the next write that may have changed the value, ``notify`` is
     called, once, and not again until the watcher has read again. It says
     *may*: a computed is not worked out by a write, and may turn out to be
     as it was.
 
     *Closed*: :meth:`close` ends it for good.
 
-    ``tell`` is called inside the write, once everything that depends on
+    ``notify`` is called inside the write, once everything that depends on
     the signal has been marked, so it only marks something of its own and
     runs nothing an author wrote: whoever writes a signal waits for no
     one's work and is raised no one's error. In it any read of a signal or a
@@ -603,29 +603,29 @@ class Watcher(Generic[Answer]):
     out of the write, after every other watcher was told. One that is
     interrupted is called once more.
 
-    The watcher holds its source and ``tell``, and nothing in the graph
+    The watcher holds its source and ``notify``, and nothing in the graph
     holds the watcher: whoever made it keeps it, and one let go is as good
-    as closed. One whose ``tell`` leads back to what holds the watcher, as
+    as closed. One whose ``notify`` leads back to what holds the watcher, as
     a method does, is closed when that is done with, since the two hold
     each other until the garbage collector comes by.
     """
 
-    __slots__ = ("_source", "_tell", "_listening", "_reference", "__weakref__")
+    __slots__ = ("_source", "_notify", "_listening", "_reference", "__weakref__")
 
     def __init__(
-        self, source: Signal[Answer] | Computed[Answer], tell: Callable[[], object]
+        self, source: Signal[Answer] | Computed[Answer], notify: Callable[[], object]
     ) -> None:
         if not isinstance(source, (Signal, Computed)):
             raise TypeError(f"a watcher takes a signal or a computed, not {_brief.repr(source)}")
-        if not callable(tell):
+        if not callable(notify):
             raise TypeError(
-                f"a watcher tells a function of no arguments, not {_brief.repr(tell)}"
+                f"a watcher tells a function of no arguments, not {_brief.repr(notify)}"
             )
         self._reference: ref[_Reader] = ref(self)
         # Kept by the reference, as for a computed.
         hash(self._reference)
         self._listening = False
-        self._tell: Callable[[], object] | None = tell
+        self._notify: Callable[[], object] | None = notify
         self._source: Signal[Answer] | Computed[Answer] | None = source
 
     def read(self) -> Answer:
@@ -635,10 +635,10 @@ class Watcher(Generic[Answer]):
         same. The read is this watcher's alone: a computed whose function
         it is made in does not depend on it.
 
-        Where the value is not one to keep, ``tell`` is called before the
+        Where the value is not one to keep, ``notify`` is called before the
         read ends: the stack or the memory ran out, or the computed caught
         such an error out of one it read. So whoever marks something in
-        ``tell`` clears the mark before reading, not after, and marks it
+        ``notify`` clears the mark before reading, not after, and marks it
         again where an interruption comes out of the read.
         """
         source = self._source
@@ -657,28 +657,28 @@ class Watcher(Generic[Answer]):
         return source._value
 
     def close(self) -> None:
-        """Stops listening for good, and lets go of the source and of ``tell``.
+        """Stops listening for good, and lets go of the source and of ``notify``.
 
         Closing a closed watcher does nothing.
         """
         self._rest()
         self._source = None
-        self._tell = None
+        self._notify = None
 
     def _hear(self) -> BaseException | None:
-        """Calls ``tell`` and listens no more, and answers what ``tell`` raised."""
-        tell = self._tell
-        assert tell is not None, "a watcher that listens is not closed"
+        """Calls ``notify`` and listens no more, and answers what ``notify`` raised."""
+        notify = self._notify
+        assert notify is not None, "a watcher that listens is not closed"
         raised: BaseException | None = None
         try:
-            tell()
+            notify()
         except Exception as error:
             raised = error
         except BaseException as error:
             raised = error
             # An interruption may have come before anything was marked.
             try:
-                tell()
+                notify()
             except BaseException:
                 pass
         self._rest()

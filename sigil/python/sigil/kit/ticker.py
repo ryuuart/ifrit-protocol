@@ -23,8 +23,8 @@ def ticker(*content: Any, scrolled: float = 0.0, gap: float | str | None = None,
     in the row and between its end and its start again.
 
     The window is a ``.ticker`` and the row in it a ``.run``. What runs is
-    painted, not moved: :meth:`~sigil.elements.Tree.hit` finds it where the
-    row stands when nothing is scrolled.
+    painted, not moved: :meth:`~sigil.elements.Tree.hit_test` finds it where
+    the row stands when nothing is scrolled.
     """
     # The empty box at the row's end puts the gap after what it holds, so
     # the row is exactly as wide as one turn of the loop.

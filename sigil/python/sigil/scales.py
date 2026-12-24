@@ -21,7 +21,7 @@ that runs down::
 :func:`point` deal out the range among names. Every scale answers
 ``ticks``, the values worth a mark on an axis, and ``tick_format``, a
 function that writes one. Two scales made from the same arguments are
-equal, and :meth:`Scale.restated` answers another with some of them
+equal, and :meth:`Scale.replace` answers another with some of them
 stated anew.
 """
 
@@ -86,7 +86,7 @@ class Scale:
     def _format(self, ticks: int | Sequence) -> Callable[[Any], str]:
         raise NotImplementedError
 
-    def restated(self, **stated: Any) -> "Scale":
+    def replace(self, **stated: Any) -> "Scale":
         """This scale with some of what it was made with stated anew, such as its ``range``."""
         return replace(self, **stated)
 

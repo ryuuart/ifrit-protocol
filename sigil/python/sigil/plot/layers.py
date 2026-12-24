@@ -277,7 +277,7 @@ class _Series(Layer):
         if isinstance(x, Band):
             along = x.domain
         else:
-            unit = x.restated(range=(0.0, 1.0))
+            unit = x.replace(range=(0.0, 1.0))
             along = [unit.invert(index / self.samples) for index in range(self.samples + 1)]
         data = tuple((value, self.function(value), _each(self.base, value)) for value in along)
         return replace(self, data=data, function=None, base=None)
@@ -625,7 +625,7 @@ class _Axis(Layer):
         if self.ticks is not None:
             return self._counted(scale, self.ticks)
         count = len(scale.domain) if isinstance(scale, Band) else int(length / _SPACING[self.of])
-        across = scale.restated(range=(0.0, length))
+        across = scale.replace(range=(0.0, length))
         while True:
             marked = self._counted(scale, max(1, count))
             if count <= 1 or self._clear(marked, across, set_text):
@@ -651,7 +651,7 @@ class _Axis(Layer):
         needed = self.tick_size + (self.tick_padding + deep if words else 0.0)
         margins = dict.fromkeys(("left", "top", "right", "bottom"), 0.0)
         # Words stand centred on their ticks, so those near an end reach past it.
-        across = scale.restated(range=(0.0, length))
+        across = scale.replace(range=(0.0, length))
         first, last = ("bottom", "top") if upright else ("left", "right")
         for tick, wide, high in words:
             half, place = (high if upright else wide) / 2, across.center(tick)

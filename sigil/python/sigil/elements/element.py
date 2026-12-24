@@ -135,7 +135,7 @@ class Element:
         """Every declaration as written, one that states three named by the three. Read, never written."""
         return style.Stated(self._declared)
 
-    def restated(self, *, content=None, **declared) -> "Element":
+    def replace(self, *, content=None, **declared) -> "Element":
         """This element with some declarations stated anew, and without those given as ``None``.
 
         So it is the element described with what it stated and these over
@@ -174,14 +174,14 @@ class Element:
         # What it showed before was checked where it was given.
         shows = self.content if content is None else content
         follows = shows is not None and _is_live(shows)
-        restated = _described(_new(Element), self.kind, self.children, held(shows) if follows else shows, self.options,
+        replaced = _described(_new(Element), self.kind, self.children, held(shows) if follows else shows, self.options,
                               {**covering.without(self._declared, declared), **declared}, self.painters, self.key,
                               layout, classes, stylesheet)
         if follows:
-            _following(restated)
+            _following(replaced)
         # The very options, unchanged, so they are known unchanged without a comparison.
-        object.__setattr__(restated, "options", self.options)
-        return restated
+        object.__setattr__(replaced, "options", self.options)
+        return replaced
 
     def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool, varies: bool = False,
                 asked: list | None = None) -> "Element":

@@ -156,7 +156,7 @@ def test_what_draw_describes_is_one_tree_from_frame_to_frame_which_a_step_asks_a
 
     def update(self):
         tree, pointer = self.context.tree, self.context.pointer
-        asked.append((tree.bounds("card"), getattr(tree.hit(pointer.x, pointer.y), "key", None)))
+        asked.append((tree.bounds("card"), getattr(tree.hit_test(pointer.x, pointer.y), "key", None)))
 
     def draw(self):
         return box(box(key="card", width=20, height=10, background="#ffffff", transition="opacity 1s linear",
@@ -291,7 +291,7 @@ def test_the_tree_of_a_sketch_is_as_large_as_the_sketch_becomes():
     session = shows(draw=draw)
     session.frame(0.0)
     tree = session.context.tree
-    session.take_settings(session.sketch.with_settings(size=(80, 20)))
+    session.take_settings(session.sketch.replace(size=(80, 20)))
     assert session.context.tree is tree and tree.bounds("card") == (5, 5, 70, 10)
     assert session.frame(0.1).render("cpu") == shows((80, 20), draw=draw).frame(0.1).render("cpu")
     # A sketch begun again has a tree of its own, with nothing of the one before in it.

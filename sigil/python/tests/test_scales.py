@@ -142,11 +142,11 @@ def test_a_band_scale_deals_out_its_range_with_the_gaps_it_states():
         scale("z")
 
 
-def test_scales_made_alike_are_equal_and_one_restated_keeps_the_rest():
+def test_scales_made_alike_are_equal_and_one_replaced_keeps_the_rest():
     for made in (lambda: scales.linear((0, 5), clamp=True), lambda: scales.log((1, 9), base=2), lambda: scales.band("ab")):
         assert made() == made()
-        moved = made().restated(range=(0, 40))
-        assert moved != made() and moved.restated(range=(0, 1)) == made()
+        moved = made().replace(range=(0, 40))
+        assert moved != made() and moved.replace(range=(0, 1)) == made()
     assert scales.linear((1, 2)) != scales.symlog((1, 2))
 
 

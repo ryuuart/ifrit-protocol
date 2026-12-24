@@ -269,7 +269,7 @@ def test_an_element_stands_on_a_path_drawn_from_the_box_it_is_in():
             assert numpy.cos(angle - place.angle) == pytest.approx(1)
     x, y, angle, made = middle(offset_distance="50%")
     assert angle == pytest.approx(arrange.on_path(path, "50%").angle)
-    assert made.hit(5 + x, 8 + y).key == "on" and made.bounds("on") == (17, 20, 20, 10)
+    assert made.hit_test(5 + x, 8 + y).key == "on" and made.bounds("on") == (17, 20, 20, 10)
     # A path in CSS's words is the same declaration, and none leaves the element where it was.
     assert box(offset_path='path("M0 0 L50 0")') == box(offset_path=Path.from_svg("M0 0 L50 0"))
     assert box(offset_path="none").own["offset_path"] is None
