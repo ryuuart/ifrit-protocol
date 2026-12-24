@@ -437,6 +437,34 @@ fn a_ruby_whose_base_holds_an_initial_is_not_set() {
 }
 
 #[test]
+fn the_stops_of_the_lines_beside_an_initial_are_those_of_the_lines_under_it() {
+    let text = "Xx\tb\nx\tb\nx\tb";
+    let bs: Vec<usize> = text.match_indices('b').map(|(at, _)| at).collect();
+    let by_stops = |own: Paragraph| Paragraph { tab_stops: vec![crate::TabStop { position: 60.0, ..Default::default() }], ..own };
+    let by_size = |mut own: Paragraph| {
+        own.style.tab_size = crate::TabSize::Length(60.0);
+        own
+    };
+    let own = Paragraph { width: Some(100.0), ..paragraph(text, "2", &[0]) };
+    for own in [by_stops(own.clone()), by_size(own)] {
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            let own = Paragraph { wrap, ..own.clone() };
+            let natural = Paragraph { width: None, ..own.clone() }.layout(&mut fonts());
+            assert!(near(natural.width, 66.0), "{}", natural.width);
+            let flowed = own.layout_in(&mut fonts(), &mut Block { width: 100.0, height: None });
+            for layout in [own.layout(&mut fonts()), natural, flowed] {
+                let starts = layout.glyphs().into_iter().filter(|glyph| bs.contains(&glyph.text)).map(|glyph| glyph.x);
+                assert_near(&starts.collect::<Vec<_>>(), &[60.0, 60.0, 60.0]);
+            }
+            // From the right they are as far from the right edge.
+            let turned = Paragraph { direction: Some(Direction::Rtl), ..own }.layout(&mut fonts());
+            let ends = turned.glyphs().into_iter().filter(|glyph| bs.contains(&glyph.text)).map(|glyph| glyph.x + 6.0);
+            assert_near(&ends.collect::<Vec<_>>(), &[40.0, 40.0, 40.0]);
+        }
+    }
+}
+
+#[test]
 fn an_initial_is_on_the_side_its_text_starts_at_and_past_its_indent() {
     let plain = paragraph(WORDS, "3", &[0]);
     let layout = Paragraph { direction: Some(Direction::Rtl), ..plain.clone() }.layout(&mut fonts());

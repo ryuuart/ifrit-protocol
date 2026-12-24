@@ -181,7 +181,7 @@ impl Paragraph {
                     state.set_line_max_advance(length);
                     state.set_line_y(f64::from(page_top));
                     let broken = match &mut pieces {
-                        Some(pieces) => self.break_piece_line(&mut breaker, pieces, stretch.start, length),
+                        Some(pieces) => self.break_piece_line(&mut breaker, pieces, (stretch.start, length), inset),
                         None => break_line(&mut breaker),
                     };
                     let Some(Broken { text, width: content, height: line_height, last, due }) = broken else {
@@ -196,7 +196,7 @@ impl Paragraph {
                     let opened = self.opened_before(besides, &text, line_height);
                     let raised = raises.over(&text, line_height);
                     needed = (needed.0.max(opened.0).max(raised), needed.1.max(opened.1).max(raised));
-                    dues.push(Due { inset, ..due });
+                    dues.push(due);
                     lines += 1;
                     if last {
                         ended = true;
@@ -374,15 +374,15 @@ fn break_line(breaker: &mut BreakLines<'_, Ink>) -> Option<Broken> {
 
 impl Paragraph {
     /// Breaks the line that `pieces` find room for in a stretch `length` long,
-    /// which starts at `start`.
+    /// which starts at `start`, as far in as `inset` for an initial letter.
     fn break_piece_line(
         &self,
         breaker: &mut BreakLines<'_, Ink>,
         pieces: &mut Pieces<'_>,
-        start: f32,
-        length: f32,
+        (start, length): (f32, f32),
+        inset: f32,
     ) -> Option<Broken> {
-        let line = pieces.line(length)?;
+        let line = pieces.line(length, inset)?;
         let state = breaker.state_mut();
         let top = state.line_y();
         let last_indent = if line.last { self.last_line_indent } else { 0.0 };

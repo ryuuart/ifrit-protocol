@@ -41,7 +41,7 @@ impl Default for TabSize {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TabStop {
     /// How far it is from the edge the line starts at, whatever the line's
-    /// indent is.
+    /// indent is and whatever room an initial letter takes beside it.
     pub position: f32,
     pub align: TabAlign,
     /// Set over and over in the gap, in the style of the tab, and nothing where

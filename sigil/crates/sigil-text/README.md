@@ -578,7 +578,7 @@ a line break after each, nor where the lines do not wrap.
 A tab that is kept takes its line on to the next of a row of stops, as far apart
 as `tab_size` says, a number of spaces or a length, and eight spaces unless it
 is stated. The stops are counted from the edge the line starts at, its indent
-being before them, and one nearer than half a space is passed over. What fits
+and an initial letter it stands beside being before them, and one nearer than half a space is passed over. What fits
 on a line is counted with its tabs, so text with one in it is set and measured
 as text kerned by its outlines is. A line that is centred or stands at the end
 goes to its place with its tabs in it.

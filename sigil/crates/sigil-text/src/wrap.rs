@@ -44,8 +44,10 @@ struct Edges<'a> {
     /// Whether the paragraph is the text's first, and its last.
     opens_text: bool,
     ends_text: bool,
-    /// How far in each of its first lines starts for an initial letter.
+    /// How far in each of its first lines starts for an initial letter, and how
+    /// far the line does that is looked at.
     insets: &'a [f32],
+    inset: f32,
     /// The tabs of the text.
     tabs: Tabs<'a>,
     /// The most lines one after another that end where a word breaks, and how
@@ -58,9 +60,14 @@ struct Edges<'a> {
 }
 
 impl Edges<'_> {
-    /// How much of `width` the line at `line` has.
-    fn room(self, width: f32, line: usize) -> f32 {
-        width - self.insets.get(line).unwrap_or(&0.0)
+    /// The edges of the line at `line`.
+    fn at(self, line: usize) -> Self {
+        Self { inset: self.insets.get(line).copied().unwrap_or(0.0), ..self }
+    }
+
+    /// How much of `width` that line has.
+    fn room(self, width: f32) -> f32 {
+        width - self.inset
     }
 
     /// How much of the line of `pieces` from `from` up to `to` hangs before
@@ -97,7 +104,8 @@ impl Edges<'_> {
             1 => (0.0, last.alone),
             _ => (first.starting.width - first.marks - first.space, last.ending),
         };
-        let along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by) + start;
+        // The stops are where they are on a line that no initial is beside.
+        let along = self.inset + self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by) + start;
         let ends = (last.marks_end, last.ahead + f64::from(end.width));
         self.tabs.on_line(first.start_byte..last.end, ends, first.ahead, along)
     }
@@ -170,7 +178,7 @@ impl Edges<'_> {
         Due {
             hung: self.hung(pieces, from, to, width),
             over: (self.taken(pieces, from, to, width) + pieces[to - 1].trailing - width).clamp(0.0, pieces[to - 1].trailing),
-            inset: 0.0,
+            inset: self.inset,
             start: pieces[from].start.map(|mark| (mark.at, mark.by)),
             end: end.filter(|(_, by)| *by != 0.0),
             tabs: self.tabs_of(pieces, from, to).collect(),
@@ -185,7 +193,8 @@ fn greedy(pieces: &[Piece], width: f32, edges: Edges<'_>) -> Vec<usize> {
     let mut from = 0;
     let mut broken = 0;
     while from < pieces.len() {
-        let to = fitted(pieces, from, edges.room(width, lines.len()), edges, broken);
+        let edges = edges.at(lines.len());
+        let to = fitted(pieces, from, edges.room(width), edges, broken);
         broken = if pieces[to - 1].broken { broken + 1 } else { 0 };
         lines.push(to - from);
         from = to;
@@ -267,9 +276,10 @@ fn balanced(pieces: &[Piece], width: f32, edges: Edges<'_>) -> Vec<usize> {
         let fits = tried.len() <= lines.len()
             && broken(&tried) == words_broken
             && spans(&tried).enumerate().all(|(line, (from, to))| {
-                let room = edges.room(middle, line);
+                let edges = edges.at(line);
+                let room = edges.room(middle);
                 let long = edges.taken(pieces, from, to, room);
-                to - from == 1 && long > edges.room(width, line) || long <= room + 0.01
+                to - from == 1 && long > edges.room(width) || long <= room + 0.01
             });
         if fits {
             wide = middle;
@@ -316,7 +326,8 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
     let first_is_out = edges.indent.of(true, edges.opens_text) < edges.indent.of(false, edges.opens_text);
     let states = (1..=count).flat_map(|to| (0..=beside).flat_map(move |lines| (0..=runs).map(move |run| (to, lines, run))));
     for (to, lines, run) in states {
-        let width = edges.room(width, lines);
+        let edges = edges.at(lines);
+        let width = edges.room(width);
         let mut starts = to;
         while let Some(start) = starts.checked_sub(1) {
             starts = start;
@@ -436,6 +447,7 @@ impl<'a> Pieces<'a> {
             opens_text: true,
             ends_text: true,
             insets: &[],
+            inset: 0.0,
             tabs: adjustments.tabs(paragraph),
             broken_lines: paragraph.hyphenate_limit_lines.unwrap_or(usize::MAX),
             zone: 0.0,
@@ -453,8 +465,9 @@ impl<'a> Pieces<'a> {
         (self.next == self.paragraph && !self.is_done()).then_some(self.before)
     }
 
-    /// Takes the pieces a line `width` wide holds, one at the least.
-    pub(crate) fn line(&mut self, width: f32) -> Option<Taken> {
+    /// Takes the pieces a line `width` wide holds, one at the least, where it
+    /// starts as far in as `inset` for an initial letter.
+    pub(crate) fn line(&mut self, width: f32, inset: f32) -> Option<Taken> {
         let paragraph = self.pieces.get(self.paragraph..).filter(|rest| !rest.is_empty())?;
         let count = paragraph.iter().position(|piece| piece.last).map_or(paragraph.len(), |last| last + 1);
         let (paragraph, from) = (&paragraph[..count], self.next - self.paragraph);
@@ -462,6 +475,7 @@ impl<'a> Pieces<'a> {
             opens_text: self.paragraph == 0,
             ends_text: self.paragraph + count == self.pieces.len(),
             zone: self.zone.of(width),
+            inset,
             ..self.edges
         };
         let to = fitted(paragraph, from, width, edges, self.broken);
@@ -520,6 +534,7 @@ impl Paragraph {
                 opens_text: before == 0,
                 ends_text: before + paragraph.len() == pieces.len(),
                 insets: &insets,
+                inset: 0.0,
                 tabs: adjustments.tabs(self),
                 broken_lines: self.hyphenate_limit_lines.unwrap_or(usize::MAX),
                 zone: self.hyphenate_limit_zone.of(width),
@@ -534,15 +549,15 @@ impl Paragraph {
             sinking.broken(lines.len());
             for (index, (from, to)) in spans(&lines).enumerate() {
                 let line = &paragraph[from..to];
-                let width = edges.room(width, index);
-                let inset = insets.get(index).copied().unwrap_or(0.0);
+                let edges = edges.at(index);
+                let (width, inset) = (edges.room(width), edges.inset);
                 let text = from_byte..line.last().map_or(from_byte, |piece| piece.end);
                 from_byte = text.end;
                 let state = breaker.state_mut();
                 // A line is aligned between edges as far out as its marks and
                 // the white space at its end hang, so what is between the text's own is its letters. What
                 // it is given afterwards is room it is aligned without.
-                let due = Due { inset, ..edges.due(paragraph, from, to, width) };
+                let due = edges.due(paragraph, from, to, width);
                 let (start, end) = (due.hung.0, due.hung.1 + due.over);
                 let last_indent = if to == paragraph.len() { self.last_line_indent } else { 0.0 };
                 state.set_line_x(if right_to_left { -end } else { inset + last_indent - start });
@@ -605,7 +620,7 @@ impl Paragraph {
             sinking.broken(1);
             Some(opening.insets.first().copied().unwrap_or(0.0))
         });
-        std::iter::from_fn(|| pieces.line(f32::MAX)).zip(insets).map(|(line, inset)| line.width + inset).fold(0.0, f32::max)
+        insets.map_while(|inset| Some(pieces.line(f32::MAX, inset)?.width + inset)).fold(0.0, f32::max)
     }
 }
 
