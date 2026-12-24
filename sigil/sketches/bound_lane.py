@@ -14,7 +14,10 @@ EDIT THESE FIRST
   PERIOD: the seconds one lap takes.
   STAGES: a name and a function of the lap for each graph, captioned by its own words.
   LAPS, TURNS: how often the fourth mark goes round, and how often the third turns over, in one lap.
+  OVERRUN: the shares of the open path the last mark is sent from and to; it waits at an end for what lies past it.
 """
+
+import numpy as np
 
 from sigil import kit, motion, shapes, sketch
 from sigil.elements import Stroke, box, rule, text
@@ -28,11 +31,12 @@ FREQUENCY = 3
 WINDOW = 2  # seconds of the shake that are drawn
 PERIOD = 6
 LAPS, TURNS = 2, 2
+OVERRUN = -0.3, 1.3  # from before the open path begins to past its end
 STAGES = {
     "INPUT": lambda phase: phase,
     "ENVELOPE": lambda phase: ping_pong(phase, 1),
     "CURVE": lambda phase: ease("back-out")(phase),
-    "STEPS": lambda phase: round(8 * phase) / 8,
+    "STEPS": lambda phase: round(7 * phase) / 7,
     "REPEAT": lambda phase: 3 * phase % 1,
 }
 
@@ -46,14 +50,15 @@ TRACE = dict(stroke=PALETTE.figure, stroke_width=1.4, samples=600)
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(":root", font_family="SF Pro Text, system-ui"),
-    rule(".header.ruled", gap=9, margin_bottom=12),
+    rule(".header.ruled", gap=8, margin=(1, 0, 12)),
+    rule(".footer", line_height=1.1),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=24),
     rule(".section", gap=24),
     rule(".figure", gap=7),
     rule(".hairline", display="none"),
-    rule(".well", position="relative", border=(1, "solid", "#333d52")),
-    rule(".beside", margin_top=25, gap=9),
+    rule(".well", position="relative", border_width=0, outline=(1, "solid", "#333d52"), outline_offset=-1),
+    rule(".beside", margin_top=21, gap=9),
     rule(".readings", gap=1, background=PALETTE.rule),
     rule(".reading", height=23, background=PALETTE.background),
     rule(".output", font_family="SF Pro Text, system-ui", letter_spacing=0.4),
@@ -88,7 +93,8 @@ def noise():
 
 def locus(name, seeds, color):
     """The line a point walks when each of its coordinates is a shake of its own seed."""
-    walked = [[shake(WINDOW * step / 900, seed) for seed in seeds] for step in range(901)]
+    times = np.linspace(0, WINDOW, 901)
+    walked = np.column_stack([shake(times, seed) for seed in seeds])
     room = (-1.15 * AMOUNT, 1.15 * AMOUNT)
     rails = (-AMOUNT, AMOUNT)
     shown = plot(rules(x=rails, y=rails, stroke=RAIL), line(walked, stroke=color, stroke_width=1.3),
@@ -101,17 +107,17 @@ def chip(time, seeds, color, left):
     return box(classes="chip", left=left, background=color, translate_x=x, translate_y=y)
 
 
-def track(name, code, distance, curve=shapes.circle(), mark=ARROW, **declared):
-    """A mark on a curve, the curve drawn as the outline of the box the mark stands in."""
+def track(name, distance, *, rotate="auto", code=None, curve=shapes.circle(), mark=ARROW, **declared):
+    """A mark on a curve, the curve drawn as the outline of the box the mark stands in, captioned by how it turns."""
     outline = shapes.inscribed(curve)
     return kit.figure(
         box(box(classes="mark", border_shape=mark, offset_path=outline(TRACK, TRACK), offset_distance=distance,
-                **declared),
+                offset_rotate=rotate, **declared),
             classes="course", border_shape=outline),
-        label=name, code=code)
+        label=name, code=code or f"offset_rotate={rotate!r}")
 
 
-@sketch(size=(1280, 1030), capture_at=8)
+@sketch(size=(1280, 1030), capture_at=6)
 class BoundLane:
     def setup(self):
         self.time = time = signal(0.0)
@@ -140,17 +146,17 @@ class BoundLane:
                     label="WHY TWO SEEDS?"),
                 gap=24)),
             kit.section("03 / FOLLOW A PATH · ONE PHASE, FIVE READINGS", kit.comparison(
-                track("POSITION ONLY", "offset_rotate=0", along(0, 1), mark=shapes.circle(), offset_rotate=0,
-                      width=18, height=18),
-                track("FOLLOW THE TANGENT", 'offset_rotate="auto"', along(0, 1)),
-                track("ADD A SPIN", f'"auto {TURNS}turn" ADDS to it', along(0, 1),
-                      offset_rotate=computed(lambda: f"auto {TURNS * phase():.4f}turn")),
-                track("TWO LAPS", f"0 to {LAPS:.0%} wraps", along(0, LAPS)),
-                track("OPEN PATH", "-30% to 130% clamps", along(-0.3, 1.3), curve=ARC),
+                track("POSITION ONLY", along(0, 1), rotate=0, mark=shapes.circle(), width=18, height=18),
+                track("FOLLOW THE TANGENT", along(0, 1)),
+                track("ADD A SPIN", along(0, 1), code=f"'auto {TURNS}turn' ADDS to it",
+                      rotate=computed(lambda: f"auto {TURNS * phase():.4f}turn")),
+                track("TWO LAPS", along(0, LAPS), code=f"0% to {LAPS:.0%} wraps"),
+                track("OPEN PATH", along(*OVERRUN), code="{:.0%} to {:.0%} clamps".format(*OVERRUN), curve=ARC),
                 gap=15)),
             title="One lane, from signal to movement",
-            subtitle="Read a value, reshape it, then give it a place to go · the same functions in three settings",
-            footer="Each stage is a function of the one before it: normalise → envelope → curve → steps → "
+            subtitle="Read a value, reshape it, then give it a place to go · the same binding vocabulary in three "
+                     "settings",
+            footer="Each stage is a function, so one can feed the next: normalise → envelope → curve → steps → "
                    "range → repeat → noise → clamp. A path controls position while a mark is on it.",
             ruled=True, stylesheet=STYLESHEET,
         )
