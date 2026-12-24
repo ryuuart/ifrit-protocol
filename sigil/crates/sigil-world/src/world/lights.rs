@@ -114,7 +114,10 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
 }
 
 /// An up direction that is never along `direction`, so that looking along
-/// it is always defined.
+/// it is always defined. It is the scene's own for every direction but
+/// straight up and straight down, or a light that leans past one would turn
+/// about.
 fn up_for(direction: Vec3) -> Vec3 {
-    if direction.normalize_or_zero().dot(Vec3::Y).abs() > 0.999 { Vec3::Z } else { Vec3::Y }
+    let way = direction.normalize_or(Vec3::NEG_Z);
+    if way.xz().length() < 1.0e-6 { Vec3::Z } else { Vec3::Y }
 }

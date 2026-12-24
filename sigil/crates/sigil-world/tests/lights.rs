@@ -5,7 +5,7 @@
 
 mod common;
 
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_4, PI};
 
 use common::{SIZE, WHITE, Opened, flat, light, object, pixel};
 use sigil_core::Color;
@@ -488,5 +488,32 @@ fn a_light_of_no_size_is_refused() {
         scene.lights = vec![sun.clone(), light];
         let refused = world.render(&scene).unwrap_err().to_string();
         assert!(refused.starts_with("light 2 of the scene") && refused.contains(says), "{refused}");
+    }
+}
+
+#[test]
+fn a_rectangles_width_runs_level_however_nearly_straight_down_it_faces() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mirror = Material { metallic: 1.0, roughness: 0.05, ..Material::default() };
+    for lean in [0.2_f32, 0.03, 0.002] {
+        // Leaning to the right, so the level way across its face is into the
+        // frame, which is seen from straight above.
+        let light = rectangle([-lean, 1.0, 0.0], [0.0; 3], [1.5, 0.5], 0.5);
+        let sheet = Object {
+            rotation: [-FRAC_PI_4.sin(), 0.0, 0.0, FRAC_PI_4.cos()],
+            ..object("mirror", Mesh::Rectangle { width: 9.0, height: 9.0 }, mirror.clone())
+        };
+        let scene = Scene {
+            camera: Camera { position: [0.0, 3.0, 0.0], up: [0.0, 0.0, -1.0], ..flat().camera },
+            ambient: Ambient { brightness: 0.0, ..Ambient::default() },
+            lights: vec![light],
+            objects: vec![sheet],
+            ..flat()
+        };
+        let frame = world.render(&scene).unwrap();
+        let lit = |line: &dyn Fn(u32) -> (u32, u32)| (0..SIZE).filter(|at| bright(&frame, line(*at).0, line(*at).1) > 0.2).count();
+        let (across, up) = (lit(&|at| (at, 32)), lit(&|at| (32, at)));
+        assert!(up > 2 * across && across > 8, "leaning {lean} it is {across} across and {up} up");
     }
 }
