@@ -90,6 +90,17 @@ fn a_letter_a_face_draws_for_several_has_a_mark_for_each() {
     assert_eq!(self::marks(&set(&Paragraph::new("a\u{301}b", accented))).len(), 2);
 }
 
+/// Geeza Pro draws the two letters as one glyph, the first at its right.
+#[cfg(target_os = "macos")]
+#[test]
+fn letters_read_from_the_right_that_are_drawn_as_one_have_their_marks_from_the_right() {
+    let arabic = Style { family: "Geeza Pro".into(), ..style() };
+    let layout = set(&Paragraph::new("\u{0644}\u{0627}", arabic));
+    assert_eq!(layout.glyphs().len(), 1);
+    let [(0, first), (2, second)] = marks(&layout)[..] else { panic!("{:?}", marks(&layout)) };
+    assert!(first > second, "{first} {second}");
+}
+
 #[test]
 fn spacing_after_a_character_does_not_move_its_mark() {
     let spaced = Paragraph { style: Style { letter_spacing: 8.0, ..style() }, ..paragraph("中中") };

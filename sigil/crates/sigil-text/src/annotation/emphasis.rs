@@ -9,6 +9,7 @@ use sigil_picture::Glyph;
 
 use super::ruby::Base;
 use super::{Annotation, Beside};
+use crate::ligature::Shares;
 use crate::vertical::RunFace;
 use crate::{Fonts, Layout, OBJECT, Paragraph, Run, Style, TextCombineUpright, TextDecorationLine, TextOrientation, TextTransform, unicode};
 
@@ -296,23 +297,18 @@ impl Paragraph {
         });
         // 2. The characters in each: several where a face draws them as one
         //    letter, which has a mark for each.
-        let shows = |at: &usize| self.text[*at..].chars().next().is_some_and(|character| {
-            character != OBJECT && !character.is_control() && !unicode::is_white_space(character) && !unicode::is_ignorable(character)
-        });
-        let characters: Vec<usize> = unicode::grapheme_boundaries(&self.text).filter(shows).collect();
         let mut middles = Vec::with_capacity(emphasis.marked.len());
         for (index, cluster) in clusters.iter().enumerate() {
             let line_end = layout.lines[cluster.line].text.end.min(layout.overflow.unwrap_or(usize::MAX));
-            let to = clusters.get(index + 1).map_or(line_end, |next| next.byte.min(line_end));
-            let own = characters.partition_point(|at| *at < cluster.byte)..characters.partition_point(|at| *at < to);
-            let own = if cluster.whole { own.start..own.end.min(own.start + 1) } else { own };
-            let each = (cluster.end - cluster.start) / own.len().max(1) as f32;
-            for (place, byte) in characters[own.start..own.end.max(own.start)].iter().enumerate() {
-                if emphasis.marked.binary_search(byte).is_ok() {
-                    middles.push((*byte, cluster.line, cluster.start + each * (place as f32 + 0.5)));
+            let next = clusters.get(index + 1).map_or(line_end, |next| next.byte.min(line_end)).max(cluster.byte);
+            let to = if cluster.whole { cluster.byte + unicode::grapheme_boundaries(&self.text[cluster.byte..next]).nth(1).unwrap_or(0) } else { next };
+            for (byte, room) in Shares::of(&self.text, cluster.byte..to, cluster.start..cluster.end).iter() {
+                if emphasis.marked.binary_search(&byte).is_ok() {
+                    middles.push((byte, cluster.line, (room.start + room.end) / 2.0));
                 }
             }
         }
+        middles.sort_by_key(|(byte, ..)| *byte);
         middles
     }
 }

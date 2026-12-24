@@ -14,8 +14,10 @@ use parley::{Language, PositionedLayoutItem};
 use sigil_core::Color;
 use sigil_picture::kurbo::{BezPath, PathSeg, Rect, flatten};
 
+use crate::ligature::Shares;
 use crate::raising::Edge;
 use crate::unicode::{self, Orientation};
+use crate::vertical::RunFace;
 use crate::{Fonts, Layout, Line, Paragraph, Style, TextOrientation};
 
 mod style;
@@ -184,6 +186,7 @@ struct Asker {
 
 /// The room one glyph or box takes along its line, across it or down a
 /// column. A mark on a letter may take none.
+#[derive(Clone, Copy)]
 struct Taken {
     start: f32,
     end: f32,
@@ -206,7 +209,7 @@ impl Paragraph {
             return;
         }
         let askers = self.askers(fonts);
-        let taken = self.taken(layout);
+        let taken = self.taken(layout, &askers);
         let mut decorations = Vec::new();
         for (index, (line, taken)) in layout.lines.iter().zip(&taken).enumerate() {
             for asker in askers.iter().filter(|asker| asker.range.start <= line.text.end && line.text.start < asker.range.end) {
@@ -308,8 +311,9 @@ impl Paragraph {
         (style, colored_by)
     }
 
-    /// What stands on each line of `layout`, in the order it stands there.
-    fn taken(&self, layout: &Layout) -> Vec<Vec<Taken>> {
+    /// What stands on each line of `layout`, in the order it stands there: each
+    /// letter by itself of those drawn as one that one of `askers` parts.
+    fn taken(&self, layout: &Layout, askers: &[Asker]) -> Vec<Vec<Taken>> {
         let mut lines: Vec<Vec<Taken>> = layout.lines.iter().map(|_| Vec::new()).collect();
         for (index, run) in layout.runs.iter().enumerate() {
             let Some(line) = lines.get_mut(run.line) else {
@@ -336,10 +340,75 @@ impl Paragraph {
                 line.push(Taken { start, end: start + length, byte: None, blank: false, inked: None, upright: false });
             }
         }
+        for cluster in self.clusters_parted(layout, askers) {
+            self.part_cluster(layout, cluster, &mut lines);
+        }
         for line in &mut lines {
             line.sort_by(|before, after| before.start.total_cmp(&after.start));
         }
         lines
+    }
+
+    /// The bytes of each cluster of glyphs one of `askers` starts or ends within.
+    fn clusters_parted(&self, layout: &Layout, askers: &[Asker]) -> Vec<Range<usize>> {
+        let within = |at: &usize| 0 < *at && *at < self.text.len();
+        let edges: Vec<usize> = askers.iter().flat_map(|asker| [asker.range.start, asker.range.end]).filter(within).collect();
+        if edges.is_empty() {
+            return Vec::new();
+        }
+        let set_to = layout.overflow.unwrap_or(self.text.len());
+        let mut starts: Vec<usize> = layout.runs.iter().flat_map(|run| &run.text).copied().filter(|byte| *byte < set_to).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        let mut parted: Vec<Range<usize>> = edges
+            .into_iter()
+            .filter(|edge| *edge < set_to)
+            .filter_map(|edge| {
+                let next = starts.partition_point(|start| *start < edge);
+                let to = starts.get(next).copied().unwrap_or(set_to);
+                (to != edge).then_some(*starts.get(next.checked_sub(1)?)?..to)
+            })
+            .collect();
+        parted.sort_by_key(|cluster| cluster.start);
+        parted.dedup();
+        parted
+    }
+
+    /// Has each letter that the glyphs of `cluster` draw take its share of their
+    /// room, among what stands on the `lines` of `layout`. Room after a glyph is
+    /// that of the letter it is after.
+    fn part_cluster(&self, layout: &Layout, cluster: Range<usize>, lines: &mut [Vec<Taken>]) {
+        let glyphs = |taken: &Taken| taken.byte == Some(cluster.start);
+        let Some((index, line)) = lines.iter_mut().enumerate().find(|(_, line)| line.iter().any(glyphs)) else {
+            return;
+        };
+        let own: Vec<Taken> = line.extract_if(.., |taken| glyphs(taken)).collect();
+        let drawn = own.iter().filter_map(|taken| {
+            let (run, glyph) = taken.inked?;
+            let run = &layout.runs[run];
+            let advance = RunFace::of(run).advance(run.glyphs.glyphs[glyph].id);
+            Some(advance.map_or(taken.end, |advance| taken.start + advance))
+        });
+        let room = own.iter().map(|taken| taken.start).fold(f32::INFINITY, f32::min)..drawn.fold(f32::NEG_INFINITY, f32::max);
+        let shares = Shares::of(&self.text, cluster.start..cluster.end.min(layout.lines[index].text.end), room);
+        if shares.len() < 2 {
+            line.extend(own);
+            return;
+        }
+        for taken in own {
+            if taken.start == taken.end {
+                line.push(taken);
+                continue;
+            }
+            let mut start = taken.start;
+            for (index, (byte, share)) in shares.iter().enumerate() {
+                let end = if index + 1 == shares.len() { taken.end } else { share.end.min(taken.end) };
+                if end > start {
+                    line.push(Taken { start, end, byte: Some(byte), ..taken });
+                    start = end;
+                }
+            }
+        }
     }
 }
 
@@ -679,6 +748,42 @@ mod tests {
             ..Paragraph::new("a b", Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() })
         };
         assert_eq!(ends(&within), [(0.0, 9.0)]);
+    }
+
+    #[test]
+    fn a_line_over_some_letters_that_are_drawn_as_one_runs_along_their_share_of_the_glyph() {
+        // Three letters in one glyph fifteen wide, after one of six.
+        let plain = Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() };
+        let ends = |spans: &[Range<usize>], text: &str, style: Style| -> Vec<(f64, f64)> {
+            let spans = spans.iter().map(|range| span(range.clone(), under())).collect();
+            places(&set(&Paragraph { spans, ..Paragraph::new(text, style) })).iter().map(|(_, from, to, ..)| (*from, *to)).collect()
+        };
+        assert_eq!(ends(&[1..2], "affia", plain.clone()), [(6.0, 11.0)]);
+        assert_eq!(ends(&[2..4], "affia", plain.clone()), [(11.0, 21.0)]);
+        assert_eq!(ends(&[2..5], "affia", plain.clone()), [(11.0, 27.0)]);
+        assert_eq!(ends(&[1..2, 2..4], "affia", plain.clone()), [(6.0, 21.0)]);
+        assert_eq!(ends(&[0..3], "ffi", Style { horizontal_scale: 0.5, ..plain.clone() }), [(0.0, 7.5)]);
+        assert_eq!(ends(&[1..3], "ffi", Style { horizontal_scale: 0.5, ..plain.clone() }), [(2.5, 7.5)]);
+        // Room after the glyph is after the last of the letters.
+        let room = Style { text_autospace: TextAutospace::NORMAL, ..plain };
+        assert_eq!(ends(&[0..2], "ffi中", room.clone()), [(0.0, 10.0)]);
+        assert_eq!(ends(&[2..6], "ffi中", room), [(10.0, 26.25)]);
+    }
+
+    /// Geeza Pro draws the two letters as one glyph, the first at its right.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_line_over_one_of_two_letters_read_from_the_right_is_at_its_side_of_the_glyph() {
+        let plain = Style { family: "Geeza Pro".into(), text_decoration_line: TextDecorationLine::NONE, ..underlined() };
+        let ends = |range| {
+            let layout = set(&Paragraph { spans: vec![span(range, under())], ..Paragraph::new("\u{0644}\u{0627}", plain.clone()) });
+            assert_eq!(layout.glyphs().len(), 1);
+            let rect = layout.decorations[0].rect;
+            (rect.x0, rect.x1, f64::from(layout.width))
+        };
+        let ((from, to, width), (other_from, other_to, _)) = (ends(0..2), ends(2..4));
+        assert!(near(from, width / 2.0) && near(to, width), "{from}..{to}");
+        assert!(near(other_from, 0.0) && near(other_to, width / 2.0), "{other_from}..{other_to}");
     }
 
     #[test]

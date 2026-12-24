@@ -34,6 +34,7 @@ mod justify;
 mod kerning;
 mod kinsoku;
 mod layout;
+mod ligature;
 mod mojikumi;
 mod narrowing;
 mod outline;

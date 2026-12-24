@@ -227,7 +227,8 @@ offset, the position and what is skipped are.
 
 A stretch ends where the text is no longer what asked, at a box in the line,
 and at the last letter of the line: white space at either end of a line has no
-line under it, and that within it has. A line under or over the text is broken
+line under it, and that within it has. Letters the face draws as one, as `ffi` may
+be, have each an equal share of the glyph where a span ends between them. A line under or over the text is broken
 round the ink of the letters that reach into it, with as much room left as the
 line is thick. Characters that stand upright in a column, such as Han
 characters and kana, do not break one wherever they stand, but with
