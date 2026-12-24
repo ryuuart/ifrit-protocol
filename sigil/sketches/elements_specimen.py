@@ -122,12 +122,13 @@ SPECIMENS = [
 
     ("a span's font_weight and color",
      text("Signal ", span("lost", font_weight=700, color=PALETTE.rose), font_size=16)),
-    ("a span in a span", text("on ", span("channel ", span(3, color=PALETTE.warm), underline=True), font_size=16)),
+    ("a span in a span",
+     text("on ", span("channel ", span(3, color=PALETTE.warm), text_decoration="underline"), font_size=16)),
     ("a span's font_size and font_family",
-     text("from ", span("A", font_size=30, font_family=kit.MONO, italic=True), " to z", font_size=16)),
+     text("from ", span("A", font_size=30, font_family=kit.MONO, font_style="italic"), " to z", font_size=16)),
     ("spans break as one paragraph", text("One ", span("paragraph", color=PALETTE.sky), " breaks where ",
                                           span("the line", font_weight=700), " ends", font_size=13, width=110,
-                                          align="center")),
+                                          text_align="center")),
     ("a shadow under every span", text("Cast ", span("by all", color=PALETTE.warm), font_size=18, font_weight=700,
                                        text_shadow=Shadow(2, 2, color=PALETTE.rose))),
     ("writing_mode vertical-rl", text("\u7e26\u66f8\u304d\u306e\u6587\u7ae0\u3001", span("sigil", color=PALETTE.warm),
@@ -137,7 +138,7 @@ SPECIMENS = [
 
 def cell(label: str, shown: Element) -> Element:
     return box(box(shown, flex_grow=1, align_items="center", justify_content="center"),
-               text(label, font_size=11, color=PALETTE.ash, align="center"),
+               text(label, font_size=11, color=PALETTE.ash, text_align="center"),
                gap=8, padding=10, background=PALETTE.cell, border_radius=8)
 
 

@@ -82,7 +82,7 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
     # Upright characters are a whole size each, and the letters on their side between them as long as they are.
     assert boxed("中aあ") == [(0, 20), (20, 12), (32, 20)]
     assert boxed("中あ", letter_spacing=4) == [(0, 24), (24, 24)]
-    assert boxed("中あ中", height=50, indent=5) == [(5, 20), (25, 20), (0, 20)]
+    assert boxed("中あ中", height=50, text_indent=5) == [(5, 20), (25, 20), (0, 20)]
     # A number set across the column is one character of it, and room kept in the column is in no box.
     assert boxed("中12あ", text_combine_upright="digits 2") == [(0, 20), (20, 20), (40, 20)]
     assert boxed("中\ufffcあ", inline_boxes=[text.InlineBox(5, 30)]) == [(0, 20), (50, 20)]
@@ -137,7 +137,7 @@ def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
         return glyphs.split(text.layout(content, font_size=10, writing_mode="vertical-rl",
                                         font_family=f"'Sigil Instrument Han Sans', '{instrument}'", **style))
 
-    justified = dict(height=100, align="justify", text_align_last="justify", text_justify="inter-character")
+    justified = dict(height=100, text_align="justify", text_align_last="justify", text_justify="inter-character")
     box = [text.InlineBox(5, 10)]
     for content, style in (("ab\u4e2d", dict(text_orientation="upright", letter_spacing=4)),
                            ("12\u4e2d", dict(text_combine_upright="digits 2", letter_spacing=4)),

@@ -126,7 +126,7 @@ def test_columns_in_a_room_of_a_stated_height_are_even_or_filled_in_turn_and_go_
     assert columns(16, column_fill="auto") == {0: 4}
     assert columns(40) == {0: 4, 105: 4, 210: 2}
     # Text with an end of its own ends there.
-    assert columns(40, ellipsis="…") == {0: 4, 105: 4}
+    assert columns(40, text_overflow="ellipsis") == {0: 4, 105: 4}
 
 
 def test_a_text_flows_through_the_elements_that_take_it_in_order_each_from_where_the_last_ended(tree):
@@ -148,7 +148,7 @@ def test_a_text_flows_through_the_elements_that_take_it_in_order_each_from_where
 
 
 def test_a_text_that_flows_into_a_flow_it_also_shows_is_the_first_to_show_it(tree):
-    tree.render([text(WORDS, key="one", flow_into="story", flow_from="story", height=20, ellipsis="…"),
+    tree.render([text(WORDS, key="one", flow_into="story", flow_from="story", height=20, text_overflow="ellipsis"),
                  text(key="two", flow_from="story", height=20, column_count=2, column_gap=10)])
     assert starts(tree, "one") == [(0, 0), (0, 10)]
     assert starts(tree, "two") == [(0, 0), (0, 10), (105, 0), (105, 10)]
@@ -187,8 +187,8 @@ def test_no_line_of_a_paragraph_is_left_alone_at_a_break_unless_it_may_be(tree):
 
 def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_lines(tree):
     def described(ink):
-        return [text("aaa bbb ", span("ccc ddd", color="#ff0000", underline=True), key="source", flow_into="story",
-                     color=ink),
+        return [text("aaa bbb ", span("ccc ddd", color="#ff0000", text_decoration="underline"), key="source",
+                     flow_into="story", color=ink),
                 text(key="one", flow_from="story", width=45, height=10, color="#0000ff"),
                 text(key="two", flow_from="story", width=45, color="#0000ff")]
 
@@ -291,7 +291,7 @@ def test_a_tree_described_many_times_flows_as_one_described_once(instrument):
         words = "aaa " * chance.randint(1, 40)
         clear = chance.choice([None, None, "left", "right", "both"])
         if kind == "text":
-            return text(words, key=key, clear=clear, align=chance.choice(["start", "center"]))
+            return text(words, key=key, clear=clear, text_align=chance.choice(["start", "center"]))
         if kind == "columns":
             return text(words, key=key, column_count=chance.randint(1, 3), height=chance.choice([None, 30]))
         if kind == "region":

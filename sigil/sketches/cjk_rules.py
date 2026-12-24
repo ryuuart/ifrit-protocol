@@ -55,8 +55,8 @@ def page():
                 label="KEEP A WORD OPENING TOGETHER", code="House rule: 組 may not start a column",
                 caption="The house rule carries the preceding character forward so 組 cannot open the column."),
             kit.figure(
-                paired(column("文字を組む。", depth=6 * SIZE, align="end"),
-                       column("文字を組む。", depth=6 * SIZE, align="end", hanging_punctuation="force-end"), 6 * SIZE),
+                paired(column("文字を組む。", depth=6 * SIZE, text_align="end"),
+                       column("文字を組む。", depth=6 * SIZE, text_align="end", hanging_punctuation="force-end"), 6 * SIZE),
                 label="LET THE FULL STOP HANG", code='hanging_punctuation="force-end"',
                 caption="Both sentences align to the gold edge. With hanging, the full stop sits beyond it."),
             kit.figure(

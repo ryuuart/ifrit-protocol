@@ -201,9 +201,9 @@ def test_a_text_wider_than_its_room_has_a_box_as_tall_as_the_lines_painted_in_it
 
 
 def test_a_text_set_in_a_room_rounded_to_whole_units_is_aligned_in_the_room_it_is_painted_in(instrument):
-    def edges(align, inner):
+    def edges(text_align, inner):
         tree = Tree(140, 40, font_family=instrument, font_size=10)
-        tree.render(box(text("on a", key="t", align=align), width=inner + 2.6, padding=1.3))
+        tree.render(box(text("on a", key="t", text_align=text_align), width=inner + 2.6, padding=1.3))
         placed = tree.find("t")
         set_text, x, _ = TEXT.placed(placed)
         glyphs = set_text.glyphs
@@ -334,7 +334,7 @@ def test_what_a_text_keeps_of_how_it_was_set_is_bounded_however_its_width_moves(
 def test_a_text_measures_as_wide_as_its_lines_with_their_indent_and_never_less_than_nothing(instrument):
     tree = Tree(400, 100, font_family=instrument, font_size=10, line_height=1.0, flex_direction="row",
                 align_items="start")
-    tree.render([text("ab cd", key="indented", indent=20), text("il", key="drawn together", letter_spacing=-8)])
+    tree.render([text("ab cd", key="indented", text_indent=20), text("il", key="drawn together", letter_spacing=-8)])
     # Five characters of 6, 6, 3, 6 and 6, after an indent of 20, on one line.
     assert tree.bounds("indented") == (0, 0, 47, 10)
     assert len(tree.find("indented").text.lines) == 1
@@ -351,7 +351,8 @@ def test_a_spans_color_stated_anew_is_painted_with_nothing_set_again(instrument,
         return [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
 
     tree = Tree(200, 60, font_family=instrument, font_size=10, color="#ffffff", align_items="start")
-    described = lambda ink: text("ab ", span("cd", color=ink, underline=True), " ef", key="inked", width=40)
+    described = lambda ink: text("ab ", span("cd", color=ink, text_decoration="underline"), " ef",
+                                 key="inked", width=40)
     tree.render(described("#ff0000"))
     # Two lines: the span's run among the first's, and the second's.
     assert colours(tree) == ["#ffffff", "#ff0000", "#ffffff", "#ffffff"]
@@ -367,23 +368,26 @@ def test_a_spans_color_stated_anew_is_painted_with_nothing_set_again(instrument,
     assert placed.lines == set_before.lines and placed.glyphs == set_before.glyphs
     assert "fill rect" in tree.paint().transcript() and "#00ff00" in tree.paint().transcript().split("fill rect")[-1]
     # A span that states a colour where it stated none is set again.
-    tree.render(text("ab ", span("cd", underline=True), " ef", key="inked", width=40))
+    tree.render(text("ab ", span("cd", text_decoration="underline"), " ef", key="inked", width=40))
     assert set(colours(tree)) == {"#ffffff"} and len(lengths) > 0
 
 
 def test_how_a_text_is_set_is_refused_where_it_is_written_naming_what_was_written():
     refused = {
-        lambda: text("a", wrap="nowrap"): "'wrap' takes wrap, balance or pretty, not 'nowrap'",
+        lambda: text("a", text_wrap="nowrap"): "'text_wrap' takes wrap, balance or pretty, not 'nowrap'",
         lambda: text("a", writing_mode="sideways"): "'writing_mode' takes horizontal-tb, vertical-rl or vertical-lr",
         lambda: text("a", max_lines=-1): "'max_lines' takes",
         lambda: text("a", max_lines=1.5): "'max_lines' takes a whole number of lines, such as 2, not 1.5",
         lambda: text("a", max_lines=True): "'max_lines' takes a whole number of lines",
-        lambda: text("a", ellipsis=3): "'ellipsis' takes the text that ends text not all set",
-        lambda: text("a", hanging=1): "'hanging' takes True or False, not 1",
-        lambda: text("a", indent="far"): "'indent' takes a number of units",
-        lambda: text("a", indent=math.inf): "'indent' takes",
+        lambda: text("a", text_overflow=3):
+            "'text_overflow' takes 'clip', 'ellipsis' or the text that ends text not all set",
+        lambda: text("a", text_indent="hanging"): "'text_indent' takes a length beside 'hanging'",
+        lambda: text("a", text_indent="4px each-line"): "'text_indent' does not take 'each-line'",
+        lambda: text("a", text_indent="far"): "'text_indent' takes a number of units",
+        lambda: text("a", text_indent=math.inf): "'text_indent' takes",
         lambda: text("a", paragraph_spacing=-1): "'paragraph_spacing' takes",
-        lambda: text("a", align="middle"): "'align' takes one of start, center, end, left, right, justify, not 'middle'",
+        lambda: text("a", text_align="middle"):
+            "'text_align' takes one of start, center, end, left, right, justify, not 'middle'",
         lambda: text("a", font_feature_settings="liga"):
             "'font_feature_settings' takes CSS's settings as text: 'liga' is not a list of feature settings",
         lambda: rule(".x", font_variation_settings='"wght"'):
@@ -393,11 +397,23 @@ def test_how_a_text_is_set_is_refused_where_it_is_written_naming_what_was_writte
         with pytest.raises((TypeError, ValueError), match=re.escape(sentence)):
             call()
     # What is taken is held as it is set by, a number of lines as a whole number.
-    taken = text("a", wrap="balance", max_lines=2.0, indent=numpy.float32(4), paragraph_spacing=Fraction(1, 2),
+    taken = text("a", text_wrap="balance", max_lines=2.0, text_indent=numpy.float32(4),
+                 paragraph_spacing=Fraction(1, 2),
                  font_feature_settings='"liga" 0, "tnum"', font_variation_settings="normal")
-    assert {name: taken.options[name] for name in ("max_lines", "indent", "paragraph_spacing")} == {
-        "max_lines": 2, "indent": 4.0, "paragraph_spacing": 0.5}
+    assert {name: taken.options[name] for name in ("max_lines", "text_indent", "paragraph_spacing")} == {
+        "max_lines": 2, "text_indent": 4.0, "paragraph_spacing": 0.5}
     assert type(taken.options["max_lines"]) is int
+    # An indent that hangs is one text, its length read and the word after it, however the two were written.
+    assert [text("a", text_indent=written).options["text_indent"]
+            for written in ("9pt hanging", " hanging  12px", "1.5em hanging", "9pt")] == [
+        "12.0px hanging", "12.0px hanging", "1.5em hanging", 12.0]
+
+
+def test_an_indent_that_hangs_in_ems_is_times_the_size_the_text_comes_to_have(instrument):
+    tree = Tree(200, 100, font_family=instrument)
+    for size in (10, 20):
+        tree.render(box(text("aa bb", key="t", text_indent="0.5em hanging", width=2.5 * size), font_size=size))
+        assert [line.left for line in tree.find("t").text.lines] == [0, size / 2]
 
 
 def test_line_height_is_a_multiple_of_the_size_of_each_text_or_a_length_for_all_of_them(instrument):
@@ -545,8 +561,8 @@ def test_how_the_lines_of_a_text_are_set_is_stated_by_it_by_a_rule_or_by_what_it
 
     declared = dict(font_family=instrument, font_size=10, line_height=2.0)
     kept, seen = Tree(200, 400, **declared), []
-    for stated in ({}, {"align": "justify"}, {"align": "justify", "text_align_last": "justify"},
-                   {"align": "justify", "text_align_last": "justify", "text_justify": "inter-character"},
+    for stated in ({}, {"text_align": "justify"}, {"text_align": "justify", "text_align_last": "justify"},
+                   {"text_align": "justify", "text_align_last": "justify", "text_justify": "inter-character"},
                    {"text_align_last": "end"}, {"text_box_trim": "trim-both"},
                    {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {}):
         fresh, asked = Tree(200, 400, **declared), typesetting.layout("aa bb aa bb aa bb", width=60, **declared, **stated)

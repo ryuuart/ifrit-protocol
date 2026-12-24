@@ -90,9 +90,9 @@ def indents():
     last = layout(closing, font_family=SERIF, font_size=15, width=MEASURE).lines[-1].start
     return kit.figure(
         box(text("A first-line indent moves the opening of the block and nothing else, which is the oldest way "
-                 "to mark a paragraph.", indent=22),
+                 "to mark a paragraph.", text_indent=22),
             text("A hanging indent is the same field negative against a start indent, so the first line comes out "
-                 "to the margin and the rest stay in.", indent=22, hanging=True),
+                 "to the margin and the rest stay in.", text_indent="22px hanging"),
             text("Indenting both ends narrows the measure without moving the block, which is how a quotation "
                  "stands apart from the text around it.", margin=(0, 20)),
             box(text(closing[:last]), text(closing[last:], margin_left=40)),
@@ -108,7 +108,7 @@ def spent(words: str, width: float, size: float, letters: float, scale: float):
     ``letters`` ems, then the glyphs widen by up to ``scale``; what is left
     after all three goes back to the gaps.
     """
-    setting = layout(words, font_family=SERIF, font_size=size, width=width, wrap="pretty")
+    setting = layout(words, font_family=SERIF, font_size=size, width=width, text_wrap="pretty")
     half_space = (layout("n n", font_family=SERIF, font_size=size).width
                   - layout("nn", font_family=SERIF, font_size=size).width) / 2
     lines = []
@@ -136,11 +136,11 @@ def justified():
     opened = (HALF - layout(alone, font_family=SERIF, font_size=size).width) / (len(alone) - 1)
 
     return kit.figure(
-        row(specimen("gaps alone", text(passage, classes="body", font_size=size, width=THIRD, align="justify",
-                                        wrap="pretty"), width=THIRD),
+        row(specimen("gaps alone", text(passage, classes="body", font_size=size, width=THIRD, text_align="justify",
+                                        text_wrap="pretty"), width=THIRD),
             specimen("+ letter spacing", spent(passage, THIRD, size, letters=0.06, scale=0), width=THIRD),
             specimen("+ glyph scale", spent(passage, THIRD, size, letters=0.06, scale=0.04), width=THIRD), gap=14),
-        row(specimen("one word · align = start", text(alone, classes="body", font_size=size), width=HALF),
+        row(specimen("one word · text_align = start", text(alone, classes="body", font_size=size), width=HALF),
             specimen("one word · letter_spacing",
                      text(alone, classes="body", font_size=size, letter_spacing=opened, width=2 * HALF), width=HALF),
             gap=18, margin_top=7),
@@ -205,7 +205,7 @@ def columns():
 
     return kit.figure(
         row(block("縦組み", 1.35),
-            block("行の間隔は段落ごとに決まり、縦に組めばそれが列の幅になる。", 1.05, indent=26),
+            block("行の間隔は段落ごとに決まり、縦に組めばそれが列の幅になる。", 1.05, text_indent=26),
             classes="body", flex_direction="row-reverse", gap=18, width=210),
         label="COLUMNS",
         code="Turn the flow upright: pitch becomes column width, indents run downward, and block spacing crosses "

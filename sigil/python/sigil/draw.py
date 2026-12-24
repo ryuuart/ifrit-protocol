@@ -122,7 +122,7 @@ class _State:
         self.dash_offset: float = 0.0
         self.transform: Transform = IDENTITY
         self.type: dict = {"font_size": 16.0}
-        self.align: tuple[str, str] = ("left", "baseline")
+        self.align: tuple[str, str] = ("left", "alphabetic")
         self.even_odd: bool = False
 
     def copy(self) -> "_State":
@@ -787,7 +787,7 @@ class Graphics:
         self._state.type = {**self._state.type, "font_size": float(size)}
 
     def text_style(self, **style) -> None:
-        """Sets any of the text style properties: font_weight, italic, letter_spacing and the rest."""
+        """Sets any of the text style properties: font_weight, font_style, letter_spacing and the rest."""
         typed = dict(self._state.type)
         for name, value in style.items():
             if name not in typesetting.STYLE or name == "color":
@@ -798,30 +798,29 @@ class Graphics:
                 typed[name] = value
         self._state.type = typed
 
-    def text_align(self, horizontal: str, vertical: str = "baseline") -> None:
-        """Which point of the text ``text()`` is given.
+    def text_align(self, text_align: str, text_baseline: str = "alphabetic") -> None:
+        """Which point of the text ``text()`` is given, by the canvas's names.
 
-        Across: left, center or right. Down: baseline (of the first
-        line), top, center or bottom.
+        ``text_align`` is across: left, center or right. ``text_baseline``
+        is down: alphabetic (the baseline of the first line), top, middle
+        or bottom, the last three of all the lines together.
         """
-        if horizontal not in ("left", "center", "right"):
-            raise ValueError(f"'{horizontal}' is not a horizontal alignment: use left, center or right")
-        if vertical not in ("baseline", "top", "center", "bottom"):
-            raise ValueError(f"'{vertical}' is not a vertical alignment: use baseline, top, center or bottom")
-        self._state.align = (horizontal, vertical)
+        if text_align not in ("left", "center", "right"):
+            raise ValueError(f"'{text_align}' is not a 'text_align' of a pen: use left, center or right")
+        if text_baseline not in ("alphabetic", "top", "middle", "bottom"):
+            raise ValueError(f"'{text_baseline}' is not a 'text_baseline': use alphabetic, top, middle or bottom")
+        self._state.align = (text_align, text_baseline)
 
     def text_layout(self, content: str, width: float | None = None, **options) -> typesetting.Layout:
         """Sets text in the current type without drawing it.
 
         ``options`` are those of :func:`sigil.text.layout`: a ``flow``
-        to fill, how to ``wrap``, an ``indent``, ``max_lines`` and an
-        ``ellipsis``, and any style property to set this text apart from
+        to fill, a ``text_wrap``, a ``text_indent``, ``max_lines`` and a
+        ``text_overflow``, and any style property to set this text apart from
         the current type.
         """
-        horizontal = self._state.align[0]
-        align = {"left": "left", "center": "center", "right": "right"}[horizontal]
         broken = width is not None or options.get("flow") is not None
-        options.setdefault("align", align if broken else "start")
+        options.setdefault("text_align", self._state.align[0] if broken else "start")
         return typesetting.layout(str(content), width=width,
                                   **{**self._state.type, **options})
 
@@ -848,15 +847,15 @@ class Graphics:
             set_text = content
         else:
             set_text = self.text_layout(content, width, **options)
-        horizontal, vertical = self._state.align
-        if set_text.vertical and vertical == "baseline":
+        text_align, text_baseline = self._state.align
+        if set_text.vertical and text_baseline == "alphabetic":
             # Columns have no baseline to hang from: their top is given.
-            vertical = "top"
+            text_baseline = "top"
         left = x
         if width is None and set_text is not content:
-            left = x - {"left": 0.0, "center": set_text.width / 2, "right": set_text.width}[horizontal]
-        top = y - {"baseline": set_text.baseline, "top": 0.0, "center": set_text.height / 2,
-                   "bottom": set_text.height}[vertical]
+            left = x - {"left": 0.0, "center": set_text.width / 2, "right": set_text.width}[text_align]
+        top = y - {"alphabetic": set_text.baseline, "top": 0.0, "middle": set_text.height / 2,
+                   "bottom": set_text.height}[text_baseline]
         placed = self._state.transform @ Transform.translate(left, top)
         first, state = len(self.picture), self._state
         if state.fill is not None:

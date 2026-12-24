@@ -740,8 +740,8 @@ def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None 
     return _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
 
 
-def text(*parts, key=None, classes=None, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
-         indent: float | str = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
+def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
+         text_overflow: str = "clip", text_indent: float | str = 0.0, writing_mode: str = "horizontal-tb",
          paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
          by: Literal["glyphs", "words", "lines"] = "glyphs", **declared) -> Element:
     """Text, set in the type and colour of the element it is in unless it states its own.
@@ -749,13 +749,13 @@ def text(*parts, key=None, classes=None, wrap: str = "wrap", max_lines: int | No
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
     makes, read one after the other as one paragraph: a span sets its
     stretch in the type and colour it states. The text breaks into lines at
-    the width layout gives it. ``wrap``, ``max_lines``, ``ellipsis``,
-    ``indent``, ``hanging``, ``writing_mode`` and ``paragraph_spacing``
-    are those of :func:`sigil.text.layout`, and are refused here when
-    that would refuse them. ``align``, ``text_align_last``,
-    ``text_justify`` and ``text_box_edge`` are its too, stated by the text
-    or by any element it is in, and ``text_box_trim`` by the text, whose
-    box is then as tall as its letters.
+    the width layout gives it. ``text_wrap``, ``max_lines``,
+    ``text_overflow``, ``text_indent``, ``writing_mode`` and
+    ``paragraph_spacing`` are those of :func:`sigil.text.layout`, and are
+    refused here when that would refuse them. ``text_align``,
+    ``text_align_last``, ``text_justify`` and ``text_box_edge`` are its too,
+    stated by the text or by any element it is in, and ``text_box_trim`` by
+    the text, whose box is then as tall as its letters.
 
     Set in a vertical ``writing_mode`` the text stands in columns that
     break at the height layout gives it, and is as wide as its columns
@@ -774,7 +774,7 @@ def text(*parts, key=None, classes=None, wrap: str = "wrap", max_lines: int | No
     ``by`` says what a piece is: one of the ``"glyphs"``, of the
     ``"words"`` or of the ``"lines"``, as :func:`sigil.glyphs.split` parts
     a text. The text is set, measured and laid out as it stands still, and
-    only its painting asks the function; an underline and a strikethrough
+    only its painting asks the function; the lines of a ``text_decoration``
     belong to no piece, and are not painted. A function is told from
     another by which it is, as a shape's is, so a text that moves is given
     a new one for each frame, such as a ``lambda`` written where the text
@@ -782,11 +782,12 @@ def text(*parts, key=None, classes=None, wrap: str = "wrap", max_lines: int | No
     answer what it did, and is not asked again.
     """
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
-    options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0.0
-                                    and indent is not False and hanging is False and writing_mode == "horizontal-tb"
+    options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
+                                    and text_indent == 0.0 and text_indent is not False
+                                    and writing_mode == "horizontal-tb"
                                     and paragraph_spacing == 0.0 and paragraph_spacing is not False
                                     and move is None and by == "glyphs")
-               else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
+               else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, text_indent, writing_mode,
                                                   paragraph_spacing, move, by)))
     if len(parts) == 1 and parts[0].__class__ is str:
         if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
@@ -806,8 +807,8 @@ def _worded(spanned: Span) -> str | Span:
 
 
 # What a text is set by when its call states nothing of how.
-_TEXT_AS_UNASKED = MappingProxyType({"wrap": "wrap", "max_lines": None, "ellipsis": None, "indent": 0.0,
-                                     "hanging": False, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0,
+_TEXT_AS_UNASKED = MappingProxyType({"text_wrap": "wrap", "max_lines": None, "text_overflow": "clip",
+                                     "text_indent": 0.0, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0,
                                      "move": None, "by": "glyphs"})
 
 

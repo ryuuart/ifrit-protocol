@@ -28,7 +28,7 @@ def draw_badge() -> Graphics:
     graphics.fill(PALETTE.warm)
     graphics.rect(61, 29, 140, 60, 16)
     graphics.fill("#24505a")
-    graphics.text_align("center", "center")
+    graphics.text_align("center", "middle")
     graphics.text_style(font_family=kit.SANS, font_size=30, font_weight=700)
     graphics.text("SIGIL", WIDTH / 2, HEIGHT / 2)
     return graphics

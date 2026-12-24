@@ -131,7 +131,7 @@ def test_an_element_refuses_to_change_once_it_is_made_however_it_was_made():
     card = box(text("a"), key="card", width=20, background="#ff0000")
     tree = Tree(40, 40, stylesheet=[rule("box", padding=1)])
     tree.render(card)
-    made = {"described": card, "restated": card.restated(background="#0000ff"), "text": text("a", wrap="pretty"),
+    made = {"described": card, "restated": card.restated(background="#0000ff"), "text": text("a", text_wrap="pretty"),
             "stated by the rules": tree.find("card")._styled}
     for how, element in made.items():
         for name in ("children", "key", "own", "inherited", "settings", "options", "content", "kind", "_unresolved"):
@@ -141,7 +141,7 @@ def test_an_element_refuses_to_change_once_it_is_made_however_it_was_made():
             with pytest.raises(AttributeError, match=f"so '{name}' is not taken from it"):
                 delattr(element, name)
     with pytest.raises(TypeError):
-        made["text"].options["wrap"] = "wrap"
+        made["text"].options["text_wrap"] = "wrap"
     # So the very element given again says nothing new, and what is mounted is what it describes.
     tree.render(card)
     assert [child.shows for child in tree.find("card").children] == ["a"]
@@ -1657,12 +1657,14 @@ def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_o
 def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itself():
     wrong = {
         "font_family": (123, "'font_family' takes the name of a font family"),
-        "italic": ("yes", "'italic' takes True or False, not 'yes'"),
-        "underline": (1, "'underline' takes True or False, not 1"),
-        "strikethrough": ("no", "'strikethrough' takes True or False"),
+        "font_style": ("oblique", "'font_style' takes whether the letters are upright or a face's italic: 'oblique' is "
+                                  "not a 'font_style' that is drawn: use normal or italic"),
+        "text_decoration": ("underline wavy",
+                            "'text_decoration' takes which lines are drawn with the letters: 'wavy' is "
+                                              "not a line of a 'text_decoration' that is drawn"),
         "font_variation_settings": (3, "'font_variation_settings' takes CSS's settings as text"),
         "font_feature_settings": (["tnum"], "'font_feature_settings' takes CSS's settings as text"),
-        "align": ("middle", "'align' takes one of start, center, end, left, right, justify, not 'middle'"),
+        "text_align": ("middle", "'text_align' takes one of start, center, end, left, right, justify, not 'middle'"),
         "font_weight": ("heavy", "'font_weight' takes a weight"),
         "color": ("nope", "'color' takes a colour"),
         "font_size": ("big", "'big' is not a length for 'font_size'"),

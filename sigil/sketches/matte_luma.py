@@ -131,7 +131,7 @@ class MatteLuma:
                 text("Rec. 601 on ENCODED values · each colour paired with its 0.299 R + 0.587 G + 0.114 B grey twin",
                      font_size=13),
                 panel(bands, *STRIP),
-                grid([text(label, font_size=10, color=DIM, align="center") for label, _ in BANDS],
+                grid([text(label, font_size=10, color=DIM, text_align="center") for label, _ in BANDS],
                      grid_template_columns=f"repeat({len(BANDS)}, 1fr)"),
                 text("…the same eight bands as a luma matte ↓ each pair reads the SAME", font_size=11, color=DIM,
                      margin_top=6),

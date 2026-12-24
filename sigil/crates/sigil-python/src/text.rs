@@ -56,12 +56,12 @@ impl Fonts {
 }
 
 /// The properties a text style holds, in the order a refusal lists them.
-const STYLE: [&str; 25] = [
-    "font_family", "font_size", "font_weight", "italic", "font_stretch", "line_height", "letter_spacing",
-    "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
+const STYLE: [&str; 24] = [
+    "font_family", "font_size", "font_weight", "font_style", "font_stretch", "line_height",
+    "letter_spacing", "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
     "font_feature_settings", "text_spacing_trim", "lang", "line_break", "text_orientation",
-    "text_combine_upright", "font_smooth", "color", "underline", "strikethrough", "no_line_start",
-    "no_line_end", "hanging_punctuation", "line_margin",
+    "text_combine_upright", "font_smooth", "color", "text_decoration", "no_line_start", "no_line_end",
+    "hanging_punctuation", "line_margin",
 ];
 
 /// Where a box stands against its line, each by its CSS name.
@@ -107,8 +107,8 @@ fn read_boxes(text: &str, boxes: Vec<(f32, f32, Bound<'_, PyAny>)>) -> PyResult<
         .collect()
 }
 
-/// How lines are aligned, each by the name Python gives it.
-const ALIGNS: [(&str, Align); 6] = [
+/// How lines are aligned, each by its CSS name.
+const TEXT_ALIGNS: [(&str, Align); 6] = [
     ("start", Align::Start),
     ("center", Align::Center),
     ("end", Align::End),
@@ -133,8 +133,11 @@ const TEXT_BOX_TRIMS: [(&str, TextBoxTrim); 4] = [
     ("trim-both", TextBoxTrim::TrimBoth),
 ];
 
-/// How breaks are chosen in text set to a width, each by its name.
-const WRAPS: [(&str, Wrap); 3] = [("wrap", Wrap::Wrap), ("balance", Wrap::Balance), ("pretty", Wrap::Pretty)];
+/// How breaks are chosen in text set to a width, each by its CSS name.
+const TEXT_WRAPS: [(&str, Wrap); 3] = [("wrap", Wrap::Wrap), ("balance", Wrap::Balance), ("pretty", Wrap::Pretty)];
+
+/// Whether the letters are a face's italic, each by its CSS name.
+const FONT_STYLES: [(&str, bool); 2] = [("normal", false), ("italic", true)];
 
 /// Which way lines run and stack, each by its CSS name.
 const WRITING_MODES: [(&str, WritingMode); 3] = [
@@ -275,6 +278,34 @@ fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
     }
 }
 
+/// Which lines are drawn with the letters, one under them and one through
+/// them, from CSS's names for them, or a refusal of the first word that names
+/// neither.
+fn decoration(written: &str) -> PyResult<(bool, bool)> {
+    let (mut under, mut through) = (false, false);
+    let words: Vec<&str> = written.split_whitespace().collect();
+    if words == ["none"] {
+        return Ok((under, through));
+    }
+    let refusal = |word: &str| {
+        PyValueError::new_err(format!(
+            "'{word}' is not a line of a 'text_decoration' that is drawn: use none, underline, line-through, or \
+             'underline line-through' for both"
+        ))
+    };
+    for word in &words {
+        let line = match *word {
+            "underline" => &mut under,
+            "line-through" => &mut through,
+            _ => return Err(refusal(word)),
+        };
+        if std::mem::replace(line, true) {
+            return Err(refusal(written));
+        }
+    }
+    if words.is_empty() { Err(refusal(written)) } else { Ok((under, through)) }
+}
+
 /// The properties a style dictionary may hold, as a partial style, with
 /// those of the whole text read into `whole`, which a span has none of.
 fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyResult<Partial> {
@@ -285,7 +316,10 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "font_family" => partial.family = Some(value.extract()?),
             "font_size" => partial.size = Some(value.extract()?),
             "font_weight" => partial.weight = Some(value.extract()?),
-            "italic" => partial.italic = Some(value.extract()?),
+            "font_style" => {
+                let name: String = value.extract()?;
+                partial.italic = Some(named(&FONT_STYLES, &name, "a 'font_style' that is drawn")?);
+            }
             "font_stretch" => partial.stretch = Some(value.extract()?),
             "line_height" => partial.line_height = Some(line_height(&value)?),
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
@@ -327,8 +361,11 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
                 partial.font_smooth = Some(named(&FONT_SMOOTHS, &name, "a way to smooth the edges of letters")?);
             }
             "color" => partial.color = Some(color(&value)?),
-            "underline" => partial.underline = Some(value.extract()?),
-            "strikethrough" => partial.strikethrough = Some(value.extract()?),
+            "text_decoration" => {
+                let written: String = value.extract()?;
+                let (under, through) = decoration(&written)?;
+                (partial.underline, partial.strikethrough) = (Some(under), Some(through));
+            }
             "no_line_start" | "no_line_end" | "hanging_punctuation" | "line_margin" => match &mut whole {
                 Some(whole) => whole.read(&key, &value)?,
                 None => {
@@ -506,7 +543,7 @@ pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
 ///
 /// `style` holds the properties of the whole text and each span is
 /// `(start, end, style)` over a range of characters. Positions in a
-/// layout count characters too. `wrap` chooses the breaks of text set to
+/// layout count characters too. `text_wrap` chooses the breaks of text set to
 /// a width: wrap, balance or pretty. `indent` starts the first line of
 /// every paragraph in from the edge, or with `hanging` every other line.
 /// At most `max_lines` lines are set, and `ellipsis` ends text that is
@@ -531,8 +568,8 @@ pub(crate) struct Paragraph {
 #[pymethods]
 impl Paragraph {
     #[new]
-    #[pyo3(signature = (text, style, spans=None, align="start", wrap="wrap", indent=0.0, hanging=false,
-                        max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0,
+    #[pyo3(signature = (text, style, spans=None, text_align="start", text_wrap="wrap", indent=0.0,
+                        hanging=false, max_lines=None, ellipsis=None, writing_mode="horizontal-tb", paragraph_spacing=0.0,
                         inline_boxes=Vec::new(), text_align_last="auto", text_justify="auto", text_box_trim="none",
                         text_box_edge="auto"))]
     #[allow(clippy::too_many_arguments)]
@@ -540,8 +577,8 @@ impl Paragraph {
         text: &str,
         style: &Bound<'_, PyDict>,
         spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
-        align: &str,
-        wrap: &str,
+        text_align: &str,
+        text_wrap: &str,
         indent: f32,
         hanging: bool,
         max_lines: Option<usize>,
@@ -555,13 +592,13 @@ impl Paragraph {
         text_box_edge: &str,
     ) -> PyResult<Self> {
         let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
-        let wrap = named(&WRAPS, wrap, "a way to wrap text")?;
-        let align = named(&ALIGNS, align, "a text alignment")?;
+        let wrap = named(&TEXT_WRAPS, text_wrap, "a way to wrap text")?;
+        let align = named(&TEXT_ALIGNS, text_align, "a text alignment")?;
         let text_align_last = match text_align_last {
             "auto" => None,
             name => {
                 let refusal = "an alignment of a last line, which is auto or one of a text's";
-                Some(named(&ALIGNS, name, refusal)?)
+                Some(named(&TEXT_ALIGNS, name, refusal)?)
             }
         };
         let text_justify = named(&TEXT_JUSTIFIES, text_justify, "a way to justify text")?;
@@ -628,15 +665,15 @@ impl Paragraph {
     /// The names of the ways lines are aligned.
     #[classattr]
     #[allow(non_snake_case)]
-    fn ALIGNS() -> Vec<&'static str> {
-        ALIGNS.iter().map(|(name, _)| *name).collect()
+    fn TEXT_ALIGNS() -> Vec<&'static str> {
+        TEXT_ALIGNS.iter().map(|(name, _)| *name).collect()
     }
 
     /// The names of the ways breaks are chosen.
     #[classattr]
     #[allow(non_snake_case)]
-    fn WRAPS() -> Vec<&'static str> {
-        WRAPS.iter().map(|(name, _)| *name).collect()
+    fn TEXT_WRAPS() -> Vec<&'static str> {
+        TEXT_WRAPS.iter().map(|(name, _)| *name).collect()
     }
 
     /// The names of the ways lines run and stack.

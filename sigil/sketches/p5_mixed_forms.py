@@ -61,7 +61,7 @@ class P5MixedForms:
         graphics.fill(SHADE)
         graphics.instances(Path.circle(0, 0, 22), places)
         graphics.fill("white")
-        graphics.text_align("center", "center")
+        graphics.text_align("center", "middle")
         graphics.text("set by the tree, drawn by a pen", graphics.width / 2, 60)
 
     def draw(self):

@@ -927,7 +927,7 @@ class Paragraph:
 
     `style` holds the properties of the whole text and each span is
     `(start, end, style)` over a range of characters. Positions in a
-    layout count characters too. `wrap` chooses the breaks of text set to
+    layout count characters too. `text_wrap` chooses the breaks of text set to
     a width: wrap, balance or pretty. `indent` starts the first line of
     every paragraph in from the edge, or with `hanging` every other line.
     At most `max_lines` lines are set, and `ellipsis` ends text that is
@@ -942,13 +942,13 @@ class Paragraph:
     their lines, by CSS's names.
     """
     STYLE: ClassVar[list[str]]
-    ALIGNS: ClassVar[list[str]]
-    WRAPS: ClassVar[list[str]]
+    TEXT_ALIGNS: ClassVar[list[str]]
+    TEXT_WRAPS: ClassVar[list[str]]
     WRITING_MODES: ClassVar[list[str]]
     def __new__(cls, text: str, style: dict[str, Any], spans: Sequence[tuple[int, int, dict[str, Any]]] | None = None,
-                align: str = "start", wrap: str = "wrap", indent: float = 0.0, hanging: bool = False,
-                max_lines: int | None = None, ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
-                paragraph_spacing: float = 0.0,
+                text_align: str = "start", text_wrap: str = "wrap", indent: float = 0.0,
+                hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
+                writing_mode: str = "horizontal-tb", paragraph_spacing: float = 0.0,
                 inline_boxes: Sequence[tuple[float, float, str | float]] = ..., text_align_last: str = "auto",
                 text_justify: str = "auto", text_box_trim: str = "none",
                 text_box_edge: str = "auto") -> Paragraph: ...

@@ -65,7 +65,7 @@ def sweep(last, budget=None):
         setting = kept.get(measure)
         reused, degraded = setting is not None, live and weighed(measure) > budget
         if not reused:
-            setting = layout(PASSAGE, width=measure, wrap="wrap" if degraded else "pretty", **TYPE)
+            setting = layout(PASSAGE, width=measure, text_wrap="wrap" if degraded else "pretty", **TYPE)
             if live and not degraded:
                 kept[measure] = setting
     return setting, {"Live": "yes" if live else "no", "Reused": int(reused), "Degraded": int(degraded)}

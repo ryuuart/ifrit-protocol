@@ -309,8 +309,9 @@ _SIZE = 16.0
 
 # What says by a word how text is set, each with one of its words.
 _WORDS = {
-    "align": "start", "wrap": "balance", "writing_mode": "vertical-rl", "text_align_last": "auto",
+    "text_align": "start", "text_wrap": "balance", "writing_mode": "vertical-rl", "text_align_last": "auto",
     "text_justify": "inter-word", "text_box_trim": "trim-both", "text_box_edge": "cap alphabetic",
+    "font_style": "italic", "text_decoration": "underline",
     "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal", "line_break": "strict",
     "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
     "hanging_punctuation": "first", "text_anchor": "middle", "side": "left", "length_adjust": "spacing",
@@ -340,6 +341,9 @@ def _style(properties: dict, around: float | None = None) -> dict:
     for name in ("letter_spacing", "word_spacing"):
         if isinstance(style.get(name), str):
             style[name] = _units(name, style[name], style.get("font_size", _SIZE if around is None else around))
+    if isinstance(style.get("font_stretch"), str):
+        raise TypeError(f"'font_stretch' takes a multiple of the face's normal width, a number such as 1.25, not "
+                        f"{style['font_stretch']!r}")
     height = style.get("line_height")
     if isinstance(height, str) and height != "normal":
         # Text with no unit might mean a multiple or a length.
@@ -366,6 +370,30 @@ def _units(name: str, value: float | str, size: float | None) -> float:
     return lengths.resolved(read, size, size)
 
 
+def _indent(text_indent) -> tuple[object, bool]:
+    """A ``text_indent`` taken apart: its length as it is written, and whether every line but the first takes it."""
+    if not isinstance(text_indent, str):
+        return text_indent, False
+    words = text_indent.split()
+    if "each-line" in words:
+        raise ValueError("'text_indent' does not take 'each-line': the first line after every line break of the text "
+                         "is indented without it")
+    if "hanging" not in words:
+        return text_indent, False
+    words.remove("hanging")
+    if not words:
+        raise ValueError(f"'text_indent' takes a length beside 'hanging', such as '24px hanging', not {text_indent!r}")
+    return " ".join(words), True
+
+
+def _ellipsis(text_overflow) -> str | None:
+    """What a ``text_overflow`` ends text with that is not all set, or ``None`` for nothing."""
+    if not isinstance(text_overflow, str):
+        raise TypeError(f"'text_overflow' takes 'clip', 'ellipsis' or the text that ends text not all set, such as "
+                        f"' (more)', not {text_overflow!r}")
+    return {"clip": None, "ellipsis": "\u2026"}.get(text_overflow, text_overflow)
+
+
 class Paragraph:
     """Text and how it is to be set, for one who measures it and sets it at one width after another.
 
@@ -386,25 +414,29 @@ class Paragraph:
 
     __slots__ = ("_native", "_text", "_vertical")
 
-    def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-                 wrap: str = "wrap", indent: float | str = 0.0, hanging: bool = False, max_lines: int | None = None,
-                 ellipsis: str | None = None, writing_mode: str = "horizontal-tb",
+    def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, text_align: str = "start",
+                 text_wrap: str = "wrap", text_indent: float | str = 0.0, max_lines: int | None = None,
+                 text_overflow: str = "clip", writing_mode: str = "horizontal-tb",
                  paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
                  text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
                  text_box_edge: str = "auto", **style):
         style = _style(style)
         size = style.get("font_size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
+        indent, hanging = _indent(text_indent)
+        ellipsis = _ellipsis(text_overflow)
         try:
-            self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size),
-                                             bool(hanging), max_lines, ellipsis, writing_mode,
+            self._native = _native.Paragraph(text, style, spans, text_align, text_wrap,
+                                             _units("text_indent", indent, size), hanging, max_lines, ellipsis,
+                                             writing_mode,
                                              _units("paragraph_spacing", paragraph_spacing, size),
                                              [tuple(InlineBox(*box)) for box in inline_boxes], text_align_last,
                                              text_justify, text_box_trim, text_box_edge)
         except (TypeError, ValueError):
             # The extension takes nothing but text for a word, and what it was given instead is named only then.
-            _worded(align=align, wrap=wrap, writing_mode=writing_mode, text_align_last=text_align_last,
-                    text_justify=text_justify, text_box_trim=text_box_trim, text_box_edge=text_box_edge, **style)
+            _worded(text_align=text_align, text_wrap=text_wrap, writing_mode=writing_mode,
+                    text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
+                    text_box_edge=text_box_edge, **style)
             for _, _, span in spans:
                 _worded(**span)
             raise
@@ -450,9 +482,9 @@ class Paragraph:
         return Layout(self._native.layout(_fonts(), extent, flow), self._text)
 
 
-def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
-           width: float | None = None, flow=None, wrap: str = "wrap", indent: float | str = 0.0,
-           hanging: bool = False, max_lines: int | None = None, ellipsis: str | None = None,
+def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, text_align: str = "start",
+           width: float | None = None, flow=None, text_wrap: str = "wrap", text_indent: float | str = 0.0,
+           max_lines: int | None = None, text_overflow: str = "clip",
            writing_mode: str = "horizontal-tb", height: float | None = None,
            paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
            text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
@@ -461,13 +493,13 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
     ``width`` is where lines break, and with none a line ends only where
-    the text does; ``align`` is one of start, center, end, left, right or
+    the text does; ``text_align`` is one of start, center, end, left, right or
     justify.
 
     ``text_align_last`` and ``text_justify`` are CSS's. The first is where
     the last line of every paragraph sits: ``"auto"``, as the others do but
     for justified text, whose last line starts at the edge, or any that
-    ``align`` takes. The second is where a justified line opens to reach
+    ``text_align`` takes. The second is where a justified line opens to reach
     both edges: ``"inter-word"``, which ``"auto"`` is, between its words,
     ``"inter-character"`` between every character and the next, so that a
     line of one word reaches them too, or ``"none"`` nowhere. Chinese and
@@ -489,16 +521,17 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     ``"cap alphabetic"`` a line of capitals is as tall as they are. Text
     set into a ``flow`` is not trimmed.
 
-    ``wrap`` chooses where text set to a ``width`` breaks, by the names
-    CSS gives ``text-wrap``: ``"wrap"`` lets each line take all that
+    ``text_wrap`` chooses where text set to a ``width`` breaks, by CSS's
+    names: ``"wrap"`` lets each line take all that
     fits; ``"balance"`` keeps that many lines and makes them as near one
     length as they can be, for a heading; ``"pretty"`` leaves the least
     ragged edge and no word alone on the last line, for running text.
 
-    ``indent`` starts the first line of every paragraph in from the edge;
-    a line break in the text ends a paragraph. With ``hanging`` every
-    line but the first takes the indent instead, which is what a bullet
-    hangs into. ``paragraph_spacing`` is the room left between one
+    ``text_indent`` starts the first line of every paragraph in from the
+    edge; a line break in the text ends a paragraph. With the word
+    ``hanging`` beside the length, as in ``"24px hanging"``, every line but
+    the first takes the indent instead, which is what a bullet hangs into.
+    ``paragraph_spacing`` is the room left between one
     paragraph and the next. Both, and ``letter_spacing``, ``word_spacing``
     and ``font_size``, are numbers of units or text such as ``"12pt"``; an em
     is times the size of the text, and in a span's ``font_size`` times the
@@ -511,10 +544,16 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     as the box opens them all alike.
 
     ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
-    then says where the text left unset starts. With an ``ellipsis`` the
-    end of the text that is set gives way until the ellipsis fits after
-    it, within the width, whether the text stopped at ``max_lines`` or ran
-    out of flow.
+    then says where the text left unset starts. ``text_overflow`` is what
+    ends it there: nothing with ``"clip"``, as it is when it is not stated,
+    the one character ``"\u2026"`` with ``"ellipsis"``, and any other text as
+    it is written. The end of the text that is set gives way until that fits
+    after it, within the width, whether the text stopped at ``max_lines`` or
+    ran out of flow.
+
+    ``font_style`` is ``"normal"`` or ``"italic"``, and ``text_decoration``
+    the lines drawn with the letters: ``"underline"``, ``"line-through"``,
+    the two in one text for both, or ``"none"``.
 
     ``writing_mode`` is ``"horizontal-tb"``, or ``"vertical-rl"`` for
     columns that read downward and stack from the right, as Chinese and
@@ -605,8 +644,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     room about the lines are stated by the whole text, and refused in a
     span.
     """
-    paragraph = Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
-                          max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
+    paragraph = Paragraph(text, spans=spans, text_align=text_align, text_wrap=text_wrap, text_indent=text_indent,
+                          max_lines=max_lines, text_overflow=text_overflow, writing_mode=writing_mode,
                           paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes,
                           text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
                           text_box_edge=text_box_edge, **style)

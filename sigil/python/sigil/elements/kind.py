@@ -235,9 +235,10 @@ class _Text(Kind):
                 options[name] = inherited[name]
         if "text_box_trim" in placed.own:
             options["text_box_trim"] = placed.own["text_box_trim"]
-        for name in ("indent", "paragraph_spacing"):
-            # An em is times the size of the text's own type.
-            options[name] = lengths.resolved(options[name], *placed._sizes)
+        # An em is times the size of the text's own type.
+        options["paragraph_spacing"] = lengths.resolved(options["paragraph_spacing"], *placed._sizes)
+        length, hanging = typesetting._indent(options["text_indent"])
+        options["text_indent"] = _indented(lengths.resolved(length, *placed._sizes), hanging)
         return (string, stretches, options, style)
 
     @staticmethod
@@ -308,7 +309,7 @@ class _Text(Kind):
         options = placed.element.options
         return columned.set_in(paragraph, extent, height, areas, columns,
                                None if columns is None else placed.settings.column_fill,
-                               options["max_lines"] is not None or options["ellipsis"] is not None,
+                               options["max_lines"] is not None or options["text_overflow"] != "clip",
                                breaks.keep(placed))
 
     @staticmethod
@@ -372,7 +373,7 @@ class _Text(Kind):
     def leftward(placed: Placed) -> bool:
         """Whether every line of the element's text starts at the left of the room it is set in, or the top of a column, however long that room is."""
         inherited = placed.inherited
-        align, last = inherited["align"], inherited.get("text_align_last", "auto")
+        align, last = inherited["text_align"], inherited.get("text_align_last", "auto")
         if last != "auto" and last != align:
             # Of two that differ and both start a line at the left, one is the start.
             if align not in ("left", "start") or last not in ("left", "start"):
@@ -496,27 +497,26 @@ def _named(name: str, value, names) -> str:
     return value
 
 
-def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode: str, paragraph_spacing,
+def _text_options(text_wrap: str, max_lines, text_overflow, text_indent, writing_mode: str, paragraph_spacing,
                   move, by: str) -> dict:
     """How a text element is set, read where it is written: each option refused there, naming itself.
 
-    ``wrap`` and ``writing_mode`` are among the names text is set by,
+    ``text_wrap`` and ``writing_mode`` are among the names text is set by,
     ``max_lines`` is a whole number of lines from zero or ``None``,
-    ``ellipsis`` is text or ``None``, ``indent`` is any length,
-    ``hanging`` is ``True`` or ``False``, ``paragraph_spacing`` is a
-    length from zero, and ``move`` is a function or ``None``, given what
-    ``by`` names. A length in ems or rems is kept as it was written,
-    and is units where the text is placed.
+    ``text_overflow`` is text, ``text_indent`` is any length, with the word
+    ``hanging`` beside it or without, ``paragraph_spacing`` is a length from
+    zero, and ``move`` is a function or ``None``, given what ``by`` names. A
+    length in ems or rems is kept as it was written, and is units where the
+    text is placed.
     """
     if max_lines is not None:
         lines = lengths.number("max_lines", max_lines, "a whole number of lines, such as 2", least=0.0)
         if lines != int(lines):
             raise ValueError(f"'max_lines' takes a whole number of lines, such as 2, not {max_lines!r}")
         max_lines = int(lines)
-    if ellipsis is not None and not isinstance(ellipsis, str):
-        raise TypeError(f"'ellipsis' takes the text that ends text not all set, such as '…', not {ellipsis!r}")
-    if hanging is not True and hanging is not False:
-        raise TypeError(f"'hanging' takes True or False, not {hanging!r}")
+    typesetting._ellipsis(text_overflow)
+    length, hanging = typesetting._indent(text_indent)
+    length = _spacing("text_indent", length, "a number of units, such as 12")
     if move is not None and not callable(move):
         raise TypeError(f"'move' takes a function that is given each piece of the text and answers how it is drawn, "
                         f"such as lambda piece: glyphs.enter(piece.index, time), not {move!r}")
@@ -524,12 +524,19 @@ def _text_options(wrap: str, max_lines, ellipsis, indent, hanging, writing_mode:
     if move is None and by != "glyphs":
         raise ValueError(f"'by' says which pieces 'move' is given, and a text with no 'move' is painted whole: "
                          f"by={by!r} says nothing")
-    return {"wrap": _named("wrap", wrap, _WRAPS), "max_lines": max_lines, "ellipsis": ellipsis,
-            "indent": _spacing("indent", indent, "a number of units, such as 12"), "hanging": hanging,
+    return {"text_wrap": _named("text_wrap", text_wrap, _TEXT_WRAPS), "max_lines": max_lines,
+            "text_overflow": text_overflow, "text_indent": _indented(length, hanging),
             "writing_mode": _named("writing_mode", writing_mode, _WRITING_MODES),
             "paragraph_spacing": _spacing("paragraph_spacing", paragraph_spacing,
                                           "a number of units from zero, such as 8", least=0.0),
             "move": move, "by": by}
+
+
+def _indented(length: float | str, hanging: bool) -> float | str:
+    """A ``text_indent`` in one value: a length that is read, and with it the word ``hanging`` where it hangs."""
+    if not hanging:
+        return length
+    return f"{length} hanging" if isinstance(length, str) else f"{length!r}px hanging"
 
 
 def _spacing(name: str, value, takes: str, least: float | None = None) -> float | str:
@@ -546,7 +553,7 @@ def _spacing(name: str, value, takes: str, least: float | None = None) -> float 
 
 
 # The names text is set by, as the extension reads them.
-_WRAPS = tuple(_native.Paragraph.WRAPS)
+_TEXT_WRAPS = tuple(_native.Paragraph.TEXT_WRAPS)
 _WRITING_MODES = tuple(_native.Paragraph.WRITING_MODES)
 # The pieces a text is parted into, as sigil.glyphs.split names them.
 _PIECES = ("glyphs", "words", "lines")

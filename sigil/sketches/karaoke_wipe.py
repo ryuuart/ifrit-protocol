@@ -57,8 +57,8 @@ STYLESHEET = [
     rule(":root", font_family=LYRIC["font_family"], font_weight=600, letter_spacing=0.2, color=LABEL, font_size=11.5),
     rule(".heading", font_size=24),
     rule(".caption", letter_spacing=0.3),
-    rule(".song", font_family="Bodoni 72, Didot, Baskerville, serif", italic=True, font_weight=400, font_size=21,
-         letter_spacing=0, color=LIT),
+    rule(".song", font_family="Bodoni 72, Didot, Baskerville, serif", font_style="italic", font_weight=400,
+         font_size=21, letter_spacing=0, color=LIT),
     rule(".credit", font_family="Bodoni 72 Smallcaps, Bodoni 72, Didot, serif", font_weight=400, font_size=14,
          letter_spacing=0.9),
 ]

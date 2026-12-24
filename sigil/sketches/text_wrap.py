@@ -43,13 +43,13 @@ STYLESHEET = [
 ]
 
 
-def passage(wrap="wrap", align="start"):
-    return text(PASSAGE, wrap=wrap, align=align, classes="passage")
+def passage(text_wrap="wrap", text_align="start"):
+    return text(PASSAGE, text_wrap=text_wrap, text_align=text_align, classes="passage")
 
 
 def spread():
     """The passage justified by its letters: each stands on from the one before by an equal share of its line's slack."""
-    setting = layout(PASSAGE, width=MEASURE, wrap="pretty", **TYPE)
+    setting = layout(PASSAGE, width=MEASURE, text_wrap="pretty", **TYPE)
     *full, last = glyphs.split(setting, "lines")
     placed = [setting.rest(glyph) for glyph in last.glyphs]
     for line in full:

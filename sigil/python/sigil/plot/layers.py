@@ -454,8 +454,8 @@ class _Label(Layer):
     words: str
     x: Any
     y: Any
-    horizontal: str
-    vertical: str
+    text_align: str
+    text_baseline: str
     offset: tuple[float, float]
     color: Any
     background: Any
@@ -467,15 +467,15 @@ class _Label(Layer):
         if place is None:
             return
         graphics.text_style(**self.type)
-        graphics.text_align(self.horizontal, self.vertical)
+        graphics.text_align(self.text_align, self.text_baseline)
         words = graphics.text_layout(self.words)
         wide, high = _extent(words, self.padding)
         # Columns have no baseline to stand on: their top is what is placed.
         baseline = 0.0 if words.vertical else self.padding[0] + words.baseline
         _write(graphics, words,
-               place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.horizontal],
+               place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.text_align],
                place[1] + self.offset[1]
-               - {"baseline": baseline, "top": 0.0, "center": high / 2, "bottom": high}[self.vertical],
+               - {"alphabetic": baseline, "top": 0.0, "middle": high / 2, "bottom": high}[self.text_baseline],
                self.padding, self.background, field.color if self.color is None else self.color)
 
 
@@ -568,20 +568,21 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
     return _Rules(listed(x), listed(y), stroke, _sized("stroke_width", stroke_width), _dashes(stroke_dasharray))
 
 
-def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: str = "center",
+def label(words: str, x: Any, y: Any, *, text_align: str = "center", text_baseline: str = "middle",
           offset: tuple[float, float] = (0.0, 0.0), color: Any = None, background: Any = None, padding: Padding = 0.0,
           **type: Any) -> Layer:
     """Words at a value of x and of y.
 
-    ``horizontal`` and ``vertical`` are the point of the words that stands
-    there, as ``Graphics.text_align`` takes them, ``offset`` moves them by
-    units, and ``type`` is any of the text style, such as ``font_size=14``,
-    where the words are not set in the plot's own. ``background`` is laid
-    behind the words, which hides what is drawn there before them, and
-    ``padding`` the room it has round them; it is the padded box whose
-    side or corner is placed.
+    ``text_align`` and ``text_baseline`` are the point of the words that
+    stands there, as ``Graphics.text_align`` takes them, ``offset`` moves
+    them by units, and ``type`` is any of the text style, such as
+    ``font_size=14``, where the words are not set in the plot's own.
+    ``background`` is laid behind the words, which hides what is drawn there
+    before them, and ``padding`` the room it has round them; it is the
+    padded box whose side or corner is placed.
     """
-    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), color, background, _padding(padding), type)
+    return _Label(str(words), x, y, text_align, text_baseline, tuple(offset), color, background,
+                  _padding(padding), type)
 
 
 # The sides of the field an axis stands on, by what it measures, the first where none is stated.

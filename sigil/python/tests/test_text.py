@@ -1,5 +1,6 @@
 import inspect
 import math
+import re
 import sys
 
 import pytest
@@ -33,13 +34,13 @@ def test_a_style_property_that_does_not_exist_is_refused(instrument):
 
 def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_every_one(instrument):
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
-    stated = {"font_family": instrument, "font_size": 12, "font_weight": 700, "italic": True, "font_stretch": 1.0,
-              "line_height": 1.5,
+    stated = {"font_family": instrument, "font_size": 12, "font_weight": 700, "font_style": "italic",
+              "font_stretch": 1.0, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "font_variation_settings": '"wght" 650',
               "font_optical_sizing": "none", "font_kerning": "optical", "font_feature_settings": '"liga" 0',
               "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
               "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
-              "color": "#ff0000", "underline": True, "strikethrough": True,
+              "color": "#ff0000", "text_decoration": "underline line-through",
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3)}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"}
     assert set(stated) == set(text.STYLE)
@@ -127,7 +128,7 @@ def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrume
                 for line in pen.finish().transcript().splitlines() if "glyphs" in line or "fill rect" in line]
 
     layout = text.layout("abc", font_size=10, font_family=instrument, color="#00ff00",
-                         spans=[(1, 2, {"color": "#ff0000", "underline": True})])
+                         spans=[(1, 2, {"color": "#ff0000", "text_decoration": "underline"})])
     whole = _pen(40, 12)
     whole.fill("#0000ff")
     whole.text(layout, 0, 0)
@@ -273,11 +274,11 @@ def test_marks_hang_past_the_edges_of_the_lines(instrument):
 
     assert lines("aaa bbb. ccc", 40) == [(0, 0, 18), (4, 0, 22), (9, 0, 18)]
     assert lines("aaa bbb. ccc", 40, hanging_punctuation="allow-end") == [(0, 0, 43), (9, 0, 18)]
-    assert lines("aaa.", 40, align="end", hanging_punctuation="allow-end") == [(0, 18, 22)]
-    assert lines("aaa.", 40, align="end", hanging_punctuation="force-end") == [(0, 22, 22)]
-    assert lines("(aaa)", 40, align="end", hanging_punctuation="first last") == [(0, 18, 26)]
+    assert lines("aaa.", 40, text_align="end", hanging_punctuation="allow-end") == [(0, 18, 22)]
+    assert lines("aaa.", 40, text_align="end", hanging_punctuation="force-end") == [(0, 22, 22)]
+    assert lines("(aaa)", 40, text_align="end", hanging_punctuation="first last") == [(0, 18, 26)]
     assert lines("(aaa)", 40, hanging_punctuation="first last") == [(0, -4, 26)]
-    column = text.layout("aaa.", font_size=10, height=18, align="end", hanging_punctuation="allow-end",
+    column = text.layout("aaa.", font_size=10, height=18, text_align="end", hanging_punctuation="allow-end",
                          writing_mode="vertical-rl", font_family=instrument)
     assert [(line.top, line.bottom) for line in column.lines] == [(0, 22)]
     with pytest.raises(ValueError, match="'end' does not say which marks hang: use none, or any of first, last"):
@@ -423,11 +424,12 @@ def test_the_last_line_is_aligned_apart_and_a_word_alone_reaches_both_edges(inst
         layout = text.layout(words, font_size=10, width=30, font_family=instrument, **options)
         return [round(glyph.x, 3) for glyph in layout.glyphs]
 
-    assert places("abc", align="justify") == places("abc", align="justify", text_align_last="justify") == [0, 6, 12]
-    opened = dict(align="justify", text_align_last="justify", text_justify="inter-character")
+    assert places("abc", text_align="justify") == places("abc", text_align="justify",
+                                                         text_align_last="justify") == [0, 6, 12]
+    opened = dict(text_align="justify", text_align_last="justify", text_justify="inter-character")
     assert places("abc", **opened) == [0, 12, 24]
-    assert places("abc", align="start", text_align_last="end") == [12, 18, 24]
-    assert places("a b cc", align="justify", text_justify="inter-character")[:3] == [0, 6, 9]
+    assert places("abc", text_align="start", text_align_last="end") == [12, 18, 24]
+    assert places("a b cc", text_align="justify", text_justify="inter-character")[:3] == [0, 6, 9]
     with pytest.raises(ValueError, match="'middle' is not an alignment of a last line, which is auto or one of a "
                                          "text's: use start, center, end, left, right or justify"):
         places("abc", text_align_last="middle")
@@ -494,8 +496,9 @@ def test_text_in_columns_runs_along_no_path(instrument):
 
 def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
     line = text.layout("abc", font_size=10, font_family=instrument)
-    for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning", "align", "text_align_last",
-                 "text_justify", "text_box_trim", "text_box_edge"):
+    for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning", "font_style",
+                 "text_decoration", "text_align", "text_wrap", "text_align_last", "text_justify", "text_box_trim",
+                 "text_box_edge"):
         with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
             text.layout("abc", **{name: 3})
     for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning"):
@@ -629,10 +632,10 @@ def test_room_is_kept_before_and_after_the_lines(instrument):
         lines(line_margin=-1)
 
 
-def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
+def test_text_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
     # Words are eighteen wide and a space three; four fit in eighty-one.
-    def starts(content, wrap):
-        return [line.start for line in text.layout(content, font_size=10, width=81, wrap=wrap,
+    def starts(content, text_wrap):
+        return [line.start for line in text.layout(content, font_size=10, width=81, text_wrap=text_wrap,
                                                    font_family=instrument).lines]
 
     assert starts("aaa bbb ccc ddd eee", "wrap") == [0, 16]
@@ -640,25 +643,100 @@ def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
     assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "wrap") == [0, 16, 32]
     assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "pretty") == [0, 16, 28]
     with pytest.raises(ValueError, match="'even' is not a way to wrap text"):
-        text.layout("a", wrap="even", font_family=instrument)
+        text.layout("a", text_wrap="even", font_family=instrument)
 
 
 def test_text_is_indented_clamped_and_ended_with_an_ellipsis(instrument):
     # Words are eighteen wide, a space three and a full stop four.
-    indented = text.layout("aaa bbb ccc\nddd eee fff", font_size=10, width=40, indent=7, font_family=instrument)
+    indented = text.layout("aaa bbb ccc\nddd eee fff", font_size=10, width=40, text_indent=7, font_family=instrument)
     assert [line.left for line in indented.lines] == [7, 0, 7, 0]
     apart = text.layout("aaa bbb ccc\nddd", font_size=10, line_height=1, width=40, paragraph_spacing=5,
                         font_family=instrument)
     assert [line.top for line in apart.lines] == [0, 10, 25]
-    hung = text.layout("aaa bbb ccc", font_size=10, width=40, indent=7, hanging=True, font_family=instrument)
+    hung = text.layout("aaa bbb ccc", font_size=10, width=40, text_indent="7px hanging", font_family=instrument)
     assert [line.left for line in hung.lines] == [0, 7]
 
     words = "aaa bbb ccc ddd eee fff"
     clamped = text.layout(words, font_size=10, width=40, max_lines=2, font_family=instrument)
     assert (len(clamped.lines), clamped.overflow) == (2, 16)
-    ended = text.layout(words, font_size=10, width=40, max_lines=2, ellipsis="...", font_family=instrument)
+    ended = text.layout(words, font_size=10, width=40, max_lines=2, text_overflow="...", font_family=instrument)
     assert (len(ended.lines), ended.overflow) == (2, 13)
     assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]
+
+
+def test_a_text_indent_is_a_length_and_the_word_hanging_on_either_side_of_it(instrument):
+    def lefts(text_indent, **style):
+        layout = text.layout("aaa bbb ccc\nddd eee fff", width=45, text_indent=text_indent, font_family=instrument,
+                             **{"font_size": 10, **style})
+        return [line.left for line in layout.lines]
+
+    assert lefts(7) == lefts("7px") == lefts(" 7 ") == [7, 0, 7, 0]
+    assert lefts("7px hanging") == lefts("hanging 7px") == lefts("7 hanging") == [0, 7, 0, 7]
+    # An em is times the size of the text, with the word beside it as without.
+    assert lefts("0.5em") == [5, 0, 5, 0] and lefts("0.5em hanging") == [0, 5, 0, 5]
+    refused = {"hanging": "'text_indent' takes a length beside 'hanging', such as '24px hanging', not 'hanging'",
+               "7px each-line": "'text_indent' does not take 'each-line': the first line after every line break",
+               "7px hanging hanging": "'7px hanging' is not a length for 'text_indent'",
+               "7px 8px hanging": "'7px 8px' is not a length for 'text_indent'",
+               "2rem hanging": "'2rem' is not a length for 'text_indent'"}
+    for written, sentence in refused.items():
+        with pytest.raises(ValueError, match=re.escape(sentence)):
+            lefts(written)
+
+
+def test_a_text_overflow_is_a_mark_of_css_or_one_of_the_authors_own(instrument):
+    def ended(**stated):
+        layout = text.layout("aaa bbb ccc ddd eee fff", font_size=10, width=40, max_lines=2,
+                             font_family=instrument, **stated)
+        return layout.overflow, len(layout.glyphs), layout.width
+
+    # The text is cut where it is until something is asked to end it.
+    assert ended() == ended(text_overflow="clip") and ended()[0] == 16
+    assert ended(text_overflow="ellipsis") == ended(text_overflow="\u2026") != ended()
+    assert ended(text_overflow="...") != ended(text_overflow="ellipsis")
+    for wrong in (3, None, True):
+        with pytest.raises(TypeError, match="'text_overflow' takes 'clip', 'ellipsis' or the text that ends text not "
+                                            f"all set, such as ' \\(more\\)', not {wrong}"):
+            ended(text_overflow=wrong)
+
+
+def test_a_text_decoration_draws_the_lines_it_names_and_a_span_that_states_one_states_all_of_its_own():
+    # The face the tests are set in has no height of its own for either line, so this is the machine's.
+    def bars(spans=(), **style):
+        pen = _pen(400, 120)
+        pen.text(text.layout("abc", font_size=100, font_family="sans-serif", spans=spans, **style), 0, 0)
+        return [line.split(" #")[0].strip() for line in pen.finish().transcript().splitlines() if "fill rect" in line]
+
+    under, through = bars(text_decoration="underline"), bars(text_decoration="line-through")
+    assert len(under) == len(through) == 1 and under != through
+    both = bars(text_decoration="underline line-through")
+    assert sorted(both) == sorted(under + through) and both == bars(text_decoration=" line-through  underline ")
+    assert bars() == bars(text_decoration="none") == []
+    # A span's lines stand in place of the text's: they are not added to them, and "none" takes them away.
+    assert bars([(0, 3, {"text_decoration": "line-through"})], text_decoration="underline") == through
+    assert bars([(0, 3, {"text_decoration": "none"})], text_decoration="underline line-through") == []
+    for written, named in {"overline": "overline", "underline wavy": "wavy", "underline #ff0000": "#ff0000",
+                           "none underline": "none", "underline underline": "underline underline", "": ""}.items():
+        with pytest.raises(ValueError, match=f"'{named}' is not a line of a 'text_decoration' that is drawn: use none, "
+                                             f"underline, line-through, or 'underline line-through' for both"):
+            bars(text_decoration=written)
+
+
+def test_a_font_style_is_normal_or_italic_and_what_no_face_is_set_in_is_refused_by_name(instrument):
+    def recorded(**style):
+        pen = _pen(40, 12)
+        pen.text(text.layout("abc", font_size=10, **style), 0, 0)
+        return pen.finish().transcript()
+
+    assert recorded(font_family="Helvetica", font_style="normal") == recorded(font_family="Helvetica")
+    for wrong in ("oblique", "oblique 10deg", "slanted"):
+        with pytest.raises(ValueError, match=f"'{wrong}' is not a 'font_style' that is drawn: use normal or italic"):
+            text.layout("abc", font_style=wrong)
+    with pytest.raises(TypeError, match="'font_stretch' takes a multiple of the face's normal width, a number such as "
+                                        "1.25, not '125%'"):
+        text.layout("abc", font_stretch="125%")
+    with pytest.raises(ValueError, match="'nowrap' is not a way to wrap text: use wrap, balance or pretty"):
+        text.layout("abc", text_wrap="nowrap")
 
 
 def test_text_runs_from_one_column_into_the_next(instrument):
@@ -701,8 +779,9 @@ def test_vertical_text_stands_in_columns_from_the_right(instrument):
         text.layout("a", writing_mode="sideways", font_family=instrument)
 
 
-HELD = [{}, {"wrap": "balance"}, {"wrap": "pretty", "align": "justify"}, {"align": "end", "indent": 7.5},
-        {"indent": 9, "hanging": True, "paragraph_spacing": 4.5}, {"max_lines": 2, "ellipsis": "."},
+HELD = [{}, {"text_wrap": "balance"}, {"text_wrap": "pretty", "text_align": "justify"},
+        {"text_align": "end", "text_indent": 7.5},
+        {"text_indent": "9px hanging", "paragraph_spacing": 4.5}, {"max_lines": 2, "text_overflow": "."},
         {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {"letter_spacing": -8},
         {"spans": [(3, 9, {"font_size": 17.5})]}]
 

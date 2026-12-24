@@ -963,7 +963,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
         if declared["background"] == "rule":
             # Not declared at all, so a rule that fills fills it: None would take the rule's fill back.
             del declared["background"]
-        return box(text(knobs["titles"].get(key, f"card {key}"), indent=knobs["indent"] if key == "a" else 0.0),
+        return box(text(knobs["titles"].get(key, f"card {key}"), text_indent=knobs["indent"] if key == "a" else 0.0),
                    text("body", font_size=8), **declared)
 
     def described(knobs):

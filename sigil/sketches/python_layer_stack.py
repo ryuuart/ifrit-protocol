@@ -80,7 +80,7 @@ def draw_rings() -> Graphics:
 def draw_field() -> Graphics:
     pen = Graphics(WIDTH, HEIGHT)
     pen.fill(FIELD_INK)
-    pen.text_align("center", "center")
+    pen.text_align("center", "middle")
     pen.text(WORDS, *CENTER, font_family=FIELD_FACE, font_size=150, font_weight=900)
     return pen
 

@@ -340,7 +340,10 @@ state is a stack:
   `text_layout`, `glyph` to place one glyph of a layout, `glyphs` to
   place many, and `text_along` to run text along a path. `text` draws a
   string, set there and then, or a layout already set, so text that does
-  not change is set once and drawn every frame; `text_layout` sets text
+  not change is set once and drawn every frame; `text_align(text_align,
+  text_baseline)` is which point of a string is put at the place given,
+  `"left"`, `"center"` or `"right"` across and `"alphabetic"`, `"top"`,
+  `"middle"` or `"bottom"` down; `text_layout` sets text
   without drawing it, and the layout it returns says how wide the text
   is. The fill paints the text, but for a span of a layout that states a
   colour, which keeps it. With `no_fill` a `text` is drawn in outline, with
@@ -449,28 +452,27 @@ itself, not from the module that uses them.
 
 ## Text: `sigil.text`
 
-`sigil.text.layout(text, width=..., align=..., spans=..., **style)` sets
-text and returns a `Layout`: its `width`, `height`, `lines`, and
+`sigil.text.layout(text, width=..., text_align=..., spans=..., **style)`
+sets text and returns a `Layout`: its `width`, `height`, `lines`, and
 `glyphs`, each with a position, so text can be set once and drawn glyph
 by glyph (`sketches/letters.py`). Style keywords are `font_family`,
-`font_size`, `font_weight`, `italic`, `font_stretch`, `line_height`,
+`font_size`, `font_weight`, `font_style`, `font_stretch`, `line_height`,
 `letter_spacing`, `word_spacing`, `font_variation_settings`,
-`font_feature_settings`, `color`, `underline`, `strikethrough`,
-`font_smooth`, and those of columns, of the language and of the punctuation,
-below. `spans` restyle ranges of characters, each
-`(start, end, style)`, a later one over an earlier. A `color` a span
-states is the colour its range is drawn in whatever the fill; the
-`color` of the whole text is what it is drawn in where there is no fill
-to paint it.
+`font_feature_settings`, `color`, `text_decoration`, `font_smooth`, and
+those of columns, of the language and of the punctuation, below. `spans`
+restyle ranges of characters, each `(start, end, style)`, a later one over
+an earlier. A `color` a span states is the colour its range is drawn in
+whatever the fill; the `color` of the whole text is what it is drawn in
+where there is no fill to paint it.
 
-`sigil.text.Paragraph(text, align=..., spans=..., **style)` is the same text
-kept, for one who sets it at one width after another: `layout(width)` is the
-`Layout` at a width and `measure(width)` that layout's `(width, height)`,
-which places no glyph where the lines alone say it. Its letters are shaped
-once however many widths are asked, and the sizes and layouts asked for lately
-are kept with it. Vertical text takes `height=` in both, and `layout` takes a
-`flow=`. A paragraph never changes: other text or another style is another
-`Paragraph`.
+`sigil.text.Paragraph(text, text_align=..., spans=..., **style)` is the same
+text kept, for one who sets it at one width after another: `layout(width)`
+is the `Layout` at a width and `measure(width)` that layout's
+`(width, height)`, which places no glyph where the lines alone say it. Its
+letters are shaped once however many widths are asked, and the sizes and
+layouts asked for lately are kept with it. Vertical text takes `height=` in
+both, and `layout` takes a `flow=`. A paragraph never changes: other text or
+another style is another `Paragraph`.
 
 A layout keeps what setting found, for an author to use:
 
@@ -537,11 +539,19 @@ A layout keeps what setting found, for an author to use:
   They are characters of the string it returns, so spans and positions
   count them.
 
-- **Wrapping.** `wrap=` chooses where text set to a `width` breaks, by
-  the names of CSS `text-wrap`: `"wrap"` fills each line, `"balance"`
-  keeps that many lines and evens them, for a heading, and `"pretty"`
-  leaves the least ragged edge and no word alone on the last line.
-- **Alignment.** `align=` is `"start"`, `"end"`, `"left"`, `"right"`,
+- **Italics and lines.** `font_style=` is `"normal"` or `"italic"`.
+  `text_decoration=` names the lines drawn with the letters, each at the
+  height and of the thickness the face has for it and in the colour of the
+  letters: `"underline"`, `"line-through"`, `"underline line-through"` for
+  both, or `"none"`. It is one value, so a span or an element that states it
+  has the lines it names and no others: `"line-through"` in an underlined
+  text is not underlined. CSS draws an element's lines through all it holds
+  whatever that states; here they are handed down as the size of the type is.
+- **Wrapping.** `text_wrap=` chooses where text set to a `width` breaks, by
+  CSS's names: `"wrap"` fills each line, `"balance"` keeps that many lines
+  and evens them, for a heading, and `"pretty"` leaves the least ragged edge
+  and no word alone on the last line.
+- **Alignment.** `text_align=` is `"start"`, `"end"`, `"left"`, `"right"`,
   `"center"` or `"justify"`. `text_align_last=` takes the same words for the
   last line of every paragraph, which in justified text stands at the start
   until told otherwise. `text_justify=` says where a justified line opens:
@@ -566,17 +576,20 @@ A layout keeps what setting found, for an author to use:
   the top of the capitals to the baseline. Text in a flow is not trimmed,
   and says so.
 
-- **Paragraphs.** A line break in the text ends a paragraph. `indent=`
-  starts the first line of every paragraph in from the edge, and with
-  `hanging=True` every other line instead. `paragraph_spacing=` is the
-  room between one paragraph and the next. Both, and `letter_spacing`,
+- **Paragraphs.** A line break in the text ends a paragraph. `text_indent=`
+  starts the first line of every paragraph in from the edge, and with the
+  word `hanging` beside the length, `"24px hanging"`, every other line
+  instead. `paragraph_spacing=` is the room between one paragraph and the
+  next. Both, and `letter_spacing`,
   `word_spacing` and `font_size`, are units or text such as `"12pt"` or
   `"1.5em"`, an em being the size of the text.
 - **Clamping.** `max_lines=` is the most lines that are set;
   `layout.overflow` is then the character the unset text starts at.
-  `ellipsis="…"` ends text that is not all set, for want of lines or
-  because its flow ran out, with the end of what is set giving way until
-  the ellipsis fits within the width. `max_lines=0` sets nothing, the
+  `text_overflow=` is what ends text that is not all set, for want of lines
+  or because its flow ran out: nothing with `"clip"`, as it is until told
+  otherwise, `…` with `"ellipsis"`, and any other text as it is written,
+  such as `" (more)"`. The end of what is set gives way until it fits within
+  the width. `max_lines=0` sets nothing, the
   ellipsis included.
 - **The cut for the size.** A face drawn for several sizes is set in the
   drawing for the size of the type, a span's for the size of the span.
@@ -628,6 +641,12 @@ of the whole text, and a span that states one is refused.
 `sketches/cjk_rules.py` and `sketches/optical_kerning.py` show the rules of
 the language and the kerning, and `sketches/paragraph_sheet.py` those of the
 lines.
+
+Some words CSS has for these are not drawn yet, and each is refused by name:
+a `font_style` of `oblique`, a `font_stretch` as a percentage or a word (it
+is a number, 1.25 for CSS's `125%`), a `text_wrap` of `nowrap`, a
+`text_indent` with `each-line`, and in a `text_decoration` an `overline`, a
+colour, a thickness or a style such as `wavy`.
 
 `sketches/text_flow.py` uses most of these.
 
@@ -943,14 +962,15 @@ Keyword arguments are declarations, of three groups:
   below, are CSS's. Where they are painted: the transform declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `color`,
   `text_stroke`, `paint_order` and `text_shadow`, how its letters are
-  painted; `align`, `text_align_last`, `text_justify` and `text_box_edge`,
-  how its lines stand; and the style properties of `sigil.text.layout`
-  (`font_family`, `font_size`, `font_weight`, `line_height`, `lang`,
-  `font_kerning`, `font_smooth`, `text_orientation`, `text_combine_upright`,
-  `hanging_punctuation`, `line_margin` and the others), any of which may
-  stand on a box for the texts in it. An element that states none has the
-  value of the element it is in. So is `image_rendering`, how the pixels of
-  images are shown, and `variables`, below.
+  painted; `text_align`, `text_align_last`, `text_justify` and
+  `text_box_edge`, how its lines stand; and the style properties of
+  `sigil.text.layout` (`font_family`, `font_size`, `font_weight`,
+  `line_height`, `lang`, `font_kerning`, `font_smooth`, `text_orientation`,
+  `text_combine_upright`, `hanging_punctuation`, `line_margin` and the
+  others), any of which may stand on a box for the texts in it. An element
+  that states none has the value of the element it is in. So is
+  `image_rendering`, how the pixels of images are shown, and `variables`,
+  below.
 
 What an element declares stays as it was given. A list is held as a
 tuple, and a dictionary, any other mapping and a `sigil.Path` as a copy,
@@ -1014,13 +1034,13 @@ laid against a box, a `mix_blend_mode` no layer has
 (`mix_blend_mode="overly"`), a `font_family`, `font_variation_settings` or
 `font_feature_settings` that is not text, `font_variation_settings` or
 `font_feature_settings` that are not a list of settings as CSS writes them,
-read whole (`font_feature_settings="liga"`), an `italic`, `underline` or
-`strikethrough` that is not `True` or `False`, an `align` that is not
-`start`, `center`, `end`, `left`, `right` or `justify`, and an image's
-`object_fit` that is not one of its four. A layout setting is the layout's
-to read, so one it cannot take is refused when the tree is rendered. `key`
-names an element among its siblings, and is any value a dict can hold as a
-key; another is refused where it is written.
+read whole (`font_feature_settings="liga"`), a `font_style` that is not
+`normal` or `italic`, a `text_decoration` that names a line there is none
+of, a `text_align` that is not `start`, `center`, `end`, `left`, `right` or
+`justify`, and an image's `object_fit` that is not one of its four. A layout
+setting is the layout's to read, so one it cannot take is refused when the
+tree is rendered. `key` names an element among its siblings, and is any
+value a dict can hold as a key; another is refused where it is written.
 
 A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
@@ -1471,14 +1491,14 @@ is not drawn. A function is known by its identity, so one that reads a time is
 written anew with each description, as here. `sketches/elastic_type.py` is
 such a text.
 
-How a text is broken is its own: `wrap`, `max_lines`, `ellipsis`,
-`indent`, `hanging`, `paragraph_spacing` and `writing_mode` are keyword
-arguments of `text(...)` with the meaning `sigil.text.layout` gives
-them, stated by that text alone, and refused by `text(...)` where they are
-written: a `wrap` or `writing_mode` it does not name, a `max_lines` that
-is not a whole number from zero, an `indent` that is not a length,
-a `paragraph_spacing` below zero, an `ellipsis` that is not text and a
-`hanging` that is not `True` or `False`. A text in a vertical writing mode stands
+How a text is broken is its own: `text_wrap`, `max_lines`, `text_overflow`,
+`text_indent`, `paragraph_spacing` and `writing_mode` are keyword arguments
+of `text(...)` with the meaning `sigil.text.layout` gives them, stated by
+that text alone, and refused by `text(...)` where they are written: a
+`text_wrap` or `writing_mode` it does not name, a `max_lines` that is not a
+whole number from zero, a `text_indent` that is not a length, with `hanging`
+or without, a `paragraph_spacing` below zero and a `text_overflow` that is
+not text. A text in a vertical writing mode stands
 in columns that break at the height layout gives it and is as wide as its
 columns come to, so it is told where to break by a `height`, its own or
 that of the box it is in. Columns that stack from the right start at the
@@ -1514,14 +1534,14 @@ apart, with a `column_rule` such as `"1px solid #ccc"` between them. They
 are as near one height as the lines divide, in a room of a stated height
 too unless `column_fill` is `"auto"`, which fills each before the next.
 Text such a room does not hold goes on in columns past its edge, unless it
-has an `ellipsis` or a `max_lines` to end by.
+has a `text_overflow` or a `max_lines` to end by.
 
 A text that states `flow_into="story"` sends what it shows into the flow
 of that name, and each `text(flow_from="story")` shows what of it the ones
 before had no room for, in the order the tree has them. Stating both, a
 text holds the story and is the first to show it; stating `flow_into`
 alone it takes no room where it is written. The text keeps the type, colour
-and alignment it was written in, and is told by its own `ellipsis` how it
+and alignment it was written in, and is told by its own `text_overflow` how it
 ends when the last has no room. An element with no height of its own is as
 tall as all that is left. `placed.text` is the lines that element shows,
 and its `overflow` the character the next begins at. An element on its way
@@ -1543,7 +1563,7 @@ arrangement may fit such a text, so each layout of a tree that holds a
 float, a `wrap_flow` or a flow starts from none, and a tree kept from the
 frame before comes to the one a new tree comes to. Text set round something,
 in columns or through a flow takes for each line all that fits, whatever its
-`wrap`, and vertical text runs round nothing and stands in no columns but
+`text_wrap`, and vertical text runs round nothing and stands in no columns but
 its own (`sketches/flowing_text.py`).
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
@@ -1964,7 +1984,7 @@ they change (`rotate`, `font_size`, `transition`), one that states several,
 such as `border`, or what it is given beside them (`key`, `content`,
 `classes`). A tree refuses a layout that has one when it is made. A name
 only one kind declares, such as an image's `object_fit`, or that `text(...)`
-takes as an argument, such as `indent`, is that kind's when written as a
+takes as an argument, such as `text_indent`, is that kind's when written as a
 keyword, and the layout's in its settings object.
 
 The box layout's words are refused under such a layout unless it has
@@ -2449,7 +2469,7 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
   list is refused. A list that grows is described again, with each child
   keyed, and its children may follow signals.
 - *What is said once*: a `key`, a `stylesheet`, a rule's own declarations,
-  which steps `paint=` lists, the options of a text (`wrap`, `move`), the
+  which steps `paint=` lists, the options of a text (`text_wrap`, `move`), the
   fields of a `layout=` object, the stops of a gradient and the parts of a
   `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
   answers the whole gradient or shadow is followed:

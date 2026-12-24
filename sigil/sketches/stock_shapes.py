@@ -90,7 +90,7 @@ USED = [
 
 
 def cell(label: str, shown):
-    return box(shown, text(label, font_size=10.5, color=PALETTE.ash, align="center", font_family=kit.MONO),
+    return box(shown, text(label, font_size=10.5, color=PALETTE.ash, text_align="center", font_family=kit.MONO),
                gap=12, padding=(14, 8, 10), min_width=0, align_items="center", background=PALETTE.cell, border_radius=8)
 
 

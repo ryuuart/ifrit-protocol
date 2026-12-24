@@ -220,8 +220,8 @@ def test_a_text_lined_up_by_its_baseline_keeps_it_when_its_display_changes():
 
 def test_the_lengths_a_text_is_set_by_are_written_as_any_length_is():
     words = "One two\nthree four"
-    written = dict(indent="1.5em", paragraph_spacing="6pt", letter_spacing="0.1em", word_spacing="2px")
-    plain = dict(indent=30, paragraph_spacing=8, letter_spacing=2, word_spacing=2)
+    written = dict(text_indent="1.5em", paragraph_spacing="6pt", letter_spacing="0.1em", word_spacing="2px")
+    plain = dict(text_indent=30, paragraph_spacing=8, letter_spacing=2, word_spacing=2)
     alone = typesetting.layout(words, font_size=20, **written)
     expected = typesetting.layout(words, font_size=20, **plain)
     assert (alone.lines, alone.width, alone.height) == (expected.lines, expected.width, expected.height)
@@ -229,16 +229,17 @@ def test_the_lengths_a_text_is_set_by_are_written_as_any_length_is():
                                spans=[(0, 3, {"font_size": "2em", "letter_spacing": "0.1em"})])
     assert sized.width == typesetting.layout("One two", font_size=20,
                                              spans=[(0, 3, {"font_size": 40, "letter_spacing": 4})]).width
-    with pytest.raises(ValueError, match="'2rem' is not a length for 'indent': a rem is times the size of a tree's root"):
-        typesetting.layout("a", indent="2rem")
+    with pytest.raises(ValueError,
+                       match="'2rem' is not a length for 'text_indent': a rem is times the size of a tree's root"):
+        typesetting.layout("a", text_indent="2rem")
 
     tree = Tree(300, 200, font_size=10)
-    tree.render(box(text(words, key="words", font_size=20, **written), text("a", key="rem", indent="2rem")))
+    tree.render(box(text(words, key="words", font_size=20, **written), text("a", key="rem", text_indent="2rem")))
     assert tree.find("words").text.lines == expected.lines
     assert tree.find("rem").text.lines[0].left == 20
     # An em follows the size of the type the text comes to inherit, with nothing stated of the text itself.
     for size in (20, 30):
-        tree.render(box(text("a", key="words", indent="1em"), font_size=size))
+        tree.render(box(text("a", key="words", text_indent="1em"), font_size=size))
         assert tree.find("words").text.lines[0].left == size
     for wrong in ("far", "-1em"):
         with pytest.raises(ValueError, match="'paragraph_spacing' takes a number of units from zero, such as 8, or text"):
@@ -494,8 +495,10 @@ def every_room(declared, words=WORDS):
             box(text(words, key="least", **declared), width="min-content", align_items="start")]
 
 
-SET = [{}, {"wrap": "balance"}, {"wrap": "pretty", "align": "justify"}, {"align": "end"}, {"align": "center", "indent": 7.5},
-       {"indent": 9, "hanging": True, "paragraph_spacing": 4.5}, {"max_lines": 2}, {"max_lines": 2, "ellipsis": "."},
+SET = [{}, {"text_wrap": "balance"}, {"text_wrap": "pretty", "text_align": "justify"}, {"text_align": "end"},
+       {"text_align": "center", "text_indent": 7.5},
+       {"text_indent": "9px hanging", "paragraph_spacing": 4.5}, {"max_lines": 2},
+       {"max_lines": 2, "text_overflow": "."},
        {"writing_mode": "vertical-rl"}, {"writing_mode": "vertical-lr", "height": 40.5},
        {"font_size": 13.7, "line_height": 1.13},
        {"letter_spacing": -8}, {"width": 45.5}, {"display": "none"}, {"column_count": 2, "column_gap": 6}]

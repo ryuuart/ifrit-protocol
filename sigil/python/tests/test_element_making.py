@@ -79,7 +79,8 @@ GIVEN = {
 CHILDREN = [(), (box(),), (text("a"), box(key=1)), ("a", 1), (None, box(), False), ([box(), "a"],), ({"a"},),
             (box(background=signals.signal("#ff0000")),)]
 UNASKED = dict(making._TEXT_AS_UNASKED)
-SET_BY = {"max_lines": [2], "indent": [0, False, "1em"], "wrap": ["nowrap", "no such"], "move": [max], "by": ["words"]}
+SET_BY = {"max_lines": [2], "text_indent": [0, False, "1em", "4px hanging"], "text_overflow": ["ellipsis", "clip", None],
+          "text_wrap": ["nowrap", "no such"], "move": [max], "by": ["words"]}
 MAKERS = {
     BOX: (box, column, CHILDREN), ROW: (row, None, CHILDREN), GRID: (grid, None, CHILDREN),
     CANVAS: (canvas, None, [(max,), (min,)]), IMAGE: (image, None, [(PICTURE,)]),
@@ -107,7 +108,7 @@ def test_an_element_made_twice_from_the_same_is_the_one_made_the_long_way_in_eve
                 asked = {**UNASKED, **{name: pick.choice(SET_BY[name]) for name in pick.choice([(), (), *zip(SET_BY)])}}
                 parts = making._worded(making.Span(*content)) if len(content) != 1 or type(content[0]) is not str else content[0]
                 whole = made(lambda: the_long_way(kind, None, parts, making._TEXT_AS_UNASKED if asked == UNASKED and not any(
-                    asked[name] is False for name in ("indent", "paragraph_spacing")) else making.MappingProxyType(
+                    asked[name] is False for name in ("text_indent", "paragraph_spacing")) else making.MappingProxyType(
                     making._text_options(**asked)), given))
                 given = {**given, **asked}
             elif kind in (CANVAS, IMAGE):

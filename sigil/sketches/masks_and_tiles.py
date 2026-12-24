@@ -41,7 +41,7 @@ def draw_word() -> Graphics:
     canvas = Graphics(WIDTH, HEIGHT)
     canvas.text_font(kit.SANS, 84)
     canvas.text_style(font_weight=800)
-    canvas.text_align("center", "center")
+    canvas.text_align("center", "middle")
     canvas.text("MASK", WIDTH / 2, HEIGHT / 2)
     return canvas
 

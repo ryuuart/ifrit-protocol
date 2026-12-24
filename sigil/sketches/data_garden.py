@@ -85,7 +85,7 @@ def scatter(graphics: Graphics) -> None:
         graphics.line(52, y, 530, y)
         graphics.fill(ASH)
         graphics.no_stroke()
-        graphics.text_align("right", "center")
+        graphics.text_align("right", "middle")
         graphics.text(f"{tick:g}", 40, y)
     for tick in ticks(20, 100, 20):
         x = LIGHT(tick)
@@ -93,7 +93,7 @@ def scatter(graphics: Graphics) -> None:
         graphics.line(x, 32, x, 365)
         graphics.fill(ASH)
         graphics.no_stroke()
-        graphics.text_align("center", "center")
+        graphics.text_align("center", "middle")
         graphics.text(f"{tick:g}", x, 388)
     for sample in TABLE:
         x, y = LIGHT(sample["light"]), HEIGHT(sample["height"])
@@ -105,7 +105,7 @@ def scatter(graphics: Graphics) -> None:
         graphics.fill("#ffffff")
         graphics.circle(x, y, 3)
     graphics.fill(INK)
-    graphics.text_align("left", "center")
+    graphics.text_align("left", "middle")
     graphics.text_size(11)
     graphics.text("FINAL HEIGHT / cm", 52, 11)
 
@@ -122,14 +122,14 @@ def bars(graphics: Graphics) -> None:
         graphics.fill(ROOMS[sample["room"]])
         graphics.rect(130, y, BAR(sample["height"]), BAND)
         graphics.fill(INK)
-        graphics.text_align("left", "center")
+        graphics.text_align("left", "middle")
         graphics.text(sample["species"], 0, y + BAND / 2)
-        graphics.text_align("right", "center")
+        graphics.text_align("right", "middle")
         graphics.text(f"{sample['height']:g}", 275, y + BAND / 2)
     graphics.fill(ASH)
-    graphics.text_align("left", "center")
+    graphics.text_align("left", "middle")
     graphics.text("0", 130, 388)
-    graphics.text_align("right", "center")
+    graphics.text_align("right", "middle")
     graphics.text("80 cm", 260, 388)
 
 

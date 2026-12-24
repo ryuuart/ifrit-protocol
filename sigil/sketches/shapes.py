@@ -38,7 +38,7 @@ def hatch(graphics, placed):
 
 
 def badge(caption: str, element):
-    return box(element, text(caption, font_size=13, color=kit.PALETTE.ash, align="center"),
+    return box(element, text(caption, font_size=13, color=kit.PALETTE.ash, text_align="center"),
                gap=22, width=150, align_items="center")
 
 

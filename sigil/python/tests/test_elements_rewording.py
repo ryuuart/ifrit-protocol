@@ -293,9 +293,10 @@ def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(
 
     def described(number):
         words = f"words {number}"
-        return box(text(words, key="plain"), card(words), text(words, key="loud", classes="loud wide", indent="1em"),
+        return box(text(words, key="plain"), card(words),
+                   text(words, key="loud", classes="loud wide", text_indent="1em"),
                    text(words, key="own", background="#404040", color="currentcolor", width=50, padding="0.25rem"),
-                   text(words, key="shifted", variables={"loud": 9}, classes="loud", align="end"),
+                   text(words, key="shifted", variables={"loud": 9}, classes="loud", text_align="end"),
                    text("steady", key="steady"), variables={"loud": 12})
 
     def run():
@@ -312,12 +313,13 @@ def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(
 
 
 def test_what_is_another_beside_the_words_is_stated_too(reworded, instrument):
-    first = dict(classes="card", background="#202020", align="start")
-    others = (dict(classes="lit"), dict(background="#ff0000"), dict(align="end"), dict(font_size=20), dict(width=40),
-              dict(stylesheet=[rule("text", color="#ff0000")]), dict(opacity=0.5),
+    first = dict(classes="card", background="#202020", text_align="start")
+    others = (dict(classes="lit"), dict(background="#ff0000"), dict(text_align="end"), dict(font_size=20),
+              dict(width=40), dict(stylesheet=[rule("text", color="#ff0000")]), dict(opacity=0.5),
               dict(paint=lambda graphics, placed: None),
               dict(text_shadow=Shadow(1, 1, 0)), dict(variables={"a": 1}), dict(background=None), dict(classes=None),
-              dict(max_lines=1), dict(indent=5), dict(writing_mode="vertical-rl"), dict(move=lambda piece: {"tint": "#ff0000"}),
+              dict(max_lines=1), dict(text_indent=5), dict(writing_mode="vertical-rl"),
+              dict(move=lambda piece: {"tint": "#ff0000"}),
               dict(layout=BoxSettings(padding=5)), dict(transition="color 1s"), dict(flow_into="story"))
     for other in others:
         tree = tree_of(text("words", key="text", **first), font_family=instrument)

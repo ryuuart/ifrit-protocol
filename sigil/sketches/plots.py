@@ -36,7 +36,7 @@ def settling():
         area(LEVEL, fill=COLORS.cool + "30"),
         line(LEVEL, stroke=COLORS.cool, stroke_width=2),
         rules(y=0.9, stroke=COLORS.warm, stroke_dasharray=(4, 4)),
-        label("90%", 120, 0.9, horizontal="right", vertical="top", offset=(-8, 6), color=COLORS.warm),
+        label("90%", 120, 0.9, text_align="right", text_baseline="top", offset=(-8, 6), color=COLORS.warm),
         x=scales.time((0, 120)), y=(0, 1.2), height=250,
     )
 
@@ -47,7 +47,7 @@ def heights():
         bars(HEIGHTS, fill=lambda named: COLORS.figure if named[1] == max(HEIGHTS.values()) else COLORS.rule,
              corner_radius=2),
         axis("x", tick_size=0),
-        (label(value, name, value, vertical="bottom", offset=(0, -4)) for name, value in HEIGHTS.items()),
+        (label(value, name, value, text_baseline="bottom", offset=(0, -4)) for name, value in HEIGHTS.items()),
         height=230,
     )
 

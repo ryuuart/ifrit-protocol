@@ -25,8 +25,9 @@ takes: an angle into radians, a corner radius into a number or four, a
 shadow or a stroke into a list. One that cannot be read is refused there, naming
 itself: a shape that is neither a path nor a function, a colour that is
 not one, a blend no layer has, a number that is not finite, a size below
-zero, a family or a font's settings that are not text, a truth that is
-not ``True`` or ``False``, or an alignment lines do not have.
+zero, a family or a font's settings that are not text, a style of letters
+or a line drawn with them that there is none of, or an alignment lines do
+not have.
 Every number is read by :func:`sigil._length.number`, so it is
 anything Python counts as one but a truth value. Text and whole numbers
 written again, as a frame's are in the next, are read once while they
@@ -88,7 +89,7 @@ TYPE = frozenset(_TEXT_STYLE) - {"color"}
 #: argument of that name of :func:`sigil.text.layout`: where they and the last
 #: of them are aligned, where a justified one opens, and what a text's box is
 #: trimmed to.
-SETTING = frozenset({"align", "text_align_last", "text_justify", "text_box_edge"})
+SETTING = frozenset({"text_align", "text_align_last", "text_justify", "text_box_edge"})
 
 #: The declarations text is set by, which an element takes from the one it
 #: is in when it states none: its type, the colour it is painted in, the line
@@ -122,7 +123,7 @@ TAKEN = (PAINT | INHERITED | transition.NAMES | {"transition"} | _GIVEN.keys()
 #: is broken into lines and set, which nothing states of a text but the call
 #: that makes it. To an element of another kind they are names like any
 #: other, for the kind to declare or the layout to take.
-TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing",
+TEXT_OPTIONS = frozenset({"text_wrap", "max_lines", "text_overflow", "text_indent", "writing_mode", "paragraph_spacing",
                           "move", "by"})
 
 
@@ -133,7 +134,7 @@ def refuse_options(names, options: frozenset, where: str) -> None:
                         f"it says how that one text is set or drawn")
 
 #: What a tree is set in where no element says otherwise.
-ROOT = {"color": "#000000", "align": "start", "font_size": 16.0, "variables": variable.NONE}
+ROOT = {"color": "#000000", "text_align": "start", "font_size": 16.0, "variables": variable.NONE}
 
 
 def _radii(name: str, value) -> float | str | tuple:
@@ -242,15 +243,10 @@ def _text(name: str, value) -> str:
     return value
 
 
-def _truth(name: str, value) -> bool:
-    """Whether the type is italic, underlined or struck through: ``True`` or ``False``."""
-    if value is not True and value is not False:
-        raise TypeError(f"'{name}' takes True or False, not {value!r}")
-    return value
-
-
 # The declarations a text is set by that are words, each with what it says and one of its values.
 _WORDED = {
+    "font_style": ("whether the letters are upright or a face's italic", "italic"),
+    "text_decoration": ("which lines are drawn with the letters", "underline line-through"),
     "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
     "font_kerning": ("how letters are kerned", "normal"),
     "font_smooth": ("whether the edges of letters are smoothed", "never"),
@@ -299,13 +295,13 @@ def _line_margin(name: str, value) -> float | str | tuple:
     return parts[0] if parts[0] == parts[-1] else parts
 
 
-# How lines of text are aligned: the names sigil.text.layout takes as ``align``.
-_ALIGNS = tuple(_native.Paragraph.ALIGNS)
+# How lines of text are aligned: the names sigil.text.layout takes as ``text_align``.
+_TEXT_ALIGNS = tuple(_native.Paragraph.TEXT_ALIGNS)
 
 
 def _align(name: str, value) -> str:
-    if not isinstance(value, str) or value not in _ALIGNS:
-        raise ValueError(f"'{name}' takes one of {', '.join(_ALIGNS)}, not {value!r}")
+    if not isinstance(value, str) or value not in _TEXT_ALIGNS:
+        raise ValueError(f"'{name}' takes one of {', '.join(_TEXT_ALIGNS)}, not {value!r}")
     return value
 
 
@@ -394,10 +390,7 @@ READ = {
     "font_feature_settings": _text,
     **dict.fromkeys(_WORDED, _worded),
     "line_margin": _line_margin,
-    "italic": _truth,
-    "underline": _truth,
-    "strikethrough": _truth,
-    "align": _align,
+    "text_align": _align,
     "object_fit": _fit,
     "object_position": positions.origin,
     "image_rendering": _rendering,

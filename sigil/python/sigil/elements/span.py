@@ -4,7 +4,8 @@ A text element shows a string, or strings and spans in the order they
 read. A :class:`Span` states the type and colour of its stretch; what it
 does not state is the text element's, or that of the span it is in::
 
-    text("Signal ", span("lost", font_weight=700, color="#ff5a4e"), " on channel ", span(3, underline=True))
+    text("Signal ", span("lost", font_weight=700, color="#ff5a4e"), " on channel ",
+         span(3, text_decoration="underline"))
 
 The text is still one paragraph: it breaks into lines, aligns and is
 measured as a whole, and a span changes only how its own characters are

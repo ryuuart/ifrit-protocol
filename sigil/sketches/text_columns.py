@@ -4,9 +4,9 @@ parts round a ring that crosses two of them, and an ellipsis where the
 page ends before the text does.
 
 Everything here is one call each: the heading is set with
-``wrap="balance"``, the body into ``Flow.columns`` with the ring excluded
+``text_wrap="balance"``, the body into ``Flow.columns`` with the ring excluded
 in the page's own coordinates, hyphenated, its paragraphs indented, and
-cut with ``ellipsis``.
+cut with ``text_overflow``.
 
 EDIT THESE FIRST
   HEADING, BODY — what is written.
@@ -65,14 +65,14 @@ class TextColumns:
         canvas.text_style(font_weight=650, letter_spacing=-0.8, line_height=1.1)
         canvas.text_align("left", "top")
         canvas.fill(kit.PALETTE.foreground)
-        canvas.text(HEADING, left, 52, width * 0.72, wrap="balance")
+        canvas.text(HEADING, left, 52, width * 0.72, text_wrap="balance")
 
         x, y, radius = ring(time)
         flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
 
         canvas.text_font(kit.SANS, 15)
         canvas.text_style(font_weight=400, letter_spacing=0, line_height=1.45)
-        body = canvas.text_layout(BODY, flow=flow, indent=18, ellipsis=" …")
+        body = canvas.text_layout(BODY, flow=flow, text_indent=18, text_overflow=" …")
         with canvas.state():
             canvas.translate(left, top)
             canvas.fill(kit.PALETTE.ash)

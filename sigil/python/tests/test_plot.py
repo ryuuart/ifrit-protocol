@@ -289,14 +289,15 @@ def test_a_labels_ground_is_the_room_round_its_words_and_is_placed_as_the_words_
         paint(pen, label("1.25", 1, 0.5, background="#101014", **stated), x=(0, 1), y=(0, 1))
         return pen.grounds[0], pen.words[0]
 
-    (left, top, wide, high), (_, across, down) = drawn(horizontal="right", offset=(-6, 0), padding=(0, 4))
+    (left, top, wide, high), (_, across, down) = drawn(text_align="right", offset=(-6, 0), padding=(0, 4))
     assert (left + wide, top + high / 2) == pytest.approx((194, 50))
     assert (across, down) == pytest.approx((left + wide / 2, 50))
-    bare = drawn(horizontal="right")[0]
+    bare = drawn(text_align="right")[0]
     assert (wide, high) == pytest.approx((bare[2] + 8, bare[3]))
     # Each side has its own, in CSS's order, and the baseline is where it was.
-    (left, top, wide, high), (_, across, down) = drawn(horizontal="left", vertical="baseline", padding=(1, 2, 3, 4))
-    plain = drawn(horizontal="left", vertical="baseline")
+    (left, top, wide, high), (_, across, down) = drawn(text_align="left", text_baseline="alphabetic",
+                                                       padding=(1, 2, 3, 4))
+    plain = drawn(text_align="left", text_baseline="alphabetic")
     assert (left, top) == pytest.approx((200, plain[0][1] - 1)) and down == pytest.approx(plain[1][2])
     assert (wide, high) == pytest.approx((bare[2] + 6, bare[3] + 4)) and across == pytest.approx(plain[1][1] + 4)
     assert (label("a", 0, 0, padding="1px 2px") == label("a", 0, 0, padding=(1, 2))

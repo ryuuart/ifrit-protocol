@@ -151,7 +151,7 @@ LAST = [
 
 def cell(label: str, draw, width: float, height: float):
     return box(canvas(draw, width=width, height=height),
-               text(label, font_size=11, color=PALETTE.ash, font_family=kit.MONO, align="center"),
+               text(label, font_size=11, color=PALETTE.ash, font_family=kit.MONO, text_align="center"),
                padding=(0, 0, 12), align_items="center", background=PALETTE.cell, border_radius=8)
 
 
