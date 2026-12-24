@@ -297,13 +297,15 @@ video in the same two ways.
 Text, tables, arrays and network data come in through Python libraries
 and cross as bytes and numbers.
 
-**Fonts are the system's.** A sketch names font families and never hands
-over a font file. Fonts are installed on the machine and each engine
-finds them by its own search: a page through the one collection
-`sigil-page` opens over the machine's fonts and gives every Blitz
-document, the drawing verbs by the same search in `sigil-text`, Bevy's controls by
-Bevy's. A machine that must reproduce a sketch's type has the sketch's
-fonts installed, and the tests' own fonts are installed the same way.
+**A sketch names font families, and may bring a font of its own.** Fonts
+are installed on the machine and each engine finds them by its own search:
+a page through the one collection `sigil-page` opens over the machine's
+fonts and gives every Blitz document, the drawing verbs and `sigil.elements`
+by the same search in `sigil-text`, Bevy's controls by Bevy's. A font a sketch
+registers, by `sigil.text.register_font` from its file or its bytes, is found
+beside those by the drawing verbs and `sigil.elements` alone. The CSS of a page
+finds only what the machine has, so a machine that must reproduce a page's
+type has the page's fonts installed. The tests' own fonts are installed too.
 
 **The drawing verbs are ours.** The Processing-style verbs of
 `sigil.Graphics` live in `sigil.draw` and are maintained here.
