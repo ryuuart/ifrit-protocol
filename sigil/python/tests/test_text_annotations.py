@@ -190,7 +190,7 @@ def test_lines_parted_from_a_text_have_what_is_beside_them(instrument):
     assert one.outline().bounds()[1] < 5
 
 
-def test_the_marks_of_a_text_change_their_colour_little_by_little_and_a_variable_holds_no_two_words(instrument):
+def test_the_marks_of_a_text_change_their_colour_little_by_little_and_a_variable_holds_one(instrument):
     tree = Tree(60, 40, font_family=instrument, font_size=10, color="#000000", align_items="start")
     described = lambda ink: shown("ab", key="text", transition="all 1s linear", text_emphasis="dot", text_emphasis_color=ink)
     tree.render(described("#000000"))
@@ -199,8 +199,5 @@ def test_the_marks_of_a_text_change_their_colour_little_by_little_and_a_variable
     tree.update(1.0)
     tree.update(1.5)
     assert tree.find("text").inherited["text_emphasis_color"] == pytest.approx((0.5, 0.5, 0.5, 1.0))
-    with pytest.raises(TypeError, match="'text_emphasis' states two declarations, and which a variable holds is not known "
-                                        "here: take it in 'text_emphasis_style' or in 'text_emphasis_color'"):
-        shown("a", text_emphasis=var("mark"))
     tree.render(shown("ab", text_emphasis_style=var("mark"), variables=dict(mark="dot"), key="text"))
     assert len(tree.find("text").text.annotations) == 1

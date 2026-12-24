@@ -35,6 +35,7 @@ from sigil import _length as lengths
 from sigil.text import _SHORTHANDS, SPAN_STYLE, STYLE
 from . import following, shorthand
 from .style import in_units, read
+from .variable import Var
 
 __all__ = ["STATES", "Ruby", "Span", "bound", "flat", "holds_ruby", "resolved", "ruby", "sources", "span", "unresolved"]
 
@@ -83,6 +84,9 @@ class Span:
             if name not in STATES and name not in _SHORTHANDS:
                 raise TypeError(f"a span states type and its colour, and '{name}' is neither: "
                                 f"use one of {', '.join(sorted(STATES | _SHORTHANDS.keys()))}")
+            if value.__class__ is Var:
+                raise TypeError(f"a span takes no variable, and its '{name}' was given {value!r}: the text or an element "
+                                f"round it takes one")
             if name == "color" and value is not None and value.__class__ not in following.LIVE:
                 try:
                     colors.rgba(value)

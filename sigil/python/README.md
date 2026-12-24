@@ -1481,7 +1481,8 @@ take other variables; one that comes round to itself has no value. A name
 with no value gives the fallback, and with no fallback the declaration is
 as if it had been taken back, so a misspelt name says nothing of itself.
 Paint, type and layout settings take one, those of a `starting_style` and
-an `ending_style` too. One is not taken inside a `Shadow`, a `Stroke` or a
+an `ending_style` too. One given to `text_decoration`, `text_emphasis` or
+`white_space` holds all that the word states, `"underline wavy #ff0000 2px"`. One is not taken inside a `Shadow`, a `Stroke` or a
 stop of a gradient, by a span, by the arguments that say how a text is
 broken, by the shorthand `transition`, or within CSS text. A paint step
 reads the ones in force as `placed.inherited["variables"]`. A variable

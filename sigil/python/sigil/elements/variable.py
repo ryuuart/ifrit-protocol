@@ -15,6 +15,9 @@ round to itself has none. Where the name has no value the ``fallback`` is
 taken, and with none either the declaration is as if it were taken back.
 A part of a list or a value of a dictionary may be a variable as the whole
 value may, and one with no value leaves nothing of the list or dictionary.
+
+Where one declaration states several others and is given a variable, each of
+those is a :class:`Part`: what it is is known once the variable is.
 """
 
 from __future__ import annotations
@@ -23,12 +26,12 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Callable
+from typing import Any, Callable
 
 from .following import LIVE
 from .held import held
 
-__all__ = ["FOLLOWS", "NONE", "TAKES", "UNSET", "Var", "bound", "holds", "in_force", "stated", "var"]
+__all__ = ["FOLLOWS", "NONE", "Part", "TAKES", "UNSET", "Var", "bound", "holds", "in_force", "stated", "var"]
 
 #: The variables in force where no element states any.
 NONE: Mapping = MappingProxyType({})
@@ -57,6 +60,23 @@ class Var:
             raise TypeError(f"'var' takes a fallback that stays as it is, not {self.fallback!r}: give the variable the "
                             f"signal where an element states its 'variables'")
         object.__setattr__(self, "fallback", held(self.fallback))
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """One of the declarations that ``name`` states at once, where what it states them as is a variable.
+
+    ``several`` answers, for the name and a value, the declarations they
+    come to in order, and this is the one at ``index``.
+    """
+
+    several: Callable[[str, Any], dict]
+    name: str
+    value: Var
+    index: int
+
+    def __repr__(self) -> str:
+        return repr(self.value)
 
 
 def var(name: str, fallback=None) -> Var:
@@ -92,7 +112,7 @@ def holds(value) -> int:
     It is :data:`FOLLOWS` where a signal or a computed is in it, else
     :data:`TAKES` where it takes a variable, and else 0.
     """
-    if value.__class__ is Var:
+    if value.__class__ is Var or value.__class__ is Part:
         return TAKES
     if isinstance(value, tuple):
         parts = value
@@ -115,6 +135,9 @@ def bound(value, find: Callable[[str], object]):
         if found is not None:
             return found
         return UNSET if value.fallback is None else bound(value.fallback, find)
+    if value.__class__ is Part:
+        whole = bound(value.value, find)
+        return UNSET if whole is UNSET else tuple(value.several(value.name, whole).values())[value.index]
     if isinstance(value, tuple) and holds(value):
         parts = [bound(part, find) for part in value]
         # A tuple with names is made again with them.

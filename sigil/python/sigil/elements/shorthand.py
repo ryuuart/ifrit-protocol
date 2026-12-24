@@ -13,7 +13,7 @@ from __future__ import annotations
 from sigil import text as typesetting
 from . import border, following, transition
 from .held import held
-from .variable import Var
+from .variable import Part, Var
 
 __all__ = ["JOINED", "NAMES", "expanded", "spread"]
 
@@ -28,10 +28,6 @@ JOINED = (border.JOINED | border._OVER | {"transition"} | transition.READ.keys()
           | {name for states, _ in typesetting._SHORTHANDS.values() for name in states})
 
 
-# Those of a text's that state two others, of which a variable may hold either.
-_PAIRS = {name: tuple(typesetting._SHORTHANDS[name][0]) for name in ("text_emphasis", "white_space")}
-
-
 def expanded(declared: dict, taking: bool = True) -> dict:
     """Declarations with each that states several named by those it states, over any of them written before it.
 
@@ -43,17 +39,15 @@ def expanded(declared: dict, taking: bool = True) -> dict:
 
 
 def _of_text(declared: dict, taking: bool) -> dict:
-    """Declarations with what states several of a text's named by those; a variable is the lines a ``text_decoration`` draws."""
-    for name, (one, other) in _PAIRS.items():
-        if declared.get(name).__class__ is Var:
-            raise TypeError(f"'{name}' states two declarations, and which a variable holds is not known here: take it in "
-                            f"'{one}' or in '{other}'")
-    if declared.get("text_decoration").__class__ is not Var:
+    """Declarations with what states several of a text's named by those, each a part of the variable it is given."""
+    if not any(declared.get(name).__class__ is Var for name in typesetting._SHORTHANDS):
         return typesetting._expanded(declared, taking)
     stated: dict = {}
     for name, value in declared.items():
-        parts = ({**typesetting._DECORATION, "text_decoration_line": value} if name == "text_decoration"
-                 else typesetting._expanded({name: value}, taking))
+        if name in typesetting._SHORTHANDS and value.__class__ is Var:
+            parts = {each: Part(_several, name, value, index) for index, each in enumerate(typesetting._SHORTHANDS[name][0])}
+        else:
+            parts = typesetting._expanded({name: value}, taking)
         for each, part in parts.items():
             stated.pop(each, None)
             stated[each] = part

@@ -399,7 +399,7 @@ def test_the_lines_an_element_asks_for_are_drawn_with_all_the_text_in_it_in_its_
     assert first == (under, "#0000ff") and ink == "#ff0000" and float(over) < float(under)
     assert drawn(text_decoration="overline #00ff00") == [first, (over, "#00ff00")]
     assert drawn("a", span("b", text_decoration="overline #00ff00")) == [first, (over, "#00ff00")]
-    # A variable is which lines are drawn, and a declaration follows a signal of all of it.
+    # A variable holds all of it, and so does a signal.
     tree.render(text("ab", text_decoration=var("lines"), variables=dict(lines="underline"), color="#00ff00"))
     assert _lines(tree) == [(under, "#00ff00")]
     asked = signal("underline")
@@ -407,6 +407,37 @@ def test_the_lines_an_element_asks_for_are_drawn_with_all_the_text_in_it_in_its_
     assert _lines(tree) == [(under, "#00ff00")]
     asked.set("overline #0000ff")
     assert _lines(tree) == [(over, "#0000ff")] * len(_lines(tree)) != []
+
+
+def test_a_variable_holds_all_that_a_word_for_several_of_a_text_states(instrument):
+    # Each with one value of it, another, and one of those it states by its own name.
+    several = {"text_decoration": ("underline 2px #ff0000", "none", dict(text_decoration_line="overline")),
+               "text_emphasis": ("open dot #ff0000", "none", dict(text_emphasis_style="circle")),
+               "white_space": ("pre", "normal", dict(white_space_collapse="collapse"))}
+    tree = Tree(100, 100, font_family=instrument, font_size=10, color="#ffffff")
+
+    def drawn(described, **around):
+        tree.render(box(described, **around))
+        return pixels(tree)
+
+    def words(**stated):
+        return text("aa  aa aa", width=30, **stated)
+
+    for name, (written, other, one) in several.items():
+        taken = {name: var("own")}
+        shown = drawn(words(**{name: written}))
+        assert drawn(words(**taken), variables=dict(own=written)) == shown
+        assert drawn(words(classes="a"), variables=dict(own=written), stylesheet=[rule(".a", **taken)]) == shown
+        assert drawn(words(**{name: var("none", written)})) == shown
+        assert drawn(words(**taken), variables=dict(own=other)) == drawn(words(**{name: other})) != shown
+        # A variable with no value states none of them, and the last written decides.
+        assert drawn(words(**{name: var("none")}, **one)) == drawn(words(**one)) != drawn(words())
+        with pytest.raises(ValueError) as written_out:
+            words(**{name: "wrong words"})
+        with pytest.raises(ValueError, match=re.escape(str(written_out.value))):
+            drawn(words(**taken), variables=dict(own="wrong words"))
+        with pytest.raises(TypeError, match=f"^a span takes no variable, and its '{name}' was given Var"):
+            span("a", **taken)
 
 
 def test_a_tree_kept_draws_the_lines_with_its_text_a_new_one_draws(instrument):
@@ -715,8 +746,6 @@ def test_white_space_is_the_two_it_states_in_an_element_a_rule_a_span_and_what_f
     tree.update(0)
     tree.paint()
     assert len(tree.find("t").text.lines) == 2
-    with pytest.raises(TypeError, match="'white_space' states two declarations, and which a variable holds is not known"):
-        text("a", white_space=var("spaces"))
     tree.render(box(text("aa aa aa", key="t", width=30, text_wrap_mode=var("mode")), variables=dict(mode="nowrap")))
     assert len(tree.find("t").text.lines) == 1
 
