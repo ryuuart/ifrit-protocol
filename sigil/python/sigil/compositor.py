@@ -552,45 +552,61 @@ def _drawn_as_shown(composed: Node, surfaces: dict, picture_of: Callable[[str], 
     made of it, and is enlarged as pixels: an image, a world, and what a
     blur or a shader made.
     """
-    drawn: dict[str, object] = {}
-    named: dict[tuple, str] = {}
+    if not (_places(composed) or any(isinstance(each, Composed) and _places(each.node) for each in surfaces.values())):
+        return composed, surfaces
+    enlarging = _Enlarging(surfaces, picture_of)
+    composed = enlarging.within(composed, IDENTITY, (width, height))[0]
+    for name, surface in surfaces.items():
+        if isinstance(surface, Composed) and _places(surface.node):
+            enlarging.drawn[name] = replace(
+                surface, node=enlarging.within(surface.node, IDENTITY, (surface.width, surface.height))[0])
+    return composed, {**surfaces, **enlarging.drawn}
 
-    def within(node: Node, placed: Transform, room: tuple[float, float]) -> tuple[Node, Transform]:
+
+class _Enlarging:
+    """What the layers of a frame's compositions enlarge, each drawn once for a transform and a room it is shown in.
+
+    ``drawn`` has each drawing by the name of its surface. A frame's
+    surfaces are held here only while its compositions are gone through,
+    and nothing here refers to itself, so they are let go with the frame.
+    """
+
+    __slots__ = ("drawn", "_named", "_surfaces", "_picture_of")
+
+    def __init__(self, surfaces: dict, picture_of: Callable[[str], object]):
+        self.drawn: dict[str, object] = {}
+        self._named: dict[tuple, str] = {}
+        self._surfaces, self._picture_of = surfaces, picture_of
+
+    def within(self, node: Node, placed: Transform, room: tuple[float, float]) -> tuple[Node, Transform]:
         """``node`` laid down under ``placed``: what is laid down for it, and the transform that is left to do it by."""
         if isinstance(node, Keyed):
-            inner, left = within(node.node, placed, room)
+            inner, left = self.within(node.node, placed, room)
             return replace(node, node=inner), left
         if isinstance(node, Stack):
             # A stack is composed at the size of the whole, so where it is placed is where each of its layers is.
             layers = []
             for item in node.layers:
-                inner, left = within(item.node, placed @ item.transform, room)
+                inner, left = self.within(item.node, placed @ item.transform, room)
                 layers.append(replace(item, node=inner, transform=left))
             return Stack(tuple(layers)), IDENTITY
         if isinstance(node, Shader):
-            return replace(node, inputs=tuple(within(each, IDENTITY, room)[0] for each in node.inputs)), placed
+            return replace(node, inputs=tuple(self.within(each, IDENTITY, room)[0] for each in node.inputs)), placed
         if isinstance(node, Blur):
-            return replace(node, input=within(node.input, IDENTITY, room)[0]), placed
+            return replace(node, input=self.within(node.input, IDENTITY, room)[0]), placed
         source = node.name if isinstance(node, Source) else None
-        if not _enlarges(placed) or not (isinstance(node, Solid) or isinstance(surfaces.get(source), _native.Picture)):
+        if not _enlarges(placed) or not (isinstance(node, Solid)
+                                         or isinstance(self._surfaces.get(source), _native.Picture)):
             return node, placed
-        name = named.get((node, placed, room))
+        name = self._named.get((node, placed, room))
         if name is None:
             count = 1
-            while (name := f"{source or 'solid'} enlarged {count}") in surfaces or name in drawn:
+            while (name := f"{source or 'solid'} enlarged {count}") in self._surfaces or name in self.drawn:
                 count += 1
-            named[node, placed, room] = name
-            picture = drawn[name] = _native.Picture()
-            _flatten_into(node, {source: picture_of(source)} if source else {}, *room, picture, placed)
+            self._named[node, placed, room] = name
+            picture = self.drawn[name] = _native.Picture()
+            _flatten_into(node, {source: self._picture_of(source)} if source else {}, *room, picture, placed)
         return Source(name), IDENTITY
-
-    if not (_places(composed) or any(isinstance(each, Composed) and _places(each.node) for each in surfaces.values())):
-        return composed, surfaces
-    composed = within(composed, IDENTITY, (width, height))[0]
-    for name, surface in surfaces.items():
-        if isinstance(surface, Composed) and _places(surface.node):
-            drawn[name] = replace(surface, node=within(surface.node, IDENTITY, (surface.width, surface.height))[0])
-    return composed, {**surfaces, **drawn}
 
 
 def _places(node: Node) -> bool:

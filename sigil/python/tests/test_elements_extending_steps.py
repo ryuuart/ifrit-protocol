@@ -1,12 +1,14 @@
 """Extending elements where they are painted, laid out and shown: the steps, the box layout, and a tree in a frame."""
 
+import gc
 import re
+import weakref
 from dataclasses import dataclass, make_dataclass
 
 import pytest
 
 from conftest import pixels
-from sigil import Session, sketch
+from sigil import Frame, Session, sketch
 from sigil.compositor import layer, shader, solid, stack
 from sigil.elements import BoxLayout, BoxSettings, Tree, box, linear, paint, rule, text
 from sigil.geometry import Transform
@@ -87,6 +89,21 @@ def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fr
         live = running.frame(index / 60).render("live")
         fresh = shown(lambda _: picture(made(), step)).frame(0)
         assert furthest(live, fresh.render("cpu")) <= 2, index
+
+
+@pytest.mark.parametrize("scale", [1, 4])
+def test_a_frame_drawn_on_the_device_is_let_go_once_nothing_holds_it(needs_device, scale):
+    drawing = stack(layer(solid("#ff0000"), transform=Transform.scale(scale)))
+    gc.collect()
+    gc.disable()  # so that a frame held by something that refers to itself stays
+    try:
+        frame = Frame(20, 10, 0.0, 0, {}, drawing)
+        gone = weakref.ref(frame)
+        frame.render("device")
+        del frame
+        assert gone() is None
+    finally:
+        gc.enable()
 
 
 def test_a_layer_returned_from_draw_is_the_stack_of_it_and_what_draw_refuses_is_told_what_it_takes():
