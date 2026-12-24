@@ -343,7 +343,9 @@ is asked to, up to where the axis ends, and a family with a face that is what is
 asked for is set in that. A family with none is set in its upright face slanted,
 the top of every letter that many degrees to the right of its foot, and fourteen
 of them for an italic. As in CSS, an italic face is not one for an `Oblique`,
-which slants the upright one, unless nothing is to be made up. A weight more than two hundred above that of the
+which slants the upright one, unless nothing is to be made up. A character that
+stands upright in a column is slanted about its own middle, so it stays in the
+middle of the column. A weight more than two hundred above that of the
 family's nearest face, in a family with no axis for weight, is that face
 emboldened: every letter is filled past its outline on each side, so that its
 stems are thicker by a twenty-fourth of the size in type of nine units or

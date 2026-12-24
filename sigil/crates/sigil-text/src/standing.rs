@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use sigil_picture::kurbo::Affine;
 
-use crate::{Flow, Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak};
+use crate::{Flow, Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak, synthesis};
 use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::units::Units;
@@ -627,8 +627,9 @@ impl Room<'_> {
             let narrowed = if cell.stands == Stands::Combined { (cell.em / own.width).min(1.0) } else { 1.0 };
             let middle = line.middle + raise;
             let baseline = top + (cell.em + own.ascent - own.descent) / 2.0;
+            let slanted = synthesis::leaning_about(run, (own.ascent - own.descent) / 2.0);
             for glyph in &mut stood.glyphs.glyphs {
-                glyph.x = middle + narrowed * (glyph.x - own.left - own.width / 2.0);
+                glyph.x = middle + narrowed * (glyph.x + slanted - own.left - own.width / 2.0);
                 glyph.y += baseline - own.baseline;
             }
             stood.advances.fill(end - top);

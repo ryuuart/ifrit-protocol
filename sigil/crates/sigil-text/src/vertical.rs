@@ -15,7 +15,7 @@ use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
 use crate::raising::Raises;
-use crate::{Fonts, Layout, Paragraph, Run};
+use crate::{Fonts, Layout, Paragraph, Run, synthesis};
 
 /// Which way lines run and stack. The names are those of the CSS
 /// `writing-mode` property.
@@ -157,7 +157,11 @@ impl Layout {
                         let (x, y) = match (&run.upright, lying[index]) {
                             // Where the face puts it, from the column's
                             // middle and the point the glyph starts at.
-                            (Some(offsets), None) => (middle + offsets[index].0, glyph.x + offsets[index].1),
+                            (Some(offsets), None) => {
+                                let (left, down) = offsets[index];
+                                let slanted = synthesis::leaning_about(run, down - run.glyphs.size / 2.0);
+                                (middle + left + slanted, glyph.x + down)
+                            }
                             // On its side in the room it was given down
                             // the column, centred in it.
                             (Some(_), Some(across)) => (baseline, glyph.x + (run.advances[index] - across) / 2.0),
@@ -304,6 +308,31 @@ mod tests {
         let lying = set("b", WritingMode::VerticalRl).outline().bounding_box();
         assert!((upright.width() - lying.height()).abs() < 0.01);
         assert!((upright.height() - lying.width()).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_character_that_stands_and_is_slanted_stays_in_the_middle_of_its_column() {
+        use crate::{FontStyle, TextCombineUpright, TextOrientation};
+
+        let ink = |text: &str, style: Style| {
+            let layout = Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new(text, style) }.layout(&mut fonts());
+            (layout.outline().bounding_box(), layout.width)
+        };
+        let large = || Style { size: 100.0, line_height: LineHeight::Multiple(1.0), ..style() };
+        let standing = Style { text_orientation: TextOrientation::Upright, ..large() };
+        let combined = Style { text_combine_upright: TextCombineUpright::All, ..large() };
+        let narrow = Style { horizontal_scale: 0.5, ..large() };
+        // A letter's ink is not as high as the square its face has it in.
+        for (text, style, off) in [("中", large(), 1.0), ("あ", large(), 1.0), ("中", narrow, 1.0), ("H", standing, 2.0), ("nn", combined, 3.0)] {
+            let (upright, _) = ink(text, style.clone());
+            for font_style in [FontStyle::Italic, FontStyle::Oblique(-20.0)] {
+                let (slanted, width) = ink(text, Style { font_style, ..style.clone() });
+                assert!(slanted.width() > upright.width() + 5.0, "{text} {slanted:?}");
+                let away = slanted.center().x - upright.center().x;
+                assert!(away.abs() < off, "{text} {font_style:?} is {away} off in a column of {width}");
+                assert_eq!((slanted.y0, slanted.y1), (upright.y0, upright.y1));
+            }
+        }
     }
 
     #[test]

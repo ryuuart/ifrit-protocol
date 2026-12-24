@@ -12,7 +12,7 @@ use sigil_picture::kurbo::Affine;
 
 use crate::paragraph::Ink;
 use crate::settings::stretches;
-use crate::{Paragraph, Partial, Style};
+use crate::{Paragraph, Partial, Run, Style};
 
 /// Which way the letters of a face stand. The names are those of the CSS
 /// `font-style` property.
@@ -140,6 +140,13 @@ pub(crate) fn slant(run: &parley::layout::Run<'_, Ink>, ink: &Ink) -> Option<Box
     // to say. A letter's top is at the lesser y, and leans to the right.
     let slanted = run.synthesis().skew().is_some() && ink.synthesis.style && ink.lean != 0.0;
     slanted.then(|| Affine::skew(-f64::from(ink.lean).to_radians().tan(), 0.0).into())
+}
+
+/// How far across from where it stands upright a glyph of `run` starts to lean
+/// about its own middle, which is `high` above its baseline: a slant is made
+/// about the baseline, and would have all of it to one side.
+pub(crate) fn leaning_about(run: &Run, high: f32) -> f32 {
+    run.glyphs.glyph_transform.as_ref().map_or(0.0, |drawn| drawn.as_coeffs()[2] as f32 * high)
 }
 
 /// How far outside its outline each glyph of `run` is filled on every side,
