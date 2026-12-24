@@ -93,7 +93,7 @@ others, is refused when the frame is painted.
 from sigil import Graphics, sketch
 from sigil.page import Page, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, camera, scene, sheet, sun, texture
+from sigil.world import World, camera, material, scene, sheet, sun, texture
 
 @sketch(size=(1100, 660))
 class Pipeline:
@@ -105,7 +105,7 @@ class Pipeline:
     def draw(self):
         self.dial.clear("#f1ead9")
         self.dial.circle(256, 256, 400)
-        self.view.render(scene(sheet(2, 2, texture=texture(self.dial, density=2)),
+        self.view.render(scene(sheet(2, 2, material=material(texture=texture(self.dial, density=2))),
                                sun((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
         self.page.render(row(image(self.view), text("The page shows the world.")))
         backdrop = self.context.canvas
@@ -2030,7 +2030,7 @@ it like any other maker. It keeps its renderer and what it last
 rasterised, so it is held, not made anew each frame.
 
 ```python
-from sigil.world import World, facing, scene, sheet, sphere, sun
+from sigil.world import World, facing, material, scene, sheet, sphere, sun
 
     def setup(self):
         self.page = Page(640, 360)
@@ -2039,8 +2039,8 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
     def draw(self):
         self.page.render(...)
         self.world.render(scene(
-            sheet(6.4, 3.6, texture=self.page, rotate=(0, 0.4, 0), roughness=0.6),
-            sphere(0.5, at=(2.2, -1.2, 1.0), color="#dd8844", metallic=0.9, roughness=0.2),
+            sheet(6.4, 3.6, rotate=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
+            sphere(0.5, at=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
             sun((-0.4, -0.6, -1.0), illuminance=6000),
             facing(4.4),
         ))
@@ -2064,8 +2064,10 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   quaternion. It is one object, moved whole by `placed` and `group`, and
   the renderer draws its bodies together. A `color` for each stands in
   place of the material's
-- material, on every shape or as `sigil.world.material`: `color`,
-  `texture`, `emissive`, `emissive_strength`, `emissive_texture`,
+- what it is made of, on every shape: `material=` takes one value, as
+  `sigil.world.material` makes it, and a shape given none is white, half
+  rough and no metal. A material is told its `color`, first and without its
+  name, `texture`, `emissive`, `emissive_strength`, `emissive_texture`,
   `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
   `relief`, `relief_depth`, `relief_shoulder`, `normal_texture`, `unlit`,
   `double_sided`, `alpha`, and the layers below: `clearcoat`,
@@ -2110,6 +2112,28 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   `"tony"`, `"aces"`, `"agx"`, `"neutral"`, `"reinhard"`,
   `"reinhard-luminance"`, or `"none"`, which cuts it off
 
+**A material is a value.** Several shapes may be of one, and a variant of
+it is made as one of any dataclass is, by `dataclasses.replace`:
+
+```python
+from dataclasses import replace
+
+from sigil.world import World, box, facing, material, scene, sphere, sun
+
+steel = material("#8d949c", metallic=1, roughness=0.35)
+polished = replace(steel, roughness=0.08)
+
+world = World(640, 360)
+world.render(scene(
+    box(1.2, 1.2, 1.2, at=(-1, 0, 0), rotate=(0.3, 0.6, 0), material=steel),
+    sphere(0.7, at=(1, 0, 0), material=polished),
+    sun(), facing(2.6),
+))
+```
+
+What the variant is given is read and checked as `material()` does it, and
+the rest stays as it was.
+
 **A texture is where the rest of a sketch comes in.** `texture=` takes
 a maker (a graphics, a page, another world), painted at its own size
 whenever the world is, an `Image`, or `sigil.world.texture(source,
@@ -2123,7 +2147,11 @@ world shown as a small figure that should stay sharp.
 `metallic_texture` are drawings in which white is fully rough, or fully
 metal. `relief` is a drawing of heights: white is raised `relief_depth`
 units of the drawing above black, with sharp edges rounded over
-`relief_shoulder`, and the surface is lit as raised. Painting one page
+`relief_shoulder`, and the surface is lit as raised. The `roughness` or
+the `metallic` beside a drawing is what its white stands for: `material()`
+takes one left out as 1, and a variant has the number its material had, so
+one that was no metal is given
+`replace(made, metallic=1, metallic_texture=drawing)`. Painting one page
 under several looks, once in its colours and once for each map, makes
 lettering that is raised metal on stone (`sketches/plaque.py`).
 
@@ -2303,9 +2331,9 @@ A mesh made from a path or from numbers, or read from a file. Each function answ
 
 ```python
 from sigil import shapes, solids
-from sigil.world import World, facing, scene, shape, sun
+from sigil.world import World, facing, material, scene, shape, sun
 
-star = shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), color="gold", rotate=(0.2, 0.5, 0))
+star = shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotate=(0.2, 0.5, 0), material=material("gold"))
 vase = shape(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])), at=(2, 0, 0))
 
 world = World(640, 360)
@@ -2347,8 +2375,8 @@ leaves some of an extrusion out, so its front wears one material and the
 rest another:
 
 ```python
-page_side = shape(solids.extrude(path, 0.3, parts="front"), texture=self.page)
-stone_side = shape(solids.extrude(path, 0.3, parts=("sides", "back")), color="#d9d0b8")
+page_side = shape(solids.extrude(path, 0.3, parts="front"), material=material(texture=self.page))
+stone_side = shape(solids.extrude(path, 0.3, parts=("sides", "back")), material=material("#d9d0b8"))
 ```
 
 The same path and settings answer the same mesh, so either call may stand
@@ -2364,14 +2392,14 @@ in the picture a camera takes of it:
 
 ```python
 from sigil import Graphics, curves
-from sigil.world import World, box, facing, scene, shape, sun
+from sigil.world import World, box, facing, material, scene, shape, sun
 
 wire = curves.curve([(-2, 0, 0), (-0.5, 1, 1), (1, -0.6, 0), (2, 0.5, -1)])
 eye = facing(4)
 
 world = World(640, 360)
 world.render(scene(
-    shape(curves.tube(wire, 0.05), color="#8bd0bd"),
+    shape(curves.tube(wire, 0.05), material=material("#8bd0bd")),
     [box(0.04, 0.3, 0.3, at=place.at, rotate=place.rotate) for place in curves.along(wire, 12)],
     sun(), eye,
 ))
@@ -3464,6 +3492,8 @@ flat print. `sigil.surface.relief` is the whole of it in one call: a
 material whose drawing stands out of the sheet that wears it.
 
 ```python
+from dataclasses import replace
+
 from sigil import Graphics, kit
 from sigil.surface import amount, relief
 from sigil.world import World, facing, scene, sheet
@@ -3472,10 +3502,13 @@ title = Graphics(480, 240)
 title.fill("#efb87e")
 title.text("Relief", 90, 150, size=100, weight=800)
 
+# What is drawn is metal, and smoother than what it is drawn on.
+plated = replace(relief(title, background="#6f6a5e"), metallic=1, metallic_texture=amount(title),
+                 roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.4))
+
 world = World(480, 240)
 world.render(scene(
-    sheet(4.8, 2.4, material=relief(title, background="#6f6a5e"), metallic_texture=amount(title),
-          roughness_texture=amount(title, outside=0.9, inside=0.4)),
+    sheet(4.8, 2.4, material=plated),
     kit.three_point(),
     facing(2.4),
 ))
@@ -3486,8 +3519,8 @@ world.render(scene(
   when `depth` is less than 0. Each edge is rounded by a blur whose
   standard deviation is half the `shoulder`, so most of the slope lies
   within a shoulder of where the edge was. It is a `Material`, whose
-  `relief`, `relief_depth` and `relief_shoulder` these are, and an
-  argument beside `material=` changes any of it
+  `relief`, `relief_depth` and `relief_shoulder` these are, and
+  `dataclasses.replace` makes a variant with any of it changed
 - `sigil.surface.amount(drawing, outside=, inside=)` is a map of one amount:
   what a material takes as `metallic_texture` or `roughness_texture`
 - `sigil.surface.height(drawing, shoulder=)` is a drawing of heights, and

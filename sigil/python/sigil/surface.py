@@ -10,11 +10,12 @@ it::
     ...
     sheet(6.4, 3.6, material=relief(title, background="#b8b0a0"))
 
-The others make one map each, for a material put together by hand: what is
-drawn is metal, and smoother than what it is drawn on::
+The others make one map each, for a material put together by hand or for a
+variant of one: what is drawn is metal, and smoother than what it is drawn
+on, where the numbers beside the maps are what white in them stands for::
 
-    sheet(6.4, 3.6, material=relief(title), metallic_texture=amount(title),
-          roughness_texture=amount(title, outside=0.9, inside=0.3))
+    plated = dataclasses.replace(relief(title), metallic=1, metallic_texture=amount(title),
+                                 roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.3))
 
 A drawing is a maker (a graphics, a page, a tree, a world), an image or a
 composition, a generated fill among them. A map is a composition too: it
@@ -92,9 +93,8 @@ def relief(drawing: Texture | Drawing, *, depth: float | str = 4.0, shoulder: fl
     drawing stands out: what is drawn, or with ``"luminance"`` what is
     light, for a drawing that covers its whole surface. ``background`` is
     the colour where nothing is drawn. These are the material's ``relief``,
-    ``relief_depth`` and ``relief_shoulder``, and an argument beside
-    ``material=`` changes any of it:
-    ``sheet(4, 3, material=relief(title), relief_depth=8, roughness=0.3)``.
+    ``relief_depth`` and ``relief_shoulder``, and a variant may change any
+    of it: ``dataclasses.replace(relief(title), roughness=0.3)``.
     """
     sized = texture(drawing)
 

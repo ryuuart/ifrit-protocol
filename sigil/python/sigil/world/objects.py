@@ -235,7 +235,7 @@ def instances(body: Object | Mesh, at, *, rotate=(0.0, 0.0, 0.0), scale=1.0, col
     """One body at many places, given as arrays, as one object of the scene.
 
     ``body`` is a shape and what it is made of, such as ``sphere(0.1,
-    roughness=0.3)``. ``at`` is an array of ``(x, y, z)``, a row for each
+    material=material(roughness=0.3))``. ``at`` is an array of ``(x, y, z)``, a row for each
     place. ``rotate`` is three turns about x, y and z, or a quaternion,
     and ``scale`` a number, one for all or a row for each; ``scale`` may
     be three a place, one an axis, too. ``color`` is a colour for each
