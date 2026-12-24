@@ -4793,12 +4793,58 @@ with what is published on the machine now.
   under it or through it.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
-- A composition that is an element's `background` is made at the size of the
-  tree and laid from the box's corner, not at the size of the box, so a
-  pattern that is to fit the box is a function of its width and height.
+- A composition that is an element's `background`, or is given to
+  `paint.fill`, is made at the size of the tree and laid from the box's
+  corner, not at the size of the box, so the `uv` of a program does not span
+  the box it fills: in a tree 400 by 400 a box 100 by 100 shows the first
+  quarter of the way across and down. It was meant to be laid over the box,
+  as CSS sizes a background and as a gradient is. A test should assert that
+  in such a box, wherever it stands, a program that answers its `uv` as red
+  and green is within a pixel's step of black in the top left corner and of
+  yellow in the bottom right. Until then a pattern that is to fit the box is
+  a function of its width and height, which hands them to the program, or
+  the composition is shown by an `image` as large as the box.
+- A radial gradient of an element takes no size but `closest-side`,
+  `farthest-side`, `closest-corner` and `farthest-corner`: the CSS text
+  `"radial-gradient(circle 749px at 50% 46%, red, blue)"` is refused, and so
+  are `"radial-gradient(60% 40%, red, blue)"` and
+  `radial_gradient("red", "blue", size="28px")`. CSS's one length of a circle
+  and two lengths or percentages of an ellipse were meant to be taken, as the
+  rest of its text is. A test should assert that in a box 100 by 100
+  `"radial-gradient(circle 20px, red, blue)"` is blue 20 from the middle, and
+  that `size=("60%", "40%")` says the text of those two. Until then lay the
+  stops by lengths, or fill with a `Gradient.radial` in units.
+- `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
+  array of two numbers: `route.through(numpy.array([[0, 0], [10, 10]]))` is
+  told that its `stops` is a rectangle. A stop is a point or a rectangle, and
+  any run of two or of four numbers was meant to be one, as the points of
+  `graphics.polygon` are. A test should assert that the path is the one of
+  `route.through([(0, 0), (10, 10)])`. Until then give `stops.tolist()`.
+- `Path.transformed` takes six numbers and refuses a
+  `sigil.geometry.Transform`, which the pen's `apply` takes, with a
+  `TypeError` that it is no `Sequence`. It was meant to take either. A test
+  should assert that `path.transformed(Transform.translate(3, 4))` is the path
+  of `path.transformed((1, 0, 0, 1, 3, 4))`. Until then give
+  `transform.coefficients`.
+- `motion.loop` does not allow for rounding where a period begins, as
+  `hold` and `step_index` do: `loop(0.6, 0.2)` is a hair below 1 where
+  `step_index(0.6, period=0.2)` is 3 already, so the two disagree for a
+  frame. They were meant to turn over together. A test should assert that
+  `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
+  up to 1000. Until then take the way through a period from `hold`.
+- Many marks that overlap, drawn in one call with a `blend_mode` over
+  something that needs a device, end the render with a panic of the device:
+  a thousand discs of radius 35 by `instances(..., blend_mode="screen")`, or a
+  thousand crossing lines by `lines(..., blend_mode="plus-lighter")`, over a
+  rectangle filled by `fills.turbulence`, where 250 are drawn. Any number
+  was meant to be, as they are over a plain colour. A test should assert that
+  five thousand of either are drawn over such a fill. Until then draw them in
+  several calls, each of marks that lie clear of one another, or in layers of
+  their own.
 - A uniform of a `shader` is a number or two to four of them, never a
-  longer run. A table goes in as an image, `sigil.io.image` of an array of
-  one row, which the program samples.
+  longer run, and an input is a maker or a composition, never an `Image`. A
+  table goes in as a graphics one unit high that an image of one row,
+  `sigil.io.image` of an array, is painted into, which the program samples.
 - In a world a relief is lit, not displaced, a `rect_light` casts no shadows,
   no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and

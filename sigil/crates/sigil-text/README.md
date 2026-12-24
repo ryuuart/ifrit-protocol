@@ -390,6 +390,23 @@ crate's `src/installed.rs`.
   carry no underline.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
+- A face is taken for italic by the style bits of its `OS/2` table alone, and a
+  family that says it elsewhere is matched wrongly. Of the twelve faces of
+  macOS's Avenir Next Condensed only the Medium Italic has one, so an
+  italic of every weight is that face, and the upright of weight 400 is the
+  Italic, whose `head` and `post` tables alone say that it slants. Each was
+  meant to be the face of its own weight and slant. A test should assert, on
+  a machine that has the family, that `font_style="normal"` at 400 has the
+  outline of `AvenirNextCondensed-Regular`, and that an italic of 400 is not
+  as wide as one of 900. Until then ask for the upright at 500.
+- A full-width mark that a feature of its font has made narrow is trimmed as
+  if it were whole, so marks beside one another are drawn on top of each
+  other: in Hiragino Mincho ProN at a size of 100,
+  `text.layout("」、。", font_feature_settings='"palt"')` is 50 wide, all of it
+  the last mark's, and so it is in a column with `"vpal"`. Room was meant to
+  be taken from a mark once. A test should assert that those three marks are
+  150 wide with `"palt"`, which `text_spacing_trim="space-all"` makes them.
+  Until then state that beside such a feature.
 - A font is found only when it is installed on the machine; nothing
   registers a font file from elsewhere.
 - On macOS a character no named family has can be drawn in another face
