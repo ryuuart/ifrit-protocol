@@ -22,7 +22,9 @@ from math import cos, pi, radians, sin, tau
 
 from sigil import sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import World, box, camera, group, lamp, material, plane, scene, sphere, spot, sun, torus
+from sigil.world import (
+    World, box, camera, directional_light, group, material, plane, point_light, scene, sphere, spot_light, torus,
+)
 
 WIDTH, HEIGHT = 1280, 720
 LOOP = 8.0
@@ -79,16 +81,17 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 def sun_and_lamp(phase: float) -> list:
     return [
-        sun((0.55 * cos(phase + 2.4), -0.8, 0.55 * sin(phase + 2.4) - 0.25), color=(1, 0.95, 0.86),
-            illuminance=2.2 * LUX, shadows=True),
+        directional_light((0.55 * cos(phase + 2.4), -0.8, 0.55 * sin(phase + 2.4) - 0.25), color=(1, 0.95, 0.86),
+                          intensity=2.2 * LUX, shadows=True),
         # Lumens go out over a whole ball: 4 pi of them deliver one lux a unit away.
-        lamp(LAMP, color=(1, 0.62, 0.32), intensity=2.6 * LUX * 4 * pi * 1.6 ** 2, range=9, shadows=True),
+        point_light(LAMP, color=(1, 0.62, 0.32), intensity=2.6 * LUX * 4 * pi * 1.6 ** 2, range=9, shadows=True),
     ]
 
 
 def circling(phase: float):
-    return spot((5.2 * cos(0.6 - phase), 5.6, 2.6 + 2.6 * sin(0.6 - phase)), (0, 0, -0.6), color=(0.62, 0.78, 1),
-                intensity=2.4 * LUX * 4 * pi * 7 ** 2, range=100, outer_cone_angle=radians(27), shadows=True)
+    return spot_light((5.2 * cos(0.6 - phase), 5.6, 2.6 + 2.6 * sin(0.6 - phase)), (0, 0, -0.6),
+                      color=(0.62, 0.78, 1), intensity=2.4 * LUX * 4 * pi * 7 ** 2, range=100,
+                      outer_cone_angle=radians(27), shadows=True)
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.0, duration=LOOP)
@@ -108,9 +111,9 @@ class ShadowPlay:
                          material=material("#d8d8de", roughness=0.3)),
                      position=(-3.6, 3.3, 1.2), rotation=(radians(25), 0, 0))
         ambient = 0.06 * LUX
-        self.forms.render(scene(FORMS, SLAB, steady, VIEW, ambient=ambient, tonemap="none"))
-        self.spotted.render(scene(FORMS, moving, VIEW, ambient=0, tonemap="none"))
-        self.spotted_slab.render(scene(FORMS, SLAB, moving, VIEW, ambient=0, tonemap="none"))
-        self.cube.render(scene(cube, steady, moving, VIEW, ambient=ambient, tonemap="none"))
+        self.forms.render(scene(FORMS, SLAB, steady, VIEW, ambient_intensity=ambient, tonemap="none"))
+        self.spotted.render(scene(FORMS, moving, VIEW, ambient_intensity=0, tonemap="none"))
+        self.spotted_slab.render(scene(FORMS, SLAB, moving, VIEW, ambient_intensity=0, tonemap="none"))
+        self.cube.render(scene(cube, steady, moving, VIEW, ambient_intensity=ambient, tonemap="none"))
         lit = shader(DEVELOPED, self.forms, self.spotted, self.spotted_slab, self.slab, self.cube, exposure=EXPOSURE)
         return stack(solid("#0b0c0f"), lit, self.bulb)

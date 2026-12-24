@@ -51,7 +51,7 @@ The pieces, each a module that stands on its own:
 ``sigil.io``
     Adapters from files, bytes, arrays and Pillow images.
 ``sigil.kit``
-    The house look: a palette, the pieces of a sheet of specimens, a page's frame, three suns.
+    The house look: a palette, the pieces of a sheet of specimens, a page's frame, a light rig.
 ``sigil.sketch``, ``sigil.session``
     What a sketch is, and one being run.
 ``sigil.live``, ``sigil.prompt``

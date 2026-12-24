@@ -170,7 +170,7 @@ def model(mesh: Mesh, *, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: 
     if material is None:
         material = Material()
     elif not isinstance(material, Material):
-        part = "texture" if _is_drawing(material) else "color"
+        part = "color_texture" if _is_drawing(material) else "color"
         raise TypeError(f"'material' takes a Material, not {material!r}: give material=material({part}=...)")
     scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
     return Object(mesh, material, _vector(position, "where an object is"),

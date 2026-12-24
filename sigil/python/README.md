@@ -230,7 +230,7 @@ its own `tree.paint()`.
 from sigil import Graphics, sketch
 from sigil.page import Page, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, camera, material, plane, scene, sun, texture
+from sigil.world import World, camera, directional_light, material, plane, scene, texture
 
 @sketch(size=(1100, 660))
 class Pipeline:
@@ -242,8 +242,8 @@ class Pipeline:
     def draw(self):
         self.dial.clear("#f1ead9")
         self.dial.circle(256, 256, 400)
-        self.view.render(scene(plane(2, 2, material=material(texture=texture(self.dial, density=2))),
-                               sun((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
+        self.view.render(scene(plane(2, 2, material=material(color_texture=texture(self.dial, density=2))),
+                               directional_light((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
         self.page.render(row(image(self.view), text("The page shows the world.")))
         backdrop = self.context.canvas
         backdrop.circle(680, 330, 900)
@@ -2300,7 +2300,7 @@ step in its `paint` list draws `placed.outline` with `sigil.brush`.
 type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
 `sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
-say where the key stands, and `sigil.kit.turntable(time, radius, height)`
+say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
 the other way where that is negative.
 
@@ -2688,7 +2688,7 @@ it like any other maker. It keeps its renderer and what it last
 rasterised, so it is held, not made anew each frame.
 
 ```python
-from sigil.world import World, facing, material, plane, scene, sphere, sun
+from sigil.world import World, directional_light, fit_camera, material, plane, scene, sphere
 
     def setup(self):
         self.page = Page(640, 360)
@@ -2697,10 +2697,10 @@ from sigil.world import World, facing, material, plane, scene, sphere, sun
     def draw(self):
         self.page.render(...)
         self.world.render(scene(
-            plane(6.4, 3.6, rotation=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
+            plane(6.4, 3.6, rotation=(0, 0.4, 0), material=material(color_texture=self.page, roughness=0.6)),
             sphere(0.5, position=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
-            sun((-0.4, -0.6, -1.0), illuminance=6000),
-            facing(4.4),
+            directional_light((-0.4, -0.6, -1.0), intensity=6000),
+            fit_camera(4.4),
         ))
         return self.world
 ```
@@ -2726,23 +2726,24 @@ from sigil.world import World, facing, material, plane, scene, sphere, sun
 - what it is made of, on every shape: `material=` takes a material and
   nothing else, and a shape given none is white, half rough and no metal.
   `sigil.world.material` makes one from a colour and whichever of these it
-  is told by name: `texture`, `emissive`, `emissive_strength`,
+  is told by name: `color_texture`, `emissive`, `emissive_strength`,
   `emissive_texture`, `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
   `relief`, `relief_depth`, `relief_shoulder`, `normal_texture`, `unlit`,
-  `double_sided`, `alpha`, and the layers below: `clearcoat`,
-  `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
+  `double_sided`, `alpha_mode`, `alpha_cutoff`, and the layers below:
+  `clearcoat`, `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
   `thickness`, `ior`, `attenuation_distance`, `attenuation_color`,
   `anisotropy`, `anisotropy_rotation`, `sheen_color`, `sheen_roughness`,
   `specular`, `specular_color`
-- lights: `sun` (lux), of which a scene has ten at most, `lamp`, `spot` and
-  `rect_light` (lumens);
-  `shadows=True` casts, on all but a `rect_light`. The light of a lamp, a
+- lights: `directional_light`, whose `intensity` is in lux and of which a
+  scene has ten at most, and `point_light`, `spot_light` and `rect_light`,
+  whose `intensity` is in lumens;
+  `shadows=True` casts, on all but a `rect_light`. The light of a point, a
   spot or a rectangle falls off with the square of the distance
   and has no end, unless a `range=` brings it to nothing that far off;
   `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
   distance)` is the intensity that delivers so many lux so far away, so
-  `lamp((0, 3, 2), intensity=lumens(5000, 3.6))` lights what is there as a
-  sun of 5000 lux does. A spot's light is whole out to its
+  `point_light((0, 3, 2), intensity=lumens(5000, 3.6))` lights what is there
+  as a directional light of 5000 lux does. A spot's light is whole out to its
   `inner_cone_angle` and gone at its `outer_cone_angle`, half the width of
   each cone, in radians or as `"22deg"`: an inner one of 0 is soft from the
   middle on, one as wide as the outer a hard edge, and one not stated four
@@ -2750,7 +2751,7 @@ from sigil.world import World, facing, material, plane, scene, sphere, sun
   place that is not three finite numbers and a colour that is none are refused
   where the light is made
 - cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
-  `sigil.world.facing(height)` stands where that many units fill the frame.
+  `sigil.world.fit_camera(height)` stands where that many units fill the frame.
   What is nearer than `near` is not seen. With a perspective nothing past
   `far` is cut off, and lights and shadows reach as deep as the scene does; an
   orthographic camera shows nothing past `far`. A `near` and a `far` with no
@@ -2758,13 +2759,13 @@ from sigil.world import World, facing, material, plane, scene, sphere, sun
   and less than pi
 - the scene: `background` (a colour, the scene's `environment`, or none,
   which leaves the frame see-through for what a composition puts under it),
-  `ambient`, `ambient_color`, `ambient_ground`, `environment`, `exposure`,
-  `bloom`, `tonemap`.
+  `ambient_intensity`, `ambient_color`, `ambient_ground_color`,
+  `environment`, `exposure`, `bloom`, `tonemap`.
   `exposure` is how many times brighter the light in the scene is seen, 1
   unless said. It sets the unit lights are stated in: at 998 a light that
   delivers 1 shows a white matte surface facing it at 1 part in pi of
-  white, so `sun(illuminance=2)` lights a scene, and `ambient` and
-  `emissive_strength` are stated as many times less. A `background` that
+  white, so `directional_light(intensity=2)` lights a scene, and
+  `ambient_intensity` and `emissive_strength` are stated as many times less. A `background` that
   is a colour and what is `unlit` keep their colours, but with a `bloom`, when
   the whole frame goes through the `tonemap`.
   `tonemap` is the curve that brings light brighter than white into range:
@@ -2777,7 +2778,7 @@ it is made as one of any dataclass is, by `dataclasses.replace`:
 ```python
 from dataclasses import replace
 
-from sigil.world import World, box, facing, material, scene, sphere, sun
+from sigil.world import World, box, directional_light, fit_camera, material, scene, sphere
 
 steel = material("#8d949c", metallic=1, roughness=0.35)
 polished = replace(steel, roughness=0.08)
@@ -2786,7 +2787,7 @@ world = World(640, 360)
 world.render(scene(
     box(1.2, 1.2, 1.2, position=(-1, 0, 0), rotation=(0.3, 0.6, 0), material=steel),
     sphere(0.7, position=(1, 0, 0), material=polished),
-    sun(), facing(2.6),
+    directional_light(), fit_camera(2.6),
 ))
 ```
 
@@ -2794,7 +2795,7 @@ What the variant is given is read and checked as `material()` does it, and
 the rest stays as it was. The type of one is `sigil.world.Material`, for a
 function of a sketch's own that answers a material.
 
-**A texture is where the rest of a sketch comes in.** `texture=` takes
+**A texture is where the rest of a sketch comes in.** `color_texture=` takes
 a maker (a graphics, a page, another world), painted at its own size
 whenever the world is, an `Image`, or `sigil.world.texture(source,
 density=...)`; a bare picture is `texture(picture, width, height)`.
@@ -2802,6 +2803,11 @@ density=...)`; a bare picture is `texture(picture, width, height)`.
 the camera comes close to. `World(width, height, scale=...)` renders at
 `scale` pixels a unit on top of the pixel ratio of whatever shows it, for a
 world shown as a small figure that should stay sharp.
+
+**Alpha is read as `alpha_mode` says**, in glTF's words: `"opaque"`, which is
+what a material is unless told, leaves it unread, `"blend"` shows what is
+behind through it, and `"mask"` cuts the surface away where it is less than
+`alpha_cutoff`, 0.5 unless given.
 
 **A material's maps are drawings too.** `roughness_texture` and
 `metallic_texture` are drawings in which white is fully rough, or fully
@@ -2825,7 +2831,7 @@ Each is the same all over the surface: no drawing says where.
 ```python
 from math import radians
 
-from sigil.world import World, facing, lathe, lumens, material, plane, rect_light, scene, sphere
+from sigil.world import World, fit_camera, lathe, lumens, material, plane, rect_light, scene, sphere
 
 lacquer = material("#b0243a", roughness=0.7, clearcoat=1, clearcoat_roughness=0.03)
 glass = material(roughness=0, transmission=1, thickness=0.4, ior=1.5,
@@ -2845,7 +2851,7 @@ world.render(scene(
     sphere(0.4, position=(2.5, 0, 0), material=glaze),
     plane(7, 2, position=(0, 0, -1), material=material("#335577", unlit=True)),
     rect_light((0, 2, 3), width=3, height=1, intensity=lumens(5000, 3.6, width=3, height=1)),
-    facing(1.6),
+    fit_camera(1.6),
 ))
 picture = world.image()
 ```
@@ -2879,9 +2885,9 @@ picture = world.image()
 
 `sketches/surface_layers.py` shows each over the call that made it.
 
-**A light can have a size.** `radius=` on a `lamp` or a `spot` is the ball
-its light comes from: a smooth surface mirrors it that large, though dimmer
-than a ball that sends out so much light is, and a matte one is lit as it
+**A light can have a size.** `radius=` on a `point_light` or a `spot_light` is
+the ball its light comes from: a smooth surface mirrors it that large, though
+dimmer than a ball that sends out so much light is, and a matte one is lit as it
 would be without. `rect_light(position, target, width=, height=)` is a
 rectangle that lights from one face, a window or a soft box. Its width lies
 level unless it faces straight up or down, and its `range` is counted from its
@@ -2891,42 +2897,42 @@ face, so `lumens` is given its size as well, and answers the intensity that
 delivers so many lux before its middle:
 
 ```python
-from sigil.world import World, box, camera, lamp, lumens, material, rect_light, scene, sphere, spot
+from sigil.world import World, box, camera, lumens, material, point_light, rect_light, scene, sphere, spot_light
 
 world = World(320, 180)
 world.render(scene(
     box(7, 0.1, 7, position=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
     sphere(0.75, material=material("#e9e6df", roughness=0.85)),
     rect_light((0, 1.6, -1.8), width=2.4, height=0.5, intensity=lumens(9000, 2.4, width=2.4, height=0.5)),
-    lamp((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
-    spot((2, 3, 2), intensity=lumens(3000, 4), radius=0.2, shadows=True),
+    point_light((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
+    spot_light((2, 3, 2), intensity=lumens(3000, 4), radius=0.2, shadows=True),
     camera((0, 1.2, 4.5)),
 ))
 picture = world.image()
 ```
 
-**What surrounds a scene lights it too.** `ambient` is light from every side,
-in candela per square metre: 80 of white unless given. With an
-`ambient_ground` it is of two colours, `ambient_color` from straight above and
-the ground's from straight below, and a surface is lit by each as far as it
+**What surrounds a scene lights it too.** `ambient_intensity` is light from
+every side, in candela per square metre: 80 of white unless given. With an
+`ambient_ground_color` it is of two colours, `ambient_color` from straight
+above and the ground's from straight below, and a surface is lit by each as far as it
 faces it:
 
 ```python
-from sigil.world import World, facing, material, scene, sphere
+from sigil.world import World, fit_camera, material, scene, sphere
 
 world = World(180, 180)
-world.render(scene(sphere(0.8, material=material(roughness=0.9)), facing(2.0),
-                   ambient=900, ambient_color="#88b4ff", ambient_ground="#7a4a2a"))
+world.render(scene(sphere(0.8, material=material(roughness=0.9)), fit_camera(2.0),
+                   ambient_intensity=900, ambient_color="#88b4ff", ambient_ground_color="#7a4a2a"))
 picture = world.image()
 ```
 
 `environment=` is the surroundings as a drawing: a panorama that lights every
-surface and is what a smooth one mirrors. It takes whatever `texture=` does,
-or `sigil.world.environment(drawing, brightness=, rotation=)`:
+surface and is what a smooth one mirrors. It takes whatever `color_texture=`
+does, or `sigil.world.environment(drawing, intensity=, rotation=)`:
 
 ```python
 from sigil import Gradient, Graphics
-from sigil.world import World, environment, facing, material, scene, sphere
+from sigil.world import World, environment, fit_camera, material, scene, sphere
 
 room = Graphics(1024, 512)
 room.no_stroke()
@@ -2935,12 +2941,12 @@ room.rect(0, 0, 1024, 512)
 room.fill("white")
 room.rect(620, 60, 160, 110)
 
-around = environment(room, brightness=1200, rotation="30deg")
+around = environment(room, intensity=1200, rotation="30deg")
 world = World(320, 180)
 world.render(scene(
     sphere(0.6, position=(-0.8, 0, 0), material=material(metallic=1, roughness=0.05)),
     sphere(0.6, position=(0.8, 0, 0), material=material(roughness=0.9)),
-    facing(2.0),
+    fit_camera(2.0),
     environment=around, background=around,
 ))
 picture = world.image()
@@ -2948,8 +2954,8 @@ picture = world.image()
 
 The panorama is everything round a point on one sheet twice as wide as it is
 high, and any other shape is refused with the size to draw. Its middle is what
-is seen looking along -z, as `facing` does, and its top is straight above;
-`rotation` turns it about y, anticlockwise seen from above. `brightness` is
+is seen looking along -z, as `fit_camera` does, and its top is straight above;
+`rotation` turns it about y, anticlockwise seen from above. `intensity` is
 what its white stands for, in candela per square metre, 1000 unless given,
 which at an `exposure` of 1 is about where a white matte surface under a
 white panorama shows as white. Nothing in it is brighter than white: a sun
@@ -2957,16 +2963,16 @@ painted in it lights no more than a white wall and casts no shadows, so give
 the scene a light as well.
 
 An environment takes the place of the ambient light, so one given beside
-`ambient`, `ambient_color` or `ambient_ground` is refused. Given as the
-`background` too, the same panorama is seen where no object is, through the
+`ambient_intensity`, `ambient_color` or `ambient_ground_color` is refused.
+Given as the `background` too, the same panorama is seen where no object is, through the
 `exposure` and the `tonemap` as its reflections are. A panorama given as the
 `background` alone is refused, and so is one that is not the scene's
 `environment`: two compositions that look alike are two panoramas, so make
 one and hand it to both. A camera with no perspective looks one way everywhere, and
 sees a panorama as one flat colour.
 
-`sketches/area_lights.py` shows a rectangle, a lamp with a radius, a sky over
-a ground and an environment, each over the words that light it.
+`sketches/area_lights.py` shows a rectangle, a point light with a radius, a sky
+over a ground and an environment, each over the words that light it.
 
 An object keeps its identity from frame to frame by `key`, or by its
 place among the objects.
@@ -2991,14 +2997,14 @@ A mesh made from a path or from numbers, or read from a file. Each function answ
 
 ```python
 from sigil import shapes, solids
-from sigil.world import World, facing, material, model, scene, sun
+from sigil.world import World, directional_light, fit_camera, material, model, scene
 
 star = model(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotation=(0.2, 0.5, 0), material=material("gold"))
 vase = model(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])),
              position=(2, 0, 0))
 
 world = World(640, 360)
-world.render(scene(star, vase, sun(), facing(3)))
+world.render(scene(star, vase, directional_light(), fit_camera(3)))
 ```
 
 - `sigil.solids.extrude(path, depth)` pushes what a path encloses into a
@@ -3037,7 +3043,7 @@ leaves some of an extrusion out, so its front wears one material and the
 rest another:
 
 ```python
-page_side = model(solids.extrude(path, 0.3, parts="front"), material=material(texture=self.page))
+page_side = model(solids.extrude(path, 0.3, parts="front"), material=material(color_texture=self.page))
 stone_side = model(solids.extrude(path, 0.3, parts=("sides", "back")), material=material("#d9d0b8"))
 ```
 
@@ -3054,16 +3060,16 @@ in the picture a camera takes of it:
 
 ```python
 from sigil import Graphics, curves
-from sigil.world import World, box, facing, material, model, scene, sun
+from sigil.world import World, box, directional_light, fit_camera, material, model, scene
 
 wire = curves.curve([(-2, 0, 0), (-0.5, 1, 1), (1, -0.6, 0), (2, 0.5, -1)])
-eye = facing(4)
+eye = fit_camera(4)
 
 world = World(640, 360)
 world.render(scene(
     model(curves.tube(wire, 0.05), material=material("#8bd0bd")),
     [box(0.04, 0.3, 0.3, position=place.position, rotation=place.rotation) for place in curves.along(wire, 12)],
-    sun(), eye,
+    directional_light(), eye,
 ))
 
 graphics = Graphics(640, 360)                              # the same curve, as a line over the world
@@ -3278,9 +3284,9 @@ that has a frame. Whatever shows a maker shows a guest: a drawing with
 `image`, at the guest's own size or stretched to one given, or as a
 paint; a composition, which stretches it over whatever the composition
 is made at; a shader, as an input; a page or a tree with their `image`;
-a world with `texture`. `guest.width` and `guest.height` are the
-picture's pixels, `guest.publication` its name and its program's, and
-`guest.publishing` whether a picture is arriving at all.
+a world as a material's `color_texture`. `guest.width` and
+`guest.height` are the picture's pixels, `guest.publication` its name and
+its program's, and `guest.publishing` whether a picture is arriving at all.
 
 The frame stays on the graphics device from the program that drew it to
 the frame it is shown in. It is copied there once for each frame that
@@ -4166,7 +4172,7 @@ from dataclasses import replace
 
 from sigil import Graphics, kit
 from sigil.surface import amount, relief
-from sigil.world import World, facing, plane, scene
+from sigil.world import World, fit_camera, plane, scene
 
 title = Graphics(480, 240)
 title.fill("#efb87e")
@@ -4180,7 +4186,7 @@ world = World(480, 240)
 world.render(scene(
     plane(4.8, 2.4, material=plated),
     kit.three_point(),
-    facing(2.4),
+    fit_camera(2.4),
 ))
 ```
 
@@ -4586,11 +4592,11 @@ with what is published on the machine now.
   leaves its top left corner bare. It was meant to cover the region. A test
   should assert that every pixel of a region more than one unit inside its
   outline is painted, by `nib` at each `angle` and several sizes.
-- The `period` of `sigil.kit.turntable` is a number of seconds alone, and
+- The `period` of `sigil.kit.orbit_camera` is a number of seconds alone, and
   `"2s"` is Python's own `TypeError`. It was meant to be a length of time as
   the durations of `sigil.motion` are. A test should assert that
-  `turntable(1, period="2s")` is `turntable(1, period=2)`, and `"-2s"` goes
-  the other way round.
+  `orbit_camera(1, period="2s")` is `orbit_camera(1, period=2)`, and `"-2s"`
+  goes the other way round.
 - Some refusals do not say what to write. `sigil.shapes.parametric` raises
   Python's own error for a function that answers no pair; and a
   `corner_radius` of `"max(26px, 4px)"`

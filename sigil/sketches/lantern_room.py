@@ -14,7 +14,7 @@ from math import cos, radians, sin
 
 from sigil import kit, sketch
 from sigil.solids import superellipsoid
-from sigil.world import Material, World, lamp, lumens, material, model, scene, spot, sun
+from sigil.world import Material, World, directional_light, lumens, material, model, point_light, scene, spot_light
 
 FLOOR, RING = -0.96, 2.6
 LUX = 998  # Under this much a white matte surface shows one part in pi of white.
@@ -40,9 +40,9 @@ ROOM = [
           material=material((0.13, 0.13, 0.16), roughness=0.8)),
     [model(superellipsoid(radii, exponent, width_segments=40, height_segments=26), position=(x, FLOOR + y, z),
            material=material((0.52, 0.53, 0.57), roughness=0.5)) for (x, y, z), radii, exponent in BODIES],
-    sun((-0.35, -0.85, -0.4), color=(0.52, 0.60, 0.86), illuminance=0.55 * LUX),
-    spot((0, 5.2, 0), (0, 0, 0), color=(1, 0.96, 0.88), intensity=lumens(1.4 * LUX, 6), range=9,
-         outer_cone_angle="22deg"),
+    directional_light((-0.35, -0.85, -0.4), color=(0.52, 0.60, 0.86), intensity=0.55 * LUX),
+    spot_light((0, 5.2, 0), (0, 0, 0), color=(1, 0.96, 0.88), intensity=lumens(1.4 * LUX, 6), range=9,
+               outer_cone_angle="22deg"),
 ]
 
 
@@ -58,7 +58,7 @@ def lantern(time: float, bearing: float, height: float, color: tuple, strength: 
     around = radians(bearing)
     at = (RING * sin(around), FLOOR + height + 0.42 * sin(0.75 * time + 0.03 * bearing), RING * cos(around))
     return [model(SHELL, position=at, material=glow(color)),
-            lamp(at, color=light or color, intensity=lumens(strength * LUX, RING), range=6.2, shadows=True)]
+            point_light(at, color=light or color, intensity=lumens(strength * LUX, RING), range=6.2, shadows=True)]
 
 
 @sketch(size=(900, 600), capture_at=1.6)
@@ -74,7 +74,7 @@ class LanternRoom:
         amber, *others = LANTERNS
         self.world.render(scene(
             ROOM, lantern(time, *amber, **flame), [lantern(time, *other) for other in others],
-            kit.turntable(time, 7.6, 2.6, period=-24, azimuth="90deg", fov=radians(44)),
-            background=(0.010, 0.012, 0.020), ambient=0, tonemap="reinhard-luminance",
+            kit.orbit_camera(time, 7.6, 2.6, period=-24, azimuth="90deg", fov=radians(44)),
+            background=(0.010, 0.012, 0.020), ambient_intensity=0, tonemap="reinhard-luminance",
         ))
         return self.world

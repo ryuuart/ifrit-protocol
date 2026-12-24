@@ -181,8 +181,8 @@ def test_a_body_at_many_places_is_the_bodies_stated_one_by_one(needs_device):
     def seen(*things):
         # A group moves the many as it moves the few.
         shown = world.World(80, 80)
-        shown.render(world.scene(world.group(*things, position=(0.2, 0, 0), rotation=(0, 0.5, 0)), world.sun(),
-                                 world.camera((0, 0, 5)), background="black"))
+        shown.render(world.scene(world.group(*things, position=(0.2, 0, 0), rotation=(0, 0.5, 0)),
+                                 world.directional_light(), world.camera((0, 0, 5)), background="black"))
         return np.frombuffer(shown.image().rgba8(), np.uint8).astype(int)
 
     together, apart = seen(many), seen(*single)

@@ -7,7 +7,7 @@ import pytest
 
 from sigil import Graphics, world
 from sigil.painter import Painter
-from sigil.world import World, camera, lamp, lumens, material, plane, scene, sphere, sun
+from sigil.world import World, camera, directional_light, lumens, material, plane, point_light, scene, sphere
 from sigil.world.materials import Material
 
 #: Each amount of a material that is from 0 to 1.
@@ -52,11 +52,11 @@ def test_a_material_made_of_nothing_given_is_the_plain_one():
 
 #: Something given for each field of a material, as an author writes it.
 GIVEN = {
-    "color": "#b3262b", "texture": Graphics(20, 10), "emissive": "red", "emissive_strength": 3,
+    "color": "#b3262b", "color_texture": Graphics(20, 10), "emissive": "red", "emissive_strength": 3,
     "emissive_texture": Graphics(20, 10), "metallic": 1, "roughness": 0, "roughness_texture": Graphics(20, 10),
     "metallic_texture": Graphics(20, 10), "relief": Graphics(20, 10), "relief_depth": 4, "relief_shoulder": 2,
-    "normal_texture": Graphics(20, 10), "unlit": 1, "double_sided": 1, "alpha": 1, "specular": 0,
-    "specular_color": (1, 0, 0), "ior": 2, "clearcoat": 1, "clearcoat_roughness": 1, "transmission": 1,
+    "normal_texture": Graphics(20, 10), "unlit": 1, "double_sided": 1, "alpha_mode": "mask", "alpha_cutoff": 1,
+    "specular": 0, "specular_color": (1, 0, 0), "ior": 2, "clearcoat": 1, "clearcoat_roughness": 1, "transmission": 1,
     "diffuse_transmission": 1, "thickness": 2, "attenuation_distance": 3, "attenuation_color": "red",
     "anisotropy": 1, "anisotropy_rotation": "45deg", "sheen_color": "red", "sheen_roughness": 0,
 }
@@ -85,8 +85,8 @@ def test_a_variant_of_a_material_is_the_one_material_would_make():
 def test_a_material_is_refused_in_the_same_words_however_it_is_made():
     drawing = Graphics(20, 10)
     for refused in (
-        dict(color="no colour"), dict(sheen_color=5), dict(texture="title"), dict(relief=3), dict(roughness=1.1),
-        dict(metallic="much"), dict(emissive_strength=-1), dict(ior=0.9), dict(thickness=-1), dict(alpha="cut"),
+        dict(color="no colour"), dict(sheen_color=5), dict(color_texture="title"), dict(relief=3), dict(roughness=1.1),
+        dict(metallic="much"), dict(emissive_strength=-1), dict(ior=0.9), dict(thickness=-1), dict(alpha_mode="cut"),
         dict(attenuation_distance=0), dict(anisotropy_rotation="90"), dict(relief=drawing, normal_texture=drawing),
     ):
         said = []
@@ -129,12 +129,12 @@ def test_every_shape_is_placed_alike_and_is_made_of_the_one_material_it_is_given
 def test_a_shape_is_given_a_material_and_none_of_what_one_is_made_of():
     for name, own in SHAPES.items():
         make = getattr(world, name)
-        for loose in (dict(color="red"), dict(roughness=0.3), dict(texture=Graphics(4, 4))):
+        for loose in (dict(color="red"), dict(roughness=0.3), dict(color_texture=Graphics(4, 4))):
             with pytest.raises(TypeError, match=f"unexpected keyword argument '{next(iter(loose))}'"):
                 make(*own, **loose)
         drawing = Graphics(4, 4)
         for given, part in (("red", "color"), ((1, 0, 0), "color"), (dict(color="red"), "color"),
-                            (drawing, "texture"), (world.texture(drawing), "texture")):
+                            (drawing, "color_texture"), (world.texture(drawing), "color_texture")):
             with pytest.raises(TypeError, match=rf"'material' takes a Material, not .*: give material=material\({part}="):
                 make(*own, material=given)
 
@@ -160,6 +160,23 @@ def test_a_material_tells_what_it_has_and_nothing_of_what_it_has_not():
     ):
         assert material(**look).describe() == f"{plain}, {told}"
         assert material(unlit=True, **look).describe() == f"{plain}, {told}, unlit"
+
+
+def test_the_alpha_of_a_material_is_read_as_its_mode_says():
+    for look, crosses, told in (
+        (dict(), "opaque", ""),
+        (dict(alpha_mode="blend"), "blend", ", blended"),
+        (dict(alpha_mode="mask"), 0.5, ", cut under alpha 0.5"),
+        (dict(alpha_mode="mask", alpha_cutoff=0.2), 0.2, ", cut under alpha 0.2"),
+        # A cutoff says nothing where nothing is cut.
+        (dict(alpha_cutoff=0.2), "opaque", ""),
+    ):
+        assert crossed(**look)["alpha"] == crosses
+        assert material(**look).describe() == f"#ffffff, metallic 0 roughness 0.5{told}"
+    with pytest.raises(ValueError, match="'cut' is not an 'alpha_mode': use opaque, blend, or mask"):
+        material(alpha_mode="cut")
+    with pytest.raises(ValueError, match="'alpha_cutoff' takes a number from 0 to 1"):
+        material(alpha_cutoff=1.5)
 
 
 def test_a_plain_material_crosses_with_none_of_the_layers():
@@ -189,7 +206,7 @@ SIZE = 64
 
 def shown(world, *things):
     """What a world shows of things on black with no light but their own, held to what one made afresh shows."""
-    seen = scene(*things, camera(orthographic=2.0), ambient=0.0, background="#000000", tonemap="none")
+    seen = scene(*things, camera(orthographic=2.0), ambient_intensity=0.0, background="#000000", tonemap="none")
     images = []
     for each in (world, World(SIZE, SIZE)):
         each.render(seen)
@@ -199,7 +216,7 @@ def shown(world, *things):
 
 
 #: A light in front of a ball, a little of which a rough black ball gives back.
-FRONT = lamp((0, 0, 4), intensity=lumens(WHITE, 3))
+FRONT = point_light((0, 0, 4), intensity=lumens(WHITE, 3))
 
 
 def test_a_clear_layer_shines_over_a_rough_surface(needs_device):
@@ -209,7 +226,7 @@ def test_a_clear_layer_shines_over_a_rough_surface(needs_device):
     coated = shown(kept, sphere(0.9, material=replace(rough, clearcoat=1, clearcoat_roughness=0.2)), FRONT)
     assert coated.pixel(32, 32)[0] > bare.pixel(32, 32)[0] + 60
     # In light dim enough that no shine is cut off at white.
-    dim = lamp((0, 0, 4), intensity=lumens(0.08 * WHITE, 3))
+    dim = point_light((0, 0, 4), intensity=lumens(0.08 * WHITE, 3))
 
     def shine(x, **coat):
         return shown(kept, sphere(0.9, material=replace(rough, **coat)), dim).pixel(x, 32)[0]
@@ -252,13 +269,13 @@ def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_
 
 
 def test_light_on_the_back_of_a_leaf_comes_out_at_its_front(needs_device):
-    kept, back = World(SIZE, SIZE), sun((0, 0, 1), illuminance=WHITE / 2)
+    kept, back = World(SIZE, SIZE), directional_light((0, 0, 1), intensity=WHITE / 2)
     assert shown(kept, plane(1, 1), back).pixel(32, 32)[:3] == (0, 0, 0)
     assert shown(kept, plane(1, 1, material=material(diffuse_transmission=1)), back).pixel(32, 32)[0] > 100
 
 
 def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
-    kept, near = World(SIZE, SIZE), lamp((0, 0, 2), intensity=lumens(0.02 * WHITE, 2))
+    kept, near = World(SIZE, SIZE), point_light((0, 0, 2), intensity=lumens(0.02 * WHITE, 2))
 
     def away(**look):
         """How bright brushed metal is to the right of the middle of its shine, above it, and up to the right of it."""
@@ -281,7 +298,7 @@ def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
 
 def test_velvet_shines_along_its_edge(needs_device):
     kept, black = World(SIZE, SIZE), material("black", roughness=1.0)
-    lit = lamp((0, 0, 40), intensity=lumens(WHITE, 40))
+    lit = point_light((0, 0, 40), intensity=lumens(WHITE, 40))
     bare = shown(kept, sphere(0.9, material=black), lit)
     fibres = replace(black, sheen_color="#0000ff", sheen_roughness=0.5)
     velvet = shown(kept, sphere(0.9, material=fibres), lit)

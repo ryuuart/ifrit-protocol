@@ -15,7 +15,7 @@ from math import cos, copysign, pi, radians, sin
 
 from sigil import motion, sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import Mesh, World, camera, instances, lamp, lumens, material, model, scene
+from sigil.world import Mesh, World, camera, instances, lumens, material, model, point_light, scene
 
 WIDTH, HEIGHT = 900, 460
 COUNT, PITCH = 7, 62
@@ -65,7 +65,7 @@ def light(bearing: float, elevation: float, strength: float):
     """A lamp standing round the middle of the floor, by its bearing and height in degrees and its strength there."""
     away, flat = 418.0, 418.0 * cos(radians(elevation))
     place = (flat * sin(radians(bearing)), away * sin(radians(elevation)), flat * cos(radians(bearing)))
-    return lamp(place, intensity=lumens(strength * LUX, away))
+    return point_light(place, intensity=lumens(strength * LUX, away))
 
 
 LIGHTS = [light(-34, 34, 2.6), light(56, 13.6, 0.9), light(146, 54.4, 1.4)]
@@ -96,7 +96,7 @@ class SetStagger:
         time = self.context.clock.time
         near = row(COOL, 60, time, EACH, "first")
         far = row(WARM, -80, time, 2 * EACH, "edges")
-        lit = dict(ambient=0.12 * LUX, tonemap="none")
+        lit = dict(ambient_intensity=0.12 * LUX, tonemap="none")
         self.picture.render(scene(FLOOR, near, far, LIGHTS, VIEW, **lit))
         self.far_alone.render(scene(far, LIGHTS, VIEW, **lit))
         glow = stack(self.far_alone).blurred(9)

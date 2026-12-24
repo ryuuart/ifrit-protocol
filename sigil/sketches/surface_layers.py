@@ -17,7 +17,7 @@ from math import cos, radians, sin
 from sigil import kit, sketch
 from sigil.elements import Tree, image
 from sigil.page import Element, Page, div
-from sigil.world import World, environment, facing, lamp, lumens, material, plane, rect_light, scene, sphere
+from sigil.world import World, environment, fit_camera, lumens, material, plane, point_light, rect_light, scene, sphere
 
 PALETTE = kit.PALETTE
 PANORAMA = (1024, 512)
@@ -80,9 +80,9 @@ class SurfaceLayers:
         self.room, self.wall = Page(*PANORAMA), Page(*WALL)
         self.room.render(room())
         self.wall.render(wall())
-        self.around = environment(self.room, brightness=1600)
+        self.around = environment(self.room, intensity=1600)
         self.behind = plane(6.4, 4.8, position=(0, 0, -2.2), key="wall",
-                            material=material(texture=self.wall, unlit=True))
+                            material=material(color_texture=self.wall, unlit=True))
         self.shown = [(World(264, 300), sphere(0.8, material=make()), label, kit.source(make), caption)
                       for label, caption, make in layers()]
 
@@ -93,11 +93,11 @@ class SurfaceLayers:
         lights = [
             rect_light(box, width=1.6, height=1.0, intensity=lumens(7000, 3.9, width=1.6, height=1.0)),
             # A lamp behind and above, which the paper lets through and the velvet catches at its edge.
-            lamp((0.6, 1.4, -1.6), color=PALETTE.warm, intensity=lumens(12000, 2.2), radius=0.1),
+            point_light((0.6, 1.4, -1.6), color=PALETTE.warm, intensity=lumens(12000, 2.2), radius=0.1),
         ]
         for world, ball, *_ in self.shown:
             # A ball is made with its poles along z, and stands here with them up.
-            world.render(scene(ball.replace(rotation=(radians(-90), 0, 0)), self.behind, lights, facing(2.5),
+            world.render(scene(ball.replace(rotation=(radians(-90), 0, 0)), self.behind, lights, fit_camera(2.5),
                                environment=self.around))
         figures = [kit.figure(kit.well(image(world), height=300), label=label, code=code, caption=caption)
                    for world, _, label, code, caption in self.shown]

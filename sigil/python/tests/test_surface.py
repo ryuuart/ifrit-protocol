@@ -7,7 +7,7 @@ import sigil
 from sigil import Graphics, fills, masks, surface
 from sigil.compositor import _signature, stack
 from sigil.painter import Painter, sources
-from sigil.world import World, camera, material, plane, scene, sun, texture
+from sigil.world import World, camera, directional_light, material, plane, scene, texture
 
 SIZE = 64
 
@@ -34,8 +34,8 @@ def drawn(node, scale=1.0):
 def lit(thing, direction):
     """How light a plane two units across is, by row and column, under one sun."""
     world = World(SIZE, SIZE)
-    world.render(scene(thing, sun(direction, illuminance=1500), camera(orthographic=2.0), ambient=0.0,
-                       background="#000000", tonemap="none"))
+    world.render(scene(thing, directional_light(direction, intensity=1500), camera(orthographic=2.0),
+                       ambient_intensity=0.0, background="#000000", tonemap="none"))
     return numpy.frombuffer(world.image().rgba8(), dtype=numpy.uint8).reshape(SIZE, SIZE, 4)[..., 0].astype(float)
 
 
@@ -108,7 +108,7 @@ def test_a_relief_is_the_materials_own_and_a_variant_may_say_any_part_of_it(need
     assert abs(same["relief_depth"][0] - seen(relief())).max() > 5
     # It is the relief that a normal map made of the same heights states.
     heights = surface.normal(surface.height(square("#ffffff"), shoulder=9), depth=4)
-    by_hand = seen(material(texture=relief().texture, normal_texture=heights))
+    by_hand = seen(material(color_texture=relief().color_texture, normal_texture=heights))
     assert abs(by_hand - same["relief_shoulder"][1]).max() <= 2
 
 

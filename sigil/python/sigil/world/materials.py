@@ -115,9 +115,9 @@ class Material:
     ``metallic_texture``, so that the drawing's white stands for metal.
     """
 
-    #: The surface's colour, multiplied with ``texture`` where there is one.
+    #: The surface's colour, multiplied with ``color_texture`` where there is one.
     color: object = "white"
-    texture: Texture | None = None
+    color_texture: Texture | None = None
     #: The colour of the light the surface gives off, or ``None`` for none.
     emissive: object | None = None
     #: How strongly it gives that light off; past one is what a bloom spreads.
@@ -148,8 +148,12 @@ class Material:
     unlit: bool = False
     #: A double sided surface is drawn, and lit, from behind too.
     double_sided: bool = False
-    #: ``opaque``, ``blend``, or a threshold under which the surface is cut away.
-    alpha: str | float = "opaque"
+    #: How the alpha of the colour is read, as glTF says it: ``opaque`` leaves
+    #: it unread, ``blend`` shows what is behind through it, and ``mask`` cuts
+    #: the surface away where it is less than ``alpha_cutoff``.
+    alpha_mode: str = "opaque"
+    #: The least alpha that is seen where ``alpha_mode`` is ``mask``.
+    alpha_cutoff: float = 0.5
     #: How strongly a surface that is not metal mirrors what it faces head
     #: on: 1 is what its ``ior`` gives, 0 a surface that mirrors nothing.
     specular: float = 1.0
@@ -197,6 +201,10 @@ class Material:
                 object.__setattr__(self, name, read(name, value))
         if self.relief is not None and self.normal_texture is not None:
             raise ValueError("a surface is shaped by its relief or by its normal_texture: give one of the two")
+
+    def _alpha(self) -> str | float:
+        """How the alpha is read as the renderer takes it: a word, or the number under which the surface is cut away."""
+        return self.alpha_cutoff if self.alpha_mode == "mask" else self.alpha_mode
 
     def _layers(self) -> dict:
         """What the surface is beyond its colour and its shine, as the renderer reads it; nothing of what it is not."""
@@ -259,8 +267,8 @@ class Material:
 
     def describe(self) -> str:
         notes = [_hex(self.color)]
-        if self.texture is not None:
-            notes.append(f"wearing {self.texture.describe()}")
+        if self.color_texture is not None:
+            notes.append(f"wearing {self.color_texture.describe()}")
         if any(self._glow()):
             notes.append(f"glowing {_numbers(self._glow())}")
         if self.emissive_texture is not None:
@@ -280,19 +288,20 @@ class Material:
             notes.append("unlit")
         if self.double_sided:
             notes.append("double sided")
-        if self.alpha != "opaque":
-            notes.append("blended" if self.alpha == "blend" else f"cut under alpha {self.alpha:g}")
+        if self.alpha_mode != "opaque":
+            notes.append("blended" if self.alpha_mode == "blend" else f"cut under alpha {self.alpha_cutoff:g}")
         return ", ".join(notes)
 
 
-def material(color: Color = "white", *, texture: Texture | Drawing | None = None, emissive: Color | None = None,
+def material(color: Color = "white", *, color_texture: Texture | Drawing | None = None, emissive: Color | None = None,
              emissive_strength: float = 1.0, emissive_texture: Texture | Drawing | None = None,
              metallic: float | None = None, roughness: float | None = None,
              roughness_texture: Texture | Drawing | None = None, metallic_texture: Texture | Drawing | None = None,
              relief: Texture | Drawing | None = None, relief_depth: float = 1.0, relief_shoulder: float = 0.0,
              normal_texture: Texture | Drawing | None = None, unlit: bool = False, double_sided: bool = False,
-             alpha: str | float = "opaque", specular: float = 1.0, specular_color: Color = "white", ior: float = 1.5,
-             clearcoat: float = 0.0, clearcoat_roughness: float = 0.0, transmission: float = 0.0,
+             alpha_mode: str = "opaque", alpha_cutoff: float = 0.5, specular: float = 1.0,
+             specular_color: Color = "white", ior: float = 1.5, clearcoat: float = 0.0,
+             clearcoat_roughness: float = 0.0, transmission: float = 0.0,
              diffuse_transmission: float = 0.0, thickness: float = 0.0, attenuation_distance: float = math.inf,
              attenuation_color: Color = "white", anisotropy: float = 0.0, anisotropy_rotation: float | str = 0.0,
              sheen_color: Color = "black", sheen_roughness: float = 1.0) -> Material:
@@ -304,6 +313,11 @@ def material(color: Color = "white", *, texture: Texture | Drawing | None = None
     A surface is half rough and not metal unless told otherwise. Where a
     drawing says how rough or how metallic it is, the number is what the
     drawing's white stands for, and is one unless given.
+
+    ``alpha_mode`` is how the alpha of the colour is read: ``opaque`` leaves
+    it unread, ``blend`` shows what is behind through it, and ``mask`` cuts
+    the surface away where it is less than ``alpha_cutoff``, which says
+    nothing in the other two.
 
     The rest are glTF's material extensions, each doing nothing until it
     is given. The amounts and the roughnesses are from 0 to 1.
@@ -334,15 +348,15 @@ def material(color: Color = "white", *, texture: Texture | Drawing | None = None
     if roughness is None:
         roughness = 0.5 if roughness_texture is None else 1.0
     return Material(
-        color=color, texture=texture, emissive=emissive, emissive_strength=emissive_strength,
+        color=color, color_texture=color_texture, emissive=emissive, emissive_strength=emissive_strength,
         emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
         roughness_texture=roughness_texture, metallic_texture=metallic_texture, relief=relief,
         relief_depth=relief_depth, relief_shoulder=relief_shoulder, normal_texture=normal_texture, unlit=unlit,
-        double_sided=double_sided, alpha=alpha, specular=specular, specular_color=specular_color, ior=ior,
-        clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness, transmission=transmission,
-        diffuse_transmission=diffuse_transmission, thickness=thickness, attenuation_distance=attenuation_distance,
-        attenuation_color=attenuation_color, anisotropy=anisotropy, anisotropy_rotation=anisotropy_rotation,
-        sheen_color=sheen_color, sheen_roughness=sheen_roughness)
+        double_sided=double_sided, alpha_mode=alpha_mode, alpha_cutoff=alpha_cutoff, specular=specular,
+        specular_color=specular_color, ior=ior, clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness,
+        transmission=transmission, diffuse_transmission=diffuse_transmission, thickness=thickness,
+        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, anisotropy=anisotropy,
+        anisotropy_rotation=anisotropy_rotation, sheen_color=sheen_color, sheen_roughness=sheen_roughness)
 
 
 def _share(name: str, amount: float) -> float:
@@ -357,13 +371,11 @@ def _attenuation(name: str, distance: float) -> float:
     return distance
 
 
-def _alpha(name: str, alpha: str | float) -> str | float:
-    if not isinstance(alpha, str):
-        return float(alpha)
-    if alpha not in ("opaque", "blend"):
-        raise ValueError(f"'{alpha}' is not how a material uses alpha: use opaque, blend, "
-                         "or a threshold from 0 to 1")
-    return alpha
+def _alpha_mode(name: str, mode: str) -> str:
+    if mode not in ("opaque", "mask", "blend"):
+        raise ValueError(f"{mode!r} is not an '{name}': use opaque, blend, or mask, "
+                         "which cuts the surface away under its alpha_cutoff")
+    return mode
 
 
 def _worn(name: str, source) -> Texture | None:
@@ -376,13 +388,13 @@ _READ = {
                     lambda _, color: _read_color(color)),
     "emissive": lambda _, color: None if color is None else _read_color(color),
     "emissive_strength": lambda name, times: _brightness(name, times, "times its colour"),
-    **dict.fromkeys(("texture", "emissive_texture", "roughness_texture", "metallic_texture", "relief",
+    **dict.fromkeys(("color_texture", "emissive_texture", "roughness_texture", "metallic_texture", "relief",
                      "normal_texture"), _worn),
     **dict.fromkeys(("metallic", "roughness", "specular", "clearcoat", "clearcoat_roughness", "transmission",
-                     "diffuse_transmission", "anisotropy", "sheen_roughness"), _share),
+                     "diffuse_transmission", "anisotropy", "sheen_roughness", "alpha_cutoff"), _share),
     **dict.fromkeys(("relief_depth", "relief_shoulder"), lambda _, units: float(units)),
     **dict.fromkeys(("unlit", "double_sided"), lambda _, said: bool(said)),
-    "alpha": _alpha,
+    "alpha_mode": _alpha_mode,
     "ior": lambda name, ior: number(name, ior, "an index of refraction, 1 or more", least=1.0),
     "thickness": lambda name, units: number(name, units, "a number of units, 0 or more", least=0.0),
     "attenuation_distance": _attenuation,

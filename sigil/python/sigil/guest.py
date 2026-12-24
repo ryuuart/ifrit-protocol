@@ -12,7 +12,7 @@ other, whose picture is the newest frame offered::
 
 A composition stretches it over whatever the composition is made at, as
 it stretches a world; a page and a tree show it with their ``image``, a
-world wears it with ``texture``, and a shader reads it as an input. The
+world wears it as a ``color_texture``, and a shader reads it as an input. The
 frame stays on the graphics device from the program that drew it to the
 frame it is shown in: it is copied there once for each frame that
 arrives, the right way up, and never read back.

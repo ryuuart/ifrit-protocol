@@ -19,7 +19,7 @@ from math import cos, pi, radians, sin, tau
 from sigil import Graphics, kit, sketch
 from sigil.page import Element, Page, column, div, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, box, camera, group, material, plane, scene, sun, texture
+from sigil.world import World, box, camera, directional_light, group, material, plane, scene, texture
 
 WIDTH, HEIGHT = 1100, 660
 FACE = 512
@@ -61,15 +61,15 @@ def staged(worn, time: float):
     slab = group(
         box(side, side, depth, key="slab", material=material(INK, roughness=0.55, metallic=0.3)),
         plane(side * 0.94, side * 0.94, position=(0, 0, depth / 2 + 0.001), key="face",
-             material=material(texture=worn, roughness=0.45)),
+             material=material(color_texture=worn, roughness=0.45)),
         rotation=(radians(-14), radians(34) * sin(time * tau / 9), radians(4)), key="dial",
     )
     return scene(
         slab,
-        sun((-0.5, -0.8, -0.6), illuminance=9000, shadows=True),
-        sun((0.7, 0.2, -1.0), color="#9db4d0", illuminance=2200),
+        directional_light((-0.5, -0.8, -0.6), intensity=9000, shadows=True),
+        directional_light((0.7, 0.2, -1.0), color="#9db4d0", intensity=2200),
         camera((0, 0.5, 4.1), fov=radians(34)),
-        background="#161d27", ambient=140,
+        background="#161d27", ambient_intensity=140,
     )
 
 

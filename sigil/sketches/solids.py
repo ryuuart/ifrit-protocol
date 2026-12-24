@@ -18,7 +18,7 @@ from sigil import kit, shapes, sketch
 from sigil.elements import Tree, image
 from sigil.shapes import star
 from sigil.solids import extrude, lathe, read
-from sigil.world import World, facing, material, model, scene
+from sigil.world import World, fit_camera, material, model, scene
 
 PALETTE = kit.PALETTE
 
@@ -67,8 +67,8 @@ class Solids:
     def draw(self):
         turned = math.radians(-35 + 12 * self.context.clock.time)
         for world, body, *_ in self.shown:
-            world.render(scene(body.replace(rotation=(math.radians(14), turned, 0)), kit.three_point(), facing(2.9),
-                               ambient=40))
+            world.render(scene(body.replace(rotation=(math.radians(14), turned, 0)), kit.three_point(), fit_camera(2.9),
+                               ambient_intensity=40))
         self.tree.render(kit.stage(
             kit.comparison(
                 kit.figure(kit.well(image(world), height=300), label=label, code=code, caption=caption)

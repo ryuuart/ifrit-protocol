@@ -45,7 +45,7 @@ def seen(graphics):
 
 
 def lit(*things):
-    return scene(*things, kit.three_point(), EYE, ambient=60)
+    return scene(*things, kit.three_point(), EYE, ambient_intensity=60)
 
 
 @sketch(size=(1200, 560), capture_at=2.0)
@@ -56,7 +56,8 @@ class CurvesInSpace:
         cool, rose = material(PALETTE.cool, roughness=0.4), material(PALETTE.rose)
         self.tube = model(curves.tube(LOOP, 0.05), material=cool)
         half = model(curves.tube(LOOP, 0.05, end="50%"), material=cool)
-        band = model(curves.ribbon(HUNG, 0.42), material=material(texture=tape(), roughness=0.6, double_sided=True))
+        band = model(curves.ribbon(HUNG, 0.42),
+                     material=material(color_texture=tape(), roughness=0.6, double_sided=True))
         self.type.render(lit(band))
         self.line.render(lit(half, [sphere(0.09, position=point, material=rose) for point in POINTS]))
 

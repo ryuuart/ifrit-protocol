@@ -101,7 +101,7 @@ class WorldStudy:
             things,
             kit.three_point(radians(-35 + time * 8), radians(38), shadows=True),
             camera((0, 1.75, 5.1), (0, -0.09, 0), fov=radians(46.6)),
-            ambient=40,
+            ambient_intensity=40,
         ))
         self.page.render(words(self.details))
         return stack(solid(PAPER), self.world, self.page)

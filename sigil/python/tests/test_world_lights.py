@@ -1,10 +1,12 @@
-"""Lights that have a size: a lamp and a spot that shine from a ball, and a rectangle of light."""
+"""Lights that have a size: a point light and a spot light that shine from a ball, and a rectangle of light."""
 
 import math
 
 import pytest
 
-from sigil.world import World, camera, lamp, lumens, material, plane, rect_light, scene, sphere, spot, sun
+from sigil.world import (
+    World, camera, directional_light, lumens, material, plane, point_light, rect_light, scene, sphere, spot_light,
+)
 from sigil.world.values import _linear
 
 #: The light in lux under which a white matte surface shows white.
@@ -12,14 +14,14 @@ WHITE = 998 * math.pi
 
 
 def test_a_light_from_a_ball_says_how_large_it_is():
-    assert lamp().radius == spot().radius == 0.0
-    assert "radius" not in lamp()._lower() and "radius" not in spot()._lower()
-    assert lamp(radius=0.5)._lower() == {**lamp()._lower(), "radius": 0.5}
-    assert spot(radius=0.5)._lower() == {**spot()._lower(), "radius": 0.5}
-    assert lamp((1, 2, 3), radius=0.5, range=9, shadows=True).describe() == (
-        "lamp at (1 2 3) #ffffff 1e+06 lumens from a ball of radius 0.5 reaching 9 casting shadows")
-    assert "lumens from a ball of radius 0.5 whole within" in spot(radius=0.5).describe()
-    for made in (lamp, spot):
+    assert point_light().radius == spot_light().radius == 0.0
+    assert "radius" not in point_light()._lower() and "radius" not in spot_light()._lower()
+    assert point_light(radius=0.5)._lower() == {**point_light()._lower(), "radius": 0.5}
+    assert spot_light(radius=0.5)._lower() == {**spot_light()._lower(), "radius": 0.5}
+    assert point_light((1, 2, 3), radius=0.5, range=9, shadows=True).describe() == (
+        "point light at (1 2 3) #ffffff 1e+06 lumens from a ball of radius 0.5 reaching 9 casting shadows")
+    assert "lumens from a ball of radius 0.5 whole within" in spot_light(radius=0.5).describe()
+    for made in (point_light, spot_light):
         for refused in (-1, math.nan, math.inf):
             with pytest.raises(ValueError, match="'radius' takes"):
                 made(radius=refused)
@@ -45,20 +47,20 @@ def test_a_rectangle_of_light_is_a_light_of_a_scene():
 
 def test_what_measures_no_light_is_refused_by_name():
     size = dict(width=2, height=1)
-    for name, made in (("intensity", lamp), ("intensity", spot), ("intensity", rect_light), ("illuminance", sun)):
+    for made in (point_light, spot_light, rect_light, directional_light):
         for refused in (-1, math.nan, math.inf, 1e200):
-            with pytest.raises(ValueError, match=f"'{name}' takes a finite number of lu"):
-                made(**{name: refused})
+            with pytest.raises(ValueError, match="'intensity' takes a finite number of lu"):
+                made(intensity=refused)
         for refused in (True, "0.5"):
-            with pytest.raises(TypeError, match=f"'{name}' takes a number of lu"):
-                made(**{name: refused})
+            with pytest.raises(TypeError, match="'intensity' takes a number of lu"):
+                made(intensity=refused)
         with pytest.raises(ValueError):
             made(color="no colour")
         with pytest.raises(TypeError, match="a colour is CSS text"):
             made(color=None)
         # More light than any length is long is still light.
-        assert getattr(made(**{name: 1e12}), name) == 1e12
-    for made in (lamp, spot, rect_light, sun):
+        assert made(intensity=1e12).intensity == 1e12
+    for made in (point_light, spot_light, rect_light, directional_light):
         for refused in (math.nan, math.inf):
             with pytest.raises(ValueError, match="is three finite numbers"):
                 made((refused, 0, 4))
@@ -71,12 +73,12 @@ def test_what_measures_no_light_is_refused_by_name():
             with pytest.raises(ValueError, match="'illuminance' takes a finite number of lux"):
                 lumens(lux, 4, **given)
     for refused in (-1, math.nan, math.inf):
-        with pytest.raises(ValueError, match="'ambient' takes a finite number of candela"):
-            scene(ambient=refused)
+        with pytest.raises(ValueError, match="'ambient_intensity' takes a finite number of candela"):
+            scene(ambient_intensity=refused)
 
 
 def test_the_lumens_of_a_rectangle_go_out_of_one_face():
-    # Far off it is a point that sends its light one way, a quarter of the lumens a lamp takes.
+    # Far off it is a point that sends its light one way, a quarter of the lumens a point light takes.
     assert lumens(100, 1000, width=2, height=1) == pytest.approx(lumens(100, 1000) / 4, rel=1e-5)
     # Close to, it is all a surface sees, and its light is spread over all of it.
     assert lumens(100, 1e-3, width=2, height=1) == pytest.approx(100 * 2 * 1, rel=1e-2)
@@ -88,7 +90,7 @@ def test_the_lumens_of_a_rectangle_go_out_of_one_face():
 
 def shown(world, *things, seen_through=camera(orthographic=2.0)):
     """What a world shows of things on black with no light but their own, held to what one made afresh shows."""
-    seen = scene(*things, seen_through, ambient=0.0, background="#000000", tonemap="none")
+    seen = scene(*things, seen_through, ambient_intensity=0.0, background="#000000", tonemap="none")
     fresh = World(world.width, world.height)
     images = []
     for each in (world, fresh):
@@ -119,7 +121,7 @@ def test_a_light_from_a_ball_is_mirrored_as_large_as_it_is(needs_device):
     def bright(light):
         return sum(part > 128 for part in shown(kept, ball, light).rgba8()[::4])
 
-    for made in (lamp, spot):
+    for made in (point_light, spot_light):
         light = dict(intensity=lumens(WHITE, 3))
         small, large = (bright(made((0, 0, 3), radius=radius, **light)) for radius in (0, 0.6))
         assert large > 2 * small > 0

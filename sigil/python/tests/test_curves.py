@@ -4,7 +4,7 @@ from collections import Counter
 import pytest
 
 from sigil import Path, curves, shapes
-from sigil.world import World, box, camera, facing, material, quaternion, scene, sphere
+from sigil.world import World, box, camera, fit_camera, material, quaternion, scene, sphere
 
 numpy = pytest.importorskip("numpy")
 
@@ -178,15 +178,15 @@ def test_what_a_curve_cannot_be_made_of_is_named():
 def test_a_curve_is_projected_where_a_camera_sees_it():
     # From straight in front, a unit at the target is a hundredth of a picture that shows a hundred of them.
     line = curves.curve([(-10, 0, 0), (10, 20, 0)])
-    for seen in (facing(100), camera((0, 0, 50), orthographic=100)):
+    for seen in (fit_camera(100), camera((0, 0, 50), orthographic=100)):
         assert curves.project(line, seen, 400, 200).bounds() == pytest.approx((180, 60, 220, 100), abs=1e-3)
     # What passes the camera is left out on both sides of it, and what is all behind it wholly.
     assert curves.project(line, camera((0, 0, -5), (0, 0, -9)), 400, 200).to_svg() == ""
     through = curves.curve([(1, 0, -9), (1, 0, 9), (-1, 0, 9), (-1, 0, -9)], tension=1)
     assert curves.project(through, camera((0, 0, 0), (0, 0, -1)), 100, 100).to_svg().count("M") == 2
     ring = curves.curve([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0)], closed=True)
-    assert curves.project(ring, facing(4), 100, 100).to_svg().rstrip().endswith("Z")
-    assert isinstance(curves.project(ring, facing(4), 100, 100), Path)
+    assert curves.project(ring, fit_camera(4), 100, 100).to_svg().rstrip().endswith("Z")
+    assert isinstance(curves.project(ring, fit_camera(4), 100, 100), Path)
 
 
 def test_a_projected_curve_lies_on_what_the_world_shows_of_it(needs_device):

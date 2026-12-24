@@ -106,7 +106,7 @@ def relief(drawing: Texture | Drawing, *, depth: float | str = 4.0, shoulder: fl
     def worn(shown: Node) -> Texture:
         return texture(shown, width, height, density=sized.density)
 
-    return material(texture=worn(stack(solid(background), shown)), relief=worn(amount(shown, mode=mode)),
+    return material(color_texture=worn(stack(solid(background), shown)), relief=worn(amount(shown, mode=mode)),
                     relief_depth=_units("depth", depth, relative=False), relief_shoulder=_shoulder(shoulder))
 
 

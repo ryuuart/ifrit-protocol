@@ -610,7 +610,7 @@ def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_ther
         def draw(self):
             self.number += 1
             self.tree.render(cards(first={"background": ink(self.number)}))
-            worn = material(texture=texture(self.tree, density=1.5), unlit=True)
+            worn = material(color_texture=texture(self.tree, density=1.5), unlit=True)
             self.world.render(scene(plane(WIDTH / HEIGHT * 2, 2, material=worn), camera(orthographic=2.0),
                                     tonemap="none"))
             # The frame reads the tree first, at its own pixels a unit, and shows only the world.

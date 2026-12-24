@@ -19,7 +19,7 @@ from math import pi, radians, sin
 from sigil import Graphics, kit, motion, sketch
 from sigil.page import Element, Page, canvas, column, div, text
 from sigil.compositor import solid, stack
-from sigil.world import World, box, camera, group, material, plane, scene, sun, texture
+from sigil.world import World, box, camera, directional_light, group, material, plane, scene, texture
 
 WIDTH, HEIGHT = 960, 540
 PAGE = (768, 384)
@@ -85,7 +85,7 @@ class Plaque:
         plaque = group(
             box(width, height, depth, key="slab", material=material(STONE, roughness=0.85)),
             plane(width, height, position=(0, 0, depth / 2 + 0.001), key="face", material=material(
-                texture=painted["colour"],
+                color_texture=painted["colour"],
                 relief=painted["height"], relief_depth=5, relief_shoulder=5,
                 metallic_texture=painted["metal"], roughness=0.7,
                 emissive_texture=texture(self.glow, density=2), emissive_strength=4 + 5 * breath)),
@@ -93,9 +93,9 @@ class Plaque:
         )
         self.world.render(scene(
             plaque,
-            sun((sin(swing), -0.7, -0.5), illuminance=7000 + 2500 * breath, shadows=True),
-            sun((0.4, 0.1, -1.0), color="#9fb3c8", illuminance=1800),
+            directional_light((sin(swing), -0.7, -0.5), intensity=7000 + 2500 * breath, shadows=True),
+            directional_light((0.4, 0.1, -1.0), color="#9fb3c8", intensity=1800),
             camera((0, 1.5, 3.3), fov=radians(36)),
-            ambient=120, bloom=0.2,
+            ambient_intensity=120, bloom=0.2,
         ))
         return stack(solid(GROUND), self.world)
