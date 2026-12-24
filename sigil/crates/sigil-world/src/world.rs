@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bevy::app::{AppLabel, SubApps, TerminalCtrlCHandlerPlugin};
@@ -57,6 +58,33 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 #[derive(Resource)]
 struct Objection(String);
 
+/// What the graphics device has objected to since a world last asked.
+///
+/// workaround: a device tells one listener of what it objects to, and the
+/// renderer takes that place when a world starts, so of several worlds on a
+/// device only the newest would hear. Each listens for itself while it
+/// renders.
+#[derive(Clone, Default)]
+struct Objections(Arc<Mutex<Option<String>>>);
+
+impl Objections {
+    fn listen(&self, device: &wgpu::Device) {
+        let heard = self.clone();
+        // The first is kept: what follows it is often of its making.
+        device.on_uncaptured_error(Arc::new(move |error| {
+            let _ = heard.held().get_or_insert_with(|| error.to_string());
+        }));
+    }
+
+    fn take(&self) -> Option<String> {
+        self.held().take()
+    }
+
+    fn held(&self) -> MutexGuard<'_, Option<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// A renderer of scenes into frames of one size.
 #[allow(missing_debug_implementations)]
 pub struct World {
@@ -82,6 +110,7 @@ pub struct World {
     lights: Vec<Entity>,
     lit: Vec<Light>,
     described: Option<Scene>,
+    objections: Objections,
 }
 
 impl World {
@@ -197,6 +226,7 @@ impl World {
             lights: Vec::new(),
             lit: Vec::new(),
             described: None,
+            objections: Objections::default(),
         })
     }
 
@@ -273,6 +303,7 @@ impl World {
 
     /// Renders a scene into `view`, which the renderer writes light through.
     fn draw(&mut self, scene: &Scene, view: wgpu::TextureView) -> Result<()> {
+        self.objections.listen(&self.device);
         self.surroundings.check(&self.apps, scene, &self.textures)?;
         self.describe(scene)?;
         self.turn_to_panorama(scene);
@@ -303,8 +334,9 @@ impl World {
             // Shaders are read on other threads; a moment lets them land.
             std::thread::sleep(Duration::from_millis(2));
         }
-        match self.apps.main.world_mut().remove_resource::<Objection>() {
-            Some(Objection(objection)) => {
+        let told = self.apps.main.world_mut().remove_resource::<Objection>().map(|Objection(objection)| objection);
+        match self.objections.take().or(told) {
+            Some(objection) => {
                 self.surroundings.doubt();
                 Err(Error::new(format!(
                     "the graphics device objected while a world rendered ({objection}); the device is \

@@ -471,3 +471,31 @@ fn exposure_brightens_what_is_lit_and_what_glows_and_nothing_else() {
     let refused = world.render(&scene).unwrap_err().to_string();
     assert!(refused.contains("exposure is more than 0, not 0"), "{refused}");
 }
+
+#[test]
+fn of_worlds_that_share_a_device_the_one_it_objects_to_is_refused() {
+    let Some(opened) = Opened::new() else { return };
+    let mut worlds = [0, 1].map(|_| opened.world(SIZE, SIZE).unwrap());
+    // One that nothing may be drawn into.
+    let sealed = worlds[0].device().0.create_texture(&wgpu::TextureDescriptor {
+        label: Some("sealed"),
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+        size: wgpu::Extent3d { width: SIZE, height: SIZE, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+    });
+    let sealed = sealed.create_view(&wgpu::TextureViewDescriptor::default());
+    let scene = flat();
+    for at_fault in [0, 1, 0] {
+        for world in &mut worlds {
+            let _ = world.render(&scene).unwrap();
+        }
+        let refused = worlds[at_fault].render_into(&scene, &sealed).unwrap_err().to_string();
+        assert!(refused.contains("the graphics device objected"), "{refused}");
+        let _ = worlds[1 - at_fault].render(&scene).unwrap();
+        let _ = worlds[at_fault].render(&scene).unwrap();
+    }
+}
