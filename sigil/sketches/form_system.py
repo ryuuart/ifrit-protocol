@@ -120,7 +120,7 @@ def leaders(pen):
         pen.fill("#d9e2ca99")
         pen.rect(86, 284 + UNIT * row, 167, 0.65)
         pen.fill(GREEN)
-        pen.circle(252, 284 + UNIT * row, 4)
+        pen.circle(252, 284 + UNIT * row, 2)
 
 
 def crosses(pen):

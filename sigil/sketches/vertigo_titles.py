@@ -140,12 +140,12 @@ def eye(inks) -> Graphics:
 
         # The iris, crossed by its fibres, with a ragged ring where they gather.
         pen.fill(glow(IRIS_RADIUS, (0, 0.04), (0.27, 0.10), (0.33, 0.62), (0.55, 0.46), (0.86, 0.38), (1, 0.12)))
-        pen.circle(*PUPIL, IRIS_RADIUS * 2)
+        pen.circle(*PUPIL, IRIS_RADIUS)
         fibres = [0.44 + 0.12 * (fibre % 2) + motion.random(fibre, -0.015, 0.015, seed="fibre") for fibre in range(121)]
         with pen.layer(blend_mode="soft-light"):
             pen.fill(Gradient.conic(*PUPIL, tau / 4, tau / 4 + tau,
                                     [(fibre / 120, (grey, grey, grey)) for fibre, grey in enumerate(fibres)]))
-            pen.circle(*PUPIL, IRIS_RADIUS * 2)
+            pen.circle(*PUPIL, IRIS_RADIUS)
         pen.no_fill()
         reach = motion.random(np.arange(180), 102, 114, seed="ring")
         angle = np.arange(180) / 180 * tau
@@ -154,7 +154,7 @@ def eye(inks) -> Graphics:
         shade(Path.circle(*PUPIL, IRIS_RADIUS - 3), 0.05, 0.85, [12])
         pen.no_stroke()
         pen.fill(tone(0))
-        pen.circle(*PUPIL, PUPIL_RADIUS * 2)
+        pen.circle(*PUPIL, PUPIL_RADIUS)
 
         # The lid's shadow on the eye, then the window caught in it.
         pen.no_fill()
@@ -162,7 +162,7 @@ def eye(inks) -> Graphics:
         pen.no_stroke()
         window = dict(x=PUPIL[0] + 78, y=PUPIL[1] - 70)
         pen.fill(glow(46, (0, 1, 0.95), (0.3, 1, 0.55), (1, 1, 0), **window))
-        pen.circle(*window.values(), 92)
+        pen.circle(*window.values(), 46)
 
     # The rims of the lids and the lashes, which lean toward the temple.
     pen.no_fill()
@@ -230,7 +230,7 @@ class Spiral:
                 canvas.translate(*self.hangs[reached])
                 canvas.no_stroke()
                 canvas.fill(POINT)
-                canvas.circle(0, 0, 64)
+                canvas.circle(0, 0, 32)
 
 
 class Card:

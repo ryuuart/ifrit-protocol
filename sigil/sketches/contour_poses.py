@@ -89,7 +89,7 @@ def measured(graphics):
     graphics.path(STAR)
     outlined(graphics, WARM, 1.6)
     graphics.apply(arrange.on_path(STAR, 0).transform)
-    graphics.circle(0, 0, 10)
+    graphics.circle(0, 0, 5)
     graphics.line(0, 0, 22, 0)
 
 
@@ -104,7 +104,7 @@ def stations(graphics):
             graphics.line(0, -4, 0, 13)
             graphics.no_stroke()
             graphics.fill(WARM)
-            graphics.circle(0, 0, 3.6)
+            graphics.circle(0, 0, 1.8)
 
 
 def past_the_ends(graphics):
@@ -119,7 +119,7 @@ def past_the_ends(graphics):
         graphics.no_stroke()
         graphics.fill(color)
         for x, y in chain:
-            graphics.circle(x, y, 7.2)
+            graphics.circle(x, y, 3.6)
         outlined(graphics, color, 1)
         graphics.polygon(chain, closed=False)
 
@@ -174,7 +174,7 @@ def tangents(graphics):
             outlined(graphics, color, 1.6)
             graphics.line(place.x, place.y, *place.transform.apply(ahead, 0))
         outlined(graphics, FIGURE, 1.4)
-        graphics.circle(after.x, after.y, 6.4)
+        graphics.circle(after.x, after.y, 3.2)
 
 
 def kept(stretches, color):

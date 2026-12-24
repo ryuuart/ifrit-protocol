@@ -126,7 +126,7 @@ def plate():
     """Five discs, high and low by turns."""
     def draw(graphics):
         for index in range(5):
-            graphics.circle(24 + 26 * index, 68 if index % 2 else 32, 22)
+            graphics.circle(24 + 26 * index, 68 if index % 2 else 32, 11)
     return picture(150, 100, (0.11, 0.13, 0.17), FIGURE, draw)
 
 
@@ -156,7 +156,7 @@ def state(words, points, bars):
         graphics.no_stroke()
         graphics.fill(FIGURE)
         for x, y in points:
-            graphics.circle(x, y, 8)
+            graphics.circle(x, y, 4)
 
     return box(
         kit.well(text(words, classes="words"), height=80),

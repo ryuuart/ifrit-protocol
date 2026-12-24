@@ -268,7 +268,7 @@ def draw_marks(pen):
     with pen.state():
         pen.fill(Gradient.radial(x - 2.4, y - 4, 14, [("#b8c0c6", 0), ("#66707a", 0.5), ("#2c3238", 1)]))
         pen.stroke("#161a1e")
-        pen.circle(x, y, 20)
+        pen.circle(x, y, 10)
     pen.fill("#d8ce7a")
     pen.text_align("left", "top")
     pen.text("Mun", x + 15, y + 2)
@@ -309,14 +309,14 @@ def draw_burn(pen):
         pen.fill(NORMAL + alpha)
         pen.path(shapes.sector(inner_radius=inner, radius=9, x=x, y=y))
         if not alpha:
-            pen.circle(x, y, 6)
+            pen.circle(x, y, 3)
 
     pen.fill(Gradient.radial(*hub, 20, [(PROGRADE + "8c", 0.3), (PROGRADE + "00", 1)]))
-    pen.circle(*hub, 40)
+    pen.circle(*hub, 20)
     pen.fill("#12181ccc")
     pen.stroke("#f0f4f5")
     pen.stroke_width(1.6)
-    pen.circle(*hub, 19)
+    pen.circle(*hub, 9.5)
 
 
 def on_the_map():
@@ -531,7 +531,7 @@ def draw_climb(pen, reading):
         pen.fill(Gradient.radial(-7.4, -13.3, 52.3, [("#f2f4f5", 0), ("#d3d8db", 0.7), ("#9aa2a7", 1)]))
         pen.stroke("#33393e")
         pen.stroke_width(1.4)
-        pen.circle(0, 0, 74)
+        pen.circle(0, 0, 37)
     pen.fill("#3a4046")
     for index in range(13):
         draw_hand(pen, -125 + 20.8 * index, 2.2, 0.82 if index % 3 else 0.72, radius=34)
@@ -543,7 +543,7 @@ def draw_climb(pen, reading):
     pen.fill(GOLD)
     draw_hand(pen, -118 + 236 * reading, 4.4, 0, radius=31)
     pen.fill("#33393e")
-    pen.circle(0, 0, 7)
+    pen.circle(0, 0, 3.5)
 
 
 def altimeter():
@@ -636,9 +636,9 @@ def draw_face(pen):
     pen.no_stroke()
     for x in (81, 103):
         pen.fill("#f4f4f0")
-        pen.circle(x, 70.5, 15)
+        pen.circle(x, 70.5, 7.5)
         pen.fill("#141414")
-        pen.circle(x, 71.5, 6.4)
+        pen.circle(x, 71.5, 3.2)
     pen.fill("#2e3a18")
     pen.path(shapes.sector(start="20deg", end="160deg", radius=12, x=92, y=91))
     pen.fill(Gradient.linear(54, 42, 130, 118, [("#bfe0d857", 0), ("#6e9a941a", 0.55), ("#2e4a4642", 1)]))

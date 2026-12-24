@@ -178,14 +178,14 @@ def eye(graphics):
     graphics.no_fill()
     graphics.stroke(EYE)
     graphics.stroke_width(14)
-    graphics.arc(x + 0.62 * radius, y, radius, 1.56 * radius, radians(-90), radians(90))
-    graphics.arc(x - 0.62 * radius, y, radius, 1.56 * radius, radians(90), radians(270))
+    graphics.arc(x + 0.62 * radius, y, radius / 2, 0.78 * radius, radians(-90), radians(90))
+    graphics.arc(x - 0.62 * radius, y, radius / 2, 0.78 * radius, radians(90), radians(270))
     graphics.line(x, y + 0.95 * radius, x, y + 1.5 * radius)
     graphics.no_stroke()
     graphics.fill(EYE)
     for across in (-0.92, 0.92):
         for down in (-0.92, 0.92):
-            graphics.circle(x + across * radius, y + down * radius, 0.3 * radius)
+            graphics.circle(x + across * radius, y + down * radius, 0.15 * radius)
 
 
 def wallpaper():

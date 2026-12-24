@@ -302,7 +302,7 @@ def screw(pen, x, y):
         pen.no_stroke()
         for color, offset, diameter in (("#241b13", 1, 9), ("#82715a", 0, 7), ("#4b3b29", 0, 4)):
             pen.fill(color)
-            pen.circle(x + offset, y + offset, diameter)
+            pen.circle(x + offset, y + offset, diameter / 2)
         pen.stroke("#20190f")
         pen.line(x - 2, y + 1, x + 2, y - 1)
 
@@ -322,7 +322,7 @@ def lit_lamps() -> Graphics:
                 (halo, 0, 72), ("#da8c30", 0, 7), ("#ffde89", -0.6, 4.6), ("#fff4cc", -1, 3.2),
             ):
                 pen.fill(paint)
-                pen.circle(offset, offset, diameter)
+                pen.circle(offset, offset, diameter / 2)
     return pen
 
 

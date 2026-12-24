@@ -96,7 +96,7 @@ def disc(pixels):
     graphics = Graphics(pixels, pixels)
     graphics.no_stroke()
     graphics.fill("white")
-    graphics.circle(pixels / 2, pixels / 2, pixels - 4)
+    graphics.circle(pixels / 2, pixels / 2, pixels / 2 - 2)
     return render_cpu(graphics.finish(), pixels, pixels)
 
 

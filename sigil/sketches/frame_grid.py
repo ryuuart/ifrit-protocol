@@ -80,14 +80,14 @@ def outline(pen, color, weight):
 def disc(pen, color, place, diameter):
     pen.no_stroke()
     pen.fill(color)
-    pen.circle(place.x, place.y, diameter)
+    pen.circle(place.x, place.y, diameter / 2)
 
 
 def dial(pen, frame):
     """The circle of radius 1 and a hub, which a reading is read against."""
     disc(pen, FAINT, frame, 4)
     outline(pen, FAINT, 1)
-    pen.circle(frame.x, frame.y, 2 * frame.radius)
+    pen.circle(frame.x, frame.y, frame.radius)
 
 
 def reading(pen, frame, degrees, color):
@@ -131,7 +131,7 @@ def runs(pen):
         (56, ring(*MIDDLE, 56, 8, **arc)[:-1], COOL),
     ):
         outline(pen, FAINT, 1)
-        pen.arc(*MIDDLE, 2 * radius, 2 * radius, radians(-135), radians(135))
+        pen.arc(*MIDDLE, radius, radius, radians(-135), radians(135))
         for place in places:
             disc(pen, color, place, 10)
 

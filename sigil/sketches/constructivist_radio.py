@@ -140,7 +140,7 @@ def draw_bars(graphics):
     graphics.stroke(BLACK)
     graphics.stroke_width(1.1)
     for wave in range(6):
-        graphics.ellipse(667, 539, 170 + 22 * wave, 98 + 16 * wave)
+        graphics.ellipse(667, 539, 85 + 11 * wave, 49 + 8 * wave)
     plane(graphics, BLACK, (565, 493), (858, 437), (858, 470), (565, 528))
     for x in range(40, 132, 23):
         plane(graphics, BLACK, (x, 367), (x + 13, 364), (x + 71, 410), (x + 59, 413))
@@ -211,7 +211,7 @@ def draw_mount(graphics):
     for bolt in range(4):
         for light, size in ((0.73, 4), (0.04, 1.5)):
             graphics.fill(tone(light))
-            graphics.circle(42 + 3 * bolt, 771 + 36 * bolt, size)
+            graphics.circle(42 + 3 * bolt, 771 + 36 * bolt, size / 2)
 
 
 def draw_house(graphics, index, height):
@@ -271,7 +271,7 @@ def draw_marks(graphics):
     graphics.stroke_width(0.6)
     for x in (23, WIDTH - 23):
         for y in (23, HEIGHT - 23):
-            graphics.circle(x, y, 11)
+            graphics.circle(x, y, 5.5)
             graphics.line(x - 9, y, x + 9, y)
             graphics.line(x, y - 9, x, y + 9)
     graphics.line(40, 1004, 858, 1004)

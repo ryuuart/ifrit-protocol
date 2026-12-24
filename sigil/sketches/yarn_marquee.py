@@ -139,7 +139,7 @@ def strip(curve):
             graphics.stroke_width(2)
             graphics.line(x - right, middle - down, x + right, middle + down)
             graphics.stroke_width(0)
-            graphics.circle(x + right, middle + down, 5)
+            graphics.circle(x + right, middle + down, 2.5)
     return draw
 
 

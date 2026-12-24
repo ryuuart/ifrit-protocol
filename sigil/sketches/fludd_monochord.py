@@ -157,12 +157,12 @@ def draw_interval(pen, x, ratio, name, proportion, sounding):
         pen.no_fill()
         pen.stroke("#736d5a")
         pen.stroke_width(0.8)
-        pen.circle(x, 743, 140)
+        pen.circle(x, 743, 70)
         line(pen, left, 753, x + 65, 1.1)
         line(pen, left, 753, stop, 2.4, RED)
         pen.no_stroke()
         pen.fill(RED)
-        pen.circle(stop, 753, 5)
+        pen.circle(stop, 753, 2.5)
         pen.text_align("center")
         write(pen, ratio, x, 794, 21, INK)
         write(pen, name, x, 856, 24, INK, font_style="italic")
@@ -210,7 +210,7 @@ class FluddMonochord:
         pen.stroke("#984d3280")
         pen.stroke_width(0.85)
         for still in range(1, self.partial):
-            pen.circle(*(STRING[0] + (STRING[1] - STRING[0]) * still / self.partial), 9)
+            pen.circle(*(STRING[0] + (STRING[1] - STRING[0]) * still / self.partial), 4.5)
         write(pen, "A living string, read beside the engraved world", 91, 1916, font_style="italic")
         write(pen, f"PARTIAL {self.partial}   /   {self.partial} : 1", 91, 1944, 13, font_family=MONO)
 
@@ -229,6 +229,6 @@ class FluddMonochord:
             pen.no_stroke()
             pen.fill(INK if sounds else "#9b9789")
             for still in np.linspace(left, right, partial + 1):
-                pen.circle(still, y, 4.5)
+                pen.circle(still, y, 2.25)
         write(pen, f"Partial {self.partial} · its nodes remain still as the string moves", 49, 1391,
               font_style="italic")

@@ -60,7 +60,7 @@ def draw_star(opacity=1.0):
     graphics.path(shapes.star(6, inner_radius=0.46, waist=0.05, radius=SIDE / 2, x=WIDTH / 2, y=HEIGHT / 2))
     with graphics.layer(blend_mode="destination-out"):
         graphics.fill("black")
-        graphics.circle(WIDTH / 2, HEIGHT / 2, 0.3 * SIDE)
+        graphics.circle(WIDTH / 2, HEIGHT / 2, 0.15 * SIDE)
     return graphics
 
 

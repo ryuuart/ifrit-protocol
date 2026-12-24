@@ -308,8 +308,8 @@ def instrument(graphics):
         graphics.lines([(middle, 530, middle, 568), (left, 552, right, 552),
                         (left - 4, 556, left + 4, 548), (right - 4, 556, right + 4, 548)])
         for x in (left + 8, right - 8):
-            graphics.circle(x, top - 17, 5)
-            graphics.circle(x, bottom + 17, 5)
+            graphics.circle(x, top - 17, 2.5)
+            graphics.circle(x, bottom + 17, 2.5)
     ray = np.array([(169, 29), (291, 50), (469, 70), (707, 0), (1122, 82), (1490, 104), (1710, 69)])
     graphics.polygon(ray * (1, -1) + (0, axis), closed=False)
     graphics.polygon(ray + (0, axis), closed=False)
