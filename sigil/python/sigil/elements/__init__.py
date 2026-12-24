@@ -68,12 +68,13 @@ HTML here. A document styled by CSS is a :class:`sigil.page.Page`.
 """
 
 from . import paint
-from .tree import Placed, Tree
+from .tree import Tree
 from .counts import Counts
 from .element import Element, box, canvas, column, each, grid, image, row, text
 from .fill import linear, radial, sweep
 from .kind import Kind
-from .layout import LAYOUT, BoxLayout, BoxSettings, Layout, Place
+from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
+from .placed import Place, Placed
 from .shadow import Shadow
 from .sheet import Rule, Sheet, rule
 from .span import Span, span

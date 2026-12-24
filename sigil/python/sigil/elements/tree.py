@@ -28,11 +28,9 @@ from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil.draw import Graphics
-from sigil.geometry import IDENTITY, Transform
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from . import clean
-from . import outline as outlines
 from . import paint as painting
 from . import sheet as sheets
 from . import span as spans
@@ -47,255 +45,11 @@ from .counts import Counts
 from .element import Element, box
 from .ink import CURRENT
 from .kind import TEXT
-from .layout import BoxLayout, Layout, Place
+from .layout import BoxLayout, Layout
+from .placed import Place, Placed
 from .style import INHERITED, ROOT
 
-__all__ = ["Tree", "Placed"]
-
-class Placed:
-    """An element where the tree mounted it, and after layout where it stands.
-
-    A placed element outlives the description it came from: the next
-    description that has the same child at the same place, or with the same
-    key, changes this one and makes no other.
-    """
-
-    __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
-                 "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
-                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
-                 "_located", "_released", "_changing", "_leaving", "_pinned", "__weakref__")
-
-    def __init__(self, tree: "Tree", element: Element, parent: "Placed | None"):
-        #: The description this was last given, or an earlier one that equals
-        #: it in all it holds.
-        self.element = element
-        # The description last given that equals ``element`` in all it
-        # holds, while what is mounted here is what both describe; else
-        # ``None``. Given again, it is known without being compared. It is
-        # let go when another is given, or when anything here is described
-        # or stated otherwise. Each part of a tree keeps its own two, given
-        # when it was last gone into and when it was last passed over, so
-        # parts one in another may keep elements of as many descriptions.
-        self._given: Element | None = None
-        self.parent = parent
-        self.children: list[Placed] = []
-        self._offset = (0.0, 0.0)
-        #: The type and ink in force here: what the element and the rules
-        #: that match it state, over what the element it is in has, every
-        #: length in units.
-        self.inherited: dict = {}
-        #: The element's own paint declarations over those of the rules
-        #: that match it, every length in units. It is the very dict the
-        #: element holds when no rule matches and it states no em or rem,
-        #: so it is read and never written, as :attr:`inherited`, which the
-        #: elements in it share, and :attr:`shows` are: :meth:`set` is how
-        #: a declaration is changed.
-        self.own: dict = element._own
-        #: What the element shows, ``element.content``, with every length
-        #: its spans state in units. It is ``element.content`` itself when
-        #: no span in it states an em or a rem.
-        self.shows = element.content
-        #: The rules of the sheets in force that match the element, weakest
-        #: first: where what it was not given itself came from.
-        self.rules: tuple = ()
-        #: What the element's kind last said its content's size depends on.
-        self.depends: object = None
-        #: The kind's own workings for this element, emptied when
-        #: :attr:`depends` changes.
-        self.state: dict = {}
-        #: The layout's own: whatever it keeps for this element.
-        self.handle = None
-        #: The element's layout settings, over those of the rules that
-        #: match it, as the tree's layout read them: an object of the
-        #: layout's ``Settings`` class. The box layout's hold every length
-        #: in px.
-        self.settings = None
-        #: Where the layout last put the element, from the corner of the
-        #: box it is in. A sketch reads :attr:`bounds`, which is this on
-        #: the surface and is brought up to date first.
-        self.place = Place()
-        self._tree = tree
-        self._origin = (0.0, 0.0)
-        # The sizes of the element's own type and of the root's when the
-        # layout last read its settings: what an em and a rem were times.
-        self._sizes: tuple[float, float] | None = None
-        # The sheets in force here, what the element matched in them, and
-        # the element as the rules that match it state it, when the tree
-        # last stated it.
-        self._scope: sheets.Scope | None = None
-        self._matched: sheets.Matched | None = None
-        self._styled: Element | None = None
-        # What the element it is in passed down when it was last stated:
-        # the type and ink in force there, the sheets in force there, and
-        # the size a rem was times. ``None`` until it is first stated.
-        self._context: tuple | None = None
-        # Whether an element in it was stated anew by ``set`` since it was
-        # last described, so that what is mounted inside it is not what its
-        # element describes.
-        self._altered = False
-        # Whether what it and everything in it record is what they recorded
-        # when last painted, and when it is, the recording kept of them, if
-        # any, and the drawing settings it was recorded under: ``None``
-        # until it is first painted, and ``()`` once it is painted and no
-        # recording is kept.
-        self._clean = False
-        self._kept: _native.Picture | None = None
-        self._kept_under: tuple | None = None
-        # What a texture of the recording kept is, once a live paint asked,
-        # or a mark that the recording was not painted since it was made.
-        self._part = None
-        # How the textures of its recordings fared.
-        self._past = None
-        # The place it had when the tree last worked out where it stands.
-        self._located: Place | None = None
-        # Whether the tree let it go, so that layout no longer places it.
-        self._released = False
-        # What of it is changing over time, once it states that anything does.
-        self._changing: Changing | None = None
-        # Whether no description holds it any longer and it is on its way
-        # to its ``ending_style``; and where it stood, as settings, when
-        # that takes it out of the flow.
-        self._leaving = False
-        self._pinned: dict = {}
-
-    @property
-    def key(self):
-        return self.element.key
-
-    @property
-    def leaving(self) -> bool:
-        """Whether no description holds the element any longer, and it is still changing to its ``ending_style``."""
-        return self._leaving
-
-    @property
-    def offset(self) -> tuple[float, float]:
-        """How far, across and down, the element and everything in it is painted from where layout put it.
-
-        It lasts until a description is rendered again.
-        """
-        return self._offset
-
-    @offset.setter
-    def offset(self, moved: tuple[float, float]) -> None:
-        if self._released:
-            _refuse_released("offset")
-        if not clean.same(moved, self._offset):
-            clean.moved(self)
-        self._offset = moved
-        self._tree._offsets.add(self)
-
-    @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the element's box, border included, on the surface."""
-        if self._released:
-            _refuse_released("bounds")
-        self._tree.lay_out()
-        return (self._origin[0], self._origin[1], self.place.width, self.place.height)
-
-    @property
-    def padding(self) -> tuple[float, float, float, float]:
-        """The padding layout resolved, as ``(top, right, bottom, left)``."""
-        if self._released:
-            _refuse_released("padding")
-        self._tree.lay_out()
-        return self.place.padding
-
-    @property
-    def border(self) -> tuple[float, float, float, float]:
-        """The border widths layout resolved, as ``(top, right, bottom, left)``."""
-        if self._released:
-            _refuse_released("border")
-        self._tree.lay_out()
-        return self.place.border
-
-    @property
-    def inner(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the room inside the border and padding, from the box's own corner.
-
-        This is the rectangle a kind paints its content in.
-        """
-        if self._released:
-            _refuse_released("inner")
-        _, _, width, height = self.bounds
-        (pad_top, pad_right, pad_bottom, pad_left), (top, right, bottom, left) = self.place.padding, self.place.border
-        return (left + pad_left, top + pad_top,
-                max(0.0, width - left - pad_left - right - pad_right),
-                max(0.0, height - top - pad_top - bottom - pad_bottom))
-
-    @property
-    def outline(self) -> _native.Path:
-        """The element's outline as a path, from its box's own top left corner.
-
-        It is the shape the element declares, in its box, or with none the
-        box with its corners rounded. The element's fill, border and
-        shadows follow it, and what the element holds is cut to it where
-        the element cuts off what runs over.
-        """
-        if self._released:
-            _refuse_released("outline")
-        return outlines.of(self)
-
-    @property
-    def content(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the room inside the border and padding, on the surface."""
-        if self._released:
-            _refuse_released("content")
-        x, y, width, height = self.inner
-        return (self._origin[0] + x, self._origin[1] + y, width, height)
-
-    @property
-    def transform(self) -> Transform:
-        """How the element is painted from where layout put it: what its transform declarations come to.
-
-        It maps a point of the element's box, from the box's own top left
-        corner, to where that point is painted. The identity for an
-        element that states none.
-        """
-        if self._released:
-            _refuse_released("transform")
-        _, _, width, height = self.bounds
-        moved = transforming.matrix(self.own, width, height, self.place.x, self.place.y)
-        return IDENTITY if moved is None else moved
-
-    @property
-    def ink(self):
-        """What the element's text is painted in: its own ink, or that of the element it is in."""
-        return self.inherited["ink"]
-
-    @property
-    def text(self) -> typesetting.Layout | None:
-        """A text element's text as it is set in the room layout gave it: its lines and every glyph."""
-        if self._released:
-            _refuse_released("text")
-        return self._tree._text_of(self)
-
-    def set(self, *, content=None, **declared) -> None:
-        """States declarations of this element anew where it is mounted, with no new description.
-
-        The element keeps its children and its place; ``None`` takes a
-        declaration back, and ``content`` replaces what the element shows,
-        such as a text's string. This is how what was described once is
-        changed afterwards. What the element holds is stated again only
-        where what the element passes down to it changed, and nothing else
-        in the tree is visited. A later description given to the tree
-        brings the element back to what that description says.
-        """
-        if self._released:
-            _refuse_released("set")
-        self._tree._refuse_while_busy("placed.set")
-        self._tree._restate(self, self.element.restated(content=content, **declared))
-
-    def paint_own(self, graphics: Graphics) -> None:
-        """Paints the element's box and what it shows, with the box's top left corner at the origin.
-
-        This is what an element with no ``paint`` of its own is painted
-        by, so a ``paint`` function calls it to add to the usual painting
-        and leaves it out to replace it.
-        """
-        self._tree._paint_own(self, graphics)
-
-    def __repr__(self) -> str:
-        return f"<placed {self.element!r}>"
+__all__ = ["Tree"]
 
 
 class Tree:
@@ -1229,12 +983,6 @@ def _refuse_no_place(layout: Layout, placed: Placed) -> None:
             wrong = ValueError
     raise wrong(f"{type(layout).__name__} gives {placed.element!r} the place {place!r}: a place is a Place of finite "
                 f"numbers, such as Place(x, y, width, height)")
-
-
-def _refuse_released(asked: str) -> None:
-    """Refuses what is asked of an element its tree let go, which layout no longer places."""
-    raise ValueError(f"'{asked}' is asked of an element no longer mounted: a later description left it out, "
-                     f"or a render that raised let everything go")
 
 
 def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Matched, sizes: tuple):

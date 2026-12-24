@@ -28,7 +28,6 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
-from typing import NamedTuple
 
 from sigil import _native
 from sigil import text as typesetting
@@ -41,35 +40,10 @@ from .containing import Containing
 from .flows import Flows
 from .kept import Kept
 from .kind import TEXT
+from .placed import Place
 from .style import INHERITED, ROOT
 
-__all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout", "Place"]
-
-_NO_EDGES = (0.0, 0.0, 0.0, 0.0)
-
-
-class Place(NamedTuple):
-    """Where a layout put an element: its box from the corner of the box it is in.
-
-    ``padding`` and ``border`` are how far the element's content stands in
-    from each side, as ``(top, right, bottom, left)``. A layout with no
-    such notion leaves them zero. ``z`` is how near the element stands
-    among the others in the same box: of two, the one with the greater
-    ``z`` is painted over the other and is the one a point hits, and equal
-    ones keep the tree's order. A layout that places in the plane leaves
-    it zero.
-
-    A place is a tuple with names: two are equal when every field is, and
-    ``place._replace(z=1)`` is another with one field changed.
-    """
-
-    x: float = 0.0
-    y: float = 0.0
-    width: float = 0.0
-    height: float = 0.0
-    padding: tuple[float, float, float, float] = _NO_EDGES
-    border: tuple[float, float, float, float] = _NO_EDGES
-    z: float = 0.0
+__all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout"]
 
 
 class Layout:
