@@ -14,10 +14,10 @@ import dataclasses
 from typing import NamedTuple
 from weakref import WeakKeyDictionary
 
-from .between import mixing
+from .between import mixing, mixing_by_value
 from .clean import same
 from .covering import SIDES
-from .style import INHERITED
+from .style import READ
 from .transition import Plan, Timing
 
 __all__ = ["Changing", "Values"]
@@ -36,24 +36,27 @@ def _side(every: str | None, index: int) -> str | None:
     return parts[index] if index < len(parts) else parts[index - 2] if index - 2 in range(len(parts)) else parts[0]
 
 
-
 class Values(NamedTuple):
-    """An element's declarations in their three groups: the type and ink in force, its own paint, and its layout's settings."""
+    """An element's declarations in their three groups: the type and ink in force, its own paint, and its layout's settings.
+
+    One is asked for by its group and its name, such as ``("own", "fill")``:
+    a kind may declare a name that is a layout setting's too, or one of the
+    type's, and the two are then two declarations.
+    """
 
     inherited: dict
     own: dict
     settings: object
 
-    def get(self, name: str):
+    def get(self, declaration: tuple[str, str]):
         """The value of a declaration, or ``None`` where it is not stated.
 
         One side's that is not stated is that side of what is stated for
         every side.
         """
-        if name in self.own:
-            return self.own[name]
-        if name in INHERITED:
-            return self.inherited.get(name)
+        group, name = declaration
+        if group != "settings":
+            return getattr(self, group).get(name)
         value = getattr(self.settings, name, None)
         if value is None and name in _ONE_SIDE:
             every, index = _ONE_SIDE[name]
@@ -62,22 +65,24 @@ class Values(NamedTuple):
 
     def replaced(self, values: dict) -> "Values":
         """These with some declarations at other values, ``None`` for one not stated."""
-        inherited, own, settings = {}, {}, {}
-        for name, value in values.items():
-            (inherited if name in INHERITED else settings if name in _settings(self.settings) else own)[name] = value
-        return Values(_over(self.inherited, inherited), _over(self.own, own),
+        groups: dict[str, dict] = {"inherited": {}, "own": {}, "settings": {}}
+        for (group, name), value in values.items():
+            groups[group][name] = value
+        settings = groups["settings"]
+        return Values(_over(self.inherited, groups["inherited"]), _over(self.own, groups["own"]),
                       type(self.settings)(**{**_settings(self.settings), **settings}) if settings else self.settings)
 
-    def differing(self, other: "Values") -> set[str]:
-        """The names of the declarations two hold otherwise."""
-        names = set()
-        for one, another in ((self.inherited, other.inherited), (self.own, other.own),
-                             (self.settings, other.settings)):
+    def differing(self, other: "Values") -> set[tuple[str, str]]:
+        """The declarations two hold otherwise, each by its group and its name."""
+        found = set()
+        for group in ("inherited", "own", "settings"):
+            one, another = getattr(self, group), getattr(other, group)
             if one is not another:
-                if one is self.settings:
+                if group == "settings":
                     one, another = _settings(one), _settings(another)
-                names.update(name for name in one.keys() | another.keys() if not same(one.get(name), another.get(name)))
-        return names
+                found.update((group, name) for name in one.keys() | another.keys()
+                             if not same(one.get(name), another.get(name)))
+        return found
 
 
 # The names an object of each class of settings is made from, which are asked for in every frame a setting moves in.
@@ -123,9 +128,9 @@ class _Run:
             else self.mixed(self.eased(now))
 
 
-def _discrete(name: str, start, end):
+def _discrete(declaration: tuple[str, str], start, end):
     """One value and then the other, the change half way; an element is displayed for as long as either value has it so."""
-    if name == "display" and "none" in (start, end):
+    if declaration == ("settings", "display") and "none" in (start, end):
         return lambda amount: end if start == "none" else start
     return lambda amount: start if amount < 0.5 else end
 
@@ -144,8 +149,9 @@ class Changing:
     def __init__(self):
         self.target: Values | None = None
         self.plan: Plan | None = None
-        self._held: dict[str, object] = {}
-        self._runs: dict[str, _Run] = {}
+        # Each by the group and the name of its declaration.
+        self._held: dict[tuple[str, str], object] = {}
+        self._runs: dict[tuple[str, str], _Run] = {}
 
     @property
     def under_way(self) -> bool:
@@ -167,24 +173,28 @@ class Changing:
         held = self._held
         if not following:
             held = {}
-            for name in shown.differing(target) | self._runs.keys():
-                value = shown.get(name)
+            for declaration in shown.differing(target) | self._runs.keys():
+                value, name = shown.get(declaration), declaration[1]
                 timing = None if plan is None or name in at_once else plan.of(name)
-                run = self._runs.get(name)
-                if timing is not None and (run is not None and same(run.end, target.get(name))
-                                           or self._mixing(name, value, timing, shown) is not None):
-                    held[name] = value
+                run = self._runs.get(declaration)
+                if timing is not None and (run is not None and same(run.end, target.get(declaration))
+                                           or self._mixing(declaration, value, timing, shown) is not None):
+                    held[declaration] = value
                 else:
-                    self._runs.pop(name, None)
+                    self._runs.pop(declaration, None)
             self._held = held
         elif self._runs:
-            held = {name: shown.get(name) for name in self._runs} | held
+            held = {declaration: shown.get(declaration) for declaration in self._runs} | held
         return target.replaced(held) if held else target
 
-    def _mixing(self, name: str, value, timing: Timing, shown: Values | None = None):
-        ink, end = self.target.inherited.get("ink"), self.target.get(name)
-        mixed = mixing(name, value, end, (ink if shown is None else shown.inherited.get("ink"), ink))
-        return _discrete(name, value, end) if mixed is None and timing.discrete else mixed
+    def _mixing(self, declaration: tuple[str, str], value, timing: Timing, shown: Values | None = None):
+        ink, end = self.target.inherited.get("ink"), self.target.get(declaration)
+        inks = (ink if shown is None else shown.inherited.get("ink"), ink)
+        group, name = declaration
+        # A name only its kind knows, though a setting may be called so too, is known by its values alone.
+        mixed = (mixing_by_value(value, end, inks) if group == "own" and name not in READ
+                 else mixing(name, value, end, inks))
+        return _discrete(declaration, value, end) if mixed is None and timing.discrete else mixed
 
     def at(self, now: float | None) -> Values:
         """What the element shows ``now``, in seconds, what was held having begun; with no time there is, what it states."""
@@ -192,31 +202,31 @@ class Changing:
             self._held, self._runs = {}, {}
             return self.target
         held, self._held = self._held, {}
-        for name, value in held.items():
-            self._begin(name, value, now)
+        for declaration, value in held.items():
+            self._begin(declaration, value, now)
         values = {}
-        for name, run in list(self._runs.items()):
+        for declaration, run in list(self._runs.items()):
             if now >= run.begins + run.duration:
-                del self._runs[name]
+                del self._runs[declaration]
             else:
-                values[name] = run.at(now)
+                values[declaration] = run.at(now)
         return self.target.replaced(values) if values else self.target
 
-    def _begin(self, name: str, value, now: float) -> None:
+    def _begin(self, declaration: tuple[str, str], value, now: float) -> None:
         """Begins the change of one declaration from the value it has, or turns the one under way."""
-        run, end, timing = self._runs.get(name), self.target.get(name), self.plan.of(name)
+        run, end, timing = self._runs.get(declaration), self.target.get(declaration), self.plan.of(declaration[1])
         if run is not None:
             if same(run.end, end):
                 return
             value = run.at(now)
-        mixed = None if same(value, end) else self._mixing(name, value, timing)
+        mixed = None if same(value, end) else self._mixing(declaration, value, timing)
         if mixed is None:
-            self._runs.pop(name, None)
+            self._runs.pop(declaration, None)
         elif run is not None and same(run.turned, end):
             share = min(1.0, max(0.0, abs(run.eased(now) * run.share + 1.0 - run.share)))
             if share > 0.0:
-                self._runs[name] = _Run(value, end, mixed, timing, now, run.end, share)
+                self._runs[declaration] = _Run(value, end, mixed, timing, now, run.end, share)
             else:
-                del self._runs[name]
+                del self._runs[declaration]
         else:
-            self._runs[name] = _Run(value, end, mixed, timing, now, value)
+            self._runs[declaration] = _Run(value, end, mixed, timing, now, value)

@@ -18,6 +18,11 @@ A value an element does not state is mixed as the one it then has: an
 ``opacity`` as 1, a ``fill`` as transparent. An easing may carry a value
 past either end, and one with a range is held in it. A count, such as
 ``column_count``, passes through whole numbers.
+
+A name a kind of the sketch's own declares says nothing of what it holds,
+so :func:`mixing_by_value` goes by its two values: two that are colours,
+one of them at least written as text, are mixed as colours, and numbers,
+lists and CSS text as they are for any other declaration.
 """
 
 from __future__ import annotations
@@ -35,7 +40,7 @@ from .ink import CURRENT, several
 from .shadow import Shadow
 from .stroke import Stroke
 
-__all__ = ["mixing"]
+__all__ = ["mixing", "mixing_by_value"]
 
 _CENTRE = ((0.5, True), (0.5, True))
 _NOTHING = (0.0, 0.0, 0.0, 0.0)
@@ -78,8 +83,8 @@ _SIDED = frozenset({"margin", "padding", "inset", "border_width"})
 
 # A colour's functions that are not mixed in sRGB.
 _WIDE = re.compile(r"\s*(?:ok)?(?:lab|lch)\(|\s*color\(|\s*color-mix\(", re.I)
-# A number standing on its own in CSS text, and its unit.
-_NUMBER = re.compile(r"(?<![\w.\-])([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z%]*)(?![\w.])")
+# A number standing on its own in CSS text, and its unit; the digits of a colour written as ``#`` are none.
+_NUMBER = re.compile(r"(?<![\w.\-#])([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z%]*)(?![\w.])")
 
 Mixing = Callable[[float], object]
 
@@ -121,6 +126,21 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
     if isinstance(start, str) and isinstance(end, str):
         return None if name in ("family", "features") or _LINES.match(name) else _text(name, start, end)
     return _numbers(start, end, _LEAST.get(name, -math.inf), _MOST.get(name, math.inf))
+
+
+def mixing_by_value(start, end, inks: tuple = (None, None)) -> Mixing | None:
+    """What lies between two values of a declaration of which nothing but the values is known, as :func:`mixing` has it.
+
+    Four numbers may be a colour or four of anything, so two lists of
+    them are mixed as numbers.
+    """
+    if isinstance(start, str) or isinstance(end, str):
+        if _reads_as_colour(start) and _reads_as_colour(end):
+            return _colours(start, end, inks)
+        return _text("", start, end) if isinstance(start, str) and isinstance(end, str) else None
+    if isinstance(start, tuple) and isinstance(end, tuple) and len(start) == len(end) and start:
+        return _together([mixing_by_value(one, other, inks) for one, other in zip(start, end)])
+    return _numbers(start, end)
 
 
 def _unstated(name: str):
@@ -169,6 +189,17 @@ def _distance(start: tuple, end: tuple) -> Mixing | None:
 def _is_colour(value) -> bool:
     return isinstance(value, str) or (isinstance(value, tuple) and len(value) in (3, 4)
                                       and all(_is_number(part) for part in value))
+
+
+def _reads_as_colour(value) -> bool:
+    """Whether a value is one a colour is written as, or the ink's own name."""
+    if not _is_colour(value):
+        return False
+    try:
+        colors.rgba(value)
+    except ValueError:
+        return value == CURRENT
+    return True
 
 
 def _colours(start, end, inks: tuple) -> Mixing | None:
