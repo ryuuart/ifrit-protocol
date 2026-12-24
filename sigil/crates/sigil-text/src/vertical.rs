@@ -200,6 +200,7 @@ impl Layout {
                 ascent: line.ascent,
                 descent: line.descent,
                 middle: *middle,
+                kept: line.kept,
                 hung: line.hung,
             })
             .collect::<Vec<_>>();
@@ -209,6 +210,8 @@ impl Layout {
             lines,
             runs,
             decorations: Vec::new(),
+            annotations: Vec::new(),
+            bases: self.bases,
             boxes,
             overflow: self.overflow,
             vertical: true,

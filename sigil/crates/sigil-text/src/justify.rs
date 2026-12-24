@@ -31,7 +31,7 @@ pub enum TextJustify {
 impl TextJustify {
     /// Whether room opens between two things that stand side by side on a
     /// line, each the first character of a cluster, or none for a box.
-    fn opens_between(self, left: Option<char>, right: Option<char>) -> bool {
+    pub(crate) fn opens_between(self, left: Option<char>, right: Option<char>) -> bool {
         match self {
             Self::None => false,
             Self::InterWord => left.is_some_and(is_separator),

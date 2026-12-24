@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use icu_properties::{CodePointMapData, CodePointSetData};
-use icu_properties::props::{EmojiPresentation, GeneralCategory, LineBreak, Script, VerticalOrientation};
+use icu_properties::props::{DefaultIgnorableCodePoint, EmojiPresentation, GeneralCategory, GeneralCategoryGroup, LineBreak, Script, VerticalOrientation};
 use icu_properties::script::ScriptWithExtensions;
 use icu_segmenter::options::{LineBreakOptions, WordBreakInvariantOptions};
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter, WordSegmenter};
@@ -84,6 +84,31 @@ pub(crate) fn is_ideographic(character: char) -> bool {
             | '\u{1AFF0}'..='\u{1B16F}'
             | '\u{20000}'..='\u{3FFFD}'
     )
+}
+
+/// Whether a character is one of the two sets of kana, the mark that lengthens
+/// one among them, or a kana of half the width.
+pub(crate) fn is_kana(character: char) -> bool {
+    matches!(
+        character,
+        '\u{3041}'..='\u{309F}'
+            | '\u{30A1}'..='\u{30FF}'
+            | '\u{31F0}'..='\u{31FF}'
+            | '\u{FF66}'..='\u{FF9F}'
+            | '\u{1AFF0}'..='\u{1B16F}'
+    )
+}
+
+/// Whether a character is a mark that parts or encloses text: one of Unicode's
+/// categories of punctuation.
+pub(crate) fn is_punctuation(character: char) -> bool {
+    GeneralCategoryGroup::Punctuation.contains(CodePointMapData::<GeneralCategory>::new().get(character))
+}
+
+/// Whether a character shows nothing and takes no room where a face has no
+/// glyph for it, as a joiner does.
+pub(crate) fn is_ignorable(character: char) -> bool {
+    CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(character)
 }
 
 /// Whether a character is of a script whose letters join, so that room

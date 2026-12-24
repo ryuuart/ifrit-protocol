@@ -45,7 +45,8 @@ of it, and what a letter's capital is. The places a word may be hyphenated are t
   not, while decorations stay smooth.
 - A **`Layout`** is the result: `Line`s with their baselines, and how far
   their faces reach above and below them; `Run`s the picture records as
-  glyph runs; the `Decoration`s drawn under, over and through them; `glyphs()`,
+  glyph runs; the `Decoration`s drawn under, over and through them; the
+  `Annotation`s set small beside them; `glyphs()`,
   each glyph's position, advance, cluster and word; and `rooms()`, where along
   its line the room of each starts and ends, the spacing and what justifying
   adds after it included. A line's `left`
@@ -53,8 +54,8 @@ of it, and what a letter's capital is. The places a word may be hyphenated are t
   that hangs off its end is in neither.
 
 `Layout::draw` records the whole layout into a picture under a transform:
-the lines under and over the letters, then the letters, and the lines through
-them last.
+the lines under and over the letters, then the letters, the lines through
+them, and last what is set beside them.
 `Layout::draw_in` records it in a paint of the caller's own, with the letters
 filled or stroked.
 Each run is in the colour its style gave it, and `Run::colored_by` says
@@ -80,16 +81,17 @@ first setting asks the `Fonts` for it, and the lines last broken are read as
 they are when the same ones are asked for next. `ShapedParagraph::measure`
 breaks the lines and reads no glyph: it answers the width and the height
 `ShapedParagraph::layout` would, or `None` for text whose size is only known
-once it is set, such as justified text, text in columns or text cut short.
+once it is set, such as justified text, text in columns, text cut short or
+text with a ruby.
 
 - **What is kept** is the text shaped, and for text set with
   `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
   are taken with no alignment and no indent so they serve any.
 - **What names it** is exactly what shaping reads: the text, the
   `Style`, the `Span`s, the characters kept from a line's edges, the boxes
-  in its lines, whether the writing mode is vertical, and which way the text
-  reads. Two
-  paragraphs whose seven are equal, numbers by their bits, share what is
+  in its lines, its rubies with what each annotation is set in, whether the
+  writing mode is vertical, and which way the text reads. Two
+  paragraphs whose eight are equal, numbers by their bits, share what is
   kept; any other difference does not reach shaping. A text is found by
   a hash of them and then compared with them in full, so another
   text's shaping is never handed back.
@@ -240,6 +242,63 @@ text along the other side, and a line through it down the middle. Text that
 lies on its side from end to end (`TextOrientation::Sideways`) has them where a
 line across does, turned with it, or past what its face reaches where a side is
 named.
+
+## Ruby
+
+`Paragraph::ruby` sets short texts small beside parts of the text, as HTML's
+`ruby` and `rt` do: how a word is read, or what it means. Each **`Ruby`** is
+one pair, the bytes of its base and the text of its annotation, which is no
+part of the paragraph's own. A word whose characters are each read is as many
+pairs side by side, and one read as a whole is one pair over all of it. Two
+pairs over the same bytes are two annotations of one base, and one may hold
+others within it. A ruby whose base is empty, starts or ends inside a character
+or holds a line break is not set, and the last two are reported once.
+
+An annotation is in the style of its base at half the size, with what the
+`Ruby`'s own `Partial` states laid over that, so its `size` there is in the
+text's units and its colour, its face and its spacing may be its own. It takes no
+line under, over or through it from its base, and is one line whatever its
+text holds. The rest is said by three properties of a `Style`, a span or a
+`Ruby`, named as those of CSS are:
+
+- **`ruby_position`** is the side it is on: `Over` the base, or at the right of
+  a column, `Under` it, or at the left of a column, or by turns
+  (`Alternate`), so that a second annotation of one base is under it. Of two on one side
+  the one over more stands past the other.
+- **`ruby_align`** is how the narrower of the two stands in the room of the
+  wider. Room opens between two characters where a justified line has it open,
+  which is beside those Chinese and Japanese are written in and after a space:
+  `SpaceAround` leaves as much at the two ends together as in each gap, and at
+  neither end more than the size of its type; `SpaceBetween` leaves none at the ends; `Start` and
+  `Center` open no gap, and what has none to open, as a word in Latin letters,
+  is centred.
+- **`ruby_overhang`** is whether an annotation wider than its base stands over
+  what is beside the base, as far as the base stands clear of the annotation's
+  ends and no farther than half the size of its type. With `Auto` it does over
+  kana, the marks of Chinese and Japanese, and white space, and not over Han
+  characters or letters, which it would seem to be read as; browsers do not
+  agree on this. `Spaces` is over white space alone and `None` over nothing. It
+  never stands over another base, a box, or past an end of its line.
+
+No line breaks within a base, and one may break before it and after it where
+it might between the same characters without the ruby. The ellipsis takes a base
+whole. A base longer than its line stands past the end.
+
+An annotation stands on the square of the type of its base, as tall as the
+size of that, and is as tall as its own size, or in the middle of its own
+`line_height` where its `Partial` states one. The height of a line does not change for it while the line is
+as tall as the text and all that is beside it, even where the annotation then
+reaches out of the box of the line, since the lines beside keep the same room.
+A line that is lower is opened, on the side that is short, by what it lacks,
+and no other line is, the first of a text as any other. In a flow the
+room is asked for with the line, so an annotation stands clear of what a flow
+cuts out.
+
+`Layout::annotations` holds what comes of it, an **`Annotation`** for each base
+that is set, with its line, the bytes of the base, its glyph runs and the room it takes.
+They are drawn with the layout and are in `Layout::outline`, but are not among its
+`runs` nor its `glyphs()`. One takes the colour the base's span states, and is
+painted with it, unless it states a colour itself.
 
 ## What a family has no face or no character for
 
@@ -477,7 +536,7 @@ the text the caller gave.
 
 `Paragraph::line_margin` is room kept clear before every line and after
 every line that another follows, for what an author sets there. It is no
-part of a line's box.
+part of a line's box, and is besides what a line is opened by for a ruby.
 
 ## Which way a text reads
 
@@ -656,6 +715,23 @@ crate's `src/installed.rs`.
   is a layout placed with `Layout::along`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
   carry no underline.
+- An annotation is drawn with its whole layout only: glyphs placed one by one,
+  or along a curve, have none.
+- Two pairs side by side are aligned each by itself. The CSS `ruby-merge`,
+  which sets the annotations of a word as one where they do not fit one by
+  one, is not read, nor is the `inter-character` of `ruby-position`, which
+  stands an annotation in a column after each character of a line across.
+- A base that holds text of both directions has its annotation from its first
+  character to its last, which may not be all of it.
+- A line of a flow that holds several faces or sizes is asked for room for
+  its annotations as if its baseline were where that of the first base alone
+  puts it: `break_next_with_length` in Parley says how tall a line is and not
+  where its baseline came to, and would need to return its `LineBreakData`. A
+  test should assert that in a line with one word three times as large the
+  annotation of a small one ends within the line's box.
+- Notes set in two small lines within a line (warichu) are not made here. An
+  author keeps the room of one with an `InlineBox` and draws two layouts there,
+  and such a note does not run on from one line into the next.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
 - A weight two hundred or less above that of the nearest face is set in that

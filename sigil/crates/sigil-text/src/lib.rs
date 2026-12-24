@@ -11,6 +11,7 @@
 
 mod adjust;
 mod along;
+mod annotation;
 mod band;
 mod breaking;
 mod clamp;
@@ -56,6 +57,8 @@ mod whitespace;
 mod wrap;
 
 pub use along::{Along, Distance, LengthAdjust, Side, TextAnchor};
+pub use annotation::Annotation;
+pub use annotation::ruby::{Ruby, RubyAlign, RubyOverhang, RubyPosition};
 pub use breaking::{OverflowWrap, TextWrapMode, WordBreak};
 pub use decoration::{
     Decoration, DecorationLine, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness,

@@ -8,6 +8,7 @@
 
 use std::ops::Range;
 
+use crate::annotation::ruby::Base;
 use crate::hyphen::{Hyphen, SOFT_HYPHEN};
 use crate::tabs::Tab;
 use crate::{Layout, Run};
@@ -20,6 +21,22 @@ pub(crate) struct Kern {
     /// The byte between the two: where the later of them starts.
     pub between: usize,
     pub by: f32,
+}
+
+/// The room a character or a box is given at either side of it, as the base of a
+/// ruby is under an annotation wider than it is, or loses when below zero.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Opening {
+    /// The bytes of the character, its marks among them.
+    pub at: Range<usize>,
+    /// Its place among the boxes of the text, where it is one.
+    pub object: Option<usize>,
+    /// Room at the left of it moves it, and room at the right what follows it.
+    pub left: f32,
+    pub right: f32,
+    /// The byte another starts at that must be on the line after what is before
+    /// it, where the room is given only then.
+    pub between: Option<usize>,
 }
 
 /// A full-width mark that is another width at the edge of a line than it is
@@ -62,16 +79,34 @@ pub(crate) struct Adjustments {
     /// Whether letters are set in another width than their face's, which is
     /// taken from them as the lines are read.
     scaled: bool,
+    /// The room given wherever its character is, and that given only where two
+    /// are on one line, by the byte that is between.
+    openings: Vec<Opening>,
+    overlaps: Vec<Opening>,
+    /// What the rubies of the text stand on.
+    bases: Vec<Base>,
 }
 
 impl Adjustments {
     pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>, halves: Vec<Half>, tabs: Vec<Tab>, scaled: bool) -> Self {
         kerns.sort_by_key(|kern| kern.between);
-        Self { kerns, hyphens, halves, tabs, scaled }
+        Self { kerns, hyphens, halves, tabs, scaled, ..Self::default() }
+    }
+
+    /// Gives the characters of the text room besides, for what stands on
+    /// `bases`.
+    pub(crate) fn open(&mut self, mut openings: Vec<Opening>, mut overlaps: Vec<Opening>, bases: Vec<Base>) {
+        openings.sort_by_key(|opening| opening.at.start);
+        overlaps.sort_by_key(|opening| opening.between);
+        (self.openings, self.overlaps, self.bases) = (openings, overlaps, bases);
+    }
+
+    pub(crate) fn bases(&self) -> &[Base] {
+        &self.bases
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        !self.scaled && self.kerns.is_empty() && self.hyphens.is_empty() && self.halves.is_empty() && self.tabs.is_empty()
+        self.is_for_breaks_alone() && self.hyphens.is_empty() && self.halves.is_empty()
     }
 
     pub(crate) fn is_scaled(&self) -> bool {
@@ -80,7 +115,7 @@ impl Adjustments {
 
     /// Whether lines that end only where the text says so are given nothing.
     pub(crate) fn is_for_breaks_alone(&self) -> bool {
-        !self.scaled && self.kerns.is_empty() && self.tabs.is_empty()
+        !self.scaled && self.kerns.is_empty() && self.tabs.is_empty() && self.openings.is_empty()
     }
 
     /// The mark at a byte, where it is one that changes at a line's edge.
@@ -117,6 +152,30 @@ impl Adjustments {
         self.kerns_within(text).iter().map(|kern| kern.by).sum()
     }
 
+    /// The openings of a line, or of a piece of one, that holds the bytes in
+    /// `text`.
+    pub(crate) fn opened_within(&self, text: &Range<usize>) -> impl Iterator<Item = &Opening> {
+        let from = self.openings.partition_point(|opening| opening.at.start < text.start);
+        let to = self.openings.partition_point(|opening| opening.at.start < text.end);
+        let after = self.overlaps.partition_point(|opening| opening.between <= Some(text.start));
+        let before = self.overlaps.partition_point(|opening| opening.between < Some(text.end));
+        self.openings[from..to.max(from)].iter().chain(&self.overlaps[after..before.max(after)])
+    }
+
+    /// Every opening, each by the byte what it counts with starts at or ends
+    /// before.
+    pub(crate) fn openings(&self) -> impl Iterator<Item = (usize, f32)> {
+        let own = self.openings.iter().map(|opening| (opening.at.start + 1, opening));
+        let overlaps = self.overlaps.iter().filter_map(|opening| Some((opening.between?, opening)));
+        own.chain(overlaps).map(|(before, opening)| (before, opening.left + opening.right))
+    }
+
+    /// How much wider the pairs and the openings within the bytes in `text` make
+    /// it.
+    pub(crate) fn given_within(&self, text: &Range<usize>) -> f32 {
+        self.kerned_within(text) + self.opened_within(text).map(|opening| opening.left + opening.right).sum::<f32>()
+    }
+
     /// The hyphen a line that holds the bytes in `text` ends in, where it is
     /// not one of Parley's.
     pub(crate) fn hyphen_after(&self, text: &Range<usize>) -> Option<&Hyphen> {
@@ -140,6 +199,10 @@ impl Adjustments {
         }
         if let Some((at, by)) = due.start {
             layout.move_mark(index, at, by);
+        }
+        let openings: Vec<&Opening> = self.opened_within(&text).collect();
+        if !openings.is_empty() {
+            layout.open(index, &openings);
         }
         layout.lines[index].width - before
     }
@@ -187,6 +250,77 @@ impl Layout {
             placed.x += before.checked_sub(1).map_or(0.0, |last| ends[last].1);
         }
         self.lines[line].width += moved;
+    }
+
+    /// Gives characters and boxes of a line the room `openings` says at either
+    /// side of them, and moves what is to the right of each out of its way.
+    fn open(&mut self, line: usize, openings: &[&Opening]) {
+        let first = self.runs.partition_point(|run| run.line < line);
+        let last = self.runs.partition_point(|run| run.line <= line);
+        let mut in_order: Vec<usize> = (0..openings.len()).collect();
+        in_order.sort_by_key(|index| openings[*index].at.start);
+        // The openings a byte has a part in.
+        let of = |byte: usize| {
+            let from = in_order.partition_point(|index| openings[*index].at.end <= byte);
+            in_order[from..].iter().copied().take_while(move |index| openings[*index].at.start <= byte)
+        };
+        // 1. Where what each is for starts and ends, and the last of its glyphs
+        //    that advances, which the room counts with as letter spacing does.
+        let mut rooms = vec![(f32::INFINITY, f32::NEG_INFINITY); openings.len()];
+        let mut closing: Vec<Option<(usize, usize)>> = vec![None; openings.len()];
+        for (offset, run) in self.runs[first..last].iter().enumerate() {
+            for (index, ((start, advance), byte)) in run.starts().iter().zip(&run.advances).zip(&run.text).enumerate() {
+                for own in of(*byte) {
+                    let (from, to) = &mut rooms[own];
+                    if start + advance > *to || closing[own].is_none() && *advance > 0.0 {
+                        closing[own] = Some((first + offset, index));
+                    }
+                    (*from, *to) = (from.min(*start), to.max(start + advance));
+                }
+            }
+        }
+        for placed in self.boxes.iter().filter(|placed| placed.line == line) {
+            for (_, room) in openings.iter().zip(&mut rooms).filter(|(opening, _)| opening.object == Some(placed.index)) {
+                *room = (placed.x, placed.x + placed.width);
+            }
+        }
+        // 2. How far what stands at `x` moves: past the room of every one that
+        //    ends there or before.
+        let mut ends: Vec<(f32, f32)> = openings.iter().zip(&rooms).map(|(opening, (_, end))| (*end, opening.left + opening.right)).collect();
+        ends.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let mut all = 0.0;
+        for (_, by) in &mut ends {
+            all += *by;
+            *by = all;
+        }
+        let moved = |x: f32| ends.partition_point(|(end, _)| *end <= x + 0.01).checked_sub(1).map_or(0.0, |last| ends[last].1);
+        // 3. A character with its marks moves as its start does, and its ink by
+        //    the room at its left besides.
+        for run in &mut self.runs[first..last] {
+            let mut starts = run.starts().into_owned();
+            for (index, start) in starts.iter_mut().enumerate() {
+                let byte = run.text[index];
+                let by = moved(of(byte).next().map_or(*start, |own| rooms[own].0));
+                let left: f32 = of(byte).map(|own| openings[own].left).sum();
+                *start += by;
+                run.glyphs.glyphs[index].x += by;
+                match &mut run.upright {
+                    Some(offsets) => offsets[index].1 += left,
+                    None => run.glyphs.glyphs[index].x += left,
+                }
+            }
+            run.starts = Some(starts);
+        }
+        for (opening, closing) in openings.iter().zip(closing) {
+            if let Some((run, index)) = closing {
+                self.runs[run].advances[index] += opening.left + opening.right;
+            }
+        }
+        for placed in self.boxes.iter_mut().filter(|placed| placed.line == line) {
+            let own = openings.iter().filter(|opening| opening.object == Some(placed.index));
+            placed.x += moved(placed.x) + own.map(|opening| opening.left).sum::<f32>();
+        }
+        self.lines[line].width += all;
     }
 
     /// Moves the ink of the mark at byte `at` of a line along it, in the room

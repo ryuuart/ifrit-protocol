@@ -74,11 +74,11 @@ impl Layout {
         self.runs.get(run)?.outline(index)
     }
 
-    /// Every glyph's outline as one path, in the layout's coordinates.
-    /// Decorations are not part of it.
+    /// Every glyph's outline as one path, in the layout's coordinates, those set
+    /// beside its lines among them. Decorations are not part of it.
     pub fn outline(&self) -> BezPath {
         let mut whole = BezPath::new();
-        for run in &self.runs {
+        for run in self.runs.iter().chain(self.annotations.iter().flat_map(|annotation| &annotation.runs)) {
             for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
                 let Some(mut path) = run.outline(index) else {
                     continue;

@@ -1,6 +1,6 @@
 //! The instrument faces the tests of this crate name.
 
-use crate::Fonts;
+use crate::{Annotation, Fonts, Layout, Run};
 
 /// The family whose letters advance 0.6 em, whose space advances 0.3 em,
 /// whose hyphen and full stop advance 0.4 em, and which sets `ffi` as one
@@ -32,4 +32,23 @@ pub(crate) fn fonts() -> Fonts {
         );
     }
     fonts
+}
+
+/// `kept` with the face of each run taken from `fresh`, once the two faces are
+/// seen to hold the same bytes: two collections find the same file as two
+/// faces of their own.
+pub(crate) fn same_faces(mut kept: Layout, fresh: &Layout) -> Layout {
+    fn runs<'a>(own: &'a [Run], annotations: &'a [Annotation]) -> impl Iterator<Item = &'a Run> {
+        own.iter().chain(annotations.iter().flat_map(|annotation| &annotation.runs))
+    }
+    if runs(&kept.runs, &kept.annotations).count() == runs(&fresh.runs, &fresh.annotations).count() {
+        let own = kept.runs.iter_mut().chain(kept.annotations.iter_mut().flat_map(|annotation| &mut annotation.runs));
+        for (run, other) in own.zip(runs(&fresh.runs, &fresh.annotations)) {
+            let (a, b) = (&run.glyphs.font, &other.glyphs.font);
+            if a.data.as_ref() == b.data.as_ref() && a.index == b.index {
+                run.glyphs.font = b.clone();
+            }
+        }
+    }
+    kept
 }

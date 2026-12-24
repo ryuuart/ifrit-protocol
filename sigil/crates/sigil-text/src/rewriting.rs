@@ -162,7 +162,14 @@ impl Paragraph {
                 Span { range, style: span.style.clone() }
             })
             .collect();
-        let paragraph = Paragraph { text: written.text.clone(), spans, ..self.clone() };
+        let ruby = self.ruby_at(|range| match self.covered(range) {
+            Some(own) => written.written(own.start)..written.written(own.end).max(written.written(own.start)),
+            None => {
+                sigil_core::report_once("text", crate::annotation::ruby::SPLITS_A_CHARACTER);
+                0..0
+            }
+        });
+        let paragraph = Paragraph { text: written.text.clone(), spans, ruby, ..self.clone() };
         Some(Rewritten { paragraph, written, text: self.text.as_str().into() })
     }
 }
@@ -179,6 +186,12 @@ impl Rewritten {
         }
         for byte in layout.runs.iter_mut().flat_map(|run| &mut run.text) {
             *byte = own(*byte);
+        }
+        for annotation in &mut layout.annotations {
+            annotation.text = own(annotation.text.start)..own(annotation.text.end);
+            for byte in annotation.runs.iter_mut().flat_map(|run| &mut run.text) {
+                *byte = own(*byte);
+            }
         }
         layout.overflow = layout.overflow.map(own);
         if layout.units.asked().is_none() {

@@ -286,7 +286,7 @@ impl Paragraph {
 
     /// The style of `range` as the first `spans` spans that cover the whole of
     /// it leave it, and the span that stated its colour.
-    fn style_of(&self, range: &Range<usize>, spans: usize) -> (Style, Option<usize>) {
+    pub(crate) fn style_of(&self, range: &Range<usize>, spans: usize) -> (Style, Option<usize>) {
         let mut style = self.style.clone();
         let mut colored_by = None;
         for (index, span) in self.spans[..spans].iter().enumerate() {

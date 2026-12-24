@@ -12,7 +12,8 @@ use sigil_picture::{GlyphRun, Paint, Picture};
 use crate::narrowing::{self, Widened};
 use crate::paragraph::Ink;
 use crate::units::Units;
-use crate::{Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis};
+use crate::annotation::ruby::Base;
+use crate::{Annotation, Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +38,9 @@ pub struct Line {
     /// How far across a column the middle is that its upright characters stand
     /// in, wherever the edges of its box are.
     pub(crate) middle: f32,
+    /// The room kept clear before the line's box and after it for what stands
+    /// beside the line, where it is set into a flow, until the box takes it in.
+    pub(crate) kept: (f32, f32),
     /// How much of `width` hangs past the edges the line was set between.
     pub(crate) hung: f32,
 }
@@ -101,6 +105,10 @@ pub struct Layout {
     /// painted within each [`DecorationLine`](crate::DecorationLine): one for
     /// each stretch a style or a span asks for one over, on each line.
     pub decorations: Vec<Decoration>,
+    /// What is set small beside the lines, in the order of the text: the
+    /// annotation of each ruby whose base is set. None of its glyphs is among
+    /// those of `runs`, nor in [`Layout::glyphs`].
+    pub annotations: Vec<Annotation>,
     /// Where the paragraph's boxes stand, for those in lines that are set.
     pub boxes: Vec<PlacedBox>,
     /// The byte of the paragraph's text from which it is not set, for
@@ -114,6 +122,9 @@ pub struct Layout {
     pub vertical: bool,
     /// Which cluster and which word each glyph belongs to.
     pub(crate) units: Units,
+    /// What the rubies stand on, for them to be set once the lines are where
+    /// they stay.
+    pub(crate) bases: Vec<Base>,
 }
 
 /// Two layouts are equal where all they say is, whether or not anybody has
@@ -121,9 +132,10 @@ pub struct Layout {
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
         // Every field is named, so one added is not forgotten.
-        let Self { width, height, lines, runs, decorations, boxes, overflow, vertical, units: _ } = self;
+        let Self { width, height, lines, runs, decorations, annotations, boxes, overflow, vertical, units: _, bases: _ } = self;
         (width, height, overflow, vertical) == (&other.width, &other.height, &other.overflow, &other.vertical)
             && (lines, boxes, runs, decorations) == (&other.lines, &other.boxes, &other.runs, &other.decorations)
+            && *annotations == other.annotations
             && self.numbered() == other.numbered()
     }
 }
@@ -158,6 +170,7 @@ impl Layout {
                 ascent: own.0,
                 descent: own.1,
                 middle: 0.0,
+                kept: (0.0, 0.0),
                 hung: 0.0,
             });
             let mut reach: Option<(f32, f32)> = None;
@@ -301,6 +314,11 @@ impl Layout {
         layout
     }
 
+    /// How far down the lowest line ends, and the room kept clear after it.
+    pub(crate) fn depth(&self) -> f32 {
+        self.lines.iter().map(|line| line.bottom + line.kept.1).fold(0.0, f32::max)
+    }
+
     /// How many clusters the glyphs belong to between them.
     pub fn clusters(&self) -> usize {
         self.numbered().cluster_count
@@ -350,7 +368,8 @@ impl Layout {
 
     /// Records the whole layout into `picture` with its top-left corner
     /// where `transform` puts the origin: what is drawn under the letters and
-    /// over them, the letters, and what is drawn through them.
+    /// over them, the letters, what is drawn through them, and after all of it
+    /// what is set beside the lines.
     pub fn draw(&self, picture: &mut Picture, transform: Affine) {
         self.draw_in(picture, transform, None, false, None);
     }
@@ -368,31 +387,16 @@ impl Layout {
         over_spans: bool,
         stroke: Option<&Stroke>,
     ) {
-        let paint_of = |colored_by: Option<usize>| paint.filter(|_| over_spans || colored_by.is_none());
-        let decorate = |picture: &mut Picture, kind: DecorationLine| {
-            for decoration in self.decorations.iter().filter(|decoration| decoration.kind == kind) {
-                let paint = paint_of(decoration.colored_by).filter(|_| !decoration.own_color);
-                let paint = paint.cloned().unwrap_or(Paint::Solid(decoration.color));
-                decoration.draw(picture, &paint, self.vertical, transform);
-            }
-        };
-        decorate(picture, DecorationLine::Underline);
-        decorate(picture, DecorationLine::Overline);
-        for run in &self.runs {
-            let mut glyphs = run.glyphs.clone();
-            glyphs.transform = transform * glyphs.transform;
-            if let Some(paint) = paint_of(run.colored_by) {
-                glyphs.paint = paint.clone();
-            }
-            if let Some(stroke) = stroke {
-                glyphs.stroke = Some(stroke.clone());
-            }
-            picture.glyphs(glyphs);
+        let whole = Drawn { paint, over_spans, stroke, vertical: self.vertical, transform };
+        whole.draw(picture, &self.runs, &self.decorations);
+        for annotation in &self.annotations {
+            let own = Drawn { paint: paint.filter(|_| over_spans || !annotation.own_color), ..whole };
+            own.draw(picture, &annotation.runs, &annotation.decorations);
         }
-        decorate(picture, DecorationLine::LineThrough);
     }
 
-    /// This layout with each run and each decoration a span coloured in
+    /// This layout with each run and each decoration a span coloured, and what is
+    /// set beside its text, in
     /// the colour `colors` gives that span, by the span's place among the
     /// paragraph's spans. What a span `colors` gives no colour coloured keeps
     /// its own. Nothing is set again: a span whose colour alone changed
@@ -408,6 +412,9 @@ impl Layout {
         for decoration in layout.decorations.iter_mut().filter(|decoration| !decoration.own_color) {
             decoration.color = given(decoration.colored_by).unwrap_or(decoration.color);
         }
+        for annotation in &mut layout.annotations {
+            annotation.recolor(given);
+        }
         layout
     }
 }
@@ -419,6 +426,44 @@ impl Run {
             Some(starts) => Cow::Borrowed(starts),
             None => self.glyphs.glyphs.iter().map(|glyph| glyph.x).collect(),
         }
+    }
+}
+
+/// How runs and their decorations are recorded.
+#[derive(Clone, Copy)]
+struct Drawn<'a> {
+    paint: Option<&'a Paint>,
+    over_spans: bool,
+    stroke: Option<&'a Stroke>,
+    vertical: bool,
+    transform: Affine,
+}
+
+impl Drawn<'_> {
+    fn draw(self, picture: &mut Picture, runs: &[Run], decorations: &[Decoration]) {
+        let Self { paint, over_spans, stroke, vertical, transform } = self;
+        let paint_of = |colored_by: Option<usize>| paint.filter(|_| over_spans || colored_by.is_none());
+        let decorate = |picture: &mut Picture, kind: DecorationLine| {
+            for decoration in decorations.iter().filter(|decoration| decoration.kind == kind) {
+                let paint = paint_of(decoration.colored_by).filter(|_| !decoration.own_color);
+                let paint = paint.cloned().unwrap_or(Paint::Solid(decoration.color));
+                decoration.draw(picture, &paint, vertical, transform);
+            }
+        };
+        decorate(picture, DecorationLine::Underline);
+        decorate(picture, DecorationLine::Overline);
+        for run in runs {
+            let mut glyphs = run.glyphs.clone();
+            glyphs.transform = transform * glyphs.transform;
+            if let Some(paint) = paint_of(run.colored_by) {
+                glyphs.paint = paint.clone();
+            }
+            if let Some(stroke) = stroke {
+                glyphs.stroke = Some(stroke.clone());
+            }
+            picture.glyphs(glyphs);
+        }
+        decorate(picture, DecorationLine::LineThrough);
     }
 }
 

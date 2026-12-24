@@ -18,7 +18,8 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OverflowWrap, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OverflowWrap, Ruby, RubyAlign, RubyOverhang,
+    RubyPosition, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
     TextTransform, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
@@ -197,6 +198,13 @@ pub struct Style {
     pub text_underline_position: TextUnderlinePosition,
     /// Whether the lines under and over the text are broken for its letters.
     pub text_decoration_skip_ink: TextDecorationSkipInk,
+    /// Which side of its base the annotation of a [`Ruby`] is on.
+    pub ruby_position: RubyPosition,
+    /// How a base stands under an annotation wider than it is, and how an
+    /// annotation stands over a wider base.
+    pub ruby_align: RubyAlign,
+    /// Whether an annotation wider than its base stands over what is beside it.
+    pub ruby_overhang: RubyOverhang,
 }
 
 impl Default for Style {
@@ -242,6 +250,9 @@ impl Default for Style {
             text_underline_offset: TextUnderlineOffset::Auto,
             text_underline_position: TextUnderlinePosition::default(),
             text_decoration_skip_ink: TextDecorationSkipInk::Auto,
+            ruby_position: RubyPosition::Alternate,
+            ruby_align: RubyAlign::SpaceAround,
+            ruby_overhang: RubyOverhang::Auto,
         }
     }
 }
@@ -295,7 +306,10 @@ impl Style {
             text_decoration_thickness,
             text_underline_offset,
             text_underline_position,
-            text_decoration_skip_ink
+            text_decoration_skip_ink,
+            ruby_position,
+            ruby_align,
+            ruby_overhang
         );
         style
     }
@@ -346,6 +360,9 @@ pub struct Partial {
     pub text_underline_offset: Option<TextUnderlineOffset>,
     pub text_underline_position: Option<TextUnderlinePosition>,
     pub text_decoration_skip_ink: Option<TextDecorationSkipInk>,
+    pub ruby_position: Option<RubyPosition>,
+    pub ruby_align: Option<RubyAlign>,
+    pub ruby_overhang: Option<RubyOverhang>,
     /// Where the span stands against the text it is in, which is a span's own
     /// to say and no part of a [`Style`]. One within another is raised by both.
     pub vertical_align: Option<VerticalAlign>,
@@ -458,6 +475,9 @@ pub struct Paragraph {
     pub text: String,
     pub style: Style,
     pub spans: Vec<Span>,
+    /// The short texts set small beside parts of it, each with the part it is
+    /// beside. Of two over the same bytes the later stands past the earlier.
+    pub ruby: Vec<Ruby>,
     /// Which way its lines read, and `None` where the first letter of the text
     /// that has a direction says, as CSS has it say under `unicode-bidi:
     /// plaintext`. In CSS a text reads from left to right unless it is stated.
@@ -493,8 +513,8 @@ pub struct Paragraph {
     /// How far in the last line of every paragraph of the text starts besides.
     pub last_line_indent: f32,
     /// The room kept clear before every line, and after every line that
-    /// another follows, besides what the line takes: for notes, readings or
-    /// marks an author sets there. It is no part of a line's box.
+    /// another follows, besides what the line takes and what is opened for a
+    /// [`Ruby`]: for notes or marks an author sets there. It is no part of a line's box.
     pub line_margin: (f32, f32),
     /// The room left between one paragraph of the text and the next,
     /// besides what their lines take.
@@ -665,6 +685,9 @@ impl Paragraph {
             Some(range) => builder.push(property, range),
         });
         self.push_inks(|ink, range| builder.push(StyleProperty::Brush(ink), range));
+        for base in self.unbroken_bases() {
+            builder.push(TextWrapMode::Nowrap.property(), base);
+        }
         if !spaced {
             builder.push(StyleProperty::LetterSpacing(0.0), 0..self.text.len());
         }

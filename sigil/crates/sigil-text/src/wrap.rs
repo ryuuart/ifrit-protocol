@@ -117,6 +117,11 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
             clusters[first].1 += kern.by;
         }
     }
+    for (before, by) in adjustments.openings() {
+        if let Some(own) = clusters.partition_point(|(start, _)| *start < before).checked_sub(1) {
+            clusters[own].1 += by;
+        }
+    }
     let joined = |bytes: std::ops::Range<usize>| -> f32 {
         let from = clusters.partition_point(|(start, _)| *start < bytes.start);
         let to = clusters.partition_point(|(start, _)| *start < bytes.end);
@@ -172,7 +177,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 space: joined(marks_end..range.end),
                 ending: metrics.advance - metrics.hanging_advance
                     + widened.set
-                    + adjustments.kerned_within(&range)
+                    + adjustments.given_within(&range)
                     + hyphen
                     + back,
                 start: half(first, range.start).filter(|mark| mark.halved),
@@ -436,7 +441,7 @@ fn given(pieces: &[Piece], text: &Range<usize>, adjustments: &Adjustments) -> f3
         return 0.0;
     };
     let widened = before.iter().map(|piece| piece.widened.0).sum::<f32>() + last.widened.1;
-    adjustments.kerned_within(text) + last.hyphen + widened
+    adjustments.given_within(text) + last.hyphen + widened
 }
 
 /// The pieces of a text shaped, handed out a line at a time to whoever finds
@@ -456,6 +461,8 @@ pub(crate) struct Pieces<'a> {
 
 /// One line of [`Pieces`].
 pub(crate) struct Taken {
+    /// The bytes it holds.
+    pub text: Range<usize>,
     pub characters: u32,
     /// How wide it is, its indent included, and how much of that it is given
     /// once it is broken.
@@ -507,6 +514,7 @@ impl<'a> Pieces<'a> {
             characters: line.iter().map(|piece| piece.characters).sum(),
             width: edges.taken(paragraph, from, to, width),
             given: given(line, &text, self.adjustments) + due.width(),
+            text,
             due,
             last: to == count,
         })

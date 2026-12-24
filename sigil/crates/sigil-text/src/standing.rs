@@ -341,6 +341,8 @@ impl Paragraph {
             line.text = parts.authored(line.text.start)..parts.authored(line.text.end);
         }
         layout.overflow = layout.overflow.map(|at| parts.authored(at));
+        let bases = std::mem::take(&mut layout.bases);
+        layout.bases = bases.into_iter().map(|base| base.said_of(|at| parts.authored(at))).collect();
         for run in &mut layout.runs {
             leave_joiners_out(run, &parts);
             for byte in &mut run.text {
@@ -499,7 +501,11 @@ impl Paragraph {
                 ..Partial::default()
             },
         }));
-        (Paragraph { text, spans, inline_boxes, ..self.clone() }, parts, objects)
+        let ruby = self.ruby_at(|range| {
+            let start = parts.standing(range.start, false);
+            start..parts.standing(range.end, true).max(start)
+        });
+        (Paragraph { text, spans, ruby, inline_boxes, ..self.clone() }, parts, objects)
     }
 
     /// Where no line may break beside a cell. A character that is a cell by

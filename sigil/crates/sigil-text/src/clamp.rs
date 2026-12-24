@@ -36,8 +36,10 @@ impl Paragraph {
     pub(crate) fn layout_held(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
         let mut layout =
             if self.writing_mode.is_vertical() { self.columns(hand, fonts) } else { self.clamped(hand, fonts, None) };
+        self.open_lines(&mut layout, fonts);
         self.trim_box(&mut layout, fonts);
         self.decorate(&mut layout, fonts);
+        self.annotate(&mut layout, fonts);
         layout
     }
 
@@ -49,6 +51,7 @@ impl Paragraph {
             || justified
             || self.text_box_trim != TextBoxTrim::None
             || self.writing_mode.is_vertical()
+            || !self.ruby.is_empty()
         {
             return None;
         }
@@ -83,16 +86,22 @@ impl Paragraph {
     /// [`Paragraph::layout_in`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_in_held(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let mut layout = self.clamped(hand, fonts, Some(flow));
+        self.open_lines(&mut layout, fonts);
         self.decorate(&mut layout, fonts);
+        self.annotate(&mut layout, fonts);
         layout
     }
 
     /// The text set whole, however many lines that takes.
     fn whole(&self, hand: &mut Hand, fonts: &mut Fonts, flow: Option<&mut dyn Flow>) -> Layout {
-        match flow {
+        let mut layout = match flow {
             Some(flow) => self.set_in(hand, fonts, flow),
             None => self.set(hand, fonts),
+        };
+        if !self.ruby.is_empty() {
+            layout.bases = hand.shaped(self, fonts, |shaped| shaped.bases().to_vec());
         }
+        layout
     }
 
     /// The byte at which text that does not all fit stops being set.
@@ -124,19 +133,20 @@ impl Paragraph {
                 whole.lines.truncate(most);
                 whole.drop_runs_from(most);
                 whole.drop_boxes_from(most);
-                whole.height = whole.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
+                whole.height = whole.depth();
             }
             whole.overflow = Some(unset);
             return whole;
         };
 
-        // The text gives way a character at a time, a letter with its marks
-        // and an emoji of several being one, from where it stopped fitting
-        // until what is left fits with the ellipsis after it. Fitting only
-        // gets easier as text goes, so the longest text that fits is found
-        // by halving.
+        // The text gives way a character at a time, a letter with its marks,
+        // an emoji of several and the base of a ruby each being one, from
+        // where it stopped fitting until what is left fits with the ellipsis
+        // after it. Fitting only gets easier as text goes, so the longest
+        // text that fits is found by halving.
         let ends: Vec<usize> = unicode::grapheme_boundaries(&self.text)
             .take_while(|at| *at < unset)
+            .filter(|at| self.parts_no_base(*at))
             .chain(std::iter::once(unset))
             .collect();
         let (mut fits, mut too_long) = (0, ends.len());
@@ -206,6 +216,7 @@ impl Paragraph {
         fonts: &mut Fonts,
         flow: Option<&mut dyn Flow>,
     ) -> (bool, Layout) {
+        let unset = end;
         let kept = self.text[..end].trim_end();
         let end = kept.len();
         let text = format!("{kept}{ellipsis}");
@@ -224,9 +235,12 @@ impl Paragraph {
                 style: span.style.clone(),
             })
             .collect();
+        // Nor does a ruby whose base is not set stand on anything.
+        let ruby = self.ruby_at(|own| if own.end <= unset { own.start..own.end.min(end) } else { text.len()..text.len() });
         let shortened = Paragraph {
             text,
             spans,
+            ruby,
             max_lines: None,
             ellipsis: None,
             ..self.clone()
