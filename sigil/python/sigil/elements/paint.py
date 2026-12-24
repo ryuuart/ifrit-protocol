@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import math
 from contextlib import nullcontext
-from typing import Callable
+from typing import Any, Callable, TypeAlias
 
 from sigil import _angle as angles
 from sigil import _laid as laying
@@ -75,31 +75,32 @@ from . import outline as outlines
 from . import shadow as shadows
 from . import stroke as lines
 from . import transform
-from .outline import corners, grown, inset
+from .outline import Shape, corners, grown, inset
+from .placed import Placed
 from .style import TYPE
 
-__all__ = ["USUAL", "bevel", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
+__all__ = ["Shape", "Step", "USUAL", "bevel", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
            "shadow", "shown", "started", "stroke", "strokes", "subtree"]
 
-#: A step of an element's painting.
-Step = Callable[[Graphics, object], None]
+#: A step of an element's painting: a function of the graphics and the placed element, whose answer is not read.
+Step: TypeAlias = Callable[[Graphics, Placed], object]
 
 # What an element that is not faded, blended or blurred is painted inside.
 _UNGROUPED = nullcontext()
 
 
-def started(graphics: Graphics, placed) -> None:
+def started(graphics: Graphics, placed: Placed) -> None:
     """Has a graphics fill with an element's ink and set text in its type, as drawing of an author's own starts."""
     graphics.fill(placed.ink)
     graphics.text_style(**{name: value for name, value in placed.inherited.items() if name in TYPE})
 
 
-def shown(placed) -> bool:
+def shown(placed: Placed) -> bool:
     """Whether an element is painted at all: one its layout leaves out of the picture is not, nor what it holds."""
     return getattr(placed.settings, "display", None) != "none"
 
 
-def subtree(graphics: Graphics, placed, origin: tuple[float, float] = (0.0, 0.0)) -> None:
+def subtree(graphics: Graphics, placed: Placed, origin: tuple[float, float] = (0.0, 0.0)) -> None:
     """Paints an element and everything in it. ``origin`` is where the box it is in stands.
 
     What the element and everything in it record is painted from a
@@ -178,7 +179,7 @@ _PIECE = 16
 _UNUSED = object()
 
 
-def _piece(placed) -> bool:
+def _piece(placed: Placed) -> bool:
     """Whether an element is a piece: it and all it holds are few, and each may be recorded apart.
 
     One known to be painted every time may not, nor one that filters its
@@ -199,7 +200,7 @@ def _piece(placed) -> bool:
     return True
 
 
-def _pieces(placed) -> bool:
+def _pieces(placed: Placed) -> bool:
     """Whether an element holds pieces and nothing else, and is not known to be painted every time itself.
 
     One that holds an element too large for a piece is no such element, so
@@ -209,7 +210,7 @@ def _pieces(placed) -> bool:
             and all(_piece(child) for child in placed.children))
 
 
-def _keep(graphics: Graphics, placed, first: bool = False, whole: bool = True) -> None:
+def _keep(graphics: Graphics, placed: Placed, first: bool = False, whole: bool = True) -> None:
     """Records an element apart, from the origin under the drawing settings in force, and paints the recording.
 
     The recording is kept while the element is clean after it. ``first``
@@ -243,7 +244,7 @@ def _keep(graphics: Graphics, placed, first: bool = False, whole: bool = True) -
     graphics.picture.append(recording, graphics.transform.coefficients)
 
 
-def _apart(graphics: Graphics, placed) -> None:
+def _apart(graphics: Graphics, placed: Placed) -> None:
     """Paints a clean element's steps afresh and what it holds each by itself, leaving its recording kept.
 
     A part that may not be shown whole from a texture is painted so,
@@ -257,7 +258,7 @@ def _apart(graphics: Graphics, placed) -> None:
     _over(graphics, placed, USUAL)
 
 
-def _record(graphics: Graphics, placed) -> None:
+def _record(graphics: Graphics, placed: Placed) -> None:
     """Runs an element's steps and paints what it holds.
 
     Afterwards the element is clean when everything it holds is and it is
@@ -287,7 +288,7 @@ def _record(graphics: Graphics, placed) -> None:
                      and all(child._clean for child in placed.children))
 
 
-def _over(graphics: Graphics, placed, steps) -> None:
+def _over(graphics: Graphics, placed: Placed, steps) -> None:
     """Paints the strokes and the outline over what an element holds, each unless one of its steps already did."""
     own = placed.own
     if "stroke" in own and strokes not in steps:
@@ -312,7 +313,7 @@ _UNCLIPPED = (False, False)
 _REACHES = tuple(8.0 ** power for power in range(1, 8))
 
 
-def clips(placed) -> tuple[bool, bool]:
+def clips(placed: Placed) -> tuple[bool, bool]:
     """Whether what an element holds is cut off where it runs over, across and down.
 
     ``overflow_x`` and ``overflow_y`` say it for one direction each and
@@ -332,7 +333,7 @@ def clips(placed) -> tuple[bool, bool]:
     return (True, True)
 
 
-def _cut(placed, across: bool = True, down: bool = True) -> _native.Path:
+def _cut(placed: Placed, across: bool = True, down: bool = True) -> _native.Path:
     """The edge what an element holds is cut to, from its box's top left corner.
 
     It is the room inside the element's border, rounded as far as the
@@ -372,11 +373,11 @@ def _band(near: float, far: float, extent: float, point) -> _native.Path:
     return path
 
 
-def _depth(placed) -> float:
+def _depth(placed: Placed) -> float:
     return placed.place.z
 
 
-def content_outline(placed) -> _native.Path:
+def content_outline(placed: Placed) -> _native.Path:
     """The room an element's content is cut to, as a path.
 
     For a box it is the room inside the border and padding, rounded as far
@@ -394,7 +395,7 @@ def content_outline(placed) -> _native.Path:
 # -- the steps ---------------------------------------------------------
 
 
-def box(graphics: Graphics, placed) -> None:
+def box(graphics: Graphics, placed: Placed) -> None:
     """An element's box as it declares it: its ``box_shadow``, its ``fill``, and its border.
 
     Of several fills the first listed lies on top, and each meets those
@@ -418,7 +419,7 @@ def box(graphics: Graphics, placed) -> None:
         _border(graphics, placed, *edges, None, None)
 
 
-def content(graphics: Graphics, placed) -> None:
+def content(graphics: Graphics, placed: Placed) -> None:
     """What the element shows, painted by its kind: a text's lines, an image's source, a canvas's drawing."""
     kind = placed.element.kind
     if not kind._sets_out:
@@ -426,7 +427,7 @@ def content(graphics: Graphics, placed) -> None:
     kind.paint(graphics, placed)
 
 
-def children(graphics: Graphics, placed) -> None:
+def children(graphics: Graphics, placed: Placed) -> None:
     """What the element holds, back to front, cut to the room inside its border where it cuts off what runs over.
 
     An element's steps are painted under what it holds unless this is
@@ -453,14 +454,14 @@ def children(graphics: Graphics, placed) -> None:
             subtree(graphics, child, here)
 
 
-def strokes(graphics: Graphics, placed) -> None:
+def strokes(graphics: Graphics, placed: Placed) -> None:
     """The strokes the element declares along its outline, the first listed on top."""
     listed = lines.declared(placed.own)
     if listed:
         lines.draw(graphics, placed, listed)
 
 
-def outline(graphics: Graphics, placed) -> None:
+def outline(graphics: Graphics, placed: Placed) -> None:
     """The element's outline as it declares it: a line round its edge, ``outline_offset`` away.
 
     Round a box its corners are rounded as much more as it stands outside
@@ -486,7 +487,7 @@ def outline(graphics: Graphics, placed) -> None:
 USUAL: tuple[Step, ...] = (box, content)
 
 
-def fill(paint, shape=None) -> Step:
+def fill(paint: Any, shape: Shape | None = None) -> Step:
     """A step that fills the element's outline with ``paint``, which is whatever ``fill`` takes, a list among them.
 
     Given a ``shape`` it fills that in the element's box, whatever the
@@ -498,7 +499,7 @@ def fill(paint, shape=None) -> Step:
     if shape is not None:
         outlines.shape("shape", shape)
 
-    def step(graphics: Graphics, placed) -> None:
+    def step(graphics: Graphics, placed: Placed) -> None:
         _fills(graphics, placed, paint, shape, _UNBLENDED)
 
     return step
@@ -514,7 +515,7 @@ def _units(name: str, value, takes: str | None = None) -> float:
     return amount if takes is None else lengths.ranged(name, amount, takes, value, least=0.0)
 
 
-def border(color, width: float | str | None = None, *, shape=None, style: str = "solid") -> Step:
+def border(color: Any, width: float | str | None = None, *, shape: Shape | None = None, style: str = "solid") -> Step:
     """A step that paints a border in ``color`` just inside the element's outline, in any style ``border_style`` has.
 
     ``color`` is a colour or a paint, as ``border_color`` takes one. With
@@ -532,16 +533,16 @@ def border(color, width: float | str | None = None, *, shape=None, style: str = 
         outlines.shape("shape", shape)
     style = borders.style("border_top_style", style)
 
-    def step(graphics: Graphics, placed) -> None:
+    def step(graphics: Graphics, placed: Placed) -> None:
         if style != "none":
             _border(graphics, placed, (color,) * 4, (style,) * 4, width, shape)
 
     return step
 
 
-def stroke(paint=ink.CURRENT, width: float = 1.0, *, linecap: str = "butt", linejoin: str = "miter",
+def stroke(paint: Any = ink.CURRENT, width: float = 1.0, *, linecap: str = "butt", linejoin: str = "miter",
            miterlimit: float = 4.0, dasharray=(), dashoffset: float = 0.0, start: float = 0.0, end: float = 1.0,
-           corners: float | None = None, alignment: str = "center", shape=None) -> Step:
+           corners: float | None = None, alignment: str = "center", shape: Shape | None = None) -> Step:
     """A step that draws one line along the element's outline, each option that of :class:`~sigil.elements.Stroke`.
 
     Given a ``shape`` the line runs along that in the element's box. Its
@@ -557,13 +558,13 @@ def stroke(paint=ink.CURRENT, width: float = 1.0, *, linecap: str = "butt", line
             raise ValueError(f"a stroke a step paints is in units, px or pt, not {getattr(one, part)!r}: "
                              f"an em or a rem is times the type of an element that declares it")
 
-    def step(graphics: Graphics, placed) -> None:
+    def step(graphics: Graphics, placed: Placed) -> None:
         lines.draw(graphics, placed, (one,), shape)
 
     return step
 
 
-def shadow(*cast: shadows.Shadow, shape=None) -> Step:
+def shadow(*cast: shadows.Shadow, shape: Shape | None = None) -> Step:
     """A step that paints shadows of the element's outline, the first given on top.
 
     One cast outward shows only outside the outline, and one cast
@@ -584,7 +585,7 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
     if shape is not None:
         outlines.shape("shape", shape)
 
-    def step(graphics: Graphics, placed) -> None:
+    def step(graphics: Graphics, placed: Placed) -> None:
         _cast(graphics, placed, listed, shape, False)
         _cast(graphics, placed, listed, shape, True)
 
@@ -596,7 +597,7 @@ _shadow = shadow
 
 
 def bevel(*, depth: float | str = 1.0, size: float | str = 2.0, azimuth: float | str = "225deg", highlight="#ffffffb3",
-          shadow="#00000080", shape=None) -> Step:
+          shadow="#00000080", shape: Shape | None = None) -> Step:
     """A step that lights the edge of the element's outline from one side, as if it were raised.
 
     It is two shadows cast into the outline, away from each other: the
@@ -621,7 +622,7 @@ def bevel(*, depth: float | str = 1.0, size: float | str = 2.0, azimuth: float |
 
 
 def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float | str | None = None,
-          clip=None) -> Step:
+          clip: Shape | bool | None = None) -> Step:
     """A step that paints others apart, then composites them as one, each option that of :meth:`sigil.Graphics.layer`.
 
     ``opacity`` and ``blur`` are as an element declares them: an opacity
@@ -641,7 +642,7 @@ def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float
     # A layer blends the ways there are: another is refused where it is written.
     _native.Picture().push(opacity=opacity, blend=blend, blur=blur)
 
-    def step(graphics: Graphics, placed) -> None:
+    def step(graphics: Graphics, placed: Placed) -> None:
         cut = None if clip is None else outlines.of(placed, None if clip is True else clip)
         with graphics.layer(opacity=opacity, blend=blend, blur=blur, clip=cut):
             for one in steps:
@@ -660,7 +661,7 @@ def _named(steps: tuple) -> tuple:
 # -- how each part is painted -----------------------------------------
 
 
-def _boxed(placed, shape) -> bool:
+def _boxed(placed: Placed, shape) -> bool:
     """Whether the outline a part follows is the element's box."""
     return shape is None and "shape" not in placed.own
 
@@ -669,7 +670,7 @@ def _boxed(placed, shape) -> bool:
 _UNBLENDED = ("normal",)
 
 
-def _fills(graphics: Graphics, placed, filled, shape, blends: tuple) -> None:
+def _fills(graphics: Graphics, placed: Placed, filled, shape, blends: tuple) -> None:
     """Fills an outline with one fill, or with each of a list of them, the first on top."""
     if not ink.several(filled):
         _fill(graphics, placed, filled, shape)
@@ -684,7 +685,7 @@ def _fills(graphics: Graphics, placed, filled, shape, blends: tuple) -> None:
                 _fill(graphics, placed, paint, shape)
 
 
-def _fill(graphics: Graphics, placed, filled, shape) -> None:
+def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
     _, _, width, height = placed.bounds
     if width <= 0 or height <= 0:
         return
@@ -700,7 +701,7 @@ def _fill(graphics: Graphics, placed, filled, shape) -> None:
         graphics.picture.fill(path, paint, coefficients(graphics.transform), False, coefficients(placing))
 
 
-def _cast(graphics: Graphics, placed, cast, shape, inward: bool) -> None:
+def _cast(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None:
     _, _, width, height = placed.bounds
     if not _boxed(placed, shape):
         if width > 0 and height > 0:
@@ -717,7 +718,7 @@ def _cast(graphics: Graphics, placed, cast, shape, inward: bool) -> None:
                        inset(radius, top, right, bottom, left))
 
 
-def _border(graphics: Graphics, placed, colors: tuple, styles: tuple, width, shape) -> None:
+def _border(graphics: Graphics, placed: Placed, colors: tuple, styles: tuple, width, shape) -> None:
     _, _, across, down = placed.bounds
     if across <= 0 or down <= 0:
         return

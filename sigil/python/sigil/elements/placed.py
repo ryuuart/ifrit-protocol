@@ -94,7 +94,7 @@ class Placed:
     def __init__(self, tree: Any, element: _Element, parent: Placed | None):
         #: The description this was last given, or an earlier one that equals
         #: it in all it holds.
-        self.element = element
+        self.element: _Element = element
         # The description last given that equals ``element`` in all it
         # holds, while what is mounted here is what both describe; else
         # ``None``. Given again, it is known without being compared. It is
@@ -103,43 +103,43 @@ class Placed:
         # when it was last gone into and when it was last passed over, so
         # parts one in another may keep elements of as many descriptions.
         self._given: _Element | None = None
-        self.parent = parent
+        self.parent: Placed | None = parent
         self.children: list[Placed] = []
         self._offset = (0.0, 0.0)
         #: The type and ink in force here: what the element and the rules
         #: that match it state, over what the element it is in has, every
         #: length in units.
-        self.inherited: dict = {}
+        self.inherited: dict[str, Any] = {}
         #: The element's own paint declarations over those of the rules
         #: that match it, every length in units. It is the very dict the
         #: element holds when no rule matches and it states no em or rem,
         #: so it is read and never written, as :attr:`inherited`, which the
         #: elements in it share, and :attr:`shows` are: :meth:`set` is how
         #: a declaration is changed.
-        self.own: dict = element._own
+        self.own: dict[str, Any] = element._own
         #: What the element shows, ``element.content``, with every length
         #: its spans state in units. It is ``element.content`` itself when
         #: no span in it states an em or a rem.
-        self.shows = element.content
+        self.shows: Any = element.content
         #: The rules of the sheets in force that match the element, weakest
         #: first: where what it was not given itself came from.
-        self.rules: tuple = ()
+        self.rules: tuple[sheets.Rule, ...] = ()
         #: What the element's kind last said its content's size depends on.
-        self.depends: object = None
+        self.depends: Any = None
         #: The kind's own workings for this element, emptied when
         #: :attr:`depends` changes.
-        self.state: dict = {}
+        self.state: dict[Any, Any] = {}
         #: The layout's own: whatever it keeps for this element.
-        self.handle = None
+        self.handle: Any = None
         #: The element's layout settings, over those of the rules that
         #: match it, as the tree's layout read them: an object of the
         #: layout's ``Settings`` class. The box layout's hold every length
         #: in px.
-        self.settings = None
+        self.settings: Any = None
         #: Where the layout last put the element, from the corner of the
         #: box it is in. A sketch reads :attr:`bounds`, which is this on
         #: the surface and is brought up to date first.
-        self.place = Place()
+        self.place: Place = Place()
         self._tree = tree
         self._origin = (0.0, 0.0)
         # The sizes of the element's own type and of the root's when the
@@ -185,7 +185,7 @@ class Placed:
         self._pinned: dict = {}
 
     @property
-    def key(self):
+    def key(self) -> Any:
         return self.element.key
 
     @property
@@ -284,7 +284,7 @@ class Placed:
         return IDENTITY if moved is None else moved
 
     @property
-    def ink(self):
+    def ink(self) -> Any:
         """What the element's text is painted in: its own ink, or that of the element it is in."""
         return self.inherited["ink"]
 
@@ -295,7 +295,7 @@ class Placed:
             _refuse_released("text")
         return self._tree._text_of(self)
 
-    def set(self, *, content=None, **declared) -> None:
+    def set(self, *, content: Any = None, **declared: Any) -> None:
         """States declarations of this element anew where it is mounted, with no new description.
 
         The element keeps its children and its place; ``None`` takes a

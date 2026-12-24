@@ -28,6 +28,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
+from typing import Any, ClassVar, Collection, Iterable, TypeAlias
 
 from sigil import _native
 from sigil import text as typesetting
@@ -37,10 +38,11 @@ from . import baseline as baselines
 from . import clean, covering
 from . import flowing
 from .containing import Containing
+from .element import Element
 from .flows import Flows
 from .kept import Kept
 from .kind import TEXT
-from .placed import Place
+from .placed import Place, Placed
 from .style import INHERITED, ROOT
 
 __all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout"]
@@ -64,7 +66,7 @@ class Layout:
     #: this layout, each with the value it has when unstated. ``None`` for
     #: a layout that takes no settings. A field cannot have the name of a
     #: declaration every element states for its text, such as ``size``.
-    Settings: type | None = None
+    Settings: ClassVar[type | None] = None
 
     @classmethod
     def settings(cls) -> dict[str, str]:
@@ -74,7 +76,7 @@ class Layout:
         return {field.name: field.type if isinstance(field.type, str) else getattr(field.type, "__name__", str(field.type))
                 for field in dataclasses.fields(cls.Settings)}
 
-    def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
+    def read(self, element: Element, em: float = ROOT["size"], rem: float = ROOT["size"]) -> Any:
         """An element's settings as this layout's :attr:`Settings`, or a refusal naming what it does not take.
 
         The settings a kind starts its elements from are taken where the
@@ -96,7 +98,7 @@ class Layout:
         stated.update(element._settings)
         return self.Settings(**stated)
 
-    def refuse(self, element, unknown) -> None:
+    def refuse(self, element: Element, unknown: Collection[str]) -> None:
         """Raises for settings this layout does not take, naming the layout and everything the element may declare."""
         if not unknown:
             return
@@ -108,10 +110,10 @@ class Layout:
                         f"{', '.join(sorted(kind.declares)) or 'nothing'}; and any element may state what it "
                         f"hands down ({', '.join(sorted(INHERITED))})")
 
-    def mounted(self, placed) -> None:
+    def mounted(self, placed: Placed) -> None:
         """An element was mounted. Its description is stated next."""
 
-    def stated(self, placed, before) -> bool | None:
+    def stated(self, placed: Placed, before: Element | None) -> bool | None:
         """An element was stated anew from ``before``, which is ``None`` for one just mounted.
 
         ``False`` says that what it was stated with moves nothing: every
@@ -121,16 +123,16 @@ class Layout:
         from the elements it is in, did not change is not stated at all.
         """
 
-    def ordered(self, placed) -> None:
+    def ordered(self, placed: Placed) -> None:
         """An element's children are now ``placed.children``, in that order."""
 
-    def remeasure(self, placed) -> None:
+    def remeasure(self, placed: Placed) -> None:
         """The size of an element's own content changed: what its kind's ``measure`` answers is not what it was."""
 
-    def released(self, placed) -> None:
+    def released(self, placed: Placed) -> None:
         """An element was let go. Everything in it was let go before it."""
 
-    def arrange(self, root, width: float, height: float):
+    def arrange(self, root: Placed, width: float, height: float) -> Iterable[Placed] | None:
         """Gives ``root`` and every element in it a :class:`Place`, as ``placed.place``, on a surface this size.
 
         The root is the surface itself and states no size: it is ``width``
@@ -168,36 +170,120 @@ LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties()
 # The settings the boxes laid out are given.
 _BOXES = LAYOUT - _OWN
 
-BoxSettings = dataclasses.make_dataclass(
-    "BoxSettings", [(name, "float | str | tuple | None", dataclasses.field(default=None)) for name in sorted(LAYOUT)],
-    frozen=True)
-BoxSettings.__module__ = __name__
-BoxSettings.__doc__ = """What an element states for a :class:`BoxLayout`: CSS's box properties, one field each.
+# What a setting of a box is given as: a number, CSS text, or its parts in
+# order. It has a name because :class:`BoxSettings` has a field called
+# ``float``, which is what that word means inside it.
+_Setting: TypeAlias = float | str | tuple | None
 
-A number is a length in the surface's units, or a bare number where the
-property takes one; text is CSS as written, such as ``"50%"`` or
-``"1fr 2fr"``, whose lengths may be in ``px``, ``pt``, ``em`` or ``rem``;
-a tuple is its parts in order, as ``padding=(8, 16)``. A field left
-``None`` is unstated. On a placed element every stated field is the CSS
-text the layout read, every length in it in px, the settings its kind
-starts it from among them.
 
-``z_index`` is a number: of two elements in one box the one with the
-greater is painted over the other and is the one a point hits, and equal
-ones keep the order they were described in. It moves nothing.
+@dataclasses.dataclass(frozen=True)
+class BoxSettings:
+    """What an element states for a :class:`BoxLayout`: CSS's box properties, one field each.
 
-``float``, ``clear``, ``shape_outside``, ``shape_margin`` and
-``wrap_flow`` say how text runs round an element, and ``column_count``,
-``column_width``, ``column_fill``, ``column_rule``, ``orphans``,
-``widows``, ``flow_into`` and ``flow_from`` how a text is set in columns
-and goes on in other elements.
-On a placed element each is as :mod:`~sigil.elements.flowing` reads it.
+    A number is a length in the surface's units, or a bare number where the
+    property takes one; text is CSS as written, such as ``"50%"`` or
+    ``"1fr 2fr"``, whose lengths may be in ``px``, ``pt``, ``em`` or ``rem``;
+    a tuple is its parts in order, as ``padding=(8, 16)``. A field left
+    ``None`` is unstated. On a placed element every stated field is the CSS
+    text the layout read, every length in it in px, the settings its kind
+    starts it from among them.
 
-Every number in a setting, as written or in its text, is no further from
-zero than :data:`sigil._length.FURTHEST`; in sizes, padding,
-borders, gaps, flex factors and grid tracks it is zero or more, as CSS
-has it, and an ``aspect_ratio`` is above zero.
-"""
+    ``z_index`` is a number: of two elements in one box the one with the
+    greater is painted over the other and is the one a point hits, and equal
+    ones keep the order they were described in. It moves nothing.
+
+    ``float``, ``clear``, ``shape_outside``, ``shape_margin`` and
+    ``wrap_flow`` say how text runs round an element, and ``column_count``,
+    ``column_width``, ``column_fill``, ``column_rule``, ``orphans``,
+    ``widows``, ``flow_into`` and ``flow_from`` how a text is set in columns
+    and goes on in other elements.
+    On a placed element each is as :mod:`~sigil.elements.flowing` reads it.
+
+    Every number in a setting, as written or in its text, is no further from
+    zero than :data:`sigil._length.FURTHEST`; in sizes, padding,
+    borders, gaps, flex factors and grid tracks it is zero or more, as CSS
+    has it, and an ``aspect_ratio`` is above zero.
+    """
+
+    align_content: _Setting = None
+    align_items: _Setting = None
+    align_self: _Setting = None
+    aspect_ratio: _Setting = None
+    border_bottom_width: _Setting = None
+    border_left_width: _Setting = None
+    border_right_width: _Setting = None
+    border_top_width: _Setting = None
+    border_width: _Setting = None
+    bottom: _Setting = None
+    box_sizing: _Setting = None
+    clear: _Setting = None
+    column_count: _Setting = None
+    column_fill: _Setting = None
+    column_gap: _Setting = None
+    column_rule: _Setting = None
+    column_width: _Setting = None
+    display: _Setting = None
+    flex_basis: _Setting = None
+    flex_direction: _Setting = None
+    flex_grow: _Setting = None
+    flex_shrink: _Setting = None
+    flex_wrap: _Setting = None
+    float: _Setting = None
+    flow_from: _Setting = None
+    flow_into: _Setting = None
+    gap: _Setting = None
+    grid_auto_columns: _Setting = None
+    grid_auto_flow: _Setting = None
+    grid_auto_rows: _Setting = None
+    grid_column: _Setting = None
+    grid_column_end: _Setting = None
+    grid_column_start: _Setting = None
+    grid_row: _Setting = None
+    grid_row_end: _Setting = None
+    grid_row_start: _Setting = None
+    grid_template_columns: _Setting = None
+    grid_template_rows: _Setting = None
+    height: _Setting = None
+    inset: _Setting = None
+    justify_content: _Setting = None
+    justify_items: _Setting = None
+    justify_self: _Setting = None
+    left: _Setting = None
+    margin: _Setting = None
+    margin_bottom: _Setting = None
+    margin_left: _Setting = None
+    margin_right: _Setting = None
+    margin_top: _Setting = None
+    max_height: _Setting = None
+    max_width: _Setting = None
+    min_height: _Setting = None
+    min_width: _Setting = None
+    orphans: _Setting = None
+    overflow: _Setting = None
+    overflow_x: _Setting = None
+    overflow_y: _Setting = None
+    padding: _Setting = None
+    padding_bottom: _Setting = None
+    padding_left: _Setting = None
+    padding_right: _Setting = None
+    padding_top: _Setting = None
+    position: _Setting = None
+    right: _Setting = None
+    row_gap: _Setting = None
+    shape_margin: _Setting = None
+    shape_outside: _Setting = None
+    top: _Setting = None
+    widows: _Setting = None
+    width: _Setting = None
+    wrap_flow: _Setting = None
+    z_index: _Setting = None
+
+
+# :meth:`Layout.settings` says of each the types it takes, not the name they go by here.
+for _field in dataclasses.fields(BoxSettings):
+    _field.type = "float | str | tuple | None"
+del _field
+
 
 # Box properties whose numbers are numbers, not lengths.
 _BARE = frozenset({
@@ -301,7 +387,7 @@ class BoxLayout(Layout):
     boxes know nothing of it. One that changed asks for an arrange.
     """
 
-    Settings = BoxSettings
+    Settings: ClassVar[type[BoxSettings]] = BoxSettings
 
     def __init__(self):
         names = frozenset(self.settings())
@@ -332,7 +418,7 @@ class BoxLayout(Layout):
         # The CSS text tried and taken, by setting.
         self._accepted = Kept(_KEPT)
 
-    def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
+    def read(self, element: Element, em: float = ROOT["size"], rem: float = ROOT["size"]) -> BoxSettings:
         """An element's settings as :attr:`Settings`, each the CSS text Taffy takes, every length in px.
 
         A pt is 96/72 px, an em ``em`` px and a rem ``rem`` px, in what the
@@ -397,13 +483,13 @@ class BoxLayout(Layout):
         self._accepted.put(key, True)
         return value
 
-    def mounted(self, placed) -> None:
+    def mounted(self, placed: Placed) -> None:
         placed.handle = self._boxes.create()
         self._placed[placed.handle] = placed
         if placed.element.kind.measured:
             self._boxes.set_content(placed.handle, placed.handle)
 
-    def stated(self, placed, before) -> bool:
+    def stated(self, placed: Placed, before: Element | None) -> bool:
         """Gives the element's box what its settings state; ``False`` when that is what it was last given."""
         settings, was = self._applied.get(placed.handle, (None, {}))
         flows = self._flows.stated(placed, settings)
@@ -427,7 +513,7 @@ class BoxLayout(Layout):
             moved = any(not clean.same(getattr(settings, name), getattr(placed.settings, name)) for name in self._added)
         return moved or flows or bool(parted)
 
-    def _give(self, placed) -> bool:
+    def _give(self, placed: Placed) -> bool:
         """Gives an element's box what it states, where that is not what it was last given, and says whether it was.
 
         Settings overlap, as ``padding`` and ``padding_left`` do, so what one
@@ -456,19 +542,19 @@ class BoxLayout(Layout):
         self._applied[placed.handle] = (placed.settings, declared)
         return moved
 
-    def ordered(self, placed) -> None:
+    def ordered(self, placed: Placed) -> None:
         if not self._flows.ordered(placed):
             self._boxes.set_children(placed.handle, [child.handle for child in placed.children] or self._emptied(placed))
 
-    def _emptied(self, placed) -> list[int]:
+    def _emptied(self, placed: Placed) -> list[int]:
         """The boxes in the box of an element with no children: the two parts of a parted content, or what stands for none."""
         return list(self._baselines.parts(placed)) or self._containing.emptied(placed)
 
-    def remeasure(self, placed) -> None:
+    def remeasure(self, placed: Placed) -> None:
         self._flows.remeasured(placed)
         self._mark(placed)
 
-    def _mark(self, placed) -> None:
+    def _mark(self, placed: Placed) -> None:
         """Has the boxes ask the size of an element's content anew."""
         self._retext(placed)
         if self._baselines.fit(placed):
@@ -476,7 +562,7 @@ class BoxLayout(Layout):
         for box in self._baselines.boxes(placed):
             self._boxes.mark(box)
 
-    def _retext(self, placed) -> None:
+    def _retext(self, placed: Placed) -> None:
         """Has an element that shows a text give it to the boxes anew, as it is when they are next laid out."""
         if placed.element.kind is TEXT:
             self._texts[placed.handle] = placed
@@ -494,7 +580,7 @@ class BoxLayout(Layout):
                  for handle, placed in self._texts.items()], typesetting._fonts())
             self._texts.clear()
 
-    def released(self, placed) -> None:
+    def released(self, placed: Placed) -> None:
         if placed.element.kind is TEXT:
             self._texts[placed.handle] = None
         del self._placed[placed.handle]
@@ -505,7 +591,7 @@ class BoxLayout(Layout):
         self._flows.released(placed)
         self._boxes.remove(placed.handle)
 
-    def arrange(self, root, width: float, height: float) -> list:
+    def arrange(self, root: Placed, width: float, height: float) -> list[Placed]:
         """Lays the boxes out and answers the elements it gave a different place.
 
         The boxes answer those whose box Taffy laid out otherwise than
@@ -574,7 +660,7 @@ class BoxLayout(Layout):
         return baselines.part(self._measured, placed, below, known_width, known_height, width, height)
 
     @staticmethod
-    def _measured(placed, known_width, known_height, width: float, height: float) -> tuple[float, float]:
+    def _measured(placed: Placed, known_width, known_height, width: float, height: float) -> tuple[float, float]:
         """The size of an element's content as its kind measures it, refused where it is not two finite numbers.
 
         A length below zero is no room at all, and is taken as zero.
@@ -591,7 +677,7 @@ class BoxLayout(Layout):
         return (max(across, 0.0), max(down, 0.0))
 
 
-def _depth(placed) -> float:
+def _depth(placed: Placed) -> float:
     """How near an element stands among the others in its box, from the ``z_index`` it states."""
     depth = placed.settings.z_index
     return 0.0 if depth is None else float(depth)

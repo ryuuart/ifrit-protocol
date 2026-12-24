@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 import re
+from typing import Any
 
 from sigil import _native
 from sigil import compositor as composition
@@ -43,6 +44,7 @@ from . import columns as columned
 from . import lettering
 from . import paint as painting
 from . import thread as threads
+from .placed import Placed
 from .span import flat
 from .style import FITS, PAINT, SETTING, TYPE
 
@@ -65,7 +67,7 @@ class Kind:
     #: with boxes in mind still mounts under a layout that has none. The
     #: layout reads them as it reads the element's own, so under the box
     #: layout a length in them may be in px, pt, em or rem.
-    layout: dict = {}
+    layout: dict[str, Any] = {}
     #: The declarations an element of the kind may state besides layout settings and type.
     declares: frozenset[str] = PAINT
     #: Whether the kind has content of its own whose size layout must ask for.
@@ -73,7 +75,7 @@ class Kind:
     # Whether the kind's painting sets the graphics for all it draws, so that nothing is set for it.
     _sets_out = False
 
-    def depends(self, placed) -> object:
+    def depends(self, placed: Placed) -> object:
         """What the size of the element's content depends on.
 
         The tree asks when it states the element, which is when the
@@ -86,7 +88,7 @@ class Kind:
         """
         return None
 
-    def measure(self, placed, known_width: float | None, known_height: float | None,
+    def measure(self, placed: Placed, known_width: float | None, known_height: float | None,
                 width: float, height: float) -> tuple[float, float]:
         """The size of the element's content, asked only of a kind that is :attr:`measured`.
 
@@ -105,7 +107,7 @@ class Kind:
         """
         return (0.0, 0.0)
 
-    def has_baseline(self, placed) -> bool:
+    def has_baseline(self, placed: Placed) -> bool:
         """Whether the element's content stands on a line, by which a layout may line it up with other contents.
 
         One that does not stands on its bottom edge, as an image does. The
@@ -113,14 +115,14 @@ class Kind:
         """
         return False
 
-    def baseline(self, placed, width: float | None) -> float:
+    def baseline(self, placed: Placed, width: float | None) -> float:
         """How far below the top of the content its first line stands, in a room ``width`` wide, or as wide as it wants.
 
         Asked only of an element that :meth:`has_baseline`.
         """
         return 0.0
 
-    def paint(self, graphics: Graphics, placed) -> None:
+    def paint(self, graphics: Graphics, placed: Placed) -> None:
         """Paints what the element shows, with the box's top left corner at the origin.
 
         The box is already painted when this is called: a kind draws its
@@ -129,7 +131,7 @@ class Kind:
         canvas does. A kind that shows nothing of its own paints nothing.
         """
 
-    def volatile(self, placed) -> bool:
+    def volatile(self, placed: Placed) -> bool:
         """Whether the element may paint, or its content measure, otherwise with nothing about it changed.
 
         A tree keeps what an element painted, from its box's own top left
@@ -191,7 +193,7 @@ class _Text(Kind):
     _sets_out = True
     declares = PAINT | {"text_box_trim"}
 
-    def depends(self, placed) -> object:
+    def depends(self, placed: Placed) -> object:
         inherited = placed.inherited
         style = {name: value for name, value in inherited.items() if name in TYPE}
         # What it shows with its spans' lengths in units, as the tree
@@ -214,12 +216,12 @@ class _Text(Kind):
         return (string, stretches, options, style)
 
     @staticmethod
-    def vertical(placed) -> bool:
+    def vertical(placed: Placed) -> bool:
         """Whether the element's text stands in columns."""
         return placed.element.options.get("writing_mode", "horizontal-tb") != "horizontal-tb"
 
     @staticmethod
-    def paragraph(placed) -> typesetting._Paragraph:
+    def paragraph(placed: Placed) -> typesetting._Paragraph:
         """The element's own text, ready to be set in any room."""
         state = placed.state
         if _PARAGRAPH not in state:
@@ -230,7 +232,7 @@ class _Text(Kind):
             state[_INKS] = _inks(stretches)
         return state[_PARAGRAPH]
 
-    def alone(self, placed) -> _native.Paragraph | None:
+    def alone(self, placed: Placed) -> _native.Paragraph | None:
         """The element's text where its size is that of the text set by itself, which the boxes measure with no call here.
 
         ``None`` for one that shows a flow or sends its text into one,
@@ -244,12 +246,12 @@ class _Text(Kind):
             return None
         return self.paragraph(placed)._native
 
-    def laid_out(self, placed, extent: float) -> None:
+    def laid_out(self, placed: Placed, extent: float) -> None:
         """Takes the length the boxes laid a line of the element's text out in, and the text as they set it there."""
         self._laid_out(placed, extent)
         self.set(placed, extent)
 
-    def set(self, placed, extent: float | None, height: float | None = None) -> typesetting.Layout:
+    def set(self, placed: Placed, extent: float | None, height: float | None = None) -> typesetting.Layout:
         """The element's text broken at ``extent``, set once for each room asked while it is among the last kept.
 
         The extent is how long a line may be: a width, or for vertical
@@ -270,7 +272,7 @@ class _Text(Kind):
         settings[asked] = set_text
         return set_text
 
-    def _set(self, placed, extent: float | None, height: float | None) -> typesetting.Layout:
+    def _set(self, placed: Placed, extent: float | None, height: float | None) -> typesetting.Layout:
         paragraph = self.paragraph(placed)
         # The most and the least a text can take are those of its words, whatever is in its room.
         if not extent or self.vertical(placed):
@@ -285,12 +287,12 @@ class _Text(Kind):
                                breaks.keep(placed))
 
     @staticmethod
-    def extent(placed, length: float) -> float:
+    def extent(placed: Placed, length: float) -> float:
         """How long a line may be in a room ``length`` long: that of the room layout laid the text out in, unrounded."""
         measured = placed.state.get(_MEASURED)
         return length if measured is None or abs(measured - length) > 1.0 else measured
 
-    def placed(self, placed) -> tuple[typesetting.Layout, float, float]:
+    def placed(self, placed: Placed) -> tuple[typesetting.Layout, float, float]:
         """The element's text as it is set in the room layout gave it, and where its top left corner is.
 
         It has the lines it was measured to have in the room it was laid
@@ -332,7 +334,7 @@ class _Text(Kind):
         return (set_text, x + (width - set_text.width if from_right else 0.0), y)
 
     @staticmethod
-    def _inked(placed, set_text: typesetting.Layout) -> typesetting.Layout:
+    def _inked(placed: Placed, set_text: typesetting.Layout) -> typesetting.Layout:
         """A setting of an element's text with its spans in the inks they state now."""
         shows = placed.shows
         if shows.__class__ is not str:
@@ -342,7 +344,7 @@ class _Text(Kind):
         return set_text
 
     @staticmethod
-    def leftward(placed) -> bool:
+    def leftward(placed: Placed) -> bool:
         """Whether every line of the element's text starts at the left of the room it is set in, or the top of a column, however long that room is."""
         inherited = placed.inherited
         align, last = inherited["align"], inherited.get("text_align_last", "auto")
@@ -354,7 +356,7 @@ class _Text(Kind):
         return align == "left" or (align == "start" and _RIGHT_TO_LEFT.search(placed.depends[0]) is None)
 
     @staticmethod
-    def _laid_out(placed, extent: float) -> None:
+    def _laid_out(placed: Placed, extent: float) -> None:
         """Keeps the length of the room layout laid the text out in, whose lines it is painted with.
 
         The element's place is that room rounded to whole units, so the
@@ -364,7 +366,8 @@ class _Text(Kind):
             placed.state[_MEASURED] = extent
             clean.unclean(placed)
 
-    def measure(self, placed, known_width, known_height, width, height):
+    def measure(self, placed: Placed, known_width: float | None, known_height: float | None,
+                width: float, height: float) -> tuple[float, float]:
         # A box is a whole number of units each way, so that one rounded to
         # the surface's grid is never smaller than what is set in it. Both
         # lengths known are the room the text is laid out in, which it is
@@ -392,7 +395,7 @@ class _Text(Kind):
             set_text = self.set(placed, across)
         return (math.ceil(across), math.ceil(set_text.height))
 
-    def _measure_shown(self, placed, thread, index: int, known_width, known_height, width: float) -> tuple:
+    def _measure_shown(self, placed: Placed, thread, index: int, known_width, known_height, width: float) -> tuple:
         """The size of what an element shows of a flow: all of it that the elements before leave."""
         if known_width is not None and known_height is not None:
             self._laid_out(placed, known_width)
@@ -404,18 +407,18 @@ class _Text(Kind):
         return (math.ceil(part.width) if known_width is None else known_width,
                 math.ceil(part.height) if known_height is None else known_height)
 
-    def has_baseline(self, placed) -> bool:
+    def has_baseline(self, placed: Placed) -> bool:
         """Text whose lines run across does; text that stands in columns has none to share with it."""
         return not self.vertical(placed)
 
-    def baseline(self, placed, width: float | None) -> float:
+    def baseline(self, placed: Placed, width: float | None) -> float:
         shown = threads.of(placed)
         if shown is not None:
             thread, index = shown
             return 0.0 if thread.source is None else thread.measured(placed, index, width).baseline
         return self.set(placed, width).baseline
 
-    def paint(self, graphics, placed):
+    def paint(self, graphics: Graphics, placed: Placed) -> None:
         set_text, x, y = self.placed(placed)
         rule, room = getattr(placed.settings, "column_rule", None), placed.inner
         columns = None if rule is None or self.vertical(placed) else columned.of(placed, self.extent(placed, room[2]))
@@ -534,11 +537,11 @@ class _Canvas(Kind):
     name = "canvas"
     _sets_out = True
 
-    def volatile(self, placed) -> bool:
+    def volatile(self, placed: Placed) -> bool:
         """A canvas's function is called every time it is painted, and may draw otherwise each time."""
         return True
 
-    def paint(self, graphics, placed):
+    def paint(self, graphics: Graphics, placed: Placed) -> None:
         x, y, width, height = placed.inner
         if width > 0 and height > 0:
             surface = Graphics(width, height)
@@ -585,14 +588,15 @@ class _Image(Kind):
         raise TypeError(f"image() shows an Image, a maker or a composition, not {source!r}: a file or an array is read "
                         f"with sigil.io.image")
 
-    def depends(self, placed) -> object:
+    def depends(self, placed: Placed) -> object:
         return self.natural(placed.element.content)
 
-    def volatile(self, placed) -> bool:
+    def volatile(self, placed: Placed) -> bool:
         """Only an image is shown as it was: a maker makes anew, at the size it has then, and a composition or a picture may show otherwise."""
         return not isinstance(placed.element.content, _native.Image)
 
-    def measure(self, placed, known_width, known_height, width, height):
+    def measure(self, placed: Placed, known_width: float | None, known_height: float | None,
+                width: float, height: float) -> tuple[float, float]:
         natural_width, natural_height = placed.depends
         if known_width is not None and natural_width > 0:
             return (known_width, known_width * natural_height / natural_width)
@@ -622,7 +626,7 @@ class _Image(Kind):
         return (x + (across * (width - drawn_width) if shares_across else across),
                 y + (down * (height - drawn_height) if shares_down else down), drawn_width, drawn_height)
 
-    def paint(self, graphics, placed):
+    def paint(self, graphics: Graphics, placed: Placed) -> None:
         room = placed.inner
         if room[2] <= 0 or room[3] <= 0:
             return
@@ -654,13 +658,13 @@ class _Image(Kind):
             self._draw(graphics, made, natural, x, y, width, height, placed.inherited.get("image_rendering", "auto"))
 
     @staticmethod
-    def _only_images(placed, source):
+    def _only_images(placed: Placed, source):
         """Refuses an ``image_rendering`` the element states of what is not an image and has no pixels of its own to show."""
         if placed.element._inherited.get("image_rendering", "auto") != "auto":
             raise TypeError(f"an image element takes an 'image_rendering' for an Image, not for {source!r}")
 
     @staticmethod
-    def cut(placed) -> bool:
+    def cut(placed: Placed) -> bool:
         """Whether the room the source is shown in is more than a plain rectangle: rounded, or a shape."""
         own = placed.own
         return bool(own.get("border_radius")) or "shape" in own

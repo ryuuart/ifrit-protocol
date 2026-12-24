@@ -18,13 +18,19 @@ the same shapes, so everything that follows an outline follows them.
 from __future__ import annotations
 
 import math
+from typing import Any, Callable, TypeAlias
 
 from sigil import _native, shapes
 
-__all__ = ["Cut", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
+__all__ = ["Cut", "Shape", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
 
-def shape(name: str, value):
+#: A shape, as ``shape`` takes one: a path, which is stretched over the
+#: box, or a function of the box's width and height that answers one.
+Shape: TypeAlias = _native.Path | Callable[[float, float], _native.Path]
+
+
+def shape(name: str, value: Any) -> Shape:
     """A shape as it is written: a path, or a function of a box's width and height that answers one."""
     if not isinstance(value, _native.Path) and not callable(value):
         raise TypeError(f"'{name}' takes a path, which is stretched over the box, or a function of the box's width "

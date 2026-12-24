@@ -10,7 +10,7 @@ it mounted as saying nothing new, of itself or of anything in it.
 from __future__ import annotations
 
 from types import MappingProxyType, MethodType
-from typing import Callable, Iterable, Literal, Mapping
+from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
 
 from sigil.compositor import is_maker
 from sigil.glyphs import Move, Piece
@@ -18,6 +18,7 @@ from . import border, covering, style, transition, variable
 from .clean import same
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
+from .paint import Step
 from .selector import _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
 from .span import _UNORDERED, Span, _unordered, flat
@@ -74,8 +75,17 @@ class Element:
     __slots__ = ("kind", "children", "key", "classes", "sheet", "content", "options", "painters",
                  "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole")
 
+    kind: Kind
+    children: tuple[Element, ...]
+    key: Any
+    classes: frozenset[str]
+    sheet: Sheet | None
+    content: Any
+    options: Mapping[str, Any]
+    painters: tuple[Step, ...] | None
+
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
-                 paint: Callable | Iterable[Callable] | None = None,
+                 paint: Step | Sequence[Step] | None = None,
                  content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
@@ -86,22 +96,22 @@ class Element:
     # written to, made when it is asked for: most elements never are.
 
     @property
-    def settings(self) -> dict:
+    def settings(self) -> dict[str, Any]:
         """What the element states for the layout that places it, as written, a list as a tuple. Read, never written."""
         return style.Stated(self._settings)
 
     @property
-    def own(self) -> dict:
+    def own(self) -> dict[str, Any]:
         """What the element states of its own paint, as painting takes it. Read, never written."""
         return style.Stated(self._own)
 
     @property
-    def inherited(self) -> dict:
+    def inherited(self) -> dict[str, Any]:
         """What the element states of the type and ink it hands down, as painting takes it. Read, never written."""
         return style.Stated(self._inherited)
 
     @property
-    def declared(self) -> dict:
+    def declared(self) -> dict[str, Any]:
         """Every declaration as written, one that states three named by the three, and ``None`` for one taken back.
 
         Read, never written.
@@ -407,7 +417,7 @@ def _taken(element: Element) -> set[str]:
     return {name for name, value in element._declared.items() if value is None}
 
 
-def _steps(paint) -> tuple[Callable, ...] | None:
+def _steps(paint) -> tuple[Step, ...] | None:
     """What ``paint`` was given, as the steps it states in order."""
     if paint is None:
         return None
