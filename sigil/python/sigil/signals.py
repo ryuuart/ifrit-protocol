@@ -24,6 +24,11 @@ altered in place and written again is the same object, and so no change.
 A computed holds what it read; nothing holds those that read it. One that
 its author lets go is let go here too.
 
+A :class:`Watcher` is how anything that is no signal follows one: it is told
+once that the value may have changed, and reads it when it will. The element
+tree follows the live values it is given through watchers, and whatever else
+keeps something worked out from a value does so the same way.
+
 Signals are used from the one thread that runs the sketch. What is being
 read is kept for the whole module and guarded by no lock. An interruption
 on that thread may come between any two steps: what a run gave and what a
@@ -39,7 +44,7 @@ from types import BuiltinMethodType, MemberDescriptorType
 from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar
 from weakref import ref
 
-__all__ = ["Computed", "Signal", "computed", "signal"]
+__all__ = ["Computed", "Signal", "Watcher", "computed", "signal"]
 
 Value = TypeVar("Value")
 #: What a computed answers, which it only ever gives out: a computed of
@@ -47,7 +52,7 @@ Value = TypeVar("Value")
 Answer = TypeVar("Answer", covariant=True)
 
 _Source: TypeAlias = "Signal[Any] | Computed[Any]"
-_Reader: TypeAlias = "Computed[Any] | _Watcher[Any]"
+_Reader: TypeAlias = "Computed[Any] | Watcher[Any]"
 
 # How a computed stands. Whatever reads a stale one is stale itself, or was
 # told, so a write goes no further than the stale. While one is being
@@ -119,7 +124,7 @@ def _mark(changed: _Source, every: bool = False) -> list[ref[_Reader]]:
         # A copy, since a reader may be collected, and so leave, at any moment.
         for reference in list(source._readers):
             reader = reference()
-            if isinstance(reader, _Watcher):
+            if isinstance(reader, Watcher):
                 watchers.append(reference)
             elif reader is not None:
                 if reader._state == _CURRENT:
@@ -144,7 +149,7 @@ def _tell(watchers: list[ref[_Reader]]) -> None:
         for reference in watchers:
             watcher = reference()
             # One told before it may have closed this one, or let it go.
-            if isinstance(watcher, _Watcher) and watcher._listening:
+            if isinstance(watcher, Watcher) and watcher._listening:
                 error = watcher._hear()
                 if error is not None:
                     errors.append(error)
@@ -533,27 +538,54 @@ class Computed(Generic[Answer]):
         return f"Computed({name}: {stands})"
 
 
-class _Watcher(Generic[Answer]):
-    """Watches one signal or computed for what lies outside the graph.
+class Watcher(Generic[Answer]):
+    """Follows one signal or computed for something that is neither, and is told when to read it again.
 
-    This is how the element tree follows a live value it was given, and it
-    is for the library's own modules only. ``_Watcher(source, tell)`` is
-    told of nothing until it has read. :meth:`read` answers the source's
-    value and listens from then on; at the next write that may have
-    changed the value, ``tell`` is called, once, with no arguments, and
-    not again until the watcher has read again. It says *may*: a computed
-    is not worked out by a write, and may turn out to be as it was.
+    This is the door for a plug-in: whatever keeps a drawing, a layout or a
+    message worked out from a value follows the value through a watcher, as
+    the element tree follows those in a description::
+
+        class Printed:
+            # What a value reads as, worked out again only after it changed.
+            def __init__(self, source):
+                self.stale = True
+                self.watcher = Watcher(source, self.mark)
+
+            def mark(self):
+                self.stale = True
+
+            def line(self):
+                if self.stale:
+                    self.stale = False
+                    self.kept = f"{self.watcher.read():.1f}"
+                return self.kept
+
+    *Made*: ``Watcher(source, tell)`` takes the signal or the computed, and
+    a function of no arguments. It is told of nothing until it has read.
+
+    *Read*: :meth:`read` answers the source's value and listens from then on.
+
+    *Told*: at the next write that may have changed the value, ``tell`` is
+    called, once, and not again until the watcher has read again. It says
+    *may*: a computed is not worked out by a write, and may turn out to be
+    as it was.
+
+    *Closed*: :meth:`close` ends it for good.
 
     ``tell`` is called inside the write, once everything that depends on
-    the signal has been marked, so it only marks something of its own. In
-    it any read of a signal or a computed, a peek included, and any write
-    raises :class:`RuntimeError`; closing watchers, this one or others, is
-    allowed. What it raises comes out of the write, after every other
-    watcher was told. One that is interrupted is called once more.
+    the signal has been marked, so it only marks something of its own and
+    runs nothing an author wrote: whoever writes a signal waits for no
+    one's work and is raised no one's error. In it any read of a signal or a
+    computed, a peek included, and any write raises :class:`RuntimeError`;
+    closing watchers, this one or others, is allowed. What it raises comes
+    out of the write, after every other watcher was told. One that is
+    interrupted is called once more.
 
     The watcher holds its source and ``tell``, and nothing in the graph
     holds the watcher: whoever made it keeps it, and one let go is as good
-    as closed.
+    as closed. One whose ``tell`` leads back to what holds the watcher, as
+    a method does, is closed when that is done with, since the two hold
+    each other until the garbage collector comes by.
     """
 
     __slots__ = ("_source", "_tell", "_listening", "_reference", "__weakref__")
@@ -642,7 +674,7 @@ class _Watcher(Generic[Answer]):
             self.close()
 
     def __repr__(self) -> str:
-        return "_Watcher(closed)" if self._source is None else f"_Watcher({self._source!r})"
+        return "Watcher(closed)" if self._source is None else f"Watcher({self._source!r})"
 
 
 def signal(value: Value) -> Signal[Value]:

@@ -13,7 +13,7 @@ import weakref
 import pytest
 
 from sigil import signals
-from sigil.signals import _Watcher, computed, signal
+from sigil.signals import Watcher, computed, signal
 
 
 class Counted:
@@ -86,8 +86,8 @@ def chain_from(level, length):
 # The public surface
 
 
-def test_the_public_names_are_the_two_kinds_and_what_makes_them():
-    assert signals.__all__ == ["Computed", "Signal", "computed", "signal"]
+def test_the_public_names_are_the_two_kinds_what_makes_them_and_what_follows_them():
+    assert signals.__all__ == ["Computed", "Signal", "Watcher", "computed", "signal"]
     assert isinstance(signal(1), signals.Signal)
     assert isinstance(computed(lambda: 1), signals.Computed)
 
@@ -107,7 +107,7 @@ def test_a_write_reaches_only_those_that_read_the_signal():
     function = Counted(lambda: read() * 10)
     total = computed(function)
     told = []
-    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher = Watcher(total, lambda: told.append("told"))
     assert watcher.read() == 10
     unread.set(2)
     assert (told, total(), function.runs) == ([], 10, 1)
@@ -240,7 +240,7 @@ def test_a_branch_dropped_tells_no_watcher():
     which, left = signal(True), signal("left")
     chosen = computed(lambda: left() if which() else "right")
     told = []
-    watcher = _Watcher(chosen, lambda: told.append("told"))
+    watcher = Watcher(chosen, lambda: told.append("told"))
     assert watcher.read() == "left"
     which.set(False)
     assert watcher.read() == "right"
@@ -318,7 +318,7 @@ def test_a_chain_of_any_length_read_once_is_marked_by_one_write_and_read_from_it
     for link in chain:
         link()
     told = []
-    watcher = _Watcher(chain[-1], lambda: told.append("told"))
+    watcher = Watcher(chain[-1], lambda: told.append("told"))
     assert watcher.read() == 5000
     level.set(1)
     assert told == ["told"]
@@ -455,7 +455,7 @@ def test_a_kept_error_holds_nothing_of_those_that_were_given_it():
 
     def show():
         held = Held()
-        watcher = _Watcher(quotient, lambda: told.append("told"))
+        watcher = Watcher(quotient, lambda: told.append("told"))
         gone.extend([weakref.ref(held), weakref.ref(watcher)])
         try:
             raise held
@@ -515,7 +515,7 @@ def test_every_reader_of_an_error_is_shown_the_line_that_raised_it():
         raise ValueError("no")
 
     broken = computed(failing)
-    for read in (broken, broken, broken.peek, _Watcher(broken, lambda: None).read):
+    for read in (broken, broken, broken.peek, Watcher(broken, lambda: None).read):
         with pytest.raises(ValueError) as caught:
             read()
         assert traceback.extract_tb(caught.value.__traceback__)[-1].name == "failing"
@@ -570,7 +570,7 @@ def test_an_answer_given_for_a_run_cut_short_is_not_kept(error):
     guarded = computed(otherwise)
     outer = computed(lambda: [guarded()])
     told = []
-    watcher = _Watcher(outer, lambda: told.append("told"))
+    watcher = Watcher(outer, lambda: told.append("told"))
     assert (guarded(), outer()) == ("cut short", ["cut short"])
     # Told at once, since no write will tell of it.
     assert (watcher.read(), told) == (["cut short"], ["told"])
@@ -654,7 +654,7 @@ def test_a_write_is_refused_inside_a_computed_that_another_or_a_watcher_reads():
     inner = computed(lambda: 1)
     outer = computed(lambda: (inner(), level.set(8)))
     with pytest.raises(RuntimeError, match="only reads"):
-        _Watcher(outer, lambda: None).read()
+        Watcher(outer, lambda: None).read()
     assert level() == 7
 
 
@@ -706,7 +706,7 @@ def test_an_interruption_at_any_step_leaves_every_reader_in_step():
         far = computed(lambda: middle() * 2)
         marked = set()
         watchers = {
-            source: _Watcher(source, lambda source=source: marked.add(source))
+            source: Watcher(source, lambda source=source: marked.add(source))
             for source in (level, near, far)
         }
         shown = {}
@@ -828,10 +828,10 @@ def test_a_computed_says_that_it_is_being_worked_out():
 
 
 def test_a_watcher_says_what_it_watches():
-    watcher = _Watcher(signal(1), lambda: None)
-    assert repr(watcher) == "_Watcher(Signal(1))"
+    watcher = Watcher(signal(1), lambda: None)
+    assert repr(watcher) == "Watcher(Signal(1))"
     watcher.close()
-    assert repr(watcher) == "_Watcher(closed)"
+    assert repr(watcher) == "Watcher(closed)"
 
 
 def test_saying_what_a_signal_is_is_no_read():
@@ -849,7 +849,7 @@ def test_saying_what_a_signal_is_is_no_read():
 def test_a_watcher_is_told_once_until_it_reads_again():
     level = signal(1)
     told = []
-    watcher = _Watcher(level, lambda: told.append("told"))
+    watcher = Watcher(level, lambda: told.append("told"))
     level.set(2)
     assert told == []
     assert watcher.read() == 2
@@ -863,12 +863,39 @@ def test_a_watcher_is_told_once_until_it_reads_again():
     assert told == ["told", "told"]
 
 
+def test_what_an_author_of_a_plug_in_keeps_is_worked_out_again_only_after_a_change():
+    class Printed:
+        def __init__(self, source):
+            self.stale, self.runs = True, 0
+            self.watcher = Watcher(source, self.mark)
+
+        def mark(self):
+            self.stale = True
+
+        def line(self):
+            if self.stale:
+                self.stale = False
+                self.runs += 1
+                self.kept = f"{self.watcher.read():.1f}"
+            return self.kept
+
+    level = signal(1)
+    printed = Printed(computed(lambda: level() / 2))
+    assert (printed.line(), printed.line(), printed.runs) == ("0.5", "0.5", 1)
+    level.set(2)
+    level.set(3)
+    assert (printed.line(), printed.runs) == ("1.5", 2)
+    printed.watcher.close()
+    level.set(5)
+    assert (printed.line(), printed.runs) == ("1.5", 2)
+
+
 def test_no_function_runs_during_a_write():
     level = signal(1)
     function = Counted(lambda: level() % 2)
     parity = computed(function)
     told = []
-    watcher = _Watcher(parity, lambda: told.append(function.runs))
+    watcher = Watcher(parity, lambda: told.append(function.runs))
     assert watcher.read() == 1
     level.set(3)
     assert (told, function.runs) == ([1], 1)
@@ -883,12 +910,12 @@ def test_no_function_runs_during_a_write_though_a_watcher_that_is_told_asks_for_
     refused = []
 
     def tell():
-        for read in (stale, stale.peek, _Watcher(stale, lambda: None).read):
+        for read in (stale, stale.peek, Watcher(stale, lambda: None).read):
             with pytest.raises(RuntimeError, match="while watchers are being told"):
                 read()
             refused.append(read)
 
-    watcher = _Watcher(level, tell)
+    watcher = Watcher(level, tell)
     watcher.read()
     level.set(2)
     assert (len(refused), function.runs) == (3, 0)
@@ -898,7 +925,7 @@ def test_a_watcher_whose_read_is_cut_short_is_told_at_once_and_reads_again():
     level, cut = signal(0), [False]
     total = computed(lambda: fail(MemoryError()) if cut[0] else level())
     told = []
-    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher = Watcher(total, lambda: told.append("told"))
     watcher.read()
     level.set(1)
     cut[0] = True
@@ -914,7 +941,7 @@ def test_a_watcher_whose_read_is_cut_short_is_told_at_once_and_reads_again():
 
 def test_a_write_passes_by_the_watchers_already_told():
     level = signal(0)
-    watchers = [_Watcher(level, lambda: None) for _ in range(100)]
+    watchers = [Watcher(level, lambda: None) for _ in range(100)]
     for watcher in watchers:
         watcher.read()
     assert len(level._readers) == 100
@@ -926,14 +953,14 @@ def test_a_write_passes_by_the_watchers_already_told():
 
 def test_a_watcher_refuses_what_it_cannot_watch_or_tell():
     with pytest.raises(TypeError, match="a signal or a computed, not 3"):
-        _Watcher(3, int)
+        Watcher(3, int)
     with pytest.raises(TypeError, match="a function of no arguments, not None"):
-        _Watcher(signal(0), None)
+        Watcher(signal(0), None)
 
 
 @pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
 def test_what_could_not_be_made_is_let_go_in_silence():
-    for make in (signals.Computed, _Watcher, lambda: computed(3), lambda: _Watcher(3, int)):
+    for make in (signals.Computed, Watcher, lambda: computed(3), lambda: Watcher(3, int)):
         with pytest.raises(TypeError):
             make()
     gc.collect()
@@ -943,7 +970,7 @@ def test_a_watcher_told_once_is_not_told_again_though_another_reads_the_computed
     level = signal(1)
     total = computed(lambda: level() + 1)
     told = []
-    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher = Watcher(total, lambda: told.append("told"))
     watcher.read()
     level.set(2)
     total()
@@ -957,7 +984,7 @@ def test_a_watcher_that_reads_a_stale_computed_gets_the_present_value_and_listen
     total()
     level.set(2)
     told = []
-    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher = Watcher(total, lambda: told.append("told"))
     assert watcher.read() == 3
     level.set(3)
     assert told == ["told"]
@@ -967,7 +994,7 @@ def test_a_watcher_of_a_computed_that_raises_listens_all_the_same():
     level = signal(0)
     quotient = computed(lambda: 10 // level())
     told = []
-    watcher = _Watcher(quotient, lambda: told.append("told"))
+    watcher = Watcher(quotient, lambda: told.append("told"))
     with pytest.raises(ZeroDivisionError):
         watcher.read()
     level.set(2)
@@ -980,7 +1007,7 @@ def test_a_watcher_reached_by_two_ways_is_told_once():
     left, right = computed(lambda: level() + 1), computed(lambda: level() - 1)
     both = computed(lambda: left() + right())
     told = []
-    watcher = _Watcher(both, lambda: told.append("told"))
+    watcher = Watcher(both, lambda: told.append("told"))
     watcher.read()
     level.set(2)
     assert told == ["told"]
@@ -989,7 +1016,7 @@ def test_a_watcher_reached_by_two_ways_is_told_once():
 
 def test_a_watchers_read_is_no_dependency_of_the_computed_it_is_made_in():
     level = signal(1)
-    watcher = _Watcher(level, lambda: None)
+    watcher = Watcher(level, lambda: None)
     function = Counted(watcher.read)
     total = computed(function)
     assert total() == 1
@@ -1013,7 +1040,7 @@ def test_reads_and_writes_while_watchers_are_told_are_refused():
                 attempt()
             refused.append(attempt)
 
-    watcher = _Watcher(level, tell)
+    watcher = Watcher(level, tell)
     watcher.read()
     level.set(2)
     assert len(refused) == 8
@@ -1029,14 +1056,14 @@ def test_an_error_out_of_a_telling_leaves_the_write_after_every_watcher_was_told
     level = signal(1)
     total = computed(lambda: level() * 2)
     told = []
-    first = _Watcher(level, lambda: fail(ValueError("first")))
-    second = _Watcher(total, lambda: told.append("told"))
+    first = Watcher(level, lambda: fail(ValueError("first")))
+    second = Watcher(total, lambda: told.append("told"))
     first.read(), second.read()
     with pytest.raises(ValueError, match="first"):
         level.set(2)
     assert (told, level(), total()) == (["told"], 2, 4)
 
-    third = _Watcher(level, lambda: fail(KeyError("third")))
+    third = Watcher(level, lambda: fail(KeyError("third")))
     first.read(), third.read()
     with pytest.raises(ExceptionGroup) as caught:
         level.set(3)
@@ -1047,9 +1074,9 @@ def test_an_interruption_out_of_a_telling_leaves_the_write_after_every_watcher_w
     level = signal(1)
     told = []
     watchers = [
-        _Watcher(level, lambda: fail(KeyboardInterrupt())),
-        _Watcher(level, lambda: fail(ValueError())),
-        _Watcher(level, lambda: told.append("told")),
+        Watcher(level, lambda: fail(KeyboardInterrupt())),
+        Watcher(level, lambda: fail(ValueError())),
+        Watcher(level, lambda: told.append("told")),
     ]
     for watcher in watchers:
         watcher.read()
@@ -1069,7 +1096,7 @@ def test_a_closed_watcher_is_told_nothing_and_holds_nothing():
     told = []
     level = signal(1)
     held, total = Held(), computed(lambda: level() + 1)
-    watcher = _Watcher(total, held.tell)
+    watcher = Watcher(total, held.tell)
     watcher.read()
     watcher.close()
     watcher.close()
@@ -1092,9 +1119,9 @@ def test_a_watcher_may_close_itself_and_others_while_it_is_told():
         first.close()
         second.close()
 
-    first = _Watcher(level, lambda: tell("first"))
-    second = _Watcher(level, lambda: tell("second"))
-    third = _Watcher(level, lambda: told.append("third"))
+    first = Watcher(level, lambda: tell("first"))
+    second = Watcher(level, lambda: tell("second"))
+    third = Watcher(level, lambda: told.append("third"))
     for watcher in (first, second, third):
         watcher.read()
     level.set(2)
@@ -1108,8 +1135,8 @@ def test_a_watcher_may_close_itself_and_others_while_it_is_told():
 def test_a_watcher_let_go_while_another_is_told_is_not_told():
     level = signal(0)
     told, held = [], []
-    first = _Watcher(level, lambda: (told.append("first"), held.clear()))
-    held.append(_Watcher(level, lambda: told.append("let go")))
+    first = Watcher(level, lambda: (told.append("first"), held.clear()))
+    held.append(Watcher(level, lambda: told.append("let go")))
     first.read(), held[0].read()
     level.set(1)
     assert told == ["first"]
@@ -1124,7 +1151,7 @@ def test_a_watcher_closed_by_the_function_it_reads_stays_closed():
         return level()
 
     total = computed(closing)
-    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher = Watcher(total, lambda: told.append("told"))
     assert watcher.read() == 1
     assert len(total._readers) == 0
     level.set(2)
@@ -1138,13 +1165,13 @@ def test_a_watcher_closed_by_the_function_it_reads_stays_closed():
 def test_a_watcher_that_never_read_is_let_go_in_silence_with_what_it_tells():
     class Held:
         def __init__(self):
-            self.watcher = _Watcher(level, self.tell)
+            self.watcher = Watcher(level, self.tell)
 
         def tell(self):
             pass
 
     level = signal(0)
-    keep = _Watcher(level, int)
+    keep = Watcher(level, int)
     keep.read()
     Held()
     gc.collect()
@@ -1155,7 +1182,7 @@ def test_a_computed_or_a_watcher_nobody_holds_is_collected():
     total = computed(lambda: level() + 1)
     more = computed(lambda: total() + 1)
     told = []
-    watcher = _Watcher(more, lambda: told.append("told"))
+    watcher = Watcher(more, lambda: told.append("told"))
     assert watcher.read() == 3
     gone = [weakref.ref(watcher), weakref.ref(more), weakref.ref(total)]
     del watcher, more, total
@@ -1197,9 +1224,9 @@ def test_a_signal_does_not_grow_with_its_past_readers(leave):
             if leave == "dropped":
                 computed(level)()
             elif leave == "watcher dropped":
-                _Watcher(level, held.clear).read()
+                Watcher(level, held.clear).read()
             elif leave == "closed":
-                watcher = _Watcher(level, held.clear)
+                watcher = Watcher(level, held.clear)
                 watcher.read()
                 watcher.close()
             else:
@@ -1264,7 +1291,7 @@ def test_every_computed_of_a_random_graph_equals_its_function_worked_out_afresh(
 
         told = set()
         watchers = {
-            node: _Watcher(nodes[node], lambda node=node: told.add(node))
+            node: Watcher(nodes[node], lambda node=node: told.add(node))
             for node in range(len(nodes)) if choose.random() < 0.3
         }
         shown = {node: answer(watcher.read) for node, watcher in watchers.items()}
