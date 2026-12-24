@@ -76,22 +76,32 @@ impl Boxes {
         Ok(())
     }
 
-    /// Gives each of `nodes` the style that `declared` states and nothing
-    /// else: Taffy's default with each property set from CSS text, as
-    /// [`Boxes::set`] sets one, in the order given.
+    /// Gives boxes their styles, many at once: each of `styles` is the boxes
+    /// that take it and what it states.
     ///
-    /// The style is read once however many boxes are given it. A property or
-    /// a value that is refused leaves every box as it was.
-    pub fn give(&mut self, nodes: &[NodeId], declared: &[(&str, &str)]) -> Result<()> {
-        for &node in nodes {
-            self.known(node)?;
+    /// Such a box has what is stated and nothing else: Taffy's default with
+    /// each property set from CSS text, as [`Boxes::set`] sets one, in the
+    /// order given. A style is read once however many boxes take it, and a
+    /// box listed under two has the later. A property or a value that is
+    /// refused leaves every box as it was.
+    pub fn give(&mut self, styles: &[(Vec<NodeId>, Vec<(&str, &str)>)]) -> Result<()> {
+        // 1. Everything is read before any box is given anything.
+        let mut read = Vec::with_capacity(styles.len());
+        for (nodes, declared) in styles {
+            for &node in nodes {
+                self.known(node)?;
+            }
+            let mut style = Style::default();
+            for (name, value) in declared {
+                property::set(&mut style, name, value)?;
+            }
+            read.push(style);
         }
-        let mut style = Style::default();
-        for (name, value) in declared {
-            property::set(&mut style, name, value)?;
-        }
-        for &node in nodes {
-            self.style_with(node, style.clone());
+        // 2. None of it can be refused from here on.
+        for ((nodes, _), style) in styles.iter().zip(read) {
+            for &node in nodes {
+                self.style_with(node, &style);
+            }
         }
         Ok(())
     }
@@ -106,16 +116,16 @@ impl Boxes {
         self.known(node)?;
         let mut style = self.tree[node].style.clone();
         property::set(&mut style, name, value)?;
-        self.style_with(node, style);
+        self.style_with(node, &style);
         Ok(())
     }
 
     /// Gives a box a style, which is a change only where it is another.
-    fn style_with(&mut self, node: NodeId, style: Style) {
-        if self.tree[node].style == style {
+    fn style_with(&mut self, node: NodeId, style: &Style) {
+        if self.tree[node].style == *style {
             return;
         }
-        self.tree[node].style = style;
+        self.tree[node].style = style.clone();
         self.tree.mark(node);
     }
 

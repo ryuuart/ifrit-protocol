@@ -318,9 +318,13 @@ for _field in dataclasses.fields(BoxSettings):
     _field.type = "float | str | tuple | None"
 del _field
 
-# The settings the boxes laid out are given, in the order they are given in, and what answers them all of a settings object.
-_BOXES = tuple(field.name for field in dataclasses.fields(BoxSettings) if field.name not in _OWN)
+# The settings the boxes laid out are given, in the order they are given in, what answers them all of a settings object,
+# and what CSS calls each. One that states several sides writes the fields each side's does, and what is written later
+# stands, so these come first and one side's stands over every side's.
+_BOXES = tuple(sorted((field.name for field in dataclasses.fields(BoxSettings) if field.name not in _OWN),
+                      key=lambda name: name not in covering.SIDES))
 _boxed = operator.attrgetter(*_BOXES)
+_CSS = {name: name.replace("_", "-") for name in _BOXES}
 
 
 # Box properties whose numbers are numbers, not lengths.
@@ -443,6 +447,9 @@ class BoxLayout(Layout):
         self._placed: dict[int, object] = {}
         # What each box was last given, by its handle: the settings object and its stated fields.
         self._applied: dict[int, tuple[object, dict]] = {}
+        # What the boxes are to be given before they are next laid out, by handle: each box's whole style as CSS text.
+        # A box that is let go of meanwhile is given nothing.
+        self._styles: dict[int, tuple[tuple[str, str], ...]] = {}
         # The elements whose z_index was stated anew since the last arrange,
         # which the boxes know nothing of.
         self._deepened: set = set()
@@ -560,7 +567,7 @@ class BoxLayout(Layout):
         return moved or flows or bool(parted)
 
     def _give(self, placed: Placed) -> bool:
-        """Gives an element's box what it states, where that is not what it was last given, and says whether it was.
+        """Has an element's box given what it states, where that is not what it was last given, and says whether it was.
 
         Settings overlap, as ``padding`` and ``padding_left`` do, so what one
         that changed or went would leave in the box depends on the others.
@@ -575,12 +582,21 @@ class BoxLayout(Layout):
         declared = self._baselines.declared(placed, declared)
         moved = declared != was
         if moved:
-            # One that states several sides writes the fields each side's does, and what is written later stands,
-            # so these come first and one side's stands over every side's.
-            self._boxes.give([placed.handle], [(name.replace("_", "-"), declared[name]) for name in
-                                               sorted(declared, key=lambda name: name not in covering.SIDES)])
+            self._styles[placed.handle] = tuple([(_CSS[name], value) for name, value in declared.items()])
         self._applied[placed.handle] = (placed.settings, declared)
         return moved
+
+    def _give_styles(self) -> None:
+        """Gives the boxes the styles that changed, each once with every box that takes it.
+
+        Should the boxes refuse any, all are given again before the next layout.
+        """
+        if self._styles:
+            taking: dict[tuple, list[int]] = {}
+            for handle, declared in self._styles.items():
+                taking.setdefault(declared, []).append(handle)
+            self._boxes.give([(handles, declared) for declared, handles in taking.items()])
+            self._styles.clear()
 
     def ordered(self, placed: Placed) -> None:
         if not self._flows.ordered(placed):
@@ -623,6 +639,7 @@ class BoxLayout(Layout):
             self._texts[placed.handle] = None
         del self._placed[placed.handle]
         self._applied.pop(placed.handle, None)
+        self._styles.pop(placed.handle, None)
         self._deepened.discard(placed)
         self._containing.released(placed)
         self._baselines.released(placed)
@@ -638,6 +655,7 @@ class BoxLayout(Layout):
         on into another, the boxes are laid out again until every text is
         set in the room it has.
         """
+        self._give_styles()
         self._boxes.set(root.handle, "width", length("width", width))
         self._boxes.set(root.handle, "height", length("height", height))
         self._flows.before(root)
@@ -667,6 +685,7 @@ class BoxLayout(Layout):
 
     def _computed(self, root, width: float, height: float) -> list:
         try:
+            self._give_styles()
             self._give_texts()
             answered, texts = self._boxes.compute(root.handle, width, height, self._measure)
         except BaseException:

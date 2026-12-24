@@ -186,14 +186,14 @@ impl Page {
         let node = self.nodes[&of];
         if self.chance.usize(..3) == 0 {
             declared.remove(&property);
-            self.kept.give(&[node], &stated(declared)).unwrap();
+            self.kept.give(&[(vec![node], stated(declared))]).unwrap();
         } else {
             let value = values[self.chance.usize(..values.len())];
             declared.insert(property, value);
             if self.chance.bool() {
                 self.kept.set(node, name, value).unwrap();
             } else {
-                self.kept.give(&[node], &stated(declared)).unwrap();
+                self.kept.give(&[(vec![node], stated(declared))]).unwrap();
             }
         }
     }
@@ -241,7 +241,7 @@ impl Page {
         let nodes: HashMap<usize, NodeId> = self.listed(ROOT).into_iter().map(|of| (of, boxes.create())).collect();
         for (of, &node) in &nodes {
             let described = &self.described[of];
-            boxes.give(&[node], &stated(&described.declared)).unwrap();
+            boxes.give(&[(vec![node], stated(&described.declared))]).unwrap();
             boxes.set_content(node, described.content).unwrap();
             let children: Vec<NodeId> = described.children.iter().map(|child| nodes[child]).collect();
             boxes.set_children(node, &children).unwrap();

@@ -398,10 +398,10 @@ class Boxes:
     def create(self) -> int: ...
     def remove(self, node: int) -> None: ...
     def set_children(self, parent: int, children: Sequence[int]) -> None: ...
-    def give(self, nodes: Sequence[int], declared: Sequence[tuple[str, str]]) -> None:
-        """Gives each box listed the style that `declared` states, as names and
-        CSS text, and nothing else; one that is refused leaves them all as
-        they were.
+    def give(self, styles: Sequence[tuple[Sequence[int], Sequence[tuple[str, str]]]]) -> None:
+        """Gives boxes their styles, all in one call: each is the boxes that take
+        it and what it states, as names and CSS text, which is all that those
+        boxes then have. One that is refused leaves every box as it was.
         """
 
     def set(self, node: int, name: str, value: str) -> None:

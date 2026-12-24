@@ -1537,9 +1537,9 @@ def test_an_animated_length_is_read_once_a_frame_and_what_the_box_layout_keeps_o
             told.append((name, value))
             return self.boxes.set(handle, name, value)
 
-        def give(self, handles, declared):
-            told.extend(declared)
-            return self.boxes.give(handles, declared)
+        def give(self, styles):
+            told.extend(each for handles, declared in styles for each in declared * len(handles))
+            return self.boxes.give(styles)
 
     layout._boxes = Told(layout._boxes)
     frames = 3000

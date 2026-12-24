@@ -425,25 +425,31 @@ fn every_property_takes_a_value_and_goes_with_a_style_that_does_not_state_it() {
         let node = boxes.create();
         boxes.set(node, name, values(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
         assert_ne!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} changed nothing");
-        boxes.give(&[node], &[]).unwrap();
+        boxes.give(&[(vec![node], vec![])]).unwrap();
         assert_eq!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} was left behind");
     }
 }
 
 #[test]
-fn a_style_is_given_whole_to_every_box_listed_or_to_none() {
+fn styles_are_given_whole_to_every_box_listed_or_to_none() {
     let mut boxes = Boxes::new();
-    let nodes = [styled(&mut boxes, &[("width", "10px"), ("flex-grow", "2")]), boxes.create()];
-    boxes.give(&nodes, &[("padding", "4px"), ("padding-left", "1px"), ("height", "8px")]).unwrap();
-    let alone = styled(&mut boxes, &[("padding", "4px"), ("padding-left", "1px"), ("height", "8px")]);
-    let given = style(&mut boxes, alone);
-    assert_eq!(nodes.map(|node| style(&mut boxes, node)), [given.clone(), given.clone()]);
+    let nodes = [styled(&mut boxes, &[("width", "10px"), ("flex-grow", "2")]), boxes.create(), boxes.create()];
+    let (sides, wide) = (vec![("padding", "4px"), ("padding-left", "1px"), ("height", "8px")], vec![("width", "3px")]);
+    boxes.give(&[(nodes[..2].to_vec(), sides.clone()), (vec![nodes[2]], wide.clone())]).unwrap();
+    let alone = [styled(&mut boxes, &sides), styled(&mut boxes, &wide)].map(|node| style(&mut boxes, node));
+    let given = |boxes: &mut Boxes| nodes.map(|node| style(boxes, node));
+    let expected = [alone[0].clone(), alone[0].clone(), alone[1].clone()];
+    assert_eq!(given(&mut boxes), expected);
 
-    assert!(boxes.give(&nodes, &[("width", "3px"), ("height", "tall")]).is_err());
+    // Whichever of them is refused, by a value or by a box that is gone.
     let gone = boxes.create();
     boxes.remove(gone).unwrap();
-    assert!(boxes.give(&[nodes[0], gone], &[("width", "3px")]).is_err());
-    assert_eq!(nodes.map(|node| style(&mut boxes, node)), [given.clone(), given]);
+    let other = (nodes.to_vec(), vec![("width", "30px")]);
+    for refused in [(vec![nodes[1]], vec![("width", "3px"), ("height", "tall")]), (vec![gone], wide)] {
+        assert!(boxes.give(&[other.clone(), refused.clone()]).is_err());
+        assert!(boxes.give(&[refused, other.clone()]).is_err());
+        assert_eq!(given(&mut boxes), expected);
+    }
 }
 
 #[test]

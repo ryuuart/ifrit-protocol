@@ -395,6 +395,43 @@ def test_a_box_stated_as_it_was_is_not_laid_out_again():
     assert tree.bounds("a") == (12, 4, 8, 8)
 
 
+def test_the_boxes_are_given_their_styles_in_one_call_a_layout_and_equal_ones_once():
+    given = []
+
+    class Counting:
+        """The boxes of a layout, with every call that gives them styles kept."""
+
+        def __init__(self, boxes):
+            self.boxes = boxes
+
+        def __getattr__(self, name):
+            return getattr(self.boxes, name)
+
+        def give(self, styles):
+            given.append([len(handles) for handles, _ in styles])
+            self.boxes.give(styles)
+
+    def page(count, wide=8):
+        return row([box(cell("a"), key=key, padding=2, width=wide if key == 1 else 20) for key in range(count)], gap=3)
+
+    tree = Tree(400, 80)
+    tree.layout._boxes = Counting(tree.layout._boxes)
+    tree.render(page(9))
+    tree.lay_out()
+    assert len(given) == 1 and 8 in given[0] and len(given[0]) < 9
+    # A change gives the one box it is of, no change gives nothing, and a box that went before the layout is given nothing.
+    for described, expected in ((page(9, 30), [[1]]), (page(9, 30), []), (page(9, 40), None)):
+        given.clear()
+        tree.render(described)
+        if expected is None:
+            tree.render(page(1))
+        tree.lay_out()
+        assert given == (expected or []), described
+    fresh = Tree(400, 80)
+    fresh.render(page(1))
+    assert shown(tree, 0, "a") == shown(fresh, 0, "a")
+
+
 def test_a_change_that_is_refused_leaves_the_box_as_it_was_described():
     class Refusing:
         """The boxes of a layout, which refuse one of the calls that change a style."""
@@ -422,8 +459,9 @@ def test_a_change_that_is_refused_leaves_the_box_as_it_was_described():
             tree.lay_out()
             boxes = tree.layout._boxes
             tree.layout._boxes = Refusing(boxes, accepted)
+            tree.find("held").set(**changed)
             try:
-                tree.find("held").set(**changed)
+                tree.lay_out()
             except ValueError:
                 refused = True
             else:
@@ -431,6 +469,10 @@ def test_a_change_that_is_refused_leaves_the_box_as_it_was_described():
             tree.layout._boxes = boxes
             if not refused:
                 break
+            # What was refused is given again by the next layout, though nothing states it anew.
+            changing = Tree(120, 80)
+            changing.render(described(**{**first, **changed}))
+            assert shown(tree, "held", "a") == shown(changing, "held", "a"), (changed, accepted)
             for stated in (first, later):
                 tree.render(described(**stated))
                 fresh = Tree(120, 80)

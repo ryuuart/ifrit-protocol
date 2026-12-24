@@ -49,13 +49,19 @@ impl Boxes {
         self.inner.set_children(parent.into(), &children).map_err(refused)
     }
 
-    /// Gives each box listed the style that `declared` states, as names and
-    /// CSS text, and nothing else; one that is refused leaves them all as
-    /// they were.
-    fn give(&mut self, nodes: Vec<u64>, declared: Vec<(PyBackedStr, PyBackedStr)>) -> PyResult<()> {
-        let nodes: Vec<_> = nodes.into_iter().map(Into::into).collect();
-        let declared: Vec<(&str, &str)> = declared.iter().map(|(name, value)| (&**name, &**value)).collect();
-        self.inner.give(&nodes, &declared).map_err(refused)
+    /// Gives boxes their styles, all in one call: each is the boxes that take
+    /// it and what it states, as names and CSS text, which is all that those
+    /// boxes then have. One that is refused leaves every box as it was.
+    fn give(&mut self, styles: Vec<(Vec<u64>, Vec<(PyBackedStr, PyBackedStr)>)>) -> PyResult<()> {
+        let styles: Vec<_> = styles
+            .iter()
+            .map(|(nodes, declared)| {
+                let nodes: Vec<_> = nodes.iter().map(|&node| node.into()).collect();
+                let declared: Vec<(&str, &str)> = declared.iter().map(|(name, value)| (&**name, &**value)).collect();
+                (nodes, declared)
+            })
+            .collect();
+        self.inner.give(&styles).map_err(refused)
     }
 
     /// Sets one property of a box's style from CSS text, and leaves the rest.

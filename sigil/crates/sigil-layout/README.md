@@ -9,9 +9,9 @@ for a caller that describes its boxes one property at a time:
 - **`Boxes`** is a tree of boxes kept between layouts. `create` makes a
   box, `set_children` gives a box its children in an order and refuses one
   that holds it, `remove` takes one out. A box is a `taffy::NodeId`.
-- **`Boxes::give`** gives every box listed one style, whole: what is
-  stated, as pairs of a property and CSS text, over Taffy's default. The
-  text is read once for all of them. **`Boxes::set`** sets one property and
+- **`Boxes::give`** gives boxes their styles, a whole frame's in one call:
+  each with the boxes that take it, as pairs of a property and CSS text over
+  Taffy's default. The text is read once for all of them. **`Boxes::set`** sets one property and
   leaves the rest. A style given again as it was changes nothing, and one
   that is refused leaves the boxes as they were. `PROPERTIES` lists
   every name: the size and its limits, `padding`, `margin`, `border-width`

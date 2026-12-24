@@ -73,12 +73,14 @@ by the same number while it is readied with an equal scene, at the same
 size, wearing the same images and the same names of surfaces, so a world
 in which nothing moves is rendered once.
 
-`Boxes.set_texts` gives leaves the paragraphs they show, and `Boxes.compute`
-then measures those with no call into Python: it calls the function it is
-handed for the other leaves alone, and answers the boxes it moved and the
-texts it laid out at another length than before. What that function raises is
-what the caller reads, before any refusal of the layout's own, and fonts that
-are setting another text are a `RuntimeError`.
+`Boxes.give` takes every style that changed since the last layout in one
+call, each once with all the boxes that take it. `Boxes.set_texts` gives
+leaves the paragraphs they show, and `Boxes.compute` then measures those with
+no call into Python: it calls the function it is handed for the other leaves
+alone, and answers the boxes it moved and the texts it laid out at another
+length than before. What that function raises is what the caller reads,
+before any refusal of the layout's own, and fonts that are setting another
+text are a `RuntimeError`.
 
 Images, textures, pictures and worlds are each numbered by a count of
 their own, so the device hands the compositor each number as a `Version`
