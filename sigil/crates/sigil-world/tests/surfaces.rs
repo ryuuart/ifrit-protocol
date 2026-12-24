@@ -308,7 +308,7 @@ fn light_from_behind_comes_through_a_leaf_and_a_body_in_its_way_blocks_it() {
 }
 
 #[test]
-fn a_layer_measured_in_what_measures_nothing_is_refused() {
+fn a_surface_measured_in_what_measures_nothing_is_refused() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let through = |change: fn(&mut Transmission)| {
@@ -321,6 +321,15 @@ fn a_layer_measured_in_what_measures_nothing_is_refused() {
     for (look, says) in [
         (Material { specular: -0.1, ..Material::default() }, "specular of -0.1: it is a number from 0 to 1"),
         (Material { specular: f32::NAN, ..Material::default() }, "specular of NaN"),
+        (Material { roughness: 1.5, ..Material::default() }, "roughness of 1.5: it is a number from 0 to 1"),
+        (Material { metallic: f32::NAN, ..Material::default() }, "metallic of NaN"),
+        (Material { color: Color::rgb(f32::NAN, 0.0, 0.0), ..Material::default() }, "colour with a part of NaN"),
+        (Material { specular_color: Color::rgb(0.0, 2.0, 0.0), ..Material::default() }, "specular colour with a part of 2"),
+        (
+            Material { sheen: Some(Sheen { color: Color::rgb(-1.0, 0.0, 0.0), roughness: 0.5 }), ..Material::default() },
+            "sheen's colour with a part of -1",
+        ),
+        (Material { emissive: [0.0, f32::INFINITY, 0.0], ..Material::default() }, "gives off light with a part of inf"),
         (Material { ior: 0.9, ..Material::default() }, "ior of 0.9: it is a finite number of at least 1"),
         (Material { ior: f32::INFINITY, ..Material::default() }, "ior of inf"),
         (
@@ -341,6 +350,7 @@ fn a_layer_measured_in_what_measures_nothing_is_refused() {
         ),
         (through(|it| it.factor = 2.0), "transmission's factor of 2"),
         (through(|it| it.diffuse = -0.5), "transmission's diffuse of -0.5"),
+        (through(|it| it.attenuation_color.b = 3.0), "transmission's attenuation colour with a part of 3"),
         (through(|it| it.thickness = -1.0), "transmission's thickness of -1"),
         (through(|it| it.attenuation_distance = 0.0), "transmission's attenuation distance of 0"),
     ] {

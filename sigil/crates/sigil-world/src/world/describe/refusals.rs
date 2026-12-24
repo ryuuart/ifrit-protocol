@@ -1,7 +1,7 @@
 //! What a scene is refused for before any of it is shown.
 
 use bevy::pbr::MAX_DIRECTIONAL_LIGHTS;
-use sigil_core::{Error, Result};
+use sigil_core::{Color, Error, Result};
 
 use crate::scene::{self, Light};
 
@@ -49,9 +49,11 @@ pub(super) fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// Refuses a material whose layers are measured in what measures nothing.
+/// Refuses a material that is measured in what measures nothing.
 pub(super) fn check_material(material: &scene::Material, key: &str) -> Result<()> {
     let shares = [
+        ("roughness", Some(material.roughness)),
+        ("metallic", Some(material.metallic)),
         ("specular", Some(material.specular)),
         ("clearcoat's factor", material.clearcoat.map(|clearcoat| clearcoat.factor)),
         ("clearcoat's roughness", material.clearcoat.map(|clearcoat| clearcoat.roughness)),
@@ -64,6 +66,26 @@ pub(super) fn check_material(material: &scene::Material, key: &str) -> Result<()
         if let Some(share) = share.filter(|share| !(0.0..=1.0).contains(share)) {
             return Err(Error::new(format!("the object '{key}' has a {what} of {share}: it is a number from 0 to 1")));
         }
+    }
+    let colors = [
+        ("colour", Some(material.color)),
+        ("specular colour", Some(material.specular_color)),
+        ("sheen's colour", material.sheen.map(|sheen| sheen.color)),
+        ("transmission's attenuation colour", material.transmission.as_ref().map(|through| through.attenuation_color)),
+    ];
+    for (what, color) in colors {
+        if let Some(Color { r, g, b, a }) = color
+            && let Some(part) = [r, g, b, a].into_iter().find(|part| !(0.0..=1.0).contains(part))
+        {
+            return Err(Error::new(format!(
+                "the object '{key}' has a {what} with a part of {part}: each part is a number from 0 to 1"
+            )));
+        }
+    }
+    if let Some(part) = material.emissive.into_iter().find(|part| !(*part >= 0.0 && part.is_finite())) {
+        return Err(Error::new(format!(
+            "the object '{key}' gives off light with a part of {part}: each part is a finite number of 0 or more"
+        )));
     }
     let scene::Material { ior, .. } = *material;
     if !(ior >= 1.0 && ior.is_finite()) {
