@@ -29,17 +29,21 @@ pub enum CharacterClass {
 impl CharacterClass {
     /// The kind a table in words names as `text`: `ideographs`, `letters`,
     /// `digits`, `opening`, `closing` or `middle`, and otherwise the characters
-    /// of it.
-    pub fn parse(text: &str) -> Self {
-        match text {
+    /// of it. `None` for a text with no characters, and for one with two Latin
+    /// letters side by side, which is a word and names no kind.
+    pub fn parse(text: &str) -> Option<Self> {
+        let has_word = || text.as_bytes().windows(2).any(|pair| pair.iter().all(u8::is_ascii_alphabetic));
+        Some(match text {
             "ideographs" => Self::Ideographs,
             "letters" => Self::Letters,
             "digits" => Self::Digits,
             "opening" => Self::Opening,
             "closing" => Self::Closing,
             "middle" => Self::Middle,
+            "" => return None,
+            _ if has_word() => return None,
             characters => Self::Characters(characters.to_owned()),
-        }
+        })
     }
 
     fn holds(&self, character: char) -> bool {
@@ -133,10 +137,18 @@ mod tests {
 
     #[test]
     fn a_kind_is_named_by_a_word_and_any_other_text_is_its_characters() {
-        let holds = |kind: &str| "中あー「（“、」。・　a1!".chars().filter(|own| CharacterClass::parse(kind).holds(*own)).collect::<String>();
+        let holds = |kind: &str| "中あー「（“、」。・　a1!".chars().filter(|own| CharacterClass::parse(kind).unwrap().holds(*own)).collect::<String>();
         assert_eq!(holds("ideographs"), "中あー");
         assert_eq!([holds("opening"), holds("closing"), holds("middle")], ["「（", "、」。", "・　"]);
         assert_eq!([holds("letters"), holds("digits"), holds("!中")], ["a", "1", "中!"]);
+        assert_eq!([holds("a"), holds("a1!"), holds("a中")], ["a", "a1!", "中a"]);
+    }
+
+    #[test]
+    fn a_word_that_names_no_kind_is_not_its_characters_and_neither_is_nothing() {
+        for wrong in ["", "ideograph", "Ideographs", "letter", "letters ", "full-width", "中ab"] {
+            assert_eq!(CharacterClass::parse(wrong), None, "{wrong:?}");
+        }
     }
 
     #[test]

@@ -817,6 +817,8 @@ def _hanging_marks(value) -> tuple[tuple[str, float, float], ...]:
         parts = tuple(each) if isinstance(each, (tuple, list)) else ()
         if len(parts) != 3 or not isinstance(parts[0], str):
             raise TypeError(f"{takes}, not {each!r}")
+        if not parts[0]:
+            raise ValueError(f"{takes}, and '' has no mark in it")
         before, after = (lengths.number("hanging_marks", part, "a share of a mark's width, a number from -1 to 1")
                          for part in parts[1:])
         shares += [(mark, before, after) for mark in parts[0]]
@@ -1201,7 +1203,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     together. A kind of character is ``"ideographs"``, kana among them,
     ``"letters"``, ``"digits"``, the full-width marks by where their ink stands,
     ``"opening"``, ``"closing"`` or ``"middle"``, or any other text, for the
-    characters in it. What it says of two is said in place of
+    characters in it, but a word that is none of these, which is refused. What it says of two is said in place of
     ``text_autospace``, and of two pairs that hold the same the later one says.
 
     ``lang`` is the language the text is in, as HTML's attribute of that

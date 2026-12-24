@@ -843,7 +843,8 @@ right after it, with the room between them as a ratio of the size of the first,
 less than zero to bring them together. A class is the Han characters and kana, the
 letters, the digits, the full-width marks by the half their ink stands on, `Opening`,
 `Closing` and `Middle`, or the characters of a text, so the brackets of a house are
-one it lists. What the table says of a pair is said in place of `text_autospace`, zero
+one it lists. `CharacterClass::parse` reads one from the word for it, and is `None`
+for a word that is none of them and not the characters it is spelt with. What the table says of a pair is said in place of `text_autospace`, zero
 among it, and a pair it does not say anything of is as it is without one. It says
 nothing of the edges of a line. A bracket or stop loses its blank half by
 `text_spacing_trim` besides, which a table that is to have the whole say goes with

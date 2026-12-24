@@ -261,8 +261,17 @@ impl Whole {
                 if pairs.iter().any(|(.., room)| !room.is_finite()) {
                     return Err(PyValueError::new_err("'mojikumi' takes a finite room between two characters"));
                 }
-                self.mojikumi =
-                    Mojikumi::new(pairs.iter().map(|(one, other, room)| (CharacterClass::parse(one), CharacterClass::parse(other), *room)));
+                let kind = |written: &str| {
+                    CharacterClass::parse(written).ok_or_else(|| {
+                        PyValueError::new_err(format!(
+                            "'{written}' is not a kind of character 'mojikumi' has: use ideographs, letters, digits, opening, \
+                             closing or middle, or the characters themselves, such as '\u{3001}\u{3002}', two Latin letters \
+                             each in a pair of its own"
+                        ))
+                    })
+                };
+                let pairs = pairs.iter().map(|(one, other, room)| Ok((kind(one)?, kind(other)?, *room)));
+                self.mojikumi = Mojikumi::new(pairs.collect::<PyResult<Vec<_>>>()?);
             }
             "hyphenate_limit_lines" => {
                 self.hyphenate_limit_lines = match value.cast::<PyString>() {

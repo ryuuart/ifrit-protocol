@@ -872,7 +872,9 @@ A layout keeps what setting found, for an author to use:
   each, in ems: `{("closing", "ideographs"): 0.25, ("ideographs", "digits"): 0}`. A
   kind is `"ideographs"`, kana among them, `"letters"`, `"digits"`, the full-width
   marks `"opening"`, `"closing"`, stops and commas among them, and `"middle"`, or
-  any other text, for the characters in it. Two at the end of a line and the start of
+  any other text, for the characters in it: `"、。"`. A word that is none of the six
+  is refused, so two Latin letters side by side are no kind, and each of them has a
+  pair of its own. Two at the end of a line and the start of
   the next have nothing between them, a room below 0 brings two together, and what
   the table says is said in place of `text_autospace`. A mark still gives up its
   blank half as `text_spacing_trim` has it, so a table that is to have the whole say

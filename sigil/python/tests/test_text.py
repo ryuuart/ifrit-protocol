@@ -462,6 +462,10 @@ def test_a_table_says_the_room_between_two_kinds_of_character_and_the_later_of_t
             places(table)
     with pytest.raises(ValueError, match="mojikumi"):
         places({("a", "b"): float("nan")})
+    for pair, wrong in ((("ideograph", "letters"), "ideograph"), (("letters", "Digits"), "Digits"), (("", "letters"), "")):
+        with pytest.raises(ValueError, match=f"'{wrong}' is not a kind of character 'mojikumi' has: use ideographs, letters, "
+                                             "digits, opening, closing or middle, or the characters themselves"):
+            places({pair: 0.5})
 
 
 def test_a_mark_stands_as_much_of_its_width_past_the_edge_as_the_table_of_marks_says(instrument):
@@ -475,7 +479,7 @@ def test_a_mark_stands_as_much_of_its_width_past_the_edge_as_the_table_of_marks_
     assert edges({"()": 0.5}) == [(-2, 20)]
     assert edges({"(": (0.5, 0), ")": (0, 0.25)}, text_align="end") == [(11, 20)]
     assert edges({")": (0, -0.5)}, text_align="end") == [(8, 20)]
-    for marks, error in ({"(": 2}, ValueError), ({"(": "half"}, TypeError), ("()", TypeError), ({"(": (1, 2, 3)}, TypeError):
+    for marks, error in ({"(": 2}, ValueError), ({"": 0.5}, ValueError), ({"(": "half"}, TypeError), ("()", TypeError), ({"(": (1, 2, 3)}, TypeError):
         with pytest.raises(error, match="'hanging_marks'"):
             edges(marks)
 
