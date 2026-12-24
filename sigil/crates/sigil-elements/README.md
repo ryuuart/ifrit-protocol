@@ -18,7 +18,9 @@ understood and tested by itself.
   among the last sixteen asked for. `measure` answers its size in the
   room a layout offers, and keeps the last sixteen sizes apart from the
   settings: a length layout asks about and nothing is painted at has its
-  lines broken and no glyph read.
+  lines broken and no glyph read. A `Text` holds its paragraph shaped, so no
+  further length and no other text shaped meanwhile has it shaped again.
+  `set_in` sets it into a flow of the caller's, afresh each time.
 - **`Texts`** holds the text of each leaf that shows one, under the
   number the leaf's content has in `Boxes::set_content`. `compute` lays
   the boxes out, measures those leaves from their texts, and calls the

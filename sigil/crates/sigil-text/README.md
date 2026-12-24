@@ -52,15 +52,19 @@ its decorations with it, without setting the text again.
 ## Shaping once
 
 Setting text is shaping it, then breaking it into lines and reading
-them. Shaping is kept: a `Fonts` holds the texts it shaped most recently, so
+them. Shaping is kept: a `Fonts` holds the texts set most recently, so
 setting the same text again, at another width, wrapped another way, in
 another flow, with another alignment or indent, with other limits or
 another ellipsis, shapes nothing. Breaking the lines and reading them is
 done on every call to `Paragraph::layout` and `Paragraph::layout_in`.
-`Paragraph::measure` breaks the lines and reads no glyph: it answers the
-width and the height `Paragraph::layout` would, or `None` for text whose
-size is only known once it is set, such as justified text, text in columns
-or text cut short.
+
+A **`ShapedParagraph`** is a paragraph that is set at one width after
+another. It holds its text shaped for as long as it lives, so only the
+first setting asks the `Fonts` for it, and the lines last broken are read as
+they are when the same ones are asked for next. `ShapedParagraph::measure`
+breaks the lines and reads no glyph: it answers the width and the height
+`ShapedParagraph::layout` would, or `None` for text whose size is only known
+once it is set, such as justified text, text in columns or text cut short.
 
 - **What is kept** is the text shaped, and for text set with
   `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
@@ -72,10 +76,14 @@ or text cut short.
   kept; any other difference does not reach shaping. A text is found by
   a hash of them and then compared with them in full, so another
   text's shaping is never handed back.
-- **When it goes.** Each kept text weighs its text's bytes and a fixed
-  share besides, and when what is kept weighs more than a budget the
-  text set longest ago goes first. A text heavier than the whole budget
-  is not kept. A font installed after a `Fonts` was made is not seen by
+- **When it goes.** A text somebody holds stays. Once nobody does it lies
+  idle, and weighs its text's bytes and a fixed share besides; when a new
+  text is shaped while the idle ones weigh more than a budget, those let go
+  of longest ago go until the rest are within it. So however many texts are
+  on a page, those it showed the moment before are found again when they
+  return, and until something new is shaped what lies idle may weigh more
+  than the budget. A text heavier than the whole budget is not kept once it
+  is idle. A font installed after a `Fonts` was made is not seen by
   it, so nothing kept is ever set in a face that changed.
 
 Limits:

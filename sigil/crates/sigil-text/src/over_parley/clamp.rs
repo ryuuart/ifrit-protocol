@@ -2,6 +2,7 @@
 //! stands at the end of the text that remains.
 
 use crate::over_parley::paragraph::Breaking;
+use crate::over_parley::shaped::Hand;
 use crate::over_parley::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim};
 
 /// The same flow lent once more, for text that is set more than once.
@@ -19,27 +20,26 @@ impl Paragraph {
     /// The text is shaped once in `fonts` and kept there: setting a
     /// paragraph whose text, style, spans and writing mode, vertical or not,
     /// are those of one set before shapes nothing, whatever its width, wrap,
-    /// alignment, indent or limits. Breaking the lines and reading them is
-    /// done on every call.
+    /// alignment, indent or limits. A [`ShapedParagraph`](crate::ShapedParagraph)
+    /// is for text that is set again and again.
     ///
     /// Vertical text is set the same way and then stood on end, so
     /// `width` is how long its columns may be.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
-        let mut layout = if self.writing_mode.is_vertical() { self.columns(fonts) } else { self.clamped(fonts, None) };
+        self.layout_held(&mut Hand::default(), fonts)
+    }
+
+    /// [`Paragraph::layout`] of the text in `hand`.
+    pub(crate) fn layout_held(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
+        let mut layout =
+            if self.writing_mode.is_vertical() { self.columns(hand, fonts) } else { self.clamped(hand, fonts, None) };
         self.trim_box(&mut layout, fonts);
         layout
     }
 
-    /// The width and the height [`Paragraph::layout`] would answer, with no
-    /// glyph read, or `None` where only the layout itself says them.
-    ///
-    /// The lines are broken as they are to be set, so the size is the
-    /// layout's to the bit. What moves a glyph or a line once its lines are
-    /// broken decides the size too, and is not guessed at: text that is
-    /// justified, wrapped by breaks chosen over the whole of it, with marks
-    /// that hang, with room between its lines or paragraphs, cut back to its
-    /// letters, in columns, or of more lines than it may have.
-    pub fn measure(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
+    /// How wide and how tall the layout of the text in `hand` is, where the
+    /// lines Parley breaks it into say so.
+    pub(crate) fn measure_held(&self, hand: &mut Hand, fonts: &mut Fonts) -> Option<(f32, f32)> {
         let justified = self.align == Align::Justify || self.text_align_last == Some(Align::Justify);
         if self.breaking() != Breaking::Parley
             || justified
@@ -48,9 +48,8 @@ impl Paragraph {
         {
             return None;
         }
-        fonts.shaped(self, |shaped| {
-            let set = &mut shaped.layout;
-            set.break_all_lines(self.width);
+        hand.shaped(self, fonts, |shaped| {
+            let set = shaped.lines(self);
             self.max_lines.is_none_or(|most| set.len() <= most).then(|| (set.width(), set.height()))
         })
     }
@@ -68,14 +67,14 @@ impl Paragraph {
     /// whatever its `writing_mode`. The text is shaped once in `fonts` and
     /// kept, as [`Paragraph::layout`] keeps it.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.clamped(fonts, Some(flow))
+        self.clamped(&mut Hand::default(), fonts, Some(flow))
     }
 
     /// The text set whole, however many lines that takes.
-    fn whole(&self, fonts: &mut Fonts, flow: Option<&mut dyn Flow>) -> Layout {
+    fn whole(&self, hand: &mut Hand, fonts: &mut Fonts, flow: Option<&mut dyn Flow>) -> Layout {
         match flow {
-            Some(flow) => self.set_in(fonts, flow),
-            None => self.set(fonts),
+            Some(flow) => self.set_in(hand, fonts, flow),
+            None => self.set(hand, fonts),
         }
     }
 
@@ -91,8 +90,10 @@ impl Paragraph {
         }
     }
 
-    pub(crate) fn clamped(&self, fonts: &mut Fonts, mut flow: Option<&mut dyn Flow>) -> Layout {
-        let mut whole = self.whole(fonts, again(&mut flow));
+    /// The text in `hand` set, into `flow` where there is one, and cut short
+    /// where the paragraph says or the flow has no room for all of it.
+    pub(crate) fn clamped(&self, hand: &mut Hand, fonts: &mut Fonts, mut flow: Option<&mut dyn Flow>) -> Layout {
+        let mut whole = self.whole(hand, fonts, again(&mut flow));
         let Some(unset) = self.unset_from(&whole) else {
             return whole;
         };
@@ -159,7 +160,7 @@ impl Paragraph {
     /// much from its end as `ellipsis` is wide, when its glyphs say.
     fn room_for(&self, ellipsis: &str, whole: &Layout, unset: usize, fonts: &mut Fonts) -> Option<usize> {
         let line = whole.lines.iter().rposition(|line| line.text.start < unset)?;
-        let mark = Paragraph::new(ellipsis, self.style.clone()).set(fonts).width;
+        let mark = Paragraph::new(ellipsis, self.style.clone()).set(&mut Hand::default(), fonts).width;
         let limit = whole.lines[line].left + whole.lines[line].width - mark;
         let last = whole
             .runs
@@ -220,7 +221,7 @@ impl Paragraph {
             Some(flow) => Some(flow.width()),
             None => self.width,
         };
-        let mut layout = shortened.whole(fonts, flow);
+        let mut layout = shortened.whole(&mut Hand::default(), fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
             && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width - line.hung <= widest + 0.01));

@@ -12,6 +12,7 @@ use parley::{
 use sigil_core::Color;
 
 use crate::Kinsoku;
+use crate::over_parley::shaped::Hand;
 use crate::over_parley::standing::JOINER;
 use crate::over_parley::{
     Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim,
@@ -380,27 +381,23 @@ impl Paragraph {
         }
     }
 
-    /// Breaks the text into lines and positions every glyph, all of it
-    /// however many lines that takes, from the text shaped as `fonts`
-    /// keeps it.
-    pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
+    /// Breaks the text in `hand` into lines and positions every glyph, all
+    /// of it however many lines that takes.
+    pub(crate) fn set(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
         match self.breaking() {
-            Breaking::Chosen(width) => fonts.shaped(self, |shaped| self.layout_chosen(shaped, width)),
+            Breaking::Chosen(width) => hand.shaped(self, fonts, |shaped| self.layout_chosen(shaped, width)),
             Breaking::Filled => {
                 let mut column = Block {
                     width: self.width.unwrap_or(f32::MAX),
                     height: None,
                 };
-                let mut layout = self.set_in(fonts, &mut column);
+                let mut layout = self.set_in(hand, fonts, &mut column);
                 if let Some(width) = self.width {
                     layout.width = width;
                 }
                 layout
             }
-            Breaking::Parley => fonts.shaped(self, |shaped| {
-                shaped.layout.break_all_lines(self.width);
-                self.read(&shaped.layout)
-            }),
+            Breaking::Parley => hand.shaped(self, fonts, |shaped| self.read(shaped.lines(self))),
         }
     }
 

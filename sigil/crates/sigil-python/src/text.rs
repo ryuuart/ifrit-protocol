@@ -665,7 +665,7 @@ impl Paragraph {
         let inner = match flow {
             None => text.set(width, &mut fonts),
             Some(flow) => Arc::new(match flow.cast::<Flow>() {
-                Ok(column) => text.paragraph().layout_in(&mut fonts, column.borrow_mut().flow()),
+                Ok(column) => text.set_in(column.borrow_mut().flow(), &mut fonts),
                 Err(_) => {
                     let mut authored = Authored {
                         flow: flow.clone(),
@@ -673,7 +673,7 @@ impl Paragraph {
                         places: flow.hasattr("page_top")?,
                         raised: None,
                     };
-                    let layout = text.paragraph().layout_in(&mut fonts, &mut authored);
+                    let layout = text.set_in(&mut authored, &mut fonts);
                     if let Some(raised) = authored.raised {
                         return Err(raised);
                     }

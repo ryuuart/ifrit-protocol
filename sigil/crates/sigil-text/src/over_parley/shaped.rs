@@ -5,10 +5,18 @@
 //! it is set in columns; those six name a shaped text. Everything else a
 //! paragraph says (its width, how it wraps, its flow, its alignment and
 //! indent, its limits) is applied when the shaped text is broken into
-//! lines, which is done afresh every time it is set.
+//! lines, which is done again whenever it is set in other lines than last.
+//!
+//! A shaped text is in somebody's hand, a [`ShapedParagraph`]'s, or it lies
+//! idle in the store of the [`Fonts`] it was shaped in, where whoever asks
+//! for the same text finds it. Only those that lie idle weigh against what
+//! the store may keep: a text that is held is there to be set again anyway.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
@@ -16,11 +24,11 @@ use sigil_core::Color;
 use crate::Kinsoku;
 use crate::over_parley::paragraph::Ink;
 use crate::over_parley::wrap::{Piece, pieces};
-use crate::over_parley::{Fonts, InlineBox, LineHeight, Paragraph, Partial, Span, Style};
+use crate::over_parley::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify};
 
-/// How much the kept texts of one [`Fonts`] may weigh together, in the
-/// units a kept text is weighed in. A behavioural constant: it bounds the
-/// memory kept, and the texts past it are shaped again when next set.
+/// How much the texts that lie idle in one [`Fonts`] may weigh together, in
+/// the units a kept text is weighed in. A behavioural constant: it bounds
+/// the memory kept, and the texts past it are shaped again when next set.
 const BUDGET: usize = 200_000;
 
 /// What a kept text weighs besides its text's bytes: its share of what
@@ -28,23 +36,79 @@ const BUDGET: usize = 200_000;
 /// makes many short texts weigh more than their bytes alone.
 const SHARE: usize = 64;
 
-/// A text shaped, with no lines yet, and the table of its pieces once
-/// something has asked for it.
+/// A text shaped, with the lines it was last broken into, and the table of
+/// its pieces once something has asked for it.
+///
+/// It is shared by every paragraph that shapes as it does, whatever their
+/// widths and alignments, so whoever breaks its lines reads them before
+/// letting go of it. The lines Parley broke are known by all that breaking
+/// and placing them reads, and found as they are by whoever asks for the
+/// same ones next; lines broken any other way are known by nothing.
 pub(crate) struct Shaped {
-    pub(crate) layout: parley::Layout<Ink>,
+    layout: parley::Layout<Ink>,
+    broken: Option<Broken>,
     pieces: Option<Vec<Piece>>,
 }
 
+/// All that Parley reads of a paragraph as it breaks shaped text into lines
+/// and places them, numbers by their bits.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Broken {
+    width: Option<u32>,
+    align: Align,
+    last: Option<Align>,
+    justify: TextJustify,
+    indent: u32,
+    hanging: bool,
+}
+
+impl Broken {
+    fn of(paragraph: &Paragraph) -> Self {
+        Self {
+            width: paragraph.width.map(f32::to_bits),
+            align: paragraph.align,
+            last: paragraph.text_align_last,
+            justify: paragraph.text_justify,
+            indent: paragraph.indent.to_bits(),
+            hanging: paragraph.hanging,
+        }
+    }
+}
+
 impl Shaped {
+    fn new(layout: parley::Layout<Ink>) -> Self {
+        Self { layout, broken: None, pieces: None }
+    }
+
+    /// The text in the lines Parley breaks it into at the width of
+    /// `paragraph`, aligned and indented as it says.
+    pub(crate) fn lines(&mut self, paragraph: &Paragraph) -> &parley::Layout<Ink> {
+        let asked = Broken::of(paragraph);
+        if self.broken != Some(asked) {
+            self.unbroken(paragraph).break_all_lines(paragraph.width);
+            self.broken = Some(asked);
+        }
+        &self.layout
+    }
+
+    /// The text with the alignment and the indent of `paragraph` set on it,
+    /// for the caller to break into lines of its own.
+    pub(crate) fn unbroken(&mut self, paragraph: &Paragraph) -> &mut parley::Layout<Ink> {
+        self.broken = None;
+        paragraph.arrange(&mut self.layout);
+        &mut self.layout
+    }
+
     /// The shaped text and the table of its pieces, measured now if it has
     /// not been yet.
     ///
     /// The table is measured with no alignment and no indent set, so it is
     /// the same whatever the paragraph that asks says of either: the line
-    /// choosers add the indent themselves. Measuring leaves the layout with
-    /// neither set, so the caller sets them again before breaking lines.
+    /// choosers add the indent themselves. Neither need be set on the layout
+    /// afterwards, so the caller sets them before breaking lines.
     pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece]) {
-        let Self { layout, pieces: table } = self;
+        let Self { layout, broken, pieces: table } = self;
+        *broken = None;
         let table = table.get_or_insert_with(|| {
             layout.set_alignment(Alignment::Start, AlignmentOptions::default());
             layout.set_text_indent(0.0, IndentOptions::default());
@@ -197,129 +261,259 @@ fn exact_color(color: Color) -> [u32; 4] {
     [color.r.to_bits(), color.g.to_bits(), color.b.to_bits(), color.a.to_bits()]
 }
 
-/// A shaped text in the store, under its name, with when it was last put
-/// back.
+/// A shaped text under its name, with how many hold it.
 struct Kept {
-    name: Name,
-    shaped: Shaped,
-    used: u64,
-}
-
-/// A shaped text taken out of the store, to be put back once set.
-struct Taken {
     hash: u64,
     name: Name,
-    shaped: Shaped,
+    shaped: Mutex<Shaped>,
+    holders: AtomicUsize,
 }
 
-/// The shaped texts one [`Fonts`] keeps, least recently used first to go
-/// once they weigh more than the budget.
+/// The texts nobody holds any more, for their store to take note of. Whoever
+/// lets go of one last leaves it here, from whatever thread.
+type LetGo = Mutex<Vec<Arc<Kept>>>;
+
+/// A shaped text in somebody's hand. The store lets go of none that is held.
+struct Held {
+    kept: Arc<Kept>,
+    /// Of the store the text is in, which it goes back to.
+    let_go: Arc<LetGo>,
+}
+
+impl Held {
+    fn new(kept: &Arc<Kept>, let_go: &Arc<LetGo>) -> Self {
+        kept.holders.fetch_add(1, Ordering::Relaxed);
+        Self { kept: Arc::clone(kept), let_go: Arc::clone(let_go) }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if self.kept.holders.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.let_go.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::clone(&self.kept));
+        }
+    }
+}
+
+/// A text in the store, and when it was last let go of, or `None` while it
+/// is held.
+struct Entry {
+    kept: Arc<Kept>,
+    idle: Option<u64>,
+}
+
+/// The shaped texts of one [`Fonts`].
+///
+/// What identifies one is its [`Name`], and nothing makes one stale: a font
+/// installed later is not seen by the `Fonts` it is of. It lives for as long
+/// as it is held, and once nobody holds it until texts let go of since weigh
+/// more than the budget. Those go, the one let go of longest ago first, only
+/// as another text is shaped: a page that changes to texts it showed a
+/// moment before lets go of as many as it finds, and shapes none.
 #[derive(Default)]
 pub(crate) struct Store {
-    kept: HashMap<u64, Vec<Kept>>,
-    /// The hash every kept text is under, by when it was last put back.
-    /// Its first entry is the least recently used, so letting one go reads
-    /// one entry however many texts are kept.
+    kept: HashMap<u64, Vec<Entry>>,
+    /// The hash every idle text is under, by when it was let go of. Its
+    /// first entry is the one let go of longest ago, so letting that go
+    /// reads one entry however many texts are kept.
     order: BTreeMap<u64, u64>,
-    /// What the kept texts weigh together.
+    /// What the idle texts weigh together.
     weight: usize,
-    /// Counts every putting back, so a later one has a larger `used`.
+    /// Counts every letting go, so a later one has a larger `idle`.
     clock: u64,
+    let_go: Arc<LetGo>,
     /// How many texts the store has shaped.
     #[cfg(test)]
-    pub(crate) built: usize,
+    built: usize,
 }
 
 impl Store {
-    /// The kept text `paragraph` names, removed from the store.
-    fn take(&mut self, hash: u64, paragraph: &Paragraph) -> Option<Taken> {
-        // 1. The texts whose name hashes alike.
+    /// The text `paragraph` names, held for the caller, or `None` where the
+    /// store has none.
+    fn find(&mut self, hash: u64, paragraph: &Paragraph) -> Option<Held> {
+        // 1. Of the texts whose name hashes alike, the one whose name is
+        //    exactly the paragraph's.
+        let entry = self.kept.get_mut(&hash)?.iter_mut().find(|entry| entry.kept.name.is(paragraph))?;
+        // 2. Held, it weighs nothing.
+        if let Some(idle) = entry.idle.take() {
+            self.order.remove(&idle);
+            self.weight -= entry.kept.name.weight();
+        }
+        Some(Held::new(&entry.kept, &self.let_go))
+    }
+
+    /// Keeps a text shaped just now, held for the caller, and lets those let
+    /// go of longest ago go until the rest are within the budget.
+    fn keep(&mut self, hash: u64, name: Name, shaped: Shaped) -> Held {
+        #[cfg(test)]
+        {
+            self.built += 1;
+        }
+        let kept = Arc::new(Kept { hash, name, shaped: Mutex::new(shaped), holders: AtomicUsize::new(0) });
+        let held = Held::new(&kept, &self.let_go);
+        self.kept.entry(hash).or_default().push(Entry { kept, idle: None });
+        while self.weight > BUDGET {
+            let Some((idle, hash)) = self.order.pop_first() else {
+                break;
+            };
+            if let Some(gone) = self.remove(hash, |entry| entry.idle == Some(idle)) {
+                self.weight -= gone.kept.name.weight();
+            }
+        }
+        held
+    }
+
+    /// Takes note of the texts let go of since it was last asked.
+    fn note(&mut self) {
+        let let_go = std::mem::take(&mut *self.let_go.lock().unwrap_or_else(PoisonError::into_inner));
+        for kept in let_go {
+            // One let go of as another thread asked for it is held again,
+            // and is left here anew once it is not.
+            if kept.holders.load(Ordering::Acquire) > 0 {
+                continue;
+            }
+            let (hash, weight) = (kept.hash, kept.name.weight());
+            // 1. A text heavier than the whole budget would push out
+            //    everything and still not fit: it is not kept.
+            if weight > BUDGET {
+                self.remove(hash, |entry| Arc::ptr_eq(&entry.kept, &kept));
+                continue;
+            }
+            // 2. Any other lies idle, the newest of all.
+            let Some(entry) =
+                self.kept.get_mut(&hash).and_then(|bucket| bucket.iter_mut().find(|entry| Arc::ptr_eq(&entry.kept, &kept)))
+            else {
+                continue;
+            };
+            if entry.idle.is_some() {
+                continue;
+            }
+            self.clock += 1;
+            entry.idle = Some(self.clock);
+            self.order.insert(self.clock, hash);
+            self.weight += weight;
+        }
+    }
+
+    /// Takes the text `is` says yes to out of those whose name hashes to
+    /// `hash`.
+    fn remove(&mut self, hash: u64, is: impl FnMut(&Entry) -> bool) -> Option<Entry> {
         let bucket = self.kept.get_mut(&hash)?;
-        // 2. Of those, the one whose name is exactly the paragraph's.
-        let at = bucket.iter().position(|kept| kept.name.is(paragraph))?;
-        let kept = bucket.swap_remove(at);
+        let at = bucket.iter().position(is)?;
+        let gone = bucket.swap_remove(at);
         if bucket.is_empty() {
             self.kept.remove(&hash);
         }
-        self.order.remove(&kept.used);
-        self.weight -= kept.name.weight();
-        Some(Taken {
-            hash,
-            name: kept.name,
-            shaped: kept.shaped,
-        })
+        Some(gone)
     }
+}
 
-    /// Keeps `taken` as the most recently used, and lets the least
-    /// recently used go until the store is within its budget.
-    fn put(&mut self, taken: Taken) {
-        let weight = taken.name.weight();
-        // 1. A text heavier than the whole budget would push out
-        //    everything and still not fit: it is not kept.
-        if weight > BUDGET {
-            return;
-        }
-        // 2. Keep it, newest of all.
-        self.clock += 1;
-        self.weight += weight;
-        self.kept.entry(taken.hash).or_default().push(Kept {
-            name: taken.name,
-            shaped: taken.shaped,
-            used: self.clock,
-        });
-        self.order.insert(self.clock, taken.hash);
-        // 3. While the store weighs too much, the text used longest ago
-        //    goes. The text just kept is the newest, so it is never the
-        //    one to go.
-        while self.weight > BUDGET {
-            let Some((used, hash)) = self.order.pop_first() else {
-                break;
-            };
-            let Some(bucket) = self.kept.get_mut(&hash) else {
-                continue;
-            };
-            if let Some(at) = bucket.iter().position(|kept| kept.used == used) {
-                let gone = bucket.swap_remove(at);
-                self.weight -= gone.name.weight();
-            }
-            if bucket.is_empty() {
-                self.kept.remove(&hash);
-            }
-        }
+/// Where whoever sets a paragraph holds its text shaped: nothing until it is
+/// first set, and from then on the store is not asked for it.
+///
+/// One is only ever used with one paragraph, whose shaping does not change.
+#[derive(Default)]
+pub(crate) struct Hand(Option<Held>);
+
+impl Hand {
+    /// Hands `work` the text of `paragraph` shaped, whose lines are as
+    /// whoever read it last left them.
+    ///
+    /// The text is found in `fonts`, or shaped and kept there, unless the
+    /// hand holds it from there already.
+    pub(crate) fn shaped<R>(
+        &mut self,
+        paragraph: &Paragraph,
+        fonts: &mut Fonts,
+        work: impl FnOnce(&mut Shaped) -> R,
+    ) -> R {
+        let held = match self.0.take() {
+            Some(held) if Arc::ptr_eq(&held.let_go, &fonts.kept.let_go) => held,
+            _ => fonts.hold(paragraph),
+        };
+        let held = self.0.insert(held);
+        // A text whose setting panicked has no lines known, and is broken
+        // into lines again as any other is.
+        work(&mut held.kept.shaped.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
 impl Fonts {
-    /// Hands `work` the text of `paragraph` shaped, with the paragraph's
-    /// alignment and indent set on it and no lines yet, and keeps it
-    /// afterwards for the next setting of the same text.
-    ///
-    /// The shaped text is taken out of the store, or shaped when the store
-    /// has none, and is put back once `work` is done with it, so nothing is
-    /// borrowed from the store while lines are broken.
-    pub(crate) fn shaped<R>(&mut self, paragraph: &Paragraph, work: impl FnOnce(&mut Shaped) -> R) -> R {
+    /// The text of `paragraph` shaped, as it is kept or as it is shaped now.
+    fn hold(&mut self, paragraph: &Paragraph) -> Held {
+        self.kept.note();
         let hash = hash_of(paragraph);
-        let mut taken = match self.kept.take(hash, paragraph) {
-            Some(taken) => taken,
-            None => {
-                #[cfg(test)]
-                {
-                    self.kept.built += 1;
-                }
-                Taken {
-                    hash,
-                    name: Name::of(paragraph),
-                    shaped: Shaped {
-                        layout: paragraph.shape(&mut self.context, &mut self.scratch),
-                        pieces: None,
-                    },
-                }
-            }
-        };
-        paragraph.arrange(&mut taken.shaped.layout);
-        let result = work(&mut taken.shaped);
-        self.kept.put(taken);
-        result
+        if let Some(held) = self.kept.find(hash, paragraph) {
+            return held;
+        }
+        let shaped = Shaped::new(paragraph.shape(&mut self.context, &mut self.scratch));
+        self.kept.keep(hash, Name::of(paragraph), shaped)
+    }
+
+    /// Hands `work` the text of `paragraph` shaped, for one that is set once.
+    pub(crate) fn shaped<R>(&mut self, paragraph: &Paragraph, work: impl FnOnce(&mut Shaped) -> R) -> R {
+        Hand::default().shaped(paragraph, self, work)
+    }
+}
+
+/// A paragraph that is set at one width after another, with its text shaped
+/// in hand.
+///
+/// The text is asked for in the [`Fonts`] it is first set in, and held for
+/// as long as this lives, however many other texts are shaped meanwhile, so
+/// no further width shapes anything. The lines it was last broken into are
+/// held with it, and are read as they are when they are asked for next: text
+/// that was measured at a width is not broken again to be set at it. What it
+/// holds is shared with every paragraph whose text and styles are the same.
+/// Set in other fonts it holds its text shaped in those instead.
+pub struct ShapedParagraph {
+    paragraph: Paragraph,
+    hand: Hand,
+}
+
+impl ShapedParagraph {
+    /// `paragraph`, with nothing shaped until it is first set or measured.
+    pub fn new(paragraph: Paragraph) -> Self {
+        Self { paragraph, hand: Hand::default() }
+    }
+
+    /// The paragraph, whose `width` is the one it was last set or measured
+    /// at.
+    pub fn paragraph(&self) -> &Paragraph {
+        &self.paragraph
+    }
+
+    /// The paragraph set in lines `width` wide, as [`Paragraph::layout`]
+    /// sets one of that width.
+    pub fn layout(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Layout {
+        self.paragraph.width = width;
+        self.paragraph.layout_held(&mut self.hand, fonts)
+    }
+
+    /// The paragraph set into `flow`, as [`Paragraph::layout_in`] sets it.
+    pub fn layout_in(&mut self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
+        self.paragraph.clamped(&mut self.hand, fonts, Some(flow))
+    }
+
+    /// The width and the height [`ShapedParagraph::layout`] would answer at
+    /// `width`, with no glyph read, or `None` where only the layout itself
+    /// says them.
+    ///
+    /// The lines are broken as they are to be set, so the size is the
+    /// layout's to the bit. What moves a glyph or a line once its lines are
+    /// broken decides the size too, and is not guessed at: text that is
+    /// justified, wrapped by breaks chosen over the whole of it, with marks
+    /// that hang, with room between its lines or paragraphs, cut back to its
+    /// letters, in columns, or of more lines than it may have.
+    pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
+        self.paragraph.width = width;
+        self.paragraph.measure_held(&mut self.hand, fonts)
+    }
+}
+
+impl fmt::Debug for ShapedParagraph {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ShapedParagraph").field("paragraph", &self.paragraph).finish_non_exhaustive()
     }
 }
 
@@ -327,10 +521,11 @@ impl Fonts {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use super::{BUDGET, Kinsoku};
+    use super::{BUDGET, Kinsoku, ShapedParagraph};
+    use crate::over_parley::testing;
     use crate::over_parley::{
         Align, Block, Exclusions, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
-        Wrap, WritingMode,
+        TextJustify, Wrap, WritingMode,
     };
 
     /// A face of Latin letters, and one of a Han character and a kana, with
@@ -485,7 +680,7 @@ mod tests {
         for paragraph in settings().into_iter().map(|(paragraph, _)| paragraph).chain(aligned) {
             for width in [Some(0.0), Some(33.3), Some(90.0), None] {
                 let paragraph = Paragraph { width, ..paragraph.clone() };
-                let measured = paragraph.measure(&mut kept);
+                let measured = ShapedParagraph::new(paragraph.clone()).measure(width, &mut kept);
                 let set = paragraph.layout(&mut fonts());
                 if let Some((width, height)) = measured {
                     assert_eq!(
@@ -501,8 +696,9 @@ mod tests {
         // read, and what only the setting knows is not answered.
         assert!(unread >= 5 * texts.len() * 4, "{unread}");
         let base = Paragraph { width: Some(40.0), ..Paragraph::new("aaa bbb ccc ddd", style()) };
-        assert!(base.measure(&mut kept).is_some());
-        assert!(Paragraph { max_lines: Some(2), ..base.clone() }.measure(&mut kept).is_some());
+        let mut measured = |paragraph: &Paragraph| ShapedParagraph::new(paragraph.clone()).measure(paragraph.width, &mut kept);
+        assert!(measured(&base).is_some());
+        assert!(measured(&Paragraph { max_lines: Some(2), ..base.clone() }).is_some());
         for paragraph in [
             Paragraph { align: Align::Justify, ..base.clone() },
             Paragraph { text_align_last: Some(Align::Justify), ..base.clone() },
@@ -514,7 +710,7 @@ mod tests {
             Paragraph { line_margin: (1.0, 0.0), ..base.clone() },
             Paragraph { writing_mode: WritingMode::VerticalRl, ..base },
         ] {
-            assert_eq!(paragraph.measure(&mut kept), None, "{paragraph:?}");
+            assert_eq!(measured(&paragraph), None, "{paragraph:?}");
         }
     }
 
@@ -575,40 +771,153 @@ mod tests {
         assert_eq!(built(kept, &mut fonts), 7);
     }
 
+    /// A text that weighs a quarter of the budget.
+    fn quarter(letter: char) -> Paragraph {
+        let mut text = String::new();
+        while text.len() + super::SHARE + 4 <= BUDGET / 4 {
+            text.push_str(&format!("{letter}{letter}{letter} "));
+        }
+        while text.len() + super::SHARE < BUDGET / 4 {
+            text.push(letter);
+        }
+        Paragraph::new(text, style())
+    }
+
+    /// How many texts `fonts` has shaped, and what those nobody holds weigh.
+    fn kept(fonts: &mut Fonts) -> (usize, usize) {
+        fonts.kept.note();
+        (fonts.kept.built, fonts.kept.weight)
+    }
+
     #[test]
     fn the_store_keeps_within_its_budget_and_lets_the_least_recently_used_go() {
         let mut fonts = fonts();
-        // Each text weighs a quarter of the budget.
-        let quarter = |letter: char| {
-            let mut text = String::new();
-            while text.len() + super::SHARE + 4 <= BUDGET / 4 {
-                text.push_str(&format!("{letter}{letter}{letter} "));
-            }
-            while text.len() + super::SHARE < BUDGET / 4 {
-                text.push(letter);
-            }
-            Paragraph::new(text, style())
-        };
-        let (a, b, c, d, e) = (quarter('a'), quarter('b'), quarter('c'), quarter('d'), quarter('e'));
+        let (a, b, c, d, e, f) =
+            (quarter('a'), quarter('b'), quarter('c'), quarter('d'), quarter('e'), quarter('f'));
         let built = |paragraph: &Paragraph, fonts: &mut Fonts| {
             paragraph.layout(fonts);
-            (fonts.kept.built, fonts.kept.weight)
+            kept(fonts)
         };
         for paragraph in [&a, &b, &c, &d] {
             built(paragraph, &mut fonts);
         }
         assert_eq!(built(&a, &mut fonts), (4, BUDGET));
-        // A fifth pushes out the one used longest ago, which is `b`.
-        assert_eq!(built(&e, &mut fonts), (5, BUDGET));
+        // A fifth is one too many, and the next to be shaped pushes out the
+        // one used longest ago, which is `b`.
+        assert_eq!(built(&e, &mut fonts), (5, BUDGET / 4 * 5));
         for paragraph in [&a, &c, &d, &e] {
-            assert_eq!(built(paragraph, &mut fonts), (5, BUDGET));
+            assert_eq!(built(paragraph, &mut fonts).0, 5);
         }
-        assert_eq!(built(&b, &mut fonts).0, 6);
+        assert_eq!(built(&f, &mut fonts), (6, BUDGET / 4 * 5));
+        for paragraph in [&a, &c, &d, &e, &f] {
+            assert_eq!(built(paragraph, &mut fonts).0, 6);
+        }
+        assert_eq!(built(&b, &mut fonts).0, 7);
         // A text heavier than the whole budget is shaped every time and
-        // pushes nothing out.
+        // weighs nothing.
         let heavy = Paragraph::new("f".repeat(BUDGET), style());
-        assert_eq!(built(&heavy, &mut fonts).0, 7);
-        assert_eq!(built(&heavy, &mut fonts).0, 8);
-        assert_eq!(built(&b, &mut fonts), (8, BUDGET));
+        assert_eq!(built(&heavy, &mut fonts), (8, BUDGET));
+        assert_eq!(built(&heavy, &mut fonts), (9, BUDGET));
+        assert_eq!(built(&b, &mut fonts), (9, BUDGET));
+    }
+
+    #[test]
+    fn a_text_that_is_held_is_shaped_once_however_many_others_are() {
+        let mut fonts = fonts();
+        let mut held = ShapedParagraph::new(Paragraph::new("aaa bbb ccc ddd eee", style()));
+        for width in 0..40 {
+            held.measure(Some(width as f32 * 3.0), &mut fonts);
+            held.layout(Some(width as f32 * 5.0), &mut fonts);
+        }
+        assert_eq!(kept(&mut fonts), (1, 0));
+        // Eight others weigh twice the budget between them.
+        for letter in 'a'..='h' {
+            quarter(letter).layout(&mut fonts);
+        }
+        assert_eq!(held.layout(Some(47.0), &mut fonts), Paragraph { width: Some(47.0), ..held.paragraph().clone() }.layout(&mut fonts));
+        assert_eq!(fonts.kept.built, 9);
+        // Nor does one that lives beside it and says the same.
+        let mut again = ShapedParagraph::new(held.paragraph().clone());
+        again.layout(None, &mut fonts);
+        drop(held);
+        again.layout(Some(9.0), &mut fonts);
+        assert_eq!(fonts.kept.built, 9);
+        // Let go of by both it weighs as any other does, once.
+        let before = kept(&mut fonts).1;
+        let weight = again.paragraph().text.len() + super::SHARE;
+        drop(again);
+        assert_eq!(kept(&mut fonts), (9, before + weight));
+        assert_eq!(kept(&mut fonts), (9, before + weight));
+    }
+
+    #[test]
+    fn a_page_that_goes_back_to_the_texts_it_showed_before_shapes_none() {
+        let mut fonts = fonts();
+        // Two pages, each of texts that weigh most of the budget.
+        let page = |letter: char| -> Vec<Paragraph> {
+            (0..BUDGET * 9 / 10 / (super::SHARE + 8)).map(|index| Paragraph::new(format!("{letter} {index:06}"), style())).collect()
+        };
+        let pages = [page('a'), page('b')];
+        let mut shown: Vec<ShapedParagraph> = Vec::new();
+        for turn in 0..6 {
+            shown = pages[turn % 2].iter().cloned().map(ShapedParagraph::new).collect();
+            for text in &mut shown {
+                text.measure(None, &mut fonts);
+            }
+        }
+        assert_eq!(fonts.kept.built, pages[0].len() + pages[1].len());
+        drop(shown);
+        // The next that is shaped pushes out what does not fit.
+        quarter('c').layout(&mut fonts);
+        assert!(fonts.kept.weight <= BUDGET, "{}", fonts.kept.weight);
+    }
+
+    #[test]
+    fn texts_that_share_what_is_shaped_keep_their_own_lines() {
+        let base = Paragraph::new("aaa bbb ccc\nddd eee", style());
+        let own = [
+            (base.clone(), Some(40.0)),
+            (Paragraph { align: Align::End, ..base.clone() }, Some(40.0)),
+            (Paragraph { align: Align::End, ..base.clone() }, Some(60.0)),
+            (Paragraph { indent: 6.0, ..base.clone() }, Some(40.0)),
+            (Paragraph { indent: 6.0, hanging: true, ..base.clone() }, Some(40.0)),
+            (Paragraph { align: Align::Justify, ..base.clone() }, Some(40.0)),
+            (Paragraph { align: Align::Justify, text_align_last: Some(Align::End), ..base.clone() }, Some(40.0)),
+            (Paragraph { align: Align::Justify, text_justify: TextJustify::InterCharacter, ..base.clone() }, Some(40.0)),
+            (Paragraph { wrap: Wrap::Balance, ..base.clone() }, Some(40.0)),
+            (base, None),
+        ];
+        let mut fonts = fonts();
+        let mut held: Vec<ShapedParagraph> =
+            own.iter().map(|(paragraph, _)| ShapedParagraph::new(paragraph.clone())).collect();
+        // Each is measured and set after every other in turn.
+        for step in 1..own.len() {
+            for turn in 0..own.len() {
+                let at = turn * step % own.len();
+                let (paragraph, width) = &own[at];
+                let fresh = Paragraph { width: *width, ..paragraph.clone() }.layout(&mut testing::fonts());
+                let size = held[at].measure(*width, &mut fonts);
+                assert!(size.is_none_or(|size| size == (fresh.width, fresh.height)), "{paragraph:?}");
+                assert_eq!(same_faces(held[at].layout(*width, &mut fonts), &fresh), fresh);
+                let mut flow = Block { width: 50.0, height: Some(20.0) };
+                let into = held[at].layout_in(&mut fonts, &mut flow);
+                assert_eq!(into, paragraph.layout_in(&mut fonts, &mut flow));
+                assert_eq!(same_faces(held[at].layout(*width, &mut fonts), &fresh), fresh);
+            }
+        }
+        assert_eq!(fonts.kept.built, 1);
+    }
+
+    #[test]
+    fn a_text_is_set_in_the_fonts_it_is_given_whichever_held_it_before() {
+        let (mut one, mut other) = (fonts(), fonts());
+        let mut held = ShapedParagraph::new(Paragraph::new("aaa bbb", style()));
+        let first = held.layout(None, &mut one);
+        let second = held.layout(None, &mut other);
+        assert_eq!((one.kept.built, other.kept.built), (1, 1));
+        assert_eq!(same_faces(second, &first), first);
+        drop((one, other));
+        // What it holds outlives the fonts it is from.
+        drop(held);
     }
 }

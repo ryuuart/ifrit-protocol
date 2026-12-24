@@ -45,6 +45,7 @@ pub use hanging::{HangingEnd, HangingPunctuation};
 pub use hyphen::{SOFT_HYPHEN, hyphenate};
 pub use justify::TextJustify;
 pub use layout::{Glyph, Layout, Line, Run};
+pub use shaped::ShapedParagraph;
 pub use smoothing::FontSmooth;
 pub use spacing::SpacingTrim;
 pub use inline::{InlineBox, OBJECT, PlacedBox, VerticalAlign};

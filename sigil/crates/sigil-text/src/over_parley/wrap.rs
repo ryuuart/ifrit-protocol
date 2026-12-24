@@ -270,7 +270,6 @@ impl Paragraph {
     /// each paragraph whole, as [`Paragraph::wrap`] asks.
     pub(crate) fn layout_chosen(&self, shaped: &mut Shaped, width: f32) -> Layout {
         let (set, pieces) = shaped.measured(&self.text);
-        // Measuring may have left no alignment or indent set.
         self.arrange(set);
         let right_to_left = set.is_rtl();
         let mut breaker = set.break_lines();

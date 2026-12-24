@@ -11,6 +11,6 @@ pub use kinsoku::Kinsoku;
 pub use over_parley::{
     Align, Along, Block, Distance, Exclusions, Flow, FontSmooth, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation,
     InlineBox, Interval, Kerning, Layout, LengthAdjust, Line, LineBreak, LineHeight, OpticalSizing, OBJECT,
-    OverEdge, Paragraph, Partial, PlacedBox, Placed, Run, SOFT_HYPHEN, Side, Span, SpacingTrim, Style, TextAnchor,
+    OverEdge, Paragraph, Partial, PlacedBox, Placed, Run, SOFT_HYPHEN, ShapedParagraph, Side, Span, SpacingTrim, Style, TextAnchor,
     TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, UnderEdge, VerticalAlign, Wrap, WritingMode, hyphenate,
 };

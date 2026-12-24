@@ -137,8 +137,8 @@ impl Paragraph {
         let letter = if self.text_box_edge.over == OverEdge::Ex { "x" } else { "H" };
         let letter = Paragraph::new(letter, self.style.clone());
         fonts.shaped(&letter, |shaped| {
-            shaped.layout.break_all_lines(None);
-            let line = shaped.layout.lines().next()?;
+            let set = shaped.lines(&letter);
+            let line = set.lines().next()?;
             let face = line.items().find_map(|item| match item {
                 PositionedLayoutItem::GlyphRun(run) => Some(*run.run().font_metrics()),
                 PositionedLayoutItem::InlineBox(_) => None,
@@ -147,7 +147,7 @@ impl Paragraph {
             // and the letter itself does.
             let tall = |stated: Option<f32>| {
                 stated.filter(|height| *height > 0.0).unwrap_or_else(|| {
-                    let outline = Layout::read(&shaped.layout, &letter.text).outline();
+                    let outline = Layout::read(set, &letter.text).outline();
                     line.metrics().baseline - outline.bounding_box().y0 as f32
                 })
             };

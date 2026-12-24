@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use sigil_layout::Extent;
-use sigil_text::{Fonts, Layout, Paragraph, WritingMode};
+use sigil_text::{Flow, Fonts, Layout, Paragraph, ShapedParagraph, WritingMode};
 
 /// How many settings of one text are kept, and how many sizes: the least and the most it can
 /// take, and enough rooms besides for one that moves among a dozen lengths
@@ -19,10 +19,11 @@ const KEPT: usize = 16;
 /// settings kept are those asked for most recently and the sizes those
 /// worked out most recently, each up to a fixed number, and they go with
 /// the text. All of them are set in the fonts the first was asked for in,
-/// so one text is asked for in one collection of fonts.
+/// so one text is asked for in one collection of fonts. The text is held
+/// shaped for as long, so no further length shapes it again.
 #[derive(Debug)]
 pub struct Text {
-    paragraph: Paragraph,
+    paragraph: ShapedParagraph,
     /// The settings kept, the one asked for most recently last.
     settings: Vec<(Option<f32>, Arc<Layout>)>,
     /// The sizes kept, the one worked out last at the end.
@@ -33,13 +34,13 @@ impl Text {
     /// A text to be set as `paragraph` says, but for its `width`: each
     /// setting is made at the extent asked for.
     pub fn new(paragraph: Paragraph) -> Self {
-        Self { paragraph, settings: Vec::new(), sizes: Vec::new() }
+        Self { paragraph: ShapedParagraph::new(paragraph), settings: Vec::new(), sizes: Vec::new() }
     }
 
     /// The paragraph the text is set from. Its `width` is the extent it
     /// was last set at.
     pub fn paragraph(&self) -> &Paragraph {
-        &self.paragraph
+        self.paragraph.paragraph()
     }
 
     /// The text set in lines no longer than `extent`, or the setting kept
@@ -52,13 +53,18 @@ impl Text {
                 if self.settings.len() >= KEPT {
                     self.settings.remove(0);
                 }
-                self.paragraph.width = extent;
-                (extent, Arc::new(self.paragraph.layout(fonts)))
+                (extent, Arc::new(self.paragraph.layout(extent, fonts)))
             }
         };
         let layout = Arc::clone(&setting.1);
         self.settings.push(setting);
         layout
+    }
+
+    /// The text set into `flow`, afresh each time: a flow says nothing of
+    /// whether it opens where it did before.
+    pub fn set_in(&mut self, flow: &mut dyn Flow, fonts: &mut Fonts) -> Layout {
+        self.paragraph.layout_in(fonts, flow)
     }
 
     /// How wide and how tall the text is in lines no longer than `extent`:
@@ -68,8 +74,7 @@ impl Text {
         if let Some((_, size)) = self.sizes.iter().find(|(length, _)| *length == extent) {
             return *size;
         }
-        self.paragraph.width = extent;
-        let size = match self.paragraph.measure(fonts) {
+        let size = match self.paragraph.measure(extent, fonts) {
             Some(size) => size,
             None => {
                 let set = self.set(extent, fonts);
@@ -113,7 +118,7 @@ impl Text {
     }
 
     fn is_vertical(&self) -> bool {
-        self.paragraph.writing_mode != WritingMode::HorizontalTb
+        self.paragraph().writing_mode != WritingMode::HorizontalTb
     }
 }
 

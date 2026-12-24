@@ -2,8 +2,8 @@
 
 use parley::{BreakReason, YieldData};
 
-
 use crate::over_parley::paragraph::Ink;
+use crate::over_parley::shaped::Hand;
 use crate::over_parley::{Flow, Fonts, Layout, LineHeight, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
@@ -11,7 +11,7 @@ use crate::over_parley::{Flow, Fonts, Layout, LineHeight, Paragraph};
 const EMPTY_BANDS: usize = 4096;
 
 impl Paragraph {
-    /// Sets the text, shaped as `fonts` keeps it, into `flow`, one line in
+    /// Sets the text in `hand` into `flow`, one line in
     /// every stretch of every band the flow opens, going down. The
     /// paragraph's own `width` is not used: the flow says how wide each
     /// line is.
@@ -21,10 +21,11 @@ impl Paragraph {
     /// full width overflows its line. Text the flow has no room for is
     /// left unset and [`Layout::overflow`] says where it starts. A line
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
-    pub(crate) fn set_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        let (room, mut layout) = fonts.shaped(self, |shaped| {
-            let room = self.fill(&mut shaped.layout, flow);
-            (room, self.read(&shaped.layout))
+    pub(crate) fn set_in(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
+        let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
+            let set = shaped.unbroken(self);
+            let room = self.fill(set, flow);
+            (room, self.read(set))
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);

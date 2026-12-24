@@ -16,6 +16,7 @@ use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::{Affine, Rect};
 
 use crate::over_parley::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, units};
+use crate::over_parley::shaped::Hand;
 use crate::unicode::{self, Orientation};
 
 /// How the characters of a column stand. The names are those of the CSS
@@ -307,14 +308,14 @@ impl Paragraph {
         cells
     }
 
-    /// The text set in columns, with whatever its styles stand otherwise
+    /// The text in `hand` set in columns, with whatever its styles stand otherwise
     /// than Unicode does standing so.
-    pub(crate) fn columns(&self, fonts: &mut Fonts) -> Layout {
+    pub(crate) fn columns(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
         let cells = self.cells();
         if cells.is_empty() {
-            return self.clamped(fonts, None).upend(self);
+            return self.clamped(hand, fonts, None).upend(self);
         }
-        let across = self.across(&cells).set(fonts);
+        let across = self.across(&cells).set(&mut Hand::default(), fonts);
         // 1. The cells' rooms down the column, in a text that has an object
         //    in place of each and spaces it as it does a letter.
         let rooms: Vec<f32> = cells
@@ -323,7 +324,7 @@ impl Paragraph {
             .map(|(cell, line)| if cell.stands == Stands::Lying { line.width } else { cell.em })
             .collect();
         let (standing, parts, objects) = self.with_objects(&cells, &rooms);
-        let mut layout = standing.clamped(fonts, None).upend(&standing);
+        let mut layout = standing.clamped(&mut Hand::default(), fonts, None).upend(&standing);
         // 2. What it says of its text is said of the author's.
         for line in &mut layout.lines {
             line.text = parts.authored(line.text.start)..parts.authored(line.text.end);

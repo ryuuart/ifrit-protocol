@@ -9,16 +9,18 @@ Run from ``sigil/``::
 One scene is rows of cards, at two sizes; another some thousands of
 small boxes, of which one changes each frame, none large enough or full
 enough to be worth much on its own; another a list far longer than the
-surface, scrolled by whole pixels or between them; and the last a page of
+surface, scrolled by whole pixels or between them; another a page of
 panels full of small print, drawn at two pixels a unit, of which one
-changes. Each case is what a sketch does in
+changes; and the last rows of labels, at two sizes, each a short text by
+itself and every one of them another in each frame. Each case is what a sketch does in
 one frame: describes the same tree again, renders the very same
 elements, renders them in a box whose own step paints each row by itself
 (``one by one``) or all of them with a setting of its own in force (``under
 a stroke``), changes one text, changes one text where a function that
 remembers the cards it made gives every other card as the very element
 of the frame before (``remembered parts``), changes one fill, one card's turn and fade or its
-width, or every text; or, with no new description, states one fill anew
+width, or every text, to strings never shown before or to those of two
+frames ago (``texts that come back``); or, with no new description, states one fill anew
 with ``placed.set``, always the first card's or each card's in turn, a
 different one every frame, moves one element by its offset, or writes the
 signal that one card's fill or one text follows (``a live fill``, ``a live
@@ -113,9 +115,17 @@ def panels(rows, columns):
             for line in range(rows)]
 
 
+def labels(rows, columns, label=lambda line, column: f"{line}.{column}"):
+    """Rows of short texts, each as wide as its words."""
+    return [row((text(label(line, column), key=column, flex_shrink=0) for column in range(columns)),
+                key=f"row {line}", gap=4)
+            for line in range(rows)]
+
+
 # Each by name, with its rows, its columns and the pixels a unit it is drawn at.
 SCENES = [("cards", cards, 16, 4, 1.0), ("cards", cards, 40, 16, 1.0), ("boxes", boxes, 44, 76, 1.0),
-          ("list", lines, 300, 2, 1.0), ("panels", panels, 5, 8, 2.0)]
+          ("list", lines, 300, 2, 1.0), ("panels", panels, 5, 8, 2.0), ("labels", labels, 32, 20, 1.0),
+          ("labels", labels, 64, 40, 1.0)]
 WARM_UP = 3
 SETTLED = 12                # a live tree has the textures it will show once this many frames show no more
 LONGEST = 200               # and is taken to after this many
@@ -185,6 +195,11 @@ def cases(scene, rows, columns):
     if scene in (boxes, panels):
         return {"set a fill": lambda number, first: first.set(fill=ink(number)),
                 "a live fill": live_fill()}
+
+    if scene is labels:
+        return {"every text": lambda number, first: labels(rows, columns, lambda line, column: f"{line}.{column} {number}"),
+                "texts that come back": lambda number, first: labels(
+                    rows, columns, lambda line, column: f"{line}.{column} {number % 2}")}
 
     def one_text(number):
         """The label of each card: the frame's number on the first."""
