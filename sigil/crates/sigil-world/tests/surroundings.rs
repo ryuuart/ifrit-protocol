@@ -448,3 +448,51 @@ fn the_edge_of_a_mirror_ball_shows_what_is_behind_it() {
     });
     assert_eq!(specks.collect::<Vec<_>>(), [], "specks of the sky on the lower edge");
 }
+
+/// The direction of a point of a panorama, by its share across and down.
+fn toward(across: f32, down: f32) -> [f32; 3] {
+    let (round, fallen) = ((across - 0.5) * 2.0 * PI, down * PI);
+    [fallen.sin() * round.sin(), fallen.cos(), -fallen.sin() * round.cos()]
+}
+
+fn dot(one: [f32; 3], other: [f32; 3]) -> f32 {
+    one.iter().zip(other).map(|(one, other)| one * other).sum()
+}
+
+#[test]
+fn a_matte_body_is_lit_evenly_by_all_that_it_faces() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let sun = toward(0.8, 0.3);
+    let around = |x: u32, y: u32| {
+        let way = toward((x as f32 + 0.5) / WIDE as f32, (y as f32 + 0.5) / (WIDE / 2) as f32);
+        // A room that is brighter above, and a small bright window in it.
+        let room = (90.0 + 70.0 * way[1]) as u8;
+        if dot(way, sun) > 0.97 { [255; 4] } else { [room, room, room, 255] }
+    };
+    give(&mut world, "place", panorama(around));
+    let frame = world.render(&under(ball(matte()), environment(WHITE))).unwrap();
+    let mut furthest = 0.0_f32;
+    for (x, y) in (6..58).step_by(3).flat_map(|y| (6..58).step_by(3).map(move |x| (x, y))) {
+        let at = |pixel: u32| (pixel as f32 + 0.5 - 32.0) / (32.0 * 0.9);
+        let (right, up) = (at(x), -at(y));
+        let ahead = 1.0 - right * right - up * up;
+        if ahead < 0.2 {
+            continue;
+        }
+        let faces = [right, up, ahead.sqrt()];
+        // What falls on it from every point it faces, by how far it is turned
+        // to that and how much of all that is round it the point fills.
+        let (mut fallen, mut whole) = (0.0, 0.0);
+        for (across, down) in (0..WIDE / 2).flat_map(|down| (0..WIDE).map(move |across| (across, down))) {
+            let shares = ((across as f32 + 0.5) / WIDE as f32, (down as f32 + 0.5) / (WIDE / 2) as f32);
+            let weight = dot(faces, toward(shares.0, shares.1)).max(0.0) * (shares.1 * PI).sin();
+            fallen += weight * light(around(across, down))[0];
+            whole += weight;
+        }
+        let want = fallen / whole;
+        let encoded = if want <= 0.003_130_8 { want * 12.92 } else { 1.055 * want.powf(1.0 / 2.4) - 0.055 };
+        furthest = furthest.max((f32::from(pixel(&frame, x, y)[0]) - encoded * 255.0).abs());
+    }
+    assert!(furthest < 1.5, "the body is {furthest} from what falls on it");
+}

@@ -21,7 +21,7 @@ use sigil_core::{Error, Result};
 use super::World;
 use super::sky::Sky;
 use super::textures::Worn;
-use crate::exchange::{Exchange, FACES, levels};
+use crate::exchange::{Exchange, FACES, LIGHT, levels};
 use crate::scene::{Ambient, Environment, Scene};
 use crate::texel::{Texel, decoding, encoded, encoding};
 
@@ -164,7 +164,8 @@ impl Surroundings {
 
     /// Whether the renderer has yet to make what a panorama is filled into.
     pub(super) fn unmade(&self) -> bool {
-        self.panorama.filter.is_some() && (self.panorama.texture.is_none() || self.panorama.maps.is_none())
+        let Panorama { texture, scattered_texture, maps, filter, .. } = &self.panorama;
+        filter.is_some() && (texture.is_none() || scattered_texture.is_none() || maps.is_none())
     }
 
     /// Takes hold of what a panorama is filled into, after a step.
@@ -172,6 +173,7 @@ impl Surroundings {
         let panorama = &mut self.panorama;
         if let (Some(filter), Some(cube)) = (panorama.filter, &panorama.cube) {
             panorama.texture = made(apps, cube);
+            panorama.scattered_texture = panorama.scattered.as_ref().and_then(|scattered| made(apps, scattered));
             panorama.maps = apps.main.world().get::<EnvironmentMapLight>(filter).cloned();
         }
     }
@@ -190,10 +192,11 @@ impl Surroundings {
             return Ok(());
         }
         let from = panorama.name.as_ref().and_then(|name| textures.get(name)).and_then(|worn| worn.texture.as_ref());
-        let (Some(from), Some(cube), Some(_)) = (from, &panorama.texture, &panorama.maps) else {
+        let into = (&panorama.texture, &panorama.scattered_texture, &panorama.maps);
+        let (Some(from), (Some(cube), Some(scattered), Some(_))) = (from, into) else {
             return Err(Error::new("the renderer made no textures for a scene's environment to be filtered into"));
         };
-        exchange.surround(device, encoder, from, cube);
+        exchange.surround(device, encoder, from, cube, scattered);
         Ok(())
     }
 
@@ -279,6 +282,7 @@ impl World {
             return;
         };
         world.entity_mut(self.camera).insert(EnvironmentMapLight {
+            diffuse_map: panorama.scattered.clone().unwrap_or_default(),
             intensity: environment.brightness,
             rotation: Quat::from_rotation_y(environment.rotation),
             ..maps.clone()
@@ -310,6 +314,13 @@ struct Panorama {
     cube: Option<Handle<Image>>,
     /// The cube on the device, once the renderer has made it.
     texture: Option<wgpu::Texture>,
+    /// What a matte surface scatters of the cube.
+    ///
+    /// workaround: the renderer works this out from a few directions it takes
+    /// by chance, the same few for ways that lie close together, and a matte
+    /// body lit by it is blotched. This weighs everything there is.
+    scattered: Option<Handle<Image>>,
+    scattered_texture: Option<wgpu::Texture>,
     /// What the renderer filters the cube into, once it has made them.
     maps: Option<EnvironmentMapLight>,
     /// What the renderer filters, there until it has.
@@ -333,9 +344,13 @@ impl Panorama {
         if self.cube.is_none() || self.side != side {
             self.clear(world);
             self.side = side;
-            let mut image = cube_image(side, levels(side, side));
-            image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT;
-            self.cube = Some(world.resource_mut::<Assets<Image>>().add(image));
+            let mut images = world.resource_mut::<Assets<Image>>();
+            let mut drawn = |mut image: Image| {
+                image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT;
+                Some(images.add(image))
+            };
+            self.cube = drawn(cube_image(side, levels(side, side), TextureFormat::Rgba8UnormSrgb));
+            self.scattered = drawn(cube_image(SOFT_SIDE, 1, LIGHT));
         }
         self.name = Some(name.to_owned());
         self.doubted = false;
@@ -389,7 +404,7 @@ struct Cube {
 
 impl Cube {
     fn new(images: &mut Assets<Image>, side: u32, levels: u32) -> Self {
-        let mut image = cube_image(side, levels);
+        let mut image = cube_image(side, levels, TextureFormat::Rgba8UnormSrgb);
         image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST;
         Self {
             handle: images.add(image),
@@ -445,8 +460,8 @@ impl Cube {
     }
 }
 
-/// An empty cube of colour.
-fn cube_image(side: u32, levels: u32) -> Image {
+/// An empty cube of `format`.
+fn cube_image(side: u32, levels: u32, format: TextureFormat) -> Image {
     let mut image = Image::new_uninit(
         Extent3d {
             width: side,
@@ -454,7 +469,7 @@ fn cube_image(side: u32, levels: u32) -> Image {
             depth_or_array_layers: FACES,
         },
         TextureDimension::D2,
-        TextureFormat::Rgba8UnormSrgb,
+        format,
         RenderAssetUsages::RENDER_WORLD,
     );
     image.texture_descriptor.mip_level_count = levels;

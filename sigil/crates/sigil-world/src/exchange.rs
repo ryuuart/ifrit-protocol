@@ -2,11 +2,14 @@
 //! the libraries sharing its device read, and that give a texture a
 //! surface wears each smaller level of itself.
 
+mod scatter;
 mod surround;
 
 use crate::Texel;
+use scatter::Scatter;
 use surround::Surround;
 
+pub(crate) use scatter::LIGHT;
 pub(crate) use surround::FACES;
 
 /// What every pass here is built round: one texture read texel for texel,
@@ -123,6 +126,7 @@ pub(crate) struct Exchange {
     smaller_colour: Rewrite,
     smaller_numbers: Rewrite,
     surround: Surround,
+    scatter: Scatter,
 }
 
 impl Exchange {
@@ -135,6 +139,7 @@ impl Exchange {
             smaller_colour: smaller(SMALLER_COLOUR, COLOUR),
             smaller_numbers: smaller(SMALLER_NUMBERS, NUMBERS),
             surround: Surround::new(device),
+            scatter: Scatter::new(device),
         }
     }
 
@@ -177,16 +182,19 @@ impl Exchange {
     }
 
     /// Records every level of `cube`, six faces of colour, from `panorama`,
-    /// a texture of colour with its smaller levels made.
+    /// a texture of colour with its smaller levels made, and `scattered`,
+    /// what a matte surface sends back of that for each way it can face.
     pub(crate) fn surround(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
         panorama: &wgpu::Texture,
         cube: &wgpu::Texture,
+        scattered: &wgpu::Texture,
     ) {
         self.surround.run(device, encoder, panorama, cube);
         self.smaller_levels(device, encoder, cube, Texel::Color);
+        self.scatter.run(device, encoder, cube, scattered);
     }
 }
 
