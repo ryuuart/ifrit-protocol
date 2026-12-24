@@ -27,6 +27,22 @@ def test_a_width_breaks_lines_and_spans_restyle_ranges(instrument):
     assert [round(glyph.advance, 3) for glyph in spanned.glyphs] == [6.0, 12.0]
 
 
+def test_a_span_and_a_ruby_are_over_characters_the_text_has_and_another_range_is_refused_by_name(instrument):
+    # The second character is two bytes long.
+    for start, end in ((-1, 1), (2, 1), (0, 4), (4, 4)):
+        sentence = (f"takes a start and an end among the characters of the text, 0 to 3 and the end no earlier than the start, "
+                    f"not {start} to {end}")
+        with pytest.raises(ValueError, match=f"^'spans' {sentence}"):
+            text.layout("a\u00e9b", spans=[(start, end, {"font_size": 20})], font_family=instrument)
+        with pytest.raises(ValueError, match=f"^'ruby' {sentence}"):
+            text.layout("a\u00e9b", ruby=[(start, end, "x")], font_family=instrument)
+    # A range of no characters is among them, wherever it stands.
+    plain = text.layout("a\u00e9b", font_family=instrument)
+    for at in (0, 3):
+        layout = text.layout("a\u00e9b", spans=[(at, at, {"font_size": 20})], ruby=[(at, at, "x")], font_family=instrument)
+        assert layout.width == plain.width and not layout.annotations
+
+
 def test_a_style_property_that_does_not_exist_is_refused(instrument):
     with pytest.raises(ValueError, match="'colour' is not a text style property: use one of font_family, font_size, font_weight"):
         text.layout("a", colour="#fff", font_family=instrument)

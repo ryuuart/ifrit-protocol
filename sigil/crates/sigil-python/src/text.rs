@@ -341,7 +341,8 @@ pub(crate) fn hyphenate(text: &str, lang: &str) -> PyResult<String> {
 /// paragraph.
 ///
 /// `style` holds the properties of the whole text and each span is
-/// `(start, end, style)` over a range of characters. Positions in a
+/// `(start, end, style)` over a range of characters. A range that goes outside
+/// the text or ends before it starts is refused. Positions in a
 /// layout count characters too. `text_wrap` chooses the breaks of text set to
 /// a width: wrap, balance or pretty.
 /// At most `max_lines` lines are set, and `ellipsis` ends text that is
@@ -377,7 +378,7 @@ impl Paragraph {
     fn new(
         text: &str,
         style: &Bound<'_, PyDict>,
-        spans: Option<Vec<(usize, usize, Bound<'_, PyDict>)>>,
+        spans: Option<Vec<(i64, i64, Bound<'_, PyDict>)>>,
         text_align: &str,
         text_wrap: &str,
         max_lines: Option<usize>,
@@ -389,7 +390,7 @@ impl Paragraph {
         text_justify: &str,
         text_box_trim: &str,
         text_box_edge: &str,
-        ruby: Vec<(usize, usize, String, Bound<'_, PyDict>)>,
+        ruby: Vec<(i64, i64, String, Bound<'_, PyDict>)>,
     ) -> PyResult<Self> {
         let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
         let wrap = named(&TEXT_WRAPS, text_wrap, "a way to wrap text")?;
@@ -414,16 +415,27 @@ impl Paragraph {
         // holds the byte each character begins at, and one past the last.
         let mut starts: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
         starts.push(text.len());
-        let byte = |character: usize| starts[character.min(starts.len() - 1)];
+        // The bytes of a range of characters, or a refusal of one that is not of the text, of what `name` lists.
+        let range = |name: &str, start: i64, end: i64| {
+            let byte = |character: i64| usize::try_from(character).ok().and_then(|character| starts.get(character).copied());
+            match (byte(start), byte(end)) {
+                (Some(first), Some(last)) if start <= end => Ok(first..last),
+                _ => Err(PyValueError::new_err(format!(
+                    "'{name}' takes a start and an end among the characters of the text, 0 to {} and the end no earlier than \
+                     the start, not {start} to {end}",
+                    starts.len() - 1
+                ))),
+            }
+        };
         let mut read = Vec::new();
         for (start, end, style) in spans.unwrap_or_default() {
             read.push(Span {
-                range: byte(start)..byte(end.max(start)),
+                range: range("spans", start, end)?,
                 style: read_style(&style, Of::Span)?,
             });
         }
         let ruby = ruby.into_iter().map(|(start, end, text, style)| {
-            Ok(Ruby { range: byte(start)..byte(end.max(start)), text, style: read_style(&style, Of::Annotation)? })
+            Ok(Ruby { range: range("ruby", start, end)?, text, style: read_style(&style, Of::Annotation)? })
         });
         let ruby = ruby.collect::<PyResult<Vec<Ruby>>>()?;
         let mut whole = Whole::default();

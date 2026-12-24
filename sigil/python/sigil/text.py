@@ -940,7 +940,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
            text_box_edge: str = "auto", ruby: Iterable[tuple] = (), **style) -> TextLayout:
     """Sets ``text`` in ``style``, in the fonts installed on this machine and those :func:`register_font` was given.
 
-    ``spans`` restyle ranges of characters, each ``(start, end, style)``;
+    ``spans`` restyle ranges of characters, each ``(start, end, style)``,
+    and one that goes outside the text or ends before it starts is refused;
     ``width`` is where lines break, and with none a line ends only where
     the text does; ``text_align`` is one of start, center, end, left, right or
     justify.
@@ -1108,7 +1109,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
 
     ``ruby`` is what is set small beside parts of the text, how a word is
     read or what it means, each ``(start, end, annotation)`` over a range of
-    characters, its base, or ``(start, end, annotation, style)``, in half the size
+    characters as a span's is, its base, or ``(start, end, annotation, style)``, in half the size
     of its base unless its style states a ``font_size``. No line breaks
     within a base, and two over the same characters are two annotations of
     one base. ``ruby_position`` is ``"over"`` the base, or at the right of a column,

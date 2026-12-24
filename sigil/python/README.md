@@ -478,7 +478,8 @@ by glyph (`sketches/letters.py`). Style keywords are `font_family`,
 drawn with the letters, of faces and forms, of what is set beside a text, of
 columns, of the language and of the punctuation, below. `spans`
 restyle ranges of characters, each `(start, end, style)`, a later one over
-an earlier. A `color` a span states is the colour its range is drawn in
+an earlier; one that goes outside the text, below 0 or past its last character, or
+ends before it starts is refused, and so is a `ruby`'s. A `color` a span states is the colour its range is drawn in
 whatever the fill; the `color` of the whole text is what it is drawn in
 where there is no fill to paint it.
 

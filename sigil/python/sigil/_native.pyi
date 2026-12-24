@@ -1056,7 +1056,8 @@ class Paragraph:
     paragraph.
 
     `style` holds the properties of the whole text and each span is
-    `(start, end, style)` over a range of characters. Positions in a
+    `(start, end, style)` over a range of characters. A range that goes outside
+    the text or ends before it starts is refused. Positions in a
     layout count characters too. `text_wrap` chooses the breaks of text set to
     a width: wrap, balance or pretty.
     At most `max_lines` lines are set, and `ellipsis` ends text that is
