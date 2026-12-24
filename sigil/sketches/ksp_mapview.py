@@ -36,7 +36,7 @@ from sigil.compositor import shader
 from sigil.elements import box, canvas, image, linear_gradient, radial_gradient, row, rule, text
 from sigil.signals import computed, signal
 
-SIZE = WIDTH, HEIGHT = 1200, 800
+SIZE = 1200, 800
 KERBIN, RADIUS = (500, 330), 140
 BALL, BEZEL, RIM = 84, 106, 112  # the radii of the navball, of the ring round it, and of the words on that
 NAVBALL = 364, 668
