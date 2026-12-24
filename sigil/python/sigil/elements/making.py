@@ -1,0 +1,156 @@
+"""The calls that make elements: a box, a row and a grid of others, text, a canvas and an image.
+
+Each gathers what it is given into an :class:`~sigil.elements.Element` of
+its own kind. A kind of a sketch's own is made by that class itself, or by
+a function a sketch writes round it.
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Callable, Literal, Mapping, Sequence
+
+from sigil.glyphs import Move, Piece
+from sigil.signals import owner as owners
+from . import following
+from .element import (
+    _NO_OPTIONS, _TEXT_AS_UNASKED, Element, _described, _following, _Made, _new, _spanned, _undeclared,
+)
+from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, _text_options
+from .paint import Step
+from .span import Span
+
+__all__ = ["box", "canvas", "column", "grid", "image", "row", "text"]
+
+
+def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+    """A box whose children stack downward."""
+    if owners._place is not None:
+        owners._place.making("box")
+    if (not declared and paint is None and (classes is None or classes.__class__ is str)
+            and (key is None or key.__class__ is str or key.__class__ is int)):
+        for child in children:
+            if child.__class__ is not _Made:
+                break
+        else:
+            return _undeclared(BOX, children, None, _NO_OPTIONS, key, classes)
+    return _described(_new(Element), BOX, children, None, None, declared, paint, key, None, classes)
+
+
+#: A box whose children stack downward, named for what it does.
+column = box
+
+
+def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+    """A box whose children run across."""
+    if owners._place is not None:
+        owners._place.making("row")
+    return _described(_new(Element), ROW, children, None, None, declared, paint, key, None, classes)
+
+
+def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+    """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
+    if owners._place is not None:
+        owners._place.making("grid")
+    return _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
+
+
+def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
+         text_overflow: str = "clip", text_indent: float | str = 0.0, writing_mode: str = "horizontal-tb",
+         paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
+         by: Literal["characters", "words", "lines"] = "characters", **declared) -> Element:
+    """Text, set in the type and colour of the element it is in unless it states its own.
+
+    ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
+    makes, read one after the other as one paragraph: a span sets its
+    stretch in the type and colour it states. The text breaks into lines at
+    the width layout gives it. ``text_wrap``, ``max_lines``,
+    ``text_overflow``, ``text_indent``, ``writing_mode`` and
+    ``paragraph_spacing`` are those of :func:`sigil.text.layout`, and are
+    refused here when that would refuse them. ``text_align``,
+    ``text_align_last``, ``text_justify`` and ``text_box_edge`` are its too,
+    stated by the text or by any element it is in, and ``text_box_trim`` by
+    the text, whose box is then as tall as its letters.
+
+    Set in a vertical ``writing_mode`` the text stands in columns that
+    break at the height layout gives it, and is as wide as its columns
+    come to: an element that states a ``height`` is how such text is told
+    where to break.
+
+    ``move`` paints the text piece by piece. It is a function given each
+    :class:`sigil.glyphs.Piece` of it, and answers the
+    :class:`sigil.glyphs.Move` that one makes from where it is set, a
+    dictionary of what a piece's ``draw`` takes (``move``, ``fill``,
+    ``tint``, ``stroke``, ``paint_order``, ``transform_origin``), or
+    ``None`` for one that is left as it is set::
+
+        text("arriving", move=lambda piece: glyphs.enter(piece.index, time))
+
+    ``by`` says what a piece is: one of the ``"characters"``, of the
+    ``"words"`` or of the ``"lines"``, as :func:`sigil.glyphs.split` parts
+    a text. The text is set, measured and laid out as it stands still, and
+    only its painting asks the function; the lines of a ``text_decoration``
+    belong to no piece, and are not painted. A function is told from
+    another by which it is, as a shape's is, so a text that moves is given
+    a new one for each frame, such as a ``lambda`` written where the text
+    is described: the same function, or the same method, is taken to
+    answer what it did, and is not asked again.
+    """
+    if owners._place is not None:
+        owners._place.making("text")
+    # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
+    options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
+                                    and text_indent == 0.0 and text_indent is not False
+                                    and writing_mode == "horizontal-tb"
+                                    and paragraph_spacing == 0.0 and paragraph_spacing is not False
+                                    and move is None and by == "characters")
+               else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, text_indent, writing_mode,
+                                                  paragraph_spacing, move, by)))
+    if len(parts) == 1 and parts[0].__class__ is str:
+        if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
+                and (key is None or key.__class__ is str or key.__class__ is int)):
+            return _undeclared(TEXT, (), parts[0], options, key, classes)
+        return _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
+    return _spanned(Span(*parts), options, declared, key, classes)
+
+
+def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,
+           **declared) -> Element:
+    """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
+
+    The graphics starts in the type and colour of the element: its fill is
+    that colour, and it sets text in the family, the size and the rest that a
+    text there would have. Everything else is as a new graphics has it.
+
+    In a sketch that is a function, ``draw`` is called before the first
+    picture and then only when a signal, a computed or the time it called
+    has changed, or its size or that colour or type has. In one that is a
+    class, and in a tree of your own, it is called for every picture.
+    """
+    if owners._place is not None:
+        owners._place.making("canvas")
+    if draw.__class__ in following.LIVE:
+        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
+    CANVAS.check_content(draw)
+    return _described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes)
+
+
+def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+    """An image, or what a maker makes, stretched over the element's content.
+
+    With no size declared the element is as large as the source: an
+    image's pixels, or the ``width`` and ``height`` a maker has; but
+    where the box it is in stretches what it holds, as a box does across
+    itself unless it says otherwise, the element is stretched to it, and
+    keeps the source's shape. ``align_self="flex-start"`` on it, or
+    ``align_items="flex-start"`` on the box, leaves it at the source's
+    size. A composition has no size, and is made at that of the room the
+    element declares. A file or an array is read with
+    :func:`sigil.io.image`, and anything else is refused here.
+    """
+    if owners._place is not None:
+        owners._place.making("image")
+    if source.__class__ in following.LIVE:
+        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
+    IMAGE.check_content(source)
+    return _described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes)

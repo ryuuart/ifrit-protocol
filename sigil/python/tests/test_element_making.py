@@ -9,6 +9,7 @@ from sigil import _native, signals
 from sigil.elements import (BoxSettings, Element, Kind, Shadow, Tree, box, canvas, column, grid, image,
                             linear_gradient, row, rule, span, text, var)
 from sigil.elements import element as making
+from sigil.elements import making as calls
 from sigil.elements.kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT
 from sigil.elements.kept import Kept
 
@@ -94,7 +95,9 @@ def test_an_element_made_twice_from_the_same_is_the_one_made_the_long_way_in_eve
     pick, taken, refused = random.Random(4), {"undeclared": 0, "read": 0}, 0
     with pytest.MonkeyPatch.context() as patch:
         short = making._undeclared
-        patch.setattr(making, "_undeclared", lambda *given: taken.update(undeclared=taken["undeclared"] + 1) or short(*given))
+        for module in (making, calls):
+            patch.setattr(module, "_undeclared",
+                          lambda *given: taken.update(undeclared=taken["undeclared"] + 1) or short(*given))
         for number in range(12000):
             kind = pick.choice(list(MAKERS))
             maker, other, contents = MAKERS[kind]
@@ -109,7 +112,7 @@ def test_an_element_made_twice_from_the_same_is_the_one_made_the_long_way_in_eve
                 parts = making._worded(making.Span(*content)) if len(content) != 1 or type(content[0]) is not str else content[0]
                 whole = made(lambda: the_long_way(kind, None, parts, making._TEXT_AS_UNASKED if asked == UNASKED and not any(
                     asked[name] is False for name in ("text_indent", "paragraph_spacing")) else making.MappingProxyType(
-                    making._text_options(**asked)), given))
+                    calls._text_options(**asked)), given))
                 given = {**given, **asked}
             elif kind in (CANVAS, IMAGE):
                 whole = made(lambda: the_long_way(kind, None, content[0], None, given))

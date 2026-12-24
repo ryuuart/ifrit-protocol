@@ -71,10 +71,11 @@ HTML here. A document styled by CSS is a :class:`sigil.page.Page`.
 from . import paint
 from .tree import Tree
 from .counts import Counts
-from .element import Element, box, canvas, column, grid, image, row, text
+from .element import Element
 from .fill import conic_gradient, linear_gradient, radial_gradient
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
+from .making import box, canvas, column, grid, image, row, text
 from .placed import Place, Placed
 from .shadow import Shadow
 from .stylesheet import Rule, Stylesheet, rule
