@@ -48,6 +48,9 @@ pub(crate) struct Shaped {
     layout: parley::Layout<Ink>,
     broken: Option<Broken>,
     pieces: Option<Vec<Piece>>,
+    /// How many times the text was broken by its width alone.
+    #[cfg(test)]
+    breakings: usize,
 }
 
 /// All that Parley reads of a paragraph as it breaks shaped text into lines
@@ -77,7 +80,13 @@ impl Broken {
 
 impl Shaped {
     fn new(layout: parley::Layout<Ink>) -> Self {
-        Self { layout, broken: None, pieces: None }
+        Self {
+            layout,
+            broken: None,
+            pieces: None,
+            #[cfg(test)]
+            breakings: 0,
+        }
     }
 
     /// The text in the lines Parley breaks it into at the width of
@@ -87,6 +96,10 @@ impl Shaped {
         if self.broken != Some(asked) {
             self.unbroken(paragraph).break_all_lines(paragraph.width);
             self.broken = Some(asked);
+            #[cfg(test)]
+            {
+                self.breakings += 1;
+            }
         }
         &self.layout
     }
@@ -107,7 +120,7 @@ impl Shaped {
     /// choosers add the indent themselves. Neither need be set on the layout
     /// afterwards, so the caller sets them before breaking lines.
     pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece]) {
-        let Self { layout, broken, pieces: table } = self;
+        let Self { layout, broken, pieces: table, .. } = self;
         *broken = None;
         let table = table.get_or_insert_with(|| {
             layout.set_alignment(Alignment::Start, AlignmentOptions::default());
@@ -907,6 +920,49 @@ mod tests {
             }
         }
         assert_eq!(fonts.kept.built, 1);
+    }
+
+    #[test]
+    fn lines_broken_once_are_read_again_until_others_are_asked_for() {
+        let base = Paragraph::new("aaa bbb ccc ddd eee", style());
+        let mut fonts = fonts();
+        let [mut held, mut beside] = [(); 2].map(|()| ShapedParagraph::new(base.clone()));
+        let breakings = |fonts: &Fonts| {
+            let kept: Vec<_> = fonts.kept.kept.values().flatten().collect();
+            assert_eq!(kept.len(), 1);
+            kept[0].kept.shaped.lock().unwrap().breakings
+        };
+        // Measured at a width, a text is set at it in the lines it was measured in.
+        assert!(held.measure(Some(40.0), &mut fonts).is_some());
+        assert_eq!(breakings(&fonts), 1);
+        held.layout(Some(40.0), &mut fonts);
+        held.layout(Some(40.0), &mut fonts);
+        assert_eq!(breakings(&fonts), 1);
+        // So is another paragraph that says the same.
+        beside.measure(Some(40.0), &mut fonts);
+        beside.layout(Some(40.0), &mut fonts);
+        assert_eq!(breakings(&fonts), 1);
+        // Other lines are broken anew, and those before them when they are asked for again.
+        held.layout(Some(60.0), &mut fonts);
+        assert_eq!(breakings(&fonts), 2);
+        beside.layout(Some(40.0), &mut fonts);
+        assert_eq!(breakings(&fonts), 3);
+        for (count, change) in [
+            Paragraph { align: Align::End, ..base.clone() },
+            Paragraph { indent: 6.0, ..base.clone() },
+            Paragraph { indent: 6.0, hanging: true, ..base.clone() },
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            Paragraph { width: Some(40.0), ..change }.layout(&mut fonts);
+            assert_eq!(breakings(&fonts), 4 + count);
+        }
+        // A flow breaks lines of its own, and leaves none to be read again.
+        held.layout(Some(40.0), &mut fonts);
+        held.layout_in(&mut fonts, &mut Block { width: 40.0, height: None });
+        held.layout(Some(40.0), &mut fonts);
+        assert_eq!(breakings(&fonts), 8);
     }
 
     #[test]
