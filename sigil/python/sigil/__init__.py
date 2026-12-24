@@ -12,6 +12,8 @@ The pieces, each a module that stands on its own:
     Sigil's own components: elements laid out in boxes and painted by the drawing verbs.
 ``sigil.world``
     Lit scenes in three dimensions whose surfaces wear what other makers made.
+``sigil.video``
+    A video file, played by a sketch's clock, and frames written out as one.
 ``sigil.guest``
     Another program's picture, read where it is on the graphics device.
 ``sigil.compositor``
@@ -78,7 +80,7 @@ _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
 from . import (
     arrange, color, compositor, curves, elements, feed, fills, filters, geometry, glyphs, guest, io, kit, masks,
-    motion, page, physics, route, scales, shapes, sketchbook, solids, surface, text, world,
+    motion, page, physics, route, scales, shapes, sketchbook, solids, surface, text, video, world,
 )
 from ._native import (
     Gradient, Image, Path, Pattern, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
@@ -95,7 +97,7 @@ __all__ = [
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
     "motion", "page", "physics", "render", "render_cpu", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
-    "solids", "surface", "text", "world",
+    "solids", "surface", "text", "video", "world",
 ]
 
 

@@ -881,6 +881,89 @@ class SyphonReader:
         """
 
 @final
+class Video:
+    """An open video file, whose frames are textures on the graphics device."""
+    def __new__(cls, device: Device, path: str | PathLike[str]) -> Video: ...
+    @property
+    def width(self) -> int:
+        """How many pixels across it is shown at."""
+
+    @property
+    def height(self) -> int:
+        """How many pixels down it is shown at."""
+
+    @property
+    def duration(self) -> float:
+        """How long it is, in seconds."""
+
+    @property
+    def frame_rate(self) -> float:
+        """How many frames it has a second, and the mean of that where they
+        are not evenly spaced.
+        """
+
+    def set_looping(self, looping: bool) -> None:
+        """Whether the start of the file is read ahead when its end is near."""
+
+    def frame(self, turn: int, time: float, wait: bool) -> Texture | None:
+        """The frame at `time`, in seconds on the file's timeline. Told to
+        `wait` it is that frame exactly. Otherwise nothing is waited for:
+        it is the newest decoded toward that time, or `None` before any has
+        been. Times asked for under one `turn` are shown together, and each
+        goes forward undisturbed by the others.
+        """
+
+@final
+class Playback:
+    """Where on a video's timeline a moment of a clock falls, in the words of
+    an HTML video element. What is said to it takes hold at the clock it is
+    said at.
+    """
+    def __new__(cls, duration: float) -> Playback: ...
+    def current_time(self, clock: float) -> float:
+        """The time on the video's timeline at `clock`."""
+
+    def within(self, time: float) -> float:
+        """A time that may lie past either end of the video, held there or,
+        where it loops, come round.
+        """
+
+    def ended(self, clock: float) -> bool:
+        """Whether it has run to its end and stands there."""
+
+    def play(self, clock: float) -> None:
+        """Runs on from where it stands, or over again when it has ended."""
+
+    def pause(self, clock: float) -> None:
+        """Stands where it is."""
+
+    def set_current_time(self, clock: float, time: float) -> None:
+        """Goes to `time` on the video's timeline, held between its ends."""
+
+    def set_playback_rate(self, clock: float, rate: float) -> None:
+        """Runs on from where it stands at another rate."""
+
+    def set_looping(self, clock: float, looping: bool) -> None:
+        """Whether it comes round at its ends from `clock` on."""
+
+@final
+class VideoWriter:
+    """A video file being written, frame after frame. Let go before it is
+    finished it leaves no file.
+    """
+    def __new__(cls, path: str | PathLike[str], width: int, height: int, frames: int, seconds: int) -> VideoWriter: ...
+    def write_image(self, image: Image) -> None:
+        """Writes an image as the next frame."""
+
+    def write_texture(self, texture: Texture) -> None:
+        """Writes a texture as the next frame, without its pixels leaving the
+        device where the coding takes them there.
+        """
+
+    def finish(self) -> None:
+        """Closes the file, which is then at its path."""
+
+@final
 class Flow:
     """Where text is set: a column with shapes cut out of it, or several such
     columns the text fills one after another.

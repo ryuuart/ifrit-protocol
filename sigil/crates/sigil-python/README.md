@@ -19,6 +19,7 @@ and the other wrapped classes:
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World`, `Triangles` | `sigil-world` |
 | `Syphon`, `SyphonReader` | `sigil-syphon`, on a Mac: a publication a finished frame's `Texture` is published through, and a reader that keeps another program's newest frame as a `Texture` |
+| `Video`, `Playback`, `VideoWriter` | `sigil-video`: an open file whose frames at any times are `Texture`s, where on it a moment of a clock falls, and a file being written |
 | `parse_color`, `parse_duration`, `set_reporter` | `sigil-core` |
 
 `Device` is the one class that joins primitives. It hands a frame's
@@ -49,10 +50,18 @@ the compositor keeps while they stand), for a test to read.
 
 A `Texture` is a picture that is a texture on the graphics device: a
 finished frame, or one a library brought onto the device from outside,
-which is what `SyphonReader.read()` gives. Each goes by a number of its
+which is what `SyphonReader.read()` and `Video.frame()` give. Each goes by a number of its
 own, so whatever reads one as a surface is made again only when it is
 handed another. A reader hands over the same `Texture` until a newer
-frame has come, and another then.
+frame has come, and another then. A `Video` hands over the same `Texture` for the same frame
+of the file, for as long as one turn after another asks for it.
+
+`Video.frame` lets other Python threads run while it waits for a decoder,
+and told not to wait it never does. `sigil-video` is no feature of this
+crate that a build may leave out: on a Mac it reads through the system's
+own framework, and what it reads otherwise it reads through the program
+`ffmpeg`, looked for when a file is opened, so it asks nothing of whoever
+builds it.
 
 A `World` is started on a `Device`. `stage` readies it with a scene and
 what each texture the scene names is: an `Image`, or the name of a

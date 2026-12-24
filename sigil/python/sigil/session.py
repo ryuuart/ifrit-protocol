@@ -35,7 +35,7 @@ from .context import Context
 from .draw import Graphics
 from .elements.element import Element
 from .keys import Keys
-from .painter import Names, Painter, Staged, sources
+from .painter import Deferred, Names, Painter, Staged, sources
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
@@ -162,9 +162,10 @@ class Frame:
         return {name: surface for name, surface in self.surfaces.items()
                 if isinstance(surface, composition.Composed)}
 
-    def textures(self) -> dict[str, _native.Texture]:
-        """The textures among the frame's surfaces: pictures that are on the graphics device already."""
-        return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, _native.Texture)}
+    def textures(self) -> dict[str, _native.Texture | Deferred]:
+        """The textures among the frame's surfaces: pictures that are on the graphics device already, or are brought there as it is drawn."""
+        return {name: surface for name, surface in self.surfaces.items()
+                if isinstance(surface, (_native.Texture, Deferred))}
 
     @property
     def needs_device(self) -> bool:
@@ -229,7 +230,7 @@ class Frame:
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
-            elif isinstance(surface, (_native.Image, _native.Texture)):
+            elif isinstance(surface, (_native.Image, _native.Texture, Deferred)):
                 kind = "image" if isinstance(surface, _native.Image) else "texture"
                 parts.append(f"  {kind} {surface.width} by {surface.height}")
             elif isinstance(surface, Staged):
@@ -460,7 +461,7 @@ class Session:
             product = composition.stack(product)
         elif not (isinstance(product, composition.Node) or is_maker(product)):
             raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
-                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Guest, or a "
+                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Video, a Guest, or a "
                             f"composition such as stack(...) or layer(...) of them, not {product!r}")
         if self._set_up is not None:
             described = context._described()

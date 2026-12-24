@@ -20,6 +20,7 @@ mod paths;
 mod picture;
 mod syphon;
 mod text;
+mod video;
 mod world;
 
 #[pymodule]
@@ -46,6 +47,8 @@ mod _native {
     use crate::syphon::{Syphon, SyphonReader};
     #[pymodule_export]
     use crate::text::{Flow, Fonts, Paragraph, TextLayout, hyphenate};
+    #[pymodule_export]
+    use crate::video::{Playback, Video, VideoWriter};
     #[pymodule_export]
     use crate::world::{Instances, Triangles, World};
 }
