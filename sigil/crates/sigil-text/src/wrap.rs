@@ -290,14 +290,23 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
     let mut best = vec![f32::INFINITY; places * (count + 1)];
     let mut from = vec![(0_usize, 0_usize); places * (count + 1)];
     best[place(0, 0, 0)] = 0.0;
+    // A line that starts further back is a longer one, but that the first may
+    // start out from the others.
+    let first_is_out = edges.indent.of(true, edges.opens_text) < edges.indent.of(false, edges.opens_text);
     let states = (1..=count).flat_map(|to| (0..=beside).flat_map(move |lines| (0..=runs).map(move |run| (to, lines, run))));
     for (to, lines, run) in states {
         let width = edges.room(width, lines);
-        for start in (0..to).rev() {
+        let mut starts = to;
+        while let Some(start) = starts.checked_sub(1) {
+            starts = start;
             let line = &pieces[start..to];
             let room = width - edges.taken(pieces, start, to, width);
             if room < -0.01 && line.len() > 1 && -room > edges.drawn(pieces, start, to) {
-                break;
+                if start == 0 || !first_is_out {
+                    break;
+                }
+                starts = 1;
+                continue;
             }
             let before = place(lines, run, start);
             if best[before] == f32::INFINITY {

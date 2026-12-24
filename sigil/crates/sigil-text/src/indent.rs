@@ -45,7 +45,7 @@ impl Paragraph {
 mod tests {
     use super::*;
     use crate::testing::fonts;
-    use crate::{Align, Block, Direction, Layout, ShapedParagraph, Style, Wrap};
+    use crate::{Align, Block, Direction, Layout, OverflowWrap, ShapedParagraph, Style, Wrap};
 
     /// Letters are six wide and a space three, so three words of three letters
     /// fill sixty.
@@ -61,6 +61,23 @@ mod tests {
 
     /// Two paragraphs, each of a line of two words and one of one.
     const TWO: &str = "aaa bbb ccc\nddd eee fff";
+
+    #[test]
+    fn a_first_line_out_from_the_others_holds_what_it_has_room_for_however_the_breaks_are_chosen() {
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            let starts = |text: &str, width: f32, text_indent: TextIndent| {
+                let mut own = Paragraph { width: Some(width), wrap, ..paragraph(text, text_indent) };
+                own.style.overflow_wrap = OverflowWrap::BreakWord;
+                lefts(&own.layout(&mut fonts())).into_iter().map(|(_, start)| start).collect::<Vec<_>>()
+            };
+            let hanging = |length| TextIndent { length, hanging: true, each_line: false };
+            assert_eq!(starts("abcdefgh", 30.0, hanging(14.0)), [0, 5, 7], "{wrap:?}");
+            assert_eq!(starts("a bb cc", 36.0, hanging(20.0)), [0], "{wrap:?}");
+            // And one that starts before the edge, where the others are at it.
+            let out = TextIndent { length: -14.0, ..TextIndent::default() };
+            assert_eq!(starts("abcdefgh", 16.0, out), [0, 5, 7], "{wrap:?}");
+        }
+    }
 
     #[test]
     fn a_line_starts_in_where_the_indent_is_its_own() {
