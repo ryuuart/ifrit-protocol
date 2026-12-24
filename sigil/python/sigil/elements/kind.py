@@ -41,6 +41,7 @@ from sigil.geometry import Transform
 from sigil.painter import Painter, extent
 from . import breaks
 from . import columns as columned
+from . import decorating
 from . import lettering
 from . import paint as painting
 from . import thread as threads
@@ -220,7 +221,7 @@ class _Text(Kind):
 
     def depends(self, placed: Placed) -> object:
         inherited = placed.inherited
-        style = {name: value for name, value in inherited.items() if name in TYPE}
+        style = {name: value for name, value in inherited.items() if name in TYPE or name == decorating.AROUND}
         # What it shows with its spans' lengths in units, as the tree
         # resolved them, and of each span's colour only whether it states one.
         string, stretches = flat(placed.shows)
@@ -253,7 +254,8 @@ class _Text(Kind):
         if _PARAGRAPH not in state:
             string, _, options, style = placed.depends
             # The spans as they are shown, their inks among them, in the order their colours are given when painted.
-            stretches = flat(placed.shows)[1]
+            style, lines = decorating.stretches(style, len(string))
+            stretches = (*lines, *flat(placed.shows)[1])
             state[_PARAGRAPH] = typesetting.Paragraph(string, spans=stretches, **options, **style)
             state[_INKS] = _inks(stretches)
         return state[_PARAGRAPH]
@@ -364,7 +366,9 @@ class _Text(Kind):
         """A setting of an element's text with its spans in the inks they state now."""
         shows = placed.shows
         if shows.__class__ is not str:
-            inks = _inks(flat(shows)[1])
+            # The lines handed to the text are spans over all of it, before its own.
+            around = (None,) * len(placed.inherited.get(decorating.AROUND, ()))
+            inks = (*around, *_inks(flat(shows)[1]))
             if inks != placed.state[_INKS]:
                 return set_text._with_span_colors(inks)
         return set_text

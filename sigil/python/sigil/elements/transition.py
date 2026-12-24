@@ -30,8 +30,9 @@ import re
 from functools import lru_cache
 from typing import Callable, Iterable, NamedTuple
 
+from sigil import color as colors
 from sigil import motion
-from . import border, ink
+from . import border
 from .transform import TRANSFORM
 
 __all__ = ["NAMES", "Plan", "READ", "Timing", "check", "expanded", "plan"]
@@ -140,7 +141,7 @@ def _shorthand(value) -> tuple:
     changes = []
     for each in _listed(value):
         name, times, easing, behavior = "all", [], None, "normal"
-        for part in (ink.parts(each) or _refuse(value)) if isinstance(each, str) else [each]:
+        for part in (colors.parts(each) or _refuse(value)) if isinstance(each, str) else [each]:
             if not isinstance(part, str) or _TIME.match(part):
                 times.append(part)
             elif part in motion.EASINGS or "(" in part:

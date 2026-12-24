@@ -16,6 +16,7 @@ use icu_properties::props::{GeneralCategory, GeneralCategoryGroup};
 
 use crate::rewriting::Written;
 use crate::settings::stretches;
+use crate::variants::once;
 use crate::{Paragraph, Partial, unicode};
 
 /// What letters a text is set in. The names are those of the values of the CSS
@@ -37,6 +38,27 @@ impl TextTransform {
     pub const CAPITALIZE: Self = Self { case: TextCase::Capitalize, ..Self::NONE };
     pub const UPPERCASE: Self = Self { case: TextCase::Uppercase, ..Self::NONE };
     pub const LOWERCASE: Self = Self { case: TextCase::Lowercase, ..Self::NONE };
+
+    /// The value CSS writes as `text`: `none`, or at most one of `capitalize`,
+    /// `uppercase` and `lowercase` with `full-width` and `full-size-kana`, in any
+    /// order. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut stated = Self::NONE;
+        if text.trim() == "none" {
+            return Some(stated);
+        }
+        for word in text.split_whitespace() {
+            match word {
+                "capitalize" => once(&mut stated.case, TextCase::Capitalize),
+                "uppercase" => once(&mut stated.case, TextCase::Uppercase),
+                "lowercase" => once(&mut stated.case, TextCase::Lowercase),
+                "full-width" => once(&mut stated.full_width, true),
+                "full-size-kana" => once(&mut stated.full_size_kana, true),
+                _ => None,
+            }?;
+        }
+        (stated != Self::NONE).then_some(stated)
+    }
 }
 
 /// Which case letters are set in.
@@ -259,6 +281,16 @@ mod tests {
     /// Where each glyph is of the text, and how far along its line.
     fn glyphs(layout: &Layout) -> Vec<(usize, f32)> {
         layout.glyphs().iter().map(|glyph| (glyph.text, glyph.x)).collect()
+    }
+
+    #[test]
+    fn a_value_is_read_as_css_writes_it() {
+        let wide_capitals = TextTransform { full_width: true, ..TextTransform::UPPERCASE };
+        assert_eq!(TextTransform::parse("full-width uppercase"), Some(wide_capitals));
+        assert_eq!(TextTransform::parse("none"), Some(TextTransform::NONE));
+        for wrong in ["", "none uppercase", "uppercase lowercase", "full-width full-width", "small"] {
+            assert_eq!(TextTransform::parse(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

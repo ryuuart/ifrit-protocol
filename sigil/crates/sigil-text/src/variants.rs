@@ -7,6 +7,12 @@
 use parley::FontFeature;
 use parley::setting::Tag;
 
+/// States `value` where nothing is stated yet, or `None` where something is: of
+/// the words of one group CSS takes at most one, and each once.
+pub(crate) fn once<T: Default + PartialEq>(stated: &mut T, value: T) -> Option<()> {
+    (*stated == T::default()).then(|| *stated = value)
+}
+
 /// Which forms of a capital the letters are set in. The names are those of the
 /// CSS `font-variant-caps` property.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -38,6 +44,33 @@ pub struct FontVariantNumeric {
     pub ordinal: bool,
     /// A stroke through nought, by `zero`.
     pub slashed_zero: bool,
+}
+
+impl FontVariantNumeric {
+    /// The value CSS writes as `text`: `normal`, or at most one of
+    /// `lining-nums` and `oldstyle-nums`, of `proportional-nums` and
+    /// `tabular-nums`, and of `diagonal-fractions` and `stacked-fractions`, with
+    /// `ordinal` and `slashed-zero`, in any order. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut stated = Self::default();
+        if text.trim() == "normal" {
+            return Some(stated);
+        }
+        for word in text.split_whitespace() {
+            match word {
+                "lining-nums" => once(&mut stated.figure, NumericFigure::LiningNums),
+                "oldstyle-nums" => once(&mut stated.figure, NumericFigure::OldstyleNums),
+                "proportional-nums" => once(&mut stated.spacing, NumericSpacing::ProportionalNums),
+                "tabular-nums" => once(&mut stated.spacing, NumericSpacing::TabularNums),
+                "diagonal-fractions" => once(&mut stated.fraction, NumericFraction::DiagonalFractions),
+                "stacked-fractions" => once(&mut stated.fraction, NumericFraction::StackedFractions),
+                "ordinal" => once(&mut stated.ordinal, true),
+                "slashed-zero" => once(&mut stated.slashed_zero, true),
+                _ => None,
+            }?;
+        }
+        (stated != Self::default()).then_some(stated)
+    }
 }
 
 /// How tall figures stand.
@@ -94,6 +127,31 @@ impl FontVariantLigatures {
     /// None of any kind. Those a script cannot be written without stay.
     pub const NONE: Self =
         Self { common: Some(false), discretionary: Some(false), historical: Some(false), contextual: Some(false) };
+
+    /// The value CSS writes as `text`: `normal`, `none`, or any of
+    /// `common-ligatures`, `discretionary-ligatures`, `historical-ligatures` and
+    /// `contextual`, each with `no-` before it or without, in any order. `None`
+    /// for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut stated = Self::default();
+        match text.trim() {
+            "normal" => return Some(stated),
+            "none" => return Some(Self::NONE),
+            _ => {}
+        }
+        for word in text.split_whitespace() {
+            let (kind, whether) = word.strip_prefix("no-").map_or((word, true), |kind| (kind, false));
+            let kind = match kind {
+                "common-ligatures" => &mut stated.common,
+                "discretionary-ligatures" => &mut stated.discretionary,
+                "historical-ligatures" => &mut stated.historical,
+                "contextual" => &mut stated.contextual,
+                _ => return None,
+            };
+            once(kind, Some(whether))?;
+        }
+        (stated != Self::default()).then_some(stated)
+    }
 }
 
 /// Which forms Han characters and what is set among them take. The names are
@@ -104,6 +162,34 @@ pub struct FontVariantEastAsian {
     pub width: EastAsianWidth,
     /// Kana drawn to be read small beside a line, by `ruby`.
     pub ruby: bool,
+}
+
+impl FontVariantEastAsian {
+    /// The value CSS writes as `text`: `normal`, or at most one of `jis78`,
+    /// `jis83`, `jis90`, `jis04`, `simplified` and `traditional`, and of
+    /// `full-width` and `proportional-width`, with `ruby`, in any order. `None`
+    /// for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut stated = Self::default();
+        if text.trim() == "normal" {
+            return Some(stated);
+        }
+        for word in text.split_whitespace() {
+            match word {
+                "jis78" => once(&mut stated.form, EastAsianForm::Jis78),
+                "jis83" => once(&mut stated.form, EastAsianForm::Jis83),
+                "jis90" => once(&mut stated.form, EastAsianForm::Jis90),
+                "jis04" => once(&mut stated.form, EastAsianForm::Jis04),
+                "simplified" => once(&mut stated.form, EastAsianForm::Simplified),
+                "traditional" => once(&mut stated.form, EastAsianForm::Traditional),
+                "full-width" => once(&mut stated.width, EastAsianWidth::FullWidth),
+                "proportional-width" => once(&mut stated.width, EastAsianWidth::ProportionalWidth),
+                "ruby" => once(&mut stated.ruby, true),
+                _ => None,
+            }?;
+        }
+        (stated != Self::default()).then_some(stated)
+    }
 }
 
 /// Whose form of a Han character is set.
@@ -307,6 +393,33 @@ mod tests {
         // Spaced letters have the common ones only where they are asked for.
         assert_eq!(set(normal, 1.0), ["calt"]);
         assert_eq!(set(common(true), 1.0), ["liga", "clig", "calt"]);
+    }
+
+    #[test]
+    fn a_value_is_read_as_css_writes_it_with_one_word_of_a_group_and_each_once() {
+        let numeric = FontVariantNumeric {
+            figure: NumericFigure::OldstyleNums,
+            fraction: NumericFraction::DiagonalFractions,
+            ordinal: true,
+            ..FontVariantNumeric::default()
+        };
+        assert_eq!(FontVariantNumeric::parse(" ordinal  oldstyle-nums diagonal-fractions "), Some(numeric));
+        assert_eq!(FontVariantNumeric::parse("normal"), Some(FontVariantNumeric::default()));
+        let ligatures = FontVariantLigatures { common: Some(false), historical: Some(true), ..FontVariantLigatures::default() };
+        assert_eq!(FontVariantLigatures::parse("historical-ligatures no-common-ligatures"), Some(ligatures));
+        assert_eq!(FontVariantLigatures::parse("none"), Some(FontVariantLigatures::NONE));
+        assert_eq!(FontVariantLigatures::parse("normal"), Some(FontVariantLigatures::default()));
+        let east_asian = FontVariantEastAsian { form: EastAsianForm::Jis78, width: EastAsianWidth::FullWidth, ruby: true };
+        assert_eq!(FontVariantEastAsian::parse("ruby full-width jis78"), Some(east_asian));
+        for wrong in ["", "none", "normal ordinal", "lining-nums oldstyle-nums", "ordinal ordinal", "tall"] {
+            assert_eq!(FontVariantNumeric::parse(wrong), None, "{wrong}");
+        }
+        for wrong in ["", "none contextual", "contextual no-contextual", "no-normal"] {
+            assert_eq!(FontVariantLigatures::parse(wrong), None, "{wrong}");
+        }
+        for wrong in ["", "jis78 jis83", "full-width proportional-width", "ruby ruby"] {
+            assert_eq!(FontVariantEastAsian::parse(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

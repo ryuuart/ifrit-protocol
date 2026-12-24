@@ -92,6 +92,7 @@ pub use paragraph::{Align, Kerning, LineBreak, LineHeight, OpticalSizing, Paragr
 pub use place::Placed;
 pub use raising::FontVariantPosition;
 pub use registered::FontError;
+pub use settings::parse_variation_settings;
 pub use shaped::ShapedParagraph;
 pub use smoothing::FontSmooth;
 pub use spacing::SpacingTrim;

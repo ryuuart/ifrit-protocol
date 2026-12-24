@@ -11,6 +11,7 @@ CSS writes one.
 
 from __future__ import annotations
 
+import re
 from typing import Literal, Sequence, get_args
 
 from ._native import parse_color
@@ -18,6 +19,14 @@ from ._native import parse_color
 __all__ = ["Color", "rgba", "with_alpha", "mix", "blend", "css"]
 
 Color = str | Sequence[float]
+
+# One value of several in CSS text: a name, or a function with what its brackets hold.
+_PART = re.compile(r"[^\s()]+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?")
+
+
+def parts(text: str) -> list[str]:
+    """The values CSS text states one after the other, a function such as ``rgb(1 2 3)`` whole."""
+    return _PART.findall(text)
 
 
 # How far past an end a number is still taken as that end: what arithmetic

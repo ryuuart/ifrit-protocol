@@ -206,10 +206,6 @@ a coloured one, or a character from another face. A span that asks for a line
 within a text that has one gets another in its own size, drawn over the first,
 and none more where the two would be the same line. A span takes off no line of
 the text it is in: one that asks for none has the line run on through it.
-**`Paragraph::hand_down_decorations`** rewrites a paragraph for a host whose words
-mean otherwise, as those of `sigil.text` do: each character then has the lines
-stated for it last and no others, in the colour of its letters, still at the
-height and the thickness of what asked.
 
 The height and the thickness are what the face that draws the space there says;
 a face that gives a line no thickness has it an eighteenth of the size thick,
@@ -228,8 +224,13 @@ stands on the ascent of that face. What an author states instead:
   own widths apart; `Dashed` starts and ends in a dash; `Wavy` is a wave that
   goes on where it was after a letter breaks it.
 - **`text_decoration_color`**, which neither a paint given to the text nor
-  `Layout::with_span_colors` takes the place of.
+  `Layout::with_span_colors` takes the place of, but a paint that goes over the
+  spans, as that of a shadow does.
 - **`text_decoration_skip_ink`**: see below.
+
+The words CSS writes for these, and for the forms and the case below, are read
+from its text by a `parse` of the type that holds them, which is `None` for what
+is no value of the property.
 
 As CSS has it, the colour, the style and the thickness are of the lines the
 same style or span asks for, and are not taken from the text a span is in. The

@@ -30,6 +30,23 @@ impl FontStyle {
     /// As far as a face leans that says no more than that it does.
     pub const OBLIQUE: Self = Self::Oblique(14.0);
 
+    /// The value CSS writes as `text`: `normal`, `italic`, `oblique`, or
+    /// `oblique` and how many degrees from -90 to 90, such as `oblique 20deg`.
+    /// `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        match words[..] {
+            ["normal"] => Some(Self::Normal),
+            ["italic"] => Some(Self::Italic),
+            ["oblique"] => Some(Self::OBLIQUE),
+            ["oblique", angle] => {
+                let degrees: f32 = angle.strip_suffix("deg")?.parse().ok()?;
+                (-90.0..=90.0).contains(&degrees).then_some(Self::Oblique(degrees))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn property<'a>(self) -> StyleProperty<'a, Ink> {
         StyleProperty::FontStyle(match self {
             Self::Normal => parley::FontStyle::Normal,
@@ -63,6 +80,20 @@ pub struct FontSynthesis {
 
 impl FontSynthesis {
     pub const NONE: Self = Self { weight: false, style: false };
+
+    /// The value CSS writes as `text`: `none`, or either or both of `weight` and
+    /// `style`, what is not named not made up. `None` for anything else,
+    /// `small-caps` and `position` among it, neither of which is ever made up.
+    pub fn parse(text: &str) -> Option<Self> {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        match words[..] {
+            ["none"] => Some(Self::NONE),
+            ["weight"] => Some(Self { weight: true, style: false }),
+            ["style"] => Some(Self { weight: false, style: true }),
+            ["weight", "style"] | ["style", "weight"] => Some(Self::default()),
+            _ => None,
+        }
+    }
 }
 
 impl Default for FontSynthesis {
@@ -194,6 +225,22 @@ mod tests {
             .filter_map(|y| (0..image.width()).find(|x| image.pixel(*x, y)[3] > 127))
             .collect();
         (rows[0], rows[rows.len() - 1])
+    }
+
+    #[test]
+    fn a_value_is_read_as_css_writes_it() {
+        assert_eq!(FontStyle::parse("oblique"), Some(FontStyle::OBLIQUE));
+        assert_eq!(FontStyle::parse("oblique  -20.5deg"), Some(FontStyle::Oblique(-20.5)));
+        assert_eq!((FontStyle::parse("normal"), FontStyle::parse("italic")), (Some(FontStyle::Normal), Some(FontStyle::Italic)));
+        for wrong in ["", "oblique 91deg", "oblique 20", "oblique nandeg", "italic 20deg", "slanted"] {
+            assert_eq!(FontStyle::parse(wrong), None, "{wrong}");
+        }
+        assert_eq!(FontSynthesis::parse("style weight"), Some(FontSynthesis::default()));
+        assert_eq!(FontSynthesis::parse("weight"), Some(FontSynthesis { weight: true, style: false }));
+        assert_eq!(FontSynthesis::parse("none"), Some(FontSynthesis::NONE));
+        for wrong in ["", "none weight", "weight weight", "small-caps", "position"] {
+            assert_eq!(FontSynthesis::parse(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

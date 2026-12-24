@@ -1657,11 +1657,24 @@ def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_o
 def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itself():
     wrong = {
         "font_family": (123, "'font_family' takes the name of a font family"),
-        "font_style": ("oblique", "'font_style' takes whether the letters are upright or a face's italic: 'oblique' is "
-                       "not a 'font_style' that is drawn: use normal or italic"),
-        "text_decoration": ("underline wavy",
-                            "'text_decoration' takes which lines are drawn with the letters: 'wavy' is "
-                            "not a line of a 'text_decoration' that is drawn"),
+        "font_style": ("oblique 100deg", "'font_style' takes whether the letters are upright, a face's italic or leant "
+                       "over: 'oblique 100deg' is not a 'font_style': use normal, italic, oblique"),
+        "font_synthesis": ("position", "'font_synthesis' takes what is made up of a face its family lacks: 'position' is"),
+        "font_variant_position": ("up", "'font_variant_position' takes whether the forms of an index or an exponent are"),
+        "font_variant_caps": ("small", "'font_variant_caps' takes which of a face's capitals are set: 'small' is not"),
+        "font_variant_numeric": ("old", "'font_variant_numeric' takes which of a face's figures are set: 'old' is not"),
+        "font_variant_ligatures": ("all", "'font_variant_ligatures' takes which letters are drawn as one: 'all' is not"),
+        "font_variant_east_asian": ("jis", "'font_variant_east_asian' takes which forms of Han characters are set: 'jis'"),
+        "font_variant_emoji": ("sign", "'font_variant_emoji' takes whether a sign that is an emoji too is drawn as one"),
+        "text_transform": ("upper", "'text_transform' takes which letters the text is set in instead of those it is"),
+        "horizontal_scale": ("90%", "'horizontal_scale' takes a multiple of the width the letters have, such as 0.9"),
+        "text_decoration_line": ("blink", "'text_decoration_line' takes which lines are drawn with the letters: 'blink' is"),
+        "text_decoration_style": ("wave", "'text_decoration_style' takes how the lines with the letters are drawn: 'wave'"),
+        "text_decoration_color": ("nope", "'text_decoration_color' takes a colour, or 'currentcolor', not 'nope'"),
+        "text_decoration_thickness": (-1, "'text_decoration_thickness' takes a length of zero or more, a percentage"),
+        "text_underline_offset": ("far", "'text_underline_offset' takes a length, a percentage of the size of the type or"),
+        "text_underline_position": ("above", "'text_underline_position' takes where an underline is put: 'above' is not"),
+        "text_decoration_skip_ink": ("some", "'text_decoration_skip_ink' takes whether lines are broken for the letters"),
         "font_variation_settings": (3, "'font_variation_settings' takes CSS's settings as text"),
         "font_feature_settings": (["tnum"], "'font_feature_settings' takes CSS's settings as text"),
         "text_align": ("middle", "'text_align' takes one of start, center, end, left, right, justify, not 'middle'"),

@@ -8,7 +8,7 @@ use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
     Align, Along, Distance, Exclusions, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Side, Span,
-    Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextIndent, TextJustify, VerticalAlign, Wrap, WritingMode,
+    Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextIndent, TextJustify, Wrap, WritingMode,
 };
 
 use crate::convert::{affine, color, refused};
@@ -17,7 +17,7 @@ use crate::picture::{Picture, paint, stroke};
 
 mod style;
 
-use style::{STYLE, Whole, named, read_style};
+use style::{DECORATION_STYLES, SPAN_STYLE, STYLE, Whole, named, read_style, vertical_align};
 
 /// The fonts installed on this machine. They set one text at a time.
 #[pyclass(module = "sigil._native", unsendable)]
@@ -58,18 +58,6 @@ impl Fonts {
     }
 }
 
-/// Where a box stands against its line, each by its CSS name.
-const VERTICAL_ALIGNS: [(&str, VerticalAlign); 8] = [
-    ("baseline", VerticalAlign::Raised(0.0)),
-    ("sub", VerticalAlign::Sub),
-    ("super", VerticalAlign::Super),
-    ("text-top", VerticalAlign::TextTop),
-    ("text-bottom", VerticalAlign::TextBottom),
-    ("middle", VerticalAlign::Middle),
-    ("top", VerticalAlign::Top),
-    ("bottom", VerticalAlign::Bottom),
-];
-
 /// The boxes of a text, one for each of its object characters.
 fn read_boxes(text: &str, boxes: Vec<(f32, f32, Bound<'_, PyAny>)>) -> PyResult<Vec<InlineBox>> {
     let objects = text.matches(OBJECT).count();
@@ -86,16 +74,7 @@ fn read_boxes(text: &str, boxes: Vec<(f32, f32, Bound<'_, PyAny>)>) -> PyResult<
             if !(width >= 0.0 && height >= 0.0 && width.is_finite() && height.is_finite()) {
                 return Err(PyValueError::new_err(format!("an inline box is not {width} by {height}")));
             }
-            let vertical_align = match align.extract::<f32>() {
-                Ok(distance) if distance.is_finite() => VerticalAlign::Raised(distance),
-                Ok(_) => {
-                    return Err(PyValueError::new_err(format!(
-                        "'vertical_align' takes a finite distance above the baseline, not {}",
-                        align.str()?
-                    )));
-                }
-                Err(_) => named(&VERTICAL_ALIGNS, &align.extract::<String>()?, "a way to align a box in its line")?,
-            };
+            let vertical_align = vertical_align(&align, "a way to align a box in its line")?;
             Ok(InlineBox { width, height, vertical_align })
         })
         .collect()
@@ -311,7 +290,8 @@ pub(crate) fn hyphenate(text: &str, lang: &str) -> PyResult<String> {
 /// vertical-lr. `paragraph_spacing` is the room between one paragraph and
 /// the next. `inline_boxes` are the room for what the author draws at each
 /// U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
-/// name or how far above the baseline the box stands. `text_align_last` is
+/// name, how far above the baseline the box stands or that as a percentage
+/// of the height of its line. `text_align_last` is
 /// where the last line of each paragraph sits, auto or an alignment,
 /// `text_justify` where justified lines open, and `text_box_trim` and
 /// `text_box_edge` which ends are cut back to the letters and to which of
@@ -390,7 +370,7 @@ impl Paragraph {
         for (character, start) in starts.iter().enumerate() {
             characters[*start] = character;
         }
-        let mut paragraph = sigil_text::Paragraph {
+        let paragraph = sigil_text::Paragraph {
             text: text.to_owned(),
             style,
             spans: read,
@@ -411,7 +391,6 @@ impl Paragraph {
             paragraph_spacing,
             ..sigil_text::Paragraph::default()
         };
-        paragraph.hand_down_decorations();
         Ok(Self {
             inner: Arc::new(Mutex::new(sigil_elements::Text::new(paragraph))),
             characters: characters.into(),
@@ -423,6 +402,20 @@ impl Paragraph {
     #[allow(non_snake_case)]
     fn STYLE() -> Vec<&'static str> {
         STYLE.to_vec()
+    }
+
+    /// What a span's style holds beside those, by the names Python gives them.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn SPAN_STYLE() -> Vec<&'static str> {
+        SPAN_STYLE.to_vec()
+    }
+
+    /// The names of the ways a line under, over or through a text is drawn.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn TEXT_DECORATION_STYLES() -> Vec<&'static str> {
+        DECORATION_STYLES.iter().map(|(name, _)| *name).collect()
     }
 
     /// The names of the ways lines are aligned.

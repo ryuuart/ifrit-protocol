@@ -18,6 +18,21 @@ use crate::paragraph::Ink;
 use crate::variants::Variants;
 use crate::{FontVariantPosition, Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
+/// The settings of a variable face's axes that CSS writes as `text`, each an
+/// axis's four-letter tag and its value, or why the list cannot be read whole.
+/// `normal` and nothing at all are no settings.
+pub fn parse_variation_settings(text: &str) -> Result<Vec<([u8; 4], f32)>, String> {
+    if matches!(text.trim(), "" | "normal") {
+        return Ok(Vec::new());
+    }
+    FontVariation::parse_css_list(text)
+        .map(|setting| setting.map(|setting| (setting.tag.to_bytes(), setting.value)))
+        .collect::<Result<_, _>>()
+        .map_err(|problem| {
+            format!("'{text}' is not a list of variation settings as CSS writes them, such as '\"wght\" 650': {problem}")
+        })
+}
+
 /// The axis of a face that is drawn for the size it is set at.
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from sigil import _length as lengths
+from sigil import color as colors
 from . import ink
 from .covering import SIDES as _SIDED
 
@@ -93,7 +94,7 @@ def color(name: str, value):
     that names two, three or four colours.
     """
     if isinstance(value, str):
-        listed = ink.parts(value)
+        listed = colors.parts(value)
         if not 2 <= len(listed) <= 4:
             return ink.read(name, value)
         try:
@@ -146,7 +147,7 @@ def _three(name: str, value) -> tuple:
     A width is a number or a length, a style is a name of
     :data:`STYLES`, and anything else is the colour or the paint.
     """
-    listed = ink.parts(value) if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
+    listed = colors.parts(value) if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
     stated: dict = {}
     for each in listed:
         if isinstance(each, str) and each in STYLES:

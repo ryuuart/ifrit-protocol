@@ -9,6 +9,7 @@ import pytest
 
 from sigil import glyphs
 from sigil.elements import PAINT, Element, Kind, Shadow, Span, Tree, box, row, rule, span, text, var
+from sigil.signals import signal
 from sigil.elements.span import flat
 from sigil.elements import ink
 from sigil import text as typesetting
@@ -370,6 +371,73 @@ def test_a_spans_color_stated_anew_is_painted_with_nothing_set_again(instrument,
     # A span that states a colour where it stated none is set again.
     tree.render(text("ab ", span("cd", text_decoration="underline"), " ef", key="inked", width=40))
     assert set(colours(tree)) == {"#ffffff"} and len(lengths) > 0
+
+
+def _lines(tree) -> list[tuple[str, str]]:
+    """Every line drawn with the texts of a tree, in the order they are painted: how far down it is, and its colour."""
+    drawn = [line.strip() for line in tree.paint().transcript().splitlines()]
+    return [(line.split("(")[1].split(", ")[1], next(word for word in line.split() if word.startswith("#")))
+            for line in drawn if line.startswith("fill rect")]
+
+
+def test_the_lines_an_element_asks_for_are_drawn_with_all_the_text_in_it_in_its_own_colour(instrument):
+    tree = Tree(200, 60, font_family=instrument, font_size=10, color="#ffffff", align_items="start")
+
+    def drawn(*parts, **declared):
+        tree.render(box(box(text(*(parts or ("ab",)), key="text", **declared), color="#ff0000"),
+                        text_decoration="underline", color="#0000ff"))
+        return _lines(tree)
+
+    [(under, _)] = drawn()
+    # Whatever is stated nearer, the colour of the letters among it, the line is as the outer box asked for it.
+    assert drawn() == drawn(color="#00ff00") == drawn(text_decoration="none") == [(under, "#0000ff")]
+    assert drawn(text_decoration_style="double", text_decoration_color="#00ff00") == [(under, "#0000ff")]
+    assert drawn("a", span("b", color="#00ff00", text_decoration="none")) == [(under, "#0000ff")]
+    # One that asks for lines has its own besides, over those it is in.
+    first, (over, ink) = drawn(text_decoration="overline")
+    assert first == (under, "#0000ff") and ink == "#ff0000" and float(over) < float(under)
+    assert drawn(text_decoration="overline #00ff00") == [first, (over, "#00ff00")]
+    assert drawn("a", span("b", text_decoration="overline #00ff00")) == [first, (over, "#00ff00")]
+    # A variable is which lines are drawn, and a declaration follows a signal of all of it.
+    tree.render(text("ab", text_decoration=var("lines"), variables=dict(lines="underline"), color="#00ff00"))
+    assert _lines(tree) == [(under, "#00ff00")]
+    asked = signal("underline")
+    tree.render(text("a", span("b", text_decoration=asked), text_decoration=asked, color="#00ff00"))
+    assert _lines(tree) == [(under, "#00ff00")]
+    asked.set("overline #0000ff")
+    assert _lines(tree) == [(over, "#0000ff")] * len(_lines(tree)) != []
+
+
+def test_a_tree_kept_draws_the_lines_with_its_text_a_new_one_draws(instrument):
+    stated = [dict(), dict(text_decoration="underline"), dict(text_decoration="overline wavy #ff0000 0.1em"),
+              dict(color="#00ff00"), dict(text_decoration="line-through", color="#ff0000"),
+              dict(text_decoration="none"), dict(text_decoration="underline", text_underline_offset="20%")]
+    kept = Tree(200, 200, font_family=instrument, font_size=10, color="#ffffff")
+    shown = set()
+    for outer in stated:
+        for inner in stated:
+            described = lambda: box(text("abg ", span("dg", **inner), key="spanned"), text("abg", **inner), **outer)
+            fresh = Tree(200, 200, font_family=instrument, font_size=10, color="#ffffff")
+            for tree in (kept, fresh):
+                tree.render(described())
+            assert kept.paint().transcript() == fresh.paint().transcript(), (outer, inner)
+            shown.add(kept.paint().transcript())
+    assert len(shown) > 30
+
+
+def test_a_line_that_changes_passes_from_one_look_to_the_other(instrument):
+    tree = Tree(200, 60, font_family=instrument, font_size=10, color="#ffffff", align_items="start")
+    described = lambda **stated: text("ab", key="text", transition="all 1s linear", text_decoration_line="underline", **stated)
+    tree.render(described(text_decoration_color="#000000", text_decoration_thickness=1, horizontal_scale=1))
+    tree.update(0.0)
+    tree.render(described(text_decoration_color="#ffffff", text_decoration_thickness=3, horizontal_scale=2))
+    tree.update(1.0)
+    tree.update(1.5)
+    shown = tree.find("text").inherited
+    assert (shown["text_decoration_thickness"], shown["horizontal_scale"]) == (2.0, 1.5)
+    assert shown["text_decoration_color"] == pytest.approx((0.5, 0.5, 0.5, 1.0))
+    tree.update(2.5)
+    assert tree.find("text").inherited["text_decoration_color"] == "#ffffff"
 
 
 def test_how_a_text_is_set_is_refused_where_it_is_written_naming_what_was_written():

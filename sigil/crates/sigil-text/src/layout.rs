@@ -395,9 +395,9 @@ impl Layout {
     }
 
     /// [`Layout::draw`] in `paint`, whose coordinates are the layout's own,
-    /// where it is given. What a span coloured, a run or a decoration, keeps
-    /// its colour, unless the paint goes `over_spans`, and a decoration with a
-    /// colour of its own keeps that either way. With a `stroke` the letters'
+    /// where it is given. What a span coloured, a run or a decoration, and a
+    /// decoration with a colour of its own keep that, unless the paint goes
+    /// `over_spans`, as what a text casts does. With a `stroke` the letters'
     /// outlines are stroked instead of filled; decorations are not.
     pub fn draw_in(
         &self,
@@ -492,7 +492,7 @@ impl Drawn<'_> {
         let paint_of = |colored_by: Option<usize>| paint.filter(|_| over_spans || colored_by.is_none());
         let decorate = |picture: &mut Picture, kind: DecorationLine| {
             for decoration in decorations.iter().filter(|decoration| decoration.kind == kind) {
-                let paint = paint_of(decoration.colored_by).filter(|_| !decoration.own_color);
+                let paint = paint_of(decoration.colored_by).filter(|_| over_spans || !decoration.own_color);
                 let paint = paint.cloned().unwrap_or(Paint::Solid(decoration.color));
                 decoration.draw(picture, &paint, vertical, transform);
             }

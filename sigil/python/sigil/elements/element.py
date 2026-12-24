@@ -14,7 +14,7 @@ from types import MappingProxyType, MethodType
 from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
 
 from sigil.glyphs import Move, Piece
-from . import border, covering, following, style, transition, variable
+from . import border, covering, following, shorthand, style, variable
 from . import span as spans
 from .asked import live, told
 from .held import held, typed, without
@@ -163,10 +163,10 @@ class Element:
                 self.kind.check_content(content)
         classes = declared.pop("classes", self.classes)
         stylesheet = declared.pop("stylesheet", self.stylesheet)
-        if _SEVERAL.isdisjoint(declared) or not any(map(following.holds, declared.values())):
-            declared = transition.expanded(border.expanded(declared))
+        if shorthand.NAMES.isdisjoint(declared) or not any(map(following.holds, declared.values())):
+            declared = shorthand.expanded(declared)
         else:
-            declared = _spread(declared, True)
+            declared = shorthand.spread(declared, True)
         layout = self._typed
         if layout is not None:
             layout = without(layout, {each for name, value in declared.items() if value is None
@@ -368,38 +368,6 @@ def _named(classes, values: Mapping):
                                for each in classes))
 
 
-def _several(name: str, value) -> dict:
-    """What one declaration that states several states each of them as; each ``None`` where it is ``None``."""
-    return transition.expanded(border.expanded({name: value}))
-
-
-def _spread(declared: dict, taking: bool = False) -> dict:
-    """Declarations with something to follow among them, with each that states several named by those it states.
-
-    What a signal comes to is not known here, and ``None`` would say
-    nothing, so no side's is left out for one of every side stated after it:
-    the declarations stand in the order they were written, and are read so
-    once each has its value. With ``taking`` a ``None`` among them, which
-    takes a declaration back, is kept.
-    """
-    stated: dict = {}
-    for name, value in declared.items():
-        if value is None and not taking:
-            continue
-        if name not in _SEVERAL:
-            each = {name: value}
-        elif following.holds(value):
-            value = held(value)
-            each = {one: following.Part(_several, name, value, index) for index, one in enumerate(_several(name, None))}
-        else:
-            each = _several(name, value)
-        for one, part in each.items():
-            # Taken out first, since the last to state it says where it stands.
-            stated.pop(one, None)
-            stated[one] = part
-    return stated
-
-
 # An element is made empty by this, so that a maker's keywords are gathered in one dict and not in a second.
 _new = object.__new__
 
@@ -412,15 +380,7 @@ _COMPARED = frozenset({str, Span, MethodType, type(None)})
 # What a maker gives an element itself, which its keywords seldom name.
 _HELD = frozenset({"self", "kind", "children", "content", "options"})
 # Those, and the declarations that state others or say something of them.
-_ASIDE = _HELD | border.JOINED | {"transition"}
-# The declarations that state several others in one value.
-_SEVERAL = border._WHOLE.keys() | {"transition"}
-
-
-# The declarations that say something of one another: which of these stand, and as what, is known of them together.
-# What any other is read as depends on none of them.
-_JOINED = border.JOINED | border._OVER | {"transition"} | transition.READ.keys()
-
+_ASIDE = _HELD | border.JOINED | shorthand.NAMES
 # What the joined declarations of an element were read as, by what :func:`_read_joined` finds them by. That is all they
 # were read from and cannot change, so an entry is never stale, and is let go only as the store makes room. Elements
 # share the dicts in it, which nobody writes to.
@@ -429,7 +389,7 @@ _FIXED = frozenset({str, int, float, bool, type(None)})
 
 
 def _read_joined(kind: Kind, joined: dict) -> tuple | None:
-    """What :data:`_JOINED` declarations are read as, once for each way they are written; ``None`` where that is not kept.
+    """What :data:`~sigil.elements.shorthand.JOINED` declarations are read as, once for each way they are written; ``None`` where that is not kept.
 
     Answered are the declarations, each that states several named by
     those, the layout settings, own and inherited declarations they come
@@ -448,7 +408,7 @@ def _read_joined(kind: Kind, joined: dict) -> tuple | None:
     written_as = (kind.declares, tuple(joined), values, given)
     found = _READ_AS[written_as]
     if found is None:
-        declared = transition.expanded(border.expanded(joined, False), False)
+        declared = shorthand.expanded(joined, False)
         settings, own, inherited, relative = style.declarations(kind, declared)[:4]
         found = (declared, border.settled(settings, own), own, inherited, relative)
         _READ_AS.put(written_as, found)
@@ -469,7 +429,7 @@ def _read_apart(kind: Kind, declared: dict) -> tuple | None:
     joined: dict = {}
     others: dict = {}
     for name, value in declared.items():
-        if name in _JOINED:
+        if name in shorthand.JOINED:
             joined[name] = value
         else:
             others[name] = value
@@ -598,11 +558,11 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         if not plain:
             written = declared
             try:
-                declared = transition.expanded(border.expanded(declared, False), False)
+                declared = shorthand.expanded(declared, False)
             except (TypeError, ValueError):
                 if not any(map(following.holds, written.values())):
                     raise
-                declared = _spread(written)
+                declared = shorthand.spread(written)
         # Every declaration as it was written, one that states three named by the three.
         element._declared = declared
         settings, own, inherited, relative, simple, element._varies = style.declarations(kind, declared, layout)
@@ -610,7 +570,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
             if element._varies == variable.FOLLOWS:
                 made = _Following
                 if not plain:
-                    element._declared = declared = _spread(written)
+                    element._declared = declared = shorthand.spread(written)
                     settings, own, inherited = style.declarations(kind, declared, layout)[:3]
             asked = [*(asked or ()), *live(declared)] or None
             if element._varies == variable.FOLLOWS and not plain:

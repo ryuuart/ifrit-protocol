@@ -31,7 +31,7 @@ from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
-from . import clean
+from . import clean, decorating
 from . import outline as outlines
 from . import paint as painting
 from . import stylesheet as stylesheets
@@ -796,7 +796,7 @@ class Tree:
         if size == target.inherited["font_size"] or not (styled._unresolved or self._sized(styled)):
             return shown
         # What it comes to under the type in force has every one it states but those times its size.
-        stated = style.resolved({name: value for name, value in styled._inherited.items()
+        stated = style.resolved({name: value for name, value in decorating.asked(styled._inherited).items()
                                  if name not in ("font_size", "color")},
                                 size, self._rem)
         resized = Values({**target.inherited, **stated}, style.resolved(styled._own, size, self._rem),
@@ -1334,7 +1334,8 @@ def _typed(inherited: dict, stated: dict) -> dict:
     """The type and colour in force at an element that states ``stated`` in one where ``inherited`` is: the same dict where it states none."""
     if not stated:
         return inherited
-    typed = {**inherited, **stated}
+    stated = decorating.asked(stated)
+    typed = {**decorating.handed(inherited, stated), **stated}
     if stated.get("color") == CURRENT:
         # As CSS has it, the colour of the element it is in.
         typed["color"] = inherited["color"]

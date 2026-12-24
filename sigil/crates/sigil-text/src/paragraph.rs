@@ -432,12 +432,10 @@ impl Partial {
                 "'{text}' is not a list of feature settings as CSS writes them, such as '\"liga\" 0, \"tnum\"': {problem}"
             ));
         }
-        if let Some(text) = stated(&self.variations)
-            && let Some(Err(problem)) = parley::FontVariation::parse_css_list(text).find(Result::is_err)
+        if let Some(text) = &self.variations
+            && let Err(problem) = crate::parse_variation_settings(text)
         {
-            return Some(format!(
-                "'{text}' is not a list of variation settings as CSS writes them, such as '\"wght\" 650': {problem}"
-            ));
+            return Some(problem);
         }
         if let Some(lang) = self.lang.as_deref().filter(|lang| !lang.is_empty())
             && Language::parse(lang).is_err()

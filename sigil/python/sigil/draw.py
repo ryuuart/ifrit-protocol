@@ -790,7 +790,8 @@ class Graphics:
         """
         # The type is replaced, never changed in place, so a saved state keeps the one it had.
         typed = dict(self._state.type)
-        for name, value in {"font_family": font_family, "font_size": font_size, **style}.items():
+        stated = {"font_family": font_family, "font_size": font_size, **style}
+        for name, value in typesetting._decorated(stated).items():
             if value is _UNSAID:
                 continue
             if name not in typesetting.STYLE or name == "color":
@@ -825,7 +826,7 @@ class Graphics:
         broken = width is not None or options.get("flow") is not None
         options.setdefault("text_align", self._state.align[0] if broken else "start")
         return typesetting.layout(str(text), width=width,
-                                  **{**self._state.type, **options})
+                                  **{**self._state.type, **typesetting._decorated(options)})
 
     def text(self, text, x: float, y: float, width: float | None = None,
              **options) -> typesetting.TextLayout:

@@ -474,8 +474,9 @@ sets text and returns a `TextLayout`: its `width`, `height`, `lines`, and
 by glyph (`sketches/letters.py`). Style keywords are `font_family`,
 `font_size`, `font_weight`, `font_style`, `font_stretch`, `line_height`,
 `letter_spacing`, `word_spacing`, `font_variation_settings`,
-`font_feature_settings`, `color`, `text_decoration`, `font_smooth`, and
-those of columns, of the language and of the punctuation, below. `spans`
+`font_feature_settings`, `color`, `font_smooth`, and those of the lines
+drawn with the letters, of faces and forms, of columns, of the language and
+of the punctuation, below. `spans`
 restyle ranges of characters, each `(start, end, style)`, a later one over
 an earlier. A `color` a span states is the colour its range is drawn in
 whatever the fill; the `color` of the whole text is what it is drawn in
@@ -557,19 +558,75 @@ A layout keeps what setting found, for an author to use:
   They are characters of the string it returns, so spans and positions
   count them.
 
-- **Italics and lines.** `font_style=` is `"normal"` or `"italic"`.
-  `text_decoration=` names the lines drawn with the letters, each at the
-  height and of the thickness the face has for it and in the colour of the
-  letters: `"underline"`, `"line-through"`, `"underline line-through"` for
-  both, or `"none"`. It is one value, so a span or an element that states it
-  has the lines it names and no others: `"line-through"` in an underlined
-  text is not underlined. CSS draws an element's lines through all it holds
-  whatever that states; here they are handed down as the size of the type is.
-  A line keeps one height and one thickness past a word in larger type or
-  another face, ends at the last letter of its line of text, and lies under
-  the letters, broken where one reaches down into it, or over them where it
-  goes through. In a column the line under the letters is at their right for
-  Japanese and Korean, by `lang`, and at their left for any other language.
+- **Lines with the letters.** `text_decoration=` is CSS's shorthand: which
+  lines are drawn, any of `"underline"`, `"overline"` and `"line-through"`
+  or `"none"`, and beside them, in any order, how they are drawn, `"solid"`,
+  `"double"`, `"dotted"`, `"dashed"` or `"wavy"`, their colour and their
+  thickness: `"underline wavy #ff0000 2px"`. Each is a word of its own too:
+  `text_decoration_line`, `text_decoration_style`, `text_decoration_color`,
+  the letters' own until it is stated (`"currentcolor"`), and
+  `text_decoration_thickness`, a length, a percentage of the size of the
+  type, or `"auto"` or `"from-font"`, what the face has for it. What the
+  shorthand does not say is as if it had not been stated, and of the
+  shorthand and the four the last written decides.
+
+  A line belongs to what asked for it, as CSS has it. It runs at one height,
+  in one thickness and one colour under all the text of what asked, a word in
+  larger type, another face or another colour among it. A span or an element
+  that asks for lines draws them besides those it is in, and one that states
+  `"none"` has those run on through it: a word is without a line only where
+  nothing round it asks for one. A line ends at the last letter of its line
+  of text. An underline and an overline lie under the letters and a line
+  through them over them.
+
+  `text_underline_offset=` is how far the top of an underline is from the
+  baseline, a length or a percentage of the size, or `"auto"`, where the face
+  has it. `text_underline_position="under"` puts it below all that the face
+  reaches down to, from where the offset then counts. In a column it is at the right of the
+  letters for Japanese and Korean, by `lang`, and at their left for any other
+  language, or where `"left"` or `"right"` says, alone or as in `"under
+  left"`. `text_decoration_skip_ink=` is whether a line under or over the
+  letters is broken where one reaches into it: `"auto"`, for every letter but
+  the characters that stand upright in a column, `"all"`, for those too, or `"none"`
+  (`sketches/lines_and_forms.py`).
+- **Faces.** `font_style=` is `"normal"`, `"italic"`, or `"oblique"`, the
+  upright letters leant over by 14 degrees, or by the angle beside it, up to a quarter turn either way:
+  `"oblique 20deg"`. A family with no italic is leant over for one, and one
+  with nothing as heavy as the `font_weight` thickened; `font_synthesis=` says
+  which of the two may be made up so, `"weight"`, `"style"`, both in one text,
+  as it is unasked, or `"none"`. `horizontal_scale=` sets every letter so many
+  times as wide, and the advance to the next with it, where `scale_x` narrows
+  an element after its lines are broken. CSS has no word for it, and it is
+  the one typesetting programs have; it is a number, 0.9 for their 90%.
+- **Forms.** A face may hold more forms of its letters than it is set in, and
+  CSS's words ask for them: `font_variant_caps=`, `"small-caps"`,
+  `"all-small-caps"`, `"petite-caps"`, `"all-petite-caps"`, `"unicase"` or
+  `"titling-caps"`; `font_variant_numeric=`, any of `"lining-nums"` or
+  `"oldstyle-nums"`, `"proportional-nums"` or `"tabular-nums"`,
+  `"diagonal-fractions"` or `"stacked-fractions"`, `"ordinal"` and
+  `"slashed-zero"` in one text; `font_variant_ligatures=`, `"none"` or any of
+  `"common-ligatures"`, `"discretionary-ligatures"`,
+  `"historical-ligatures"` and `"contextual"`, with `no-` before one to be
+  without it; `font_variant_east_asian=`, one of `"jis78"`, `"jis83"`,
+  `"jis90"`, `"jis04"`, `"simplified"` and `"traditional"`, `"full-width"` or
+  `"proportional-width"`, and `"ruby"`; and `font_variant_position=`, `"sub"`
+  or `"super"`, the small figures drawn for an index and an exponent. Each is
+  `"normal"` until it is stated. A face without a form is set as it is: none
+  is made up from the others by scaling. `font_feature_settings` says the same by the face's own tags and
+  stands over them. `font_variant_emoji=` is whether a character that is both a sign
+  and an emoji is drawn as `"text"`, as an `"emoji"`, or as `"unicode"` has it.
+- **Case.** `text_transform=` sets a text in other letters than it is written
+  in: `"uppercase"`, `"lowercase"` or `"capitalize"`, by the rules of its
+  `lang`, and beside one of them or alone `"full-width"` and
+  `"full-size-kana"`. Spans and positions count the text as it is written,
+  however many letters one of its letters becomes.
+- **Raised and sunk.** A span's `vertical_align=` is where it stands against the
+  text it is in: `"super"` and `"sub"`, a third of the size of that text up
+  and a fifth down, `"text-top"`, `"text-bottom"`, `"middle"`, `"top"` or
+  `"bottom"`, or how far above the baseline, a length, below it when negative,
+  or a percentage of the height of its line. Its letters stay as large as they
+  were, so an exponent made this way states a `font_size` too, and a span in a raised span is
+  raised from there. A whole text and an element refuse it.
 - **Wrapping.** `text_wrap=` chooses where text set to a `width` breaks, by
   CSS's names: `"wrap"` fills each line, `"balance"` keeps that many lines
   and evens them, for a heading, and `"pretty"` leaves the least ragged edge
@@ -655,7 +712,8 @@ A layout keeps what setting found, for an author to use:
 - **Boxes in a line.** `inline_boxes=[InlineBox(width, height), ...]` keeps
   room in the lines for what a sketch draws itself, one box for each
   `"\ufffc"` in the text. A box stands on the baseline unless its
-  `vertical_align` says otherwise, by CSS's words or a distance up, or in a
+  `vertical_align` says otherwise, by the words of a span's, a distance up or
+  a percentage of the height of the line, or in a
   column on its middle, a distance then being how far right of it, and
   `layout.inline_boxes` are the `sigil.text.PlacedBox`es: each one's
   `index`, the `line` it is on and its `x`, `y`, `width` and `height`. A
@@ -670,10 +728,10 @@ the language and the kerning, and `sketches/paragraph_sheet.py` those of the
 lines.
 
 Some words CSS has for these are not drawn yet, and each is refused by name:
-a `font_style` of `oblique`, a `font_stretch` as a percentage or a word (it
-is a number, 1.25 for CSS's `125%`), a `text_wrap` of `nowrap`, a
-`text_indent` with `each-line`, and in a `text_decoration` an `overline`, a
-colour, a thickness or a style such as `wavy`.
+a `font_stretch` as a percentage or a word (it is a number, 1.25 for CSS's
+`125%`), a `text_wrap` of `nowrap`, a `text_indent` with `each-line`, and a
+`font_synthesis` of `small-caps` or `position`, neither of which is ever made
+up. `font_variant`, the shorthand of the six, is no word here.
 
 `sketches/text_flow.py` uses most of these.
 
@@ -998,7 +1056,9 @@ Keyword arguments are declarations, of three groups:
   `line_height`, `lang`, `font_kerning`, `font_smooth`, `text_orientation`,
   `text_combine_upright`, `hanging_punctuation`, `line_margin` and the
   others), any of which may stand on a box for the texts in it. An element
-  that states none has the value of the element it is in. So is
+  that states none has the value of the element it is in. The lines of a
+  `text_decoration` are drawn with all the text in the element that states
+  them instead, in its colour, whatever an element in it states, as for a span. So is
   `image_rendering`, how the pixels of images are shown, and `variables`,
   below.
 
@@ -1021,12 +1081,14 @@ that takes a length takes these: the box layout's settings, several in one
 text or a tuple (`padding="0.5rem 1.5rem"`, `padding=("0.5rem", 24)`) and
 inside grid tracks (`"repeat(2, 10em)"`, `"minmax(4rem, 1fr)"`), and the
 settings a kind starts its elements from; `font_size`, `letter_spacing` and
-`word_spacing`, on an element or a span; `line_margin`; `border_radius`; an
+`word_spacing`, `text_decoration_thickness` and `text_underline_offset`, on
+an element or a span, and a span's `vertical_align`; `line_margin`; `border_radius`; an
 outline's, a stroke's and a `text_stroke`'s lengths;
 `blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
 of a `Shadow`. A layout of a sketch's own is given its settings as written.
 A percentage is taken in CSS's box properties, in `translate_x`,
-`translate_y` and `transform_origin`, and in a gradient's `at` and stops,
+`translate_y` and `transform_origin`, in a gradient's `at` and stops, in
+`text_decoration_thickness`, `text_underline_offset` and `vertical_align`,
 and nowhere else. `line_height` is a multiple of the size, a number, a
 length as text, such as `"22px"` or `"1.5em"`, or `"normal"`, as tall as the
 face asks and what text has unasked. A `letter_spacing`, `word_spacing`,
@@ -1043,7 +1105,8 @@ it is finite and no further from zero than 2^24, however large an integer is wri
 past which single precision no longer holds every whole number; and as
 CSS has them, sizes, `padding`,
 border widths, gaps, flex factors, grid tracks, `font_size`, `blur`, radii,
-`line_height` and `font_stretch` are zero or more, `aspect_ratio` is above
+`line_height`, `font_stretch`, `horizontal_scale` and
+`text_decoration_thickness` are zero or more, `aspect_ratio` is above
 zero, and `font_weight` is from 1 to 1000. `letter_spacing`, `word_spacing`,
 `margin` and the transform's numbers take either sign. A number out of
 its range is refused with the declaration's name, where it is written,
@@ -1064,9 +1127,9 @@ laid against a box, a `mix_blend_mode` no layer has
 (`mix_blend_mode="overly"`), a `font_family`, `font_variation_settings` or
 `font_feature_settings` that is not text, `font_variation_settings` or
 `font_feature_settings` that are not a list of settings as CSS writes them,
-read whole (`font_feature_settings="liga"`), a `font_style` that is not
-`normal` or `italic`, a `text_decoration` that names a line there is none
-of, a `text_align` that is not `start`, `center`, `end`, `left`, `right` or
+read whole (`font_feature_settings="liga"`), a word of a `font_style`, a
+`text_decoration`, a `font_variant_caps` or another of the type that CSS or the
+engine does not have, a `text_align` that is not `start`, `center`, `end`, `left`, `right` or
 `justify`, and an image's `object_fit` that is not one of its four. A layout
 setting is the layout's to read, so one it cannot take is refused when the
 tree is rendered. `key` names an element among its siblings, and is any
@@ -4720,6 +4783,19 @@ with what is published on the machine now.
   as everywhere. A test should assert that such a kind reads the present
   value and is painted again when it changes. Until then give it one computed
   of the whole list: `content=computed(lambda: [span(level())])`.
+- A line drawn with all the text in an element is as thick as the type of
+  each text has it where its `text_decoration_thickness` is a percentage,
+  `"auto"` or `"from-font"`: under `box(text("a", font_size=40), font_size=10,
+  text_decoration="underline 10%")` it is four units thick. It was meant to be
+  one, by the type of the element that asked, as CSS has it. A test should
+  assert that. Until then state a length: an em is times the size of the
+  element that states it.
+- A line whose element is coloured by a paint, a gradient or a shader, and
+  not by a colour, is drawn in the colour of an element in it that states
+  one, where it was meant to keep the paint. A test should assert that the
+  line under `box(text("a", color="red"), color=gradient,
+  text_decoration="underline")` is drawn with the gradient. Until then give the
+  line a `text_decoration_color`.
 - The fills of `sigil.fills` are drawn for no element, so they have no
   `color` to take and refuse `"currentcolor"`.
 - What Python counts equal is one value to a tree, so `True` given where

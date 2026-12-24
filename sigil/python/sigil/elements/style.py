@@ -56,9 +56,11 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil import _position as positions
 from sigil import _travel as travel
+from sigil import color as colors
+from sigil import text as typesetting
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, covering, effect, ink, lettering
-from . import outline, shadow, stroke, transform, transition, variable
+from . import outline, shadow, shorthand, stroke, transform, transition, variable
 from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
@@ -116,7 +118,7 @@ _GIVEN = {
 #: states by one reaches its layout: its paint and its type, how they
 #: change, what states several of them at once, and what it is given
 #: beside its declarations.
-TAKEN = (PAINT | INHERITED | transition.NAMES | {"transition"} | _GIVEN.keys()
+TAKEN = (PAINT | INHERITED | transition.NAMES | shorthand.NAMES | _GIVEN.keys()
          | (border.JOINED - {f"border_{side}_width" for side in border.SIDES}))
 
 #: What text(...) takes beside its parts and its declarations: how the text
@@ -224,6 +226,11 @@ def _stretch(name: str, value) -> float:
     return lengths.number(name, value, "a multiple of the face's normal width, such as 1.25", least=0.0)
 
 
+def _horizontal_scale(name: str, value) -> float:
+    """How much wider the letters are set than the face has them: a number of times, zero or more."""
+    return lengths.number(name, value, "a multiple of the width the letters have, such as 0.9", least=0.0)
+
+
 def _text(name: str, value) -> str:
     """Text the type is set by as written: a family's name, or CSS's variation or feature settings.
 
@@ -245,8 +252,19 @@ def _text(name: str, value) -> str:
 
 # The declarations a text is set by that are words, each with what it says and one of its values.
 _WORDED = {
-    "font_style": ("whether the letters are upright or a face's italic", "italic"),
-    "text_decoration": ("which lines are drawn with the letters", "underline line-through"),
+    "font_style": ("whether the letters are upright, a face's italic or leant over", "italic"),
+    "font_synthesis": ("what is made up of a face its family lacks", "weight"),
+    "font_variant_position": ("whether the forms of an index or an exponent are set", "super"),
+    "font_variant_caps": ("which of a face's capitals are set", "small-caps"),
+    "font_variant_numeric": ("which of a face's figures are set", "oldstyle-nums tabular-nums"),
+    "font_variant_ligatures": ("which letters are drawn as one", "no-common-ligatures"),
+    "font_variant_east_asian": ("which forms of Han characters are set", "traditional"),
+    "font_variant_emoji": ("whether a sign that is an emoji too is drawn as one", "emoji"),
+    "text_transform": ("which letters the text is set in instead of those it is written in", "uppercase"),
+    "text_decoration_line": ("which lines are drawn with the letters", "underline line-through"),
+    "text_decoration_style": ("how the lines with the letters are drawn", "wavy"),
+    "text_underline_position": ("where an underline is put", "under"),
+    "text_decoration_skip_ink": ("whether lines are broken for the letters that reach into them", "none"),
     "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
     "font_kerning": ("how letters are kerned", "normal"),
     "font_smooth": ("whether the edges of letters are smoothed", "never"),
@@ -272,12 +290,45 @@ def _worded(name: str, value) -> str:
         raise TypeError(f"'{name}' takes {what} as text, such as '{such}', not {value!r}")
     try:
         if name in _TEXT_STYLE:
+            value = typesetting._slanted(value) if name == "font_style" else value
             _native.Paragraph("", {name: value})
         else:
             _native.Paragraph("", {}, **{name: value})
     except ValueError as problem:
         raise ValueError(f"'{name}' takes {what}: {problem}") from None
     return value
+
+
+# The declarations whose value is a length, a percentage or a word, each with what it takes.
+_WORDED_LENGTHS = {
+    "text_decoration_thickness": "a length of zero or more, a percentage of the size of the type or 'auto'",
+    "text_underline_offset": "a length, a percentage of the size of the type or 'auto'",
+    "vertical_align": "a length above the baseline, a percentage of the height of the line or one of CSS's names",
+}
+
+
+def _reach(name: str, value) -> float | str:
+    """A length, or a percentage or a word as it is written, whichever of them the extension takes for ``name``."""
+    read = value.strip() if isinstance(value, str) else value
+    if not isinstance(read, str) or read[:1] in "+-.0123456789" and not read.endswith("%"):
+        read = lengths.read(name, value)
+    try:
+        # A span states every one of them.
+        _native.Paragraph("", {}, [(0, 0, {name: lengths.resolved(read, 1.0, 1.0) if lengths.unresolved(read) else read})])
+    except ValueError as problem:
+        raise ValueError(f"'{name}' takes {_WORDED_LENGTHS[name]}: {problem}") from None
+    return read
+
+
+def _line_color(name: str, value):
+    """The colour of the lines drawn with the letters, or the name of the letters' own."""
+    if isinstance(value, str) and value.strip().lower() == ink.CURRENT:
+        return ink.CURRENT
+    try:
+        colors.rgba(value)
+    except (TypeError, ValueError) as problem:
+        raise type(problem)(f"'{name}' takes a colour, or 'currentcolor', not {value!r}: {problem}") from None
+    return value if isinstance(value, str) else tuple(value)
 
 
 def _line_margin(name: str, value) -> float | str | tuple:
@@ -385,6 +436,9 @@ READ = {
     "line_height": _line_height,
     "font_weight": _weight,
     "font_stretch": _stretch,
+    "horizontal_scale": _horizontal_scale,
+    "text_decoration_color": _line_color,
+    **dict.fromkeys(_WORDED_LENGTHS, _reach),
     "font_family": _text,
     "font_variation_settings": _text,
     "font_feature_settings": _text,
@@ -401,7 +455,8 @@ READ = {
 # ones among them that hold values with lengths of their own, each with
 # what those lengths are called.
 _RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "font_size",
-                       "letter_spacing", "word_spacing", "line_height", "line_margin", "box_shadow", "text_shadow", "outline_width", "outline_offset",
+                       "letter_spacing", "word_spacing", "line_height", "line_margin", "text_decoration_thickness",
+                       "text_underline_offset", "vertical_align", "box_shadow", "text_shadow", "outline_width", "outline_offset",
                        "mask_size", "offset_distance", "object_position",
                        "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners", "text_stroke"})
 _HOLDING = {"box_shadow": shadow.LENGTHS, "text_shadow": shadow.LENGTHS, "stroke": stroke.LENGTHS,
@@ -417,11 +472,9 @@ def _laid_over(name: str, value) -> MappingProxyType:
     if not isinstance(value, Mapping):
         raise TypeError(f"'{name}' takes a dictionary of declarations, such as dict(opacity=0), not {value!r}")
     given = {}
-    stated_now = border.expanded(dict(value))
-    if name == "ending_style":
-        # An element may leave otherwise than it changes while it is there.
-        stated_now = transition.expanded(stated_now)
-    for each, stated in stated_now.items():
+    # An element may leave otherwise than it changes while it is there, and starts to change as it does then.
+    for each, stated in (value if name == "starting_style" and "transition" in value
+                         else shorthand.expanded(dict(value))).items():
         if (each in _GIVEN or each in ("transition", "variables", *_MOMENTS)
                 or name == "starting_style" and each in transition.NAMES):
             raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
@@ -651,6 +704,9 @@ def in_units(name: str, value, em: float, rem: float):
         return tuple(dataclasses.replace(each, **{part: lengths.resolved(getattr(each, part), em, rem)
                                                   for part in _HOLDING[name]})
                      for each in value)
+    if name in _WORDED_LENGTHS and not lengths.unresolved(value):
+        # A percentage or a word is as it was written.
+        return value
     return lengths.resolved(value, em, rem)
 
 

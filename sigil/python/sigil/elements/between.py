@@ -47,7 +47,7 @@ _NOTHING = (0.0, 0.0, 0.0, 0.0)
 
 # The declarations whose value is a colour, or one for each side.
 _COLOURS = frozenset({"background", "color", "outline_color", "border_color", "border_top_color", "border_right_color",
-                      "border_bottom_color", "border_left_color"})
+                      "border_bottom_color", "border_left_color", "text_decoration_color"})
 
 # What an element that states none of these has.
 _UNSTATED = {
@@ -58,6 +58,7 @@ _UNSTATED = {
     "object_position": _CENTRE,
     "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
     "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
+    "horizontal_scale": 1.0, "text_decoration_color": CURRENT,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
     "flex_grow": "0", "flex_shrink": "1", "z_index": "0",
@@ -67,10 +68,11 @@ _SIDE = re.compile(r"(margin|padding)_(?:top|right|bottom|left)$")
 
 # The least and the most a declaration's number may be.
 _LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "font_size": 0.0, "line_height": 0.0, "font_stretch": 0.0,
+          "horizontal_scale": 0.0, "text_decoration_thickness": 0.0,
           "font_weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
 _MOST = {"opacity": 1.0, "font_weight": 1000.0}
 # The settings whose numbers are zero or more.
-_UNSIGNED = re.compile(r"(?:(?:min_|max_|line_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|"
+_UNSIGNED = re.compile(r"(?:(?:min_|max_|line_)?(?:width|height)|padding.*|border.*_width|text_decoration_thickness|.*gap|flex_.*|"
                        r"grid_(?:template|auto)_.*)$")
 # The settings that hold numbers with nothing between them: which line of a grid.
 _LINES = re.compile(r"grid_(?:row|column)(?:_start|_end)?$")
@@ -338,7 +340,10 @@ def _text(name: str, start: str, end: str) -> Mixing | None:
             # A track is repeated a whole number of times.
             return None
         parts.append((before, after, unit))
-    least = 0.0 if _UNSIGNED.match(name) else -math.inf
+    least, most = 0.0 if _UNSIGNED.match(name) else -math.inf, math.inf
+    if name == "font_style":
+        # No letter leans further than it could lie.
+        least, most = -90.0, 90.0
     if name == "aspect_ratio":
         # A ratio is above zero: a shape so far narrower than either end is as narrow as it gets.
         least = min(number for before, after, _ in parts for number in (before, after)) / _NARROWEST
@@ -347,7 +352,7 @@ def _text(name: str, start: str, end: str) -> Mixing | None:
     def mixed(amount: float) -> str:
         written = [between[0]]
         for (before, after, unit), following in zip(parts, between[1:]):
-            written += lengths.written(max(least, before + (after - before) * amount)), unit, following
+            written += lengths.written(min(most, max(least, before + (after - before) * amount))), unit, following
         return "".join(written)
 
     return mixed

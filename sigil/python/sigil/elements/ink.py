@@ -19,8 +19,6 @@ text may name several gradients with commas between them.
 
 from __future__ import annotations
 
-import re
-
 from sigil import _laid as laying
 from sigil import _length as lengths
 from sigil import _native
@@ -30,21 +28,13 @@ from sigil._stops import CURRENT
 from . import following
 from . import fill as laid
 
-__all__ = ["CURRENT", "fills", "parts", "read", "several"]
+__all__ = ["CURRENT", "fills", "read", "several"]
 
 # What takes a paint laid against the box: two declarations, and the step that fills an outline.
 _LAID = frozenset({"background", "stroke", "fill"})
 _PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, an "
                "image's pattern, a composition, or a surface's name with its width and height, such as "
                "('feed', 640, 360)")
-
-# One value of several in CSS text: a name, or a function with what its brackets hold.
-_PART = re.compile(r"[^\s()]+(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?")
-
-
-def parts(text: str) -> list[str]:
-    """The values CSS text states one after the other, a function such as ``rgb(1 2 3)`` whole."""
-    return _PART.findall(text)
 
 
 def _takes(name: str) -> str:

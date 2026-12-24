@@ -18,14 +18,19 @@ Every position counts characters of the Python string, never bytes.
 
 from __future__ import annotations
 
+import math
 import threading
+from functools import lru_cache
 from typing import Iterable, Literal, NamedTuple, Sequence
 
+from . import _angle as angles
 from . import _length as lengths
 from . import _native
 from . import _position as positions
 from . import _travel as travel
+from . import color as colors
 from ._native import Flow, Path, hyphenate
+from ._stops import CURRENT
 from .geometry import Transform, coefficients
 
 __all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "layout",
@@ -33,6 +38,9 @@ __all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "Pla
 
 #: The properties a text style holds, as the extension reads them.
 STYLE: tuple[str, ...] = tuple(_native.Paragraph.STYLE)
+
+#: What a span states besides, which say how it stands against the text it is in.
+SPAN_STYLE: tuple[str, ...] = tuple(_native.Paragraph.SPAN_STYLE)
 
 _machine = threading.local()
 
@@ -107,10 +115,11 @@ class InlineBox(NamedTuple):
     It stands in place of one ``"\\ufffc"`` of the text, and lines break
     beside it as beside a word. ``vertical_align`` is CSS's:
     ``"baseline"``, ``"sub"``, ``"super"``, ``"text-top"``,
-    ``"text-bottom"``, ``"middle"``, ``"top"`` or ``"bottom"``, or a
-    number, how far its foot is above the baseline. In a column the
+    ``"text-bottom"``, ``"middle"``, ``"top"`` or ``"bottom"``, or how far
+    its foot is above the baseline: a length, an em of it times the size of
+    the text, or a percentage of the height of the line. In a column the
     baseline is the column's middle, as it is for the characters that
-    stand upright there, and a number is how far to the right of it the
+    stand upright there, and a length is how far to the right of it the
     middle of the box stands.
     """
 
@@ -313,7 +322,12 @@ _SIZE = 16.0
 _WORDS = {
     "text_align": "start", "text_wrap": "balance", "writing_mode": "vertical-rl", "text_align_last": "auto",
     "text_justify": "inter-word", "text_box_trim": "trim-both", "text_box_edge": "cap alphabetic",
-    "font_style": "italic", "text_decoration": "underline",
+    "font_style": "italic", "font_synthesis": "weight", "font_variant_position": "super",
+    "font_variant_caps": "small-caps", "font_variant_numeric": "tabular-nums",
+    "font_variant_ligatures": "no-common-ligatures", "font_variant_east_asian": "full-width",
+    "font_variant_emoji": "emoji", "text_transform": "uppercase", "text_decoration": "underline",
+    "text_decoration_line": "underline", "text_decoration_style": "wavy", "text_underline_position": "under",
+    "text_decoration_skip_ink": "none",
     "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal", "line_break": "strict",
     "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
     "hanging_punctuation": "first", "text_anchor": "middle", "side": "left", "length_adjust": "spacing",
@@ -327,6 +341,83 @@ def _worded(**given: object) -> None:
             raise TypeError(f"'{name}' takes a word as text, such as '{_WORDS[name]}', not {value!r}") from None
 
 
+#: What one ``text_decoration`` states, each with what it is where the value does not say.
+_DECORATION = {"text_decoration_line": "none", "text_decoration_style": "solid", "text_decoration_color": CURRENT,
+              "text_decoration_thickness": "auto"}
+
+_LINES = ("underline", "overline", "line-through")
+_LINE_STYLES = frozenset(_native.Paragraph.TEXT_DECORATION_STYLES)
+
+
+@lru_cache(maxsize=256)
+def _decoration(written: str) -> tuple[str, str, str, str]:
+    """The lines, the style, the colour and the thickness a ``text_decoration`` states, in any order."""
+    stated: dict[str, str] = {}
+    lines = []
+    for part in colors.parts(written):
+        if part in _LINES and part not in lines and stated.get("text_decoration_line") != "none":
+            lines.append(part)
+            name, part = "text_decoration_line", ""
+        elif part == "none" and not lines:
+            name = "text_decoration_line"
+        elif part in _LINE_STYLES:
+            name = "text_decoration_style"
+        elif part in ("auto", "from-font") or part[:1] in "+-.0123456789":
+            name = "text_decoration_thickness"
+        else:
+            name = "text_decoration_color"
+            try:
+                part.lower() == CURRENT or colors.rgba(part)
+            except ValueError:
+                name = ""
+        if not name or part and name in stated:
+            raise ValueError(f"'{part or written}' is not of a 'text_decoration' beside what else it says: use none, or any "
+                             f"of {', '.join(_LINES)}, and beside them one of {', '.join(sorted(_LINE_STYLES))}, a "
+                             f"colour and a thickness, such as 'underline wavy #ff0000 2px'")
+        stated[name] = part
+    if not stated:
+        raise ValueError("a 'text_decoration' says which lines are drawn with a text, such as 'underline', or 'none', "
+                         f"not {written!r}")
+    if lines:
+        stated["text_decoration_line"] = " ".join(line for line in _LINES if line in lines)
+    return tuple(stated.get(name, unsaid) for name, unsaid in _DECORATION.items())
+
+
+def _decorated(stated: dict, taking: bool = True) -> dict:
+    """Properties with a ``text_decoration`` named by the four it states, over any of those before it; the same dict without one.
+
+    ``None`` for it takes the four back, or says nothing where ``taking`` is false.
+    """
+    if "text_decoration" not in stated:
+        return stated
+    expanded: dict = {}
+    for name, value in stated.items():
+        if name != "text_decoration":
+            expanded[name] = value
+        elif value is not None or taking:
+            _worded(text_decoration="none" if value is None else value)
+            for each, part in zip(_DECORATION, (None,) * 4 if value is None else _decoration(value)):
+                expanded.pop(each, None)
+                expanded[each] = part
+    return expanded
+
+
+def _slanted(value):
+    """A ``font_style`` with the angle of an oblique in degrees, whatever unit it was written in."""
+    words = value.split() if isinstance(value, str) else ()
+    if len(words) == 2 and words[0] == "oblique" and angles._is_angle(words[1]) and not words[1].endswith("deg"):
+        return f"oblique {math.degrees(angles.read('font_style', words[1])):.6g}deg"
+    return value
+
+
+def _reach(name: str, value, size: float):
+    """A length in units, an em of it times ``size``, or a percentage or a word as it is written."""
+    if isinstance(value, str):
+        text = value.strip()
+        return text if text.endswith("%") or text[:1] not in "+-.0123456789" else _units(name, text, size)
+    return lengths.number(name, value, "a length, a percentage as text, or a word")
+
+
 def _style(properties: dict, around: float | None = None) -> dict:
     """A style's properties as the extension reads them, every length in units.
 
@@ -334,8 +425,9 @@ def _style(properties: dict, around: float | None = None) -> dict:
     ``font_size`` is times, and ``None`` for text's own style. An em in its
     other lengths is times its own size.
     """
+    properties = _decorated(properties)
     for name in properties:
-        if name not in STYLE:
+        if name not in STYLE and name not in SPAN_STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
     style = {name: value for name, value in properties.items() if value is not None}
     if isinstance(style.get("font_size"), str):
@@ -343,9 +435,14 @@ def _style(properties: dict, around: float | None = None) -> dict:
     for name in ("letter_spacing", "word_spacing"):
         if isinstance(style.get(name), str):
             style[name] = _units(name, style[name], style.get("font_size", _SIZE if around is None else around))
-    if isinstance(style.get("font_stretch"), str):
-        raise TypeError(f"'font_stretch' takes a multiple of the face's normal width, a number such as 1.25, not "
-                        f"{style['font_stretch']!r}")
+    for name in ("text_decoration_thickness", "text_underline_offset", "vertical_align"):
+        if name in style:
+            style[name] = _reach(name, style[name], style.get("font_size", _SIZE if around is None else around))
+    if "font_style" in style:
+        style["font_style"] = _slanted(style["font_style"])
+    for name, what in (("font_stretch", "the face's normal width"), ("horizontal_scale", "the width the letters have")):
+        if isinstance(style.get(name), str):
+            raise TypeError(f"'{name}' takes a multiple of {what}, a number such as 1.25, not {style[name]!r}")
     height = style.get("line_height")
     if isinstance(height, str) and height != "normal":
         # Text with no unit might mean a multiple or a length.
@@ -370,6 +467,12 @@ def _units(name: str, value: float | str, size: float | None) -> float:
         raise ValueError(f"'{value}' is not a length for '{name}': a rem is times the size of a tree's root, and text "
                          f"set by itself is in no tree: write a number, or text such as '12px' or '1.5em'")
     return lengths.resolved(read, size, size)
+
+
+def _boxes(inline_boxes: Iterable[InlineBox], size: float) -> list[tuple]:
+    """Inline boxes as the extension reads them, what stands above the baseline in units."""
+    boxes = [InlineBox(*box) for box in inline_boxes]
+    return [(box.width, box.height, _reach("vertical_align", box.vertical_align, size)) for box in boxes]
 
 
 def _indent(text_indent) -> tuple[object, bool]:
@@ -432,7 +535,7 @@ class Paragraph:
                                              _units("text_indent", indent, size), hanging, max_lines, ellipsis,
                                              writing_mode,
                                              _units("paragraph_spacing", paragraph_spacing, size),
-                                             [tuple(InlineBox(*box)) for box in inline_boxes], text_align_last,
+                                             _boxes(inline_boxes, size), text_align_last,
                                              text_justify, text_box_trim, text_box_edge)
         except (TypeError, ValueError):
             # The extension takes nothing but text for a word, and what it was given instead is named only then.
@@ -559,12 +662,56 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     within the width, whether the text stopped at ``max_lines`` or ran out of
     flow, or all of it is set and the last line, such as one long word, stands past the edge.
 
-    ``font_style`` is ``"normal"`` or ``"italic"``, and ``text_decoration``
-    the lines drawn with the letters: ``"underline"``, ``"line-through"``,
-    the two in one text for both, or ``"none"``. The first lies under the
-    letters, broken where one reaches down into it, and the second over them.
-    In a column the line under the letters is at their right for Japanese and
-    Korean, by ``lang``, and at their left otherwise.
+    ``font_style`` is ``"normal"``, ``"italic"``, or ``"oblique"``, the
+    upright letters leant over, by the angle beside it, as in ``"oblique
+    20deg"``, or by 14 degrees. A family with no italic, or none as heavy as
+    the ``font_weight``, has one made up, but by a ``font_synthesis`` that
+    leaves out ``"style"`` or ``"weight"``, or is ``"none"``.
+    ``horizontal_scale`` widens or narrows every letter and its advance, a
+    number of times: CSS has no word for it, and it is that of typesetting
+    programs.
+
+    ``text_transform`` sets the text in other letters than it is written in,
+    ``"uppercase"``, ``"lowercase"`` or ``"capitalize"``, by the rules of its
+    ``lang``, and beside one of those ``"full-width"`` and
+    ``"full-size-kana"``. Positions count the characters of the text as it is written.
+
+    ``font_variant_caps``, ``font_variant_numeric``,
+    ``font_variant_ligatures``, ``font_variant_east_asian`` and
+    ``font_variant_position`` ask a face for forms it has besides those it is
+    set in, by CSS's words, such as ``"small-caps"``, ``"oldstyle-nums
+    tabular-nums"`` or ``"super"``; a face without them is set as it is, and none is made up.
+    ``font_feature_settings`` stand over them. ``font_variant_emoji`` is
+    whether a character that is a sign and an emoji is drawn as ``"text"`` or as an ``"emoji"``.
+
+    ``text_decoration`` is the lines drawn with the letters, any of
+    ``"underline"``, ``"overline"`` and ``"line-through"``, or ``"none"``,
+    and beside them, in any order, how they are drawn, ``"solid"``,
+    ``"double"``, ``"dotted"``, ``"dashed"`` or ``"wavy"``, their colour and
+    their thickness: ``"underline wavy #ff0000 2px"``. Each has a name of its own,
+    ``text_decoration_line``, ``text_decoration_style``,
+    ``text_decoration_color``, which is ``"currentcolor"`` until it is
+    stated, and ``text_decoration_thickness``, a length, a percentage of the
+    size of the type, or ``"auto"``, as the face has it. A line belongs to
+    what asked for it: a span's is drawn besides those of the text it is in,
+    and those run on through the span, at their own height and in their own
+    colour, whatever it states.
+
+    ``text_underline_offset`` moves an underline off the text, by a length or a
+    percentage of the size from the baseline, and ``text_underline_position``
+    puts it ``"under"`` all that the face reaches down to. Lines under and over the letters
+    are broken where one reaches into them, but with a
+    ``text_decoration_skip_ink`` of ``"none"``; with ``"all"`` characters that
+    stand upright in a column break one too. In a column an underline is at the right of the
+    letters for Japanese and Korean, by ``lang``, and at their left
+    otherwise, or at the ``"left"`` or the ``"right"`` that
+    ``text_underline_position`` names.
+
+    A span's ``vertical_align`` is where it stands against the text it is in:
+    ``"sub"``, ``"super"``, ``"text-top"``, ``"text-bottom"``,
+    ``"middle"``, ``"top"``, ``"bottom"``, or how far above the baseline, a
+    length or a percentage of the height of its line. Its letters are as
+    large as they were: a ``font_size`` beside it makes them smaller.
 
     ``writing_mode`` is ``"horizontal-tb"``, or ``"vertical-rl"`` for
     columns that read downward and stack from the right, as Chinese and
@@ -654,7 +801,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
 
     The characters kept from a line's edges, the marks that hang and the
     room about the lines are stated by the whole text, and refused in a
-    span.
+    span. A ``vertical_align`` is a span's alone.
     """
     paragraph = Paragraph(text, spans=spans, text_align=text_align, text_wrap=text_wrap, text_indent=text_indent,
                           max_lines=max_lines, text_overflow=text_overflow, writing_mode=writing_mode,

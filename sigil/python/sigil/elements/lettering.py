@@ -17,6 +17,7 @@ import inspect
 from collections.abc import Mapping
 from typing import Callable
 
+from sigil import color as colors
 from sigil import glyphs
 from sigil.draw import Graphics
 from sigil.geometry import Transform
@@ -37,7 +38,7 @@ _ALONG = ("start", "end", "corners", "align")
 
 def _is_width(part) -> bool:
     return hasattr(part, "__float__") or isinstance(part, str) and (
-        part in border.WIDTHS or part[:1] in border.DIGITS and len(ink.parts(part)) == 1)
+        part in border.WIDTHS or part[:1] in border.DIGITS and len(colors.parts(part)) == 1)
 
 
 def _text_stroke(name: str, value) -> tuple[Stroke, ...]:
@@ -54,7 +55,7 @@ def _text_stroke(name: str, value) -> tuple[Stroke, ...]:
                                  f"its Stroke takes no {part!r}")
         ink.read(name, value.paint)
         return (said(value, {}),)
-    listed = ink.parts(value) if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
+    listed = colors.parts(value) if isinstance(value, str) else value if isinstance(value, (tuple, list)) else (value,)
     widths = [part for part in listed if _is_width(part)]
     paints = [part for part in listed if not _is_width(part)]
     if len(widths) != 1 or len(paints) > 1:

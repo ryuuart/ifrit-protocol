@@ -3,25 +3,87 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::pybacked::PyBackedStr;
 use pyo3::types::PyDict;
+use sigil_core::Color;
 use sigil_text::{
-    FontSmooth, FontStyle, HangingPunctuation, Kerning, LineBreak, LineHeight, OpticalSizing, Partial, SpacingTrim,
-    TextCombineUpright, TextDecorationLine, TextOrientation,
+    FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji, FontVariantLigatures,
+    FontVariantNumeric, FontVariantPosition, HangingPunctuation, Kerning, LineBreak, LineHeight, OpticalSizing, Partial,
+    SpacingTrim, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
+    TextDecorationThickness, TextOrientation, TextTransform, TextUnderlineOffset, TextUnderlinePosition, VerticalAlign,
 };
 
 use crate::convert::color;
 
 /// The properties a text style holds, in the order a refusal lists them.
-pub(super) const STYLE: [&str; 24] = [
-    "font_family", "font_size", "font_weight", "font_style", "font_stretch", "line_height",
-    "letter_spacing", "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
-    "font_feature_settings", "text_spacing_trim", "lang", "line_break", "text_orientation",
-    "text_combine_upright", "font_smooth", "color", "text_decoration", "no_line_start", "no_line_end",
-    "hanging_punctuation", "line_margin",
+pub(super) const STYLE: [&str; 39] = [
+    "font_family", "font_size", "font_weight", "font_style", "font_synthesis", "font_stretch", "horizontal_scale",
+    "line_height", "letter_spacing", "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
+    "font_feature_settings", "font_variant_position", "font_variant_caps", "font_variant_numeric",
+    "font_variant_ligatures", "font_variant_east_asian", "font_variant_emoji", "text_transform", "text_spacing_trim",
+    "lang", "line_break", "text_orientation", "text_combine_upright", "font_smooth", "color", "text_decoration_line",
+    "text_decoration_style", "text_decoration_color", "text_decoration_thickness", "text_underline_offset",
+    "text_underline_position", "text_decoration_skip_ink", "no_line_start", "no_line_end", "hanging_punctuation",
+    "line_margin",
 ];
 
-/// Whether the letters are a face's italic, each by its CSS name.
-const FONT_STYLES: [(&str, FontStyle); 2] = [("normal", FontStyle::Normal), ("italic", FontStyle::Italic)];
+/// The properties a span of a text holds beside those of [`STYLE`], which say
+/// how it stands against the text it is in.
+pub(super) const SPAN_STYLE: [&str; 1] = ["vertical_align"];
+
+/// Where a box or a span stands against the line it is in, each by its CSS name.
+const VERTICAL_ALIGNS: [(&str, VerticalAlign); 8] = [
+    ("baseline", VerticalAlign::Raised(0.0)),
+    ("sub", VerticalAlign::Sub),
+    ("super", VerticalAlign::Super),
+    ("text-top", VerticalAlign::TextTop),
+    ("text-bottom", VerticalAlign::TextBottom),
+    ("middle", VerticalAlign::Middle),
+    ("top", VerticalAlign::Top),
+    ("bottom", VerticalAlign::Bottom),
+];
+
+/// Which way a line drawn with the letters is drawn, each by its CSS name.
+pub(super) const DECORATION_STYLES: [(&str, TextDecorationStyle); 5] = [
+    ("solid", TextDecorationStyle::Solid),
+    ("double", TextDecorationStyle::Double),
+    ("dotted", TextDecorationStyle::Dotted),
+    ("dashed", TextDecorationStyle::Dashed),
+    ("wavy", TextDecorationStyle::Wavy),
+];
+
+/// Whether a line is broken for the letters that reach into it, each by its CSS name.
+const SKIP_INKS: [(&str, TextDecorationSkipInk); 3] = [
+    ("auto", TextDecorationSkipInk::Auto),
+    ("none", TextDecorationSkipInk::None),
+    ("all", TextDecorationSkipInk::All),
+];
+
+/// Which of a face's forms above and below the line are set, each by its CSS name.
+const VARIANT_POSITIONS: [(&str, FontVariantPosition); 3] = [
+    ("normal", FontVariantPosition::Normal),
+    ("sub", FontVariantPosition::Sub),
+    ("super", FontVariantPosition::Super),
+];
+
+/// Which of a face's capitals are set, each by its CSS name.
+const VARIANT_CAPS: [(&str, FontVariantCaps); 7] = [
+    ("normal", FontVariantCaps::Normal),
+    ("small-caps", FontVariantCaps::SmallCaps),
+    ("all-small-caps", FontVariantCaps::AllSmallCaps),
+    ("petite-caps", FontVariantCaps::PetiteCaps),
+    ("all-petite-caps", FontVariantCaps::AllPetiteCaps),
+    ("unicase", FontVariantCaps::Unicase),
+    ("titling-caps", FontVariantCaps::TitlingCaps),
+];
+
+/// Whether a character is drawn as text or as an emoji, each by its CSS name.
+const VARIANT_EMOJIS: [(&str, FontVariantEmoji); 4] = [
+    ("normal", FontVariantEmoji::Normal),
+    ("text", FontVariantEmoji::Text),
+    ("emoji", FontVariantEmoji::Emoji),
+    ("unicode", FontVariantEmoji::Unicode),
+];
 
 /// Whether the optical size follows the type size, each by its CSS name.
 const OPTICAL_SIZINGS: [(&str, OpticalSizing); 2] = [("auto", OpticalSizing::Auto), ("none", OpticalSizing::None)];
@@ -144,32 +206,72 @@ fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
     }
 }
 
-/// Which lines are drawn with the letters, one under them and one through
-/// them, from CSS's names for them, or a refusal of the first word that names
-/// neither.
-fn decoration(written: &str) -> PyResult<TextDecorationLine> {
-    let mut lines = TextDecorationLine::NONE;
-    let words: Vec<&str> = written.split_whitespace().collect();
-    if words == ["none"] {
-        return Ok(lines);
-    }
-    let refusal = |word: &str| {
-        PyValueError::new_err(format!(
-            "'{word}' is not a line of a 'text_decoration' that is drawn: use none, underline, line-through, or \
-             'underline line-through' for both"
-        ))
-    };
-    for word in &words {
-        let line = match *word {
-            "underline" => &mut lines.underline,
-            "line-through" => &mut lines.line_through,
-            _ => return Err(refusal(word)),
-        };
-        if std::mem::replace(line, true) {
-            return Err(refusal(written));
+/// The value `parse` reads of the text `value`, or a refusal saying that it
+/// is `refusal` and what `takes`.
+fn worded<T>(value: &Bound<'_, PyAny>, parse: fn(&str) -> Option<T>, refusal: &str, takes: &str) -> PyResult<T> {
+    let written: String = value.extract()?;
+    parse(&written).ok_or_else(|| PyValueError::new_err(format!("'{written}' is not {refusal}: use {takes}")))
+}
+
+/// A length in the layout's units, a percentage such as `"8%"`, or a word that
+/// `named` has.
+enum Reach<T> {
+    Length(f32),
+    Percentage(f32),
+    Named(T),
+}
+
+/// How far `name` says a text's line or a span of it reaches, or a refusal
+/// saying that it is not `refusal`.
+fn reach<T: Copy>(name: &str, value: &Bound<'_, PyAny>, table: &[(&str, T)], refusal: &str) -> PyResult<Reach<T>> {
+    let read = match value.extract::<f32>() {
+        Ok(length) => Reach::Length(length),
+        Err(_) => {
+            let written: String = value.extract()?;
+            match written.trim().strip_suffix('%').and_then(|share| share.parse().ok()) {
+                Some(share) => Reach::Percentage(share),
+                None => Reach::Named(named(table, &written, refusal)?),
+            }
         }
+    };
+    match read {
+        Reach::Length(amount) | Reach::Percentage(amount) if !amount.is_finite() => {
+            Err(PyValueError::new_err(format!("'{name}' takes a finite distance, not {}", value.str()?)))
+        }
+        read => Ok(read),
     }
-    if words.is_empty() { Err(refusal(written)) } else { Ok(lines) }
+}
+
+/// Where a box or a span stands against the line it is in: a CSS name, how far
+/// above the baseline, or that as a percentage of the height of its line.
+pub(super) fn vertical_align(value: &Bound<'_, PyAny>, refusal: &str) -> PyResult<VerticalAlign> {
+    Ok(match reach("vertical_align", value, &VERTICAL_ALIGNS, refusal)? {
+        Reach::Length(distance) => VerticalAlign::Raised(distance),
+        Reach::Percentage(share) => VerticalAlign::Percentage(share),
+        Reach::Named(align) => align,
+    })
+}
+
+/// How thick the lines drawn with the letters are.
+fn thickness(value: &Bound<'_, PyAny>) -> PyResult<TextDecorationThickness> {
+    let names = [("auto", ()), ("from-font", ())];
+    match reach("text_decoration_thickness", value, &names, "a thickness of the lines drawn with a text")? {
+        Reach::Length(amount) | Reach::Percentage(amount) if amount < 0.0 => Err(PyValueError::new_err(format!(
+            "'text_decoration_thickness' takes a thickness of 0 or more, not {}",
+            value.str()?
+        ))),
+        Reach::Length(units) => Ok(TextDecorationThickness::Length(units)),
+        Reach::Percentage(share) => Ok(TextDecorationThickness::Percentage(share)),
+        Reach::Named(()) => Ok(TextDecorationThickness::Auto),
+    }
+}
+
+/// The colour of the lines drawn with the letters, or `None` for that of the letters.
+fn decoration_color(value: &Bound<'_, PyAny>) -> PyResult<Option<Color>> {
+    if value.extract::<PyBackedStr>().is_ok_and(|written| written.trim().eq_ignore_ascii_case("currentcolor")) {
+        return Ok(None);
+    }
+    color(value).map(Some)
 }
 
 /// The properties a style dictionary may hold, as a partial style, with
@@ -183,10 +285,32 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
             "font_size" => partial.size = Some(value.extract()?),
             "font_weight" => partial.weight = Some(value.extract()?),
             "font_style" => {
-                let name: String = value.extract()?;
-                partial.font_style = Some(named(&FONT_STYLES, &name, "a 'font_style' that is drawn")?);
+                partial.font_style = Some(worded(
+                    &value,
+                    FontStyle::parse,
+                    "a 'font_style'",
+                    "normal, italic, oblique, or oblique and an angle from -90deg to 90deg, such as 'oblique 20deg'",
+                )?);
+            }
+            "font_synthesis" => {
+                partial.font_synthesis = Some(worded(
+                    &value,
+                    FontSynthesis::parse,
+                    "what may be made up of a face that a family lacks",
+                    "none, weight, style, or 'weight style' for both; small capitals and raised figures are never made up",
+                )?);
             }
             "font_stretch" => partial.stretch = Some(value.extract()?),
+            "horizontal_scale" => {
+                let scale: f32 = value.extract()?;
+                if !(scale >= 0.0 && scale.is_finite()) {
+                    return Err(PyValueError::new_err(format!(
+                        "'horizontal_scale' takes a finite number of 0 or more, not {}",
+                        value.str()?
+                    )));
+                }
+                partial.horizontal_scale = Some(scale);
+            }
             "line_height" => partial.line_height = Some(line_height(&value)?),
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
             "word_spacing" => partial.word_spacing = Some(value.extract()?),
@@ -200,6 +324,54 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
                 partial.font_kerning = Some(named(&KERNINGS, &name, "a way to kern text")?);
             }
             "font_feature_settings" => partial.features = Some(value.extract()?),
+            "font_variant_position" => {
+                let name: String = value.extract()?;
+                partial.font_variant_position = Some(named(&VARIANT_POSITIONS, &name, "a 'font_variant_position'")?);
+            }
+            "font_variant_caps" => {
+                let name: String = value.extract()?;
+                partial.font_variant_caps = Some(named(&VARIANT_CAPS, &name, "a 'font_variant_caps'")?);
+            }
+            "font_variant_numeric" => {
+                partial.font_variant_numeric = Some(worded(
+                    &value,
+                    FontVariantNumeric::parse,
+                    "a 'font_variant_numeric'",
+                    "normal, or one of lining-nums and oldstyle-nums, one of proportional-nums and tabular-nums, one of \
+                     diagonal-fractions and stacked-fractions, ordinal and slashed-zero, any of them together",
+                )?);
+            }
+            "font_variant_ligatures" => {
+                partial.font_variant_ligatures = Some(worded(
+                    &value,
+                    FontVariantLigatures::parse,
+                    "a 'font_variant_ligatures'",
+                    "normal, none, or any of common-ligatures, discretionary-ligatures, historical-ligatures and \
+                     contextual, each with 'no-' before it to be without them",
+                )?);
+            }
+            "font_variant_east_asian" => {
+                partial.font_variant_east_asian = Some(worded(
+                    &value,
+                    FontVariantEastAsian::parse,
+                    "a 'font_variant_east_asian'",
+                    "normal, or one of jis78, jis83, jis90, jis04, simplified and traditional, one of full-width and \
+                     proportional-width, and ruby, any of them together",
+                )?);
+            }
+            "font_variant_emoji" => {
+                let name: String = value.extract()?;
+                partial.font_variant_emoji = Some(named(&VARIANT_EMOJIS, &name, "a 'font_variant_emoji'")?);
+            }
+            "text_transform" => {
+                partial.text_transform = Some(worded(
+                    &value,
+                    TextTransform::parse,
+                    "a 'text_transform'",
+                    "none, or one of capitalize, uppercase and lowercase, full-width and full-size-kana, any of them \
+                     together",
+                )?);
+            }
             "text_spacing_trim" => {
                 let name: String = value.extract()?;
                 partial.text_spacing_trim = Some(named(&SPACING_TRIMS, &name, "a way to trim full-width marks")?);
@@ -227,10 +399,48 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole
                 partial.font_smooth = Some(named(&FONT_SMOOTHS, &name, "a way to smooth the edges of letters")?);
             }
             "color" => partial.color = Some(color(&value)?),
-            "text_decoration" => {
-                let written: String = value.extract()?;
-                partial.text_decoration_line = Some(decoration(&written)?);
+            "text_decoration_line" => {
+                partial.text_decoration_line = Some(worded(
+                    &value,
+                    TextDecorationLine::parse,
+                    "a 'text_decoration_line'",
+                    "none, or any of underline, overline and line-through, each once, such as 'underline overline'",
+                )?);
             }
+            "text_decoration_style" => {
+                let name: String = value.extract()?;
+                partial.text_decoration_style = Some(named(&DECORATION_STYLES, &name, "a 'text_decoration_style'")?);
+            }
+            "text_decoration_color" => partial.text_decoration_color = Some(decoration_color(&value)?),
+            "text_decoration_thickness" => partial.text_decoration_thickness = Some(thickness(&value)?),
+            "text_underline_offset" => {
+                let read = reach("text_underline_offset", &value, &[("auto", ())], "how far an underline is moved")?;
+                partial.text_underline_offset = Some(match read {
+                    Reach::Length(units) => TextUnderlineOffset::Length(units),
+                    Reach::Percentage(share) => TextUnderlineOffset::Percentage(share),
+                    Reach::Named(()) => TextUnderlineOffset::Auto,
+                });
+            }
+            "text_underline_position" => {
+                partial.text_underline_position = Some(worded(
+                    &value,
+                    TextUnderlinePosition::parse,
+                    "a 'text_underline_position'",
+                    "auto, or one of from-font and under, one of left and right, or one of each, such as 'under left'",
+                )?);
+            }
+            "text_decoration_skip_ink" => {
+                let name: String = value.extract()?;
+                partial.text_decoration_skip_ink = Some(named(&SKIP_INKS, &name, "a 'text_decoration_skip_ink'")?);
+            }
+            "vertical_align" => match &whole {
+                None => partial.vertical_align = Some(vertical_align(&value, "a way a span stands in its line")?),
+                Some(_) => {
+                    return Err(PyValueError::new_err(
+                        "'vertical_align' is of a span and the text it is in: a whole text does not state it",
+                    ));
+                }
+            },
             "no_line_start" | "no_line_end" | "hanging_punctuation" | "line_margin" => match &mut whole {
                 Some(whole) => whole.read(&key, &value)?,
                 None => {

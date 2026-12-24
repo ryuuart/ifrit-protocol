@@ -18,7 +18,7 @@ use crate::ligature::Shares;
 use crate::raising::Edge;
 use crate::unicode::{self, Orientation};
 use crate::vertical::RunFace;
-use crate::{Fonts, Layout, Line, Paragraph, Partial, Span, Style, TextOrientation};
+use crate::{Fonts, Layout, Line, Paragraph, Style, TextOrientation};
 
 mod style;
 
@@ -39,6 +39,27 @@ impl TextDecorationLine {
     pub const UNDERLINE: Self = Self { underline: true, ..Self::NONE };
     pub const OVERLINE: Self = Self { overline: true, ..Self::NONE };
     pub const LINE_THROUGH: Self = Self { line_through: true, ..Self::NONE };
+
+    /// The value CSS writes as `text`: `none`, or any of `underline`, `overline`
+    /// and `line-through`, each once and in any order. `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut lines = Self::NONE;
+        if text.trim() == "none" {
+            return Some(lines);
+        }
+        for word in text.split_whitespace() {
+            let line = match word {
+                "underline" => &mut lines.underline,
+                "overline" => &mut lines.overline,
+                "line-through" => &mut lines.line_through,
+                _ => return None,
+            };
+            if std::mem::replace(line, true) {
+                return None;
+            }
+        }
+        (lines != Self::NONE).then_some(lines)
+    }
 
     fn has(self, kind: DecorationLine) -> bool {
         match kind {
@@ -86,6 +107,27 @@ pub struct TextUnderlinePosition {
     pub under: bool,
     /// The side of a column the line is on. A text set across reads none.
     pub side: UnderlineSide,
+}
+
+impl TextUnderlinePosition {
+    /// The value CSS writes as `text`: `auto`, or either or both of one of
+    /// `from-font` and `under` and one of `left` and `right`, in any order.
+    /// `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut words: Vec<&str> = text.split_whitespace().collect();
+        if words == ["auto"] {
+            return Some(Self::default());
+        }
+        // The side is read last, wherever it was written.
+        words.sort_by_key(|word| matches!(*word, "left" | "right"));
+        let side = |word| if word == "left" { UnderlineSide::Left } else { UnderlineSide::Right };
+        match words[..] {
+            [place @ ("from-font" | "under")] => Some(Self { under: place == "under", side: UnderlineSide::Auto }),
+            [word @ ("left" | "right")] => Some(Self { under: false, side: side(word) }),
+            [place @ ("from-font" | "under"), word @ ("left" | "right")] => Some(Self { under: place == "under", side: side(word) }),
+            _ => None,
+        }
+    }
 }
 
 /// The side of a column an underline is on.
@@ -201,64 +243,6 @@ struct Taken {
 }
 
 impl Paragraph {
-    /// Has every character drawn with the lines stated for it last, by the
-    /// paragraph's own style or by a span, and with no others, each in the
-    /// colour of its letters: lines handed down from a text to what is within it
-    /// as the size of the type is, for a host whose words mean that. As the
-    /// styles stand without this, the lines a text asks for run on through the
-    /// whole of it, in its colour, whatever a span within it states.
-    pub fn hand_down_decorations(&mut self) {
-        let own = self.style.text_decoration_line;
-        let stated = self.spans.iter().filter_map(|span| span.style.text_decoration_line);
-        if stated.chain([own]).all(|lines| lines == TextDecorationLine::NONE) {
-            return;
-        }
-        // Each span that says what is drawn or in what colour, and its range.
-        let says = |style: &Partial| style.text_decoration_line.is_some() || style.color.is_some();
-        let covers: Vec<(Range<usize>, &Partial)> = self
-            .spans
-            .iter()
-            .filter(|span| says(&span.style))
-            .filter_map(|span| Some((self.covered(&span.range)?, &span.style)))
-            .collect();
-        let mut edges: Vec<usize> = covers.iter().flat_map(|(range, _)| [range.start, range.end]).collect();
-        edges.extend([0, self.text.len()]);
-        edges.sort_unstable();
-        edges.dedup();
-        let asked: Vec<Span> = edges
-            .windows(2)
-            .filter_map(|edges| {
-                let last = covers
-                    .iter()
-                    .rfind(|(range, style)| range.contains(&edges[0]) && style.text_decoration_line.is_some())
-                    .map(|(_, style)| *style);
-                let style = match last {
-                    Some(style) => Partial {
-                        text_decoration_line: style.text_decoration_line,
-                        text_decoration_color: style.text_decoration_color,
-                        text_decoration_style: style.text_decoration_style,
-                        text_decoration_thickness: style.text_decoration_thickness,
-                        ..Partial::default()
-                    },
-                    None => Partial {
-                        text_decoration_line: Some(own),
-                        text_decoration_color: Some(self.style.text_decoration_color),
-                        text_decoration_style: Some(self.style.text_decoration_style),
-                        text_decoration_thickness: Some(self.style.text_decoration_thickness),
-                        ..Partial::default()
-                    },
-                };
-                (style.text_decoration_line != Some(TextDecorationLine::NONE))
-                    .then_some(Span { range: edges[0]..edges[1], style })
-            })
-            .collect();
-        self.style.text_decoration_line = TextDecorationLine::NONE;
-        for span in &mut self.spans {
-            span.style.text_decoration_line = None;
-        }
-        self.spans.extend(asked);
-    }
-
     /// Gives `layout`, which is this paragraph's and set where it stays, the
     /// lines its styles ask for.
     pub(crate) fn decorate(&self, layout: &mut Layout, fonts: &mut Fonts) {
@@ -693,7 +677,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{HAN_THEN_SANS, SANS, fonts};
-    use crate::{Align, LineHeight, TextAutospace, TextJustify, WritingMode};
+    use crate::{Align, LineHeight, Partial, Span, TextAutospace, TextJustify, WritingMode};
 
     const BOTH: TextDecorationLine = TextDecorationLine { underline: true, ..TextDecorationLine::LINE_THROUGH };
 
@@ -747,31 +731,26 @@ mod tests {
     }
 
     #[test]
-    fn lines_handed_down_are_those_stated_last_in_the_colour_of_the_letters() {
-        let lines = |lines| Partial { text_decoration_line: Some(lines), ..Partial::default() };
-        let red = Partial { color: Some(Color::rgb(1.0, 0.0, 0.0)), ..Partial::default() };
-        let mut paragraph = Paragraph {
-            spans: vec![span(1..2, lines(TextDecorationLine::NONE)), span(2..3, lines(TextDecorationLine::LINE_THROUGH)), span(4..5, red)],
-            ..Paragraph::new("nnnnnn", underlined())
-        };
-        let drawn = |paragraph: &Paragraph| -> Vec<(DecorationLine, f64, f64, Option<usize>)> {
-            let layout = set(paragraph);
-            layout.decorations.iter().map(|one| (one.kind, one.rect.x0.round(), one.rect.x1.round(), one.colored_by)).collect()
-        };
-        assert_eq!(drawn(&paragraph), [(DecorationLine::Underline, 0.0, 36.0, None), (DecorationLine::LineThrough, 12.0, 18.0, None)]);
-        paragraph.hand_down_decorations();
-        assert_eq!(drawn(&paragraph), [
-            (DecorationLine::Underline, 0.0, 6.0, None),
-            (DecorationLine::Underline, 18.0, 24.0, None),
-            (DecorationLine::Underline, 24.0, 30.0, Some(2)),
-            (DecorationLine::Underline, 30.0, 36.0, None),
-            (DecorationLine::LineThrough, 12.0, 18.0, None),
-        ]);
-        // What is within a text states nothing of it and has its line, at its height.
-        let within = Paragraph { spans: vec![span(1..2, sized(20.0))], ..Paragraph::new("nnn", underlined()) };
-        let mut handed = within.clone();
-        handed.hand_down_decorations();
-        assert_eq!(set(&handed).decorations, set(&within).decorations);
+    fn a_value_is_read_as_css_writes_it() {
+        let over_and_through = TextDecorationLine { overline: true, ..TextDecorationLine::LINE_THROUGH };
+        assert_eq!(TextDecorationLine::parse(" line-through  overline"), Some(over_and_through));
+        assert_eq!(TextDecorationLine::parse("none"), Some(TextDecorationLine::NONE));
+        for wrong in ["", "none underline", "underline underline", "blink"] {
+            assert_eq!(TextDecorationLine::parse(wrong), None, "{wrong}");
+        }
+        for (written, under, side) in [
+            ("auto", false, UnderlineSide::Auto),
+            ("from-font", false, UnderlineSide::Auto),
+            ("under", true, UnderlineSide::Auto),
+            ("right", false, UnderlineSide::Right),
+            ("left under", true, UnderlineSide::Left),
+            ("from-font left", false, UnderlineSide::Left),
+        ] {
+            assert_eq!(TextUnderlinePosition::parse(written), Some(TextUnderlinePosition { under, side }), "{written}");
+        }
+        for wrong in ["", "auto under", "left right", "under from-font", "above"] {
+            assert_eq!(TextUnderlinePosition::parse(wrong), None, "{wrong}");
+        }
     }
 
     #[test]
@@ -1136,7 +1115,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_in_a_colour_of_its_own_keeps_it_whatever_the_text_is_painted_in() {
+    fn a_line_in_a_colour_of_its_own_keeps_it_but_in_what_the_text_casts() {
         let (red, blue) = (Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0));
         let stated = Partial { text_decoration_color: Some(Some(red)), color: Some(blue), ..under() };
         let paragraph = Paragraph {
@@ -1148,11 +1127,13 @@ mod tests {
         assert_eq!(colors, [blue, red]);
         let recolored = layout.with_span_colors(&[Some(Color::BLACK)]);
         assert_eq!(recolored.decorations, layout.decorations);
-        let mut picture = Picture::new();
-        layout.draw_in(&mut picture, Affine::IDENTITY, Some(&Paint::Solid(Color::BLACK)), true, None);
-        let transcript = picture.transcript();
-        let fills: Vec<&str> = transcript.lines().filter(|line| line.starts_with("fill")).collect();
-        assert!(fills[0].contains("#0000ff") && fills[1].contains("#ff0000"), "{transcript}");
+        for (over_spans, expected) in [(false, ["#0000ff", "#ff0000"]), (true, ["#000000", "#000000"])] {
+            let mut picture = Picture::new();
+            layout.draw_in(&mut picture, Affine::IDENTITY, Some(&Paint::Solid(Color::BLACK)), over_spans, None);
+            let transcript = picture.transcript();
+            let fills = transcript.lines().filter(|line| line.starts_with("fill"));
+            assert!(fills.zip(expected).all(|(line, color)| line.contains(color)), "{over_spans}: {transcript}");
+        }
         // How a line looks is not taken from the text round what asked for it.
         let plain = Paragraph {
             spans: vec![span(1..2, under())],

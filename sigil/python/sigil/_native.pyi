@@ -1036,13 +1036,16 @@ class Paragraph:
     vertical-lr. `paragraph_spacing` is the room between one paragraph and
     the next. `inline_boxes` are the room for what the author draws at each
     U+FFFC of the text, `(width, height, vertical_align)`, the last a CSS
-    name or how far above the baseline the box stands. `text_align_last` is
+    name, how far above the baseline the box stands or that as a percentage
+    of the height of its line. `text_align_last` is
     where the last line of each paragraph sits, auto or an alignment,
     `text_justify` where justified lines open, and `text_box_trim` and
     `text_box_edge` which ends are cut back to the letters and to which of
     their lines, by CSS's names.
     """
     STYLE: ClassVar[list[str]]
+    SPAN_STYLE: ClassVar[list[str]]
+    TEXT_DECORATION_STYLES: ClassVar[list[str]]
     TEXT_ALIGNS: ClassVar[list[str]]
     TEXT_WRAPS: ClassVar[list[str]]
     WRITING_MODES: ClassVar[list[str]]

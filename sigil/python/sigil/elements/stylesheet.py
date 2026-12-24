@@ -38,7 +38,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Iterable, Iterator
 
-from . import border, covering, following, style, transition
+from . import border, covering, following, shorthand, style, transition
 from .asked import changeable, live
 from .clean import same
 from .held import held
@@ -64,7 +64,7 @@ class Rule:
         compounds = parsed(selector)
         read = {}
         try:
-            declared = transition.expanded(border.expanded(declared))
+            declared = shorthand.expanded(declared)
         except (TypeError, ValueError) as problem:
             raise type(problem)(f"in the rule '{selector}': {problem}") from None
         for name, value in declared.items():

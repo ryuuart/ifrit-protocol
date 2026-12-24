@@ -35,12 +35,18 @@ def test_a_style_property_that_does_not_exist_is_refused(instrument):
 def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_every_one(instrument):
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
     stated = {"font_family": instrument, "font_size": 12, "font_weight": 700, "font_style": "italic",
-              "font_stretch": 1.0, "line_height": 1.5,
+              "font_synthesis": "weight", "font_stretch": 1.0, "horizontal_scale": 0.9, "line_height": 1.5,
               "letter_spacing": 1, "word_spacing": 2, "font_variation_settings": '"wght" 650',
               "font_optical_sizing": "none", "font_kerning": "optical", "font_feature_settings": '"liga" 0',
               "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
               "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
-              "color": "#ff0000", "text_decoration": "underline line-through",
+              "font_variant_position": "super", "font_variant_caps": "small-caps",
+              "font_variant_numeric": "oldstyle-nums ordinal", "font_variant_ligatures": "no-common-ligatures",
+              "font_variant_east_asian": "jis78 ruby", "font_variant_emoji": "text", "text_transform": "uppercase",
+              "color": "#ff0000", "text_decoration_line": "underline line-through", "text_decoration_style": "wavy",
+              "text_decoration_color": "currentcolor", "text_decoration_thickness": "10%",
+              "text_underline_offset": "0.1em", "text_underline_position": "under left",
+              "text_decoration_skip_ink": "all",
               "no_line_start": "a", "no_line_end": "b", "hanging_punctuation": "last", "line_margin": (2, 3)}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"}
     assert set(stated) == set(text.STYLE)
@@ -51,6 +57,10 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
                 text.layout("ab", spans=[(0, 1, {name: value})])
         else:
             text.layout("ab", spans=[(0, 1, {name: value})])
+    assert text.SPAN_STYLE == tuple(sigil._native.Paragraph.SPAN_STYLE) == ("vertical_align",)
+    text.layout("ab", spans=[(0, 1, {"vertical_align": "super"})])
+    with pytest.raises(ValueError, match="'vertical_align' is of a span and the text it is in: a whole text does not state it"):
+        text.layout("ab", vertical_align="super")
 
 
 def test_settings_that_cannot_be_read_whole_are_refused_and_normal_is_none(instrument):
@@ -498,7 +508,10 @@ def test_text_in_columns_runs_along_no_path(instrument):
 def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
     line = text.layout("abc", font_size=10, font_family=instrument)
     for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning", "font_style",
-                 "text_decoration", "text_align", "text_wrap", "text_align_last", "text_justify", "text_box_trim",
+                 "font_synthesis", "font_variant_position", "font_variant_caps", "font_variant_numeric",
+                 "font_variant_ligatures", "font_variant_east_asian", "font_variant_emoji", "text_transform",
+                 "text_decoration", "text_decoration_line", "text_decoration_style", "text_underline_position",
+                 "text_decoration_skip_ink", "text_align", "text_wrap", "text_align_last", "text_justify", "text_box_trim",
                  "text_box_edge"):
         with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
             text.layout("abc", **{name: 3})
@@ -617,7 +630,7 @@ def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
     with pytest.raises(ValueError, match="an inline box is not -5 by 5"):
         text.layout("\ufffc", inline_boxes=[text.InlineBox(-5, 5)])
     for distance in (math.inf, math.nan, 1e300):
-        with pytest.raises(ValueError, match="'vertical_align' takes a finite distance above the baseline"):
+        with pytest.raises(ValueError, match="'vertical_align' takes"):
             text.layout("\ufffc", inline_boxes=[text.InlineBox(5, 5, distance)])
 
 
@@ -702,59 +715,177 @@ def test_a_text_overflow_is_a_mark_of_css_or_one_of_the_authors_own(instrument):
             ended(text_overflow=wrong)
 
 
-def test_a_line_under_a_text_is_in_the_colour_of_the_letters_it_is_under(instrument):
-    pen = _pen(60, 12)
-    pen.text(text.layout("abc", font_size=10, font_family=instrument, color="#000000", text_decoration="underline",
-                         spans=[(1, 2, {"color": "#ff0000"})]), 0, 0)
-    lines = [line.split("fill rect ")[1] for line in pen.finish().transcript().splitlines() if "fill rect" in line]
-    # One line of three colours, its height that of the text round the span.
-    assert [line.split(") ")[1].split()[0] for line in lines] == ["#ffffff", "#ff0000", "#ffffff"]
-    assert len({line.split(", ")[1] for line in lines}) == 1
-
-
 def test_a_han_character_stands_no_farther_from_a_letter_than_its_own_width_puts_it():
     # No word asks for room between the two, so none is given.
     han = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'"
     assert text.layout("\u4e2da\u4e2d", font_size=10, font_family=han).width == 26
 
 
-def test_a_text_decoration_draws_the_lines_it_names_and_a_span_that_states_one_states_all_of_its_own():
-    # The face the tests are set in has no height of its own for either line, so this is the machine's.
+def test_a_line_belongs_to_what_asked_for_it_and_runs_on_through_every_span():
     def bars(spans=(), **style):
+        # The face the tests are set in has no thickness of its own for either line, so this is the machine's.
         pen = _pen(400, 120)
+        pen.fill("#0000ff")
         pen.text(text.layout("abc", font_size=100, font_family="sans-serif", spans=spans, **style), 0, 0)
-        return [line.split(" #")[0].strip() for line in pen.finish().transcript().splitlines() if "fill rect" in line]
+        # Where each is and its colour.
+        return [(line.split(")")[0].split("(")[1], next(word for word in line.split() if word.startswith("#")))
+                for line in pen.finish().transcript().splitlines() if "fill rect" in line]
 
-    under, through = bars(text_decoration="underline"), bars(text_decoration="line-through")
-    assert len(under) == len(through) == 1 and under != through
-    both = bars(text_decoration="underline line-through")
-    assert sorted(both) == sorted(under + through) and both == bars(text_decoration=" line-through  underline ")
+    [under], [over], [through] = (bars(text_decoration=line) for line in ("underline", "overline", "line-through"))
+    assert len({under[0], over[0], through[0]}) == 3 and under[1] == "#0000ff"
+    # The two lie under the letters and the third over them.
+    assert bars(text_decoration="line-through  overline underline") == [under, over, through]
     assert bars() == bars(text_decoration="none") == []
-    # A span's lines stand in place of the text's: they are not added to them, and "none" takes them away.
-    assert bars([(0, 3, {"text_decoration": "line-through"})], text_decoration="underline") == through
-    assert bars([(0, 3, {"text_decoration": "none"})], text_decoration="underline line-through") == []
-    for written, named in {"overline": "overline", "underline wavy": "wavy", "underline #ff0000": "#ff0000",
-                           "none underline": "none", "underline underline": "underline underline", "": ""}.items():
-        with pytest.raises(ValueError, match=f"'{named}' is not a line of a 'text_decoration' that is drawn: use none, "
-                                             f"underline, line-through, or 'underline line-through' for both"):
-            bars(text_decoration=written)
+    # A span has the lines of the text whatever it states, in one piece and in their colour, and its own besides.
+    for stated in ({"color": "#ff0000"}, {"text_decoration": "none"}, {"text_decoration_color": "#ff0000"}):
+        assert bars([(1, 2, stated)], text_decoration="underline") == [under]
+    both = bars([(0, 3, {"text_decoration": "line-through #ff0000"})], text_decoration="underline")
+    assert both == [under, (through[0], "#ff0000")]
 
 
-def test_a_font_style_is_normal_or_italic_and_what_no_face_is_set_in_is_refused_by_name(instrument):
-    def recorded(**style):
-        pen = _pen(40, 12)
-        pen.text(text.layout("abc", font_size=10, **style), 0, 0)
+def test_a_text_decoration_states_the_lines_and_how_they_are_drawn_and_what_it_leaves_out_is_as_css_starts_it():
+    def drawn(**style):
+        pen = _pen(400, 120)
+        pen.text(text.layout("abc", font_size=100, font_family="sans-serif", **style), 0, 0)
         return pen.finish().transcript()
 
-    assert recorded(font_family="Helvetica", font_style="normal") == recorded(font_family="Helvetica")
-    for wrong in ("oblique", "oblique 10deg", "slanted"):
-        with pytest.raises(ValueError, match=f"'{wrong}' is not a 'font_style' that is drawn: use normal or italic"):
+    said = dict(text_decoration_line="underline overline", text_decoration_style="double",
+                text_decoration_color="rgb(255 0 0)", text_decoration_thickness="0.04em")
+    whole = drawn(text_decoration="0.04em overline rgb(255 0 0) double underline")
+    assert whole == drawn(**said) and "#ff0000" in whole
+    # The last stated decides, and the shorthand states all four.
+    assert drawn(**said, text_decoration="underline") == drawn(text_decoration="underline")
+    assert drawn(text_decoration="underline", text_decoration_style="dotted") == drawn(text_decoration="dotted underline")
+    assert drawn(text_decoration="underline from-font currentcolor") == drawn(text_decoration="underline")
+    pen = _pen(400, 120)
+    pen.text_style(text_decoration="overline 2px")
+    assert pen.text_layout("abc", font_size=100, font_family="sans-serif", text_decoration="underline").height
+    for written, named in {"blink": "blink", "none underline": "underline", "underline underline": "underline",
+                           "underline red blue": "blue", "underline 1px 2px": "2px"}.items():
+        with pytest.raises(ValueError, match=f"'{named}' is not of a 'text_decoration' beside what else it says: use none, "
+                                             f"or any of underline, overline, line-through, and beside them one of"):
+            drawn(text_decoration=written)
+    with pytest.raises(ValueError, match="a 'text_decoration' says which lines are drawn with a text"):
+        drawn(text_decoration="")
+
+
+def test_a_line_is_as_thick_as_far_off_and_as_whole_as_it_is_told_to_be():
+    def places(content="abag", **style):
+        style = {"font_family": "Sigil Instrument Sans", "font_size": 10, "text_decoration": "underline", **style}
+        layout = text.layout(content, **style)
+        pen = _pen(60, 40)
+        pen.text(layout, 0, 0)
+        found = [line.split("(")[1].split(")")[0] for line in pen.finish().transcript().splitlines() if "fill rect" in line]
+        # From the baseline down.
+        return [tuple(round(float(number) - base, 2) for number, base in zip(each.split(", "), (0, layout.baseline) * 2))
+                for each in found]
+
+    whole = {"text_decoration_skip_ink": "none"}
+    assert places(text_decoration_thickness=2, text_underline_offset=3, **whole) == [(0, 3, 24, 5)]
+    assert places(text_decoration_thickness="20%", text_underline_offset="-0.1em", **whole) == [(0, -1, 24, 1)]
+    # Past the two units and a half the face reaches down, and from there.
+    [(_, top, _, _)] = places(text_underline_position="under", **whole)
+    [(_, moved, _, _)] = places(text_underline_position="under", text_underline_offset=2, **whole)
+    assert top > 1 and moved == pytest.approx(top + 2)
+    # A letter that reaches down into it breaks it, until told otherwise.
+    assert len(places("aga")) == 2 and len(places("aga", **whole)) == 1
+    with pytest.raises(ValueError, match="'text_decoration_thickness' takes a thickness of 0 or more, not -1"):
+        places(text_decoration_thickness=-1)
+    for name, value, refusal in (
+        ("text_decoration_style", "zigzag", "'zigzag' is not a 'text_decoration_style': use solid, double, dotted, dashed or wavy"),
+        ("text_underline_position", "above", "'above' is not a 'text_underline_position': use auto, or one of from-font"),
+        ("text_decoration_skip_ink", "some", "'some' is not a 'text_decoration_skip_ink': use auto, none or all"),
+        ("text_decoration_thickness", "fat", "'fat' is not a thickness of the lines drawn with a text: use auto or from-font"),
+        ("text_underline_offset", "far", "'far' is not how far an underline is moved: use auto"),
+    ):
+        with pytest.raises(ValueError, match=refusal):
+            places(**{name: value})
+
+
+def test_a_font_style_leans_the_letters_by_its_angle_and_what_a_face_lacks_is_made_up_only_where_it_may_be(instrument):
+    def reaches(**style):
+        """How far right each outline of an upright bar goes past where it starts."""
+        return text.layout("H", font_size=10, font_family=instrument, **style).outline().bounds()
+
+    upright = reaches()
+    assert reaches(font_style="normal") == upright
+    assert reaches(font_style="oblique") == reaches(font_style="oblique 14deg") == reaches(font_style="italic") != upright
+    assert reaches(font_style="oblique 0.125turn") == reaches(font_style="oblique 45deg") != reaches(font_style="oblique 20deg")
+    assert reaches(font_style="italic", font_synthesis="weight") == upright == reaches(font_weight=700, font_synthesis="style")
+    assert reaches(font_weight=700, font_synthesis="weight") != upright
+    for wrong in ("oblique 91deg", "oblique 10", "slanted"):
+        with pytest.raises(ValueError, match=f"'{wrong}' is not a 'font_style': use normal, italic, oblique, or oblique and"):
             text.layout("abc", font_style=wrong)
+    with pytest.raises(ValueError, match="'small-caps' is not what may be made up of a face that a family lacks: use none"):
+        text.layout("abc", font_synthesis="small-caps")
     with pytest.raises(TypeError, match="'font_stretch' takes a multiple of the face's normal width, a number such as "
                                         "1.25, not '125%'"):
         text.layout("abc", font_stretch="125%")
     with pytest.raises(ValueError, match="'nowrap' is not a way to wrap text: use wrap, balance or pretty"):
         text.layout("abc", text_wrap="nowrap")
+
+
+def test_a_horizontal_scale_widens_the_letters_and_what_they_advance(instrument):
+    plain, wide = (text.layout("ab", font_size=10, font_family=instrument, horizontal_scale=scale) for scale in (1, 1.5))
+    assert (plain.width, wide.width) == (12, 18)
+    assert wide.outline().bounds()[2] == pytest.approx(plain.outline().bounds()[2] * 1.5)
+    assert wide.height == plain.height
+    with pytest.raises(ValueError, match="'horizontal_scale' takes a finite number of 0 or more, not -1"):
+        text.layout("ab", horizontal_scale=-1)
+
+
+def test_a_face_is_asked_for_its_other_forms_by_the_words_of_css():
+    # Each has small capitals, figures of both kinds, raised figures and ligatures.
+    face = next(filter(text.installed, ("Sigil Instrument Features", "Iowan Old Style")), None)
+    if face is None:
+        pytest.fail("the font 'Sigil Instrument Features' is not installed: run `python assets/fonts/install.py`")
+
+    def glyphs(content="fi 12 abc", **style):
+        return text.layout(content, font_size=10, font_family=face, **style).outline().to_svg()
+
+    plain = glyphs()
+    for name, value, tags in (
+        ("font_variant_caps", "small-caps", '"smcp"'), ("font_variant_numeric", "oldstyle-nums", '"onum"'),
+        ("font_variant_position", "super", '"sups"'), ("font_variant_ligatures", "none", '"liga" 0, "clig" 0, "calt" 0'),
+    ):
+        assert glyphs(**{name: "normal"}) == plain
+        assert glyphs(**{name: value}) == glyphs(font_feature_settings=tags) != plain, name
+    for name in ("font_variant_caps", "font_variant_numeric", "font_variant_ligatures", "font_variant_east_asian",
+                 "font_variant_position", "font_variant_emoji"):
+        with pytest.raises(ValueError, match=f"'tall' is not a '{name}': use normal, "):
+            glyphs(**{name: "tall"})
+
+
+def test_a_text_is_set_in_the_case_asked_for_and_counted_as_it_is_written(instrument):
+    layout = text.layout("stra\u00dfe", font_size=10, font_family=instrument, text_transform="uppercase")
+    # The sharp s is two capitals of one character.
+    assert layout.width == 7 * 6 and layout.text == "stra\u00dfe"
+    assert [glyph.character for glyph in layout.glyphs] == [0, 1, 2, 3, 4, 4, 5]
+    assert layout.outline().to_svg() == text.layout("STRASSE", font_size=10, font_family=instrument).outline().to_svg()
+    with pytest.raises(ValueError, match="'uppercase lowercase' is not a 'text_transform': use none, or one of capitalize"):
+        text.layout("a", text_transform="uppercase lowercase")
+
+
+def test_a_span_stands_above_or_below_its_text_and_a_box_a_share_of_its_line(instrument):
+    def raised(align, **style):
+        layout = text.layout("ab", font_size=30, line_height=2, font_family=instrument, spans=[(1, 2, {"vertical_align": align, **style})])
+        first, second = layout.glyphs
+        return round(first.y - second.y, 3)
+
+    assert raised("baseline") == 0
+    assert (raised("super"), raised("sub"), raised(4), raised("-2px"), raised("50%")) == (10, -6, 4, -2, 30)
+    # An em is times the size of the span, and a percentage of its own line.
+    assert (raised("0.5em", font_size=10), raised("50%", font_size=10)) == (5, 10)
+    assert raised("text-top", font_size=10) > raised("middle", font_size=10) > raised("text-bottom", font_size=10)
+    with pytest.raises(ValueError, match="'high' is not a way a span stands in its line: use baseline, sub, super, "):
+        raised("high")
+
+    def foot(align):
+        layout = text.layout("a\ufffc", font_size=10, line_height=2, font_family=instrument, inline_boxes=[text.InlineBox(5, 5, align)])
+        [box] = layout.inline_boxes
+        return round(layout.lines[0].baseline - box.y - box.height, 3)
+
+    assert (foot("50%"), foot("0.5em"), foot(-3)) == (10, 5, -3)
 
 
 def test_text_runs_from_one_column_into_the_next(instrument):
