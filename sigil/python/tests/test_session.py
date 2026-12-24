@@ -15,7 +15,7 @@ from sigil.session import _FewerCollections
 def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
     calls = []
 
-    @sketch(size=(100, 50), step=0.25)
+    @sketch(size=(100, 50), time_step=0.25)
     class Ordered:
         def setup(self):
             calls.append(("setup", self.context.size, self.context.clock.time))
@@ -62,7 +62,7 @@ def test_a_sketch_is_a_class_whose_settings_are_checked():
         pass
 
     settings = Session(Plain).settings
-    assert settings.size == (20.0, 10.0) and settings.update_step == pytest.approx(0.02)
+    assert settings.size == (20.0, 10.0) and settings.update_time_step == pytest.approx(0.02)
 
 
 @pytest.mark.parametrize("hook, instead", [

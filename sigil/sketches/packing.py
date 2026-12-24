@@ -83,7 +83,7 @@ class Packing:
             graphics.circle(*circle.centre, 2 * circle.radius - 1)  # half a unit of the ground all round it
 
 
-@sketch(size=(1240, 640), capture_at=5.0, step=1 / RATE)
+@sketch(size=(1240, 640), capture_at=5.0, time_step=1 / RATE)
 class PackingSheet:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)

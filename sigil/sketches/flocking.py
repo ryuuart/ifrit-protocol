@@ -78,7 +78,7 @@ class Flight:
     """One panel's birds, and the drawing of them."""
 
     def __init__(self, weights, color):
-        self.birds = physics.Points(step=1 / 60)
+        self.birds = physics.Points(time_step=1 / 60)
         self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=60, life=math.inf), BIRDS)
         self.force = boids(weights, REACH, STEERING)
         self.color = color

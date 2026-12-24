@@ -54,8 +54,8 @@ class Swing:
 
 The decorator's keywords are the sketch's settings (`sigil.Settings`),
 and a keyword that is not one is refused: `size`, `capture_at`,
-`duration`, `fps`, `pixel_ratio`, `step`, `name`, `tags`. `pixel_ratio` is
-the pixels a unit a still is drawn at.
+`duration`, `fps`, `pixel_ratio`, `time_step`, `name`, `tags`. `pixel_ratio`
+is the pixels a unit a still is drawn at.
 
 The class's methods are its lifecycle. Every one is optional and none
 takes an argument:
@@ -78,7 +78,7 @@ is a class that works with no sketch at all:
 
 - `clock`, a `sigil.clock.Clock`: `time` (seconds on the sketch's
   clock), `delta`, `frame` (how many frames were shown before this one),
-  `step`, and `alpha`, how far the moment shown is past the last step as
+  `time_step`, and `alpha`, how far the moment shown is past the last step as
   a fraction of one.
 - `pointer`, a `sigil.pointer.Pointer`: `x`, `y`, `pressed`, `inside`,
   `just_pressed`, `just_released`.
@@ -144,7 +144,8 @@ class Counting:
         return box(text("Steps", font_size=32), text("0", key="count"), background="#101820", color="#e6edf3", padding=40)
 
     def update(self):
-        self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
+        clock = self.context.clock
+        self.context.tree.find("count").set(content=str(round(clock.time / clock.time_step)))
 ```
 
 **A sketch described once.** Where a description is given signals
@@ -259,7 +260,7 @@ once that `draw` probably meant to return them.
 
 The clock is the caller's. Nothing reads the time of day, so the same
 calls give the same frames on any machine. The session owns a fixed step,
-`step` seconds long, one frame at `fps` unless set. Moving the clock to a
+`time_step` seconds long, one frame at `fps` unless set. Moving the clock to a
 time runs `update` once for every whole step that passed, each with
 `clock.delta` the step and `clock.time` at that step; then `draw` runs
 once at the moment shown, with `clock.alpha` set. When the time passed
@@ -3648,7 +3649,7 @@ threads = cloth.positions[cloth.links]                     # both ends of every 
 ```
 
 `advance` is given the seconds that passed and takes whole steps of the
-points' own `step`, a 120th of a second until given; what is left over
+points' own `time_step`, a 120th of a second until given; what is left over
 waits for the next call. So the motion is the same at any frame rate, and
 the same again for the same seeds.
 

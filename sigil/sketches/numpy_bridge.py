@@ -63,7 +63,7 @@ def panel(title: str, detail: str, leaf: Element) -> Element:
     return column(label(title, 12, INK), leaf, label(detail, 11), gap=10)
 
 
-@sketch(size=(WIDTH, HEIGHT), capture_at=5.0, step=1 / STEPS_PER_SECOND)
+@sketch(size=(WIDTH, HEIGHT), capture_at=5.0, time_step=1 / STEPS_PER_SECOND)
 class NumpyBridge:
     def setup(self) -> None:
         self.page = Page(WIDTH, HEIGHT)

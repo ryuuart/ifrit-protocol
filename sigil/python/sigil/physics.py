@@ -102,7 +102,7 @@ class Points:
     row or number a point. Their order holds until points are removed.
     """
 
-    def __init__(self, positions: ArrayLike = (), velocities: ArrayLike = 0.0, *, step: float = 1 / 120,
+    def __init__(self, positions: ArrayLike = (), velocities: ArrayLike = 0.0, *, time_step: float = 1 / 120,
                  iterations: int = 8):
         self.positions: Array = np.empty((0, 2))
         self.velocities: Array = np.empty((0, 2))
@@ -122,7 +122,7 @@ class Points:
         self.stiffness: Array = np.empty(0)
         self._links: NDArray[np.intp] = np.empty((0, 2), dtype=np.intp)
         self._batches: list[NDArray[np.intp]] | None = None
-        self._clock = Clock(step)
+        self._clock = Clock(time_step)
         self._steps = 0
         self._born = 0
         self.add(positions, velocities)
@@ -131,14 +131,14 @@ class Points:
         return len(self.positions)
 
     @property
-    def step(self) -> float:
+    def time_step(self) -> float:
         """Seconds a step lasts."""
-        return self._clock.step
+        return self._clock.time_step
 
     @property
     def time(self) -> float:
         """Seconds of motion taken so far, in whole steps."""
-        return self._steps * self.step
+        return self._steps * self.time_step
 
     @property
     def progress(self) -> Array:
@@ -285,11 +285,12 @@ class Points:
         for _ in self._clock.steps_to(self._clock.time + seconds):
             self._steps += 1
             self._move(forces, constraints)
-            self.ages = self.ages + self.step
+            self.ages = self.ages + self.time_step
             self.keep(self.ages < self.lives)
             for emitter in emitters:
                 # Counted from the start, so a rate that is no whole number a step is kept to.
-                first, last = (math.floor(emitter.rate * steps * self.step) for steps in (self._steps - 1, self._steps))
+                first, last = (math.floor(emitter.rate * steps * self.time_step)
+                               for steps in (self._steps - 1, self._steps))
                 if last > first:
                     self._bear(emitter, (self.time - np.arange(first + 1, last + 1) / emitter.rate).clip(0.0))
 
@@ -308,13 +309,13 @@ class Points:
         # What is slowed in proportion to its speed dies away over the step,
         # and is pushed for the part of the step that is left to it, so no
         # drag is so strong that it turns a point round.
-        slowed = -math.expm1(-slowing * self.step)
-        pushed = slowed / slowing if slowing else self.step
+        slowed = -math.expm1(-slowing * self.time_step)
+        pushed = slowed / slowing if slowing else self.time_step
         self.velocities = (self.velocities * (1.0 - slowed) + push * pushed) * free
-        self.positions = start + self.velocities * self.step
+        self.positions = start + self.velocities * self.time_step
         if len(self._links) or constraints:
             self._constrain(start, constraints)
-            self.velocities = (self.positions - start) / self.step
+            self.velocities = (self.positions - start) / self.time_step
 
     def _constrain(self, start: Array, constraints: tuple[Constraint, ...]) -> None:
         """Moves the points until the links and constraints agree, or the iterations run out."""
@@ -485,7 +486,7 @@ def _unit(rows: Array) -> Array:
 
 
 def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: float | None = None,
-         pins: Iterable[int] | None = None, step: float = 1 / 120, iterations: int = 8) -> Points:
+         pins: Iterable[int] | None = None, time_step: float = 1 / 120, iterations: int = 8) -> Points:
     """A run of ``count`` points from ``(x0, y0)`` to ``(x1, y1)``, each linked to the next.
 
     A ``length`` longer than the way between them hangs slack. ``pins``
@@ -496,7 +497,7 @@ def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: floa
     count = read_count("count", count)
     if length is not None:
         numbers(length=length)
-    points = Points(np.linspace((x0, y0), (x1, y1), count), step=step, iterations=iterations)
+    points = Points(np.linspace((x0, y0), (x1, y1), count), time_step=time_step, iterations=iterations)
     points.connect(np.arange(max(count - 1, 0)), np.arange(1, max(count, 1)),
                    None if length is None else length / max(count - 1, 1))
     points.pinned[list(range(min(count, 1)) if pins is None else pins)] = True
@@ -504,7 +505,7 @@ def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: floa
 
 
 def cloth(x: float, y: float, width: float, height: float, *, columns: int, rows: int,
-          pins: Iterable[int] | None = None, step: float = 1 / 120, iterations: int = 8) -> Points:
+          pins: Iterable[int] | None = None, time_step: float = 1 / 120, iterations: int = 8) -> Points:
     """A rectangle of ``columns`` by ``rows`` points, each linked to those beside, above and below it.
 
     The points run along the top row first and then along each row under
@@ -513,7 +514,7 @@ def cloth(x: float, y: float, width: float, height: float, *, columns: int, rows
     numbers(x=x, y=y, width=width, height=height)
     columns, rows = read_count("columns", columns), read_count("rows", rows)
     across, down = np.meshgrid(np.linspace(x, x + width, columns), np.linspace(y, y + height, rows))
-    points = Points(np.column_stack([across.ravel(), down.ravel()]), step=step, iterations=iterations)
+    points = Points(np.column_stack([across.ravel(), down.ravel()]), time_step=time_step, iterations=iterations)
     index = np.arange(columns * rows).reshape(rows, columns)
     points.connect(index[:, :-1].ravel(), index[:, 1:].ravel())
     points.connect(index[:-1].ravel(), index[1:].ravel())

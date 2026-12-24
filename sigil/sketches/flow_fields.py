@@ -127,7 +127,7 @@ class Deposit:
 
     def __init__(self):
         self.chance = np.random.default_rng(7)
-        self.particles = physics.Points(np.zeros((RIBBONS * BRISTLES, 2)), step=1 / 60)
+        self.particles = physics.Points(np.zeros((RIBBONS * BRISTLES, 2)), time_step=1 / 60)
         self.marks = []  # the steps taken since the last frame shown
         self.wet = Graphics(WIDTH, HEIGHT)
         for ribbon in range(RIBBONS):

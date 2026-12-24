@@ -34,7 +34,7 @@ def move(ball, delta):
 
 # The session steps the clock 240 times a second, so the same time always
 # finds the balls in the same place however far apart frames are.
-@sketch(size=(WIDTH, HEIGHT), capture_at=2.0, step=1 / 240)
+@sketch(size=(WIDTH, HEIGHT), capture_at=2.0, time_step=1 / 240)
 class Bounce:
     def setup(self):
         self.random = random.Random(7)

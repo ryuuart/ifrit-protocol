@@ -65,7 +65,7 @@ COUNTER = """
         def add(self):
             self.count += {step}
 
-    @sketch(size=(10, 10), step=0.1)
+    @sketch(size=(10, 10), time_step=0.1)
     class Counter:
         def setup(self):
             self.tally = Tally()

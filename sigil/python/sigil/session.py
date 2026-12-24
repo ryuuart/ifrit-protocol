@@ -334,7 +334,7 @@ class Session:
 
     def _context(self) -> Context:
         width, height = self.settings.size
-        return Context(Clock(self.settings.update_step), Pointer(), Keys(), Size(width, height),
+        return Context(Clock(self.settings.update_time_step), Pointer(), Keys(), Size(width, height),
                        Graphics(width, height))
 
     # -- the lifecycle -----------------------------------------------------
@@ -403,7 +403,7 @@ class Session:
         width, height = self.settings.size
         if Size(width, height) != self.context.size:
             self.context._resize(Size(width, height))
-        self.context.clock.restep(self.settings.update_step)
+        self.context.clock.restep(self.settings.update_time_step)
 
     def _call(self, name: str):
         method = getattr(self.instance, name, None)

@@ -38,7 +38,7 @@ def test_the_same_seconds_give_the_same_motion_at_any_frame_rate():
 
 
 def test_what_is_left_of_a_step_waits_for_the_next_call():
-    points = Points([(0, 0)], (100, 0), step=0.1)
+    points = Points([(0, 0)], (100, 0), time_step=0.1)
     points.advance(0.05)
     assert (points.time, *points.positions[0]) == (0, 0, 0)
     points.advance(0.05)
@@ -63,7 +63,7 @@ def test_each_stock_force_accelerates_points_as_it_says():
 
 
 def test_any_function_of_positions_and_velocities_is_a_force_and_they_add_up():
-    points = Points([(0, 0), (0, 0)], step=0.01)
+    points = Points([(0, 0), (0, 0)], time_step=0.01)
     points.advance(1, lambda positions, velocities: [(6, 0), (0, 6)], physics.gravity(4))
     np.testing.assert_allclose(points.velocities, [(6, 4), (0, 10)])
 
@@ -265,7 +265,7 @@ def test_a_point_that_holds_pulls_the_rest_to_where_it_is_put():
 def test_a_link_may_be_a_range_that_acts_only_outside_it():
     points = Points([(0, 0), (4, 0), (0, 50), (15, 50), (0, 90), (90, 90)])
     points.connect([0, 2, 4], [1, 3, -1], (10, 20))
-    points.advance(points.step)
+    points.advance(points.time_step)
     np.testing.assert_allclose(lengths(points), [10, 15, 20])
     np.testing.assert_allclose(points.positions[:2, 0], [-3, 7])
 
