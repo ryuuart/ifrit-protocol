@@ -23,8 +23,9 @@ from sigil.elements import Shadow, box, linear_gradient, paint, radial_gradient,
 from sigil.text import layout
 
 WORD, SIZE = "CHROME", 76
+LEADING = 1.19  # The height of every line, times its size.
 TYPE = dict(font_family="Helvetica Neue, Inter, Arial Black, Helvetica", font_size=SIZE, font_weight=700,
-            letter_spacing=1.5, line_height=1.19)
+            letter_spacing=1.5, line_height=LEADING)
 PADDING = 18  # between the word and the edge of its plate
 FOLD = 0.58
 TINT = "#1e8fff"
@@ -49,11 +50,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(":root", background=linear_gradient((0.129, 0.137, 0.157), (0.086, 0.090, 0.106)), color=PALE,
-         font_family="'Helvetica Neue', Inter, Helvetica, Arial", line_height=1.19),
+         font_family="'Helvetica Neue', Inter, Helvetica, Arial", line_height=LEADING),
     rule(".stage", padding=(34, 60, 29)),
     rule(".header", gap=6),
     rule(".header.ruled", border_color=FAINT, padding_bottom=8, margin_bottom=8),
-    rule(".title", font_size=26, letter_spacing=0.2, line_height=1.19),
+    rule(".title", font_size=26, letter_spacing=0.2, line_height=LEADING),
     rule(".subtitle", font_size=12, letter_spacing=0.2, color=FAINT),
     rule(".footer", font_size=11, letter_spacing=0.2, color=FAINT),
     rule(".footer.ruled", border_color=FAINT, padding_top=8),
@@ -61,14 +62,21 @@ STYLESHEET = [
     rule(".finish", gap=9),
     rule(".name", font_size=11, letter_spacing=2),
     rule(".specimen", gap=8),
+    rule(".words", gap=3),
     rule(".label", font_size=10.5, letter_spacing=1),
     rule(".caption", font_size=10.5, letter_spacing=0.2, color=FAINT),
+    # Half of the line lies under the letters' own fill, so 0.65 of it shows round them.
     rule(".word", text_stroke="1.3px #162331", paint_order="stroke"),
 ]
 
 
 def sheet(program, **uniforms):
-    """What a program shades over the element's own box, seen through its outline."""
+    """What a program shades over the element's own box, seen through its outline.
+
+    Given to ``paint.fill`` or a ``background``, a program is made at the
+    size of the whole surface and the element is a window onto it. Shown
+    as an image, it is made at the size of the element.
+    """
     def step(graphics, placed):
         _, _, width, height = placed.bounds
         with graphics.layer(clip=placed.outline):
@@ -78,13 +86,22 @@ def sheet(program, **uniforms):
 
 
 def edge(color, x, y, blur):
-    """A soft line along the inside of the outline, wide enough to reach in all round, moved by ``x`` and ``y``."""
+    """A soft line along the outline, moved by ``x`` and ``y`` and cut to what falls inside.
+
+    An inset ``Shadow``, and so ``paint.bevel``, is cast from one side and
+    all but gone at the side it moves toward. A line has a width of its
+    own, half of it to each side of the outline, so it shows there as
+    well, and a letter is edged all round.
+    """
+    # Its fade and its move are added, so neither uses up the width; the least fade is a unit, to leave a line at all.
+    width = max(blur, 1) + max(abs(x), abs(y))
+
     def step(graphics, placed):
         with graphics.layer(clip=placed.outline), graphics.layer(blur=blur / 2):
             graphics.translate(x, y)
             graphics.no_fill()
             graphics.stroke(color)
-            graphics.stroke_weight(max(blur, 1) + max(abs(x), abs(y)))
+            graphics.stroke_weight(width)
             graphics.path(placed.outline)
 
     return step
@@ -143,7 +160,7 @@ FINISHES = {
 
 
 def specimen(label, caption, content):
-    return box(text(label, classes="label"), text(caption, classes="caption", margin_top=-5), content,
+    return box(box(text(label, classes="label"), text(caption, classes="caption"), classes="words"), content,
                classes="specimen")
 
 
