@@ -11,13 +11,14 @@ use parley::BreakReason;
 
 use crate::adjust::{Adjustments, Due, Half};
 use crate::bounds::{Gives, is_letter};
+use crate::hanging::Outermost;
 use crate::initial::{Initial, Opening, Sinking, Stood};
 use crate::justify::is_separator;
 use crate::narrowing::Widened;
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
 use crate::tabs::{Tabbed, Tabs};
-use crate::{HangingEnd, HangingPunctuation, HyphenateLimitZone, JustificationLimits, Layout, Paragraph, TextIndent, hanging, hyphen};
+use crate::{HangingEnd, HangingMarks, HangingPunctuation, HyphenateLimitZone, JustificationLimits, Layout, Paragraph, TextIndent, hanging, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -78,6 +79,10 @@ pub(crate) struct Piece {
     /// Whether it ends within a word that is broken only where no line has
     /// room for it.
     within: bool,
+    /// Its first character and its last, the space after it not among them. One
+    /// that breaks a word ends in a hyphen, whatever is drawn for one.
+    first: Outermost,
+    final_mark: Outermost,
     /// Whether a line must end after it.
     last: bool,
     /// What of it gives where a line that holds it is justified: its spaces are
@@ -197,6 +202,14 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 hyphen.width - own.map(|cluster| cluster.advance()).sum::<f32>() - widened.at(hyphen.at)
             });
             let (gives, joint) = gives(range.clone());
+            let broken = !last && piece.ends_with(hyphen::SOFT_HYPHEN);
+            let final_mark = if broken {
+                let own = || line.runs().flat_map(|run| run.clusters().filter(|cluster| cluster.text_range().start == end_start).map(|cluster| cluster.advance()).collect::<Vec<_>>());
+                let width = adjustments.hyphen_after(&range).map_or_else(|| own().sum::<f32>(), |hyphen| hyphen.width);
+                Outermost { character: Some('-'), width }
+            } else {
+                Outermost { character: end, width: end.map_or(0.0, |end| joined(end_start..end_start + end.len_utf8())) + back }
+            };
             // 3. Take the joined widths from the first setting by the
             //    piece's bytes, and the ending width from this one.
             Piece {
@@ -219,7 +232,12 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 opens: edge(first, range.start, hanging::is_opening),
                 closes: edge(end, end_start, hanging::is_closing) + if end.is_some_and(hanging::is_closing) { back } else { 0.0 },
                 stops: edge(end, end_start, hanging::is_stop) + if end.is_some_and(hanging::is_stop) { back } else { 0.0 },
-                broken: !last && piece.ends_with(hyphen::SOFT_HYPHEN),
+                broken,
+                first: Outermost {
+                    character: first,
+                    width: first.map_or(0.0, |first| joined(range.start..range.start + first.len_utf8())),
+                },
+                final_mark,
                 within: line.break_reason() == BreakReason::Emergency,
                 last,
                 gives,
@@ -254,6 +272,7 @@ struct Edges<'a> {
     indent: TextIndent,
     last_indent: f32,
     punctuation: HangingPunctuation,
+    marks: &'a HangingMarks,
     /// Whether the paragraph is the text's first, and its last.
     opens_text: bool,
     ends_text: bool,
@@ -290,8 +309,10 @@ impl Edges<'_> {
                 if whole > width + 0.01 { pieces[to - 1].stops } else { 0.0 }
             }
         };
-        // No character is both a stop and a bracket, so one of them is zero.
-        (before, last + after)
+        // No character is both a stop and a bracket, so one of them is zero. One
+        // that hangs whole does not hang by its share too.
+        let share = |whole: f32, share: f32| if whole > 0.0 { whole } else { share };
+        (share(before, self.marks.before(pieces[from].first)), share(last + after, self.marks.after(pieces[to - 1].final_mark)))
     }
 
     /// How long that line is, its indent and what its tabs take on to their
@@ -609,6 +630,7 @@ impl<'a> Pieces<'a> {
             indent: paragraph.text_indent,
             last_indent: paragraph.last_line_indent,
             punctuation: paragraph.hanging_punctuation,
+            marks: &paragraph.hanging_marks,
             opens_text: true,
             ends_text: true,
             insets: &[],
@@ -694,6 +716,7 @@ impl Paragraph {
                 indent: self.text_indent,
                 last_indent: self.last_line_indent,
                 punctuation: self.hanging_punctuation,
+                marks: &self.hanging_marks,
                 opens_text: before == 0,
                 ends_text: before + paragraph.len() == pieces.len(),
                 insets: &insets,
@@ -755,13 +778,10 @@ impl Paragraph {
     /// is as wide as the widest.
     pub(crate) fn layout_adjusted(&self, shaped: &mut Shaped, initials: &[Initial]) -> Layout {
         let natural = self.width.is_none().then(|| self.natural_width(shaped, initials));
-        let mut layout = match (natural, self.hanging_punctuation.is_none()) {
+        let mut layout = match (natural, self.hangs()) {
             // Nothing hangs past an edge that is where the text ends.
-            (Some(width), false) => {
-                let punctuation = HangingPunctuation::default();
-                Paragraph { hanging_punctuation: punctuation, ..self.clone() }.layout_chosen(shaped, width, initials)
-            }
-            (Some(width), true) => self.layout_chosen(shaped, width, initials),
+            (Some(width), true) => self.hanging_none().layout_chosen(shaped, width, initials),
+            (Some(width), false) => self.layout_chosen(shaped, width, initials),
             (None, _) => self.layout_chosen(shaped, self.width.unwrap_or(f32::MAX), initials),
         };
         layout.width =
@@ -776,7 +796,7 @@ impl Paragraph {
             return f32::MAX;
         }
         let (set, pieces, adjustments) = shaped.measured(&self.text);
-        let own = Paragraph { hanging_punctuation: HangingPunctuation::default(), ..self.clone() };
+        let own = self.hanging_none();
         let mut pieces = Pieces::new(pieces, &own, adjustments, set.is_rtl());
         // Each paragraph is a line.
         let mut sinking = Sinking::new(self, initials);

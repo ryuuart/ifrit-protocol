@@ -38,7 +38,7 @@ impl Paragraph {
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();
             let plain = self.last_line_indent == 0.0
-                && self.hanging_punctuation.is_none()
+                && !self.hangs()
                 && !self.limits_hyphenated_lines()
                 && self.bounds().is_none()
                 && besides.is_empty()

@@ -18,7 +18,7 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, InlineBox, JustificationLimits, Layout,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingMarks, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, InlineBox, JustificationLimits, Layout,
     OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextAutospace, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
@@ -562,6 +562,9 @@ pub struct Paragraph {
     /// The marks that stand past the edges of the lines, or of the stretches of
     /// a flow. Text whose lines have no edge to be set to hangs none.
     pub hanging_punctuation: HangingPunctuation,
+    /// How much of each mark stands past the edge of any line it is at, besides
+    /// those `hanging_punctuation` has stand past it whole.
+    pub hanging_marks: HangingMarks,
     /// The most lines one after another that end where a word breaks, and `None`
     /// for any number. A word that is all there is on its line breaks still.
     pub hyphenate_limit_lines: Option<usize>,
@@ -630,7 +633,7 @@ impl Paragraph {
                 let width = self.width.unwrap_or_else(|| hand.shaped(self, fonts, |shaped| self.natural_width(shaped, &initials)));
                 let mut column = Block { width, height: None };
                 // Nothing hangs past an edge that is where the text ends.
-                let own = Paragraph { hanging_punctuation: HangingPunctuation::default(), ..self.clone() };
+                let own = self.hanging_none();
                 let mut layout = own.set_in(hand, fonts, &mut column);
                 if let Some(width) = self.width {
                     layout.width = width;
@@ -650,7 +653,7 @@ impl Paragraph {
     /// What breaks the lines of the text set to its `width`.
     pub(crate) fn breaking(&self) -> Breaking {
         match self.width {
-            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() || self.limits_hyphenated_lines() || self.bounds().is_some() => Breaking::Chosen(width),
+            Some(width) if self.wrap != Wrap::Wrap || self.hangs() || self.limits_hyphenated_lines() || self.bounds().is_some() => Breaking::Chosen(width),
             _ if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) => Breaking::Filled,
             _ => Breaking::Parley,
         }

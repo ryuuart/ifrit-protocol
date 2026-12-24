@@ -750,6 +750,14 @@ are those of the CSS `hanging-punctuation` property. In a flow they stand past
 the edges of each stretch, and count in no width the layout says it has. Text
 with no width to be set to has no edge for them to hang past.
 
+`Paragraph::hanging_marks` is a table of an author's own: for each mark in a
+`HangingMarks`, the share of its width that stands before any line it starts and
+the share that stands after any it ends, so half of a hyphen or a little of a
+quote is past an edge that then looks straight. A share below nothing stands a
+letter in from the edge. A line that breaks a word ends in a `-` to the table,
+whatever is drawn there, and a mark `hanging_punctuation` hangs whole does not
+hang by its share too. CSS has no word for it.
+
 ## Room between characters
 
 `Kerning::Optical` measures instead of asking the face's table: each pair of

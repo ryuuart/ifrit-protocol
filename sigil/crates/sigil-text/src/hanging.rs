@@ -4,6 +4,8 @@
 use icu_properties::CodePointMapData;
 use icu_properties::props::GeneralCategory;
 
+use crate::Paragraph;
+
 /// Which marks hang past the edges of a line. The names are those of the
 /// CSS `hanging-punctuation` property. The default hangs none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -50,6 +52,70 @@ impl HangingPunctuation {
 
     pub(crate) fn is_none(self) -> bool {
         self == Self::default()
+    }
+}
+
+/// How much of each mark stands past the edge of a line it is at, in the measure
+/// of whoever sets the text: half of a hyphen, a third of a quote. The default
+/// has none hang.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HangingMarks {
+    /// By character, each once.
+    marks: Vec<(char, (f32, f32))>,
+}
+
+impl HangingMarks {
+    /// Each mark with the share of its width that stands before a line it starts
+    /// and the share that stands after one it ends, from nothing to all of it, or
+    /// below nothing for one that stands in from the edge. Of a mark that is given
+    /// twice the later says.
+    pub fn new(marks: impl IntoIterator<Item = (char, f32, f32)>) -> Self {
+        let share = |share: f32| if share.is_finite() { share.clamp(-1.0, 1.0) } else { 0.0 };
+        let mut own: Vec<(char, (f32, f32))> =
+            marks.into_iter().map(|(mark, before, after)| (mark, (share(before), share(after)))).collect();
+        own.reverse();
+        own.sort_by_key(|(mark, _)| *mark);
+        own.dedup_by_key(|(mark, _)| *mark);
+        Self { marks: own }
+    }
+
+    /// Whether no mark is in it.
+    pub fn is_empty(&self) -> bool {
+        self.marks.is_empty()
+    }
+
+    fn of(&self, character: Option<char>) -> (f32, f32) {
+        let found = character.and_then(|character| self.marks.binary_search_by_key(&character, |(mark, _)| *mark).ok());
+        found.map_or((0.0, 0.0), |at| self.marks[at].1)
+    }
+
+    /// How much of a line's first character stands before it.
+    pub(crate) fn before(&self, first: Outermost) -> f32 {
+        self.of(first.character).0 * first.width
+    }
+
+    /// How much of its last stands after it.
+    pub(crate) fn after(&self, last: Outermost) -> f32 {
+        self.of(last.character).1 * last.width
+    }
+}
+
+/// The character at one end of a line, and how wide it is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Outermost {
+    pub character: Option<char>,
+    pub width: f32,
+}
+
+impl Paragraph {
+    /// Whether anything of this text may stand past the edges of its lines.
+    pub(crate) fn hangs(&self) -> bool {
+        !self.hanging_punctuation.is_none() || !self.hanging_marks.is_empty()
+    }
+
+    /// This text with nothing past the edges of its lines.
+    pub(crate) fn hanging_none(&self) -> Paragraph {
+        Paragraph { hanging_punctuation: HangingPunctuation::default(), hanging_marks: HangingMarks::default(), ..self.clone() }
     }
 }
 
@@ -212,5 +278,39 @@ mod tests {
         clamped.ellipsis = Some("-".into());
         let layout = clamped.layout(&mut fonts());
         assert_eq!((layout.lines.len(), layout.lines[0].width), (2, 43.0));
+    }
+
+    #[test]
+    fn a_mark_stands_past_an_edge_by_the_share_of_it_the_table_says() {
+        let marked = |text: &str, width, marks: &[(char, f32, f32)]| {
+            let own = paragraph(text, width, "none");
+            let own = Paragraph { hanging_marks: HangingMarks::new(marks.iter().copied()), ..own };
+            let layout = own.layout(&mut fonts());
+            let flowed = own.layout_in(&mut fonts(), &mut Block { width, height: None });
+            assert_eq!((&flowed.lines, flowed.glyphs()), (&layout.lines, layout.glyphs()));
+            lines(&layout)
+        };
+        // A hyphen is four wide, and twenty hold three letters and half of it.
+        let half = [('-', 0.0, 0.5)];
+        assert_eq!(marked("aaa-aaa", 20.0, &half), [(0, 0.0, 22.0), (4, 0.0, 18.0)]);
+        assert_eq!(marked("aaa\u{ad}aaa", 20.0, &half), [(0, 0.0, 22.0), (5, 0.0, 18.0)]);
+        // Any line, at either end, and one that stands in from the edge.
+        let quotes = [('(', 0.75, 0.0), (')', 0.0, 0.5), ('.', 0.0, 1.0), ('a', -0.5, 0.0)];
+        assert_eq!(marked("(bb) (bb).", 20.0, &quotes), [(0, -3.0, 20.0), (5, -3.0, 24.0)]);
+        assert_eq!(marked("a", 20.0, &quotes), [(0, 3.0, 6.0)]);
+        // The later of two says, and no more than all of a mark hangs.
+        assert_eq!(marked("b.", 20.0, &[('.', 0.0, 0.5), ('.', 0.0, 9.0)]), [(0, 0.0, 10.0)]);
+    }
+
+    #[test]
+    fn a_mark_that_hangs_whole_hangs_by_no_share_and_an_edge_there_is_none_of_has_nothing_past_it() {
+        let table = HangingMarks::new([('.', 0.0, 0.5)]);
+        let mut own = Paragraph { hanging_marks: table, align: Align::End, ..paragraph("bb.", 20.0, "force-end") };
+        assert_eq!(lines(&own.layout(&mut fonts())), [(0, 8.0, 16.0)]);
+        own.hanging_punctuation = HangingPunctuation::default();
+        assert_eq!(lines(&own.layout(&mut fonts())), [(0, 6.0, 16.0)]);
+        own.width = None;
+        let layout = own.layout(&mut fonts());
+        assert_eq!((lines(&layout), layout.width), (vec![(0, 0.0, 16.0)], 16.0));
     }
 }

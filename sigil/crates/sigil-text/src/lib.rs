@@ -76,7 +76,7 @@ pub use emoji::FontVariantEmoji;
 pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;
 pub use frames::Frames;
-pub use hanging::{HangingEnd, HangingPunctuation};
+pub use hanging::{HangingEnd, HangingMarks, HangingPunctuation};
 pub use hyphen::{HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, SOFT_HYPHEN, hyphenate};
 pub use indent::TextIndent;
 pub use initial::{InitialLetter, InitialLetterSink, InitialLetterWrap};
