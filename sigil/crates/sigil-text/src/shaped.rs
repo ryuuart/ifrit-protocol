@@ -736,17 +736,19 @@ impl ShapedParagraph {
             Some(mut whole) => whole.widest_part(fonts),
             None => self.widest_part(fonts),
         };
-        self.measure(Some(least), fonts).unwrap_or_else(|| {
+        let (width, height) = self.measure(Some(least), fonts).unwrap_or_else(|| {
             let set = self.layout(Some(least), fonts);
             (set.width, set.height)
-        })
+        });
+        // The widest part may be one past the last line that is set.
+        if self.paragraph.writing_mode.is_vertical() { (width, height.max(least)) } else { (width.max(least), height) }
     }
 
     /// How long the longest line is, its indent included, with a line for
-    /// every part that is not broken.
+    /// every part that is not broken, those past the last it may have too.
     fn widest_part(&mut self, fonts: &mut Fonts) -> f32 {
         let own = self.rewritten.as_ref().map_or(&self.paragraph, |own| &own.paragraph);
-        let own = Paragraph { width: Some(0.0), ..own.clone() };
+        let own = Paragraph { width: Some(0.0), max_lines: None, ellipsis: None, ..own.clone() };
         let set = own.layout_held(&mut self.hand, fonts);
         let inset = set.lines.iter().map(|line| line.inset).fold(0.0, f32::max);
         let long = |line: &crate::Line| {

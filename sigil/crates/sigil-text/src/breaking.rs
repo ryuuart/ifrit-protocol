@@ -200,6 +200,22 @@ mod tests {
     }
 
     #[test]
+    fn a_text_cut_short_is_as_narrow_as_all_of_it() {
+        for (max_lines, text) in [(1, "aaa bbbbbbbb"), (1, "aaa bbbbbbbb c"), (2, "aaa bb bbbbbbbb")] {
+            for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+                let own = paragraph(text, 0.0, Style::default());
+                let own = Paragraph { wrap, max_lines: Some(max_lines), ellipsis: Some(".".into()), ..own };
+                let least = |own: &Paragraph| ShapedParagraph::new(own.clone()).least_size(&mut fonts());
+                assert_eq!(least(&own).0, 48.0, "{text:?} {wrap:?}");
+                // As tall as the lines it has.
+                let set = Paragraph { width: Some(48.0), ..own.clone() }.layout(&mut fonts());
+                assert_eq!(least(&own).1, set.height, "{text:?} {wrap:?}");
+                assert_eq!(least(&Paragraph { writing_mode: WritingMode::VerticalRl, ..own }).1, 48.0, "{text:?} {wrap:?}");
+            }
+        }
+    }
+
+    #[test]
     fn text_that_does_not_wrap_breaks_only_where_it_says() {
         let nowrap = Style { text_wrap_mode: TextWrapMode::Nowrap, ..Style::default() };
         for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
