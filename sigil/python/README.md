@@ -1322,7 +1322,8 @@ zero is none.
 
 What an element cannot declare is refused when a tree mounts it, because
 that is when its layout is known: the refusal names the layout, the kind
-of element, and every name that would have been taken. A paint or type
+of element, and every name that would have been taken, or says of
+`vertical_align` and `initial_letter` that a span states them. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
 font_size="big")` is refused by `text`. So is a `background`, `border_color` or

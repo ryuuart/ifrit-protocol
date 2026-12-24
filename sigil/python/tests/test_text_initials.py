@@ -69,10 +69,18 @@ def test_an_initial_is_of_a_span_and_is_refused_where_it_is_written(lines):
     for wrong in ((3, 2), True):
         with pytest.raises(TypeError, match="'initial_letter' takes how many lines tall it is, such as 3, or that and the line"):
             span("a", initial_letter=wrong)
-    for described, sheet in ((shown("a", initial_letter=3), ()), (box(initial_letter=3), ()),
-                             (shown("a", classes="a"), [rule(".a", initial_letter=3)])):
-        with pytest.raises(TypeError, match="'initial_letter' is not something a (text|box) declares"):
-            Tree(20, 20, stylesheet=sheet).render(described)
+
+
+def test_a_word_of_a_span_alone_is_refused_on_an_element_and_by_a_rule_saying_that_a_span_states_it():
+    for name, value in dict(initial_letter=3, vertical_align="super").items():
+        for described, sheet, kind in ((shown("a", **{name: value}), (), "text"), (box(**{name: value}), (), "box"),
+                                       (box(padd=2, **{name: value}), (), "box"),
+                                       (shown("a", classes="a"), [rule(".a", **{name: value})], "text")):
+            with pytest.raises(TypeError) as refused:
+                Tree(20, 20, stylesheet=sheet).render(described)
+            assert str(refused.value).endswith(
+                f"'{name}' is of a span and the text it is in, and a {kind} does not state it under BoxLayout: a span "
+                f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
 
 
 def test_a_tree_shows_an_initial_as_a_layout_has_it_and_a_tree_kept_as_a_new_one(lines, instrument):

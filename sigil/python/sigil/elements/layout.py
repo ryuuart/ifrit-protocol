@@ -122,6 +122,10 @@ class Layout:
         if not unknown:
             return
         layout, kind = type(self).__name__, element.kind
+        for name in typesetting.SPAN_STYLE:
+            if name in unknown:
+                raise TypeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it under "
+                                f"{layout}: a span among the parts of a text does, such as text(span('a', {name}=...), 'b')")
         names = sorted(self.settings())
         takes = f"{layout} takes {', '.join(names)}" if names else f"{layout} takes no settings"
         raise TypeError(f"{', '.join(repr(name) for name in sorted(unknown))} is not something a {kind.name} "
