@@ -12,11 +12,11 @@ use parley::{
 use sigil_core::Color;
 
 use crate::Kinsoku;
-use crate::adjust::{Adjustments, EdgeMarks};
+use crate::adjust::{Adjustments, Due};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
+    Block, FontSmooth, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     OverflowWrap, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
     TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, inline, unicode,
 };
@@ -147,6 +147,8 @@ pub struct Style {
     pub text_wrap_mode: TextWrapMode,
     /// What becomes of the white space of the text.
     pub white_space_collapse: WhiteSpaceCollapse,
+    /// How far apart the stops are that a tab goes on to.
+    pub tab_size: TabSize,
     /// How the characters of a column stand.
     pub text_orientation: TextOrientation,
     /// Which characters of a column are set across it in the room of one.
@@ -195,6 +197,7 @@ impl Default for Style {
             overflow_wrap: OverflowWrap::Normal,
             text_wrap_mode: TextWrapMode::Wrap,
             white_space_collapse: WhiteSpaceCollapse::Preserve,
+            tab_size: TabSize::default(),
             text_orientation: TextOrientation::Mixed,
             text_combine_upright: TextCombineUpright::None,
             font_smooth: FontSmooth::Auto,
@@ -240,6 +243,7 @@ impl Style {
             overflow_wrap,
             text_wrap_mode,
             white_space_collapse,
+            tab_size,
             text_orientation,
             text_combine_upright,
             font_smooth,
@@ -280,6 +284,7 @@ pub struct Partial {
     pub overflow_wrap: Option<OverflowWrap>,
     pub text_wrap_mode: Option<TextWrapMode>,
     pub white_space_collapse: Option<WhiteSpaceCollapse>,
+    pub tab_size: Option<TabSize>,
     pub text_orientation: Option<TextOrientation>,
     pub text_combine_upright: Option<TextCombineUpright>,
     pub font_smooth: Option<FontSmooth>,
@@ -484,20 +489,20 @@ impl Paragraph {
     }
 
     /// [`Paragraph::read`] of text whose lines were broken to be given the
-    /// `adjustments`, with them given, and to the `marks` at the edges of
-    /// each line what is due to them.
+    /// `adjustments`, with them given, and to each line what is in `dues` for
+    /// it.
     pub(crate) fn read_adjusted(
         &self,
         set: &parley::Layout<Ink>,
         adjustments: &Adjustments,
-        marks: &[EdgeMarks],
+        dues: &[Due],
     ) -> Layout {
         let mut layout = Layout::read(set, &self.text);
         let mut given = vec![0.0; layout.lines.len()];
         if !adjustments.is_empty() {
             for (line, given) in given.iter_mut().enumerate() {
-                let marks = marks.get(line).copied().unwrap_or_default();
-                *given = adjustments.give(&mut layout, line, marks, set.is_rtl());
+                let nothing = Due::default();
+                *given = adjustments.give(&mut layout, line, dues.get(line).unwrap_or(&nothing), set.is_rtl());
             }
         }
         if self.opens_characters() {
@@ -532,7 +537,7 @@ impl Paragraph {
             let raises = self.raises(context, scratch);
             inline::center_in_column(&mut set, &self.raised_boxes(&raises, context, scratch));
         }
-        (set, Adjustments::new(kerns, hyphens, halves))
+        (set, Adjustments::new(kerns, hyphens, halves, self.tabs(context, scratch)))
     }
 
     /// The text shaped, with its letter spacing where it is `spaced`.

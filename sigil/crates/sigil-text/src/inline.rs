@@ -208,6 +208,17 @@ mod tests {
     }
 
     #[test]
+    fn a_box_takes_its_width_of_the_line_however_lines_are_chosen() {
+        // With the box the first line is thirty-six wide, and with the word
+        // after it fifty-four.
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            let text = Paragraph { width: Some(50.0), wrap, ..paragraph("aaa \u{FFFC} bbb ccc", &[sized(12.0, 5.0)]) };
+            let starts: Vec<usize> = text.layout(&mut fonts()).lines.iter().map(|line| line.text.start).collect();
+            assert_eq!(starts, [0, 8], "{wrap:?}");
+        }
+    }
+
+    #[test]
     fn a_line_breaks_beside_a_box_whatever_stands_there_but_a_character_that_joins() {
         // Three letters, a space and the box fill thirty-three, and what is
         // after it has no room.

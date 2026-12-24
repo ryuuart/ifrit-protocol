@@ -41,6 +41,7 @@ mod synthesis;
 #[cfg(test)]
 mod testing;
 mod trim;
+mod tabs;
 mod unicode;
 mod units;
 mod vertical;
@@ -71,5 +72,6 @@ pub use spacing::SpacingTrim;
 pub use standing::{TextCombineUpright, TextOrientation};
 pub use trim::{OverEdge, TextBoxEdge, TextBoxTrim, UnderEdge};
 pub use vertical::WritingMode;
+pub use tabs::TabSize;
 pub use whitespace::WhiteSpaceCollapse;
 pub use wrap::Wrap;

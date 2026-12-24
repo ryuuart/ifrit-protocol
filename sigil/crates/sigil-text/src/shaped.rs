@@ -26,7 +26,7 @@ use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::rewriting::Rewritten;
 use crate::wrap::{Piece, pieces};
-use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify, VerticalAlign};
+use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextJustify, VerticalAlign};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
 /// the units a kept text is weighed in. A behavioural constant: it bounds
@@ -212,6 +212,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         overflow_wrap,
         text_wrap_mode,
         white_space_collapse,
+        tab_size,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
@@ -231,7 +232,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
-        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse),
+        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, exact_tab_size(*tab_size)),
         (*font_variant_position, lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
     )
 }
@@ -259,6 +260,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         overflow_wrap,
         text_wrap_mode,
         white_space_collapse,
+        tab_size,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
@@ -281,9 +283,16 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
-        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse),
+        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, tab_size.map(exact_tab_size)),
         (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
+}
+
+fn exact_tab_size(size: TabSize) -> (u8, u32) {
+    match size {
+        TabSize::Spaces(spaces) => (0, spaces.to_bits()),
+        TabSize::Length(length) => (1, length.to_bits()),
+    }
 }
 
 fn exact_line_height(height: LineHeight) -> (u8, u32) {

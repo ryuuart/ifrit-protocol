@@ -9,6 +9,7 @@
 use std::ops::Range;
 
 use crate::hyphen::{Hyphen, SOFT_HYPHEN};
+use crate::tabs::Tab;
 use crate::{Layout, Run};
 
 /// The room a pair of letters is given, or loses when below zero.
@@ -33,17 +34,19 @@ pub(crate) struct Half {
     pub halved: bool,
 }
 
-/// What the marks at the two edges of one line are given of their blank
-/// halves, or lose when below zero, each by the byte it starts at.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct EdgeMarks {
+/// What one line is given that depends on where its text stands on it, or
+/// loses when below zero, each by the byte it is given to: the marks at its two
+/// edges, of their blank halves, and its tabs.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Due {
     pub start: Option<(usize, f32)>,
     pub end: Option<(usize, f32)>,
+    pub tabs: Vec<(usize, f32)>,
 }
 
-impl EdgeMarks {
-    pub(crate) fn width(self) -> f32 {
-        [self.start, self.end].into_iter().flatten().map(|(_, by)| by).sum()
+impl Due {
+    pub(crate) fn width(&self) -> f32 {
+        self.start.iter().chain(&self.end).chain(&self.tabs).map(|(_, by)| by).sum()
     }
 }
 
@@ -55,26 +58,39 @@ pub(crate) struct Adjustments {
     kerns: Vec<Kern>,
     hyphens: Vec<Hyphen>,
     halves: Vec<Half>,
+    tabs: Vec<Tab>,
 }
 
 impl Adjustments {
-    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>, halves: Vec<Half>) -> Self {
+    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>, halves: Vec<Half>, tabs: Vec<Tab>) -> Self {
         kerns.sort_by_key(|kern| kern.between);
-        Self { kerns, hyphens, halves }
+        Self { kerns, hyphens, halves, tabs }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.kerns.is_empty() && self.hyphens.is_empty() && self.halves.is_empty()
+        self.kerns.is_empty() && self.hyphens.is_empty() && self.halves.is_empty() && self.tabs.is_empty()
     }
 
     /// Whether lines that end only where the text says so are given nothing.
     pub(crate) fn is_for_breaks_alone(&self) -> bool {
-        self.kerns.is_empty()
+        self.kerns.is_empty() && self.tabs.is_empty()
     }
 
     /// The mark at a byte, where it is one that changes at a line's edge.
     pub(crate) fn half_at(&self, at: usize) -> Option<Half> {
         self.halves.binary_search_by_key(&at, |half| half.at).ok().map(|found| self.halves[found])
+    }
+
+    pub(crate) fn tabs(&self) -> &[Tab] {
+        &self.tabs
+    }
+
+    /// Measures each tab, where `ahead` says how wide the text up to a byte is.
+    pub(crate) fn measure_tabs(&mut self, ahead: impl Fn(usize) -> f64) {
+        for tab in &mut self.tabs {
+            tab.ahead = ahead(tab.at);
+            tab.advance = (ahead(tab.at + 1) - tab.ahead) as f32;
+        }
     }
 
     pub(crate) fn kerns(&self) -> &[Kern] {
@@ -102,20 +118,20 @@ impl Adjustments {
     }
 
     /// Gives the line at `index` of `layout` what is due to the bytes it
-    /// holds and to the `marks` at its edges, and says how much wider that
+    /// holds and to where they stand on it, and says how much wider that
     /// leaves it. The line grows to the right, so it is aligned as one that
     /// much narrower.
-    pub(crate) fn give(&self, layout: &mut Layout, index: usize, marks: EdgeMarks, right_to_left: bool) -> f32 {
+    pub(crate) fn give(&self, layout: &mut Layout, index: usize, due: &Due, right_to_left: bool) -> f32 {
         let (text, before) = (layout.lines[index].text.clone(), layout.lines[index].width);
         if let Some(hyphen) = self.hyphen_after(&text) {
             layout.end_in(index, hyphen, right_to_left);
         }
         let mut rooms: Vec<(usize, f32)> = self.kerns_within(&text).iter().map(|kern| (kern.left, kern.by)).collect();
-        rooms.extend([marks.start, marks.end].into_iter().flatten());
+        rooms.extend(due.start.iter().chain(&due.end).chain(&due.tabs));
         if !rooms.is_empty() {
             layout.widen(index, rooms);
         }
-        if let Some((at, by)) = marks.start {
+        if let Some((at, by)) = due.start {
             layout.move_mark(index, at, by);
         }
         layout.lines[index].width - before

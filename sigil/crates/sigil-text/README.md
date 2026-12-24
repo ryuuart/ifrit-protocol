@@ -364,6 +364,14 @@ past that of a paragraph's last where there is no room for it. None hangs with
 `WhiteSpaceCollapse::BreakSpaces`, which has every space take its room and lets
 a line break after each, nor where the lines do not wrap.
 
+A tab that is kept takes its line on to the next of a row of stops, as far apart
+as `tab_size` says, a number of spaces or a length, and eight spaces unless it
+is stated. The stops are counted from the edge the line starts at, its indent
+being before them, and one nearer than half a space is passed over. What fits
+on a line is counted with its tabs, so text with one in it is set and measured
+as text kerned by its outlines is. A line that is centred or stands at the end
+goes to its place with its tabs in it.
+
 The values of the CSS `white-space` property are each a pair of this and
 `text_wrap_mode`: `normal` is `Collapse` and `Wrap`, `nowrap` is `Collapse` and
 `Nowrap`, `pre` is `Preserve` and `Nowrap`, `pre-wrap` is `Preserve` and `Wrap`,
@@ -541,7 +549,6 @@ crate's `src/installed.rs`.
 - Only on macOS is the machine asked for a face by the character. Elsewhere a
   character that neither the named families nor the one for its script have is
   drawn as a missing glyph, whatever else is installed.
-- There are no tab stops: a tab is as wide as its face has it.
 - The last line of a paragraph has no indent of its own.
 - Marks hang past the edges of text set to a width, and none past those of
   a flow's stretches.
