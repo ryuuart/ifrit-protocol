@@ -25,7 +25,7 @@ import dataclasses
 import math
 from contextlib import suppress
 from functools import partial
-from typing import Callable, Iterable, Iterator
+from typing import Iterable, Iterator
 
 from sigil import _native
 from sigil import text as typesetting
@@ -787,6 +787,7 @@ class Tree:
         try:
             if self._heard:
                 self._try_again()
+            said = {each: refused.said for each, refused in self._refused.items()}
             around = None if elements else _around(each.owner for each in self._heard if each.__class__ is Stretch)
             for each in self._nearest_first():
                 if each.__class__ is Placed and around is not None and each not in around:
@@ -795,7 +796,6 @@ class Tree:
                 if self._unordered and holding not in self._unordered:
                     self._put_in_order()
                 if each in self._heard:
-                    said = self._refused[each].said if each in self._refused else {}
                     try:
                         if holding is None:
                             self._caught_up(each, self._heard.pop(each))
@@ -809,7 +809,7 @@ class Tree:
                     except Exception as problem:
                         if self._root is None:
                             raise
-                        if str(problem) not in said.values():
+                        if str(problem) not in said.get(each, {}).values():
                             problems.append(problem)
             self._put_in_order()
             for placed in list(self._marked) if elements else ():
@@ -839,13 +839,17 @@ class Tree:
 
     def _reopened(self, stretch: Stretch) -> None:
         """Brings the children one live child stands for up to its value, or leaves everything as it was and raises."""
-        owner, change = stretch.owner, Change(True)
+        owner = stretch.owner
+        self._change = change = Change(True)
+        rem = self._rem
         try:
-            self._carry_out(change, partial(self._opened, owner, stretch, stretch.source, self._context_of(owner),
-                                            depth(owner) + 1, True), owner)
-        except Exception as problem:
+            self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
+            decided = self._decided(change)
+        except BaseException as problem:
+            self._take_back(change, rem, problem)
             # What only cut the change short says nothing of the value, which is still to be read.
-            if isinstance(problem, (RecursionError, MemoryError)) or self._root is None:
+            if (not isinstance(problem, Exception) or isinstance(problem, (RecursionError, MemoryError))
+                    or self._root is None):
                 raise
             self._heard.pop(stretch, None)
             named = problem if problem is change.named else refusal(_standing_in(owner, stretch.source), problem)
@@ -853,27 +857,20 @@ class Tree:
             if named is problem:
                 raise
             raise named from problem
-
-    def _carry_out(self, change: Change, describe: Callable[[], object], waiting: Placed | None = None) -> None:
-        """Has all that ``describe`` does be one change, or leaves everything as it was and raises.
-
-        What was told of and is taken up in a change that is refused is
-        still to be read. The order of ``waiting`` is left to be sent, as
-        :meth:`_accept` has it.
-        """
-        self._change, rem = change, self._rem
-        try:
-            describe()
-            decided = self._decided(change)
-        except BaseException as problem:
-            self._rem = rem
-            self._put_back(change, problem)
-            if self._root is not None:
-                for follows, heard in change.heard:
-                    self._hear_again(follows, heard)
-            raise
         finally:
             self._change = None
+        self._settle(change, decided, owner)
+
+    def _take_back(self, change: Change, rem: float, error: BaseException) -> None:
+        """Leaves everything as it was before a refused change; what that had taken up to read is still to be read."""
+        self._rem = rem
+        self._put_back(change, error)
+        if self._root is not None:
+            for follows, heard in change.heard:
+                self._hear_again(follows, heard)
+
+    def _settle(self, change: Change, decided: tuple[list[Placed], list[Placed]], waiting: Placed | None = None) -> None:
+        """Has a change stand as :meth:`_accept` does, or lets go of everything and raises."""
         try:
             self._accept(change, decided, waiting)
         except BaseException as error:
@@ -924,7 +921,8 @@ class Tree:
             self._hear_again(placed, heard)
             raise
         if not problems:
-            self._taken(placed)
+            if self._refused:
+                self._taken(placed)
             return
         said = self._refused[placed].said.values() if placed in self._refused else ()
         news = [problem for problem in problems.values() if str(problem) not in said]
@@ -1022,20 +1020,28 @@ class Tree:
         styling = self._styling(placed, element)
         resolution = self._resolution(placed, styling[2], context[0])
         settings = self._settings(placed, element, styling[2], styling[1], resolution[3:])
-
         # A rule of the element's new stylesheet may be refused by an element
         # in it, found only when that one is stated. Each is given back then
         # what it held, a change it was in the middle of too.
-        def state() -> None:
+        self._change, rem, decided = change, self._rem, None
+        try:
             self._note(placed, change)
-            passed = self._context_of(placed)
+            passed = self._context_of(placed) if told else None
             before, placed.element = placed.element, element
             self._state(placed, before, element, context, styling, resolution, settings)
             if placed.parent is None:
                 self._rem = placed.inherited["font_size"]
             self._state_inside(placed, change, told and not _unchanged(passed, self._context_of(placed)))
-
-        self._carry_out(change, state)
+            if change.heard or change.unfit:
+                # Something else is to be done than state what stands there.
+                decided = self._decided(change)
+        except BaseException as problem:
+            self._take_back(change, rem, problem)
+            raise
+        finally:
+            self._change = None
+        if decided is not None:
+            self._settle(change, decided)
 
     def _state_inside(self, placed: Placed, change: Change | None = None, told: bool = False, held=None) -> None:
         """States again, as each is described, what an element holds where what reaches it changed, and nothing else.
