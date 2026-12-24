@@ -66,7 +66,7 @@ def test_rendering_again_changes_only_what_differs(needs_page_engine):
 
 def test_text_and_styles_follow_the_description(instrument, needs_page_engine):
     page = Page(200, 100, stylesheet=f"body {{ font-family: '{instrument}'; }} .note {{ color: rgb(1, 2, 3); }}")
-    page.render(column(p("one", id="line", class_="note", font_size=10), text("tail")))
+    page.render(column(p("one", id="line", classes="note", font_size=10), text("tail")))
     page.update()
     assert page.style("#line", "color") == "rgb(1, 2, 3)"
     assert page.style("#line", "font-size") == "10px"

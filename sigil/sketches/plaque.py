@@ -51,7 +51,7 @@ def face(look: str) -> Element:
         canvas(grain, position="absolute", inset=0) if look == "colour" else None,
         column(
             text("PLAQUE", font_size=150, font_weight=700, letter_spacing=14, line_height=1, color=title),
-            div(class_="rule", width=540, height=6, border_radius=3, background=rule),
+            div(classes="rule", width=540, height=6, border_radius=3, background=rule),
             text("a page paints the face · the world lights it", font_size=26, color=caption),
             position="absolute", inset=0, gap=22, justify_content="center", align_items="center",
         ),

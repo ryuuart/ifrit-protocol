@@ -38,7 +38,7 @@ STYLESHEET = f"""
 
 
 def board(*children) -> Element:
-    return div(*children, class_="well board", background=PAPER)
+    return div(*children, classes="well board", background=PAPER)
 
 
 def bead(index: int, x: float, y: float, diameter: float = 12) -> Element:
@@ -56,11 +56,11 @@ def radial() -> Element:
         angle = tau * index / 12 - pi / 2
         x = WIDTH / 2 * (1 + 0.71 * cos(angle))
         y = HEIGHT / 2 * (1 + 0.71 * sin(angle))
-        numbers.append(div(f"{index + 1:02}", class_="centred", left=x - 12, top=y - 12, width=24, height=24,
+        numbers.append(div(f"{index + 1:02}", classes="centred", left=x - 12, top=y - 12, width=24, height=24,
                            font_size=10, color=TEAL))
     orbit = div(left=WIDTH / 2 - 73, top=HEIGHT / 2 - 73, width=146, height=146, border_radius="50%",
                 border="0.8px solid #b9bead")
-    core = div("360°", class_="centred", inset=0, font_size=27, color=TEAL)
+    core = div("360°", classes="centred", inset=0, font_size=27, color=TEAL)
     return board(orbit, numbers, core)
 
 
@@ -133,7 +133,7 @@ def captured_palette(words: str, look: kit.Palette) -> Element:
                     for name in ("--ink", "--figure", "--rule")), gap=10)
     return div(
         column(swatches, text(words, font_size=11, color="var(--ink)"), gap=18),
-        class_="well centred", background="var(--cell)",
+        classes="well centred", background="var(--cell)",
         style={"--ink": look.foreground, "--figure": look.figure, "--rule": look.rule, "--cell": look.cell},
     )
 
@@ -141,9 +141,9 @@ def captured_palette(words: str, look: kit.Palette) -> Element:
 def specimen(picture: Element, index: int, label: str, note: str, t: float) -> Element:
     """A well under its label and over its note, faded in a little after the one before it."""
     return column(
-        text(f"{index:02} / {label}", class_="label", margin_bottom=10),
+        text(f"{index:02} / {label}", classes="label", margin_bottom=10),
         picture,
-        text(note, class_="caption", margin_top=4),
+        text(note, classes="caption", margin_top=4),
         opacity=motion.tween(t, 0.0, 1.0, 0.45, index * 0.05),
     )
 

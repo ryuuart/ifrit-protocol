@@ -51,9 +51,9 @@ NIGHT = voice("night", "#d7e6dd", "#9fb7aa", "#e5bd78", size=15, face=kit.SANS)
 
 def passage(**style) -> Element:
     return article(
-        div("FIELD JOURNAL  /  07", class_="eyebrow"),
+        div("FIELD JOURNAL  /  07", classes="eyebrow"),
         h1("A field worth noticing."),
-        p("A small observation becomes a story when its parts find a rhythm.", class_="lead"),
+        p("A small observation becomes a story when its parts find a rhythm.", classes="lead"),
         hr(),
         section(
             h2("Begin with the ordinary"),
@@ -80,8 +80,8 @@ class Document:
     def draw(self):
         self.page.render(kit.page(
             row(
-                passage(class_="paper", background="#f6f1e7"),
-                passage(class_="night", background="#132a2a"),
+                passage(classes="paper", background="#f6f1e7"),
+                passage(classes="night", background="#132a2a"),
                 gap=24, align_items="stretch",
             ),
             title="One document, two voices",

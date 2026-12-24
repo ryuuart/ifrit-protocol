@@ -239,11 +239,11 @@ def comparison(key: str, listed: list[tuple]) -> Element:
     """Cases side by side in equal columns, their titles, settings, figures and notes on shared rows."""
     width, height = FIGURE
     return div(
-        ((text(name.upper(), class_="label"),
-          pre(parameters(configuration), class_="control"),
+        ((text(name.upper(), classes="label"),
+          pre(parameters(configuration), classes="control"),
           div(id=well(key, name), width=width, height=height, border_radius=CORNERS, background=WELL_GROUND,
               justify_self="center"),
-          text(note, class_="caption"))
+          text(note, classes="caption"))
          for name, configuration, note in listed),
         display="grid", grid_auto_flow="column", grid_template_rows="repeat(4, auto)",
         grid_template_columns=f"repeat({len(listed)}, 1fr)", column_gap=24, row_gap=8, width=MEASURE,
@@ -252,7 +252,7 @@ def comparison(key: str, listed: list[tuple]) -> Element:
 
 def sheet() -> Element:
     return kit.page(
-        column((column(text(heading, class_="label", color=kit.PALETTE.figure), comparison(key, listed), gap=12)
+        column((column(text(heading, classes="label", color=kit.PALETTE.figure), comparison(key, listed), gap=12)
                 for key, heading, _, listed in PARTS), gap=26),
         title="Bloom specimen",
         subtitle="One optical bloom / extraction, two halos and the core, stated together",

@@ -721,7 +721,7 @@ column(h2("Title", font_size=26), p("Body"), gap=14, padding=24, border_radius=1
 ```
 
 A value CSS does not accept is refused where it was written, naming the
-element, the value and the property. `class_`, `id`, `key`, `attrs`,
+element, the value and the property. `classes`, `id`, `key`, `attrs`,
 `style` and `ref` are the element's own. A `key` is any value a dict
 can hold as a key, and another is refused where it is written. A
 `sigil.page.Ref` passed as `ref` answers `bounds()` and

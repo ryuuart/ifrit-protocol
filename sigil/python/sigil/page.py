@@ -124,7 +124,7 @@ class Element:
 
     __slots__ = ("tag", "children", "key", "attributes", "style", "draw", "markup", "ref")
 
-    def __init__(self, tag: str, *children, key=None, class_: str | Iterable[str] | None = None,
+    def __init__(self, tag: str, *children, key=None, classes: str | Iterable[str] | None = None,
                  id: str | None = None, attrs: dict | None = None, style: dict | None = None,
                  ref: Ref | None = None, **properties):
         self.tag = tag
@@ -139,8 +139,8 @@ class Element:
         self.attributes: dict[str, str] = {}
         if attrs:
             self.attributes.update((str(name), str(value)) for name, value in attrs.items())
-        if class_:
-            self.attributes["class"] = class_ if isinstance(class_, str) else " ".join(class_)
+        if classes:
+            self.attributes["class"] = classes if isinstance(classes, str) else " ".join(classes)
         if id is not None:
             self.attributes["id"] = id
         self.style: dict[str, str] = {}

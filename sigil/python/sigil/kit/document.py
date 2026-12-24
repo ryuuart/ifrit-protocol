@@ -42,9 +42,9 @@ def page(*content, title: str | None = None, subtitle: str | None = None, footer
          **properties) -> Element:
     """The look's page frame: a title and subtitle over content that takes the room left, a footer under."""
     return div(
-        h1(title, class_="title") if title else None,
-        p(subtitle, class_="subtitle") if subtitle else None,
-        column(*content, class_="content"),
-        html.footer(footer, class_="footer") if footer else None,
-        class_="stage", **properties,
+        h1(title, classes="title") if title else None,
+        p(subtitle, classes="subtitle") if subtitle else None,
+        column(*content, classes="content"),
+        html.footer(footer, classes="footer") if footer else None,
+        classes="stage", **properties,
     )

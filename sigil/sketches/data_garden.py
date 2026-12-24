@@ -135,12 +135,12 @@ def bars(graphics: Graphics) -> None:
 
 def figure(label: str, reading: str, size: float, gap: float) -> Element:
     """One figure of the summary: what it counts over the count itself."""
-    return column(text(label, class_="label"), text(reading, class_="output", font_size=size), gap=gap)
+    return column(text(label, classes="label"), text(reading, classes="output", font_size=size), gap=gap)
 
 
 def legend() -> Element:
     return row(
-        (row(div(width=8, height=8, border_radius=4, background=ink), text(f"ROOM {room}", class_="label"),
+        (row(div(width=8, height=8, border_radius=4, background=ink), text(f"ROOM {room}", classes="label"),
              gap=7, align_items="center")
          for room, ink in ROOMS.items()),
         gap=19,
@@ -157,16 +157,16 @@ def sheet() -> Element:
     )
     plots = row(
         column(
-            row(text("LIGHT × HEIGHT", class_="label"), legend(), width=560, justify_content="space-between"),
+            row(text("LIGHT × HEIGHT", classes="label"), legend(), width=560, justify_content="space-between"),
             canvas(scatter, width=560, height=416),
-            text("Illustrative measurements  ·  relative light / final height in cm", class_="caption"),
+            text("Illustrative measurements  ·  relative light / final height in cm", classes="caption"),
             width=560, gap=15,
         ),
         div(width=1, height=448, background=RULE),
         column(
-            text("HEIGHT / SORTED", class_="label"),
+            text("HEIGHT / SORTED", classes="label"),
             canvas(bars, width=276, height=416),
-            text("CSV ROWS → SORTED → BAND SCALE", class_="caption", font_size=9),
+            text("CSV ROWS → SORTED → BAND SCALE", classes="caption", font_size=9),
             width=276, gap=15,
         ),
         gap=27,
