@@ -26,6 +26,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
            ├─ sigil-syphon      frames shared with other programs as textures, out and in (macOS)
+           ├─ sigil-video       a video file's frames as textures, found by their time (macOS)
            └─ sigil-core        colour, time, errors, reporting
 ```
 
@@ -285,10 +286,11 @@ them, never one object that owns all three, so a sketch can move an
 element between where layout put it and where it is painted.
 
 **Assets that end on the GPU load in Rust; text and data load in
-Python.** Images, video and the like are decoded and uploaded natively,
-through the host's asset loading, and video is read and written through
-a Rust crate. Text, tables, arrays and network data come in through
-Python libraries and cross as bytes and numbers.
+Python.** Images and the like are decoded and uploaded natively, through
+the host's asset loading, and video is read through a Rust crate,
+`sigil-video`, which leaves each frame on the device it was decoded on.
+Text, tables, arrays and network data come in through Python libraries
+and cross as bytes and numbers.
 
 **Fonts are the system's.** A sketch names font families and never hands
 over a font file. Fonts are installed on the machine and each engine
@@ -332,13 +334,16 @@ on at the margin is a whole program, and `python/tests/test_readme.py`
 runs it as written; one that goes on indented is part of a sketch's
 class, and its imports say where its names come from.
 
-`unsafe` is denied across the workspace and allowed in two places, each
+`unsafe` is denied across the workspace and allowed in three places, each
 made for it. `sigil-syphon` allows it in the whole crate, which talks to
 Objective-C and reaches the Metal objects under wgpu's. `sigil-page`
 allows it in the modules that cross into the page engine (its loader,
 the safe wrapper over the engine's table, and the functions the engine
 calls back), where each `unsafe` block names the interface rule it
-relies on. The engine itself is outside the workspace.
+relies on. `sigil-video` allows it in its module `apple`, which reads a
+file through AVFoundation and lays a wgpu texture over what was decoded,
+and in the tests that write clips with the same framework. The page
+engine itself is outside the workspace.
 
 ## What does not follow the rules yet
 
@@ -356,8 +361,8 @@ listed here.
 - `sigil-world` runs Bevy headless as one library among others, each
   world a Bevy app of its own on the shared device. With Bevy as the
   host, the world is a plugin in the host's app.
-- `sigil.io` decodes images in Python, and nothing reads or writes
-  video.
+- `sigil.io` decodes images in Python. `sigil-video` reads video and no
+  word of Python's reaches it, and nothing writes video.
 - The window host, `hosts/window`, reads a sketch's frames as textures
   only on a Mac with Syphon, and is sent pixels everywhere else; nothing
   in it is a control over a sketch.
@@ -397,8 +402,8 @@ listed here.
   move does through it, and `sigil.shapes` builds long outlines in Python
   loops too.
 - Every crate returns `sigil_core::Error`, one struct that carries a
-  message, but for the `Tree` of `sigil-elements`. The rule has each crate name its failures in an error type of
-  its own.
+  message, but for the `Tree` of `sigil-elements` and for `sigil-video`.
+  The rule has each crate name its failures in an error type of its own.
 - `sigil-compositor`, `sigil-world` and `sigil-syphon` take and return
   `wgpu` types and do not re-export `wgpu`. The functions the page engine
   calls back in `sigil-page` are `unsafe` and state no `# Safety`.
@@ -420,10 +425,6 @@ listed here.
 
 ## Decisions still open
 
-- Which crate video goes through, when video is taken up; it waits
-  behind the rest. `ffmpeg-next` and `gstreamer` link system libraries
-  and seek in process, which is the more capable kind; `ffmpeg-sidecar`
-  drives an FFmpeg program, links nothing and restarts to seek.
 - Whether Sigil's own components, which take style as Python values and
   as rules and stylesheets written in Python, also take stylesheet text that
   a Rust parser reads.
@@ -599,4 +600,5 @@ and drops their machinery:
   the publication.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
-- Audio, video and capture devices are not adapted yet.
+- Audio and capture devices are not adapted yet, and a video's frames are
+  not yet given to a sketch.

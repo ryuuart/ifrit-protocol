@@ -136,9 +136,10 @@ produced is not the reference it is checked against.
 - **Cargo features only add.** Alternatives that exclude each other are
   separate crates or a choice made at run time.
 - **`unsafe` is denied for the workspace** and lives only in
-  `sigil-syphon` and in the modules of `sigil-page` that cross into the
-  page engine. Each `unsafe` block carries a `// SAFETY:` line and each
-  `unsafe fn` a `# Safety` section.
+  `sigil-syphon`, in the modules of `sigil-page` that cross into the page
+  engine, and in the module `apple` of `sigil-video` and that crate's
+  tests, which talk to the system's video framework. Each `unsafe` block
+  carries a `// SAFETY:` line and each `unsafe fn` a `# Safety` section.
 
 ## Inside a crate
 
