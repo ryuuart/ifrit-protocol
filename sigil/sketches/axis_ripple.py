@@ -34,14 +34,17 @@ FACE = dict(font_family=".SF NS, SF Pro, system-ui", font_weight=700)
 HERO = dict(letter_spacing=1, **FACE)
 PROOF = dict(font_size=34, letter_spacing=0.6, **FACE)
 
-SKYLIGHT = (0.36, 0.42, 0.58)
+SKYLIGHT, SKY_REACH = (0.36, 0.42, 0.58), 0.62 * WIDTH    # a soft light over the word, and how far out it is gone
 GROUND = [
     radial_gradient(("#00000000", 0.4), "#0000008c"),
-    radial_gradient((*SKYLIGHT, 0.13), ((*SKYLIGHT, 0.04), "347px"), ((*SKYLIGHT, 0), "694px"),
+    radial_gradient((*SKYLIGHT, 0.13), ((*SKYLIGHT, 0.04), f"{SKY_REACH / 2}px"),
+                    ((*SKYLIGHT, 0), f"{SKY_REACH}px"),
                     at="50% 36%", shape="circle"),
-    fills.grain(PAPER, amount=0.0175),
+    fills.grain(PAPER, amount=0.0175),    # just enough that the dark does not band
 ]
-GLOW = radial_gradient("#ffc27a29", ("#ffc27a0d", "103px"), ("#ffc27a00", "230px"), shape="circle")
+WARM, POOL_REACH = "#ffc27a", POOL_WIDTH / 2
+GLOW = radial_gradient(color.with_alpha(WARM, 0.16), (color.with_alpha(WARM, 0.05), f"{0.45 * POOL_REACH}px"),
+                       (color.with_alpha(WARM, 0), f"{POOL_REACH}px"), shape="circle")
 COLUMN = linear_gradient("#d6ecff", (HONOURED, 0.35), "#1c3f70")
 HATCH = [fills.stripes((color.with_alpha(REFUSED, 0.55), 1), ("transparent", 4), angle="125deg"),
          color.with_alpha(REFUSED, 0.10)]
@@ -78,9 +81,18 @@ def in_words(distance: float) -> str:
     return "LESS THAN 1 PX" if abs(distance) < 0.5 else f"{distance:.0f} PX, TO THE WHOLE PIXEL"
 
 
-def proof(axis: str, light: int, heavy: int, nature: str, verdict: str, says: str):
-    """An axis on its plate: the word at both ends of it, and what the heavy run sets past the light one."""
+def proof(axis: str, light: int, heavy: int, nature: str):
+    """An axis on its plate: the word at both ends of it, what the heavy run sets past the light one, and the verdict.
+
+    An axis is fit to be driven where the word is as wide at both its ends.
+    """
     stop, past = measured(axis, light, heavy, **PROOF)
+    if past < 1:
+        verdict, says = "honoured", ("MOVES THE RUN BY {} · THE HEAVY RUN STOPS ON THE LIGHT ONE'S RULE, "
+                                     "SO THE DRIVE IS HONOURED")
+    else:
+        verdict, says = "refused", ("WIDENS THE RUN BY {} · EVERY LETTER AFTER THE FIRST MOVES, "
+                                    "SO THE DRIVE IS REFUSED")
 
     def run(value, mark):
         return row(text(value, classes="label"),
@@ -102,6 +114,8 @@ class AxisRipple:
         # The room between letters does not grow with the type, so two sizes tell the one that fills the measure.
         small, large = (typeset.layout(WORD, font_size=size, **HERO).width for size in (32, 64))
         self.size = 32 + 32 * (MEASURE - small) / (large - small)
+        # Nothing in an element can be fastened to one letter of a text, so the word is set once more on its own to say
+        # where each letter stands. Its grade moves none of them, and one setting holds for every frame.
         self.letters = typeset.layout(WORD, font_size=self.size, **HERO).glyphs
         _, past = measured("GRAD", LIGHT, HEAVY, font_size=self.size, **HERO)
 
@@ -110,16 +124,12 @@ class AxisRipple:
                 text("OpenType Font Variations · 2016", font_size=12, letter_spacing=0.3), gap=5),
             box(height=1, flex_shrink=0, background="#3a3f4b"),
         ]
-        self.eyebrow = text("GRAD — A GRADE TO EACH LETTER IN EACH FRAME, LETTERS FIXED", classes="eyebrow")
+        self.eyebrow = text("GRAD — DRIVEN IN EVERY FRAME, LETTER BY LETTER, LETTERS FIXED", classes="eyebrow")
         self.caption = text(f"GRAD {LIGHT}–{HEAVY} · A {SWELL:.2f} S SWELL, {EACH * 1000:.0f} MS A LETTER · "
                             f"{PERIOD:.1f} S A PASS · THE RUN MOVES {in_words(past)} ACROSS THE RAMP",
                             classes="caption")
         self.proofs = [
-            row(proof("wght", 300, 900, "A SHAPING AXIS", "refused",
-                      "WIDENS THE RUN BY {} · EVERY LETTER AFTER THE FIRST MOVES, SO THE DRIVE IS REFUSED"),
-                proof("GRAD", LIGHT, HEAVY, "A DRAWN AXIS", "honoured",
-                      "MOVES THE RUN BY {} · THE HEAVY RUN STOPS ON THE LIGHT ONE'S RULE, SO THE DRIVE IS HONOURED"),
-                gap=20),
+            row(proof("wght", 300, 900, "A SHAPING AXIS"), proof("GRAD", LIGHT, HEAVY, "A DRAWN AXIS"), gap=20),
             box(flex_grow=1),
             text("Grade changes the weight without changing the width. The blue row keeps the same pen positions "
                  "throughout the wave.", width=700),
@@ -132,11 +142,14 @@ class AxisRipple:
     def ripple(self, time):
         """The word, every letter at its own grade and in its own light, before the pool and over the meter."""
         amounts = [swell(time - index * EACH) for index in range(len(WORD))]
-        letters = [span(letter, color=color.blend(INK, color.mix(AT_REST, ON_CREST, amount, "srgb-linear"), "multiply"),
-                        **at("GRAD", motion.lerp(LIGHT, HEAVY, amount)))
-                   for letter, amount in zip(WORD, amounts)]
-        return box(self.pool(time), text(*letters, font_size=self.size, **HERO), map(self.level, self.letters, amounts),
+        word = text(*map(self.letter, WORD, amounts), font_size=self.size, **HERO)
+        return box(self.pool(time), word, map(self.level, self.letters, amounts),
                    position="relative", padding_bottom=METER_DROP + METER_HEIGHT)
+
+    def letter(self, letter, amount):
+        """A letter this far up its swell: at its grade, and in its light on the ink."""
+        light = color.mix(AT_REST, ON_CREST, amount, "srgb-linear")
+        return span(letter, color=color.blend(INK, light, "multiply"), **at("GRAD", motion.lerp(LIGHT, HEAVY, amount)))
 
     def pool(self, time):
         """The warm pool: it walks at the mean width of a letter, and comes and goes with the crest."""
@@ -149,6 +162,6 @@ class AxisRipple:
 
     def level(self, glyph, amount):
         """The grade a letter is drawn at, as a column of light standing in its bar."""
-        return box(box(height=METER_HEIGHT, background=COLUMN, scale_y=max(amount, 1 / METER_HEIGHT),
+        return box(box(height=METER_HEIGHT, background=COLUMN, scale_y=motion.lerp(1 / METER_HEIGHT, 1, amount),
                        transform_origin="bottom"),
                    position="absolute", left=glyph.x, width=glyph.advance - 3, bottom=0, background="#ffffff09")
