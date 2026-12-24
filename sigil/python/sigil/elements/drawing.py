@@ -29,6 +29,7 @@ from functools import partial
 from itertools import count
 
 from sigil import _native
+from sigil.compositor import Node, is_maker, wanted
 from sigil.draw import _UNPAINTED, Graphics, _State
 from sigil.geometry import IDENTITY, Transform
 from sigil.signals import owner as owners
@@ -42,7 +43,7 @@ from . import stroke as strokes
 from . import thread as threads
 from . import transform as transforming
 from .kind import BOX as _CONTAINER
-from .kind import CANVAS, TEXT, Kind
+from .kind import CANVAS, IMAGE, TEXT, Kind
 from .style import BOX as _DECLARED
 
 __all__ = ["Drawing"]
@@ -362,6 +363,33 @@ class Drawing:
         if self.picture is None or max(engine.changes([self._tree._root._node])[0]) >= number:
             self.picture = picture
         return self.picture
+
+    def wants(self, time: float) -> bool:
+        """Whether the whole may be another picture at ``time``: something is noted, or shows what goes on by itself.
+
+        What is drawn in every paint without its being known why, as an
+        author's own steps are, is taken to go on.
+        """
+        if self._told:
+            self._asked_again()
+        if self.picture is None or self._marks or self._stated or self._moved:
+            return True
+        if self._still:
+            return False
+        for node, part in self.engine.asks(None, False):
+            placed = self._placed[node]
+            if any(self._shows[name][0]._wants(time) for name in self._names.get(placed, {}).get(part, ())):
+                return True
+            if part == _STEPS:
+                return True
+            if part == _CONTENT and not self._is_followed(placed):
+                if placed.element.kind is not IMAGE or wanted(placed.element.content, time):
+                    return True
+            elif part == _EFFECT:
+                mask = placed.own.get("mask_image")
+                if (isinstance(mask, Node) or is_maker(mask)) and wanted(mask, time):
+                    return True
+        return False
 
     def _begin(self) -> None:
         """Begins a paint, or a painting asked for outside one, letting go of what only the last one showed.

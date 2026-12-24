@@ -11,7 +11,7 @@ import weakref
 from typing import TypeAlias
 
 from ._native import Image
-from .compositor import Composed, Node, Shown, _node
+from .compositor import Composed, Node, Shown, _node, wanted
 
 __all__ = ["Drawing", "Tile", "node", "tiled"]
 
@@ -31,6 +31,9 @@ class Tile:
         if isinstance(self.drawing, Image):
             return self.drawing
         return Composed(painter.composition(self.drawing), self.width, self.height, self.density)
+
+    def _wants(self, time: float) -> bool:
+        return not isinstance(self.drawing, Image) and wanted(self.drawing, time)
 
 
 #: Each tile some composition shows, by what it is a tile of, so that a drawing shown twice is one texture. A

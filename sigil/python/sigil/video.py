@@ -83,6 +83,9 @@ class Video:
         # The painter that last asked for a frame, and how many have.
         self._painter: weakref.ref | None = None
         self._turn = 0
+        # What the frames of the last painter found, by the time asked for, and the time last looked at apart from one.
+        self._found: dict[float | None, object] = {}
+        self._looked: float | None = None
         self._paused = False
         self.loop = loop
         self.playback_rate = playback_rate
@@ -186,16 +189,29 @@ class Video:
     def _seen(self, painter, time: float | None = None) -> Deferred:
         """The frame at the painter's time, or at ``time`` in the video, asked for once what is painted is drawn."""
         if self._painter is None or self._painter() is not painter:
-            self._painter, self._turn = weakref.ref(painter), self._turn + 1
+            self._painter, self._turn, self._found = weakref.ref(painter), self._turn + 1, {}
         self._stand(painter.time if painter.told else self._shown)
         at = self._playback.current_time(self._shown) if time is None else self._playback.within(time)
-        turn, wait = self._turn, not painter.live
+        turn, wait, given = self._turn, not painter.live, self._found
 
         def texture() -> _native.Texture | _native.Image:
-            found = self._native.frame(turn, at, wait)
+            given[time] = found = self._native.frame(turn, at, wait)
             return _NOTHING if found is None else found
 
         return Deferred(self.width, self.height, texture)
+
+    def _differs(self, clock: float, time: float | None = None) -> bool:
+        """Whether the frame there is at a time of the sketch, or at ``time`` in the video, is not the one last shown."""
+        if self._said or time not in self._found:
+            return True
+        if self._looked != clock:
+            # All that is looked at for one moment is shown together.
+            self._looked, self._turn = clock, self._turn + 1
+        at = self._playback.current_time(clock) if time is None else self._playback.within(time)
+        return self._native.frame(self._turn, at, False) is not self._found[time]
+
+    def _wants(self, time: float) -> bool:
+        return self._differs(time)
 
     def _paint(self, painter) -> Deferred:
         """What a frame shows of the video: the texture its frame at the time shown is."""
@@ -225,6 +241,9 @@ class VideoFrame:
     def height(self) -> int:
         """How many pixels down the picture is."""
         return self.video.height
+
+    def _wants(self, time: float) -> bool:
+        return self.video._differs(time, self.time)
 
     def _paint(self, painter) -> Deferred:
         return self.video._seen(painter, self.time)

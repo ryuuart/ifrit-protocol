@@ -25,7 +25,9 @@ read back, when someone asks for its pixels.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from typing import Callable, Sequence
 
 from . import _native
@@ -126,6 +128,10 @@ class Node:
         """The nodes this one is made from."""
         return ()
 
+    def _wants(self, time: float) -> bool:
+        """Whether this may come out otherwise at ``time`` than it last did, though nobody changed anything of it."""
+        return any(node._wants(time) for node in self._inputs_of())
+
     def _native(self) -> _native.Node:
         """The composition as the device takes it. Lengths stay in units: the device knows the pixels a unit."""
         raise NotImplementedError
@@ -147,6 +153,9 @@ class Shown(Node):
     @property
     def needs_device(self) -> bool:
         return False
+
+    def _wants(self, time: float) -> bool:
+        return wanted(self.maker, time)
 
     def describe(self, indent: str = "") -> str:
         return f"{indent}{type(self.maker).__name__.lower()} {_size(self.maker)}"
@@ -228,6 +237,16 @@ def _size(maker) -> str:
 def is_maker(value) -> bool:
     """Whether something makes a picture when a composition is painted."""
     return callable(getattr(value, "_paint", None))
+
+
+def wanted(maker, time: float) -> bool:
+    """Whether ``maker`` may make another picture at ``time`` than it last did, though nothing said it would.
+
+    A maker that knows answers by a method ``_wants``. Any other is taken
+    to, so what shows it is painted in every frame.
+    """
+    wants = getattr(maker, "_wants", None)
+    return True if wants is None else bool(wants(time))
 
 
 def _node(item) -> Node:
@@ -357,6 +376,9 @@ class Shader(Node):
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))
 
+    def _wants(self, time: float) -> bool:
+        return _reads_time(self.wgsl) or super()._wants(time)
+
     def _native(self) -> _native.Node:
         return _native.Node.shader(self.wgsl, [node._native() for node in self.inputs],
                                    [(name, value) for name, value in self.uniforms])
@@ -396,11 +418,25 @@ class Previous(Node):
     def feeds_back(self) -> bool:
         return True
 
+    def _wants(self, time: float) -> bool:
+        return True
+
     def _native(self) -> _native.Node:
         return _native.Node.previous()
 
     def describe(self, indent: str = "") -> str:
         return f"{indent}previous frame"
+
+
+# What a program is read by to find its time: its comments, and a member of that name of anything but its uniforms.
+_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+_TIME = re.compile(r"(?<!\bparams)\s*\.\s*time\b")
+
+
+@lru_cache(maxsize=256)
+def _reads_time(wgsl: str) -> bool:
+    """Whether a program may read the frame's time, itself or through something it handed the frame to."""
+    return _TIME.search(_COMMENT.sub(" ", wgsl)) is not None
 
 
 def _hex(color: Sequence[float]) -> str:

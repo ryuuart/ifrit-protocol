@@ -25,7 +25,7 @@ from typing import Literal, TypeAlias
 
 from ._laid import Laid, laid
 from ._native import Gradient, Image, Path, Picture
-from .compositor import Node, is_maker, shader
+from .compositor import Node, is_maker, shader, wanted
 from .draw import Graphics
 
 __all__ = ["Masked", "mask"]
@@ -63,6 +63,9 @@ class Masked:
         picture.pop()
         picture.pop()
         return picture
+
+    def _wants(self, time: float) -> bool:
+        return wanted(self.drawing, time) or wanted(self.by, time)
 
     def _lay(self, drawing: Node | object, picture: Picture, painter) -> None:
         """Draws one of the two from the top left corner: as vectors where it is made of them, else from the device."""
@@ -110,6 +113,7 @@ def _drawn(given, width: float, height: float, paints: bool = False) -> Node | o
     if isinstance(given, Node) or is_maker(given):
         return given
     graphics = Graphics(width, height)
+    graphics._lasting = True
     if isinstance(given, Image):
         graphics.image(given, 0, 0, width, height)
     elif paints and (isinstance(given, (Laid, Gradient)) or callable(given)):

@@ -122,7 +122,9 @@ def test_a_guest_is_the_newest_frame_another_publishes(offered):
         # It is the same texture until a newer frame is published, and that frame from then on.
         held = guest._paint(None)
         assert guest._paint(None) is held
+        assert not guest._wants(0.0)
         newer = offered.publish(1.0)
+        until(lambda: guest._wants(0.0), "word of the newer frame")
         until(lambda: guest._paint(None) is not held, "the newer frame reaching the guest")
         assert guest._paint(None).image() == newer and newer.pixel(8, 8) == (255, 255, 0, 255)
 
