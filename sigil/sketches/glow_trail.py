@@ -112,8 +112,8 @@ class GlowTrail:
         """The flakes on the stretch of the loop the comet has reached, each facing the eye."""
         head = time / LAP % 1 * LOOP.length()
         places = curves.along(LOOP, FLAKES, start=head - SPAN * LOOP.length(), end=head)
-        at, up, side = (np.array([getattr(place, name) for place in places]) for name in ("at", "up", "side"))
-        at += self.upward * up + self.sideways * side
+        at, up, right = (np.array([getattr(place, name) for place in places]) for name in ("position", "up", "right"))
+        at += self.upward * up + self.sideways * right
         # A flake faces along its own z: these turns about x and about y point that at the eye.
         x, y, z = (np.array(EYE) - at).T
         facing = np.column_stack([-np.arctan2(y, np.hypot(x, z)), np.arctan2(x, z), np.zeros(FLAKES)])

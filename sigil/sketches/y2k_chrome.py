@@ -175,7 +175,7 @@ def gel(color, height, glow=0.64, halo=0.24):
         paint.shadow(Shadow(0, 0.14 * height, 0.22 * height, color=with_alpha(tint("white", 0.15), halo))),
         paint.fill(body),
         paint.layer(paint.fill(light), blend_mode="screen", clip=True),
-        vignette(0.5, 0.5, 0.474, (0.55, "#04091400"), (1, (0.015, 0.035, 0.08, 0.34))),
+        vignette(0.5, 0.5, 0.474, ("#04091400", 0.55), ((0.015, 0.035, 0.08, 0.34), 1)),
         edge(with_alpha(tint("black", 0.55), 0.6), width=2),
         edge(with_alpha(tint("black", 0.64), 0.315), 0, 0.06 * height, 0.12 * height),
         raised(0.85, 0.6, (0.82, 0.94, 1, 0.85), (0.015, 0.035, 0.09, 0.72), azimuth=245),
@@ -354,7 +354,7 @@ def ground():
                background=linear_gradient("#16204a", ("#0b1030", "307px"), ("#050817", "640px")), paint=[
         paint.box,
         paint.layer(paint.fill(lines), blend_mode="plus-lighter"),
-        vignette(0.5, 0.42, 0.51, (0, (0.36, 0.52, 0.92, 0.16)), (0.55, "#00000000"), (1, "#00000073")),
+        vignette(0.5, 0.42, 0.51, ((0.36, 0.52, 0.92, 0.16), 0), ("#00000000", 0.55), ("#00000073", 1)),
     ])
 
 

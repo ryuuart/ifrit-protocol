@@ -110,7 +110,7 @@ def eye(inks) -> Graphics:
         return color.with_alpha(mixed, alpha)
 
     def glow(radius, *stops, x=PUPIL[0], y=PUPIL[1]):
-        return Gradient.radial(x, y, radius, [(tone(*lightness), place) for place, *lightness in stops])
+        return Gradient.radial(x, y, radius, [(tone(*lightness), place) for *lightness, place in stops])
 
     def shade(line, lightness, alpha, widths, rise=0.0):
         """A soft edge: many see-through strokes, each wider than the last and that much further up."""
@@ -122,7 +122,7 @@ def eye(inks) -> Graphics:
     pen = Graphics(WIDTH, HEIGHT)
     pen.stroke_linecap("round")
     pen.no_stroke()
-    pen.fill(glow(820, (0, 0.30), (0.55, 0.17), (1, 0.03)))
+    pen.fill(glow(820, (0.30, 0), (0.17, 0.55), (0.03, 1)))
     pen.rect(0, 0, WIDTH, HEIGHT)
 
     # The crease over the lid, in the shadow of the brow.
@@ -135,16 +135,16 @@ def eye(inks) -> Graphics:
 
     with pen.layer(clip=OPENING):
         pen.no_stroke()
-        pen.fill(glow(640, (0, 0.86), (0.6, 0.66), (1, 0.34)))
+        pen.fill(glow(640, (0.86, 0), (0.66, 0.6), (0.34, 1)))
         pen.rect(0, 0, WIDTH, HEIGHT)
 
         # The iris, crossed by its fibres, with a ragged ring where they gather.
-        pen.fill(glow(IRIS_RADIUS, (0, 0.04), (0.27, 0.10), (0.33, 0.62), (0.55, 0.46), (0.86, 0.38), (1, 0.12)))
+        pen.fill(glow(IRIS_RADIUS, (0.04, 0), (0.10, 0.27), (0.62, 0.33), (0.46, 0.55), (0.38, 0.86), (0.12, 1)))
         pen.circle(*PUPIL, IRIS_RADIUS)
         fibres = [0.44 + 0.12 * (fibre % 2) + motion.random(fibre, -0.015, 0.015, seed="fibre") for fibre in range(121)]
         with pen.layer(blend_mode="soft-light"):
             pen.fill(Gradient.conic(*PUPIL, tau / 4, tau / 4 + tau,
-                                    [(fibre / 120, (grey, grey, grey)) for fibre, grey in enumerate(fibres)]))
+                                    [((grey, grey, grey), fibre / 120) for fibre, grey in enumerate(fibres)]))
             pen.circle(*PUPIL, IRIS_RADIUS)
         pen.no_fill()
         reach = motion.random(np.arange(180), 102, 114, seed="ring")
@@ -161,7 +161,7 @@ def eye(inks) -> Graphics:
         shade(UPPER_LID, 0.02, 0.05, range(8, 176, 7))
         pen.no_stroke()
         window = dict(x=PUPIL[0] + 78, y=PUPIL[1] - 70)
-        pen.fill(glow(46, (0, 1, 0.95), (0.3, 1, 0.55), (1, 1, 0), **window))
+        pen.fill(glow(46, (1, 0.95, 0), (1, 0.55, 0.3), (1, 0, 1), **window))
         pen.circle(*window.values(), 46)
 
     # The rims of the lids and the lashes, which lean toward the temple.

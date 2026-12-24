@@ -351,8 +351,8 @@ def lens() -> Graphics:
     """The dark that gathers toward the edges of the whole picture."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.no_stroke()
-    vignette(pen, 0.5, 0.47, 0.545, (0, "transparent"), (0.7, (0.025, 0.013, 0, 0.05)),
-             (1, (0.022, 0.013, 0.005, 0.44)), width=WIDTH, height=HEIGHT)
+    vignette(pen, 0.5, 0.47, 0.545, ("transparent", 0), ((0.025, 0.013, 0, 0.05), 0.7),
+             ((0.022, 0.013, 0.005, 0.44), 1), width=WIDTH, height=HEIGHT)
     return pen
 
 
@@ -446,7 +446,7 @@ def glass() -> Graphics:
     pen = Graphics(ACROSS, DOWN)
     pen.stroke_linecap("round")
     pen.no_stroke()
-    vignette(pen, 0.45, 0.45, 0.58, (0, "transparent"), (0.64, "transparent"), (1, (0.01, 0.01, 0.008, 0.78)),
+    vignette(pen, 0.45, 0.45, 0.58, ("transparent", 0), ("transparent", 0.64), ((0.01, 0.01, 0.008, 0.78), 1),
              width=ACROSS, height=DOWN)
     pen.fill(Gradient.linear(0, 5, 0, DOWN - 5, [((0.65, 0.54, 0.34, 0.08), 0), ((0.13, 0.18, 0.11, 0.045), 0.08),
                                                ("transparent", 0.65), ((0.53, 0.47, 0.27, 0.045), 1)]))

@@ -125,7 +125,7 @@ def nested(pen):
 
 
 def runs(pen):
-    arc = {"start": "-135deg", "stop": "135deg"}
+    arc = {"start": "-135deg", "end": "135deg"}
     for radius, places, color in (
         (94, ring(*MIDDLE, 94, 7, **arc), WARM),
         (56, ring(*MIDDLE, 56, 8, **arc)[:-1], COOL),

@@ -74,12 +74,12 @@ def stations(curve):
 
 def across(curve, place):
     """The way from one edge of the banner to the other: to the side of the loop, or down where it hangs."""
-    return [-part for part in place.up] if curve.upright else place.side
+    return [-part for part in place.up] if curve.upright else place.right
 
 
 def edges(place, way, reach):
     """The two ends of a line through a place, ``reach`` to each side of it along ``way``."""
-    return [[at + side * reach * part for at, part in zip(place.at, way)] for side in (-1, 1)]
+    return [[at + side * reach * part for at, part in zip(place.position, way)] for side in (-1, 1)]
 
 
 def cloth(curve):

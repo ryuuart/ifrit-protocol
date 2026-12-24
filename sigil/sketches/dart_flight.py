@@ -15,7 +15,7 @@ EDIT THESE FIRST
 from math import cos, radians, sin, tau
 
 from sigil import curves, kit, shapes, sketch, solids
-from sigil.world import World, group, lathe, lumens, material, model, plane, point_light, scene
+from sigil.world import World, group, lumens, material, model, plane, point_light, scene
 
 WRAPS, TURNS = 3, 2  # With no factor in common no wrap goes over an earlier one.
 GATES, ROLL = 9, radians(11)
@@ -47,7 +47,7 @@ def light(bearing: float, elevation: float, strength: float):
 LOOP = curves.curve([winding(knot / KNOTS) for knot in range(KNOTS)], closed=True)
 RAIL = model(curves.tube(LOOP, 3.4, radial_segments=12, segments=4),
              material=material((0.38, 0.44, 0.60), roughness=0.5))
-DART = lathe([(0, -30), (9, -26), (17, -9), (12, 18), (0, 52)], segments=20,
+DART = model(solids.lathe([(0, -30), (9, -26), (17, -9), (12, 18), (0, 52)], segments=20, crease_angle="180deg"),
              material=material((0.90, 0.93, 1.0), roughness=0.12))
 # world.torus is always round, so a gate is a circle turned about the axis in five steps, which leaves
 # five sides; the wide crease has them shaded as one round.

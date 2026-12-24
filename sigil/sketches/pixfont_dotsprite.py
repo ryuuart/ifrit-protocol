@@ -60,7 +60,7 @@ def first_face(names, size):
     return ImageFont.load_default(size)
 
 
-def step(words, face):
+def advance(words, face):
     """How far the words reach, read at a large size, since a face rounds its advances at a small one."""
     return face.font_variant(size=1000).getlength(words) * face.size / 1000
 

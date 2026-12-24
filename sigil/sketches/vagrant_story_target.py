@@ -197,10 +197,10 @@ def ring(radius, wire, **placed):
 
 def sphere_of_reach():
     """Eight hoops through the poles and five level ones, about the middle of the sphere."""
-    upright = [group(ring(RADIUS, FAINT, rotate=(radians(90), 0, 0)), rotation=(0, radians(22.5 * index), 0))
+    upright = [group(ring(RADIUS, FAINT, rotation=(radians(90), 0, 0)), rotation=(0, radians(22.5 * index), 0))
                for index in range(8)]
     level = [ring(RADIUS * cos(radians(latitude)), EQUATOR if latitude == 0 else FAINTER,
-                  at=(0, RADIUS * sin(radians(latitude)), 0)) for latitude in (-52, -26, 0, 26, 52)]
+                  position=(0, RADIUS * sin(radians(latitude)), 0)) for latitude in (-52, -26, 0, 26, 52)]
     return upright, level
 
 
