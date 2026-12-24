@@ -314,7 +314,7 @@ def _lay_mask(graphics: Graphics, placed, by, width: float, height: float,
     if not isinstance(by, _native.Image) and composition.is_maker(by):
         # What a maker makes may be another drawing in the next frame.
         graphics._shown += 1
-        made = Painter.current().content(by)
+        made = Painter.current(placed._tree._time or 0.0).content(by)
         natural = (float(getattr(by, "width", width)), float(getattr(by, "height", height)))
         across, down = _sized(placed.own.get("mask_size", "auto"), natural, width, height)
         if isinstance(made, _native.Picture):

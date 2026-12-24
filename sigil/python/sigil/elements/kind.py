@@ -619,7 +619,8 @@ class _Image(Kind):
                 graphics.image(source, *room)
             return
         is_maker = callable(getattr(source, "_paint", None))
-        made = Painter.current().content(source) if is_maker else source
+        # With no frame at work it is painted at the time the tree was last told, as the tree itself is.
+        made = Painter.current(placed._tree._time or 0.0).content(source) if is_maker else source
         if not isinstance(made, (_native.Image, _native.Picture, composition.Node)):
             raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
         if not isinstance(made, _native.Image):

@@ -31,6 +31,7 @@ from typing import Callable, Iterable, Iterator
 from . import _native
 from ._bound import bind
 from .color import css as color_text
+from .compositor import is_maker
 from .draw import Graphics
 from .geometry import Transform
 from .painter import Painter
@@ -238,21 +239,27 @@ def image(source, **properties) -> Element:
     A maker (a graphics, another page, a world) is painted whenever this
     page is, at the same time on the clock.
     """
-    if isinstance(source, _native.Image):
-        def draw(graphics: Graphics) -> None:
-            graphics.image(source, 0, 0, graphics.width, graphics.height)
-    elif callable(getattr(source, "_paint", None)):
-        def draw(graphics: Graphics) -> None:
-            shown = Painter.current().content(source)
-            if not isinstance(shown, _native.Picture):
-                graphics.image(shown, 0, 0, graphics.width, graphics.height)
-            else:
-                graphics.scale(graphics.width / source.width, graphics.height / source.height)
-                graphics.draw(shown)
-    else:
+    if not isinstance(source, _native.Image) and not is_maker(source):
         raise TypeError(f"image() shows an Image or a maker, not {source!r}")
+    return canvas(_Showing(source), **{"width": source.width, "height": source.height, **properties})
 
-    return canvas(draw, **{"width": source.width, "height": source.height, **properties})
+
+class _Showing:
+    """Draws an image or what a maker makes over the whole of a graphics, the maker painted by ``painter``."""
+
+    __slots__ = ("source",)
+
+    def __init__(self, source):
+        self.source = source
+
+    def __call__(self, graphics: Graphics, painter: Painter) -> None:
+        source = self.source
+        shown = source if isinstance(source, _native.Image) else painter.content(source)
+        if not isinstance(shown, _native.Picture):
+            graphics.image(shown, 0, 0, graphics.width, graphics.height)
+        else:
+            graphics.scale(graphics.width / source.width, graphics.height / source.height)
+            graphics.draw(shown)
 
 
 def html(markup: str, tag: str = "div", **properties) -> Element:
@@ -484,12 +491,18 @@ class Page:
         self._time = float(seconds)
         self._native.update(self._time)
         self._laid_out = True
+        # What a maker the page shows is painted by: the frame at work, or with none one at the page's own time.
+        painter = Painter.current(self._time)
         for mounted in self._canvases(self._mounted):
             bounds = _box(self._native.bounds(mounted.node))
             if bounds is None or bounds[2] <= 0 or bounds[3] <= 0:
                 continue
             graphics = Graphics(bounds[2], bounds[3])
-            mounted.source.draw(graphics)
+            draw = mounted.source.draw
+            if isinstance(draw, _Showing):
+                draw(graphics, painter)
+            else:
+                draw(graphics)
             self._native.set_canvas(mounted.node, graphics._paint(Painter.at_work()))
 
     def _lay_out(self) -> None:
