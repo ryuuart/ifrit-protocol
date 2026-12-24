@@ -2,6 +2,7 @@
 //! measure of whoever sets the text.
 
 use crate::autospace::Class;
+use crate::spacing::{Mark, mark};
 
 /// A kind of character.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -12,16 +13,43 @@ pub enum CharacterClass {
     Letters,
     /// The digits, but those as wide as a Han character.
     Digits,
+    /// The full-width opening brackets and quotes, whose ink is on the later half
+    /// of their width.
+    Opening,
+    /// The full-width closing brackets and quotes and the stops and commas, whose
+    /// ink is on the earlier half.
+    Closing,
+    /// The full-width dots and colons, whose ink is in the middle, and the
+    /// ideographic space.
+    Middle,
     /// The characters of a text.
     Characters(String),
 }
 
 impl CharacterClass {
+    /// The kind a table in words names as `text`: `ideographs`, `letters`,
+    /// `digits`, `opening`, `closing` or `middle`, and otherwise the characters
+    /// of it.
+    pub fn parse(text: &str) -> Self {
+        match text {
+            "ideographs" => Self::Ideographs,
+            "letters" => Self::Letters,
+            "digits" => Self::Digits,
+            "opening" => Self::Opening,
+            "closing" => Self::Closing,
+            "middle" => Self::Middle,
+            characters => Self::Characters(characters.to_owned()),
+        }
+    }
+
     fn holds(&self, character: char) -> bool {
         match self {
             Self::Ideographs => Class::of(character) == Class::Ideograph,
             Self::Letters => Class::of(character) == Class::Letter,
             Self::Digits => Class::of(character) == Class::Digit,
+            Self::Opening => mark(character) == Some(Mark::Opening),
+            Self::Closing => mark(character) == Some(Mark::Closing),
+            Self::Middle => mark(character) == Some(Mark::Middle),
             Self::Characters(characters) => characters.contains(character),
         }
     }
@@ -101,6 +129,14 @@ mod tests {
             with.iter().zip(without).map(|(with, without)| (with - without).round()).collect::<Vec<_>>()
         };
         assert_eq!((moved("1.中"), moved("1.あ")), (vec![0.0, 1.0, 6.0], vec![0.0, 1.0, 3.0]));
+    }
+
+    #[test]
+    fn a_kind_is_named_by_a_word_and_any_other_text_is_its_characters() {
+        let holds = |kind: &str| "中あー「（“、」。・　a1!".chars().filter(|own| CharacterClass::parse(kind).holds(*own)).collect::<String>();
+        assert_eq!(holds("ideographs"), "中あー");
+        assert_eq!([holds("opening"), holds("closing"), holds("middle")], ["「（", "、」。", "・　"]);
+        assert_eq!([holds("letters"), holds("digits"), holds("!中")], ["a", "1", "中!"]);
     }
 
     #[test]

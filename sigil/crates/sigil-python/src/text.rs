@@ -10,7 +10,7 @@ use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
     Align, Along, Distance, Exclusions, FontError, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Ruby, Side, Span,
-    Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextJustify, Wrap, WritingMode,
+    Style, TextAnchor, TextBoxEdge, TextBoxTrim, TextJustify, Wrap, WritingMode,
     parse_variation_settings,
 };
 
@@ -152,11 +152,13 @@ const SIDES: [(&str, Side); 3] = [("left", Side::Left), ("right", Side::Right), 
 const LENGTH_ADJUSTS: [(&str, LengthAdjust); 2] =
     [("spacing", LengthAdjust::Spacing), ("spacingAndGlyphs", LengthAdjust::SpacingAndGlyphs)];
 
-/// Where text is set: a column with shapes cut out of it, or several such
-/// columns the text fills one after another.
+/// Where text is set: a part of the page with shapes cut out of it, or several
+/// such parts the text fills one after another, for lines that run as
+/// `writing_mode` says. A text in another writing mode is refused.
 #[pyclass(module = "sigil._native")]
 pub(crate) struct Flow {
     inner: Column,
+    writing_mode: WritingMode,
 }
 
 enum Column {
@@ -175,52 +177,75 @@ impl Flow {
 
 #[pymethods]
 impl Flow {
-    /// A column `width` wide, endless unless `height` says where it stops.
+    /// A part of the page `width` wide and `height` tall. Lines that run
+    /// across go on down the page with no end where no `height` is given, and
+    /// lines that run down it, by a `writing_mode` of vertical-rl or
+    /// vertical-lr, go on across it where no `width` is.
     #[new]
-    #[pyo3(signature = (width, height=None))]
-    fn new(width: f32, height: Option<f32>) -> Self {
-        Self {
-            inner: Column::One(Exclusions::new(width, height)),
-        }
+    #[pyo3(signature = (width=None, height=None, writing_mode="horizontal-tb"))]
+    fn new(width: Option<f32>, height: Option<f32>, writing_mode: &str) -> PyResult<Self> {
+        let mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
+        let is_down = mode.is_vertical();
+        let column = match (width, height) {
+            (Some(width), Some(height)) => Exclusions::on_page(mode, width, height),
+            (Some(length), None) if !is_down => Exclusions::endless(mode, length),
+            (None, Some(length)) if is_down => Exclusions::endless(mode, length),
+            _ => {
+                let length = if is_down { "height" } else { "width" };
+                return Err(PyValueError::new_err(format!("a flow whose lines run {writing_mode} takes a {length}, which is how long a line is")));
+            }
+        };
+        Ok(Self { inner: Column::One(column), writing_mode: mode })
     }
 
     /// `count` columns side by side, each `height` tall, sharing `width`
-    /// with `gap` between one and the next.
+    /// with `gap` between one and the next. For lines that run down the page
+    /// they are rows one below another, each `width` wide, sharing `height`.
     #[staticmethod]
-    #[pyo3(signature = (count, width, height, gap=0.0))]
-    fn columns(count: usize, width: f32, height: f32, gap: f32) -> Self {
-        Self {
-            inner: Column::Several(Frames::columns(count, width, height, gap)),
-        }
+    #[pyo3(signature = (count, width, height, gap=0.0, writing_mode="horizontal-tb"))]
+    fn columns(count: usize, width: f32, height: f32, gap: f32, writing_mode: &str) -> PyResult<Self> {
+        let writing_mode = named(&WRITING_MODES, writing_mode, "a writing mode")?;
+        Ok(Self { inner: Column::Several(Frames::columns(writing_mode, count, width, height, gap)), writing_mode })
     }
 
-    /// Columns the text fills one after another, each `(flow, x, y)` with
-    /// the column's top left corner at `(x, y)` on the page.
+    /// Flows the text fills one after another, each `(flow, x, y)` with
+    /// its top left corner at `(x, y)` on the page. All are for lines that run
+    /// one way.
     #[staticmethod]
     fn frames(frames: Vec<(PyRef<'_, Flow>, f32, f32)>) -> PyResult<Self> {
         let mut chain = Frames::new();
+        let writing_mode = frames.first().map_or(WritingMode::HorizontalTb, |(first, ..)| first.writing_mode);
         for (frame, x, y) in &frames {
             let Column::One(column) = &frame.inner else {
                 return Err(PyValueError::new_err(
                     "a frame is one column: columns already linked are not linked again",
                 ));
             };
+            if frame.writing_mode != writing_mode {
+                return Err(PyValueError::new_err("the frames of one text are all of one writing_mode"));
+            }
+            if writing_mode == WritingMode::VerticalRl && sigil_text::Flow::height(column).is_none() {
+                return Err(PyValueError::new_err(
+                    "a frame whose columns stack from the right takes a width, which says where the first of them is",
+                ));
+            }
             chain.push(column.clone(), *x, *y);
         }
-        Ok(Self {
-            inner: Column::Several(chain),
-        })
+        Ok(Self { inner: Column::Several(chain), writing_mode })
     }
 
-    /// The widest a line can be.
+    /// The longest a line can be: how wide the flow is, or how tall where its
+    /// lines run down the page.
     #[getter]
     fn width(&mut self) -> f32 {
         self.flow().width()
     }
 
     /// Cuts a shape out, with `margin` kept clear all round, and returns
-    /// this flow. For linked columns the shape is in the page's
-    /// coordinates and is cut out of every column it reaches.
+    /// this flow. The shape is where it is on the page, from the flow's top
+    /// left corner, and for linked columns it is cut out of every column it
+    /// reaches. Where columns stack from the right with no `width` it is from
+    /// the corner at the right the first of them starts at, so its x is below 0.
     #[pyo3(signature = (shape, margin=0.0))]
     fn exclude<'py>(mut flow: PyRefMut<'py, Self>, shape: &Path, margin: f32) -> PyRefMut<'py, Self> {
         match &mut flow.inner {
@@ -231,14 +256,17 @@ impl Flow {
     }
 
     /// The stretches open to text in one band, each `(start, length)`, or
-    /// `None` where the flow ends.
+    /// `None` where the flow ends. Where lines run down the page a band is a
+    /// strip of it from its head to its foot, `top` from the edge the first
+    /// column stands at, and a stretch is from its head.
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<(f32, f32)>> {
         self.flow()
             .band(top, height)
             .map(|open| open.into_iter().map(|stretch| (stretch.start, stretch.length)).collect())
     }
 
-    /// Where the top of the band last asked for stands on the page.
+    /// Where the top of the band last asked for stands on the page, from the
+    /// edge the first line stands at.
     fn page_top(&mut self, top: f32) -> f32 {
         self.flow().page_top(top)
     }
@@ -254,6 +282,8 @@ type PlacedGlyph<'py> = (usize, usize, [f64; 6], Option<Bound<'py, PyAny>>, Opti
 struct Authored<'py> {
     flow: Bound<'py, PyAny>,
     width: f32,
+    /// How far from its first line the flow goes, where the author says it.
+    height: Option<f32>,
     /// Whether the author wrote a `page_top` too.
     places: bool,
     /// What the author's `band` raised, kept until setting is over.
@@ -263,6 +293,10 @@ struct Authored<'py> {
 impl sigil_text::Flow for Authored<'_> {
     fn width(&self) -> f32 {
         self.width
+    }
+
+    fn height(&self) -> Option<f32> {
+        self.height
     }
 
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>> {
@@ -393,9 +427,7 @@ impl Paragraph {
         });
         let ruby = ruby.collect::<PyResult<Vec<Ruby>>>()?;
         let mut whole = Whole::default();
-        // No word says whether a Han character stands off a letter, so none does.
-        let initial = Style { text_autospace: TextAutospace::NONE, ..Style::default() };
-        let style = initial.with(&read_style(style, Of::Text(&mut whole))?);
+        let style = Style::default().with(&read_style(style, Of::Text(&mut whole))?);
         let mut characters = vec![0; text.len() + 1];
         for (character, start) in starts.iter().enumerate() {
             characters[*start] = character;
@@ -414,6 +446,8 @@ impl Paragraph {
             inline_boxes: read_boxes(text, inline_boxes)?,
             kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
             hanging_punctuation: whole.hanging_punctuation,
+            hanging_marks: whole.hanging_marks,
+            mojikumi: whole.mojikumi,
             line_margin: whole.line_margin,
             hyphenate_limit_lines: whole.hyphenate_limit_lines,
             hyphenate_limit_zone: whole.hyphenate_limit_zone,
@@ -427,7 +461,7 @@ impl Paragraph {
             ellipsis,
             writing_mode,
             paragraph_spacing,
-            ..sigil_text::Paragraph::default()
+            width: None,
         };
         Ok(Self {
             inner: Arc::new(Mutex::new(sigil_elements::Text::new(paragraph))),
@@ -497,11 +531,28 @@ impl Paragraph {
         let inner = match flow {
             None => text.set(width, &mut fonts),
             Some(flow) => Arc::new(match flow.cast::<Flow>() {
-                Ok(column) => text.set_in(column.borrow_mut().flow(), &mut fonts),
+                Ok(column) => {
+                    let mut column = column.borrow_mut();
+                    let of = |mode| WRITING_MODES.iter().find(|(_, own)| *own == mode).map_or("", |(name, _)| *name);
+                    let (own, lines) = (of(text.paragraph().writing_mode), of(column.writing_mode));
+                    if own != lines {
+                        return Err(PyValueError::new_err(format!(
+                            "a flow for lines that run {lines} does not hold a text whose writing_mode is '{own}': make \
+                             the flow with writing_mode='{own}'"
+                        )));
+                    }
+                    text.set_in(column.flow(), &mut fonts)
+                }
                 Err(_) => {
+                    // Only where the first line stands at the far edge does it matter where that is.
+                    let height = match text.paragraph().writing_mode {
+                        WritingMode::VerticalRl => flow.getattr_opt("height")?.map_or(Ok(None), |height| height.extract())?,
+                        _ => None,
+                    };
                     let mut authored = Authored {
                         flow: flow.clone(),
                         width: flow.getattr("width")?.extract()?,
+                        height,
                         places: flow.hasattr("page_top")?,
                         raised: None,
                     };

@@ -80,8 +80,10 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
                 assert piece.bounds.y <= glyph.y + top and glyph.y + top + height <= foot, content
         return [(round(piece.bounds.y, 3), round(piece.bounds.height, 3)) for piece in pieces]
 
-    # Upright characters are a whole size each, and the letters on their side between them as long as they are.
-    assert boxed("中aあ") == [(0, 20), (20, 12), (32, 20)]
+    # Upright characters are a whole size each, and the letters on their side between them as long as they are; the
+    # room between the two is of the one before it.
+    assert boxed("中aあ") == [(0, 22.5), (22.5, 14.5), (37, 20)]
+    assert boxed("中aあ", text_autospace="no-autospace") == [(0, 20), (20, 12), (32, 20)]
     assert boxed("中あ", letter_spacing=4) == [(0, 24), (24, 24)]
     assert boxed("中あ中", height=50, text_indent=5) == [(5, 20), (25, 20), (0, 20)]
     # A number set across the column is one character of it, and room kept in the column is in no box.

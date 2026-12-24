@@ -86,6 +86,16 @@ impl<'a> Stated<'a> {
         }
     }
 
+    /// Where `mark` gives its blank half up: nowhere where it has none, but where
+    /// every mark does, one that is blank on both sides too.
+    fn trim_of(&self, mark: &str) -> SpacingTrim {
+        if self.spacing_trim.everywhere || spacing::has_blank_half(mark, self.lang) {
+            self.spacing_trim
+        } else {
+            SpacingTrim::SPACE_ALL
+        }
+    }
+
     /// Whether `partial` states any of it.
     fn is_changed_by(partial: &Partial) -> bool {
         partial.size.is_some()
@@ -227,9 +237,10 @@ impl Paragraph {
         // A mark that gives up its blank half is shaped by itself. The
         // feature is ahead of the ones written, which are heeded over it.
         let half = if self.stands() { HALF_HEIGHT } else { HALF_WIDTH };
-        for range in spacing::meeting(&self.text) {
+        for mark in spacing::marks(&self.text) {
+            let range = mark.bytes.clone();
             let stated = stated_at(&stretches, whole, range.start);
-            if stated.spacing_trim == SpacingTrim::Normal && spacing::has_blank_half(&self.text[range.clone()], stated.lang) {
+            if mark.is_halved(stated.trim_of(&self.text[range.clone()])) {
                 let mut settings = vec![FontFeature::new(half, 1)];
                 settings.extend(stated.features());
                 push(StyleProperty::FontFeatures(FontFeatures::List(Cow::Owned(settings))), Some(range));
@@ -237,14 +248,13 @@ impl Paragraph {
         }
     }
 
-    /// Whether the full-width mark over the bytes it is asked about gives its
-    /// blank half up, by the style and the language it is in.
-    pub(crate) fn trims_marks(&self) -> impl Fn(&Range<usize>) -> bool + '_ {
+    /// Where the full-width mark over the bytes it is asked about gives its blank
+    /// half up, by the style and the language it is in.
+    pub(crate) fn trims(&self) -> impl Fn(&Range<usize>) -> SpacingTrim + '_ {
         let whole = Stated::of(&self.style);
         let stretches = self.stated();
         move |range| {
-            let stated = stated_at(&stretches, whole, range.start);
-            stated.spacing_trim == SpacingTrim::Normal && spacing::has_blank_half(&self.text[range.clone()], stated.lang)
+            stated_at(&stretches, whole, range.start).trim_of(&self.text[range.clone()])
         }
     }
 
@@ -328,7 +338,7 @@ mod tests {
             set(WritingMode::HorizontalTb, vec![]),
             [(3..6, "halt 1, pkna 1".into()), (12..15, "halt 1, pkna 1".into())]
         );
-        let kept = Partial { text_spacing_trim: Some(SpacingTrim::SpaceAll), ..Partial::default() };
+        let kept = Partial { text_spacing_trim: Some(SpacingTrim::SPACE_ALL), ..Partial::default() };
         assert_eq!(
             set(WritingMode::VerticalRl, vec![(9..18, kept)]),
             [(9..18, "pkna 1".into()), (3..6, "vhal 1, pkna 1".into())]
@@ -350,9 +360,9 @@ mod tests {
             layout.width.max(layout.height)
         };
         for mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
-            assert_eq!(long("中」「中", SpacingTrim::SpaceAll, mode), 80.0, "{mode:?}");
-            assert_eq!(long("中」「中", SpacingTrim::Normal, mode), 70.0, "{mode:?}");
-            assert_eq!(long("「中」中", SpacingTrim::Normal, mode), 80.0, "{mode:?}");
+            assert_eq!(long("中」「中", SpacingTrim::SPACE_ALL, mode), 80.0, "{mode:?}");
+            assert_eq!(long("中」「中", SpacingTrim::NORMAL, mode), 70.0, "{mode:?}");
+            assert_eq!(long("「中」中", SpacingTrim::NORMAL, mode), 80.0, "{mode:?}");
         }
     }
 
@@ -360,6 +370,7 @@ mod tests {
     #[test]
     fn a_mark_at_the_edge_of_a_line_is_whole_where_it_fits_and_half_where_it_does_not() {
         use crate::{Align, HangingPunctuation, Layout};
+        use sigil_picture::kurbo::Shape;
         let mut fonts = crate::testing::fonts();
         let mut set = |text: &str, width: f32, change: &dyn Fn(&mut Paragraph)| {
             let style = Style { family: "Hiragino Mincho ProN".into(), size: 20.0, ..Style::default() };
@@ -403,9 +414,51 @@ mod tests {
             assert!(opening.abs() < 0.01 && next.abs() < 0.01, "{opening} {next}");
             let kept = |own: &mut Paragraph| {
                 change(own);
-                own.style.text_spacing_trim = SpacingTrim::SpaceAll;
+                own.style.text_spacing_trim = SpacingTrim::SPACE_ALL;
             };
             assert_eq!(widths(&set("中中中中」中中中", 99.0, &kept))[0], (3, 60.0));
+        }
+        // An opening one at the start of a paragraph, one at that of another line
+        // and closing ones at the ends of lines, each by its own word.
+        for change in [&as_it_is as &dyn Fn(&mut Paragraph), &down] {
+            let mut trimmed = |trim: &str, width: f32| {
+                let stated = |own: &mut Paragraph| {
+                    change(own);
+                    own.style.text_spacing_trim = SpacingTrim::parse(trim).unwrap();
+                };
+                widths(&set("「中中」「中」中\n「中」", width, &stated))
+            };
+            for (trim, lines) in [
+                // The two that meet in the middle are parted by the first line's end.
+                ("normal", [(4, 80.0), (8, 80.0), (11, 60.0)]),
+                ("space-all", [(4, 80.0), (8, 80.0), (11, 60.0)]),
+                ("space-first", [(4, 80.0), (8, 70.0), (11, 60.0)]),
+                ("trim-start", [(4, 70.0), (8, 70.0), (11, 50.0)]),
+                ("trim-both", [(4, 60.0), (8, 70.0), (11, 40.0)]),
+                ("space-start trim-end", [(4, 70.0), (8, 80.0), (11, 50.0)]),
+                ("trim-all", [(4, 60.0), (8, 60.0), (11, 40.0)]),
+            ] {
+                assert_eq!(trimmed(trim, 80.0), lines, "{trim}");
+            }
+            // Whole where the line has no room for it, it goes to the next.
+            assert_eq!(trimmed("space-end trim-start", 69.0)[0], (2, 30.0));
+            assert_eq!(trimmed("allow-end trim-start", 69.0)[0], (4, 60.0));
+            // One line, that nothing but the text ends, is trimmed at its edges too,
+            // and the ink of its first mark starts where the line does.
+            let alone = |trim: &str| {
+                let own = Style { family: "Hiragino Mincho ProN".into(), size: 20.0, text_spacing_trim: SpacingTrim::parse(trim).unwrap(), ..Style::default() };
+                let mut own = Paragraph::new("「中」", own);
+                change(&mut own);
+                own.layout(&mut crate::testing::fonts())
+            };
+            assert_eq!([widths(&alone("trim-both")), widths(&alone("normal"))], [vec![(3, 40.0)], vec![(3, 60.0)]]);
+            let ink = |layout: &Layout| {
+                let glyph = layout.glyphs().into_iter().next().unwrap();
+                let own = layout.glyph_outline(glyph.run, glyph.index, &[]).unwrap().bounding_box();
+                if layout.vertical { f64::from(glyph.y) + own.y0 } else { f64::from(glyph.x) + own.x0 }
+            };
+            let (trimmed, whole) = (ink(&alone("trim-both")), ink(&alone("normal")));
+            assert!((whole - trimmed - 10.0).abs() < 0.01 && trimmed > -0.01, "{whole} {trimmed}");
         }
         // It is trimmed before the line is justified or set to its end.
         let ended = set("中中中中」中中中", 95.0, &|own| own.align = Align::End);

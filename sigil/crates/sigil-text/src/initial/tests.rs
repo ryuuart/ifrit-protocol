@@ -312,7 +312,7 @@ fn an_initial_with_no_room_for_all_of_it_goes_to_the_next_frame() {
     let own = Paragraph { width: None, ..paragraph(text, "3", &[24]) };
     // Two lines of the first paragraph leave two in a frame, and one in it.
     let places = |layout: &Layout| layout.lines.iter().map(|line| (line.left, line.top)).collect::<Vec<_>>();
-    let layout = own.layout_in(&mut fonts(), &mut Frames::columns(2, 130.0, 40.0, 10.0));
+    let layout = own.layout_in(&mut fonts(), &mut Frames::columns(crate::WritingMode::HorizontalTb, 2, 130.0, 40.0, 10.0));
     let room = 70.0 + THREE * 0.6;
     assert_eq!((layout.overflow, layout.lines[2].text.start), (None, 24));
     assert!(ink(&layout, 24).x0 > 70.0 && ink(&layout, 24).y1 <= 40.0);

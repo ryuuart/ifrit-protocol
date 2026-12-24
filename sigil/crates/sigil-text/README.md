@@ -452,7 +452,8 @@ within it.
   path, filled by the non-zero rule, so a hole in it stays open to text;
   a margin stands text off by that distance in every direction.
 - **`Frames`** is several such columns the text fills one after
-  another: `Frames::columns` side by side, or `Frames::push` anywhere on
+  another: `Frames::columns` side by side, or one below another for a text whose
+  lines run down the page, or `Frames::push` anywhere on
   the page. Text that reaches the foot of one goes on at the head of the
   next, and the layout's lines are where the page has them. A shape cut
   out of frames is given in the page's coordinates.
@@ -470,7 +471,8 @@ a strip of the page from its head to its foot, and its stretches are the head ab
 a shape and the foot below it. `Exclusions::on_page` makes a part of the page of a
 width and a height for a `WritingMode`, which a column fills from the right or from
 the left, and a shape cut out of it, or out of `Frames` made of such parts, is where
-the page has it. Columns that stack from the right start at `Flow::height`, how far
+the page has it. `Exclusions::endless` is columns of a length and as many as there
+are, whose shapes are written from the edge the first stands at. Columns that stack from the right start at `Flow::height`, how far
 the flow goes, from its left; those of a flow that says no height start as far from
 there as they come to reach.
 
@@ -801,14 +803,26 @@ so letters that join or take a form from what stands beside them still do, and
 a pair that a line breaks between is given none. What fits on a line is
 counted with it.
 
-`SpacingTrim::Normal` takes the blank half out of a full-width bracket or
-stop that meets another on its line, by the face's own feature for it, and
-`SpacingTrim::SpaceAll` leaves every mark a whole character wide. Two that a
-line's end parts do not meet, and are whole. A closing one at the end of a line
-gives its blank half up where the line has no room for it whole, before the
-line would break sooner, unless it hangs past the edge. Which marks are at an
-edge is known once the breaks are, so they are given and lose their halves
-then, and what fits is counted with it.
+`text_spacing_trim` says where a full-width bracket or stop gives up the blank
+half of its width, by the face's own feature for it, as the CSS property of that
+name has it. A `SpacingTrim` says it of each place such a mark may stand in, and
+`SpacingTrim::parse` reads it as CSS writes it.
+
+- **Where two meet** on a line (`adjacent`), one of them gives its half up. Two
+  that a line's end parts do not meet.
+- **At the start of a line** (`start`), an opening one does on every line, on none,
+  or on every one but the first of a paragraph.
+- **At the end of a line** (`end`), a closing one does on every line, on none, or
+  where the line has no room for it whole, before the line would break sooner. One
+  that hangs past the edge has all the room there is.
+- **`everywhere`**, all of them do wherever they stand, a dot in the middle of its
+  width too.
+
+`SpacingTrim::NORMAL`, the default, is CSS's `normal`: where two meet, and at the
+end of a line for want of room. `SPACE_ALL` leaves every mark a whole character
+wide, `TRIM_BOTH` trims where two meet and at both edges, and `TRIM_ALL` is
+everywhere. Which marks are at an edge is known once the breaks are, so they are
+given and lose their halves then, and what fits is counted with it.
 
 A Han character or a kana that stands beside a letter or a digit, with no space
 or mark between them, is given an eighth of its own width there, as Chinese and
@@ -827,12 +841,13 @@ none beside them.
 for: a `Mojikumi` of pairs, the `CharacterClass` of a character and that of the one
 right after it, with the room between them as a ratio of the size of the first,
 less than zero to bring them together. A class is the Han characters and kana, the
-letters, the digits or the characters of a text, so the brackets of a house are one
-it lists. What the table says of a pair is said in place of `text_autospace`, zero
+letters, the digits, the full-width marks by the half their ink stands on, `Opening`,
+`Closing` and `Middle`, or the characters of a text, so the brackets of a house are
+one it lists. What the table says of a pair is said in place of `text_autospace`, zero
 among it, and a pair it does not say anything of is as it is without one. It says
 nothing of the edges of a line. A bracket or stop loses its blank half by
 `text_spacing_trim` besides, which a table that is to have the whole say goes with
-as `SpacingTrim::SpaceAll`.
+as `SpacingTrim::SPACE_ALL`.
 
 ## Boxes in a line
 

@@ -40,16 +40,19 @@ pub(crate) struct Opening {
     pub between: Option<usize>,
 }
 
-/// A full-width mark that is another width at the edge of a line than it is
-/// shaped at, for a line may end and start where it stands.
+/// A full-width mark that may be another width at the edge of a line than it is
+/// shaped at, for its blank half is given back there or taken out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Half {
     /// The byte the mark starts at.
     pub at: usize,
-    /// How much of its width is its blank half.
-    pub by: f32,
-    /// Whether it was shaped without that half, for the mark beside it.
-    pub halved: bool,
+    /// Whether it is so where a line starts with it, and otherwise where one ends
+    /// with it.
+    pub opens: bool,
+    /// How much wider it is there, or narrower when below zero. Of one that
+    /// starts a line, where that is the first of a paragraph and where it is not;
+    /// of one that ends a line, where that has room for it so and where not.
+    pub given: (f32, f32),
 }
 
 /// What one line is given that depends on where its text stands on it, or
@@ -134,7 +137,12 @@ impl Adjustments {
 
     /// Whether lines that end only where the text says so are given nothing.
     pub(crate) fn is_for_breaks_alone(&self) -> bool {
-        !self.scaled && self.kerns.is_empty() && self.tabs.is_empty() && self.openings.is_empty() && self.overlaps.is_empty()
+        !self.scaled
+            && self.kerns.is_empty()
+            && self.tabs.is_empty()
+            && self.openings.is_empty()
+            && self.overlaps.is_empty()
+            && self.halves.iter().all(|half| half.given.0 >= 0.0)
     }
 
     /// The mark at a byte, where it is one that changes at a line's edge.

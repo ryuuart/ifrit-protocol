@@ -55,10 +55,11 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
               "hyphenate_limit_chars": "auto 3 2", "hyphenate_limit_lines": 2, "hyphenate_limit_zone": "8%",
               "direction": "rtl", "text_indent": "1em hanging each-line", "last_line_indent": 4,
               "tab_stops": [40, text.TabStop("8em", "decimal ,", ".")], "line_height_step": 12,
-              "justification_limits": {"word_spacing": (0.8, 1.4)}}
+              "justification_limits": {"word_spacing": (0.8, 1.4)}, "text_autospace": "ideograph-numeric",
+              "text_autospace_size": 0.25, "mojikumi": {("closing", "ideographs"): 0.25}, "hanging_marks": {"-": 0.5}}
     whole = {"no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines",
              "hyphenate_limit_zone", "direction", "text_indent", "last_line_indent", "tab_stops", "line_height_step",
-             "justification_limits"}
+             "justification_limits", "mojikumi", "hanging_marks"}
     assert set(stated) == set(text.STYLE)
     for name, value in stated.items():
         text.layout("ab", **{name: value})
@@ -332,9 +333,151 @@ def test_two_full_width_marks_that_meet_take_a_character_and_a_half():
     assert wide("\u4e2d\u300d\u300c\u4e2d", spans=[(0, 2, {"text_spacing_trim": "space-all"})]) == 80
 
 
-def test_the_ways_to_trim_full_width_marks_are_named():
-    with pytest.raises(ValueError, match="'trim-both' is not a way to trim full-width marks: use normal or space-all"):
-        text.layout("a", text_spacing_trim="trim-both")
+def test_a_shape_cut_out_of_a_flow_for_vertical_text_is_where_it_is_on_the_page(instrument):
+    # A Han character is ten long down its column, and a column is twenty across.
+    def columns(mode, flow, count=12):
+        layout = text.layout("\u4e2d" * count, flow=flow, writing_mode=mode, font_size=10, line_height=2.0,
+                             font_family=f"'Sigil Instrument Han Sans', '{instrument}'")
+        return [(line.left, line.top, line.end - line.start) for line in layout.lines], layout.width
+
+    def flow(mode, shape=Path.rect(0, 0, 10, 30), width=60, height=50):
+        return text.Flow(width, height, writing_mode=mode).exclude(shape)
+
+    from_left = flow("vertical-lr")
+    assert from_left.width == 50
+    assert columns("vertical-lr", from_left) == ([(0, 30, 2), (20, 0, 5), (40, 0, 5)], 60)
+    assert columns("vertical-rl", flow("vertical-rl")) == ([(40, 0, 5), (20, 0, 5), (0, 30, 2)], 60)
+    # One in the middle of a column is run past on both sides of it.
+    middle = Path.rect(45, 20, 10, 10)
+    assert columns("vertical-rl", flow("vertical-rl", middle), 9)[0] == [(40, 0, 2), (40, 30, 2), (20, 0, 5)]
+    # With no width the columns go on without end, and from the right they start at 0.
+    assert columns("vertical-lr", flow("vertical-lr", width=None)) == columns("vertical-lr", from_left)
+    endless = flow("vertical-rl", Path.rect(-15, 20, 10, 10), None)
+    assert columns("vertical-rl", endless, 9) == ([(20, 0, 2), (20, 30, 2), (0, 0, 5)], 40)
+
+
+def test_the_columns_of_a_flow_for_vertical_text_are_rows_one_below_another(instrument):
+    rows = text.Flow.columns(2, 40, 50, 10, writing_mode="vertical-rl")
+    layout = text.layout("\u4e2d" * 7, flow=rows, writing_mode="vertical-rl", font_size=10, line_height=2.0,
+                         font_family=f"'Sigil Instrument Han Sans', '{instrument}'")
+    assert [(line.left, line.top) for line in layout.lines] == [(20, 0), (0, 0), (20, 30), (0, 30)]
+
+
+def test_a_flow_that_does_not_fit_the_writing_mode_of_its_text_is_refused_saying_which_it_takes():
+    with pytest.raises(ValueError, match="a flow whose lines run vertical-rl takes a height, which is how long a line is"):
+        text.Flow(100, writing_mode="vertical-rl")
+    with pytest.raises(ValueError, match="a flow whose lines run horizontal-tb takes a width"):
+        text.Flow(height=100)
+    with pytest.raises(ValueError, match="'sideways' is not a writing mode"):
+        text.Flow(100, 100, writing_mode="sideways")
+    down = text.Flow(100, 100, writing_mode="vertical-rl")
+    with pytest.raises(ValueError, match="a flow for lines that run vertical-rl does not hold a text whose writing_mode is "
+                                         "'horizontal-tb': make the flow with writing_mode='horizontal-tb'"):
+        text.layout("a", flow=down)
+    with pytest.raises(ValueError, match="does not hold a text whose writing_mode is 'vertical-lr'"):
+        text.layout("a", flow=text.Flow(100, 100), writing_mode="vertical-lr")
+    with pytest.raises(ValueError, match="the frames of one text are all of one writing_mode"):
+        text.Flow.frames([(down, 0, 0), (text.Flow(100), 0, 0)])
+    with pytest.raises(ValueError, match="a frame whose columns stack from the right takes a width"):
+        text.Flow.frames([(text.Flow(height=100, writing_mode="vertical-rl"), 0, 0)])
+
+
+def test_a_flow_of_ones_own_says_how_far_its_columns_go_and_they_start_from_there(instrument):
+    class Room:
+        width = 50
+
+        def band(self, top, height):
+            return [(0, 50)] if top + height <= 60 else None
+
+    class Wide(Room):
+        height = 60
+
+    def lefts(flow, mode="vertical-rl"):
+        layout = text.layout("\u4e2d" * 8, flow=flow, writing_mode=mode, font_size=10, line_height=2.0,
+                             font_family=f"'Sigil Instrument Han Sans', '{instrument}'")
+        return [line.left for line in layout.lines]
+
+    # Two columns of twenty: as wide as they come to where it says no height, and from the edge it says otherwise.
+    assert lefts(Room()) == [20, 0]
+    assert lefts(Wide()) == [40, 20]
+    assert lefts(Wide(), "vertical-lr") == [0, 20]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="no instrument face has the feature halt; Hiragino is a mac's")
+def test_a_full_width_mark_gives_its_blank_half_up_where_each_word_of_the_trim_says():
+    def widths(trim, content="\u300c\u4e2d\u4e2d\u300d\u300c\u4e2d\u300d\u4e2d"):
+        layout = text.layout(content, width=80, font_size=20, font_family="Hiragino Mincho ProN", text_spacing_trim=trim)
+        return [line.width for line in layout.lines]
+
+    assert widths("normal") == widths("space-all") == [80, 80]
+    assert widths("space-first") == [80, 70]
+    assert widths("trim-start") == [70, 70]
+    assert widths("trim-both") == widths("trim-end") == [60, 70]
+    assert widths("trim-all") == [60, 60]
+    # A dot in the middle of its width has a blank on both sides, which only the last takes out.
+    assert (widths("trim-both", "\u4e2d\u30fb\u4e2d"), widths("trim-all", "\u4e2d\u30fb\u4e2d")) == ([60], [50])
+
+
+def test_a_trim_that_says_no_place_or_one_twice_is_refused_with_the_words_it_takes():
+    for trim in ("trim", "trim-start space-start", "normal trim-end", ""):
+        with pytest.raises(ValueError, match=f"'{trim}' is not a 'text_spacing_trim': use normal, space-all, trim-both or "
+                                             f"trim-all, or one of space-start, space-first and trim-start"):
+            text.layout("a", text_spacing_trim=trim)
+
+
+def test_a_han_character_stands_off_a_letter_and_a_digit_beside_it_unless_told_otherwise():
+    han = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'"
+
+    def moved(**style):
+        def places(**each):
+            layout = text.layout("\u4e2da\u4e2d1", font_size=10, font_family=han, **each)
+            return [glyph.x for glyph in layout.glyphs]
+
+        return [round(with_room - without, 2) for with_room, without in
+                zip(places(**style), places(text_autospace="no-autospace"))]
+
+    assert moved() == moved(text_autospace="normal") == moved(text_autospace="ideograph-numeric ideograph-alpha")
+    assert moved() == [0, 1.25, 2.5, 3.75]
+    assert moved(text_autospace="ideograph-alpha") == [0, 1.25, 2.5, 2.5]
+    assert moved(text_autospace="ideograph-numeric") == [0, 0, 0, 1.25]
+    assert moved(text_autospace_size=0.25) == [0, 2.5, 5, 7.5]
+    assert moved(spans=[(2, 4, {"text_autospace": "no-autospace"})])[1] == 1.25
+    with pytest.raises(ValueError, match="'punctuation' is not a 'text_autospace': use normal, no-autospace, or"):
+        moved(text_autospace="punctuation")
+    with pytest.raises(ValueError, match="text_autospace_size"):
+        moved(text_autospace_size=-1)
+
+
+def test_a_table_says_the_room_between_two_kinds_of_character_and_the_later_of_two_says(instrument):
+    def places(table, content="a1\u3001a"):
+        layout = text.layout(content, font_size=10, font_family=instrument, mojikumi=table)
+        return [round(glyph.x, 2) for glyph in layout.glyphs]
+
+    plain = places({})
+    assert places({("letters", "digits"): 0.5}) == [0, *(x + 5 for x in plain[1:])]
+    assert places([("letters", "digits", 0.5), ("a", "1", 0.2)]) == [0, *(x + 2 for x in plain[1:])]
+    assert places({("closing", "letters"): -0.1}) == [*plain[:3], plain[3] - 1]
+    for table, wrong in ((3, "3"), ({"ab": 1}, "'ab', 1"), ([("a", 1, 2)], "'a', 1, 2")):
+        with pytest.raises(TypeError, match=f"'mojikumi' takes a dictionary of the room between two kinds.*{wrong}"):
+            places(table)
+    with pytest.raises(ValueError, match="mojikumi"):
+        places({("a", "b"): float("nan")})
+
+
+def test_a_mark_stands_as_much_of_its_width_past_the_edge_as_the_table_of_marks_says(instrument):
+    # A letter is six wide and a bracket four.
+    def edges(marks, content="(aa)", **style):
+        layout = text.layout(content, width=30, font_size=10, font_family=instrument, hanging_marks=marks, **style)
+        return [(round(line.left, 2), round(line.width, 2)) for line in layout.lines]
+
+    assert edges({}) == [(0, 20)]
+    assert edges({"()": 0.5}, text_align="end") == [(12, 20)]
+    assert edges({"()": 0.5}) == [(-2, 20)]
+    assert edges({"(": (0.5, 0), ")": (0, 0.25)}, text_align="end") == [(11, 20)]
+    assert edges({")": (0, -0.5)}, text_align="end") == [(8, 20)]
+    for marks, error in ({"(": 2}, ValueError), ({"(": "half"}, TypeError), ("()", TypeError), ({"(": (1, 2, 3)}, TypeError):
+        with pytest.raises(error, match="'hanging_marks'"):
+            edges(marks)
 
 
 def test_a_box_stands_in_the_line_where_the_text_keeps_its_place(instrument):
@@ -379,7 +522,8 @@ def test_a_number_is_set_across_a_column_in_the_room_of_one_character(instrument
     spanned = _column("\u4e2dab\u4e2d", instrument, spans=[(1, 3, {"text_combine_upright": "all"})])
     assert spanned.height == 30
     assert [round(glyph.x) for glyph in spanned.clusters[1]] == [5, 10]
-    assert _column("\u4e2dab\u4e2d", instrument).height == 32
+    # On its side it stands off the characters round it too, by an eighth of the width of each.
+    assert _column("\u4e2dab\u4e2d", instrument).height == 34.5
 
 
 def test_letters_stand_upright_in_a_column_and_characters_lie_where_the_style_says(instrument):
@@ -894,12 +1038,6 @@ def test_a_text_overflow_is_a_mark_of_css_or_one_of_the_authors_own(instrument):
         with pytest.raises(TypeError, match="'text_overflow' takes 'clip', 'ellipsis' or the text that ends text not "
                                             f"all set, such as ' \\(more\\)', not {wrong}"):
             ended(text_overflow=wrong)
-
-
-def test_a_han_character_stands_no_farther_from_a_letter_than_its_own_width_puts_it():
-    # No word asks for room between the two, so none is given.
-    han = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'"
-    assert text.layout("\u4e2da\u4e2d", font_size=10, font_family=han).width == 26
 
 
 def test_a_line_belongs_to_what_asked_for_it_and_runs_on_through_every_span():

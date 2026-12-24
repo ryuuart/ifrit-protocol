@@ -131,8 +131,9 @@ def test_text_stands_in_columns_that_break_at_the_height_layout_gives(instrument
         text(passage, key="from the left", writing_mode="vertical-lr", height=25, width=100),
         text("a\nb", key="paragraphs", paragraph_spacing=5),
     ])
-    # A Han character and a kana advance a whole em and a Latin letter six tenths of one.
-    assert tree.bounds("free") == (0, 0, 20, 52)
+    # A Han character and a kana advance a whole em and a Latin letter six tenths of one, with an eighth of an em
+    # between the two; a box is whole units.
+    assert tree.bounds("free") == (0, 0, 20, 54)
     # Two fit a column of twenty-five, and the element is as wide as its columns.
     assert tree.bounds("broken") == (20, 0, 60, 25)
     assert [(line.left, line.bottom) for line in tree.find("broken").text.lines] == [(40, 20), (20, 20), (0, 12)]
@@ -572,11 +573,14 @@ def test_a_spans_size_in_ems_is_times_the_size_of_the_text_or_span_it_is_in(inst
 
 
 def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_one_does(instrument):
-    words = ("(\u201caa\u201d), \u300cbb\u300d\u3001\u300ccc\u300d\u3002 aa-aa bb, cc.\ta  aa\u00adaaa\u00adaaaaaaaaaaaaaa." * 3
+    words = ("\u4e2dcc\u4e2d (\u201caa\u201d), \u300cbb\u300d\u3001\u300ccc\u300d\u3002 aa-aa bb, cc.\ta  aa\u00adaaa\u00adaaaaaaaaaaaaaa." * 3
              + "\nabb cc cc a aa a")
     settings = {
         "font_optical_sizing": ["none", "auto"], "font_kerning": ["none", "optical"],
-        "text_spacing_trim": ["space-all", "normal"], "lang": ["ja", "en"], "line_break": ["anywhere", "strict"],
+        "text_spacing_trim": ["space-all", "trim-both", "space-first", "trim-all", "normal"],
+        "text_autospace": ["no-autospace", "ideograph-alpha", "normal"], "text_autospace_size": [0.5, 0.125],
+        "mojikumi": [{("closing", "letters"): 0.3, ("a", "a"): -0.1}, {}], "hanging_marks": [{"a.": (0.5, 1)}, {}],
+        "lang": ["ja", "en"], "line_break": ["anywhere", "strict"],
         "no_line_start": ["ab", ""], "no_line_end": [",.b", ""], "hanging_punctuation": ["first allow-end last", "none"],
         "line_margin": [4, (0, "0.5em"), "0.25rem", 0], "font_smooth": ["never", "auto"],
         "word_break": ["break-all", "keep-all", "normal"], "overflow_wrap": ["anywhere", "break-word", "normal"],

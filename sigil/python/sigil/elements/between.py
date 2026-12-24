@@ -59,7 +59,7 @@ _UNSTATED = {
     "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
     "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
     "horizontal_scale": 1.0, "text_decoration_color": CURRENT, "text_emphasis_color": CURRENT,
-    "tab_size": 8.0, "hyphenate_limit_zone": 0.0,
+    "tab_size": 8.0, "hyphenate_limit_zone": 0.0, "text_autospace_size": 0.125,
     "text_indent": 0.0, "last_line_indent": 0.0, "line_height_step": 0.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
@@ -70,7 +70,7 @@ _SIDE = re.compile(r"(margin|padding)_(?:top|right|bottom|left)$")
 
 # The least and the most a declaration's number may be.
 _LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "font_size": 0.0, "line_height": 0.0, "font_stretch": 0.0,
-          "horizontal_scale": 0.0, "text_decoration_thickness": 0.0, "tab_size": 0.0, "hyphenate_limit_zone": 0.0,
+          "horizontal_scale": 0.0, "text_autospace_size": 0.0, "text_decoration_thickness": 0.0, "tab_size": 0.0, "hyphenate_limit_zone": 0.0,
           "line_height_step": 0.0, "font_weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
 _MOST = {"opacity": 1.0, "font_weight": 1000.0}
 # The settings whose numbers are zero or more.

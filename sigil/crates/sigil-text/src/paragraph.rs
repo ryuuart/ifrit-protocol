@@ -135,8 +135,8 @@ pub struct Style {
     pub font_kerning: Kerning,
     /// A CSS `font-feature-settings` list, such as `"liga" 0, "tnum"`.
     pub features: String,
-    /// Whether full-width Chinese and Japanese marks give up their blank
-    /// halves where they meet. It needs a face with the feature `halt`, or
+    /// Where full-width Chinese and Japanese marks give up their blank
+    /// halves. It needs a face with the feature `halt`, or
     /// `vhal` in columns; `features` that set it are heeded over this.
     pub text_spacing_trim: SpacingTrim,
     /// Whether a Han character or a kana is given room beside a letter or a
@@ -242,7 +242,7 @@ impl Default for Style {
             font_optical_sizing: OpticalSizing::Auto,
             font_kerning: Kerning::Auto,
             features: String::new(),
-            text_spacing_trim: SpacingTrim::Normal,
+            text_spacing_trim: SpacingTrim::NORMAL,
             text_autospace: TextAutospace::NORMAL,
             text_autospace_size: 0.125,
             font_variant_position: FontVariantPosition::Normal,

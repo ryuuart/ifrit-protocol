@@ -32,7 +32,7 @@ pub enum WritingMode {
 }
 
 impl WritingMode {
-    pub(crate) fn is_vertical(self) -> bool {
+    pub fn is_vertical(self) -> bool {
         self != Self::HorizontalTb
     }
 }

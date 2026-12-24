@@ -34,14 +34,23 @@ impl Frames {
         Self::default()
     }
 
-    /// `count` columns side by side, each `height` tall, sharing `width`
-    /// with `gap` between one and the next.
-    pub fn columns(count: usize, width: f32, height: f32, gap: f32) -> Self {
+    /// A part of the page `width` wide and `height` tall shared by `count` frames
+    /// with `gap` between one and the next: columns side by side, each as tall, or
+    /// for a text whose lines run down the page rows one below another, each as
+    /// wide.
+    pub fn columns(writing_mode: WritingMode, count: usize, width: f32, height: f32, gap: f32) -> Self {
         let count = count.max(1);
-        let each = ((width - gap * (count - 1) as f32) / count as f32).max(0.0);
+        let is_down = writing_mode.is_vertical();
+        let shared = if is_down { height } else { width };
+        let each = ((shared - gap * (count - 1) as f32) / count as f32).max(0.0);
         let mut frames = Self::new();
         for column in 0..count {
-            frames.push(Exclusions::new(each, Some(height)), column as f32 * (each + gap), 0.0);
+            let along = column as f32 * (each + gap);
+            if is_down {
+                frames.push(Exclusions::on_page(writing_mode, width, each), 0.0, along);
+            } else {
+                frames.push(Exclusions::on_page(writing_mode, each, height), along, 0.0);
+            }
         }
         frames
     }
@@ -161,7 +170,7 @@ mod tests {
     fn text_goes_on_at_the_head_of_the_next_column() {
         // Two columns of forty with a gap of ten, twenty tall: two words
         // of eighteen to a line, two lines to a column.
-        let mut columns = Frames::columns(2, 90.0, 20.0, 10.0);
+        let mut columns = Frames::columns(WritingMode::HorizontalTb, 2, 90.0, 20.0, 10.0);
         let text = "aaa bbb ccc ddd eee fff ggg hhh";
         assert_eq!(set(text, &mut columns), [(0.0, 0.0, 0), (0.0, 10.0, 8), (50.0, 0.0, 16), (50.0, 10.0, 24)]);
         // Asked again, the same flow answers the same, also once it has
@@ -170,6 +179,18 @@ mod tests {
         let long = "aaa bbb ccc ddd eee fff ggg hhh iii jjj";
         assert_eq!(set(long, &mut columns).len(), 4);
         assert_eq!(set(long, &mut columns).len(), 4);
+    }
+
+    #[test]
+    fn columns_of_a_text_that_runs_down_are_rows_one_below_another() {
+        let style = Style { family: crate::testing::HAN_THEN_SANS.into(), size: 10.0, line_height: LineHeight::Multiple(2.0), ..Style::default() };
+        for (mode, across) in [(WritingMode::VerticalRl, [20.0, 0.0]), (WritingMode::VerticalLr, [0.0, 20.0])] {
+            let mut rows = Frames::columns(mode, 2, 40.0, 50.0, 10.0);
+            let own = Paragraph { writing_mode: mode, ..Paragraph::new("中".repeat(7), style.clone()) };
+            let layout = own.layout_in(&mut fonts(), &mut rows);
+            let places: Vec<_> = layout.lines.iter().map(|line| (line.left, line.top, line.text.start / 3)).collect();
+            assert_eq!(places, [(across[0], 0.0, 0), (across[1], 0.0, 2), (across[0], 30.0, 4), (across[1], 30.0, 6)], "{mode:?}");
+        }
     }
 
     #[test]

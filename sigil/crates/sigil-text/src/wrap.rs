@@ -9,6 +9,7 @@ use std::ops::Range;
 
 use crate::adjust::{Adjustments, Due};
 use crate::bounds::Gives;
+use crate::hanging::Outermost;
 use crate::initial::{Initial, Opening, Sinking, Stood};
 use crate::pieces::{Piece, length, widened};
 use crate::shaped::Shaped;
@@ -74,7 +75,8 @@ impl Edges<'_> {
     /// it and after it, when lines are `width` wide.
     fn hung(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> (f32, f32) {
         let marks = self.punctuation;
-        let before = if marks.first && self.opens_text && from == 0 { pieces[from].opens } else { 0.0 };
+        let opened = opened(pieces, from);
+        let before = if marks.first && self.opens_text && from == 0 && pieces[from].opens > 0.0 { pieces[from].opens + opened } else { 0.0 };
         let last = if marks.last && self.ends_text && to == pieces.len() { pieces[to - 1].closes } else { 0.0 };
         let after = match marks.end {
             HangingEnd::Never => 0.0,
@@ -87,14 +89,16 @@ impl Edges<'_> {
         // No character is both a stop and a bracket, so one of them is zero. One
         // that hangs whole does not hang by its share too.
         let share = |whole: f32, share: f32| if whole > 0.0 { whole } else { share };
-        (share(before, self.marks.before(pieces[from].first)), share(last + after, self.marks.after(pieces[to - 1].final_mark)))
+        let first = pieces[from].first;
+        let first = Outermost { width: first.width + opened, ..first };
+        (share(before, self.marks.before(first)), share(last + after, self.marks.after(pieces[to - 1].final_mark)))
     }
 
     /// How long that line is, its indent and what its tabs take on to their
     /// stops included.
     fn length(self, pieces: &[Piece], from: usize, to: usize) -> f32 {
         let tabs = self.tabs_of(pieces, from, to).map(|tab| tab.by).sum::<f32>();
-        length(&pieces[from..to]) + self.indent_of(pieces, from, to) + tabs
+        opened(pieces, from) + length(&pieces[from..to]) + self.indent_of(pieces, from, to) + tabs
     }
 
     /// The tabs of that line, but those that hang off its end.
@@ -105,7 +109,7 @@ impl Edges<'_> {
             _ => (first.starting.width - first.marks - first.space, last.ending),
         };
         // The stops are where they are on a line that no initial is beside.
-        let along = self.inset + self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by) + start;
+        let along = self.inset + self.indent_of(pieces, from, to) + opened(pieces, from) + start;
         let ends = (last.marks_end, last.ahead + f64::from(end.width));
         self.tabs.on_line(first.start_byte..last.end, ends, first.ahead, along)
     }
@@ -156,7 +160,8 @@ impl Edges<'_> {
         self.whole(pieces, from, to, width) - self.given_up(pieces, from, to, width)
     }
 
-    /// The room it would take with the mark at its end whole.
+    /// The room it would take with the mark at its end as it is where there is
+    /// room for it.
     fn whole(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> f32 {
         let (before, after) = self.hung(pieces, from, to, width);
         self.length(pieces, from, to) - before - after
@@ -166,7 +171,7 @@ impl Edges<'_> {
     /// is nothing where it hangs or has room.
     fn given_up(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> f32 {
         let hangs = self.hung(pieces, from, to, width).1 > 0.0;
-        let blank = pieces[to - 1].end_mark.filter(|_| !hangs).map_or(0.0, |mark| mark.by);
+        let blank = pieces[to - 1].end_mark.filter(|_| !hangs).map_or(0.0, |mark| mark.given.0 - mark.given.1);
         if blank > 0.0 && self.whole(pieces, from, to, width) > width + 0.01 { blank } else { 0.0 }
     }
 
@@ -174,16 +179,23 @@ impl Edges<'_> {
     /// were shaped at, and its tabs over what their face has them.
     fn due(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> Due {
         let up = self.given_up(pieces, from, to, width);
-        let end = pieces[to - 1].end_mark.map(|mark| (mark.at, if mark.halved { mark.by - up } else { -up }));
+        let start = pieces[from].start.map(|mark| (mark.at, opened(pieces, from)));
+        let end = pieces[to - 1].end_mark.map(|mark| (mark.at, mark.given.0 - up));
         Due {
             hung: self.hung(pieces, from, to, width),
             over: (self.taken(pieces, from, to, width) + pieces[to - 1].trailing - width).clamp(0.0, pieces[to - 1].trailing),
             inset: self.inset,
-            start: pieces[from].start.map(|mark| (mark.at, mark.by)),
+            start: start.filter(|(_, by)| *by != 0.0),
             end: end.filter(|(_, by)| *by != 0.0),
             tabs: self.tabs_of(pieces, from, to).collect(),
         }
     }
+}
+
+/// How much wider than inside a line the mark is that a line starts with, where
+/// that is the line of a paragraph's `pieces` from the one at `from`.
+fn opened(pieces: &[Piece], from: usize) -> f32 {
+    pieces[from].start.map_or(0.0, |mark| if from == 0 { mark.given.0 } else { mark.given.1 })
 }
 
 /// The lines of one paragraph when each takes all that fits in `width`,

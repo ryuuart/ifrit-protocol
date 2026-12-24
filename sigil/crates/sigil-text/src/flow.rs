@@ -123,6 +123,14 @@ impl Exclusions {
         Self { writing_mode, ..Self::new(long, Some(deep)) }
     }
 
+    /// Lines `length` long that run as `writing_mode` says, one after another
+    /// with no end. The page has its corner where the first line starts, so a
+    /// shape cut out of one whose columns stack from the right has its x below
+    /// nothing, as far to the left of that edge as it is.
+    pub fn endless(writing_mode: WritingMode, length: f32) -> Self {
+        Self { writing_mode, ..Self::new(length, None) }
+    }
+
     /// Where a point of the page is along the lines and from one to the next.
     fn along_lines(&self) -> Option<Affine> {
         match self.writing_mode {
@@ -267,6 +275,14 @@ mod tests {
         let mut small = Exclusions::on_page(WritingMode::VerticalRl, 45.0, 80.0);
         let layout = columns(&text, WritingMode::VerticalRl).layout_in(&mut fonts(), &mut small);
         assert_eq!((places(&layout), layout.overflow), (vec![(25.0, 0.0, 80.0), (5.0, 0.0, 80.0)], Some(48)));
+        // With no end they are as wide as they come to, and the shape is that far
+        // from the edge the first starts at.
+        for (mode, moved, bounded) in [(WritingMode::VerticalRl, -80.0, &from_right), (WritingMode::VerticalLr, 0.0, &from_left)] {
+            let mut flow = Exclusions::endless(mode, 80.0);
+            flow.exclude(&(Affine::translate((moved, 0.0)) * beside.clone()), 0.0);
+            let layout = columns(&text, mode).layout_in(&mut fonts(), &mut flow);
+            assert_eq!((places(&layout), layout.width), (places(bounded), 80.0), "{mode:?}");
+        }
     }
 
     #[test]

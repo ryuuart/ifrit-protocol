@@ -977,39 +977,56 @@ class VideoWriter:
 
 @final
 class Flow:
-    """Where text is set: a column with shapes cut out of it, or several such
-    columns the text fills one after another.
+    """Where text is set: a part of the page with shapes cut out of it, or several
+    such parts the text fills one after another, for lines that run as
+    `writing_mode` says. A text in another writing mode is refused.
     """
-    def __new__(cls, width: float, height: float | None = None) -> Flow: ...
+    def __new__(cls, width: float | None = None, height: float | None = None, writing_mode: str = "horizontal-tb") -> Flow:
+        """A part of the page `width` wide and `height` tall. Lines that run
+        across go on down the page with no end where no `height` is given, and
+        lines that run down it, by a `writing_mode` of vertical-rl or
+        vertical-lr, go on across it where no `width` is.
+        """
+
     @staticmethod
-    def columns(count: int, width: float, height: float, gap: float = 0.0) -> Flow:
+    def columns(count: int, width: float, height: float, gap: float = 0.0, writing_mode: str = "horizontal-tb") -> Flow:
         """`count` columns side by side, each `height` tall, sharing `width`
-        with `gap` between one and the next.
+        with `gap` between one and the next. For lines that run down the page
+        they are rows one below another, each `width` wide, sharing `height`.
         """
 
     @staticmethod
     def frames(frames: Sequence[tuple[Flow, float, float]]) -> Flow:
-        """Columns the text fills one after another, each `(flow, x, y)` with
-        the column's top left corner at `(x, y)` on the page.
+        """Flows the text fills one after another, each `(flow, x, y)` with
+        its top left corner at `(x, y)` on the page. All are for lines that run
+        one way.
         """
 
     @property
     def width(self) -> float:
-        """The widest a line can be."""
+        """The longest a line can be: how wide the flow is, or how tall where its
+        lines run down the page.
+        """
 
     def exclude(self, shape: Path, margin: float = 0.0) -> Flow:
         """Cuts a shape out, with `margin` kept clear all round, and returns
-        this flow. For linked columns the shape is in the page's
-        coordinates and is cut out of every column it reaches.
+        this flow. The shape is where it is on the page, from the flow's top
+        left corner, and for linked columns it is cut out of every column it
+        reaches. Where columns stack from the right with no `width` it is from
+        the corner at the right the first of them starts at, so its x is below 0.
         """
 
     def band(self, top: float, height: float) -> list[tuple[float, float]] | None:
         """The stretches open to text in one band, each `(start, length)`, or
-        `None` where the flow ends.
+        `None` where the flow ends. Where lines run down the page a band is a
+        strip of it from its head to its foot, `top` from the edge the first
+        column stands at, and a stretch is from its head.
         """
 
     def page_top(self, top: float) -> float:
-        """Where the top of the band last asked for stands on the page."""
+        """Where the top of the band last asked for stands on the page, from the
+        edge the first line stands at.
+        """
 
 @final
 class Fonts:

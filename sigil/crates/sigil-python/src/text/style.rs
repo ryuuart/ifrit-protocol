@@ -7,11 +7,11 @@ use pyo3::pybacked::PyBackedStr;
 use pyo3::types::{PyDict, PyString};
 use sigil_core::Color;
 use sigil_text::{
-    Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, HangingPunctuation, HyphenateCharacter,
+    CharacterClass, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, HangingMarks, HangingPunctuation, HyphenateCharacter,
     HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, JustificationLimits, Kerning,
-    LineBreak, LineHeight, OpticalSizing, OverflowWrap, Partial, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim,
-    TabAlign, TabSize, TabStop, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
+    LineBreak, LineHeight, Mojikumi, OpticalSizing, OverflowWrap, Partial, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim,
+    TabAlign, TabSize, TabStop, TextAutospace, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextOrientation, TextTransform,
     TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak,
 };
@@ -19,16 +19,17 @@ use sigil_text::{
 use crate::convert::color;
 
 /// The properties a text style holds, in the order a refusal lists them.
-pub(super) const STYLE: [&str; 61] = [
+pub(super) const STYLE: [&str; 65] = [
     "font_family", "font_size", "font_weight", "font_style", "font_synthesis", "font_stretch", "horizontal_scale",
     "line_height", "letter_spacing", "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
     "font_feature_settings", "font_variant_position", "font_variant_caps", "font_variant_numeric",
     "font_variant_ligatures", "font_variant_east_asian", "font_variant_emoji", "text_transform", "text_spacing_trim",
+    "text_autospace", "text_autospace_size", "mojikumi",
     "lang", "line_break", "text_orientation", "text_combine_upright", "font_smooth", "color", "text_decoration_line",
     "text_decoration_style", "text_decoration_color", "text_decoration_thickness", "text_underline_offset",
     "text_underline_position", "text_decoration_skip_ink", "ruby_position", "ruby_align", "ruby_overhang",
     "text_emphasis_style", "text_emphasis_color", "text_emphasis_position", "initial_letter_wrap",
-    "no_line_start", "no_line_end", "hanging_punctuation",
+    "no_line_start", "no_line_end", "hanging_punctuation", "hanging_marks",
     "line_margin", "word_break", "overflow_wrap", "text_wrap_mode", "white_space_collapse", "tab_size",
     "hyphenate_character", "hyphenate_limit_chars", "hyphenate_limit_lines", "hyphenate_limit_zone", "direction",
     "text_indent", "last_line_indent", "tab_stops", "line_height_step", "justification_limits",
@@ -131,10 +132,6 @@ const KERNINGS: [(&str, Kerning); 4] = [
     ("optical", Kerning::Optical),
 ];
 
-/// Whether full-width marks give up their blank halves, by CSS's names.
-const SPACING_TRIMS: [(&str, SpacingTrim); 2] =
-    [("normal", SpacingTrim::Normal), ("space-all", SpacingTrim::SpaceAll)];
-
 /// How strictly the rules of line breaking are kept, each by its CSS name.
 const LINE_BREAKS: [(&str, LineBreak); 5] = [
     ("auto", LineBreak::Auto),
@@ -205,6 +202,8 @@ pub(super) struct Whole {
     pub(super) no_line_start: String,
     pub(super) no_line_end: String,
     pub(super) hanging_punctuation: HangingPunctuation,
+    pub(super) hanging_marks: HangingMarks,
+    pub(super) mojikumi: Mojikumi,
     pub(super) line_margin: (f32, f32),
     pub(super) hyphenate_limit_lines: Option<usize>,
     pub(super) hyphenate_limit_zone: HyphenateLimitZone,
@@ -217,8 +216,8 @@ pub(super) struct Whole {
 }
 
 /// The names of what a [`Whole`] holds.
-const WHOLE: [&str; 12] = [
-    "no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines", "hyphenate_limit_zone",
+const WHOLE: [&str; 14] = [
+    "no_line_start", "no_line_end", "hanging_punctuation", "hanging_marks", "mojikumi", "line_margin", "hyphenate_limit_lines", "hyphenate_limit_zone",
     "direction", "text_indent", "last_line_indent", "tab_stops", "line_height_step", "justification_limits",
 ];
 
@@ -247,6 +246,23 @@ impl Whole {
                          force-end, such as 'first allow-end last'"
                     ))
                 })?;
+            }
+            "hanging_marks" => {
+                let marks: Vec<(char, f32, f32)> = value.extract()?;
+                if let Some((mark, ..)) = marks.iter().find(|(_, before, after)| !(before.abs() <= 1.0 && after.abs() <= 1.0)) {
+                    return Err(PyValueError::new_err(format!(
+                        "'hanging_marks' takes how much of the width of '{mark}' stands past an edge, from -1 to 1"
+                    )));
+                }
+                self.hanging_marks = HangingMarks::new(marks);
+            }
+            "mojikumi" => {
+                let pairs: Vec<(PyBackedStr, PyBackedStr, f32)> = value.extract()?;
+                if pairs.iter().any(|(.., room)| !room.is_finite()) {
+                    return Err(PyValueError::new_err("'mojikumi' takes a finite room between two characters"));
+                }
+                self.mojikumi =
+                    Mojikumi::new(pairs.iter().map(|(one, other, room)| (CharacterClass::parse(one), CharacterClass::parse(other), *room)));
             }
             "hyphenate_limit_lines" => {
                 self.hyphenate_limit_lines = match value.cast::<PyString>() {
@@ -580,9 +596,24 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
                 )?);
             }
             "text_spacing_trim" => {
-                let name: String = value.extract()?;
-                partial.text_spacing_trim = Some(named(&SPACING_TRIMS, &name, "a way to trim full-width marks")?);
+                partial.text_spacing_trim = Some(worded(
+                    &value,
+                    SpacingTrim::parse,
+                    "a 'text_spacing_trim'",
+                    "normal, space-all, trim-both or trim-all, or one of space-start, space-first and trim-start, one of \
+                     space-adjacent and trim-adjacent, and one of space-end, allow-end and trim-end, any of them together",
+                )?);
             }
+            "text_autospace" => {
+                partial.text_autospace = Some(worded(
+                    &value,
+                    TextAutospace::parse,
+                    "a 'text_autospace'",
+                    "normal, no-autospace, or ideograph-alpha, ideograph-numeric or both; no room is made round French \
+                     punctuation, and no space that is typed is replaced",
+                )?);
+            }
+            "text_autospace_size" => partial.text_autospace_size = Some(finite("text_autospace_size", &value, 0.0)?),
             "lang" => partial.lang = Some(value.extract()?),
             "line_break" => {
                 let name: String = value.extract()?;

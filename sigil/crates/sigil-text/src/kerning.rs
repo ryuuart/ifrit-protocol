@@ -306,7 +306,7 @@ mod tests {
             let mut own = paragraph("」「ト、ノ", font_kerning);
             own.writing_mode = crate::WritingMode::VerticalRl;
             own.style.family = "Hiragino Mincho ProN".into();
-            own.style.text_spacing_trim = crate::SpacingTrim::SpaceAll;
+            own.style.text_spacing_trim = crate::SpacingTrim::SPACE_ALL;
             own.style.features = features.into();
             own.layout(&mut fonts).height
         };

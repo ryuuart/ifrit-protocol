@@ -527,20 +527,32 @@ A layout keeps what setting found, for an author to use:
   axes of its face with `font_variation_settings=`: something to
   stroke on little by little, to clip by, or to flow other text round.
 - **Flows.** `flow=` sets the lines into something other than a column.
-  A `sigil.text.Flow` is a column with shapes cut out of it
+  A `sigil.text.Flow` is a part of the page with shapes cut out of it
   (`Flow(width, height).exclude(path, margin)`), and text fills both
-  sides of a shape that stands in the middle. Anything with a `width`
+  sides of a shape that stands in the middle. For vertical text it is made
+  with the text's own `writing_mode`
+  (`Flow(400, 300, writing_mode="vertical-rl")`): the columns run down it, stop
+  above a shape and go on below it, and a shape is given where it is on the page as
+  for any other text. With no `height` lines go on down the page without end, and
+  with no `width` columns go on across it; those that stack from the right then
+  start at 0, and a shape is given with its x below that. Anything with a `width`
   and a `band(top, height)` is a flow too. `layout.overflow_start` is the
   character the flow ran out of room at. A band may be asked for again with
   another `height`, where what is to stand in it is not as high as it was taken
-  to be, so a flow answers by the two numbers alone.
+  to be, so a flow answers by the two numbers alone. For vertical text its
+  `width` is how long a column is, a band is a strip of the page from the edge the
+  first column stands at, a stretch in it is from the head of the page, and a
+  `height` is how far the columns may go, which is where they start when they
+  stack from the right.
 
 - **Columns and linked frames.** `sigil.text.Flow.columns(count, width,
   height, gap)` is columns side by side, and
   `sigil.text.Flow.frames([(flow, x, y), ...])` is columns anywhere on
   the page. Text that reaches the foot of one goes on at the head of the
   next, in one layout whose lines are where the page has them. A shape
-  excluded from linked columns is given in the page's coordinates.
+  excluded from linked columns is given in the page's coordinates. For
+  vertical text, with a `writing_mode=` too, they are rows one below another,
+  each `width` wide.
 - **Vertical text.** `writing_mode="vertical-rl"` sets columns that read
   downward and stack from the right, as Chinese and Japanese are set,
   and `"vertical-lr"` columns that stack from the left. Columns break at
@@ -833,11 +845,38 @@ A layout keeps what setting found, for an author to use:
   lines, so that the letters are what line up: `"first"` an opening bracket
   or quote, `"last"` a closing one, `"allow-end"` a stop or comma with no
   room for it and `"force-end"` any that ends a line, in a flow as in a width.
-  `text_spacing_trim`, `"normal"` unless told `"space-all"`, takes the blank
-  half from a full-width bracket or stop that meets another on its line, and
-  from a closing one at a line's end that has no room for it whole.
-  `font_feature_settings='"palt"'` sets full-width characters to their own
+  `hanging_marks` is a table of your own, for CSS has no word for one:
+  `{"-": (0, 0.5), "\u201c\u201d": 0.4}` hangs half of a hyphen after a line and two
+  fifths of a quote at either end of one, whatever `hanging_punctuation` says of
+  them; the text names the marks, and a share below 0 stands them in from the edge.
+- **Full-width marks.** A Chinese or Japanese bracket or stop is half blank, and
+  `text_spacing_trim` says where it gives that half up, in a face that has the
+  feature for it. `"normal"`, as it is unless told otherwise, is where two
+  meet, and at the end of a line for a closing one the line has no room for whole;
+  `"space-all"` is nowhere, `"trim-both"` where two meet and at both edges of every
+  line, and `"trim-all"` everywhere. Or say it of each place, any of them together:
+  at the start of a line `"space-start"`, `"trim-start"`, or `"space-first"`, which
+  keeps it on the first line of a paragraph alone; between two
+  `"space-adjacent"` or `"trim-adjacent"`; at the end `"space-end"`,
+  `"allow-end"` or `"trim-end"`. One you leave out is `trim-start`,
+  `trim-adjacent` or `allow-end`. `font_feature_settings='"palt"'` sets full-width characters to their own
   widths in a face that has the feature.
+- **Han characters beside letters.** A Han character or a kana stands an eighth of
+  its width off a letter or a digit written beside it, as `text_autospace` has it
+  in CSS: `"normal"` until you say `"ideograph-alpha"`, for letters alone,
+  `"ideograph-numeric"`, for digits alone, or `"no-autospace"`.
+  `text_autospace_size`, for which CSS has no word, is the share of its width,
+  `0.125` until it is stated. Where you type a space there is that space alone.
+- **A table of rooms.** `mojikumi`, the Japanese name typesetting programs have it
+  under, is a house's own table of the room between two characters by the kind of
+  each, in ems: `{("closing", "ideographs"): 0.25, ("ideographs", "digits"): 0}`. A
+  kind is `"ideographs"`, kana among them, `"letters"`, `"digits"`, the full-width
+  marks `"opening"`, `"closing"`, stops and commas among them, and `"middle"`, or
+  any other text, for the characters in it. Two at the end of a line and the start of
+  the next have nothing between them, a room below 0 brings two together, and what
+  the table says is said in place of `text_autospace`. A mark still gives up its
+  blank half as `text_spacing_trim` has it, so a table that is to have the whole say
+  goes with `text_spacing_trim="space-all"`.
 - **Room about the lines.** `line_margin=(before, after)`, or one length
   for both, is kept clear before every line and after every line that
   another follows, for notes or marks a sketch draws there itself; a
@@ -855,6 +894,7 @@ A layout keeps what setting found, for an author to use:
 
 What is of the lines of a text is stated by the whole of it, and a span that
 states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
+`hanging_marks`, `mojikumi`,
 `line_margin`, `line_height_step`, `text_indent`, `last_line_indent`,
 `tab_stops`, `direction`, `justification_limits`, `hyphenate_limit_lines`,
 `hyphenate_limit_zone`, `text_align_last`, `text_justify`, `text_box_trim`
@@ -868,7 +908,7 @@ Some words CSS has for these are not drawn yet, and each is refused by name:
 a `font_stretch` as a percentage or a word (it is a number, 1.25 for CSS's
 `125%`), a `text_wrap` of `nowrap`, which `text_wrap_mode` and `white_space`
 take, a `text_indent` as a percentage, and a `font_synthesis` of `small-caps` or `position`, neither of which is ever made
-up. `font_variant`, the shorthand of the six, is no word here.
+up; `text_autospace` takes neither `punctuation` nor `replace`. `font_variant`, the shorthand of the six, is no word here.
 
 `sketches/text_flow.py` uses most of these.
 
@@ -1217,7 +1257,8 @@ Keyword arguments are declarations, of three groups:
   `text_box_edge`, how its lines stand; and the style properties of
   `sigil.text.layout` (`font_family`, `font_size`, `font_weight`,
   `line_height`, `lang`, `font_kerning`, `font_smooth`, `text_orientation`,
-  `text_combine_upright`, `hanging_punctuation`, `line_margin`, `text_indent`,
+  `text_combine_upright`, `text_autospace`, `text_autospace_size`,
+  `hanging_punctuation`, `hanging_marks`, `mojikumi`, `line_margin`, `text_indent`,
   `white_space_collapse`, `text_emphasis`, `ruby_position` and the others), any of which may stand on a box for the texts in it. An element
   that states none has the value of the element it is in. The lines of a
   `text_decoration` are drawn with all the text in the element that states
@@ -5054,15 +5095,6 @@ with what is published on the machine now.
   of them belongs to a piece.
 - An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
   the edge of the room also where the lines beside it are centred.
-- A `sigil.text.Flow` is laid out along the lines of its text, so for text
-  in columns its `width` is how long a column is, its `height` how far the
-  columns stack, and a shape cut out of it is taken with its x down the column.
-  A shape was meant to be where it is on the page. A test should assert that
-  with `writing_mode="vertical-lr"` a flow with `Path.rect(0, 0, 10, 30)` cut
-  out has its first column alone start lower, by 30; every column that x
-  reaches starts 10 lower. Until then give such a shape with its x and y
-  exchanged, and for columns that stack from the right with its x taken from
-  the right edge.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - A composition that is an element's `background`, or is given to

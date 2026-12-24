@@ -5,7 +5,7 @@
 graphics draws a layout whole, or glyph by glyph when each glyph is to
 move on its own: every glyph knows its cluster and its word, gives its
 outline as a path, and is drawn wherever a :class:`PlacedGlyph` puts it. A
-:class:`Flow` is a column with shapes cut out of it, for text that runs
+:class:`Flow` is a part of a page with shapes cut out of it, for text that runs
 round things. A :class:`Paragraph` is the same text kept, to be measured
 and set at one width after another with its letters shaped once.
 
@@ -444,7 +444,8 @@ _WORDS = {
     "text_decoration_skip_ink": "none", "ruby_position": "under", "ruby_align": "center", "ruby_overhang": "none",
     "text_emphasis": "filled dot", "text_emphasis_style": "filled dot", "text_emphasis_position": "under right",
     "initial_letter_wrap": "first",
-    "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal", "line_break": "strict",
+    "font_optical_sizing": "auto", "font_kerning": "auto", "text_spacing_trim": "normal",
+    "text_autospace": "no-autospace", "line_break": "strict",
     "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
     "word_break": "keep-all", "overflow_wrap": "anywhere", "text_wrap_mode": "nowrap", "white_space": "pre-line",
     "white_space_collapse": "collapse", "hyphenate_character": "auto", "direction": "rtl",
@@ -646,6 +647,10 @@ def _style(properties: dict, around: float | None = None, unstated: float | None
         style["hyphenate_limit_lines"] = _limit_lines(style["hyphenate_limit_lines"])
     if "justification_limits" in style:
         style["justification_limits"] = _limits(style["justification_limits"])
+    if "mojikumi" in style:
+        style["mojikumi"] = _mojikumi(style["mojikumi"])
+    if "hanging_marks" in style:
+        style["hanging_marks"] = _hanging_marks(style["hanging_marks"])
     if "initial_letter" in style:
         style["initial_letter"] = _initial_letter(style["initial_letter"])
     return style
@@ -764,6 +769,43 @@ def _limits(value) -> dict:
         raise TypeError(f"'justification_limits' takes a dictionary of the least and the most of word_spacing, "
                         f"letter_spacing and horizontal_scale, such as dict(word_spacing=(0.8, 1.4)), not {value!r}")
     return {name: tuple(bounds) if isinstance(bounds, list) else bounds for name, bounds in value.items()}
+
+
+def _mojikumi(value) -> tuple[tuple[str, str, float], ...]:
+    """The room between two characters by the kind of each: the kind before, the one after it, and the room."""
+    takes = "'mojikumi' takes a dictionary of the room between two kinds of character, in ems, by the kind before and the "
+    takes += "one after it, such as {('ideographs', 'letters'): 0.25}"
+    if isinstance(value, Mapping):
+        value = [(*pair, room) if isinstance(pair, tuple) else (pair, room) for pair, room in value.items()]
+    if isinstance(value, str) or not isinstance(value, Iterable):
+        raise TypeError(f"{takes}, not {value!r}")
+    pairs = []
+    for each in value:
+        parts = tuple(each) if isinstance(each, (tuple, list)) else ()
+        if len(parts) != 3 or not (isinstance(parts[0], str) and isinstance(parts[1], str)):
+            raise TypeError(f"{takes}, not {each!r}")
+        pairs.append((parts[0], parts[1], lengths.number("mojikumi", parts[2], "a room in ems, a number such as 0.25")))
+    return tuple(pairs)
+
+
+def _hanging_marks(value) -> tuple[tuple[str, float, float], ...]:
+    """How much of each mark stands past the edge of a line: the character, the share before a line and that after one."""
+    takes = "'hanging_marks' takes a dictionary of the share of its width each mark stands past an edge by, one for both edges "
+    takes += "or one before a line and one after it, such as {'-': (0, 0.5)}"
+    if isinstance(value, Mapping):
+        value = [(marks, *(shares if isinstance(shares, (tuple, list)) else (shares, shares)))
+                 for marks, shares in value.items()]
+    if isinstance(value, str) or not isinstance(value, Iterable):
+        raise TypeError(f"{takes}, not {value!r}")
+    shares = []
+    for each in value:
+        parts = tuple(each) if isinstance(each, (tuple, list)) else ()
+        if len(parts) != 3 or not isinstance(parts[0], str):
+            raise TypeError(f"{takes}, not {each!r}")
+        before, after = (lengths.number("hanging_marks", part, "a share of a mark's width, a number from -1 to 1")
+                         for part in parts[1:])
+        shares += [(mark, before, after) for mark in parts[0]]
+    return tuple(shares)
 
 
 def _wrapping(text_wrap) -> None:
@@ -1093,7 +1135,13 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     has come and never goes back, though a band may be asked for again with
     another ``height``; a flow that puts its bands elsewhere on the
     page, as linked columns do, also has a ``page_top(top)`` that
-    returns where the band just asked for stands.
+    returns where the band just asked for stands. For vertical text a
+    :class:`Flow` is made with the same ``writing_mode``. One of your own then
+    answers along the columns: its ``width`` is how long a column may be, a
+    band is a strip of the page ``top`` from the edge the first column stands
+    at, and a stretch is measured from the head of the page; where columns
+    stack from the right it also has a ``height``, how far they may
+    go, which is where that edge is.
 
     ``font_feature_settings`` and ``font_variation_settings`` are CSS's
     ``font-feature-settings`` and ``font-variation-settings`` text, such as
@@ -1112,11 +1160,34 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     letters' outlines, so that each pair in a word stands as far apart as
     two of the face's own ``n`` do.
 
-    ``text_spacing_trim`` is CSS's: with ``"normal"`` a full-width Chinese
-    or Japanese bracket or stop gives up its blank half where it meets
-    another, in a face that has the feature for it, and with
-    ``"space-all"`` every one is a whole character wide. A closing one at
-    the end of a line gives it up too, where the line has no room for it whole.
+    ``text_spacing_trim`` is CSS's: where a full-width Chinese or Japanese
+    bracket or stop gives up the blank half of its width, in a face that has
+    the feature for it. With ``"normal"`` one does where two meet, and a closing
+    one at the end of a line that has no room for it whole. ``"space-all"``
+    leaves every one a whole character wide, ``"trim-both"`` trims where two
+    meet and at both edges of every line, and ``"trim-all"`` everywhere. Each
+    place has words of its own, any of them together: ``"space-start"``,
+    ``"space-first"``, which trims an opening one at the start of every line but
+    the first of a paragraph, or ``"trim-start"``; ``"trim-adjacent"`` or
+    ``"space-adjacent"``; ``"space-end"``, ``"allow-end"`` or ``"trim-end"``. One
+    left out is ``trim-start``, ``trim-adjacent`` and ``allow-end``.
+
+    ``text_autospace`` is CSS's: a Han character or a kana stands a little off
+    a letter or a digit beside it with no space between them, as ``"normal"``
+    has it. ``"ideograph-alpha"`` is beside letters alone,
+    ``"ideograph-numeric"`` beside digits, and ``"no-autospace"`` neither.
+    ``text_autospace_size``, for which CSS has no word, is how far, as a
+    share of the width of a Han character, 0.125 when it is not stated.
+
+    ``mojikumi`` is a house's own table of the room between two characters, by
+    the Japanese name typesetting programs have it under, since CSS has none:
+    ``{("closing", "ideographs"): 0.25}`` puts a quarter of an em after a closing
+    mark with a Han character or a kana after it, and a room below 0 brings two
+    together. A kind of character is ``"ideographs"``, kana among them,
+    ``"letters"``, ``"digits"``, the full-width marks by where their ink stands,
+    ``"opening"``, ``"closing"`` or ``"middle"``, or any other text, for the
+    characters in it. What it says of two is said in place of
+    ``text_autospace``, and of two pairs that hold the same the later one says.
 
     ``lang`` is the language the text is in, as HTML's attribute of that
     name writes it: a tag such as ``"ja"``, ``"en-GB"`` or ``"zh-Hant"``.
@@ -1157,6 +1228,11 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     closes the last, and ``"allow-end"`` or ``"force-end"``, a stop or
     comma at the end of any line, hung where there is no room for it or
     always. A line's ``left`` and ``width`` take in what hangs.
+    ``hanging_marks``, for which CSS has no word, is how much of each mark
+    does, at the edges of every line: ``{"-": (0, 0.5), "\u201c\u201d": 0.4}``
+    hangs half of a hyphen after a line that breaks a word, whatever is drawn
+    there, and two fifths of a quote before a line or after it. The text is
+    the marks it is of, and a share below 0 stands them in from the edge.
 
     ``line_margin`` is room kept clear before every line, and after every
     line that another follows, for readings, notes or marks drawn there:
@@ -1165,7 +1241,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
 
     What is of the lines and not of the letters is stated by the whole text,
     and refused in a span: the characters kept from a line's edges, the marks
-    that hang, the room about the lines and their step, the indents, the tab
+    that hang, the ``mojikumi``, the room about the lines and their step, the indents, the tab
     stops, the direction, the limits of justifying, and how many lines break
     a word and for how much room. A ``vertical_align`` and an
     ``initial_letter`` are a span's alone.

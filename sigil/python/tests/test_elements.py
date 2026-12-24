@@ -1702,8 +1702,13 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
                                       "drawing for its size: 'no' is not a way to size a face optically"),
         "font_kerning": (False, "'font_kerning' takes how letters are kerned as text, such as 'normal', not False"),
         "font_smooth": ("no", "'font_smooth' takes whether the edges of letters are smoothed: 'no' is not a way"),
-        "text_spacing_trim": ("trim", "'text_spacing_trim' takes whether full-width marks give up their blank halves: "
+        "text_spacing_trim": ("trim", "'text_spacing_trim' takes where full-width marks give up their blank halves: "
                                       "'trim' is not"),
+        "text_autospace": ("punctuation", "'text_autospace' takes beside what a Han character is given room: "
+                                          "'punctuation' is not a 'text_autospace': use normal, no-autospace"),
+        "text_autospace_size": (-1, "'text_autospace_size' takes a share of the width of a Han character"),
+        "mojikumi": (["ab"], "'mojikumi' takes a dictionary of the room between two kinds of character, in ems"),
+        "hanging_marks": ({"a": 2}, "'hanging_marks': 'hanging_marks' takes how much of the width of 'a' stands past"),
         "lang": ("??", "'lang' takes a language's tag: '??' is not the tag of a language"),
         "line_break": ("never", "'line_break' takes how strictly the rules of where a line may break are kept: 'never'"),
         "no_line_start": (3, "'no_line_start' takes the characters no line starts with as text"),

@@ -95,7 +95,7 @@ pub use registered::FontError;
 pub use settings::parse_variation_settings;
 pub use shaped::ShapedParagraph;
 pub use smoothing::FontSmooth;
-pub use spacing::SpacingTrim;
+pub use spacing::{SpacingTrim, TrimEnd, TrimStart};
 pub use standing::{TextCombineUpright, TextOrientation};
 pub use transform::{TextCase, TextTransform};
 pub use trim::{OverEdge, TextBoxEdge, TextBoxTrim, UnderEdge};

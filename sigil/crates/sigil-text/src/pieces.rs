@@ -42,8 +42,8 @@ pub(crate) struct Piece {
     pub(crate) ending: Edge,
     pub(crate) alone: Edge,
     /// The mark it starts with and the one its marks end with, where either
-    /// is another width at a line's edge. `ending` and `alone` have the last one
-    /// whole.
+    /// may be another width at a line's edge. `ending` and `alone` have the last
+    /// one as it is where the line has room for it.
     pub(crate) start: Option<Half>,
     pub(crate) end_mark: Option<Half>,
     /// How much wider than Parley's the hyphen is that is shaped for it, of
@@ -230,10 +230,12 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, adjus
             };
             let (first, end) = (marks.chars().next(), marks.chars().next_back());
             let end_start = marks_end - end.map_or(0, char::len_utf8);
-            let half = |character: Option<char>, start: usize| character.and_then(|_| adjustments.half_at(start));
-            let end_mark = half(end, end_start);
-            // A mark that met the one after it has its blank half back.
-            let back = end_mark.filter(|mark| mark.halved).map_or(0.0, |mark| mark.by);
+            let half = |character: Option<char>, start: usize, opens: bool| {
+                character.and_then(|_| adjustments.half_at(start)).filter(|mark| mark.opens == opens)
+            };
+            let end_mark = half(end, end_start, false);
+            // A mark that met the one after it may have its blank half back.
+            let back = end_mark.map_or(0.0, |mark| mark.given.0);
             let widened = if scaled { Widened::of(&line, text) } else { Widened::default() };
             // A hyphen shaped for the piece stands in place of Parley's.
             let hyphen = adjustments.hyphen_after(&range).map_or(0.0, |hyphen| {
@@ -274,7 +276,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, adjus
                 starting: Edge { width: marks + space, widened },
                 ending: alone,
                 alone,
-                start: half(first, range.start).filter(|mark| mark.halved),
+                start: half(first, range.start, true),
                 end_mark,
                 hyphen,
                 widened,
@@ -421,18 +423,17 @@ fn measure_in_twos(
 }
 
 /// How wide a line of `pieces` is: the first as it is when it starts the line,
-/// those after it as they are between others, and the last as it is when it ends
-/// the line, its white space hanging. A mark at either end is whole.
+/// but for what a mark it starts with is given there, those after it as they are
+/// between others, and the last as it is when it ends the line, its white space
+/// hanging.
 pub(crate) fn length(pieces: &[Piece]) -> f32 {
-    let start = pieces.first().and_then(|piece| piece.start).map_or(0.0, |mark| mark.by);
-    start
-        + match pieces {
-            [] => 0.0,
-            [alone] => alone.alone.width,
-            [first, between @ .., last] => {
-                first.starting.width + between.iter().map(|piece| piece.marks + piece.space).sum::<f32>() + last.ending.width
-            }
+    match pieces {
+        [] => 0.0,
+        [alone] => alone.alone.width,
+        [first, between @ .., last] => {
+            first.starting.width + between.iter().map(|piece| piece.marks + piece.space).sum::<f32>() + last.ending.width
         }
+    }
 }
 
 /// How much of that is over what Parley has it, for letters set in another width

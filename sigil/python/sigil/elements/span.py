@@ -39,7 +39,7 @@ from .style import in_units, read
 __all__ = ["STATES", "Ruby", "Span", "bound", "flat", "holds_ruby", "resolved", "ruby", "sources", "span", "unresolved"]
 
 # What is of the lines of a whole text, which no stretch of it states.
-_WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin", "hyphenate_limit_lines",
+_WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "hanging_marks", "mojikumi", "line_margin", "hyphenate_limit_lines",
                     "hyphenate_limit_zone", "direction", "text_indent", "last_line_indent", "tab_stops",
                     "line_height_step", "justification_limits"})
 

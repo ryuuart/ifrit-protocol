@@ -237,6 +237,11 @@ def _horizontal_scale(name: str, value) -> float:
     return lengths.number(name, value, "a multiple of the width the letters have, such as 0.9", least=0.0)
 
 
+def _autospace_size(name: str, value) -> float:
+    """The room between a Han character and a letter beside it: a share of the width of the first, zero or more."""
+    return lengths.number(name, value, "a share of the width of a Han character, a number such as 0.25", least=0.0)
+
+
 def _text(name: str, value) -> str:
     """Text the type is set by as written: a family's name, or CSS's variation or feature settings.
 
@@ -286,7 +291,8 @@ _WORDED = {
     "font_optical_sizing": ("whether a face made for several sizes is set in the drawing for its size", "auto"),
     "font_kerning": ("how letters are kerned", "normal"),
     "font_smooth": ("whether the edges of letters are smoothed", "never"),
-    "text_spacing_trim": ("whether full-width marks give up their blank halves", "space-all"),
+    "text_spacing_trim": ("where full-width marks give up their blank halves", "trim-both"),
+    "text_autospace": ("beside what a Han character is given room", "ideograph-alpha"),
     "lang": ("a language's tag", "ja"),
     "line_break": ("how strictly the rules of where a line may break are kept", "strict"),
     "no_line_start": ("the characters no line starts with", "\u30fc\u3063"),
@@ -407,6 +413,16 @@ def _initial_letter(name: str, value) -> int | float | str:
     return _tried(name, typesetting._initial_letter(value))
 
 
+def _mojikumi(name: str, value) -> tuple:
+    """The room between two characters by the kind of each."""
+    return _tried(name, typesetting._mojikumi(value))
+
+
+def _hanging_marks(name: str, value) -> tuple:
+    """How much of each mark stands past the edge of a line."""
+    return _tried(name, typesetting._hanging_marks(value))
+
+
 def _limits(name: str, value) -> MappingProxyType:
     """The least and the most of each thing that gives in a justified line."""
     return MappingProxyType(_tried(name, typesetting._limits(value)))
@@ -512,6 +528,7 @@ READ = {
     "font_weight": _weight,
     "font_stretch": _stretch,
     "horizontal_scale": _horizontal_scale,
+    "text_autospace_size": _autospace_size,
     "text_decoration_color": _line_color,
     "text_emphasis_color": _line_color,
     **dict.fromkeys(_WORDED_LENGTHS, _reach),
@@ -526,6 +543,8 @@ READ = {
     "last_line_indent": lengths.read,
     "line_height_step": _step,
     "initial_letter": _initial_letter,
+    "mojikumi": _mojikumi,
+    "hanging_marks": _hanging_marks,
     "hyphenate_limit_chars": _limit_chars,
     "hyphenate_limit_lines": _limit_lines,
     "justification_limits": _limits,
