@@ -465,3 +465,48 @@ def test_a_kind_of_a_sketchs_own_called_text_starts_from_the_settings_its_layout
         tree.update(0)
         assert getattr(tree.find("a").settings, name) == starts
         tree.render(None)
+
+
+def test_a_layout_reads_an_elements_settings_again_only_where_one_of_them_is_another():
+    asked = []
+
+    class Reading(Layout):
+        Settings = make_dataclass("Settings", [("across", object, 0)], frozen=True)
+
+        def read(self, element, em=16.0, rem=16.0):
+            asked.append(element.key)
+            return super().read(element, em, rem)
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+            for child in root.children:
+                across = child.settings.across
+                child.place = Place(across() if callable(across) else across, 0, 10, 10)
+
+    class Following:
+        """A function that cannot be hashed, and answers what it holds."""
+
+        __hash__ = None
+
+        def __init__(self, at):
+            self.at = at
+
+        def __eq__(self, other):
+            return isinstance(other, Following)
+
+        def __call__(self):
+            return self.at
+
+    tree = Tree(100, 100, layout=Reading())
+    tree.render(box(key="box", across=5))
+    placed = tree.find("box")
+    asked.clear()
+    placed.set(fill="#ff0000")
+    placed.set(across=5, opacity=0.5)
+    assert (asked, placed.bounds) == ([], (5, 0, 10, 10))
+    placed.set(across=20)
+    assert (asked, placed.bounds) == (["box"], (20, 0, 10, 10))
+    placed.set(across=Following(30))
+    assert placed.bounds == (30, 0, 10, 10)
+    placed.set(across=Following(40))
+    assert placed.bounds == (40, 0, 10, 10)

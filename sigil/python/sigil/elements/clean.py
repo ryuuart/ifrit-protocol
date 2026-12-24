@@ -59,7 +59,8 @@ def restated(placed, before, own: dict, inherited: dict, shows, settings, styled
     element = placed.element
     if not (element.kind is before.kind and same(shows, placed.shows) and same(inherited, placed.inherited)
             and same(settings, placed.settings) and same(before.options, element.options)
-            and same(before.painters, element.painters) and same(styled._asked, placed._styled._asked)):
+            and same(before.painters, element.painters)
+            and (styled._asked is placed._styled._asked or same(styled._asked, placed._styled._asked))):
         unclean(placed)
         return
     if own is placed.own:

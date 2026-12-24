@@ -485,7 +485,7 @@ class Tree:
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
         styling = self._styling(placed, element)
         resolution = self._resolution(placed, styling[2], context[0])
-        settings = _read(self.layout, element, styling[2], styling[1], resolution[3:])
+        settings = self._settings(placed, element, styling[2], styling[1], resolution[3:])
         before, placed.element = placed.element, element
         rem = self._rem
         try:
@@ -603,18 +603,9 @@ class Tree:
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
         sizes = tuple(sizes)
-        previous, changing = placed._styled, placed._changing
-        # What an em and a rem were times when the settings kept were read: on the way to another
-        # size, those kept are read at the one it is going to.
-        read_at = placed._sizes if changing is None else (changing.target.inherited["size"], placed._sizes[1])
         if settings is None:
-            if (previous is None or previous.kind is not element.kind
-                    or not clean.same(previous._settings, styled._settings) or not _asks_as(previous, styled)
-                    or (sizes != read_at and self._sized(styled))):
-                settings = _read(self.layout, element, styled, matched, sizes)
-            else:
-                settings = placed.settings if changing is None else changing.target.settings
-        if changing is not None or not transitions.NAMES.isdisjoint(own):
+            settings = self._settings(placed, element, styled, matched, sizes)
+        if placed._changing is not None or not transitions.NAMES.isdisjoint(own):
             typed, own, settings = self._changed(placed, before, element, styled, matched, inherited, sizes,
                                                  Values(typed, own, settings))
             if typed["size"] != sizes[0]:
@@ -625,6 +616,24 @@ class Tree:
         placed._scope, placed._matched, placed._styled, placed.rules = scope, matched, styled, matched.rules
         placed._context = context
         self._take(placed, before, typed, own, content, held)
+
+    def _settings(self, placed: Placed, element: Element, styled: Element, matched: sheets.Matched, sizes: tuple):
+        """An element's settings as the layout reads them: those it was last read as where nothing in them is another.
+
+        They are as they were while the settings stated, the kind and the
+        functions among what is stated are, and the sizes an em and a rem
+        are times where one of them holds either.
+        """
+        previous, changing = placed._styled, placed._changing
+        # What an em and a rem were times when the settings kept were read: on the way to another
+        # size, those kept are read at the one it is going to.
+        read_at = placed._sizes if changing is None else (changing.target.inherited["size"], placed._sizes[1])
+        if (previous is None or previous.kind is not element.kind
+                or not clean.same(previous._settings, styled._settings)
+                or (previous._asked is not styled._asked and not _asks_as(previous, styled))
+                or (sizes != read_at and self._sized(styled))):
+            return _read(self.layout, element, styled, matched, sizes)
+        return placed.settings if changing is None else changing.target.settings
 
     def _take(self, placed: Placed, before: Element | None, typed: dict, own: dict, content, held: tuple) -> None:
         """Has a placed element show these, its settings being set, and tells the layout and what is kept of it.
@@ -638,8 +647,11 @@ class Tree:
                 and not _answers_otherwise(typed, placed.inherited)):
             typed = placed.inherited
         placed.inherited, placed.own, placed.shows = typed, own, content
-        if (self.layout.stated(placed, before) is not False
-                or (own is not held[0] or placed.settings is not held[3]) and _reshaped(placed, held[0], held[4])):
+        if self.layout.stated(placed, before) is not False:
+            self._stale = True
+        elif (self._stale is not True and (own is not held[0] or placed.settings is not held[3])
+                and getattr(placed.settings, "shape_outside", None) is not None
+                and _reshaped(placed, held[0], held[4])):
             self._stale = True
         kind = placed.element.kind
         if kind.measured:
@@ -1142,13 +1154,11 @@ def _pinned(placed: Placed, ending, taken) -> dict:
 def _reshaped(placed: Placed, own: dict, styled: Element | None) -> bool:
     """Whether the outline text runs round an element by is another than it was, by its own paint before and all it stated.
 
-    It is the one way what an element paints says where others stand.
+    It is the one way what an element paints says where others stand, and is
+    asked only of an element that states a ``shape_outside``.
     """
-    outside = getattr(placed.settings, "shape_outside", None)
-    if outside is None:
-        return False
     return (not all(clean.same(own.get(name), placed.own.get(name)) for name in outlines.DECLARED)
-            or (changeable(outside) or changeable(placed.own.get("shape"))) and not _asks_as(styled, placed._styled))
+            or (changeable(placed.settings.shape_outside) or changeable(placed.own.get("shape"))) and not _asks_as(styled, placed._styled))
 
 
 def _asks_as(before: Element | None, styled: Element) -> bool:
@@ -1158,7 +1168,10 @@ def _asks_as(before: Element | None, styled: Element) -> bool:
 
 def _answers_otherwise(typed: dict, before: dict) -> bool:
     """Whether type equal to that ``before`` holds another maker or function in place of one, which may answer otherwise."""
-    return any(value is not before[name] and changeable(value) for name, value in typed.items())
+    for name, value in typed.items():
+        if value is not before[name] and changeable(value):
+            return True
+    return False
 
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:
