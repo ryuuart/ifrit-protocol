@@ -1148,7 +1148,7 @@ class Tree:
         return self._hit(self._root, x, y)
 
     @staticmethod
-    def _text_of(placed: Placed) -> typesetting.Layout | None:
+    def _text_of(placed: Placed) -> typesetting.TextLayout | None:
         """What :attr:`Placed.text` answers: a text element's text as it is set, and ``None`` for any other element."""
         return TEXT.placed(placed)[0] if placed.element.kind is TEXT else None
 

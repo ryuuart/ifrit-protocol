@@ -55,7 +55,7 @@ class TextVertical:
                 break
             eased = 1 - (1 - arrived) ** 3
             rest = layout.rest(glyph)
-            placed.append(typesetting.Placed(
+            placed.append(typesetting.PlacedGlyph(
                 rest.run, rest.index,
                 Transform.translate(0, -14 * (1 - eased)) @ rest.transform,
                 color.with_alpha(kit.PALETTE.foreground, eased)))

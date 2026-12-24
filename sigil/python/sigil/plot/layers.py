@@ -568,7 +568,7 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
     return _Rules(listed(x), listed(y), stroke, _sized("stroke_width", stroke_width), _dashes(stroke_dasharray))
 
 
-def label(words: str, x: Any, y: Any, *, text_align: str = "center", text_baseline: str = "middle",
+def label(text: str, x: Any, y: Any, *, text_align: str = "center", text_baseline: str = "middle",
           offset: tuple[float, float] = (0.0, 0.0), color: Any = None, background: Any = None, padding: Padding = 0.0,
           **type: Any) -> Layer:
     """Words at a value of x and of y.
@@ -581,7 +581,7 @@ def label(words: str, x: Any, y: Any, *, text_align: str = "center", text_baseli
     before them, and ``padding`` the room it has round them; it is the
     padded box whose side or corner is placed.
     """
-    return _Label(str(words), x, y, text_align, text_baseline, tuple(offset), color, background,
+    return _Label(str(text), x, y, text_align, text_baseline, tuple(offset), color, background,
                   _padding(padding), type)
 
 

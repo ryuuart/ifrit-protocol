@@ -138,7 +138,7 @@ def test_a_text_flows_through_the_elements_that_take_it_in_order_each_from_where
     for height, words in ((30, 9), (50, 15), (0, 0)):
         tree.render(described(height))
         shown = [tree.find(key).text for key in ("one", "two", "rest")]
-        assert shown[0].overflow == words * 4 and shown[1].overflow == words * 4 + 24 and shown[2].overflow is None
+        assert [part.overflow_start for part in shown[:3]] == [words * 4, words * 4 + 24, None]
         assert [part.lines[0].start for part in shown[1:]] == [words * 4, words * 4 + 24]
         assert [part.lines[0].top for part in shown[1:]] == [0, 0]
         # The last, which states no height, is as tall as what is left for it.
@@ -152,7 +152,7 @@ def test_a_text_that_flows_into_a_flow_it_also_shows_is_the_first_to_show_it(tre
                  text(key="two", flow_from="story", height=20, column_count=2, column_gap=10)])
     assert starts(tree, "one") == [(0, 0), (0, 10)]
     assert starts(tree, "two") == [(0, 0), (0, 10), (105, 0), (105, 10)]
-    assert tree.find("two").text.overflow is not None
+    assert tree.find("two").text.overflow_start is not None
     # Once it is no longer sent anywhere it is its own again.
     tree.render([text(WORDS, key="one")])
     assert len(tree.find("one").text.lines) == 5

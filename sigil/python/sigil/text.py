@@ -1,13 +1,13 @@
 """Text set into lines of positioned glyphs.
 
-:func:`layout` shapes and breaks a string and returns a :class:`Layout`:
-its size, its lines and where every glyph sits. A graphics draws a layout
-whole, or glyph by glyph when each glyph is to move on its own: every
-glyph knows its cluster and its word, gives its outline as a path, and is
-drawn wherever a :class:`Placed` puts it. A :class:`Flow` is a column with
-shapes cut out of it, for text that runs round things. A
-:class:`Paragraph` is the same text kept, to be measured and set at one
-width after another with its letters shaped once.
+:func:`layout` shapes and breaks a string and returns a
+:class:`TextLayout`: its size, its lines and where every glyph sits. A
+graphics draws a layout whole, or glyph by glyph when each glyph is to
+move on its own: every glyph knows its cluster and its word, gives its
+outline as a path, and is drawn wherever a :class:`PlacedGlyph` puts it. A
+:class:`Flow` is a column with shapes cut out of it, for text that runs
+round things. A :class:`Paragraph` is the same text kept, to be measured
+and set at one width after another with its letters shaped once.
 
 A soft hyphen (``"\u00ad"``) in the text is a place a word may break: it
 shows nothing unless a line ends there, and then the line ends in a
@@ -28,7 +28,7 @@ from . import _travel as travel
 from ._native import Flow, Path, hyphenate
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "Layout", "Line", "Glyph", "InlineBox", "Paragraph", "Placed", "PlacedBox", "layout",
+__all__ = ["Flow", "TextLayout", "Line", "Glyph", "InlineBox", "Paragraph", "PlacedGlyph", "PlacedBox", "layout",
            "hyphenate", "families", "installed"]
 
 #: The properties a text style holds, as the extension reads them.
@@ -130,25 +130,25 @@ class PlacedBox(NamedTuple):
     height: float
 
 
-class Placed(NamedTuple):
+class PlacedGlyph(NamedTuple):
     """One glyph of a layout and where to draw it.
 
     ``transform`` puts the glyph's origin on the baseline and turns and
-    scales the glyph about it. ``paint`` of ``None`` keeps the paint the
+    scales the glyph about it. A ``fill`` of ``None`` keeps the paint the
     glyph would have had.
     """
 
     run: int
     index: int
     transform: Transform
-    paint: object = None
+    fill: object = None
 
 
 #: How outlines are drawn: the width, the cap, the join, the miter limit, the dashes and where they start.
 _Stroke = tuple[float, str, str, float, Sequence[float] | None, float]
 
 
-class Layout:
+class TextLayout:
     """Text after setting."""
 
     __slots__ = ("_native", "text", "_lines", "_glyphs")
@@ -211,13 +211,13 @@ class Layout:
         return clusters
 
     @property
-    def overflow(self) -> int | None:
+    def overflow_start(self) -> int | None:
         """The character from which the text is not set, for want of room or of lines, or ``None`` when all of it is."""
-        return self._native.overflow
+        return self._native.overflow_start
 
-    def rest(self, glyph: Glyph) -> Placed:
+    def rest(self, glyph: Glyph) -> PlacedGlyph:
         """Where the layout itself puts a glyph."""
-        return Placed(glyph.run, glyph.index, Transform.translate(glyph.x, glyph.y))
+        return PlacedGlyph(glyph.run, glyph.index, Transform.translate(glyph.x, glyph.y))
 
     def outline(self, glyph: Glyph | None = None) -> Path:
         """One glyph's outline about its own origin, or with none every glyph's in the layout's coordinates."""
@@ -229,7 +229,7 @@ class Layout:
               text_anchor: Literal["start", "middle", "end"] = "start", side: Literal["left", "right", "auto"] = "left",
               offset: float | str = 0.0, text_length: float | str | None = None,
               length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
-              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[Placed]:
+              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[PlacedGlyph]:
         """Where every glyph goes when the lines run along a path, the first subpath of it.
 
         The first line's baseline lies on the path and later lines run
@@ -270,9 +270,9 @@ class Layout:
         placed = self._native.along(path, positions.distance("start", start, relative=False), text_anchor, side,
                                     lengths.read("offset", offset, relative=False), length, length_adjust,
                                     travel.turn(offset_rotate))
-        return [Placed(run, index, Transform(transform)) for run, index, transform in placed]
+        return [PlacedGlyph(run, index, Transform(transform)) for run, index, transform in placed]
 
-    def _draw_placed(self, picture, placed: Iterable[Placed],
+    def _draw_placed(self, picture, placed: Iterable[PlacedGlyph],
                      transform: Transform | Sequence[float] | None = None, paint=None) -> None:
         """Records placed glyphs into a picture, each in its own paint or, having none, in ``paint``.
 
@@ -283,12 +283,12 @@ class Layout:
             [(run, index, coefficients(where), own) for run, index, where, own in placed],
             coefficients(transform), paint)
 
-    def _with_span_colors(self, colors: Sequence) -> "Layout":
+    def _with_span_colors(self, colors: Sequence) -> "TextLayout":
         """This layout with each span that stated a colour in the one ``colors`` gives it, in the order of the spans.
 
         A span given ``None`` keeps its colour. Nothing is set again.
         """
-        return Layout(self._native.with_span_colors(list(colors)), self.text)
+        return TextLayout(self._native.with_span_colors(list(colors)), self.text)
 
     def _draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
               stroke: _Stroke | None = None, over_spans: bool = False) -> None:
@@ -448,7 +448,7 @@ class Paragraph:
         """The text the paragraph was made of."""
         return self._text
 
-    def layout(self, width: float | None = None, *, height: float | None = None, flow=None) -> Layout:
+    def layout(self, width: float | None = None, *, height: float | None = None, flow=None) -> TextLayout:
         """The text set with its lines broken at ``width``, or with none only where the text ends them.
 
         Vertical text breaks its columns at ``height`` instead and takes no
@@ -477,9 +477,9 @@ class Paragraph:
             raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
         return width
 
-    def _set(self, extent: float | None = None, flow=None) -> Layout:
+    def _set(self, extent: float | None = None, flow=None) -> TextLayout:
         """The text set into lines ``extent`` long, whichever way they run, or into ``flow``."""
-        return Layout(self._native.layout(_fonts(), extent, flow), self._text)
+        return TextLayout(self._native.layout(_fonts(), extent, flow), self._text)
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, text_align: str = "start",
@@ -488,7 +488,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
            writing_mode: str = "horizontal-tb", height: float | None = None,
            paragraph_spacing: float | str = 0.0, inline_boxes: Iterable[InlineBox] = (),
            text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
-           text_box_edge: str = "auto", **style) -> Layout:
+           text_box_edge: str = "auto", **style) -> TextLayout:
     """Sets ``text`` in ``style``, in the fonts installed on this machine.
 
     ``spans`` restyle ranges of characters, each ``(start, end, style)``;
@@ -539,17 +539,17 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
 
     ``inline_boxes`` are room in the lines for what the author draws
     there, one :class:`InlineBox` for each ``"\\ufffc"`` of the text, in
-    order; :attr:`Layout.inline_boxes` says where they stand. A box taller
+    order; :attr:`TextLayout.inline_boxes` says where they stand. A box taller
     than its line opens that line and no other: a ``line_height`` as tall
     as the box opens them all alike.
 
-    ``max_lines`` is the most lines that are set, and :attr:`Layout.overflow`
-    then says where the text left unset starts. ``text_overflow`` is what
-    ends it there: nothing with ``"clip"``, as it is when it is not stated,
-    the one character ``"\u2026"`` with ``"ellipsis"``, and any other text as
-    it is written. The end of the text that is set gives way until that fits
-    after it, within the width, whether the text stopped at ``max_lines`` or
-    ran out of flow.
+    ``max_lines`` is the most lines that are set, and
+    :attr:`TextLayout.overflow_start` then says where the text left unset
+    starts. ``text_overflow`` is what ends it there: nothing with
+    ``"clip"``, as it is when it is not stated, the one character
+    ``"\u2026"`` with ``"ellipsis"``, and any other text as it is written.
+    The end of the text that is set gives way until that fits after it,
+    within the width, whether the text stopped at ``max_lines`` or ran out of flow.
 
     ``font_style`` is ``"normal"`` or ``"italic"``, and ``text_decoration``
     the lines drawn with the letters: ``"underline"``, ``"line-through"``,
@@ -560,7 +560,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     Japanese are set, or ``"vertical-lr"`` for columns that stack from
     the left. Vertical text breaks its columns at ``height`` and takes no
     ``width``; each character stands upright or lies on its side as
-    ``text_orientation`` says, and :attr:`Layout.lines` are the columns.
+    ``text_orientation`` says, and :attr:`TextLayout.lines` are the columns.
 
     With a ``flow`` the lines fill the stretches the flow opens, each
     aligned within its own, and ``width`` is not used. A flow is a
@@ -652,7 +652,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     return paragraph.layout(width, height=height, flow=flow)
 
 
-class _Part(Layout):
+class _Part(TextLayout):
     """The lines of a setting that stand between two heights, as a layout of their own.
 
     It shares the setting, so a line, a glyph and a character are counted
@@ -662,7 +662,7 @@ class _Part(Layout):
 
     __slots__ = ("_whole", "_first", "_last", "_top", "_bottom")
 
-    def __init__(self, whole: Layout, top: float, bottom: float):
+    def __init__(self, whole: TextLayout, top: float, bottom: float):
         super().__init__(whole._native, whole.text)
         self._whole, self._top, self._bottom = whole, top, bottom
         inside = [index for index, line in enumerate(whole.lines) if top <= line.top < bottom]
@@ -706,11 +706,11 @@ class _Part(Layout):
         return [gathered[number] for number in sorted(gathered)]
 
     @property
-    def overflow(self) -> int | None:
+    def overflow_start(self) -> int | None:
         for line in self._whole.lines[self._last:]:
             if line.top >= self._bottom:
                 return line.start
-        return self._whole.overflow
+        return self._whole.overflow_start
 
     def outline(self, glyph: Glyph | None = None) -> Path:
         if glyph is not None:
@@ -728,7 +728,7 @@ class _Part(Layout):
               text_anchor: Literal["start", "middle", "end"] = "start", side: Literal["left", "right", "auto"] = "left",
               offset: float | str = 0.0, text_length: float | str | None = None,
               length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
-              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[Placed]:
+              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[PlacedGlyph]:
         """Refused: what these lines hold is a part of a setting, and a path takes the whole of one."""
         raise ValueError("a part of a text continued through several elements is not run along a path: set the text "
                          "itself with sigil.text.layout")

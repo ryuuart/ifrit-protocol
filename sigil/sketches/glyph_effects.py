@@ -18,19 +18,20 @@ AGAIN = 2.4
 SQUASH = motion.keyframes([(0, (1, 1)), (0.3, (1.3, 0.7)), (0.5, (0.85, 1.15)), (0.8, (1, 1))], "ease-in-out")
 
 MOVES = [
-    ("Rise into place", "glyphs", lambda index, count, time: enter(index, time)),
+    ("Rise into place", "characters", lambda index, count, time: enter(index, time)),
     ("Word after word", "words",
      lambda index, count, time: enter(index, time, Move((-32, 0)), each=0.15, easing="cubic-out")),
-    ("Pop past full size", "glyphs", lambda index, count, time: enter(index, time, Move(scale=0.2), easing="back-out")),
-    ("Gather from anywhere", "glyphs",
+    ("Pop past full size", "characters", lambda index, count,
+     time: enter(index, time, Move(scale=0.2), easing="back-out")),
+    ("Gather from anywhere", "characters",
      lambda index, count, time: enter(index, time, jitter(index, 0, Move((32, 32), rotate=1)), easing="cubic-out")),
-    ("Meet in the middle", "glyphs",
+    ("Meet in the middle", "characters",
      lambda index, count, time: enter(min(index, count - 1 - index), time, each="60ms")),
-    ("Typed letter by letter", "glyphs", lambda index, count, time: enter(index, time, each="45ms", duration=0)),
-    ("A wave runs along", "glyphs", lambda index, count, time: wave(index, time)),
-    ("Nothing holds still", "glyphs", lambda index, count, time: jitter(index, time)),
-    ("Rises as it waves", "glyphs", lambda index, count, time: enter(index, time) + wave(index, time)),
-    ("Squash and stretch", "glyphs", lambda index, count, time: Move(scale=SQUASH(time - 0.03 * index))),
+    ("Typed letter by letter", "characters", lambda index, count, time: enter(index, time, each="45ms", duration=0)),
+    ("A wave runs along", "characters", lambda index, count, time: wave(index, time)),
+    ("Nothing holds still", "characters", lambda index, count, time: jitter(index, time)),
+    ("Rises as it waves", "characters", lambda index, count, time: enter(index, time) + wave(index, time)),
+    ("Squash and stretch", "characters", lambda index, count, time: Move(scale=SQUASH(time - 0.03 * index))),
 ]
 
 COLUMNS = 2
@@ -62,7 +63,7 @@ class GlyphEffects:
         x, y = self.corner(len(MOVES))
         for piece in glyphs.split(self.tinted, "words"):
             lit = motion.tween(time, 0, 1, 0.3, motion.stagger(piece.index, 0.2))
-            piece.draw(canvas, x, y, paint=color.mix(PALETTE.rule, PALETTE.warm, lit))
+            piece.draw(canvas, x, y, fill=color.mix(PALETTE.rule, PALETTE.warm, lit))
         self.label("draw(..., paint=mix(rule, warm, lit))", x, y)
 
         x, y = self.corner(len(MOVES) + 1)

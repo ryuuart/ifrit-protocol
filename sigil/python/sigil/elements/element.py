@@ -743,7 +743,7 @@ def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None 
 def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
          text_overflow: str = "clip", text_indent: float | str = 0.0, writing_mode: str = "horizontal-tb",
          paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
-         by: Literal["glyphs", "words", "lines"] = "glyphs", **declared) -> Element:
+         by: Literal["characters", "words", "lines"] = "characters", **declared) -> Element:
     """Text, set in the type and colour of the element it is in unless it states its own.
 
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
@@ -765,13 +765,13 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     ``move`` paints the text piece by piece. It is a function given each
     :class:`sigil.glyphs.Piece` of it, and answers the
     :class:`sigil.glyphs.Move` that one makes from where it is set, a
-    dictionary of what a piece's ``draw`` takes (``move``, ``paint``,
+    dictionary of what a piece's ``draw`` takes (``move``, ``fill``,
     ``tint``, ``stroke``, ``paint_order``, ``transform_origin``), or
     ``None`` for one that is left as it is set::
 
         text("arriving", move=lambda piece: glyphs.enter(piece.index, time))
 
-    ``by`` says what a piece is: one of the ``"glyphs"``, of the
+    ``by`` says what a piece is: one of the ``"characters"``, of the
     ``"words"`` or of the ``"lines"``, as :func:`sigil.glyphs.split` parts
     a text. The text is set, measured and laid out as it stands still, and
     only its painting asks the function; the lines of a ``text_decoration``
@@ -786,7 +786,7 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
                                     and text_indent == 0.0 and text_indent is not False
                                     and writing_mode == "horizontal-tb"
                                     and paragraph_spacing == 0.0 and paragraph_spacing is not False
-                                    and move is None and by == "glyphs")
+                                    and move is None and by == "characters")
                else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, text_indent, writing_mode,
                                                   paragraph_spacing, move, by)))
     if len(parts) == 1 and parts[0].__class__ is str:
@@ -809,7 +809,7 @@ def _worded(spanned: Span) -> str | Span:
 # What a text is set by when its call states nothing of how.
 _TEXT_AS_UNASKED = MappingProxyType({"text_wrap": "wrap", "max_lines": None, "text_overflow": "clip",
                                      "text_indent": 0.0, "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0,
-                                     "move": None, "by": "glyphs"})
+                                     "move": None, "by": "characters"})
 
 
 def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,

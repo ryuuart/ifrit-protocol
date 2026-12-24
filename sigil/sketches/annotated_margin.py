@@ -54,7 +54,7 @@ def annotate(graphics, placed) -> None:
     graphics.fill(MARK)
     for word in glyphs.split(placed.text, "words")[:len(WORDS)]:
         line = lines[word.glyphs[0].line]
-        graphics.text(str(word.index + 1), word.box.x, line.baseline + line.descent + 5)
+        graphics.text(str(word.index + 1), word.bounds.x, line.baseline + line.descent + 5)
     graphics.rect(0, round(lines[-1].baseline + lines[-1].descent + 14), max(line.width for line in lines), 1)
     graphics.text_align("right", "top")
     graphics.fill(FAINT)
@@ -69,11 +69,11 @@ def meter(time: float):
     def draw(graphics, placed) -> None:
         graphics.no_stroke()
         for word in glyphs.split(placed.text, "words"):
-            foot = round(word.box.y + word.box.height + 5)
+            foot = round(word.bounds.y + word.bounds.height + 5)
             come = motion.tween(time, 0, 1, LASTS, motion.stagger(word.index, EACH))
             for share, tint in ((1, color.with_alpha(HOT, 0.12)), (come, HOT)):
                 graphics.fill(tint)
-                graphics.rect(word.box.x, foot, (word.box.width - 2) * share, 3)
+                graphics.rect(word.bounds.x, foot, (word.bounds.width - 2) * share, 3)
     return draw
 
 

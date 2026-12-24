@@ -453,7 +453,7 @@ itself, not from the module that uses them.
 ## Text: `sigil.text`
 
 `sigil.text.layout(text, width=..., text_align=..., spans=..., **style)`
-sets text and returns a `Layout`: its `width`, `height`, `lines`, and
+sets text and returns a `TextLayout`: its `width`, `height`, `lines`, and
 `glyphs`, each with a position, so text can be set once and drawn glyph
 by glyph (`sketches/letters.py`). Style keywords are `font_family`,
 `font_size`, `font_weight`, `font_style`, `font_stretch`, `line_height`,
@@ -467,7 +467,7 @@ where there is no fill to paint it.
 
 `sigil.text.Paragraph(text, text_align=..., spans=..., **style)` is the same
 text kept, for one who sets it at one width after another: `layout(width)`
-is the `Layout` at a width and `measure(width)` that layout's
+is the `TextLayout` at a width and `measure(width)` that layout's
 `(width, height)`, which places no glyph where the lines alone say it. Its
 letters are shaped once however many widths are asked, and the sizes and
 layouts asked for lately are kept with it. Vertical text takes `height=` in
@@ -481,12 +481,12 @@ A layout keeps what setting found, for an author to use:
   `layout.clusters` are the glyphs grouped by them. A word is a stretch
   with no white space in it; white space counts with the word before, and
   alone is one word.
-- **Placed glyphs.** A `sigil.text.Placed` is a glyph and the transform
+- **Placed glyphs.** A `sigil.text.PlacedGlyph` is a glyph and the transform
   that puts it somewhere. `layout.rest(glyph)` is where the layout has
   it, and `graphics.glyphs(layout, placed)` draws any list of them, so
   letters move without the text being set again.
 - **Along a path.** `layout.along(path, start)` is the placement that
-  runs the lines along a curve, and `graphics.text_along(content, path,
+  runs the lines along a curve, and `graphics.text_along(text, path,
   start)` draws it. Both take SVG's and CSS's words: `text_anchor`,
   `"start"`, `"middle"` or `"end"`, is the part of the text that stands at
   `start`; `side` is `"left"`, `"right"`, which runs the other way from the
@@ -508,7 +508,7 @@ A layout keeps what setting found, for an author to use:
   A `sigil.text.Flow` is a column with shapes cut out of it
   (`Flow(width, height).exclude(path, margin)`), and text fills both
   sides of a shape that stands in the middle. Anything with a `width`
-  and a `band(top, height)` is a flow too. `layout.overflow` is the
+  and a `band(top, height)` is a flow too. `layout.overflow_start` is the
   character the flow ran out of room at.
 
 - **Columns and linked frames.** `sigil.text.Flow.columns(count, width,
@@ -534,7 +534,7 @@ A layout keeps what setting found, for an author to use:
   (`sketches/tategaki.py`).
 - **Hyphenation.** A soft hyphen (`"\u00ad"`) in the text is a place a
   word may break; a line that ends at one ends in a hyphen, inside its
-  width. `sigil.text.hyphenate(text, language)` returns the text with the
+  width. `sigil.text.hyphenate(text, lang)` returns the text with the
   soft hyphens the language's rules give, `en-us` unless told otherwise.
   They are characters of the string it returns, so spans and positions
   count them.
@@ -584,7 +584,7 @@ A layout keeps what setting found, for an author to use:
   `word_spacing` and `font_size`, are units or text such as `"12pt"` or
   `"1.5em"`, an em being the size of the text.
 - **Clamping.** `max_lines=` is the most lines that are set;
-  `layout.overflow` is then the character the unset text starts at.
+  `layout.overflow_start` is then the character the unset text starts at.
   `text_overflow=` is what ends text that is not all set, for want of lines
   or because its flow ran out: nothing with `"clip"`, as it is until told
   otherwise, `…` with `"ellipsis"`, and any other text as it is written,
@@ -667,22 +667,22 @@ for piece in glyphs.split(line):
     piece.draw(canvas, 20, 30, glyphs.enter(piece.index, time))
 ```
 
-`split(layout, by)` parts a layout into its `"glyphs"`, `"words"` or
+`split(layout, by)` parts a layout into its `"characters"`, `"words"` or
 `"lines"`, once however often it is asked, so set the text in `setup` and
 split it in `draw`. A letter with its marks is one piece, and so is a
 ligature, unless the text is set with `font_feature_settings='"liga" 0'`;
 white space is in none and takes no index. A `Piece` has its `glyphs`, the
-`box` they take in the layout, its `index` and the `count` of all of them,
+`bounds` they take in the layout, its `index` and the `count` of all of them,
 and of a letter the `word` it is in, counted from the start of the text, and
 its `index_in_word`.
-`piece.draw(graphics, x, y, move, paint=)` draws it in the pen's fill or
+`piece.draw(graphics, x, y, move, fill=)` draws it in the pen's fill or
 a paint of its own, `(x, y)` being the layout's top left corner. `tint=` is
 a colour it is multiplied by, so a gradient or an emoji takes one.
 `stroke=(paint, width)`, or a list of them with the first on top, outlines
 it with the pen's join and cap; the line is over the fill, or under it with
 `paint_order="stroke"`, and moves with the letter. With
-`paint="transparent"` the line is all there is.
-`piece.placed(move, paint=)` gives the glyphs to the pen's `glyphs` instead,
+`fill="transparent"` the line is all there is.
+`piece.placed(move, fill=)` gives the glyphs to the pen's `glyphs` instead,
 with no tint and no line. Both
 take a `transform_origin=`, the point of the piece the move turns and
 scales about: CSS's words, two lengths or percentages, or `"baseline"` for
@@ -722,9 +722,9 @@ Any other is a move times a function of time, or one whose parts are:
 `Move(scale=1.4) * motion.envelope(since)`, and
 `Move(scale=squash(time - motion.stagger(piece.index, "30ms")))` where
 `squash` is `motion.keyframes` over pairs. A colour that arrives in turn
-is the `paint`, a `color.mix` by a `motion.tween`.
+is the `fill`, a `color.mix` by a `motion.tween`.
 
-`scramble(content, time)` answers text, each letter of it drawn by chance
+`scramble(text, time)` answers text, each letter of it drawn by chance
 until it settles, for the pen, an element or a page to set; in a
 fixed-width family the line keeps its place. `waiting=" "` leaves a letter
 blank until its turn comes, `settle` is the share of its turn, from 0 to 1,
@@ -1767,7 +1767,7 @@ so a sketch can stand between any two:
 
 - `tree.find(key)` is the `sigil.elements.Placed` element:
   its `bounds` and `content` rectangles on the surface, its `children`,
-  and for text its `text`, the `sigil.text.Layout` with every glyph. Its
+  and for text its `text`, the `sigil.text.TextLayout` with every glyph. Its
   `element` is the description as it was written; its `own` paint, the
   type it `inherited`, what it `shows` and its layout `settings` are what
   the tree made of them and of the `rules` that match it, every length

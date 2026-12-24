@@ -153,7 +153,7 @@ class _PlotKind(Kind):
         graphics.text_style(**placed.depends)
         before, now = placed.state.get(_SET, {}), {}
 
-        def set_text(words: str) -> typesetting.Layout:
+        def set_text(words: str) -> typesetting.TextLayout:
             found = now.get(words)
             if found is None:
                 found = now[words] = before.get(words) or typesetting.layout(words, **placed.depends)
@@ -194,9 +194,9 @@ def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = Fal
         graphics.translate(left, top)
         color = graphics._state.fill
         typed = graphics._state.type
-        kept: dict[str, typesetting.Layout] = {}
+        kept: dict[str, typesetting.TextLayout] = {}
 
-        def set_text(words: str) -> typesetting.Layout:
+        def set_text(words: str) -> typesetting.TextLayout:
             if words not in kept:
                 kept[words] = typesetting.layout(words, **typed)
             return kept[words]

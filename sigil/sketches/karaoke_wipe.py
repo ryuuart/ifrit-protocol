@@ -124,21 +124,21 @@ class KaraokeWipe:
     def sing(self, graphics, sung, arrived, resting):
         catches = [FLARE(sung - opens) for opens in self.opens]
         for letter, (lift, *_) in zip(self.letters, catches):
-            letter.draw(graphics, self.left, self.top, Move((0, lift)), paint="transparent", stroke=(KEY, 5))
+            letter.draw(graphics, self.left, self.top, Move((0, lift)), fill="transparent", stroke=(KEY, 5))
         for letter, amount, (lift, *flare) in zip(self.letters, arrived, catches):
             mixed = color.mix(resting, LIT, motion.smoothstep(0, 1, amount), "srgb")
             paint = color.blend(mixed, tuple(1 - 1 / times for times in flare), "color-dodge")
-            letter.draw(graphics, self.left, self.top, Move((0, lift)), paint=paint)
+            letter.draw(graphics, self.left, self.top, Move((0, lift)), fill=paint)
 
     def ruler(self, graphics, arrived):
         foot = self.top + self.line.height + 27
-        lefts = [letter.box.x for letter in self.letters]
+        lefts = [letter.bounds.x for letter in self.letters]
         for left, letter in zip(lefts, self.letters):
             length, tint = (8, FAINT) if letter.index_in_word else (15, LABEL)
             graphics.fill(tint)
             graphics.rect(self.left + left, foot - length, 1, length)
         # The playhead is the wipe's own coverage: each letter gives its share of the way to the next.
-        lasts = self.letters[-1].box
+        lasts = self.letters[-1].bounds
         ends = [*lefts[1:], lasts.x + lasts.width]
         swept = sum(amount * (end - left) for amount, left, end in zip(arrived, lefts, ends))
         graphics.fill(LIT)
@@ -151,7 +151,7 @@ class KaraokeWipe:
             graphics.circle(self.left - 48.5 + 12 * beat, self.top + 24.5, 7 * motion.lerp(1, 2.6, burst))
 
     def ball(self, graphics, cycle, arrived):
-        centres = [word.box.center.x for word in self.words]
+        centres = [word.bounds.center.x for word in self.words]
         if cycle < LEAD_IN:
             beat, through = divmod(cycle / COUNT_BEAT, 1)
             across = centres[0]
@@ -186,6 +186,6 @@ class KaraokeWipe:
             motion.beat(near, word.index, word.count, each="70ms", duration="320ms"))) for word in words]
         letters = [(letter, lights[letter.word]) for letter in glyphs.split(self.next)]
         for letter, light in letters:
-            letter.draw(graphics, x, y, paint="transparent", stroke=(color.blend(KEY, light, "screen"), 5))
+            letter.draw(graphics, x, y, fill="transparent", stroke=(color.blend(KEY, light, "screen"), 5))
         for letter, light in letters:
-            letter.draw(graphics, x, y, paint=color.blend(COMING, light, "screen"))
+            letter.draw(graphics, x, y, fill=color.blend(COMING, light, "screen"))

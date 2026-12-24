@@ -36,7 +36,7 @@ from .draw import Graphics
 from .geometry import Transform
 from .motion.timeline import Origin
 from .motion.values import finite, lasting
-from .text import Glyph, Layout, Placed
+from .text import Glyph, PlacedGlyph, TextLayout
 
 __all__ = ["Move", "Piece", "enter", "jitter", "scramble", "split", "wave"]
 
@@ -108,27 +108,27 @@ def _pair(scale: float | tuple[float, float]) -> tuple[float, float]:
 class Piece:
     """Glyphs of a layout that move as one: the ``index``-th of the ``count`` it was split into.
 
-    ``box`` is the room the piece takes in the layout, as tall as its line.
+    ``bounds`` is the room the piece takes in the layout, as tall as its line.
     ``word`` is which word of the text its first glyph is of, and
     ``index_in_word`` its place among the pieces of that word, both counted
     from 0, so that letters take turns inside a word that has a turn of its
     own: ``enter(piece.index_in_word, time - cues[piece.word])``.
     """
 
-    layout: Layout
+    layout: TextLayout
     glyphs: tuple[Glyph, ...]
-    box: Rectangle
+    bounds: Rectangle
     index: int
     count: int
     word: int
     index_in_word: int
 
     def draw(self, graphics: Graphics, x: float = 0.0, y: float = 0.0, move: Move = Move(), *,
-             paint: object = None, tint: Color | None = None,
+             fill: object = None, tint: Color | None = None,
              stroke: tuple[object, float] | Sequence[tuple[object, float]] | None = None,
              paint_order: Literal["normal", "fill", "stroke"] = "normal",
              transform_origin: str | tuple[float | str, float | str] = "center") -> None:
-        """Draws the piece, moved, of a layout whose top left corner is at ``(x, y)``, in ``paint`` or the fill.
+        """Draws the piece, moved, of a layout whose top left corner is at ``(x, y)``, in ``fill`` or the pen's.
 
         ``tint`` is a colour that multiplies all the piece is painted
         with, so a gradient keeps its shades and what is white in it
@@ -139,11 +139,11 @@ class Piece:
         with the join and the cap of the pen. The width is centred on the
         outline and moves with the letter, scale and all. By
         ``paint_order``, CSS's too, the stroke is over the fill, or with
-        ``"stroke"`` under it. A ``paint`` of ``"transparent"`` leaves the
+        ``"stroke"`` under it. A ``fill`` of ``"transparent"`` leaves the
         stroke alone: draw every letter's that way first, and none lies
         over its neighbour's fill.
 
-        ``transform_origin`` is the point of the piece's ``box`` that the
+        ``transform_origin`` is the point of the piece's ``bounds`` that the
         turn, the scale and the skew hold still, as CSS writes it:
         ``"left bottom"``, ``"25% 100%"``, ``(0, 12)``, or one side with
         the other in the middle. ``"baseline"`` is the line the letters
@@ -157,13 +157,13 @@ class Piece:
             return
         if opacity < 1.0:
             with graphics.layer(opacity=opacity):
-                self.draw(graphics, x, y, replace(move, opacity=1.0), paint=paint, tint=tint, stroke=stroke,
+                self.draw(graphics, x, y, replace(move, opacity=1.0), fill=fill, tint=tint, stroke=stroke,
                           paint_order=paint_order, transform_origin=transform_origin)
             return
         pen = graphics if tint is None else _apart(graphics)
         if strokes and paint_order == "stroke":
             self._outline(pen, x, y, move, strokes, transform_origin)
-        pen.glyphs(self.layout, self.placed(move, paint=paint, transform_origin=transform_origin), x, y)
+        pen.glyphs(self.layout, self.placed(move, fill=fill, transform_origin=transform_origin), x, y)
         if strokes and paint_order != "stroke":
             self._outline(pen, x, y, move, strokes, transform_origin)
         if tint is not None:
@@ -188,15 +188,15 @@ class Piece:
             pen.path(outline)
         pen.picture.lay_paints(first, pen.transform.coefficients)
 
-    def placed(self, move: Move = Move(), *, paint: object = None,
-               transform_origin: str | tuple[float | str, float | str] = "center") -> list[Placed]:
+    def placed(self, move: Move = Move(), *, fill: object = None,
+               transform_origin: str | tuple[float | str, float | str] = "center") -> list[PlacedGlyph]:
         """Where the move puts each glyph, for ``graphics.glyphs`` to draw. A placed glyph is not faded.
 
         ``transform_origin`` is read as :meth:`draw` reads it.
         """
         a, b, c, d, right, down = self._carried(move, transform_origin)
-        return [Placed(glyph.run, glyph.index, Transform((a, b, c, d, right + a * glyph.x + c * glyph.y,
-                                                          down + b * glyph.x + d * glyph.y)), paint)
+        return [PlacedGlyph(glyph.run, glyph.index, Transform((a, b, c, d, right + a * glyph.x + c * glyph.y,
+                                                               down + b * glyph.x + d * glyph.y)), fill)
                 for glyph in self.glyphs]
 
     def _carried(self, move: Move, origin: str | tuple[float | str, float | str]) -> tuple[float, ...]:
@@ -209,12 +209,12 @@ class Piece:
     def _held(self, origin: str | tuple[float | str, float | str]) -> tuple[float, float]:
         """The point of the layout an origin names."""
         if origin == "center":
-            middle = self.box.center
+            middle = self.bounds.center
             return middle.x, middle.y
         across, down = _origin(origin, self.layout.vertical)
         baseline = self.layout.lines[self.glyphs[0].line].baseline
-        return (baseline if across is None else self.box.x + positions._along(across, self.box.width),
-                baseline if down is None else self.box.y + positions._along(down, self.box.height))
+        return (baseline if across is None else self.bounds.x + positions._along(across, self.bounds.width),
+                baseline if down is None else self.bounds.y + positions._along(down, self.bounds.height))
 
 
 def _strokes(given: object) -> list[tuple[object, float]]:
@@ -273,21 +273,21 @@ def _origin(written: str | tuple[float | str, float | str], vertical: bool) -> t
 # What says which glyphs go together, in the order the text has them. All
 # of them begin with the line, so a word broken over two lines is two pieces.
 _TOGETHER = {
-    "glyphs": lambda glyph: (glyph.line, glyph.cluster),
+    "characters": lambda glyph: (glyph.line, glyph.cluster),
     "words": lambda glyph: (glyph.line, glyph.word),
     "lines": lambda glyph: (glyph.line,),
 }
 
 
 @lru_cache(maxsize=256)
-def split(layout: Layout, by: Literal["glyphs", "words", "lines"] = "glyphs") -> tuple[Piece, ...]:
+def split(layout: TextLayout, by: Literal["characters", "words", "lines"] = "characters") -> tuple[Piece, ...]:
     """The pieces of a layout in the order of its text, the same ones each time it is asked.
 
     A letter and its marks are one piece, and so is a ligature. White
     space is in no piece and takes no index.
     """
     if by not in _TOGETHER:
-        raise ValueError(f"'{by}' is not what a text splits by: use glyphs, words or lines")
+        raise ValueError(f"'{by}' is not what a text splits by: use characters, words or lines")
     together: dict[tuple[int, ...], list[Glyph]] = {}
     for glyph in layout.glyphs:
         if not layout.text[glyph.character:glyph.character + 1].isspace():
@@ -304,7 +304,7 @@ def split(layout: Layout, by: Literal["glyphs", "words", "lines"] = "glyphs") ->
     return tuple(pieces)
 
 
-def _box(layout: Layout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], tuple[float, float]]) -> Rectangle:
+def _box(layout: TextLayout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], tuple[float, float]]) -> Rectangle:
     line = layout.lines[glyphs[0].line]
     if layout.vertical:
         down = [rooms[glyph.run, glyph.index] for glyph in glyphs]
@@ -397,12 +397,12 @@ def jitter(index: int, time: float, reach: Move = Move((2.0, 2.0), rotate=0.06),
                 reach.skew_x and reach.skew_x * drawn("skew x"), reach.skew_y and reach.skew_y * drawn("skew y"))
 
 
-def scramble(content: str, time: float, *, each: float | str | Sequence[float | str] | None = None,
+def scramble(text: str, time: float, *, each: float | str | Sequence[float | str] | None = None,
              total: float | str | None = None, duration: float | str = "450ms",
              characters: str = string.ascii_uppercase + string.digits, frequency: float = 20.0,
              seed: int | str = 0, waiting: str | None = None, settle: float | tuple[float, float] = 1.0,
              origin: Origin | float = "first") -> str:
-    """``content`` with every letter that has not settled yet replaced by chance from ``characters``.
+    """``text`` with every letter that has not settled yet replaced by chance from ``characters``.
 
     The first letter settles at ``duration`` and each after it ``each``
     later, 30ms where nothing is said, or the last of them a ``total``
@@ -430,11 +430,11 @@ def scramble(content: str, time: float, *, each: float | str | Sequence[float | 
     soonest, latest = (number("settle", share, "a share from 0 to 1", least=0.0, most=1.0) for share in shares)
     finite(time=time, frequency=frequency)
     lasts = lasting("duration", duration)
-    changes = [not (character.isspace() or unicodedata.combining(character)) for character in content]
+    changes = [not (character.isspace() or unicodedata.combining(character)) for character in text]
     count = sum(changes)
-    turn = math.floor(time * frequency) * len(content)
+    turn = math.floor(time * frequency) * len(text)
     shown, index = [], 0
-    for character, changing in zip(content, changes):
+    for character, changing in zip(text, changes):
         if changing:
             opens = _opens(index, "30ms", each, total, count, origin)
             share = soonest if soonest == latest else motion.random(index, soonest, latest, seed=f"{seed} settle")

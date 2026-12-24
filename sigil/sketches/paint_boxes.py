@@ -70,7 +70,7 @@ def each(unit):
     def step(graphics, placed):
         for piece in glyphs.split(placed.text, unit):
             for glyph in piece.glyphs:
-                graphics.glyph(placed.text, glyph, paint=ramp(piece.box.x, piece.box.width))
+                graphics.glyph(placed.text, glyph, fill=ramp(piece.bounds.x, piece.bounds.width))
     return step
 
 
@@ -112,7 +112,7 @@ class PaintBoxes:
             kit.section("INK RESTARTED ON EACH UNIT", specimens(
                 130,
                 ("THE PASSAGE", passage, lambda: over(element), "Laid once across the whole of it."),
-                ("EACH GLYPH", passage, lambda: each("glyphs"), "Afresh on every letter."),
+                ("EACH GLYPH", passage, lambda: each("characters"), "Afresh on every letter."),
                 ("EACH WORD", passage, lambda: each("words"), "Afresh on every word."),
                 ("EACH LINE", passage, lambda: each("lines"), "Afresh on every line."),
             ), note="text(PASSAGE, paint=each(…)) on one passage"),

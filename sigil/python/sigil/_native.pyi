@@ -129,8 +129,8 @@ def path_crossings(
     leaves them so.
     """
 
-def hyphenate(text: str, language: str = "en-us") -> str:
-    """`text` with a soft hyphen wherever the rules of `language` let a word
+def hyphenate(text: str, lang: str = "en-us") -> str:
+    """`text` with a soft hyphen wherever the rules of `lang` let a word
     break.
     """
 
@@ -986,7 +986,7 @@ class TextLayout:
         """How many words the text holds."""
 
     @property
-    def overflow(self) -> int | None:
+    def overflow_start(self) -> int | None:
         """The character at which the flow ran out of room, or `None` when all
         of the text is set.
         """

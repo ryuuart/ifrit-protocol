@@ -811,7 +811,7 @@ class Graphics:
             raise ValueError(f"'{text_baseline}' is not a 'text_baseline': use alphabetic, top, middle or bottom")
         self._state.align = (text_align, text_baseline)
 
-    def text_layout(self, content: str, width: float | None = None, **options) -> typesetting.Layout:
+    def text_layout(self, text: str, width: float | None = None, **options) -> typesetting.TextLayout:
         """Sets text in the current type without drawing it.
 
         ``options`` are those of :func:`sigil.text.layout`: a ``flow``
@@ -821,11 +821,11 @@ class Graphics:
         """
         broken = width is not None or options.get("flow") is not None
         options.setdefault("text_align", self._state.align[0] if broken else "start")
-        return typesetting.layout(str(content), width=width,
+        return typesetting.layout(str(text), width=width,
                                   **{**self._state.type, **options})
 
-    def text(self, content, x: float, y: float, width: float | None = None,
-             **options) -> typesetting.Layout:
+    def text(self, text, x: float, y: float, width: float | None = None,
+             **options) -> typesetting.TextLayout:
         """Draws text at ``(x, y)`` and returns how it was set.
 
         With a ``width`` the text is broken into lines that wide and
@@ -833,7 +833,7 @@ class Graphics:
         placed by :meth:`text_align`. ``options`` are those of
         :meth:`text_layout`.
 
-        ``content`` may be a layout already set, by :meth:`text_layout`
+        ``text`` may be a layout already set, by :meth:`text_layout`
         or :func:`sigil.text.layout`, which is drawn as it was set: text
         that does not change is set once and drawn every frame. ``x`` is
         then the left of what it was set in, as with a ``width``.
@@ -841,18 +841,18 @@ class Graphics:
         The letters are filled, and with no fill drawn in outline with every
         stroke of the pen, its cap, join and dash, as a path is.
         """
-        if isinstance(content, typesetting.Layout):
+        if isinstance(text, typesetting.TextLayout):
             if width is not None or options:
                 raise ValueError("a layout is already set: its width and options were given when it was")
-            set_text = content
+            set_text = text
         else:
-            set_text = self.text_layout(content, width, **options)
+            set_text = self.text_layout(text, width, **options)
         text_align, text_baseline = self._state.align
         if set_text.vertical and text_baseline == "alphabetic":
             # Columns have no baseline to hang from: their top is given.
             text_baseline = "top"
         left = x
-        if width is None and set_text is not content:
+        if width is None and set_text is not text:
             left = x - {"left": 0.0, "center": set_text.width / 2, "right": set_text.width}[text_align]
         top = y - {"alphabetic": set_text.baseline, "top": 0.0, "middle": set_text.height / 2,
                    "bottom": set_text.height}[text_baseline]
@@ -867,22 +867,22 @@ class Graphics:
         self.picture.lay_paints(first, coefficients(self._state.transform))
         return set_text
 
-    def glyph(self, layout: typesetting.Layout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
-              transform: Transform | None = None, paint=None) -> None:
+    def glyph(self, layout: typesetting.TextLayout, glyph: typesetting.Glyph, x: float = 0.0, y: float = 0.0,
+              transform: Transform | None = None, fill=None) -> None:
         """Draws one glyph of a layout whose top left corner is at ``(x, y)``.
 
         ``transform`` turns and scales the glyph about its own origin on
-        the baseline, which is what moves letters one at a time. ``paint``
-        stands in place of the fill, and like it is laid from the pen's
+        the baseline, which is what moves letters one at a time. ``fill``
+        stands in place of the pen's, and like it is laid from the pen's
         origin.
         """
         where = Transform.translate(glyph.x, glyph.y)
         if transform is not None:
             where = where @ transform
-        self.glyphs(layout, [typesetting.Placed(glyph.run, glyph.index, where, paint)], x, y)
+        self.glyphs(layout, [typesetting.PlacedGlyph(glyph.run, glyph.index, where, fill)], x, y)
 
-    def glyphs(self, layout: typesetting.Layout, placed, x: float = 0.0, y: float = 0.0) -> None:
-        """Draws glyphs of a layout where each :class:`sigil.text.Placed` puts it.
+    def glyphs(self, layout: typesetting.TextLayout, placed, x: float = 0.0, y: float = 0.0) -> None:
+        """Draws glyphs of a layout where each :class:`sigil.text.PlacedGlyph` puts it.
 
         ``(x, y)`` is where the layout's top left corner would be. A
         placed glyph with no paint of its own takes the current fill.
@@ -891,28 +891,28 @@ class Graphics:
         :class:`sigil.glyphs.Piece` is what outlines a letter.
         """
         first = len(self.picture)
-        placed = [typesetting.Placed(*each) for each in placed]
+        placed = [typesetting.PlacedGlyph(*each) for each in placed]
         # A composition several letters are painted with is shown once.
-        paints = {id(each.paint): each.paint for each in placed if each.paint is not None}
+        paints = {id(each.fill): each.fill for each in placed if each.fill is not None}
         paints = {name: self._paint_of(paint) for name, paint in paints.items()}
-        placed = [each if each.paint is None else each._replace(paint=paints[id(each.paint)]) for each in placed]
+        placed = [each if each.fill is None else each._replace(fill=paints[id(each.fill)]) for each in placed]
         layout._draw_placed(self.picture, placed, self._state.transform @ Transform.translate(x, y),
                             self._paint_of(self._state.fill))
         self.picture.lay_paints(first, coefficients(self._state.transform))
 
-    def text_along(self, content, path: Path, start: float | str = 0.0, **options) -> list:
+    def text_along(self, text, path: Path, start: float | str = 0.0, **options) -> list:
         """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
 
-        ``content`` is a string, set in the current type, or a layout
+        ``text`` is a string, set in the current type, or a layout
         already set. The baseline lies on the path. ``start`` is a length
         or a share of the path such as ``"50%"``, and ``options`` are the
-        words of :meth:`sigil.text.Layout.along`: ``text_anchor``, which
+        words of :meth:`sigil.text.TextLayout.along`: ``text_anchor``, which
         part of the text stands there; ``side`` of the path and ``offset``
         from it; ``text_length`` the text is brought to and
         ``length_adjust``, what gives way for it; and ``offset_rotate``,
         how each letter is turned.
         """
-        layout = content if isinstance(content, typesetting.Layout) else self.text_layout(content)
+        layout = text if isinstance(text, typesetting.TextLayout) else self.text_layout(text)
         placed = layout.along(path, start, **options)
         self.glyphs(layout, placed)
         return placed

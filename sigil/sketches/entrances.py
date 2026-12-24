@@ -53,7 +53,7 @@ def title(graphics, t: float) -> None:
         local = (t - motion.stagger(index, "30ms")) / 0.45
         rise = motion.tween(local, 30.0, 0.0, 1.0, easing="expo-out")
         # A letter is opaque well before it lands, so it is seen moving.
-        graphics.glyph(line, glyph, 0, rise, paint=color.with_alpha(INK, motion.clamp(local / 0.35)))
+        graphics.glyph(line, glyph, 0, rise, fill=color.with_alpha(INK, motion.clamp(local / 0.35)))
 
 
 def from_centre(index: int) -> float:

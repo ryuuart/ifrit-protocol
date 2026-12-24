@@ -530,12 +530,12 @@ impl sigil_text::Flow for Authored<'_> {
     }
 }
 
-/// `text` with a soft hyphen wherever the rules of `language` let a word
+/// `text` with a soft hyphen wherever the rules of `lang` let a word
 /// break.
 #[pyfunction]
-#[pyo3(signature = (text, language="en-us"))]
-pub(crate) fn hyphenate(text: &str, language: &str) -> PyResult<String> {
-    sigil_text::hyphenate(text, language).map_err(refused)
+#[pyo3(signature = (text, lang="en-us"))]
+pub(crate) fn hyphenate(text: &str, lang: &str) -> PyResult<String> {
+    sigil_text::hyphenate(text, lang).map_err(refused)
 }
 
 /// Text and how it is to be set, at any width asked: `sigil_text`'s
@@ -808,7 +808,7 @@ impl TextLayout {
     /// The character at which the flow ran out of room, or `None` when all
     /// of the text is set.
     #[getter]
-    fn overflow(&self) -> Option<usize> {
+    fn overflow_start(&self) -> Option<usize> {
         self.inner.overflow.map(|byte| self.character(byte))
     }
 

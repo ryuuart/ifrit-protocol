@@ -306,7 +306,7 @@ class Placed:
         return self.inherited["color"]
 
     @property
-    def text(self) -> typesetting.Layout | None:
+    def text(self) -> typesetting.TextLayout | None:
         """A text element's text as it is set in the room layout gave it: its lines and every glyph."""
         if self._released:
             _refuse_released("text")

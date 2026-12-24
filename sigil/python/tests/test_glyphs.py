@@ -19,13 +19,13 @@ def near(move: Move, other: Move) -> bool:
 
 def test_a_layout_splits_into_pieces_that_leave_white_space_out_and_stand_where_it_has_them(instrument):
     layout = text.layout("ab cd\nef", font_size=10, font_family=instrument)
-    for by, held in (("glyphs", ["a", "b", "c", "d", "e", "f"]), ("words", ["ab", "cd", "ef"]),
+    for by, held in (("characters", ["a", "b", "c", "d", "e", "f"]), ("words", ["ab", "cd", "ef"]),
                      ("lines", ["abcd", "ef"])):
         pieces = glyphs.split(layout, by)
         assert ["".join(layout.text[glyph.character] for glyph in piece.glyphs) for piece in pieces] == held
         assert [(piece.index, piece.count) for piece in pieces] == [(index, len(held)) for index in range(len(held))]
     second = glyphs.split(layout, "words")[1]
-    assert second.box == pytest.approx((15.0, layout.lines[0].top, 12.0, layout.lines[0].bottom))
+    assert second.bounds == pytest.approx((15.0, layout.lines[0].top, 12.0, layout.lines[0].bottom))
     assert [where.transform.coefficients for where in second.placed()] == [
         pytest.approx(layout.rest(glyph).transform.coefficients) for glyph in second.glyphs]
 
@@ -33,7 +33,7 @@ def test_a_layout_splits_into_pieces_that_leave_white_space_out_and_stand_where_
 def test_a_layout_is_split_once_and_only_by_what_it_has(instrument):
     layout = text.layout("ab", font_size=10, font_family=instrument)
     assert glyphs.split(layout, "words") is glyphs.split(layout, "words")
-    with pytest.raises(ValueError, match="'letters' is not what a text splits by: use glyphs, words or lines"):
+    with pytest.raises(ValueError, match="'letters' is not what a text splits by: use characters, words or lines"):
         glyphs.split(layout, "letters")
 
 
@@ -64,8 +64,8 @@ def test_a_letter_and_its_mark_are_one_piece(instrument):
 def test_a_column_of_vertical_text_boxes_its_pieces_down_the_column(instrument):
     layout = text.layout("ab", font_size=10, height=40, font_family=instrument, writing_mode="vertical-rl")
     first, second = glyphs.split(layout)
-    assert first.box.height == pytest.approx(6.0) and second.box.y == pytest.approx(first.box.y + 6.0)
-    assert (first.box.x, first.box.width) == pytest.approx((layout.lines[0].left, layout.lines[0].width))
+    assert first.bounds.height == pytest.approx(6.0) and second.bounds.y == pytest.approx(first.bounds.y + 6.0)
+    assert (first.bounds.x, first.bounds.width) == pytest.approx((layout.lines[0].left, layout.lines[0].width))
 
 
 def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
@@ -76,8 +76,9 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
         for piece in pieces:
             for glyph in piece.glyphs:
                 _, top, _, bottom = layout.outline(glyph).bounds()
-                assert piece.box.y <= glyph.y + top and glyph.y + bottom <= piece.box.y + piece.box.height, content
-        return [(round(piece.box.y, 3), round(piece.box.height, 3)) for piece in pieces]
+                foot = piece.bounds.y + piece.bounds.height
+                assert piece.bounds.y <= glyph.y + top and glyph.y + bottom <= foot, content
+        return [(round(piece.bounds.y, 3), round(piece.bounds.height, 3)) for piece in pieces]
 
     # Upright characters are a whole size each, and the letters on their side between them as long as they are.
     assert boxed("中aあ") == [(0, 20), (20, 12), (32, 20)]
@@ -90,7 +91,7 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
 
 def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrument):
     piece = glyphs.split(text.layout("ab cd", font_size=10, font_family=instrument), "words")[1]
-    middle, glyph = piece.box.center, piece.glyphs[0]
+    middle, glyph = piece.bounds.center, piece.glyphs[0]
     turned = piece.placed(Move((3, 4), rotate=math.pi / 2, scale=(2, 1)))[0].transform
     # Scaled along x first, then turned a quarter clockwise, then carried.
     across, down = glyph.x - middle.x, glyph.y - middle.y
@@ -101,7 +102,7 @@ def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrum
 
 def test_a_piece_moves_about_the_point_of_its_box_that_it_is_told(instrument):
     piece = glyphs.split(text.layout("ab cd", font_size=10, font_family=instrument), "words")[1]
-    box, glyph = piece.box, piece.glyphs[0]
+    box, glyph = piece.bounds, piece.glyphs[0]
     baseline = piece.layout.lines[0].baseline
 
     def held(origin) -> tuple[float, float]:
@@ -129,7 +130,7 @@ def test_the_baseline_of_a_column_is_a_place_across_it(instrument):
     piece = glyphs.split(text.layout("ab", font_size=10, height=40, font_family=instrument,
                                      writing_mode="vertical-rl"))[1]
     where = piece.placed(Move(scale=0), transform_origin="baseline")[0].transform.apply(0, 0)
-    assert where == pytest.approx((piece.layout.lines[0].baseline, piece.box.center.y))
+    assert where == pytest.approx((piece.layout.lines[0].baseline, piece.bounds.center.y))
 
 
 def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
@@ -147,7 +148,8 @@ def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
         for piece in pieces(content, **style):
             for glyph in piece.glyphs:
                 _, top, _, bottom = piece.layout.outline(glyph).bounds()
-                assert piece.box.y <= glyph.y + top and glyph.y + bottom <= piece.box.y + piece.box.height, (content, style)
+                foot = piece.bounds.y + piece.bounds.height
+                assert piece.bounds.y <= glyph.y + top and glyph.y + bottom <= foot, (content, style)
 
 
 def test_a_turn_or_a_lean_that_is_no_angle_is_refused_by_name():
@@ -169,7 +171,7 @@ def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
 
 def test_a_move_leans_as_css_composes_its_shears(instrument):
     piece = glyphs.split(text.layout("a", font_size=10, font_family=instrument))[0]
-    middle, glyph = piece.box.center, piece.glyphs[0]
+    middle, glyph = piece.bounds.center, piece.glyphs[0]
 
     def about(shape: Transform) -> tuple:
         about = Transform.translate(middle.x, middle.y) @ shape @ Transform.translate(-middle.x, -middle.y)
@@ -241,7 +243,7 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
     paint = Gradient.linear(0, 0, 60, 0, [(0, "blue"), (1, "lime")])
 
     def by_hand(pen, widths) -> None:
-        middle = word.box.center
+        middle = word.bounds.center
         shape = Transform.translate(middle.x + 4, middle.y + 2) @ Transform.rotate(0.2) @ Transform.scale(1.4, 0.8)
         pen.apply(Transform.translate(9, 5) @ shape @ Transform.translate(-middle.x, -middle.y))
         pen.no_fill()
@@ -253,7 +255,7 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
     def outlined(stroke, **options):
         def draw(pen) -> None:
             pen.stroke_join("round")
-            word.draw(pen, 9, 5, move, paint="transparent", stroke=stroke, **options)
+            word.draw(pen, 9, 5, move, fill="transparent", stroke=stroke, **options)
         return painted(draw)
 
     def expected(*widths):
@@ -284,7 +286,7 @@ def test_a_stroke_is_over_the_fill_or_by_its_paint_order_under_it(instrument):
                 piece.draw(pen, 9, 5, **options)
         return painted(draw)
 
-    fill, stroke = {}, dict(paint="transparent", stroke=("blue", 4))
+    fill, stroke = {}, dict(fill="transparent", stroke=("blue", 4))
     assert alike(drawn(stroke=("blue", 4)), apart(fill, stroke))
     assert alike(drawn(stroke=("blue", 4), paint_order="fill"), apart(fill, stroke))
     under = drawn(stroke=("blue", 4), paint_order="stroke")
@@ -317,30 +319,30 @@ def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
 
     multiplied = [(at, color.with_alpha(color.blend(color.rgba(stop)[:3], tint, "multiply"), color.rgba(stop)[3]))
                   for at, stop in stops]
-    assert alike(drawn(paint=down(stops), tint=tint), drawn(paint=down(multiplied)))
-    assert alike(drawn(tint="#804020"), drawn(paint="#800000"))
+    assert alike(drawn(fill=down(stops), tint=tint), drawn(fill=down(multiplied)))
+    assert alike(drawn(tint="#804020"), drawn(fill="#800000"))
     assert alike(drawn(tint=(1, 1, 1)), drawn())
-    assert alike(drawn(paint="white", stroke=("#808080", 3), tint=(1, 0.5, 0)),
-                 drawn(paint=(1, 0.5, 0), stroke=((0x80 / 255, 0x40 / 255, 0), 3)))
+    assert alike(drawn(fill="white", stroke=("#808080", 3), tint=(1, 0.5, 0)),
+                 drawn(fill=(1, 0.5, 0), stroke=((0x80 / 255, 0x40 / 255, 0), 3)))
     with pytest.raises(ValueError, match="'tint' takes a colour's numbers from 0 to 1"):
         drawn(tint=(1, 1.07, 1.45))
     for wrong in ("nocolor", 3, (1, 0), {}):
         with pytest.raises((ValueError, TypeError), match="'tint' is a colour, not"):
             drawn(tint=wrong)
     with pytest.raises(ValueError, match="'tint' multiplies a colour, a gradient or an image, and not a composition"):
-        drawn(paint=solid("red"), tint=tint)
+        drawn(fill=solid("red"), tint=tint)
 
 
 def test_a_piece_is_painted_with_a_composition_as_the_pen_paints_with_one(instrument):
     piece, = glyphs.split(text.layout("a", font_size=30, font_family=instrument))
     ground, pen = solid("lime"), Graphics(80, 50)
-    piece.draw(pen, 5, 3, paint=ground, stroke=(ground, 2))
+    piece.draw(pen, 5, 3, fill=ground, stroke=(ground, 2))
     assert [shown[1] for shown in pen._shows] == [ground]
 
 
 def test_glyphs_placed_by_hand_are_painted_with_a_composition_each_may_hold(instrument):
     layout, ground = text.layout("ab", font_size=30, font_family=instrument), solid("lime")
-    placed = [layout.rest(glyph)._replace(paint=ground) for glyph in layout.glyphs]
+    placed = [layout.rest(glyph)._replace(fill=ground) for glyph in layout.glyphs]
     pen = Graphics(80, 50)
     pen.glyphs(layout, placed, 5, 3)
     assert [shown[1] for shown in pen._shows] == [ground]

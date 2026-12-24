@@ -158,7 +158,7 @@ class _Moved:
                     continue
                 outlined = {name: value for name, value in given.items() if name != "paint_order"}
                 beneath = given.get("paint_order", "normal") == "stroke"
-                (under if beneath else over).append((piece, {**outlined, "paint": "transparent"}))
+                (under if beneath else over).append((piece, {**outlined, "fill": "transparent"}))
                 filled.append((piece, {name: value for name, value in outlined.items() if name != "stroke"}))
             for piece, given in under:
                 piece.draw(graphics, **given)
@@ -172,8 +172,8 @@ class _Moved:
         for piece, given in filled:
             move = given.get("move", _REST)
             if move.opacity >= 1.0 and _PUT.issuperset(given):
-                paint = given.get("paint")
-                together += piece.placed(move, paint=None if paint is None else graphics._paint_of(paint),
+                paint = given.get("fill")
+                together += piece.placed(move, fill=None if paint is None else graphics._paint_of(paint),
                                          transform_origin=given.get("transform_origin", "center"))
                 continue
             if together:
@@ -186,7 +186,7 @@ class _Moved:
 
 # Where a piece is drawn that is not moved, and what is said of one that is glyphs put somewhere and nothing more.
 _REST = glyphs.Move()
-_PUT = frozenset({"move", "paint", "transform_origin"})
+_PUT = frozenset({"move", "fill", "transform_origin"})
 
 
 def _answered(given) -> dict:
@@ -214,10 +214,10 @@ def _in_paint(given: dict, paint, cast: bool) -> dict:
     """What a piece is drawn with where the text is painted in ``paint``, all of it where that is ``cast`` by the text."""
     if cast:
         given = {name: value for name, value in given.items() if name != "tint"}
-        given["paint"] = paint
-    elif isinstance(given.get("paint"), str) and given["paint"].strip().lower() == ink.CURRENT:
+        given["fill"] = paint
+    elif isinstance(given.get("fill"), str) and given["fill"].strip().lower() == ink.CURRENT:
         # Every letter is in its colour already, that of a span of its own among them.
-        given = {name: value for name, value in given.items() if name != "paint"}
+        given = {name: value for name, value in given.items() if name != "fill"}
     lines = [(paint if cast or line == ink.CURRENT else line, width) for line, width in glyphs._strokes(given.get("stroke"))]
     if lines:
         return {**given, "stroke": lines}

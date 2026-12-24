@@ -32,4 +32,4 @@ class Letters:
             shown = motion.clamp(since / 0.15)
             tint = color.mix(kit.PALETTE.warm, kit.PALETTE.foreground, motion.clamp(since / 0.6))
             canvas.glyph(line, glyph, left, top + drop, Transform.rotate(drop * 0.004),
-                         paint=color.with_alpha(tint, shown))
+                         fill=color.with_alpha(tint, shown))

@@ -277,7 +277,7 @@ class _Text(Kind):
         self._laid_out(placed, extent)
         self.set(placed, extent)
 
-    def set(self, placed: Placed, extent: float | None, height: float | None = None) -> typesetting.Layout:
+    def set(self, placed: Placed, extent: float | None, height: float | None = None) -> typesetting.TextLayout:
         """The element's text broken at ``extent``, set once for each room asked while it is among the last kept.
 
         The extent is how long a line may be: a width, or for vertical
@@ -298,7 +298,7 @@ class _Text(Kind):
         settings[asked] = set_text
         return set_text
 
-    def _set(self, placed: Placed, extent: float | None, height: float | None) -> typesetting.Layout:
+    def _set(self, placed: Placed, extent: float | None, height: float | None) -> typesetting.TextLayout:
         paragraph = self.paragraph(placed)
         # The most and the least a text can take are those of its words, whatever is in its room.
         if not extent or self.vertical(placed):
@@ -318,7 +318,7 @@ class _Text(Kind):
         measured = placed.state.get(_MEASURED)
         return length if measured is None or abs(measured - length) > 1.0 else measured
 
-    def placed(self, placed: Placed) -> tuple[typesetting.Layout, float, float]:
+    def placed(self, placed: Placed) -> tuple[typesetting.TextLayout, float, float]:
         """The element's text as it is set in the room layout gave it, and where its top left corner is.
 
         It has the lines it was measured to have in the room it was laid
@@ -351,7 +351,7 @@ class _Text(Kind):
             # that lines up with the left of any room is not set again.
             if not self.leftward(placed):
                 in_room = self.set(placed, extent)
-                if in_room.overflow == set_text.overflow and _breaks(in_room) == _breaks(set_text):
+                if in_room.overflow_start == set_text.overflow_start and _breaks(in_room) == _breaks(set_text):
                     set_text = in_room
         set_text = self._inked(placed, set_text)
         if not vertical:
@@ -360,7 +360,7 @@ class _Text(Kind):
         return (set_text, x + (width - set_text.width if from_right else 0.0), y)
 
     @staticmethod
-    def _inked(placed: Placed, set_text: typesetting.Layout) -> typesetting.Layout:
+    def _inked(placed: Placed, set_text: typesetting.TextLayout) -> typesetting.TextLayout:
         """A setting of an element's text with its spans in the inks they state now."""
         shows = placed.shows
         if shows.__class__ is not str:
@@ -481,12 +481,12 @@ _RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\u200f\u202b\u202e\u2067\ufb1d-\ufdff
                             "\U00010800-\U00010fff\U0001e800-\U0001efff]")
 
 
-def _nothing() -> typesetting.Layout:
+def _nothing() -> typesetting.TextLayout:
     """What an element shows whose text is shown elsewhere, or that shows a flow no text is sent into."""
     return typesetting.Paragraph("").layout()
 
 
-def _breaks(set_text: typesetting.Layout) -> list:
+def _breaks(set_text: typesetting.TextLayout) -> list:
     """Where each line of a setting starts and ends in its text."""
     return [line[:2] for line in set_text._native.lines()]
 
@@ -521,7 +521,7 @@ def _text_options(text_wrap: str, max_lines, text_overflow, text_indent, writing
         raise TypeError(f"'move' takes a function that is given each piece of the text and answers how it is drawn, "
                         f"such as lambda piece: glyphs.enter(piece.index, time), not {move!r}")
     by = _named("by", by, _PIECES)
-    if move is None and by != "glyphs":
+    if move is None and by != "characters":
         raise ValueError(f"'by' says which pieces 'move' is given, and a text with no 'move' is painted whole: "
                          f"by={by!r} says nothing")
     return {"text_wrap": _named("text_wrap", text_wrap, _TEXT_WRAPS), "max_lines": max_lines,
@@ -556,7 +556,7 @@ def _spacing(name: str, value, takes: str, least: float | None = None) -> float 
 _TEXT_WRAPS = tuple(_native.Paragraph.TEXT_WRAPS)
 _WRITING_MODES = tuple(_native.Paragraph.WRITING_MODES)
 # The pieces a text is parted into, as sigil.glyphs.split names them.
-_PIECES = ("glyphs", "words", "lines")
+_PIECES = ("characters", "words", "lines")
 
 
 def _inks(stretches) -> tuple:

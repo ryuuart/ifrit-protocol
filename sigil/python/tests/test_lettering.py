@@ -70,7 +70,7 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
     dressed = dict(text_stroke="2px #0000ff", text_shadow=[Shadow(2, 3, 2, color="#00ff00"), Shadow(1, 1)])
     for stated in ({}, dressed, {**dressed, "paint_order": "stroke"}, dict(color=Gradient.linear(0, 0, 50, 0, [
             (0, "#ff0000"), (1, "#0000ff")])), dict(writing_mode="vertical-rl", height=70)):
-        for by in ("glyphs", "words", "lines"):
+        for by in ("characters", "words", "lines"):
             still, moved = each_shown([lettered(**stated), lettered(**stated, move=lambda piece: None, by=by)], 90, 90,
                                       **declared)
             shown = [numpy.frombuffer(bytes(one.rgba8()), numpy.uint8).astype(int) for one in (still, moved)]
@@ -81,7 +81,7 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
 
     def answers(piece):
         asked.append((piece.index, piece.count))
-        return [glyphs.Move((3, 5), rotate="20deg"), dict(paint="#00ff00", transform_origin="baseline"), None,
+        return [glyphs.Move((3, 5), rotate="20deg"), dict(fill="#00ff00", transform_origin="baseline"), None,
                 dict(move=glyphs.Move(opacity=0.5), tint="#ff0000"), glyphs.Move(opacity=0),
                 dict(stroke=("#ff00ff", 2), paint_order="stroke")][piece.index % 6]
 
@@ -96,7 +96,7 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
     assert asked[:7] == [(index, 7) for index in range(7)]
 
     # The text's own colour by its name is what the piece is painted in already.
-    named, unsaid = each_shown([lettered(move=lambda piece: dict(paint="currentColor", stroke=("currentcolor", 1))),
+    named, unsaid = each_shown([lettered(move=lambda piece: dict(fill="currentColor", stroke=("currentcolor", 1))),
                                 lettered(move=lambda piece: dict(stroke=("currentcolor", 1)))], 90, 90, **declared)
     assert bytes(named.rgba8()) == bytes(unsaid.rgba8())
 
@@ -125,7 +125,7 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
 
 def test_what_moves_the_pieces_of_a_text_is_refused_by_name_where_it_is_none(instrument):
     for given, sentence in ((dict(move=glyphs.Move()), "'move' takes a function that is given each piece of the text"),
-                            (dict(move=len, by="letters"), "'by' takes glyphs, words or lines, not 'letters'"),
+                            (dict(move=len, by="letters"), "'by' takes characters, words or lines, not 'letters'"),
                             (dict(by="words"), "'by' says which pieces 'move' is given")):
         with pytest.raises((TypeError, ValueError), match=f"^{sentence}"):
             text("a", **given)

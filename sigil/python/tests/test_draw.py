@@ -471,8 +471,8 @@ def own_paint(pen, setting):
     paint = pen._state.fill
     pen.fill("#ffffff")
     for piece in glyphs.split(setting):
-        piece.draw(pen, 20, 30, paint=paint)
-    pen.glyph(setting, setting.glyphs[0], 10, 80, Transform.rotate(0.3), paint=paint)
+        piece.draw(pen, 20, 30, fill=paint)
+    pen.glyph(setting, setting.glyphs[0], 10, 80, Transform.rotate(0.3), fill=paint)
 
 
 def outlined(pen, setting):
@@ -515,7 +515,7 @@ def test_text_along_a_path_takes_every_word_the_layout_takes_for_it(monkeypatch)
         asked.append((path, start, side))
         return []
 
-    monkeypatch.setattr(text.Layout, "along", along)
+    monkeypatch.setattr(text.TextLayout, "along", along)
     pen, path = Graphics(100, 100), Path.line(0, 50, 100, 50)
     assert pen.text_along("ab", path, "50%", side="right") == []
     pen.text_along("ab", path)

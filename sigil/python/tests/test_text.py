@@ -119,7 +119,7 @@ def test_placed_at_rest_glyphs_draw_what_the_layout_draws(instrument):
     assert render_cpu(whole.finish(), 40, 30) == render_cpu(placed.finish(), 40, 30)
 
     with pytest.raises(ValueError, match="run 0 has no glyph 9"):
-        _pen(40, 30).glyphs(layout, [text.Placed(0, 9, layout.rest(layout.glyphs[0]).transform)])
+        _pen(40, 30).glyphs(layout, [text.PlacedGlyph(0, 9, layout.rest(layout.glyphs[0]).transform)])
 
 
 def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrument):
@@ -145,7 +145,7 @@ def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrume
     placed = _pen(40, 12)
     placed.fill("#0000ff")
     at_rest = [layout.rest(glyph) for glyph in layout.glyphs]
-    placed.glyphs(layout, at_rest + [at_rest[1]._replace(paint="#ffffff")])
+    placed.glyphs(layout, at_rest + [at_rest[1]._replace(fill="#ffffff")])
     assert colours(placed) == ["#0000ff", "#ff0000", "#0000ff", "#ffffff"]
 
 
@@ -172,10 +172,10 @@ def test_text_runs_on_both_sides_of_a_shape_cut_out_of_a_flow(instrument):
     layout = text.layout("aaa bbb ccc ddd eee fff ggg", font_size=10, line_height=1, flow=flow, font_family=instrument)
     assert [(line.left, line.top, line.start) for line in layout.lines] == [
         (0, 0, 0), (42, 0, 4), (0, 10, 8), (0, 20, 20)]
-    assert layout.overflow is None
+    assert layout.overflow_start is None
 
     short = text.layout("aaa bbb ccc", font_size=10, line_height=1, flow=text.Flow(20, 20), font_family=instrument)
-    assert len(short.lines) == 2 and short.overflow == 8
+    assert len(short.lines) == 2 and short.overflow_start == 8
 
 
 def test_a_flow_can_be_anything_that_answers_for_a_band(instrument):
@@ -190,7 +190,7 @@ def test_a_flow_can_be_anything_that_answers_for_a_band(instrument):
     layout = text.layout("aaa bbb ccc ddd eee fff", font_size=10, line_height=1, flow=Staircase(),
                          font_family=instrument)
     assert [(line.left, line.start) for line in layout.lines] == [(0, 0), (10, 8), (20, 16)]
-    assert layout.overflow == 20
+    assert layout.overflow_start == 20
 
     class Broken:
         width = 60
@@ -531,7 +531,7 @@ def test_a_part_of_a_text_refuses_a_path_whatever_words_a_layout_takes_for_one(i
     assert whole.along(path, "50%", **words)
     with pytest.raises(ValueError, match="a part of a text continued through several elements is not run along a path"):
         part.along(path, "50%", **words)
-    taken = [inspect.signature(kind.along).parameters for kind in (text.Layout, text._Part)]
+    taken = [inspect.signature(kind.along).parameters for kind in (text.TextLayout, text._Part)]
     assert taken[0] == taken[1]
     for layout in (whole, part):
         with pytest.raises(TypeError, match="'anchor'"):
@@ -658,9 +658,9 @@ def test_text_is_indented_clamped_and_ended_with_an_ellipsis(instrument):
 
     words = "aaa bbb ccc ddd eee fff"
     clamped = text.layout(words, font_size=10, width=40, max_lines=2, font_family=instrument)
-    assert (len(clamped.lines), clamped.overflow) == (2, 16)
+    assert (len(clamped.lines), clamped.overflow_start) == (2, 16)
     ended = text.layout(words, font_size=10, width=40, max_lines=2, text_overflow="...", font_family=instrument)
-    assert (len(ended.lines), ended.overflow) == (2, 13)
+    assert (len(ended.lines), ended.overflow_start) == (2, 13)
     assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]
 
 
@@ -688,7 +688,7 @@ def test_a_text_overflow_is_a_mark_of_css_or_one_of_the_authors_own(instrument):
     def ended(**stated):
         layout = text.layout("aaa bbb ccc ddd eee fff", font_size=10, width=40, max_lines=2,
                              font_family=instrument, **stated)
-        return layout.overflow, len(layout.glyphs), layout.width
+        return layout.overflow_start, len(layout.glyphs), layout.width
 
     # The text is cut where it is until something is asked to end it.
     assert ended() == ended(text_overflow="clip") and ended()[0] == 16
@@ -746,7 +746,7 @@ def test_text_runs_from_one_column_into_the_next(instrument):
     columns = text.Flow.columns(2, 90, 20, gap=10)
     layout = text.layout(words, font_size=10, line_height=1, flow=columns, font_family=instrument)
     assert [(line.left, line.top) for line in layout.lines] == [(0, 0), (0, 10), (50, 0), (50, 10)]
-    assert layout.overflow == 32
+    assert layout.overflow_start == 32
 
     # Frames stand anywhere on the page, and a shape is cut out of the
     # frames it reaches.
@@ -798,7 +798,8 @@ def test_a_paragraph_kept_is_measured_and_set_as_a_layout_made_afresh_at_each_wi
         fresh = text.layout(words, width=width, **how)
         assert kept.measure(width) == (fresh.width, fresh.height), width
         held = kept.layout(width)
-        assert (held.lines, held.glyphs, held.overflow) == (fresh.lines, fresh.glyphs, fresh.overflow), width
+        assert (held.lines, held.glyphs,
+                held.overflow_start) == (fresh.lines, fresh.glyphs, fresh.overflow_start), width
         assert kept.measure(width) == (held.width, held.height)
 
 

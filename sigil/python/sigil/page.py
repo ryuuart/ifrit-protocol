@@ -216,9 +216,9 @@ def column(*children, **properties) -> Element:
     return Element("div", *children, **{"display": "flex", "flex_direction": "column", **properties})
 
 
-def text(content, **properties) -> Element:
+def text(text, **properties) -> Element:
     """A run of text with its own style."""
-    return Element("span", str(content), **properties)
+    return Element("span", str(text), **properties)
 
 
 def canvas(draw: Callable[[Graphics], None], **properties) -> Element:

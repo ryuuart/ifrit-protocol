@@ -101,14 +101,14 @@ def even(setting, whole, count: int) -> float:
         low, high = (low, middle) if len(columns(middle)) <= count else (middle, high)
     height = max(columns(high))
     # Areas cut out of the columns, and lines kept together, leave less room than that in some of them.
-    if setting(height).overflow == whole.overflow:
+    if setting(height).overflow_start == whole.overflow_start:
         return height
     low, high = height, max(whole.height, height)
-    while setting(high).overflow != whole.overflow and high < 64.0 * whole.height:
+    while setting(high).overflow_start != whole.overflow_start and high < 64.0 * whole.height:
         low, high = high, high * 2.0
     while high - low > 0.5:
         middle = (low + high) / 2.0
-        low, high = (low, middle) if setting(middle).overflow == whole.overflow else (middle, high)
+        low, high = (low, middle) if setting(middle).overflow_start == whole.overflow_start else (middle, high)
     return high
 
 
@@ -135,7 +135,7 @@ def set_in(paragraph, width: float, height: float | None, areas: tuple, columns:
         tall = tall if height is None else min(tall, height)
     made = setting(tall)
     count = columns.count
-    while made.overflow is not None and not ends and made.lines and count < _BESIDE:
+    while made.overflow_start is not None and not ends and made.lines and count < _BESIDE:
         count *= 2
         made = setting(tall, columns._replace(count=count))
     return made

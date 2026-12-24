@@ -109,7 +109,7 @@ def _shorter(made, frames: list[Frame], index: int, kept: Keep) -> float | None:
     before = sum(start >= begins for start, _ in here)
     going_on = sum(ends < 0 or start <= ends for start in after)
     # Of a paragraph not all set, more would go on.
-    cut_short = made.overflow is not None and (ends < 0 or made.overflow <= ends)
+    cut_short = made.overflow_start is not None and (ends < 0 or made.overflow_start <= ends)
     given = 0 if cut_short else max(0, kept.widows - going_on)
     if before - given < min(kept.orphans, before + going_on):
         given = before
