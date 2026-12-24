@@ -20,8 +20,9 @@ pub enum FontError {
     File { path: PathBuf, error: std::io::Error },
     /// What was handed in is no font, or a face in it cannot be read or drawn.
     Face { path: Option<PathBuf>, problem: &'static str },
-    /// No name to find it by: neither the font nor its author states one.
-    Family { path: Option<PathBuf> },
+    /// No name to find it by: the one its author gave, `given`, is blank, or
+    /// they gave none and the font states none.
+    Family { path: Option<PathBuf>, given: Option<String> },
 }
 
 impl fmt::Display for FontError {
@@ -33,8 +34,13 @@ impl fmt::Display for FontError {
         match self {
             Self::File { path, error } => write!(f, "the font file '{}' cannot be read: {error}", path.display()),
             Self::Face { path, problem } => write!(f, "{} {problem}", handed_in(path)),
-            Self::Family { path } => {
-                write!(f, "{} is registered under no family: it states none, so give it a name that is not empty", handed_in(path))
+            Self::Family { path, given: Some(given) } => write!(
+                f,
+                "{} is given the family '{given}', which is no name: give it one to be found by, or none for the one it states",
+                handed_in(path)
+            ),
+            Self::Family { path, given: None } => {
+                write!(f, "{} is registered under no family: it states none, so give it a name", handed_in(path))
             }
         }
     }
@@ -97,8 +103,8 @@ impl Fonts {
             return Ok(font.families.clone());
         }
         let path = || path.map(Path::to_owned);
-        if family.is_some_and(|family| family.trim().is_empty()) {
-            return Err(FontError::Family { path: path() });
+        if let Some(blank) = family.filter(|family| family.trim().is_empty()) {
+            return Err(FontError::Family { path: path(), given: Some(blank.to_owned()) });
         }
         // 1. Every face is one that can be set and drawn.
         if let Some(problem) = problem(&bytes) {
@@ -115,7 +121,7 @@ impl Fonts {
         let mut families: Vec<String> =
             taken.iter().filter_map(|(id, _)| self.context.collection.family_name(*id).map(str::to_owned)).collect();
         if families.is_empty() {
-            return Err(FontError::Family { path: path() });
+            return Err(FontError::Family { path: path(), given: None });
         }
         families.sort();
         // 4. No text is known to have been shaped in them, so whoever holds
@@ -313,8 +319,10 @@ mod tests {
         }
         let refused = fonts.register([b"wOF2", &whole[..]].concat(), None).unwrap_err();
         assert!(refused.to_string().contains("packed for the web"), "{refused}");
-        let refused = fonts.register(whole, Some(" ")).unwrap_err();
-        assert!(matches!(refused, FontError::Family { path: None }), "{refused}");
+        for blank in ["", " "] {
+            let refused = fonts.register(whole.clone(), Some(blank)).unwrap_err().to_string();
+            assert!(refused.starts_with(&format!("the font given as bytes is given the family '{blank}', which is no name")), "{refused}");
+        }
         // Nothing of it stays.
         assert!(!fonts.has("Cut") && !fonts.has("Script"));
         assert_eq!(fonts.revision(), 0);

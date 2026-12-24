@@ -29,7 +29,8 @@ of it, and what a letter's capital is. The places a word may be hyphenated are t
   states, and of two that state the same the later is used. The bytes and the
   name given identify a font, so registering it again changes nothing, and it
   stays for as long as the `Fonts` do. What cannot be read is a **`FontError`**
-  that names the file.
+  that names the file, and so is a name given that is blank, and a font that is
+  given none and states none.
 - A **`Paragraph`** is the comparable description: text, a `Style`, and
   `Span`s that restyle byte ranges with a `Partial`. Feature and
   variation settings are read as CSS writes them, and

@@ -60,8 +60,10 @@ def test_what_is_no_font_is_refused_as_python_refuses_a_file_or_a_value(tmp_path
         text.register_font(whole[:len(whole) // 2])
     with pytest.raises(ValueError, match="packed for the web, as WOFF"):
         text.register_font(b"wOF2" + whole)
-    with pytest.raises(ValueError, match=r"Sans.ttf' is registered under no family: .* give it a name that is not empty"):
-        text.register_font(FONTS / "Sans.ttf", " ")
+    for blank in ("", " "):
+        with pytest.raises(ValueError, match=f"Sans.ttf' is given the family '{blank}', which is no name: give it one to be "
+                                             "found by, or none for the one it states"):
+            text.register_font(FONTS / "Sans.ttf", blank)
     with pytest.raises(TypeError, match="from the path of its file or from its bytes, not 12"):
         text.register_font(12)
     with pytest.raises(TypeError, match="'family' takes the name a font is to be found by, such as 'Signal', not 12"):

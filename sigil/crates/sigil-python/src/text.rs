@@ -69,7 +69,7 @@ impl Fonts {
         self.setting()?.register(data, family).map_err(|error| {
             let named = match error {
                 FontError::Face { problem, .. } => FontError::Face { path, problem },
-                FontError::Family { .. } => FontError::Family { path },
+                FontError::Family { given, .. } => FontError::Family { path, given },
                 other => other,
             };
             PyValueError::new_err(named.to_string())
