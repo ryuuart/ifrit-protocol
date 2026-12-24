@@ -443,6 +443,23 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
+def test_one_drawing_may_be_a_colour_and_the_way_a_surface_faces(needs_device):
+    level = Graphics(64, 32)
+    level.clear("#8080ff")
+
+    def seen(**look):
+        shown = World(32, 32)
+        shown.render(scene(sheet(2, 2, material=material(roughness=1, **look)), camera(orthographic=2.0),
+                           tonemap="none", environment=level))
+        return shown.image().pixel(16, 16)
+
+    # It says that the surface faces the way it does, so what is worn beside it is lit as it was.
+    for look in ({}, {"texture": level}):
+        plain = seen(**look)
+        assert max(plain) > 60
+        assert seen(normal_texture=level, **look) == pytest.approx(plain, abs=2)
+
+
 def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     worn = Graphics(16, 16)
     worn.clear("#00ff00")

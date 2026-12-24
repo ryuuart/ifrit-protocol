@@ -115,10 +115,11 @@ class Scene:
                 shown[name] = composition.Source(painter.name(held) if _is_maker(held) else painter.hold(held))
             return shown[name]
 
-        def surface(node: composition.Node, sized: Texture) -> str:
-            """The surface a composition makes at the size and density a drawing is worn at."""
-            name = painter.show(node, *sized._size(), sized.density, "texture")
-            wears[name] = name
+        def surface(node: composition.Node, sized: Texture, read_as: str = "") -> str:
+            """The texture that is the surface a composition makes at the size and density a drawing is worn at."""
+            made = painter.show(node, *sized._size(), sized.density, "texture")
+            name = read_as + made
+            wears[name] = made
             return name
 
         def drawing(texture: Texture | None) -> str | None:
@@ -142,7 +143,8 @@ class Scene:
 
         def normals(made: Material) -> str | None:
             if made.normal_texture is not None:
-                return surface(source(made.normal_texture), made.normal_texture)
+                # One drawing may be a colour elsewhere in the scene, and a texture is read as one or as numbers.
+                return surface(source(made.normal_texture), made.normal_texture, "facing of ")
             if made.relief is None:
                 return None
             heights = source(made.relief)
