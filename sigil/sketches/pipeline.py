@@ -45,14 +45,14 @@ def dial(graphics: Graphics, size: float, time: float) -> None:
         start = time * (0.5 + ring * 0.35) + ring
         graphics.stroke(colour)
         graphics.stroke_width(size * 0.022)
-        graphics.arc(centre, centre, span * 2, span * 2, start, start + sweep * tau)
+        graphics.arc(centre, centre, span, span, start, start + sweep * tau)
     hand = time * tau / 6 - pi / 2
     graphics.stroke(SIGNAL)
     graphics.stroke_width(size * 0.016)
     graphics.line(centre, centre, centre + cos(hand) * radius * 0.8, centre + sin(hand) * radius * 0.8)
     graphics.no_stroke()
     graphics.fill(INK)
-    graphics.circle(centre, centre, size * 0.06)
+    graphics.circle(centre, centre, size * 0.03)
 
 
 def staged(worn, time: float):

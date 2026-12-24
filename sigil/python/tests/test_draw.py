@@ -17,7 +17,7 @@ def test_a_graphics_records_what_it_is_told_and_draws_nothing():
     pen.stroke("#00ff00")
     pen.stroke_width(3)
     pen.no_fill()
-    pen.circle(100, 50, 20)
+    pen.circle(100, 50, 10)
     assert pen.finish().transcript().splitlines() == [
         "fill rect (0, 0, 200, 100) #102030",
         "fill rect (10, 20, 40, 60) #ff0000",
@@ -204,11 +204,23 @@ def test_a_layer_fades_a_group_as_one():
         unfinished.finish()
 
 
+def test_a_circle_an_ellipse_and_an_arc_reach_their_radii_from_their_middle():
+    for draw, bounds in ((lambda pen: pen.circle(50, 60, 10), (40, 50, 20, 20)),
+                         (lambda pen: pen.ellipse(50, 60, 30), (20, 30, 60, 60)),
+                         (lambda pen: pen.ellipse(50, 60, radius_x=30, radius_y=10), (20, 50, 60, 20)),
+                         (lambda pen: pen.arc(50, 60, 30, 10, 0, math.tau), (20, 50, 60, 20)),
+                         (lambda pen: pen.arc(50, 60, 30, 10, 0, math.pi), (20, 60, 60, 10))):
+        pen = Graphics(100, 100)
+        pen.no_stroke()
+        draw(pen)
+        assert pen.finish().ink_bounds() == pytest.approx(bounds, abs=0.02)
+
+
 def test_shapes_cover_what_they_say():
     pen = Graphics(100, 100)
     pen.no_stroke()
     pen.fill("#ffffff")
-    pen.arc(50, 50, 80, 80, 0, math.pi / 2, "pie")
+    pen.arc(50, 50, 40, 40, 0, math.pi / 2, "pie")
     pen.begin_shape()
     pen.vertex(0, 0)
     pen.vertex(20, 0)

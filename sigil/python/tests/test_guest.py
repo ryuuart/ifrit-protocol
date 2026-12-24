@@ -162,7 +162,7 @@ def test_whatever_shows_a_maker_shows_a_guest(offered):
         canvas = self.context.canvas
         canvas.no_stroke()
         canvas.fill(self.guest)
-        canvas.circle(48, 32, 60)
+        canvas.circle(48, 32, 30)
 
     def element(self):
         tree = elements.Tree(96, 64)

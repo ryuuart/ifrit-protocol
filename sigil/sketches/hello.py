@@ -29,7 +29,7 @@ class Hello:
         canvas.text("A little code. Something moving.", 42, 114)
 
         canvas.fill(COLOR)
-        canvas.circle(canvas.width / 2 + 140 * sin(self.context.clock.time * SPEED), 245, 76)
+        canvas.circle(canvas.width / 2 + 140 * sin(self.context.clock.time * SPEED), 245, 38)
 
         canvas.fill(kit.PALETTE.ash)
         canvas.text_style(font_size=11)

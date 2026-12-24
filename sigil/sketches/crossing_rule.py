@@ -71,7 +71,7 @@ def woven(strands, rule, casing=CASING, core=CORE, ringed=None):
         if marked is not None:
             pen.no_fill()
             pen.stroke([(PIN, 1.5)])
-            pen.circle(*marked, 2 * CASING)
+            pen.circle(*marked, CASING)
     return draw
 
 

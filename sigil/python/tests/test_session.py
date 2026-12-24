@@ -360,7 +360,7 @@ def test_a_still_is_reached_by_even_steps_whatever_came_before():
             def draw(self):
                 canvas = self.context.canvas
                 canvas.no_stroke()
-                canvas.circle(32, self.y, 10)
+                canvas.circle(32, self.y, 5)
 
         return Session(Falling)
 

@@ -85,4 +85,4 @@ class TextColumns:
                 canvas.line(rule, 0, rule, height)
             canvas.stroke(kit.PALETTE.warm)
             canvas.stroke_width(2)
-            canvas.circle(x, y, radius * 2)
+            canvas.circle(x, y, radius)

@@ -34,7 +34,7 @@ SQUASH = (0.85, 1.0)
 HATCH_INK = "#ff7a6b"
 HATCH_SPACING, HATCH_SPEED = 11, 14
 
-CUT_DIAMETER = 210
+CUT_RADIUS = 105
 ORBIT, ORBIT_SECONDS = 150, 16
 
 PANEL_INK, PANEL_QUIET = "#d9dee8", "#7d8697"
@@ -66,7 +66,7 @@ def draw_rings() -> Graphics:
         pen.stroke(Gradient.conic(0, 0, 0, 2 * pi, [(GOLD, 0), (UMBER, 0.5), (GOLD, 1)]))
         pen.stroke_width(10)
         for radius in RADII:
-            pen.circle(0, 0, 2 * radius)
+            pen.circle(0, 0, radius)
     pen.stroke(TICK)
     pen.stroke_linecap("round")
     for index in range(120):
@@ -99,7 +99,7 @@ def draw_hatching() -> Graphics:
 def draw_cut() -> Graphics:
     pen = Graphics(WIDTH, HEIGHT)
     pen.no_stroke()
-    pen.circle(*CENTER, CUT_DIAMETER)
+    pen.circle(*CENTER, CUT_RADIUS)
     return pen
 
 

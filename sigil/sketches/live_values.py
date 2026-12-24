@@ -39,13 +39,13 @@ class Dial(Kind):
 
     def paint(self, graphics, placed):
         x, y, width, height = placed.inner
-        across = min(width, height) - 12
+        radius = min(width, height) / 2 - 6
         graphics.no_fill()
         graphics.stroke_width(12)
         graphics.stroke_linecap("round")
         for level, ink in ((1, kit.PALETTE.rule), (placed.own["level"], placed.color)):
             graphics.stroke(ink)
-            graphics.arc(x + width / 2, y + height / 2, across, across, radians(135), radians(135 + 270 * level))
+            graphics.arc(x + width / 2, y + height / 2, radius, radius, radians(135), radians(135 + 270 * level))
 
 
 DIAL = Dial()

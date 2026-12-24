@@ -82,4 +82,4 @@ class Signals:
             canvas.polygon([(at * WIDTH, HEIGHT * (1 - curve(at))) for at in places], closed=False)
             canvas.no_stroke()
             canvas.fill(ink)
-            canvas.circle(now * WIDTH, HEIGHT * (1 - curve(now)), 6)
+            canvas.circle(now * WIDTH, HEIGHT * (1 - curve(now)), 3)

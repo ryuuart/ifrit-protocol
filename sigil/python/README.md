@@ -49,7 +49,7 @@ class Swing:
         canvas.clear(kit.PALETTE.background)
         canvas.no_stroke()
         canvas.fill("#efb87e")
-        canvas.circle(320 + 200 * sin(self.context.clock.time), 180, 60)
+        canvas.circle(320 + 200 * sin(self.context.clock.time), 180, 30)
 ```
 
 The decorator's keywords are the sketch's settings (`sigil.Settings`),
@@ -241,12 +241,12 @@ class Pipeline:
 
     def draw(self):
         self.dial.clear("#f1ead9")
-        self.dial.circle(256, 256, 400)
+        self.dial.circle(256, 256, 200)
         self.view.render(scene(plane(2, 2, material=material(color_texture=texture(self.dial, density=2))),
                                directional_light((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
         self.page.render(row(image(self.view), text("The page shows the world.")))
         backdrop = self.context.canvas
-        backdrop.circle(680, 330, 900)
+        backdrop.circle(680, 330, 450)
         return stack(solid("#0d1117"), layer(backdrop, opacity=0.16), self.page)
 ```
 
@@ -309,8 +309,9 @@ state is a stack:
 - shapes: `rect`, `square`, `circle`, `ellipse`, `line`, `lines`,
   `point`, `triangle`, `quad`, `polygon`, `arc`, `bezier`, `path`, and
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
-  `end_shape`. The corners of a `polygon` are pairs, or an array of a row
-  `(x, y)` each
+  `end_shape`. A circle is given by its middle and its radius, and an
+  ellipse and an arc by a radius across and one down. The corners of a
+  `polygon` are pairs, or an array of a row `(x, y)` each
 - one mark many times: `instances(mark, position, rotate=, scale=, fill=,
   stroke=, opacity=, tint=, blend_mode=, stroke_scaling=)` draws a path, an
   image, a picture or another graphics at every row of an array, below
@@ -3131,7 +3132,7 @@ from sigil.compositor import layer, previous, shader, solid, stack
 
     def draw(self):
         head = self.context.canvas
-        head.circle(320, 180, 22)
+        head.circle(320, 180, 11)
         return stack(solid("#0b0e14"), layer(previous(), opacity=0.93),
                      layer(head, blur=14, blend_mode="plus-lighter"), head)
 ```
@@ -3212,11 +3213,11 @@ with it:
 
 ```python
         canvas.fill(marble)
-        canvas.circle(120, 130, 170)          # a shape filled with it
+        canvas.circle(120, 130, 85)           # a shape filled with it
         canvas.rect(230, 50, 150, 160, 24)    # another window onto the same marble
         canvas.no_fill()
         canvas.stroke(marble)
-        canvas.circle(500, 130, 150)          # an outline drawn with it
+        canvas.circle(500, 130, 75)           # an outline drawn with it
         canvas.no_stroke()
         canvas.fill(marble)
         canvas.text("PLAQUE", 40, 320)        # text set in it
@@ -3414,7 +3415,7 @@ from sigil import Graphics, Path, arrange
 
 graphics = Graphics(400, 300)
 for place in arrange.ring(200, 150, 90, 12):               # twelve round a ring, from twelve o'clock
-    graphics.circle(place.x, place.y, 8)
+    graphics.circle(place.x, place.y, 4)
 
 curve = Path.from_svg("M 30 200 C 110 -60, 210 330, 310 60")
 for place in arrange.along(curve, 14):                     # fourteen along a curve, facing along it
@@ -4118,7 +4119,7 @@ graphics.fill(fills.stripes("gold", "navy", size=6, angle="45deg"))
 graphics.rect(20, 20, 160, 100, 12)
 
 graphics.fill(fills.turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))
-graphics.circle(300, 70, 100)
+graphics.circle(300, 70, 50)
 
 star = shapes.star(radius=50, x=200, y=210)
 graphics.image(fills.distance(star, ("navy", -3), ("gold", -3), ("gold", 0), ("transparent", 20)), 0, 0, 400, 300)
@@ -4238,7 +4239,7 @@ from sigil import Graphics, filters
 
 badge = Graphics(200, 120)
 badge.fill("gold")
-badge.circle(100, 60, 70)
+badge.circle(100, 60, 35)
 
 graphics = Graphics(600, 120)
 graphics.image(filters.blur(badge, 4), 0, 0, 200, 120)
@@ -4299,7 +4300,7 @@ from sigil.elements import linear_gradient
 
 graphics, word, leaf = Graphics(400, 300), Graphics(300, 100), Graphics(24, 24)
 word.text("MASK", 10, 80, font_size=90)
-leaf.circle(12, 12, 16)
+leaf.circle(12, 12, 8)
 
 leaves = Graphics(300, 100)
 leaves.image(fills.tile(leaf, repeat="round"), 0, 0, 300, 100)

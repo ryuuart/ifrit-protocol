@@ -111,13 +111,13 @@ def nesting():
 def scopes(pen):
     """Draws in the colour and the type of the element it stands in, but for one state of its own."""
     pen.no_stroke()
-    pen.circle(48, 48, 38)
+    pen.circle(48, 48, 19)
     pen.text("The node supplies color and type", 84, 53)
     with pen.state():
         pen.fill(WARM)
-        pen.circle(48, 120, 38)
+        pen.circle(48, 120, 19)
         pen.text("A push / pop gives one local scope", 84, 125)
-    pen.circle(455, 120, 24)
+    pen.circle(455, 120, 12)
 
 
 @sketch(size=(1100, 1150), capture_at=0.70)
@@ -131,7 +131,7 @@ class Cascade:
         self.dot.clear()
         self.dot.no_stroke()
         self.dot.fill(TEAL)
-        self.dot.circle(WIDTH / 2 + cos(angle) * 58, HEIGHT / 2 + sin(angle) * 58, 16)
+        self.dot.circle(WIDTH / 2 + cos(angle) * 58, HEIGHT / 2 + sin(angle) * 58, 8)
         return stack(previous(), solid(with_alpha(PANEL, 14 / 255)), self.dot)
 
     def draw(self):

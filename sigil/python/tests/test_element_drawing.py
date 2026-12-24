@@ -45,7 +45,7 @@ class Tied(Kind):
         for child in placed.children:
             graphics.line(0, 0, child.place.x, child.place.y)
         if placed.own.get("color") is not None:
-            graphics.circle(4, 4, 3)
+            graphics.circle(4, 4, 1.5)
 
 
 class Framing(Kind):

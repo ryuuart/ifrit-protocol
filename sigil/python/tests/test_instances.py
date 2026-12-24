@@ -132,7 +132,7 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
     dot, places = Path.circle(0, 0, 2), np.zeros((5, 2))
     layered, window = Graphics(10, 10), Graphics(10, 10)
     with layered.layer(opacity=0.5):
-        layered.circle(0, 0, 2)
+        layered.circle(0, 0, 1)
     window.image(world.World(4, 4))
     for given, error, words in (
         ((dot, np.zeros(5)), ValueError, r"'position' is an array of \(x, y\)"),
@@ -252,7 +252,7 @@ def test_marks_painted_with_a_composition_are_windows_onto_one_that_does_not_mov
 
     painted = Graphics(20, 20)
     painted.fill(ink)
-    painted.circle(0, 0, 4)
+    painted.circle(0, 0, 2)
     for mark in (painted, painted.finish()):
         with pytest.raises(ValueError, match="shows no composition and is painted with none"):
             Graphics(20, 20).instances(mark, [(1, 1)])

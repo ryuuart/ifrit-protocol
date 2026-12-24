@@ -76,7 +76,7 @@ class NoiseSheet:
         graphics.stroke_width(1)
         for x, y, color in self.walk[:60 + int(self.context.clock.time * 60 % 600)]:
             graphics.fill(color)
-            graphics.circle(x, y, STEP)
+            graphics.circle(x, y, STEP / 2)
 
     def draw(self):
         self.tree.render(kit.stage(

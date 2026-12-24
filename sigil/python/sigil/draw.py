@@ -9,7 +9,7 @@ the compositor.
 A graphics keeps a current fill, stroke, type and transform, in the way a
 p5.js sketch expects: set them, then draw. Lengths are in the surface's
 units with y running down, angles are in radians, and a circle is given
-by its diameter.
+by its radius.
 """
 
 from __future__ import annotations
@@ -416,13 +416,12 @@ class Graphics:
     def square(self, x: float, y: float, side: float, corner_radius: float = 0.0) -> None:
         self.rect(x, y, side, side, corner_radius)
 
-    def circle(self, x: float, y: float, diameter: float) -> None:
-        self.path(Path.circle(x, y, diameter / 2))
+    def circle(self, x: float, y: float, radius: float) -> None:
+        self.path(Path.circle(x, y, radius))
 
-    def ellipse(self, x: float, y: float, width: float, height: float | None = None) -> None:
-        """An ellipse centred on ``(x, y)``, ``width`` across and ``height`` tall."""
-        height = width if height is None else height
-        self.path(Path.ellipse(x, y, width / 2, height / 2))
+    def ellipse(self, x: float, y: float, radius_x: float, radius_y: float | None = None) -> None:
+        """An ellipse centred on ``(x, y)`` that reaches ``radius_x`` across and ``radius_y`` down, a circle with one."""
+        self.path(Path.ellipse(x, y, radius_x, radius_x if radius_y is None else radius_y))
 
     def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
         state, line = self._state, Path.line(x0, y0, x1, y1)
@@ -494,7 +493,7 @@ class Graphics:
         """
         self.path(Path.polygon(points, closed))
 
-    def arc(self, x: float, y: float, width: float, height: float, start: float, end: float,
+    def arc(self, x: float, y: float, radius_x: float, radius_y: float, start: float, end: float,
             mode: str = "open") -> None:
         """Part of an ellipse centred on ``(x, y)``, from the angle ``start`` to ``end``.
 
@@ -503,10 +502,9 @@ class Graphics:
         """
         if mode not in ("open", "chord", "pie"):
             raise ValueError(f"'{mode}' is not an arc mode: use open, chord or pie")
-        radius_x, radius_y = width / 2, height / 2
         sweep = end - start
         if abs(sweep) >= math.tau:
-            self.ellipse(x, y, width, height)
+            self.ellipse(x, y, radius_x, radius_y)
             return
         path = Path()
         # An arc is built from pieces of at most a quarter turn, each one

@@ -91,7 +91,7 @@ class P5FractalGarden:
         with canvas.layer(blend_mode="plus-lighter"):
             canvas.image(shader(SUMMED, ink, self.tips, through=THROUGH), 0, 0, canvas.width, canvas.height)
 
-        bud = 42 + 5 * sin(time * 1.3)
+        bud = 21 + 2.5 * sin(time * 1.3)
         canvas.no_stroke()
-        canvas.fill(Gradient.radial(x - 0.14 * bud, y - 0.20 * bud, 0.46 * bud, BUD))
+        canvas.fill(Gradient.radial(x - 0.28 * bud, y - 0.40 * bud, 0.92 * bud, BUD))
         canvas.circle(x, y, bud)

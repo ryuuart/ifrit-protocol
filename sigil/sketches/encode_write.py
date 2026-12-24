@@ -44,7 +44,7 @@ def draw_source() -> sigil.Image:
     drawing.fill(PAPER)
     for index in range(9):
         drawing.rect(14, 18 + index * 8, index * 15 % 120, 2.5)
-    for color, share in ((PUPIL, 0.44), (PAPER, 0.22)):
+    for color, share in ((PUPIL, 0.22), (PAPER, 0.11)):
         drawing.fill(color)
         drawing.circle(SIDE * 0.62, SIDE * 0.64, SIDE * share)
     return sigil.render_cpu(drawing.finish(), SIDE, SIDE)

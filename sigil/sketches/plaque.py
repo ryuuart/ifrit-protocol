@@ -42,7 +42,7 @@ def grain(graphics: Graphics) -> None:
     graphics.no_stroke()
     for _ in range(900):
         graphics.fill((0.17, 0.2, 0.18, flecks.uniform(0.03, 0.12)))
-        graphics.circle(flecks.uniform(0, graphics.width), flecks.uniform(0, graphics.height), flecks.uniform(1, 4))
+        graphics.circle(flecks.uniform(0, graphics.width), flecks.uniform(0, graphics.height), flecks.uniform(0.5, 2))
 
 
 def face(look: str) -> Element:

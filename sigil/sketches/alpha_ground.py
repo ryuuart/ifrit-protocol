@@ -31,7 +31,7 @@ class AlphaGround:
 
         canvas.no_stroke()
         canvas.fill(INK)
-        canvas.circle(cx, cy, 26)
+        canvas.circle(cx, cy, 13)
 
         canvas.no_fill()
         canvas.stroke(INK)

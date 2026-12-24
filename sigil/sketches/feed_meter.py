@@ -75,7 +75,7 @@ class FeedMeter:
         canvas.polygon(points, closed=False)
         canvas.no_stroke()
         canvas.fill(kit.PALETTE.warm)
-        canvas.circle(*points[-1], 9)
+        canvas.circle(*points[-1], 4.5)
 
     def finish(self):
         self.feed.close()

@@ -148,7 +148,7 @@ class KaraokeWipe:
         for beat in range(COUNT):
             burst = motion.clamp((cycle - COUNT_BEAT * (beat + 1)) / 0.14)
             graphics.fill(color.with_alpha(LIT, 1 - burst))
-            graphics.circle(self.left - 48.5 + 12 * beat, self.top + 24.5, 7 * motion.lerp(1, 2.6, burst))
+            graphics.circle(self.left - 48.5 + 12 * beat, self.top + 24.5, 3.5 * motion.lerp(1, 2.6, burst))
 
     def ball(self, graphics, cycle, arrived):
         centres = [word.bounds.center.x for word in self.words]
@@ -174,8 +174,8 @@ class KaraokeWipe:
             graphics.scale(*shape)
             with graphics.layer(blur=3.5, opacity=0.75):
                 graphics.fill("#ffffff")
-                graphics.circle(0, -RADIUS, 2 * RADIUS)
-            graphics.circle(0, -RADIUS, 2 * RADIUS)
+                graphics.circle(0, -RADIUS, RADIUS)
+            graphics.circle(0, -RADIUS, RADIUS)
 
     def coming(self, graphics, cycle):
         """The line to come, brightening word by word while the sung line is held: it is next."""

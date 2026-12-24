@@ -80,7 +80,7 @@ class Packing:
         graphics.no_stroke()
         for circle in self.circles:
             graphics.fill(circle.pigment)
-            graphics.circle(*circle.centre, 2 * circle.radius - 1)  # half a unit of the ground all round it
+            graphics.circle(*circle.centre, circle.radius - 0.5)  # half a unit of the ground all round it
 
 
 @sketch(size=(1240, 640), capture_at=5.0, time_step=1 / RATE)

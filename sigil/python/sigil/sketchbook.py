@@ -49,7 +49,7 @@ SPEED = 1.2
 @sketch(size=({width:g}, {height:g}), capture_at=1.0)
 class {made}:
     def setup(self):
-        self.radius = 60
+        self.radius = 30
 
     def draw(self):
         canvas = self.context.canvas

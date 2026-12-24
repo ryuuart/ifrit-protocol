@@ -413,7 +413,7 @@ class _Dots(Layer):
                 continue
             graphics.fill(field.color if fill is None else fill)
             if self.symbol is None:
-                graphics.circle(*place, 2 * radius)
+                graphics.circle(*place, radius)
             else:
                 graphics.path(self.symbol.transformed((radius, 0.0, 0.0, radius, *place)))
 
