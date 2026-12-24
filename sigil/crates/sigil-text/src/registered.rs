@@ -5,7 +5,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use parley::fontique::{Blob, FontInfoOverride};
+use parley::fontique::{Blob, Collection, CollectionOptions, FontInfoOverride};
 use skrifa::raw::FileRef;
 use skrifa::{FontRef, MetadataProvider};
 
@@ -104,9 +104,13 @@ impl Fonts {
         if let Some(problem) = problem(&bytes) {
             return Err(FontError::Face { path: path(), problem });
         }
-        // 2. The collection finds them from now on.
+        // 2. The families they go into hold no other face but an author's.
         let bytes = Blob::new(Arc::new(bytes));
         let named = FontInfoOverride { family_name: family, ..FontInfoOverride::default() };
+        for name in names(bytes.clone(), named) {
+            self.let_go_of_the_machines(&name);
+        }
+        // 3. The collection finds them from now on.
         let taken = self.context.collection.register_fonts(bytes.clone(), Some(named));
         let mut families: Vec<String> =
             taken.iter().filter_map(|(id, _)| self.context.collection.family_name(*id).map(str::to_owned)).collect();
@@ -114,12 +118,36 @@ impl Fonts {
             return Err(FontError::Family { path: path() });
         }
         families.sort();
-        // 3. No text is known to have been shaped in them, so whoever holds
+        // 4. No text is known to have been shaped in them, so whoever holds
         //    one shaped asks for it again.
         self.kept = Store::default();
         self.registered.push(Registered { bytes, given: family.map(str::to_owned), families: families.clone() });
         Ok(families)
     }
+
+    /// Takes the faces of the machine's own out of the family of this name, where
+    /// the collection was given them as it is given an author's.
+    fn let_go_of_the_machines(&mut self, name: &str) {
+        let collection = &mut self.context.collection;
+        let Some(id) = collection.family_id(name) else {
+            return;
+        };
+        let known = collection.family_name(id).unwrap_or(name);
+        if self.registered.iter().any(|font| font.families.iter().any(|family| family == known)) {
+            return;
+        }
+        for face in collection.family(id).iter().flat_map(|family| family.fonts()) {
+            collection.unregister_font(id, face.width(), face.style(), face.weight());
+        }
+    }
+}
+
+/// The families the faces in `bytes` are of once they are registered as `named`
+/// says.
+fn names(bytes: Blob<u8>, named: FontInfoOverride<'_>) -> Vec<String> {
+    let mut alone = Collection::new(CollectionOptions { shared: false, system_fonts: false });
+    alone.register_fonts(bytes, Some(named));
+    alone.family_names().map(str::to_owned).collect()
 }
 
 /// What is wrong with `bytes` as a font, if anything is.
@@ -160,7 +188,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{SANS, fonts};
-    use crate::{Layout, Paragraph, ShapedParagraph, Style};
+    use crate::{FontStyle, Layout, Paragraph, ShapedParagraph, Style};
 
     /// Where the file of an instrument face is.
     fn face(name: &str) -> PathBuf {
@@ -221,6 +249,37 @@ mod tests {
         fonts.register_file(face("Optical.ttf"), Some(SANS)).unwrap();
         let layout = paragraph("n", SANS).layout(&mut fonts);
         assert_eq!(drawn_in(&layout), std::fs::read(face("Optical.ttf")).unwrap());
+    }
+
+    /// Several files of each hold faces of one width, style and weight.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_family_stands_alone_whatever_the_machine_has_of_its_name() {
+        let sans = std::fs::read(face("Sans.ttf")).unwrap();
+        let named = |fonts: &mut Fonts, name: &str| {
+            for (weight, font_style) in [(400.0, FontStyle::Normal), (700.0, FontStyle::Normal), (400.0, FontStyle::Italic)] {
+                let own = Paragraph::new("n", Style { family: name.into(), weight, font_style, ..Style::default() });
+                let layout = own.layout(fonts);
+                assert!(drawn_in(&layout) == sans, "{name} {weight} {font_style:?}");
+                assert_eq!(layout.runs[0].glyphs.embolden != 0.0, weight == 700.0);
+                assert_eq!(layout.runs[0].glyphs.glyph_transform.is_some(), font_style == FontStyle::Italic);
+            }
+        };
+        for name in ["Hoefler Text", "hoefler text", "Georgia"] {
+            let mut fonts = Fonts::new();
+            fonts.register_file(face("Sans.ttf"), Some(name)).unwrap();
+            named(&mut fonts, name);
+            // A second joins the first.
+            fonts.register_file(face("Oblique.ttf"), Some(name)).unwrap();
+            let family = fonts.context.collection.family_by_name(name).unwrap();
+            assert_eq!(family.fonts().len(), 2, "{name}");
+        }
+        // So does a font that states the name itself.
+        let mut fonts = Fonts::new();
+        let file = fonts.context.collection.family_by_name("Hoefler Text").unwrap().fonts()[0].load(None).unwrap();
+        fonts.register(file.as_ref().to_vec(), None).unwrap();
+        let own = |face: &parley::fontique::FontInfo| face.load(None).unwrap().as_ref() == file.as_ref();
+        assert!(fonts.context.collection.family_by_name("Hoefler Text").unwrap().fonts().iter().all(own));
     }
 
     #[test]
