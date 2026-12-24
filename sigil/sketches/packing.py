@@ -101,7 +101,8 @@ class PackingSheet:
                 kit.figure(kit.well(self.boxed.draw), label="A RECTANGLE WALL",
                            code="shapes.xywh(x, y, width, height)",
                            caption="Corners fill last, with the smallest circles, because two walls crowd them."),
-                kit.figure(kit.well(self.starred.draw), label="A SILHOUETTE WALL", code="shapes.star(5, inner_radius=0.48)",
+                kit.figure(kit.well(self.starred.draw), label="A SILHOUETTE WALL",
+                           code="shapes.star(5, inner_radius=0.48)",
                            caption="The same loop with another outline handed in; the points of the star pack down to "
                                    "dust."),
             ),
