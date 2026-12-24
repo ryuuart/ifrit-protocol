@@ -135,7 +135,7 @@ class Piece:
         becomes the colour.
 
         ``stroke`` outlines the piece, as CSS's ``-webkit-text-stroke``
-        does: ``(paint, width)``, or a list of them laid one over another,
+        does: ``(paint, width)``, or a list of them with the first on top,
         with the join and the cap of the pen. The width is centred on the
         outline and moves with the letter, scale and all. By
         ``paint_order``, CSS's too, the stroke is over the fill, or with
@@ -218,7 +218,7 @@ class Piece:
 
 
 def _strokes(given: object) -> list[tuple[object, float]]:
-    """What a piece is outlined with, the lowest first: one paint and width, or a list of them, or nothing."""
+    """What a piece is outlined with, the first on top: one paint and width, or a list of them, or nothing."""
     if given is None:
         return []
     listed = [given] if isinstance(given, tuple) and len(given) == 2 and hasattr(given[1], "__float__") else given

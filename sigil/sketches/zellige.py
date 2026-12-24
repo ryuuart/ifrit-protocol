@@ -51,7 +51,7 @@ def straps(sides: int, at, crossing: bool) -> list[Path]:
 def girih(edge: float, contact: float, turn: float, star: str, strap: str):
     """A paint step: the tiling over an element's box, from its corner, turned about it."""
     side, width = edge * (1 + sqrt(2)), 0.12 * edge
-    cased = [(JOINT, 1.5 * width), (strap, width)]
+    cased = [(strap, width), (JOINT, 1.5 * width)]
     octagon = partial(meeting, 8, side / 2, 0.0, contact)
     square = partial(meeting, 4, edge / 2, pi / 4, contact)
 

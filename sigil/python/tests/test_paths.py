@@ -242,11 +242,12 @@ def woven(strands, strokes, **options):
 def test_a_weave_draws_the_strand_that_passes_over_whole_across_the_other():
     across, down = Path.line(0, 50, 100, 50), Path.line(50, 0, 50, 100)
     for rule, upper in (("over", "red"), ("under", "blue")):
-        image = woven([across, down], [[("black", 20), ("red", 10)], [("black", 20), ("blue", 10)]], rule=paths.sequence(rule))
+        image = woven([across, down], [[("red", 10), ("black", 20)], [("blue", 10), ("black", 20)]],
+                      rule=paths.sequence(rule))
         alone = Graphics(100, 100)
         alone.no_fill()
         for strand, color in sorted(((across, "red"), (down, "blue")), key=lambda each: each[1] == upper):
-            alone.stroke([("black", 20), (color, 10)])
+            alone.stroke([(color, 10), ("black", 20)])
             alone.path(strand)
         assert image == render_cpu(alone.finish(), 100, 100)
 
@@ -271,7 +272,7 @@ def test_a_weave_that_is_refused_has_drawn_nothing():
 
 def test_a_weave_of_strands_that_never_part_leaves_no_line_between_two_crossings():
     waves = [Path.polygon([(x, 50 + side * 3 * math.sin(x / 10)) for x in range(101)], False) for side in (-1, 1)]
-    image = woven(waves, [("black", 20), ("white", 14)])
+    image = woven(waves, [("white", 14), ("black", 20)])
     # Down the middle of both only the band of one or the other is seen, but for the line where they change over.
     assert all(image.pixel(x, 50)[:3] == (255, 255, 255) for x in range(5, 95))
 

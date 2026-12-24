@@ -87,7 +87,7 @@ def _is_cased(paint: list | tuple) -> bool:
 
 def _strokes(listed) -> list[tuple[object, float]]:
     """A list of strokes read, each a paint and a width, or a refusal of what is not one."""
-    expected = "stroke() takes a paint, or a list of strokes laid one over another, each (paint, width)"
+    expected = "stroke() takes a paint, or a list of strokes with the first on top, each (paint, width)"
     if not listed:
         raise ValueError(f"{expected}: an empty list draws nothing, which no_stroke() says")
     read = []
@@ -252,20 +252,20 @@ class Graphics:
         """What outlines are drawn with: any paint :meth:`fill` takes, as wide as :meth:`stroke_width` says.
 
         A list of ``(paint, width)`` draws every outline once with each,
-        in the order of the list, so the widest comes first and is seen
-        either side of the next: a cased line is
-        ``[("black", 8), ("gold", 5)]``. They all have the pen's cap,
-        join and dash. Each is laid along the whole of what one call
-        draws before the next, every line of :meth:`lines` and every mark
-        of :meth:`instances`, so lines that cross or meet are joined
-        inside one casing. The last is the pen's stroke wherever there is
+        the first on top as CSS lists what lies over what, so the widest
+        comes last and is seen either side of the one before it: a cased
+        line is ``[("gold", 5), ("black", 8)]``. They all have the pen's
+        cap, join and dash. Each is laid along the whole of what one call
+        draws before the one over it, every line of :meth:`lines` and every
+        mark of :meth:`instances`, so lines that cross or meet are joined
+        inside one casing. The first is the pen's stroke wherever there is
         one alone: :meth:`stroke_width` is the width of that, and a colour
         for each line or mark is its colour.
         """
         state = self._state
         if isinstance(paint, (list, tuple)) and _is_cased(paint):
-            *casing, (state.stroke, state.weight) = _strokes(paint)
-            state.casing = tuple(casing)
+            (state.stroke, state.weight), *beneath = _strokes(paint)
+            state.casing = tuple(reversed(beneath))
             return
         state.stroke, state.casing = _usable("stroke", paint), ()
 
@@ -279,7 +279,7 @@ class Graphics:
         self._state.stroke, self._state.casing = None, ()
 
     def stroke_width(self, width: float) -> None:
-        """How wide outlines are drawn, the last of them where :meth:`stroke` was given a list."""
+        """How wide outlines are drawn, the first of them where :meth:`stroke` was given a list."""
         self._state.weight = float(width)
 
     def stroke_linecap(self, linecap: str) -> None:
@@ -400,7 +400,7 @@ class Graphics:
                                 state.dash_offset)
 
     def _case(self, path: Path) -> None:
-        """Draws a path's outline with the strokes the pen lays beneath its last."""
+        """Draws a path's outline with the strokes the pen lays beneath its first."""
         state = self._state
         for paint, width in state.casing:
             self.picture.stroke(path, self._paint_of(paint), width, coefficients(state.transform), state.cap, state.join,
@@ -456,17 +456,17 @@ class Graphics:
 
         It is one operation of the picture, or where the pen has several
         strokes one for the fill and one for each of them. ``fills``,
-        ``strokes`` and ``tints`` are a colour for each place; the last
-        stroke is the one that takes ``strokes``.
+        ``strokes`` and ``tints`` are a colour for each place; the
+        stroke on top is the one that takes ``strokes``.
         """
         state = self._state
         if fills is not None:
             fill = tuple(fills[0].tolist())
-        last = (state.stroke if strokes is None else tuple(strokes[0].tolist()), state.weight)
-        passes = [(fill, last, fills, strokes)]
+        top = (state.stroke if strokes is None else tuple(strokes[0].tolist()), state.weight)
+        passes = [(fill, top, fills, strokes)]
         if state.casing:
             passes = [(fill, (None, 0.0), fills, None), *((None, stroke, None, None) for stroke in state.casing),
-                      (None, last, None, strokes)]
+                      (None, top, None, strokes)]
         for inside, (paint, width), inside_colors, stroke_colors in passes:
             alone = Graphics(self.width, self.height)
             alone._state = state.alone(self._paint_of(inside), self._paint_of(paint), width)

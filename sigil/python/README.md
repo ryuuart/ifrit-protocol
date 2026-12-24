@@ -302,7 +302,7 @@ state is a stack:
   paint is a CSS colour, numbers, a `Gradient`, an `Image`, a pattern of
   one, or a composition, and anything else is refused where it is given.
   `stroke([(paint, width), ...])` draws every outline once with each, the
-  widest first, so `stroke([("black", 8), ("gold", 5)])` is a cased line;
+  first on top, so `stroke([("gold", 5), ("black", 8)])` is a cased line;
   the pen's cap, join and dash are those of them all
 - transform: `translate`, `rotate`, `scale`, `apply`, `reset_transform`,
   `push`, `pop`, and `with graphics.state():`
@@ -380,9 +380,10 @@ graphics.instances(Path.rect(-3, -0.5, 6, 1), places, rotate=places[:, 0] / 60, 
 for all or one for each, and `scale=` may be `(across, down)` for each. A
 stroke is scaled with its mark, and with `stroke_scaling=False` it is as
 wide on every mark as the pen draws it, and a gradient or an image it is
-painted with stays where the pen is. Where the pen has several strokes the
-first is laid round every mark before the second, so marks that meet share
-one casing, and a colour for each mark is that of the last stroke. A path is drawn about its own origin in
+painted with stays where the pen is. Where the pen has several strokes each
+is laid round every mark before the one over it, so marks that meet share
+one casing, and a colour for each mark is that of the stroke on top, the
+first. A path is drawn about its own origin in
 the pen's paint, an image with its middle on the place and faded by
 `opacity=`, and another
 graphics or a picture as it was recorded, about its origin. `tint=` gives
@@ -3984,21 +3985,21 @@ itself:
 from sigil import Graphics, paths, shapes
 
 graphics = Graphics(480, 240)
-band = [("#101820", 22), ("#efb87e", 16)]                      # a dark edge, and the band on it
+band = [("#efb87e", 16), ("#101820", 22)]                      # a band, and a dark edge beneath
 knot = shapes.trochoid(3, 1, 2.2, radius=100, x=120, y=120)
 paths.weave(graphics, [knot], band)
 
 rings = [shapes.circle(radius=52, x=x, y=y) for x, y in ((330, 90), (390, 90), (360, 142))]
-blue = [("#101820", 14), ("#6fa8c9", 9)]
+blue = [("#6fa8c9", 9), ("#101820", 14)]
 paths.weave(graphics, rings, [band, blue, blue], rule=paths.pairs((0, 1), (1, 2), (2, 0)))
 ```
 
-`strokes` is a list of `(paint, width)`, the widest first, for every strand,
-or a list of such lists, one for each. The strands are drawn in the order
-given with the pen's cap and join, and then, wherever one passes over, it is
-drawn again inside the line of the one beneath. Strands may be of different
-widths. Whatever a weave refuses, a stroke or what a rule answers, it refuses
-before it draws anything.
+`stroke` is a list of `(paint, width)`, the first on top and so the widest
+last, for every strand, or a list of such lists, one for each. The strands
+are drawn in the order given with the pen's cap and join, and then, wherever
+one passes over, it is drawn again inside the line of the one beneath.
+Strands may be of different widths. Whatever a weave refuses, a stroke or
+what a rule answers, it refuses before it draws anything.
 
 `rule=` says which passes over:
 

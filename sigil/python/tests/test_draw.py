@@ -92,7 +92,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
 
     pen = Graphics(100, 100)
     pen.fill("#123456")
-    pen.stroke([("#ff0000", 9), ("#00ff00", 3)])
+    pen.stroke([("#00ff00", 3), ("#ff0000", 9)])
     pen.stroke_linejoin("round", 2.0)
     pen.text_style("Inter", 12, font_weight=700)
     pen.translate(3, 4)
@@ -343,10 +343,10 @@ def cased(*strokes):
     return pen
 
 
-def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap():
+def test_a_list_of_strokes_is_laid_with_the_first_on_top_and_the_pens_join_and_cap():
     beneath, over = ("#000000", 20.0), ("#ff0000", 8.0)
     corner = Path.polygon([(20, 80), (50, 20), (80, 80)], False)
-    whole = cased(beneath, over)
+    whole = cased(over, beneath)
     whole.path(corner)
     apart = Graphics(100, 100)
     for stroke in (beneath, over):
@@ -357,19 +357,19 @@ def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap()
     assert render_cpu(whole.finish(), 100, 100) == render_cpu(apart.finish(), 100, 100)
 
     # Text with no fill is outlined with each, and a point is a dot of each.
-    dotted = cased(beneath, over)
+    dotted = cased(over, beneath)
     dotted.point(50, 50)
     assert [render_cpu(dotted.finish(), 100, 100).pixel(x, 50) for x in (43, 50)] == [(0, 0, 0, 255), (255, 0, 0, 255)]
-    lettered = cased(beneath, over)
+    lettered = cased(over, beneath)
     lettered.text("H", 20, 60, font_size=40)
     assert len(lettered.finish()) == 2
 
-    # The last is the pen's own stroke, and one paint takes the place of them all.
+    # The first is the pen's own stroke, and one paint takes the place of them all.
     whole.stroke_width(2)
     assert whole._state.strokes() == (beneath, ("#ff0000", 2.0))
     whole.stroke("#00ff00")
     assert whole._state.strokes() == (("#00ff00", 2.0),)
-    whole.stroke([beneath, over])
+    whole.stroke([over, beneath])
     whole.no_stroke()
     assert whole._state.strokes() == ()
 
@@ -379,7 +379,7 @@ def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
     for draw in (lambda pen, **colors: pen.lines(cross, **colors),
                  lambda pen, **colors: pen.instances(Path.line(-40, 0, 40, 0), [(50, 50), (50, 50)],
                                                      rotate=[0, math.pi / 2], **colors)):
-        pen = cased(("#000000", 20), ("#ff0000", 8))
+        pen = cased(("#ff0000", 8), ("#000000", 20))
         draw(pen)
         image = render_cpu(pen.finish(), 100, 100)
         assert len(pen.finish()) == 2
@@ -387,12 +387,12 @@ def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
         assert {image.pixel(x, 50) for x in range(12, 88)} == {(255, 0, 0, 255)}
         assert image.pixel(20, 42) == image.pixel(42, 20) == (0, 0, 0, 255)
         # A colour for each is that of the stroke on top.
-        colored = cased(("#000000", 20), ("#ff0000", 8))
+        colored = cased(("#ff0000", 8), ("#000000", 20))
         draw(colored, stroke=["#0000ff", "#00ff00"])
         image = render_cpu(colored.finish(), 100, 100)
         assert (image.pixel(20, 50), image.pixel(50, 20), image.pixel(20, 42)) == (
             (0, 0, 255, 255), (0, 255, 0, 255), (0, 0, 0, 255))
-    filled = cased(("#000000", 6), ("#ff0000", 2))
+    filled = cased(("#ff0000", 2), ("#000000", 6))
     filled.fill("#ffffff")
     filled.instances(Path.rect(-10, -10, 20, 20), [(30, 50), (60, 50)], fill=["#0000ff", "#00ff00"])
     image = render_cpu(filled.finish(), 100, 100)

@@ -19,9 +19,9 @@ change along the way, which lays a wave along an outline::
     wavy = paths.displace(outline, lambda distance: 6 * math.sin(math.tau * distance / 40))
 
 :func:`weave` draws strands so that they pass over and under one another,
-each with the strokes it is given, one laid over another::
+each with the strokes it is given, the first on top::
 
-    paths.weave(graphics, [knot], [("#101820", 22), ("#efb87e", 16)])
+    paths.weave(graphics, [knot], [("#efb87e", 16), ("#101820", 22)])
 
 A rule says which strand passes over at each :class:`Crossing`. It is a
 function of the crossing that answers what the first of the two strands
@@ -63,7 +63,7 @@ FillRule: TypeAlias = Literal["nonzero", "evenodd"]
 #: What the first strand of a crossing does there.
 Order: TypeAlias = Literal["over", "under"]
 
-#: What a strand is drawn with, the lowest first: each a paint and a width, as ``Graphics.stroke`` takes them.
+#: What a strand is drawn with, the first on top: each a paint and a width, as ``Graphics.stroke`` takes them.
 Strokes: TypeAlias = Sequence[tuple[object, float]]
 
 
@@ -272,9 +272,9 @@ def weave(graphics: Graphics, strands: Sequence[Path], stroke: Strokes | Sequenc
           rule: Rule = alternate) -> None:
     """Draws ``strands`` woven, each passing over or under where it crosses another or itself.
 
-    ``stroke`` is a list of ``(paint, width)`` laid one over another, the
-    widest first, such as a band on its dark edge:
-    ``[("black", 15), ("gold", 10)]``; or a list of such lists, one for
+    ``stroke`` is a list of ``(paint, width)`` with the first on top, so
+    the widest comes last, such as a band on its dark edge:
+    ``[("gold", 10), ("black", 15)]``; or a list of such lists, one for
     each strand. ``rule`` says which strand passes over at each crossing,
     as for :func:`crossings`.
 

@@ -94,7 +94,7 @@ def letters(pen):
 
 def woven(*strands: Path, colors, band: float = BAND, edged: float = EDGED):
     """Each strand as a band of its colour between dark edges."""
-    return lambda pen: paths.weave(pen, strands, [[(PALETTE.cell, edged), (color, band)] for color in colors])
+    return lambda pen: paths.weave(pen, strands, [[(color, band), (PALETTE.cell, edged)] for color in colors])
 
 
 def knot(x: float, y: float, size: float) -> Path:

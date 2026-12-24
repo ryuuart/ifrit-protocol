@@ -265,7 +265,7 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
         return painted(draw)
 
     assert alike(outlined(("blue", 3)), expected(("blue", 3)))
-    assert alike(outlined([("blue", 5), ("white", 2)]), expected(("blue", 5), ("white", 2)))
+    assert alike(outlined([("white", 2), ("blue", 5)]), expected(("blue", 5), ("white", 2)))
     # A gradient runs through the outline from the pen's origin, as it runs through the fill.
     colors = outlined((paint, 3))
     ground = painted(lambda pen: (pen.no_stroke(), pen.fill(paint), pen.rect(0, 0, 80, 50)))
