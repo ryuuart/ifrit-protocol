@@ -55,7 +55,7 @@ class _Element(Protocol):
     @property
     def kind(self) -> Any: ...
     @property
-    def children(self) -> tuple[_Element, ...]: ...
+    def children(self) -> tuple[Any, ...]: ...
     @property
     def key(self) -> Any: ...
     @property
@@ -90,7 +90,7 @@ class Placed:
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
-                 "_released", "_changing", "_leaving", "_pinned", "_following", "__weakref__")
+                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
     #: it in all it holds. One given a signal or a computed stands here with
@@ -200,6 +200,10 @@ class Placed:
         # described with any: ``element`` is then the element with their
         # present values.
         self._following: Following | None = None
+        # Where one of its children is live, what it holds in order: the
+        # elements and the stretches of :mod:`~sigil.elements.slots`, whose
+        # elements ``children`` are. Else ``None``.
+        self._held: list | None = None
 
     @property
     def key(self) -> Any:

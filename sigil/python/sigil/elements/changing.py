@@ -153,6 +153,13 @@ class Changing:
         self._held: dict[tuple[str, str], object] = {}
         self._runs: dict[tuple[str, str], _Run] = {}
 
+    def standing(self) -> tuple:
+        """What it is in the middle of, for :meth:`stand` to give back."""
+        return (self.target, self.plan, self._held, dict(self._runs))
+
+    def stand(self, standing: tuple) -> None:
+        self.target, self.plan, self._held, self._runs = standing
+
     @property
     def under_way(self) -> bool:
         """Whether any declaration is held or on its way."""

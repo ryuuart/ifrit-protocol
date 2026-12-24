@@ -159,7 +159,8 @@ class Counting:
 
 **A sketch described once.** Where a description is given signals
 (`sigil.signals`), `update` has only to write them, and finds no element:
-the tree states again those that show what changed. A piece of the sketch is
+the tree states again those that show what changed. A signal or a computed
+among the children brings elements and takes them away in the same way. A piece of the sketch is
 then a plain function that runs once. It holds what it works out as
 computeds of its own, and answers a description:
 
@@ -923,6 +924,8 @@ downward, `row(...)` runs them across, `grid(...)` fills tracks,
 positional, lists and generators among them are opened in order, a
 string or a number is text, and `None`, `True` and `False` are nothing,
 so `condition and child` is a child or nothing; `0` and `""` are text. A
+signal or a computed is whatever its value is, as *A child that is a
+signal or a computed* below says. A
 dict, a set and bytes are refused: the first two hold no children in an
 order, and bytes are not text. Two elements are equal when they hold
 equal children and state the same, each declaration as it is read:
@@ -1784,7 +1787,9 @@ live. Every frame of a still is painted as vectors, and so is every
 frame after one drawn other than live.
 
 `tree.counts` is the work the tree did since it was made, as a
-`sigil.elements.Counts`: how many times an element was `stated` (styled
+`sigil.elements.Counts`: how many children were `paired` with those mounted
+before (of each list gone through, as many as the longer of the two has),
+how many times an element was `stated` (styled
 by the rules that match it, brought to units and told to the layout),
 the layout `arranged`, an element that had anything of its own drawn was
 `recorded` (once in a painting, however many of its parts were), and one
@@ -2503,15 +2508,86 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
   `background=computed(lambda: ...)`. A step of `paint=` is not given for a
   value: it is run at every painting of the tree, so one that calls a signal
   itself shows what it holds then.
-- *Children.* A signal is not a child, and `box(items)` for a signal of a
-  list is refused. A list that grows is described again, with each child
-  keyed, and its children may follow signals.
 - *What is said once*: a `key`, a `stylesheet`, a rule's own declarations,
   which steps `paint=` lists, the options of a text (`text_wrap`, `move`), the
   fields of a `layout=` object, the stops of a gradient and the parts of a
   `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
   answers the whole gradient or shadow is followed:
   `background=computed(lambda: linear_gradient(low(), "#000000"))`.
+
+### A child that is a signal or a computed
+
+A signal or a computed stands among the children of an element too, or is
+the whole of what `tree.render` is given. Its value is whatever a child may
+be: an element, text, a number, `None` for nothing, or a list of these. When
+it changes, the tree brings the children it stands for up to it, and looks
+at nothing beside them:
+
+```python
+from sigil.elements import Tree, box, text
+from sigil.signals import computed, signal
+
+names = signal(["Kick", "Snare"])
+clipping = signal(False)
+
+tree = Tree(480, 180, padding=24, gap=12, background="#101820", color="#e6edf3")
+tree.render(box(
+    text("Channels"),
+    computed(lambda: [text(name, key=name) for name in names()]),
+    computed(lambda: box(text("Too loud"), key="alarm", background="#5a1420",
+                         transition="opacity 300ms", starting_style={"opacity": 0}, ending_style={"opacity": 0})
+             if clipping() else None),
+    text("Master"),
+    key="page",
+))
+kick = tree.find("Kick")
+names.set(["Hat", "Kick", "Snare"])
+clipping.set(True)
+assert tree.find("alarm") and tree.find("Kick") is kick
+assert [child.key for child in tree.find("page").children] == [None, "Hat", "Kick", "Snare", "alarm", None]
+```
+
+**What happens when it changes.** The write only marks the child, and runs
+no function of the sketch's. Before the tree next lays out or paints, is
+told the time or is asked where something is or for a key, each marked child
+is read once, those nearest the root first, and one in an element that goes
+with that is not read. What it answers is described as `tree.render`
+describes the whole: an element that is another is stated, what has come is
+mounted and plays its `starting_style`, and what has gone plays its
+`ending_style` first. A value that is the very same object, and an item of a
+list that is the very one it held at its start or its end, is not looked
+into. An empty one keeps its place, so what comes stands between the same
+siblings.
+
+**Which element is which.** Within one live child, elements are matched as in
+any list: by `key`, or in order by kind. One with a `key` that comes back while
+it is leaving is the same element and turns back. No element is ever matched
+with one of another live child, whatever its key, so to move an element between
+two lists have one computed answer both. A live child is itself the same one
+wherever the very same signal or computed is given again; those written inline,
+which are new in every description, are matched in order. So a sketch that
+describes its whole tree in every frame may use live children in it, and what
+they hold stays.
+
+**What was set** on an element with `placed.set` outlasts a change of a live
+child beside it. It lasts, for an element that a live child holds, until that
+one is read again.
+
+**A stylesheet** stated on what comes is in force there and in what it holds,
+and is gone with it.
+
+**Several may be nested.** The list a computed answers may hold further signals
+and computeds. Give each row of a long list one of its own, and a change to one
+row reads that row alone.
+
+**A value it cannot take**, a function that raises, and anything in what comes
+that is refused, however deep, change nothing: the tree goes on showing the
+children it had, each still the same mounted element, and the next change is
+read as any other. The error comes out of what asked and names the element and
+the signal. A generator is refused, since it would run after the computed has
+finished and what it reads would not be followed: answer a list. A function
+that is not a computed is refused too: `box(lambda: ...)` is
+`box(computed(lambda: ...))`.
 
 ### The house's pieces: `sigil.kit`
 

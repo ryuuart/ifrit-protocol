@@ -11,8 +11,9 @@ small boxes, of which one changes each frame, none large enough or full
 enough to be worth much on its own; another a list far longer than the
 surface, scrolled by whole pixels or between them; another a page of
 panels full of small print, drawn at two pixels a unit, of which one
-changes; and the last rows of labels, at two sizes, each a short text by
-itself and every one of them another in each frame. Each case is what a sketch does in
+changes; another rows of labels, at two sizes, each a short text by
+itself and every one of them another in each frame; and the last one flat
+list of records. Each case is what a sketch does in
 one frame: describes the same tree again, renders the very same
 elements, renders them in a box whose own step paints each row by itself
 (``one by one``) or all of them with a setting of its own in force (``under
@@ -24,7 +25,13 @@ frames ago (``texts that come back``); or, with no new description, states one f
 with ``placed.set``, always the first card's or each card's in turn, a
 different one every frame, moves one element by its offset, or writes the
 signal that one card's fill or one text follows (``a live fill``, ``a live
-text``), whose element the tree states again as it lays out. The card whose
+text``), whose element the tree states again as it lays out. ``a child in``
+and ``a child out`` write the signal that a computed among the page's rows
+reads, which mounts one box after them or lets it go; ``one row by its own
+signal`` the signal of one record of the list, each a computed of its own;
+and ``a list cleared`` empties the signal of a list that holds every record.
+What these three need put back is put back and painted before each frame,
+outside of what is timed and counted. The card whose
 width changes does not shrink, so its row has it at the width it states.
 After a few frames of warm-up, every stage of a frame is timed apart:
 building the description (``describe``), ``tree.render`` (for the
@@ -69,7 +76,7 @@ import time
 import sigil
 from sigil import Frame, Session, compositor
 from sigil.elements import Shadow, Tree, box, paint, row, rule, text
-from sigil.signals import signal
+from sigil.signals import computed, signal
 
 STYLESHEET = [
     rule(":root", font_size="10pt", color="#e6edf3"),
@@ -123,10 +130,20 @@ def labels(rows, columns, label=lambda line, column: f"{line}.{column}"):
             for line in range(rows)]
 
 
+def record(line, value):
+    return row(text(f"record {line}"), text(value), key=f"row {line}", height=5, flex_shrink=0, font_size=4,
+               background="#1c2430")
+
+
+def records(rows, columns):
+    """One flat list of rows, far longer than the surface."""
+    return [record(line, line) for line in range(rows)]
+
+
 # Each by name, with its rows, its columns and the pixels a unit it is drawn at.
 SCENES = [("cards", cards, 16, 4, 1.0), ("cards", cards, 40, 16, 1.0), ("boxes", boxes, 44, 76, 1.0),
           ("list", lines, 300, 2, 1.0), ("panels", panels, 5, 8, 2.0), ("labels", labels, 32, 20, 1.0),
-          ("labels", labels, 64, 40, 1.0)]
+          ("labels", labels, 64, 40, 1.0), ("records", records, 1000, 1, 1.0)]
 WARM_UP = 3
 SETTLED = 12                # a live tree has the textures it will show once this many frames show no more
 LONGEST = 200               # and is taken to after this many
@@ -183,6 +200,43 @@ def live_text():
     return case
 
 
+def described_once(description, write, rest=None):
+    """A case that describes a tree in the first frame and from then on has ``write`` change it, handed the frame's number.
+
+    ``rest`` puts back what the write is to change, before each frame.
+    """
+    def case(number, first):
+        if number == 0:
+            return description
+        write(number)
+
+    def rested(tree):
+        rest()
+        tree.paint()
+    case.rested = rest and rested
+    return case
+
+
+def a_child(scene, rows, columns, comes):
+    """A case in which a box after the rows of a scene comes, or goes."""
+    is_open = signal(not comes)
+    panel = computed(lambda: box(key="panel", height=8, background="#efb87e") if is_open() else None)
+    return described_once([*scene(rows, columns), panel], lambda number: is_open.set(comes), lambda: is_open.set(not comes))
+
+
+def a_row_of_its_own(rows):
+    """A case that writes the signal of one record, each of which is a computed."""
+    values = [signal(line) for line in range(rows)]
+    return described_once([computed(lambda line=line: record(line, values[line]())) for line in range(rows)],
+                          lambda number: values[rows // 2].set(f"{number} written"))
+
+
+def a_list_cleared(rows):
+    """A case that empties a signal of the whole list."""
+    listed, full = signal(()), records(rows, 1)
+    return described_once([listed], lambda number: listed.set(()), lambda: listed.set(full))
+
+
 def cases(scene, rows, columns):
     """Each case of a scene by name: the very description rendered every frame, or a function of the frame's number and
     the first card mounted.
@@ -195,8 +249,12 @@ def cases(scene, rows, columns):
                 for doing, step in (("scrolled", 1), ("scrolled between", 0.37))}
     if scene in (boxes, panels):
         return {"set a fill": lambda number, first: first.set(background=ink(number)),
-                "a live fill": live_fill()}
+                "a live fill": live_fill(),
+                **({"a child in": a_child(scene, rows, columns, True), "a child out": a_child(scene, rows, columns, False)}
+                   if scene is boxes else {})}
 
+    if scene is records:
+        return {"one row by its own signal": a_row_of_its_own(rows), "a list cleared": a_list_cleared(rows)}
     if scene is labels:
         return {"every text": lambda number, first: labels(rows, columns, lambda line, column: f"{line}.{column} {number}"),
                 "texts that come back": lambda number, first: labels(
@@ -223,6 +281,8 @@ def cases(scene, rows, columns):
         "set a fill": lambda number, first: first.set(background=ink(number)),
         "a live fill": live_fill(),
         "a live text": live_text(),
+        "a child in": a_child(scene, rows, columns, True),
+        "a child out": a_child(scene, rows, columns, False),
         "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
         "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(background=ink(number)),
     }
@@ -254,7 +314,7 @@ def frame(tree, case, number, first):
 STAGES = ("describe", "render", "lay_out", "paint")
 WHOLE = ("frame", "p95", "first", "device", "vectors", "worst", "live", "still")
 DRAWN = WHOLE[3:]
-COUNTS = ("stated", "arranged", "recorded", "kept", "textured")
+COUNTS = ("paired", "stated", "arranged", "recorded", "kept", "textured")
 WIDTH, HEIGHT = 1280, 720
 
 
@@ -283,11 +343,14 @@ class Showing:
                 return self.tree
 
         self.session, self.number, self.textured, self.scale = Session(Shown), 0, 0, scale
+        self.rested = getattr(case, "rested", None)
         # One pixel of another frame read back waits for everything drawn before it.
         self.finish = Frame(1, 1, 0.0, 0, {}, compositor.solid("#000000"))
 
     def frame(self, target):
         """The next frame, drawn to ``target`` and finished: the nanoseconds of drawing it, and of all of it."""
+        if self.rested is not None and self.session.instance:
+            self.rested(self.session.instance.tree)
         before = self.session.instance.tree.counts.textured if self.session.instance else 0
         began = time.perf_counter_ns()
         shown = self.session.frame(self.number / self.session.settings.fps)
@@ -344,20 +407,26 @@ def measure(name, scene, rows, columns, scale, only=None):
         tree = scene_tree(scene, rows, columns)
         tree.paint()
         first = tree.find("row 0").children[0]
+        rested = getattr(case, "rested", None) or (lambda tree: None)
         opening = frame(tree, case, 0, first)
         for number in range(1, WARM_UP):
+            rested(tree)
             frame(tree, case, number, first)
-        timed, before, began = [], tree.counts, time.perf_counter()
+        timed, counts, began = [], dict.fromkeys(COUNTS[:-1], 0), time.perf_counter()
         while len(timed) < FRAMES[1] and (len(timed) < FRAMES[0] or time.perf_counter() - began < SECONDS):
+            rested(tree)
+            before = tree.counts
             timed.append(frame(tree, case, WARM_UP + len(timed), first))
-        moved = tree.counts - before
+            moved = tree.counts - before
+            for count in counts:
+                counts[count] += getattr(moved, count)
         medians = {stage: None if timed[0][stage] is None else statistics.median(one[stage] for one in timed) / 1000
                    for stage in STAGES}
         whole = sorted(sum(one[stage] or 0 for stage in STAGES) for one in timed)
         medians["frame"] = statistics.median(whole) / 1000
         medians["p95"] = whole[min(len(whole) - 1, len(whole) * 19 // 20)] / 1000
         medians["first"] = sum(opening[stage] or 0 for stage in STAGES) / 1000
-        counts = {count: getattr(moved, count) / len(timed) for count in COUNTS[:-1]}
+        counts = {count: moved / len(timed) for count, moved in counts.items()}
         drawn, counts["textured"] = (on_device(scene, rows, columns, scale, case) if sigil.has_device()
                                      else (dict.fromkeys(DRAWN), None))
         medians.update(drawn)

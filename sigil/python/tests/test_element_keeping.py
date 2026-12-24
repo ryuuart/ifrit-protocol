@@ -190,7 +190,7 @@ def test_of_a_description_that_changes_one_element_only_that_element_is_stated()
     before = tree.counts
     tree.render(cards(background="#ff0000"))
     tree.lay_out()
-    assert tree.counts - before == Counts(stated=1)
+    assert tree.counts - before == Counts(paired=6, stated=1)
     assert tree.find("a").own["background"] == "#ff0000"
 
     # The card that was red is described without its fill again, and one text in the next is other text,
@@ -198,7 +198,7 @@ def test_of_a_description_that_changes_one_element_only_that_element_is_stated()
     before = tree.counts
     tree.render(cards({"b": "Card B"}))
     tree.lay_out()
-    assert tree.counts - before == Counts(stated=2, arranged=1)
+    assert tree.counts - before == Counts(paired=8, stated=2, arranged=1)
     assert (tree.find("b").children[0].text.text, tree.find("a").own["background"]) == ("Card B", "#203040")
 
 
@@ -214,7 +214,7 @@ def test_the_very_element_mounted_given_again_is_passed_over_with_everything_in_
     compared.clear()
     before = tree.counts
     tree.render([held, text("two", key="other")])
-    assert tree.counts - before == Counts(stated=1)
+    assert tree.counts - before == Counts(paired=2, stated=1)
     assert not {id(element) for element in compared} & {id(held), *(id(child) for child in held.children)}
 
     # An element in it stated anew is brought back to what the very same element describes.
@@ -255,7 +255,7 @@ def test_a_part_described_again_as_it_is_mounted_is_not_gone_through(monkeypatch
 
     # Only what holds the text that changed is: the surface, the box, the row and the card. The text says another thing.
     tree.render(described({"b": "Changed"}))
-    assert (compared, tree.counts - before) == ([None, "cards", None, "b"], Counts(stated=1))
+    assert (compared, tree.counts - before) == ([None, "cards", None, "b"], Counts(paired=8, stated=1))
     assert tree.find("b").children[0].text.text == "Changed"
 
 
@@ -312,7 +312,7 @@ def test_a_value_that_cannot_be_compared_differs_and_leaves_what_is_beside_it_as
             again = odd()
             tree.render(box(again, cards()))
             # Stated again as it is not known to be the same, and nothing else is.
-            assert (tree.counts - before, tree.find("odd").element is again) == (Counts(stated=1), True), number
+            assert (tree.counts - before, tree.find("odd").element is again) == (Counts(paired=3, stated=1), True), number
 
 
 def test_an_element_kept_and_given_again_is_known_with_nothing_of_it_compared_whatever_was_mounted_before_it():
@@ -503,13 +503,13 @@ def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_n
     # Its type: the text in it is stated, and an em in it is times the new size.
     before = tree.counts
     tree.render(described(size=20))
-    assert tree.counts - before == Counts(stated=2)
+    assert tree.counts - before == Counts(paired=3, stated=2)
     assert tree.find("inside").inherited["letter_spacing"] == 10
 
     # Its stylesheet: what is in it is matched by the new rules.
     before = tree.counts
     tree.render(described(size=20, stylesheet=[rule("text", color="#ff0000")]))
-    assert tree.counts - before == Counts(stated=2)
+    assert tree.counts - before == Counts(paired=3, stated=2)
     assert (tree.find("inside").color, tree.find("beside").color) == ("#ff0000", "#000000")
 
 
@@ -565,7 +565,7 @@ def test_a_layout_is_asked_to_arrange_when_its_stated_does_not_say_nothing_moved
         # A fill moves nothing under the box layout; a layout that says nothing may have moved anything.
         tree.render([box(key="a", background="#ff0000"), box(key="b")])
         tree.lay_out()
-        assert tree.counts - before == Counts(stated=1, arranged=arranged), layout
+        assert tree.counts - before == Counts(paired=2, stated=1, arranged=arranged), layout
 
 
 def test_find_answers_the_first_in_the_trees_order_as_elements_are_mounted_let_go_and_reordered():
@@ -711,7 +711,7 @@ def test_after_a_change_what_changed_is_recorded_and_the_rest_is_painted_from_wh
         before = tree.counts
         tree.render(cards(background=fill))
         tree.paint()
-        assert tree.counts - before == Counts(stated=1, recorded=1, kept=4), fill
+        assert tree.counts - before == Counts(paired=6, stated=1, recorded=1, kept=4), fill
 
 
 def test_a_change_to_a_still_tree_records_what_changed_alone_the_first_time_too():

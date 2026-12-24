@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType, MethodType
-from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
+from typing import Any, Callable, Iterable, Iterator, Literal, Mapping, Sequence
 
 from sigil.glyphs import Move, Piece
+from sigil.signals import Computed, Signal
 from . import border, covering, following, style, transition, variable
 from . import span as spans
 from .asked import live, told
@@ -39,7 +40,10 @@ class Element:
     lists and generators, which are opened; ``None``, ``True`` and ``False``
     are nothing, so ``condition and child`` is a child or nothing. A dict,
     a set and bytes are refused: the first two are not children in an
-    order, and bytes are not text.
+    order, and bytes are not text. A signal or a computed is a child too,
+    held as it is, and stands for whatever its value is of all these: a
+    tree has the present ones there, and brings those alone up to date when
+    the value changes.
 
     ``key`` names the element among its siblings: across descriptions the
     element with a key is the same one wherever it moves, and a tree
@@ -86,10 +90,11 @@ class Element:
     """
 
     __slots__ = ("kind", "children", "key", "classes", "stylesheet", "content", "options", "painters",
-                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole")
+                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole",
+                 "_opens")
 
     kind: Kind
-    children: tuple[Element, ...]
+    children: tuple[Element | Signal | Computed, ...]
     key: Any
     classes: frozenset[str]
     stylesheet: Stylesheet | None
@@ -196,6 +201,7 @@ class Element:
         stated.content, stated.options = self.content, self.options
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._declared, stated._typed, stated._whole = self._declared, self._typed, self._whole
+        stated._opens = self._opens
         stated._unresolved = self._unresolved or relative
         stated._varies = varies
         stated._asked = [*(self._asked or ()), *asked] if asked else self._asked
@@ -521,14 +527,18 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                        classes=classes, stylesheet=stylesheet, **given, **declared)
     element.kind = kind
     # Children that are all elements are held in the tuple they were given in.
+    opens = False
     if children:
         for child in children:
             if child.__class__ is not _Made and child.__class__ is not _Following:
                 gathered: list = []
                 _gather(children, gathered)
                 children = tuple(gathered)
+                opens = not following.FOLLOWED.isdisjoint(map(type, gathered))
                 break
     element.children = children or ()
+    # Whether one of them is a signal or a computed, which a tree opens.
+    element._opens = opens
     if key is not None:
         try:
             hash(key)
@@ -640,11 +650,12 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # wholes are compared by the interpreter alone, each part by identity
     # before equality, so a child that is the same element is not looked
     # into. What is told apart by ``id`` is held by the element for as long
-    # as the whole is.
+    # as the whole is. A child that is live is told by which it is.
     element._whole = (kind, key, content if content.__class__ in _COMPARED else id(content), element.classes,
                       element.stylesheet, element.options, element._declared, asked, layout,
                       element.painters and [told(step) for step in element.painters],
-                      [child._whole for child in children] if children else None)
+                      None if not children else [child._whole for child in children] if not opens else
+                      [child if child.__class__ in following.FOLLOWED else child._whole for child in children])
     # Made: from here on it refuses to change.
     element.__class__ = made
     return element
@@ -662,7 +673,7 @@ def _undeclared(kind: Kind, children: tuple, content: str | None, options, key, 
     element.classes = named = _NO_CLASSES if classes is None else _CLASSES[classes] or class_names(classes)
     element.stylesheet = element.painters = element._typed = element._asked = None
     element._declared = element._settings = element._own = element._inherited = style.NOTHING
-    element._unresolved, element._varies = False, 0
+    element._unresolved, element._varies, element._opens = False, 0, False
     element._whole = (kind, key, content, named, None, options, style.NOTHING, None, None, None,
                       [child._whole for child in children] if children else None)
     element.__class__ = _Made
@@ -691,9 +702,16 @@ def _steps(paint) -> tuple[Step, ...] | None:
     return steps
 
 
-def _gather(children, gathered: list) -> None:
+def opened(value) -> tuple:
+    """The children that the value of a live child is, as an element holds them: a further live child as it is."""
+    gathered: list = []
+    _gather((value,), gathered, True)
+    return tuple(gathered)
+
+
+def _gather(children, gathered: list, read: bool = False) -> None:
     """Adds children as given to ``gathered``: lists and generators opened, ``None``, ``True`` and ``False`` dropped,
-    text made a text."""
+    text made a text. With ``read`` they are the value of a live child, where a generator would run too late."""
     for child in children:
         if child.__class__ is _Made:
             gathered.append(child)
@@ -703,13 +721,17 @@ def _gather(children, gathered: list) -> None:
             gathered.append(text(child))
         elif isinstance(child, _UNORDERED):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
-        elif isinstance(child, Iterable):
-            _gather(child, gathered)
-        elif child.__class__ is _Following:
+        elif child.__class__ is _Following or child.__class__ in following.FOLLOWED:
             gathered.append(child)
-        elif child.__class__ in following.LIVE:
-            raise TypeError(f"a child is an element, text or a list of them, not {child!r}: text(...) shows the value of "
-                            f"a signal, and children that change are described again")
+        elif isinstance(child, Iterable):
+            if read and isinstance(child, Iterator):
+                raise TypeError(f"a signal or a computed that is a child answers an element, text or a list of them, "
+                                f"not {child!r}, which runs after the function has finished, so that nothing it reads "
+                                f"is followed: answer a list, such as [text(name) for name in names]")
+            _gather(child, gathered, read)
+        elif callable(child):
+            raise TypeError(f"a child is an element, text or a list of them, not {child!r}: call it, or to have what it "
+                            f"answers followed wrap it, computed(...)")
         else:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
 

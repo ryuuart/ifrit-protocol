@@ -24,7 +24,7 @@ from typing import Any
 
 from sigil.signals import Computed, Signal, Watcher
 
-__all__ = ["Following", "LIVE", "Part", "bound", "holds", "refused", "sources"]
+__all__ = ["FOLLOWED", "Following", "LIVE", "Part", "bound", "failed", "holds", "refusal", "refused", "sources"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,8 +44,10 @@ class Part:
         return repr(self.value)
 
 
+#: The classes of what is followed.
+FOLLOWED = frozenset({Signal, Computed})
 #: The classes of values that are live.
-LIVE = frozenset({Signal, Computed, Part})
+LIVE = FOLLOWED | {Part}
 
 # The classes of values that hold nothing, and of those that hold parts in an order.
 _PLAIN = frozenset({str, int, float, bool, type(None)})
@@ -100,15 +102,20 @@ def bound(value, values: Mapping):
 
 def refused(element, followed: Iterable[Signal | Computed], problem: Exception) -> Exception:
     """``problem`` as what some signals an element follows came to, naming it and what each is given for."""
+    return refusal(_where(element, followed), problem)
+
+
+def refusal(where: str, problem: Exception) -> Exception:
+    """``problem`` as an error that says ``where`` first: of its own class where it refuses a value."""
     for kind in (TypeError, ValueError):
         if isinstance(problem, kind):
-            return kind(f"{_where(element, followed)}: {problem}")
-    return _raised(element, followed, problem)
+            return kind(f"{where}: {problem}")
+    return failed(where, problem)
 
 
-def _raised(element, followed: Iterable[Signal | Computed], problem: Exception) -> RuntimeError:
+def failed(where: str, problem: Exception) -> RuntimeError:
     """An error of code that is not the package's, which is no refusal of a value whatever its class."""
-    raised = RuntimeError(f"{_where(element, followed)}: {type(problem).__name__}: {problem}")
+    raised = RuntimeError(f"{where}: {type(problem).__name__}: {problem}")
     raised.__cause__ = problem
     return raised
 
@@ -156,7 +163,7 @@ class Following:
         try:
             value = self.watchers[source].read()
         except Exception as problem:
-            raise _raised(self.described, (source,), problem)
+            raise failed(_where(self.described, (source,)), problem)
         if holds(value):
             raise refused(self.described, (source,), TypeError(
                 "a signal holds a value and not another signal: have a computed read it"))
@@ -180,6 +187,13 @@ class Following:
             return None
         self.described, self.present = element, element._present(self.values)
         return self.present
+
+    def standing(self) -> tuple:
+        """What it shows now, for :meth:`stand` to give back."""
+        return (self.described, self.present, self.values)
+
+    def stand(self, standing: tuple) -> None:
+        self.described, self.present, self.values = standing
 
     def close(self, keeping: Following | None = None) -> None:
         """Watches no more, but for the signals that ``keeping`` watches by the same watchers."""

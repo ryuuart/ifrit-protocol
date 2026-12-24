@@ -7,7 +7,9 @@ without is the next of its kind, and what is no longer described is let
 go, at once or when it has changed to what it states for its leaving. An
 element is a value, so one equal to the element mounted, under what the
 element it is in passed down before, is passed over with everything in
-it, and one equal in all but what it holds is not stated again. What
+it, and one equal in all but what it holds is not stated again. A child
+that is a signal or a computed is a stretch of children of its own, and is
+the only thing looked at when its value changes. What
 an element states takes time to change, the tree changes as it is told the
 time, which is the time of each frame it is painted in. It decides nothing
 else. Where each element stands it asks of its
@@ -23,6 +25,7 @@ import dataclasses
 import math
 from contextlib import suppress
 from functools import partial
+from reprlib import Repr
 from typing import Iterator
 
 from sigil import _native
@@ -31,9 +34,11 @@ from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
+from sigil.signals import Watcher
 from . import clean
 from . import outline as outlines
 from . import paint as painting
+from . import slots
 from . import stylesheet as stylesheets
 from . import span as spans
 from . import style
@@ -42,17 +47,19 @@ from . import transform as transforming
 from . import transition as transitions
 from .asked import changeable
 from .border import SIDES
+from .change import Change, Opening
 from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
 from .drawing import Drawing
-from .element import Element, _Following as _Followed, box
-from .following import Following, holds, refused
+from .element import Element, _Following as _Followed, box, opened
+from .following import FOLLOWED, Following, failed, holds, refusal, refused
 from .ink import CURRENT
 from .keyed import Keyed
 from .kind import TEXT
 from .layout import BoxLayout, Layout
 from .placed import Place, Placed
+from .slots import Stretch
 from .style import INHERITED, ROOT
 
 __all__ = ["Tree"]
@@ -126,9 +133,15 @@ class Tree:
         # Whether an element was stated whose ``ending_style`` takes it out of
         # the flow, which stands then where it was last laid out.
         self._pins = False
-        # The signals told of since the element that follows them was last
-        # brought up to them, by that element.
-        self._heard: dict[Placed, dict] = {}
+        # The signals told of since what follows them, an element or a
+        # stretch of one's children, was last brought up to them, by that.
+        self._heard: dict[Placed | Stretch, dict] = {}
+        # The change being taken, until it is accepted or refused.
+        self._change: Change | None = None
+        # The elements that hold others, or in another order, and were not
+        # put in it yet, each with what it holds, or with ``None`` where that
+        # falls into stretches.
+        self._unordered: dict[Placed, list[Placed] | None] = {}
         # The elements asked to be measured anew where that is still to be done.
         self._marked: dict[Placed, None] = {}
         # Whether something the layout reads changed since it last arranged:
@@ -186,7 +199,9 @@ class Tree:
 
         One given a signal or a computed is mounted with its present value.
         A write to it states that element again, and nothing else, before the
-        tree next lays out or paints or is told the time.
+        tree next lays out or paints or is told the time. One that is a
+        child, or the description itself, is the elements its value is, and
+        a write brings those up to what it is then, and nothing beside them.
 
         A render that raises, whatever raised (the description, the
         layout, a kind), leaves nothing mounted: the next description
@@ -203,8 +218,10 @@ class Tree:
             self._wordless = None
             surface = box(description, **self._declared)
             self._rem = self._size
+            self._change = change = Change(False)
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem), 0)[0]
+            self._accept(change, self._decided(change))
             self._watch()
             for placed in self._offsets:
                 if not clean.same(placed._offset, (0.0, 0.0)):
@@ -217,7 +234,7 @@ class Tree:
             self._let_go(error)
             raise
         finally:
-            self._busy = None
+            self._busy = self._change = None
 
     def _let_go(self, error: BaseException) -> None:
         """Lets go of everything mounted and everything the tree keeps of it, telling the layout of each.
@@ -226,17 +243,23 @@ class Tree:
         raises as it lets one go does not stop the rest, and is noted on
         ``error``, the reason they are let go.
         """
+        if self._change is not None:
+            # What was followed before the change and what it began to follow are held by no element now.
+            for watcher in self._change.watching:
+                watcher.close()
+            for before, _ in self._change.followed:
+                if before is not None:
+                    before.close()
         mounted = self._mounted
         self._mounted, self._root, self._keyed, self._offsets, self._stale = {}, None, Keyed(), set(), True
         self._unlocated, self._watched, self._live, self._moving = {}, set(), None, {}
         self._counts = self.counts
         self._drawing = Drawing(self)
-        self._heard, self._marked = {}, {}
+        self._heard, self._marked, self._unordered = {}, {}, {}
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._released, placed._part, placed._past = True, None, None
-            if placed._following is not None:
-                self._follows_now(placed, None)
+            self._unfollow(placed)
             try:
                 self.layout.released(placed)
             except BaseException as problem:
@@ -249,8 +272,7 @@ class Tree:
             raise RuntimeError(f"'{called}' is called from inside {_INSIDE[self._busy]}: a tree is described "
                                f"between its renders, lay-outs and paints, never inside one")
 
-    def _reconcile(self, parent: Placed | None, old: list[Placed], new: list[Element], context: tuple,
-                   level: int) -> list[Placed]:
+    def _reconcile(self, parent: Placed | None, old: list, new, context: tuple, level: int, opens: bool = False) -> list:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
         ``context`` is what it passes down: the type and colour in force in
@@ -259,30 +281,41 @@ class Tree:
         description here and what it holds by :meth:`_describe_children`,
         two calls a level, so that a tree is described as deep as the
         interpreter's recursion allows. ``level`` is how many elements the
-        children are in.
+        children are in. ``opens`` says that some of either may be live, each
+        of which :meth:`_opened` brings up to its value.
+
+        Answered is what each child described is now. What else is to be
+        done, letting go of what is no longer described among it, is noted
+        in the change being taken, and is done by :meth:`_accept`. Until
+        then what is mounted stands in the lists it stood in.
 
         An element no longer described that states an ``ending_style``
         stays among its siblings until it has changed to it. One with a
         key that is described again before then is the same element, and
         turns back from where it is; one without is not looked for.
         """
+        change = self._change
+        returning = change.returning
         # Comparing an element with all it holds goes through what is in it,
         # and where it differs each of those is compared in turn. Below the
         # first levels only those at a level that is a power of two are
         # compared so, and the ones between are gone into, so what lies deep
         # is not compared once for every element it is in.
         whole = level < 5 or not level & (level - 1)
-        before_these = old
         if self._moving and any(placed._leaving for placed in old):
             old = ([placed for placed in old if not placed._leaving]
-                   + [placed for placed in old if placed._leaving and placed.key is not None])
-        was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
-        gone = [placed for placed in left if not (placed._leaving or self._leave(placed))]
-        if gone:
-            self._release(gone)
+                   + [placed for placed in old if placed._leaving
+                      and (placed.__class__ is Stretch or placed.key is not None)])
+        was, left = (slots.paired if opens else pair)(old, new, lambda placed: _identity(placed.element), _identity)
+        if left:
+            change.gone += [placed for placed in left if not placed._leaving]
         result = []
         for element, placed in zip(new, was):
-            if placed is None:
+            first = placed is None
+            if opens and element.__class__ in FOLLOWED:
+                result.append(self._opened(parent, placed, element, context, level))
+                continue
+            if first:
                 placed = Placed(self, element, parent)
                 if element.__class__ is _Followed:
                     element = self._follow(placed, element)
@@ -291,10 +324,18 @@ class Tree:
                 self._keyed.add(placed)
                 self._unlocated[placed] = None
                 self._drawing.mount(placed)
+                change.mounted.append(placed)
                 self.layout.mounted(placed)
                 self._state(placed, None, element, context)
             else:
                 before = placed.element
+                reached = not _unchanged(placed._context, context)
+                if (not placed._leaving and not reached and not placed._altered
+                        and _described_as(placed, element, whole or not element.children)):
+                    result.append(placed)
+                    continue
+                if returning:
+                    self._note(placed)
                 if placed._leaving:
                     if element.__class__ is _Followed:
                         element = self._follow(placed, element)
@@ -303,14 +344,11 @@ class Tree:
                         self._keyed.add(each)
                     self._keyed.reordered()
                     self._state(placed, before, element, context)
-                elif not _unchanged(placed._context, context):
+                elif reached:
                     if element.__class__ is _Followed or placed._following is not None:
                         element = self._follow(placed, element)
                     placed.element = element
                     self._state(placed, before, element, context)
-                elif not placed._altered and _described_as(placed, element, whole or not element.children):
-                    result.append(placed)
-                    continue
                 elif element.kind is TEXT and self._reworded(placed, before, element):
                     pass
                 elif before._alike(element):
@@ -334,11 +372,67 @@ class Tree:
                         element = self._follow(placed, element)
                     placed.element = element
                     self._state(placed, before, element, context)
-            self._describe_children(placed, element, level)
+            self._describe_children(placed, element, level, first)
             result.append(placed)
-        if self._moving and any(placed._leaving for placed in before_these):
-            return self._with_leaving(before_these, result, context)
         return result
+
+    def _opened(self, owner: Placed, stretch: Stretch | None, source, context: tuple, level: int,
+                trimming: bool = False) -> Stretch:
+        """Brings the children of ``owner`` that a live child stands for up to its value, and answers their stretch.
+
+        ``stretch`` is what the live child was, or ``None`` for one that is
+        new. It is read where it was told of since or follows another
+        source. With ``trimming`` nothing about the owner is another, so of
+        what the value holds only what lies between the items that are the
+        very ones held at its start and its end is paired. What was set on
+        an element of the stretch lasts until it is read again, as what is
+        set on any lasts until it is described again.
+        """
+        change = self._change
+        first = stretch is None
+        if first:
+            stretch = Stretch(owner)
+        watcher, value, heard = stretch.watcher, stretch.value, self._heard.pop(stretch, None)
+        if heard is not None:
+            change.heard.append((stretch, heard))
+        try:
+            if watcher is None or stretch.source is not source:
+                watcher = Watcher(source, partial(self._hear, stretch, source))
+                change.watching.append(watcher)
+                heard = {source: None}
+            if heard is not None:
+                try:
+                    value = watcher.read()
+                except Exception as problem:
+                    change.named = failed(_standing_in(owner, source), problem)
+                    raise change.named
+            items = stretch.items if value is stretch.value else opened(value)
+            held = stretch.held
+            if trimming:
+                standing = [each for each in held if not each._leaving]
+                start, end = slots.alike(stretch.items, items, standing, owner._altered)
+                last = len(standing) - end
+                between = standing[start:last] + [each for each in held if each._leaving]
+                coming = items[start:len(items) - end]
+                self._counts.paired += max(len(between), len(coming))
+                result = [*standing[:start], *self._reconcile(owner, between, coming, context, level, True),
+                          *standing[last:]]
+            else:
+                if not first:
+                    self._counts.paired += max(len(held), len(items))
+                result = self._reconcile(owner, held, items, context, level, True)
+        except (RecursionError, MemoryError):
+            raise
+        except Exception as problem:
+            if problem is not change.named:
+                # An error that comes from further in says already which live child it is of.
+                change.named = refusal(_standing_in(owner, source), problem)
+                raise change.named from problem
+            raise
+        if result != held:
+            change.levels.append((stretch, held, result))
+        change.openings.append(Opening(stretch, source, watcher, value, items))
+        return stretch
 
     def _reworded(self, placed: Placed, before: Element, element: Element) -> bool:
         """States an element again of which only the words are others, or answers ``False`` and does nothing.
@@ -386,24 +480,144 @@ class Tree:
         self._drawing.mark(placed, _native.Tree.CONTENT)
         return True
 
-    def _with_leaving(self, before: list[Placed], described: list[Placed], context: tuple) -> list[Placed]:
-        """The described elements with those leaving among them, each after the sibling it stood after ``before``."""
-        places = {placed: index for index, placed in enumerate(described)}
-        after: dict[int, list[Placed]] = {}
-        place = -1
-        for placed in before:
-            if placed._leaving:
-                after.setdefault(place, []).append(placed)
-                if not _unchanged(placed._context, context):
-                    self._state(placed, placed.element, placed.element, context)
-                    self._state_inside(placed)
+    # -- the end of a change -------------------------------------------------------
+
+    def _note(self, placed: Placed) -> None:
+        self._change.note(placed, placed in self._watched, placed in self._moving)
+
+    def _note_inside(self, placed: Placed) -> None:
+        for inside in placed.children:
+            self._note(inside)
+            self._note_inside(inside)
+
+    def _decided(self, change: Change) -> tuple[list[Placed], list[Placed]]:
+        """States what a change has leave, and answers those elements and the ones to let go at once.
+
+        It is the last of a change that may be refused. What leaves already
+        is stated again too where what reaches it is another.
+        """
+        leaving, gone = [], []
+        for each in change.gone:
+            for placed in slots.flat((each,)):
+                if not placed._leaving:
+                    if change.returning:
+                        self._note(placed)
+                    (leaving if self._leave(placed) else gone).append(placed)
+        if self._moving:
+            dropped, at_once = {each for each in change.gone if each.__class__ is Stretch}, set(gone)
+            for holder, before, _ in change.levels:
+                context = self._context_of(holder.owner if holder.__class__ is Stretch else holder)
+                for placed in slots.leaving(before, dropped):
+                    if placed not in at_once and not _unchanged(placed._context, context):
+                        if change.returning:
+                            self._note(placed)
+                            self._note_inside(placed)
+                        self._state(placed, placed.element, placed.element, context)
+                        self._state_inside(placed)
+        return leaving, gone
+
+    def _accept(self, change: Change, decided: tuple[list[Placed], list[Placed]], waiting: Placed | None = None) -> None:
+        """Has a change stand, nothing of which was refused: lets go of what is gone and puts the rest in order.
+
+        The order of ``waiting`` is left to be sent, where more of what it
+        holds is about to change.
+        """
+        leaving, gone = decided
+        for before, following in change.followed:
+            if before is not None:
+                before.close(following)
+        for stretch, source, watcher, value, items in change.openings:
+            if stretch.watcher is not None and stretch.watcher is not watcher:
+                stretch.watcher.close()
+            stretch.source, stretch.watcher, stretch.value, stretch.items = source, watcher, value, items
+            stretch._leaving = False
+        for placed in leaving:
+            # What it follows is no longer the sketch's to keep, so it leaves as it is. Each is to be looked at should
+            # it be described again, when it follows what it is given then.
+            for each in self._walk(placed):
+                self._unfollow(each)
+                each._altered, each._given = True, None
+                self._keyed.remove(each)
+        if gone:
+            self._release(gone)
+        dropped = [each for each in change.gone if each.__class__ is Stretch]
+        if dropped:
+            for stretch in slots.stretches(dropped):
+                self._shut(stretch)
+                stretch._leaving = True
+            # Those that hold nothing on its way out are gone with this.
+            staying = set(slots.without(dropped, set(gone)))
+            for stretch in dropped:
+                stretch._leaving = stretch in staying
+        for holder, before, result in change.levels:
+            held = slots.woven(before, result) if any(each._leaving for each in before) else result
+            if holder.__class__ is Stretch:
+                holder.held, owner, children = held, holder.owner, None
             else:
-                place = places.get(placed, place)
-        result = after.get(-1, [])
-        for index, placed in enumerate(described):
-            result.append(placed)
-            result.extend(after.get(index, ()))
-        return result
+                owner, children = holder, held
+                holder._held = None
+                if any(each.__class__ is Stretch for each in held):
+                    holder._held, children = held, None
+            self._unordered[owner] = children
+        if change.levels or leaving:
+            self._keyed.reordered()
+        self._put_in_order(waiting)
+
+    def _put_in_order(self, waiting: Placed | None = None) -> None:
+        """Has each element that holds others now, or in another order, hold them, and tells whatever keeps an order."""
+        try:
+            for placed in [placed for placed in self._unordered if placed is not waiting]:
+                children = self._unordered.pop(placed)
+                if children is None:
+                    children = slots.flat(placed._held)
+                # Placed elements compare by identity, so this says whether any child is another or in another place.
+                if children != placed.children:
+                    placed.children = children
+                    self._drawing.order(placed)
+                    # Whatever is mounted or let go changes the children of the
+                    # element it is in, so this is where the layout learns of it.
+                    self.layout.ordered(placed)
+                    self._keyed.reordered()
+                    self._stale = True
+        except BaseException as error:
+            # The layout has part of the order and part not.
+            self._let_go(error)
+            raise
+
+    def _put_back(self, change: Change, error: BaseException) -> None:
+        """Has everything a refused change touched stand as it did, and lets go of what was mounted for it.
+
+        Should the layout refuse to have that back too, everything is let go.
+        """
+        try:
+            for watcher in change.watching:
+                watcher.close()
+            for before, following in change.followed:
+                if following is not None:
+                    following.close(before)
+            mounted = set(change.mounted)
+            self._drawing.release([placed for placed in change.mounted if placed.parent not in mounted])
+            for placed in reversed(change.mounted):
+                self._forgotten(placed)
+            for placed, refused, remeasured, leaves, watched, moving in change.returned():
+                if leaves:
+                    for each in self._walk(placed):
+                        self._keyed.remove(each)
+                (self._watched.add if watched else self._watched.discard)(placed)
+                if moving:
+                    self._moving[placed] = None
+                else:
+                    self._moving.pop(placed, None)
+                self.layout.stated(placed, refused)
+                if remeasured:
+                    self.layout.remeasure(placed)
+                self._drawing.mark(placed, clean.EVERY)
+                self._drawing.stated(placed)
+                self._drawing.moved(placed)
+            self._stale = True
+        except BaseException as problem:
+            error.add_note(f"having the tree back as it was, the layout raised {problem!r}, so everything is let go")
+            self._let_go(error)
 
     def _leave(self, placed: Placed) -> bool:
         """Has an element no longer described change to its ``ending_style``; ``False`` when nothing of it would."""
@@ -414,49 +628,43 @@ class Tree:
         if ending.get("position") in ("absolute", "fixed"):
             placed._pinned = _pinned(placed, ending, self.layout.settings())
         self._state(placed, placed.element, placed.element, placed._context)
-        if placed._changing is None or not placed._changing.under_way:
-            return False
-        # What it follows is no longer the sketch's to keep, so it leaves as it is. Each is to be looked at should
-        # it be described again, when it follows what it is given then.
-        for each in self._walk(placed):
-            if each._following is not None:
-                self._follows_now(each, None)
-            each._altered, each._given = True, None
-            self._keyed.remove(each)
-        self._keyed.reordered()
-        return True
+        return placed._changing is not None and placed._changing.under_way
 
     # -- what follows a signal -----------------------------------------------------
 
-    def _hear(self, placed: Placed, source) -> None:
-        """Notes, inside the write that did it, that a signal an element follows may have changed."""
-        self._heard.setdefault(placed, {})[source] = None
+    def _hear(self, follows: Placed | Stretch, source) -> None:
+        """Notes, inside the write that did it, that a signal an element or a stretch follows may have changed."""
+        self._heard.setdefault(follows, {})[source] = None
         if not self._stale:
             self._stale = _HEARD
 
-    def _hear_again(self, placed: Placed, heard) -> None:
+    def _hear_again(self, follows: Placed | Stretch, heard) -> None:
         """Notes as told of what was taken to be read and is still to be."""
         for source in heard:
-            self._hear(placed, source)
+            self._hear(follows, source)
 
     def _follow(self, placed: Placed, element: Element) -> Element:
-        """Has a mounted element follow the signals of ``element`` in place of its own, and answers the one to mount.
+        """Has an element follow, once the change is accepted, the signals of ``element`` in place of its own, and
+        answers the one to mount.
 
         That is ``element`` itself where it is given none. What
         both follow is read again only where it was told of since: the
         element is stated here, and with values that belong together.
         """
-        before = placed._following
-        if element.__class__ is not _Followed:
-            self._follows_now(placed, None)
-            return element
-        if before is not None:
+        before, follows = placed._following, element.__class__ is _Followed
+        if before is not None and follows:
             still = before.redescribed(element)
             if still is not None:
                 return still
-        following = Following(element, before, partial(self._hear, placed), self._heard.pop(placed, ()))
-        self._follows_now(placed, following)
-        return following.present
+        heard, following = self._heard.pop(placed, ()), None
+        if heard:
+            self._change.heard.append((placed, heard))
+        if follows:
+            following = Following(element, before, partial(self._hear, placed), heard)
+        if before is not None or follows:
+            placed._following = following
+            self._change.followed.append((before, following))
+        return following.present if follows else element
 
     def _follows_now(self, placed: Placed, following: Following | None) -> None:
         """Has a mounted element follow what ``following`` does and nothing else, not even what it was told of before."""
@@ -466,25 +674,95 @@ class Tree:
             if following is None:
                 self._heard.pop(placed, None)
 
-    def _catch_up(self) -> None:
-        """States again, once, each element told that something it follows may have changed, as it is now.
+    def _unfollow(self, placed: Placed) -> None:
+        """Has an element follow nothing any more, and nor its live children."""
+        if placed._following is not None:
+            self._follows_now(placed, None)
+        if placed._held is not None:
+            for stretch in slots.stretches(placed._held):
+                self._shut(stretch)
 
-        One that is refused what it follows keeps what it had, and is
-        raised; those after it are left for the next time this is asked.
-        Then the elements marked are measured anew.
+    def _shut(self, stretch: Stretch) -> None:
+        if stretch.watcher is not None:
+            stretch.watcher.close()
+            stretch.watcher = None
+        self._heard.pop(stretch, None)
+
+    def _catch_up(self, elements: bool = True) -> None:
+        """Brings each element and each live child told that what it follows may have changed up to it, once.
+
+        Those nearest the root come first, so one in what is let go on the
+        way is never read. One that is refused what it follows keeps what it
+        had, and is raised; those after it are left for the next time this
+        is asked. Then the elements marked are measured anew. With
+        ``elements`` false only the live children are brought up, which say
+        what elements there are.
         """
+        if self._pins and any(each.__class__ is Stretch for each in self._heard):
+            # What is no longer described may be left standing where it is now.
+            with suppress(Exception):
+                self._lay_out()
         busy, self._busy = self._busy, "following"
         try:
-            for placed in sorted(self._heard, key=depth):
-                if placed in self._heard:
-                    self._caught_up(placed, self._heard.pop(placed))
-            for placed in list(self._marked):
+            for each in self._nearest_first():
+                if each.__class__ is Placed and not elements:
+                    continue
+                holding = each.owner if each.__class__ is Stretch else None
+                if self._unordered and holding not in self._unordered:
+                    self._put_in_order()
+                if each in self._heard:
+                    if holding is None:
+                        self._caught_up(each, self._heard.pop(each))
+                    elif each.watcher is not None:
+                        self._reopened(each)
+                    else:
+                        # One whose first change was refused.
+                        del self._heard[each]
+            self._put_in_order()
+            for placed in list(self._marked) if elements else ():
                 del self._marked[placed]
                 self._remade(placed)
         finally:
+            if self._unordered:
+                self._put_in_order()
             self._busy = busy
         if self._stale is _HEARD and not self._heard and not self._marked:
             self._stale = False
+
+    def _nearest_first(self) -> list[Placed | Stretch]:
+        """What was told of, each after what it is in, the live children of one element one after the other."""
+        owners: dict[Placed, int] = {}
+
+        def nearness(each: Placed | Stretch) -> tuple[int, int, int]:
+            if each.__class__ is Stretch:
+                return (depth(each.owner), owners.setdefault(each.owner, len(owners) + 1), each.number)
+            return (depth(each), 0, 0)
+        return sorted(self._heard, key=nearness)
+
+    def _reopened(self, stretch: Stretch) -> None:
+        """Brings the children one live child stands for up to its value, or leaves everything as it was and raises."""
+        owner = stretch.owner
+        self._change = change = Change(True)
+        try:
+            self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
+            decided = self._decided(change)
+        except BaseException as problem:
+            self._put_back(change, problem)
+            # What only cut the change short says nothing of the value, which is still to be read.
+            cut = not isinstance(problem, Exception) or isinstance(problem, (RecursionError, MemoryError))
+            for follows, heard in change.heard:
+                if self._root is not None and (cut or follows is not stretch):
+                    self._hear_again(follows, heard)
+            if cut or problem is change.named:
+                raise
+            raise refusal(_standing_in(owner, stretch.source), problem) from problem
+        finally:
+            self._change = None
+        try:
+            self._accept(change, decided, owner)
+        except BaseException as error:
+            self._let_go(error)
+            raise
 
     def _remade(self, placed: Placed) -> None:
         """Has a marked element's content measured anew, and it painted anew."""
@@ -612,27 +890,27 @@ class Tree:
             return (ROOT, None, self._rem)
         return (placed.inherited, placed._scope, self._rem)
 
-    def _describe_children(self, placed: Placed, element: Element, level: int) -> None:
-        """Brings what a placed element holds up to its description, under what the element passes down."""
+    def _describe_children(self, placed: Placed, element: Element, level: int, first: bool) -> None:
+        """Brings what a placed element holds up to its description, under what the element passes down.
+
+        ``first`` says that the element was just mounted, and held nothing.
+        """
         placed._altered = False
         given, placed._given = placed._given, None
+        held = placed.children if placed._held is None else placed._held
         if given is not None:
             # What was last given equals what is mounted, so what it held was given to each of those in it.
-            for inside, held in zip((inside for inside in placed.children if not inside._leaving), given.children):
-                inside._given = held
-        if not element.children and not placed.children:
+            for inside, each in zip((inside for inside in held if not inside._leaving), given.children):
+                if inside.__class__ is Placed:
+                    inside._given = each
+        if not element.children and not held:
             return
-        children = self._reconcile(placed, placed.children, element.children, self._context_of(placed), level + 1)
-        # Placed elements compare by identity, so this says whether any child is another or in another place.
-        changed = children != placed.children
-        placed.children = children
-        if changed:
-            self._drawing.order(placed)
-            # Whatever is mounted or let go changes the children of the
-            # element it is in, so this is where the layout learns of it.
-            self.layout.ordered(placed)
-            self._keyed.reordered()
-            self._stale = True
+        if not first:
+            self._counts.paired += max(len(held), len(element.children))
+        children = self._reconcile(placed, held, element.children, self._context_of(placed), level + 1,
+                                   element._opens or placed._held is not None)
+        if children != held:
+            self._change.levels.append((placed, held, children))
 
     def _styling(self, placed: Placed, element: Element) -> tuple:
         """The stylesheets in force at an element, the rules that match it, and it as they and it state it, every variable bound.
@@ -868,6 +1146,9 @@ class Tree:
         outermost = [placed for placed in left if not _in_one_of(placed, gone)]
         holding = dict.fromkeys(placed.parent for placed in outermost)
         for parent in holding:
+            if parent._held is not None:
+                held = slots.without(parent._held, gone)
+                parent._held = held if any(each.__class__ is Stretch for each in held) else None
             parent.children = [child for child in parent.children if child not in gone]
         self._release(outermost)
         for parent in holding:
@@ -898,6 +1179,10 @@ class Tree:
     def _forget(self, placed: Placed) -> None:
         for child in placed.children:
             self._forget(child)
+        self._forgotten(placed)
+
+    def _forgotten(self, placed: Placed) -> None:
+        """Lets go of what is kept of one element, everything in it being let go."""
         self._mounted.pop(id(placed), None)
         self._keyed.remove(placed)
         self._watched.discard(placed)
@@ -907,8 +1192,7 @@ class Tree:
         self._offsets.discard(placed)
         self._drawing.forget(placed)
         placed._released, placed._leaving, placed._part, placed._past = True, False, None, None
-        if placed._following is not None:
-            self._follows_now(placed, None)
+        self._unfollow(placed)
         self.layout.released(placed)
         placed.parent = None
 
@@ -1107,7 +1391,12 @@ class Tree:
         return self._root
 
     def find(self, key) -> Placed | None:
-        """The element with a key, the first in the tree's order when several have it."""
+        """The element with a key, the first in the tree's order when several have it.
+
+        Those a live child has come to since are among them.
+        """
+        if self._busy is None and any(each.__class__ is Stretch for each in self._heard):
+            self._catch_up(elements=False)
         return self._keyed.find(key, lambda: self._walk(self._root))
 
     def bounds(self, key) -> tuple[float, float, float, float] | None:
@@ -1141,7 +1430,7 @@ class Tree:
         if len(measured) != 1:
             raise TypeError(f"a tree measures one element, not {element!r}")
         size = measured[0].bounds[2:]
-        if any(placed._following is not None for placed in alone._walk(measured[0])):
+        if any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
             # Its size was asked for once, so nothing it follows is watched from here on.
             alone.render(None)
         return size
@@ -1216,6 +1505,10 @@ _BARE = stylesheets.Stylesheet(stylesheets.rule(":root", **dict.fromkeys(BoxLayo
 
 # What stands for a tree whose layout is to be asked again only if what an element follows turns out to have changed.
 _HEARD = object()
+
+# What a live child came to may be a long list.
+_brief = Repr()
+_brief.maxother = 80
 
 # What a tree is in the middle of, and from where a call made there comes.
 _INSIDE = {
@@ -1382,6 +1675,11 @@ def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
         return False
     placed._given = element
     return True
+
+
+def _standing_in(owner: Placed, source) -> str:
+    """Where a live child stands and what it is, for an error to say."""
+    return f"in {owner.element!r}, a child follows {_brief.repr(source)}"
 
 
 def _in_one_of(placed: Placed, some) -> bool:

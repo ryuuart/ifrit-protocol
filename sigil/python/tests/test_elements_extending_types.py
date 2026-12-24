@@ -14,6 +14,7 @@ import pytest
 from sigil import Graphics, Path
 from sigil.elements import (LAYOUT, BoxLayout, BoxSettings, Element, Kind, Layout, Place, Placed, Tree, box, canvas, column, grid,
                             image, paint, row)
+from sigil.signals import Computed, Signal
 
 SIZE = tuple[float, float]
 RECTANGLE = tuple[float, float, float, float]
@@ -65,7 +66,7 @@ def test_what_a_placed_element_says_of_its_description_is_what_an_element_has():
     has = {name for name in {*Element.__slots__, *vars(Element)} if not name.startswith("_")}
     assert told == has
     stated = typing.get_type_hints(Element)
-    assert stated["kind"] is Kind and stated["children"] == tuple[Element, ...]
+    assert stated["kind"] is Kind and stated["children"] == tuple[Element | Signal | Computed, ...]
 
 
 # -- a layout ------------------------------------------------------------------

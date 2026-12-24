@@ -204,8 +204,6 @@ def test_a_layout_setting_given_beside_a_layout_object_is_followed():
     (lambda live: text("a", move=live), "'move' is given to text"),
     (lambda live: box(paint=live), "'paint' takes the steps"),
     (lambda live: box(paint=[live]), "'paint' takes the steps"),
-    (lambda live: box(live), "a child is an element.*text"),
-    (lambda live: box(["a", live]), "a child is an element.*text"),
     (lambda live: Stroke(live), "'stroke' takes .* follows a signal"),
 ])
 def test_a_signal_is_refused_where_it_is_written_when_nothing_would_follow_it_there(described, named):

@@ -1,0 +1,697 @@
+"""Live children: a signal or a computed where a child of an element goes, and what the tree does as it changes."""
+
+import gc
+import random
+import weakref
+
+import pytest
+
+from sigil import _native
+from sigil.elements import BoxLayout, Kind, Element, Tree, box, row, rule, text
+from sigil.signals import computed, signal
+
+from conftest import pixels
+from test_random_trees import HEIGHT, WIDTH, Description, Node, Stacked
+
+ENDING = dict(transition="opacity 1s linear", ending_style={"opacity": 0})
+ENTERING = dict(transition="opacity 1s linear", starting_style={"opacity": 0})
+
+
+def shown(description, width=100, height=100, **declared):
+    """A new tree with a description in it, laid out and painted."""
+    tree = Tree(width, height, **declared)
+    tree.render(description)
+    tree.paint()
+    return tree
+
+
+def did(tree, do):
+    """The work a tree did for what ``do`` did, once painted."""
+    tree.paint()
+    before = tree.counts
+    do()
+    tree.paint()
+    return tree.counts - before
+
+
+def keys(tree, key=None):
+    """The keys of what an element holds, or the surface."""
+    tree.lay_out()
+    return [child.key for child in (tree.root if key is None else tree.find(key)).children]
+
+
+def bar(key=None, height=10, **declared):
+    return box(key=key, height=height, **{"background": "#808080", **declared})
+
+
+class Ordered(BoxLayout):
+    """Boxes that note the key of each element whose children are given to them in order."""
+
+    def __init__(self):
+        super().__init__()
+        self.orders = []
+
+    def ordered(self, placed):
+        self.orders.append(placed.key)
+        super().ordered(placed)
+
+
+# -- what may stand there ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("value, plain", [
+    (lambda: bar("a"), lambda: bar("a")),
+    (lambda: "words", lambda: text("words")),
+    (lambda: 7, lambda: text(7)),
+    (lambda: None, lambda: ()),
+    (lambda: True, lambda: ()),
+    (lambda: False, lambda: ()),
+    (lambda: [], lambda: ()),
+    (lambda: (bar(), None, ["b", [bar(height=3)]]), lambda: [bar(), text("b"), bar(height=3)]),
+    (lambda: [signal(bar()), computed(lambda: [signal("deep"), None])], lambda: [bar(), text("deep")]),
+    (lambda: signal(bar()), lambda: bar()),
+    (lambda: {"a": bar(), "b": bar(height=3)}.values(), lambda: [bar(), bar(height=3)]),
+])
+def test_a_live_child_is_whatever_its_value_is_of_all_a_child_may_be(value, plain, instrument):
+    def beside(*children):
+        return box(bar(height=5), *children, bar(height=6, background="#ff0000"), key="page")
+
+    fresh = pixels(shown(beside(plain()), font_family=instrument))
+    for live in (signal(value()), computed(value)):
+        assert pixels(shown(beside(live), font_family=instrument)) == fresh
+        assert pixels(shown(row(live), font_family=instrument)) == pixels(shown(row(plain()), font_family=instrument))
+        assert pixels(shown(live, font_family=instrument)) == pixels(shown(plain(), font_family=instrument))
+    changed = signal(None)
+    tree = shown(beside(changed), font_family=instrument)
+    changed.set(value())
+    assert pixels(tree) == fresh
+
+
+def test_a_live_child_may_answer_a_view_of_what_it_read_and_no_iterator():
+    names = signal(("a", "b"))
+    for answers in (lambda: (bar(name) for name in names()), lambda: map(bar, names()), lambda: [iter([bar()])]):
+        with pytest.raises(TypeError, match="in <box key='page'.*a child follows Computed.*answer a list"):
+            shown(box(computed(answers), key="page"))
+
+
+def test_a_bare_function_is_refused_saying_how_it_is_followed():
+    with pytest.raises(TypeError, match=r"a child is an element, text or a list of them, not .*wrap it, computed\(\.\.\.\)"):
+        box(lambda: bar())
+
+
+def test_elements_with_live_children_are_equal_where_those_are_the_very_same():
+    live = computed(lambda: bar())
+    assert box(live, "a") == box(live, "a") != box(computed(lambda: bar()), "a")
+    assert box(live) != box(bar()) and box(live).children == (live,)
+
+
+def test_a_tree_measures_what_a_live_child_is_and_follows_nothing():
+    tall, runs = signal(10), []
+    tree, live = Tree(100, 100), computed(lambda: runs.append(1) or bar(height=tall()))
+    assert tree.measure(box(live, width=20)) == (20, 10) and tree.measure(live, 30) == (30, 10)
+    tall.set(12)
+    assert tree.measure(live, 30) == (30, 12) and len(runs) == 2
+
+
+# -- when, and how much ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rows", [2, 60])
+def test_a_condition_that_turns_true_mounts_its_element_and_states_nothing_else_whatever_the_size_of_the_tree(rows):
+    is_open = signal(False)
+    tree = shown(box([row([bar(width=3) for _ in range(20)], height=1) for _ in range(rows)],
+                     computed(lambda: bar("panel") if is_open() else None), key="page"))
+    work = did(tree, lambda: is_open.set(True))
+    assert (work.stated, work.paired, work.arranged, work.recorded) == (1, 1, 1, 1)
+    assert tree.root.children[0].children[-1] is tree.find("panel")
+    work = did(tree, lambda: is_open.set(False))
+    assert (work.stated, work.paired, work.arranged, work.recorded) == (0, 1, 1, 0) and tree.find("panel") is None
+
+
+def test_nothing_runs_in_a_write_and_a_value_that_comes_to_the_same_changes_nothing():
+    count, runs = signal(1), []
+    tree = shown(box(computed(lambda: runs.append(count()) or bar(height=10 if count() > 0 else 20))))
+    painted = tree.paint()
+    count.set(2)
+    count.set(3)
+    assert runs == [1]
+    assert tree.paint() is painted and runs == [1, 3]
+
+
+def test_a_question_of_where_something_is_finds_what_a_live_child_has_come_to():
+    height = signal(None)
+    tree = shown(box(computed(lambda: height() and bar("panel", height()))))
+    assert tree.find("panel") is None
+    height.set(20)
+    assert tree.bounds("panel") == (0, 0, 100, 20)
+    height.set(30)
+    assert tree.find("panel").bounds[3] == 30 and tree.hit_test(5, 25) is tree.find("panel")
+
+
+def test_one_live_child_of_a_thousand_that_changes_pairs_one_element_and_sends_no_order():
+    fills = [signal("#101010") for _ in range(1000)]
+    layout = Ordered()
+    tree = shown(box([computed(lambda fill=fill: bar(height=1, background=fill())) for fill in fills]), layout=layout)
+    layout.orders.clear()
+    work = did(tree, lambda: fills[500].set("#ff0000"))
+    assert (work.paired, work.stated, layout.orders) == (1, 1, [])
+
+
+def test_the_items_a_list_has_in_common_with_the_one_before_are_not_paired():
+    items = signal([bar(index, height=1) for index in range(100)])
+    tree = shown(box(items, key="list"))
+    rest = items()
+    assert did(tree, lambda: items.set([*rest[:50], *rest[51:]])).paired == 1
+    assert did(tree, lambda: items.set([*rest[:50], bar("new"), bar("newer"), *rest[51:]])).paired == 2
+    assert keys(tree, "list") == [*range(50), "new", "newer", *range(51, 100)]
+
+
+def test_several_live_children_of_one_element_that_change_in_one_frame_are_put_in_order_once():
+    is_open, layout = signal(False), Ordered()
+    tree = shown(box([computed(lambda index=index: bar(index, height=1) if is_open() else None) for index in range(50)],
+                     key="page"), layout=layout)
+    layout.orders.clear()
+    did(tree, lambda: is_open.set(True))
+    assert layout.orders == ["page"] and keys(tree, "page") == list(range(50))
+
+
+def test_a_live_child_in_an_element_let_go_by_another_is_not_read():
+    name, runs = signal("a"), []
+    inside = computed(lambda: runs.append(name()) or text(name()))
+    tree = shown(box(computed(lambda: box(inside) if name() == "a" else None)))
+    did(tree, lambda: name.set("b"))
+    assert runs == ["a"]
+
+
+# -- who is who ----------------------------------------------------------------------
+
+
+def test_a_condition_that_turns_false_plays_the_ending_style_and_the_element_goes_after_it():
+    is_open = signal(True)
+    tree = shown(box(bar("above"), computed(lambda: bar("panel", **ENDING) if is_open() else None), bar("below"), key="page"))
+    tree.update(0)
+    panel = tree.find("panel")
+    is_open.set(False)
+    tree.update(1)
+    assert keys(tree, "page") == ["above", "panel", "below"] and panel.leaving and tree.find("panel") is None
+    tree.update(1.5)
+    assert panel.own["opacity"] == 0.5
+    tree.update(2)
+    assert keys(tree, "page") == ["above", "below"] and len(tree) == 4 and tree.bounds("below")[1] == 10
+
+
+def test_a_keyed_element_that_comes_back_while_it_leaves_turns_back_from_where_it_is():
+    is_open = signal(True)
+    for description in (box(computed(lambda: bar("panel", **ENDING) if is_open() else None)),
+                        box(computed(lambda: [inner] if is_open() else None))):
+        inner = computed(lambda: bar("panel", **ENDING))
+        is_open.set(True)
+        tree = shown(description)
+        tree.update(0)
+        panel = tree.find("panel")
+        is_open.set(False)
+        tree.update(1)
+        tree.update(1.25)
+        is_open.set(True)
+        assert tree.find("panel") is panel and not panel.leaving and panel.own["opacity"] == 0.75
+        tree.update(1.25)
+        tree.update(1.375)
+        assert panel.own["opacity"] == pytest.approx(0.875)
+        tree.update(3)
+        assert pixels(tree) == pixels(shown(box(bar())))
+
+
+def test_two_live_children_never_take_each_others_elements_even_with_the_same_key():
+    where = signal("left")
+    left, right = (computed(lambda side=side: bar("card") if where() == side else None) for side in ("left", "right"))
+    for description in (box(left, right), box(computed(lambda: [left, right]))):
+        where.set("left")
+        tree = shown(description)
+        card = tree.find("card")
+        where.set("right")
+        assert tree.find("card") is not card and len(tree) == 3
+
+
+def test_an_empty_live_child_keeps_its_place_between_its_siblings():
+    shows = [signal(None) for _ in range(3)]
+    tree = shown(box(bar("first"), shows[0], bar("second"), computed(lambda: [shows[1], shows[2]]), key="page"))
+    shows[2].set(bar("c"))
+    assert keys(tree, "page") == ["first", "second", "c"]
+    shows[0].set([bar("a"), bar("b")])
+    shows[1].set(bar("d"))
+    assert keys(tree, "page") == ["first", "a", "b", "second", "d", "c"]
+
+
+def test_a_value_of_the_same_kind_and_key_keeps_the_mounted_element_and_plays_its_transition():
+    fade = signal(1.0)
+    tree = shown(box(computed(lambda: bar(opacity=fade(), transition="opacity 1s linear"))))
+    placed = tree.root.children[0].children[0]
+    tree.update(0)
+    fade.set(0.0)
+    tree.update(1)
+    tree.update(1.5)
+    assert tree.root.children[0].children == [placed] and placed.own["opacity"] == 0.5
+
+
+def test_an_element_described_again_with_live_children_written_inline_keeps_what_they_held():
+    names, runs = signal(["a", "b"]), []
+
+    def described(note):
+        return box(text(note), computed(lambda: runs.append(1) or [bar(name, **ENTERING) for name in names()]),
+                   computed(lambda: bar(**ENTERING)), key="page")
+
+    tree = shown(described("one"))
+    tree.update(0)
+    tree.update(2)
+    held = list(tree.find("page").children)
+    assert did(tree, lambda: tree.render(described("two"))).stated == 1
+    assert tree.find("page").children == held and all(placed.own.get("opacity", 1) == 1 for placed in held)
+    names.set(["b", "c"])
+    assert keys(tree, "page") == [None, "b", "c", None] and tree.find("page").children[1] is held[2] and len(runs) == 3
+
+
+def test_a_live_child_stays_the_one_it_is_where_others_come_before_it():
+    kept = computed(lambda: bar(**ENTERING))
+    tree = shown(box(kept, key="page"))
+    placed = tree.find("page").children[0]
+    tree.render(box(computed(lambda: bar(height=3)), bar(), kept, key="page"))
+    assert tree.find("page").children[2] is placed
+    tree.render(box(bar(), key="page"))
+    assert placed not in tree.find("page").children
+
+
+def test_what_was_set_on_an_element_outlasts_a_change_of_a_live_child_beside_it_and_not_a_new_description():
+    is_open = signal(False)
+
+    def described():
+        return box(bar("still"), computed(lambda: bar("panel") if is_open() else None),
+                   computed(lambda: box(bar("inside"))))
+
+    tree = shown(described())
+    for key in ("still", "inside"):
+        tree.find(key).set(background="#ff0000")
+    is_open.set(True)
+    tree.paint()
+    assert tree.find("panel") and tree.find("still").own["background"] == tree.find("inside").own["background"] == "#ff0000"
+    tree.render(described())
+    assert tree.find("still").own["background"] == tree.find("inside").own["background"] == "#808080"
+
+
+def test_what_reaches_a_live_childs_elements_from_the_element_they_are_in_reaches_them_when_it_changes():
+    is_open, size = signal(True), signal(10)
+    live = computed(lambda: [text("a", key="a", height="1em"), bar("b", "2em", **ENDING)] if is_open() else None)
+    tree = shown(box(live, font_size=size))
+    assert (tree.bounds("a")[3], tree.bounds("b")[3]) == (10, 20)
+    size.set(12)
+    assert (tree.bounds("a")[3], tree.bounds("b")[3]) == (12, 24)
+    leaves = tree.find("b")
+    tree.update(0)
+    is_open.set(False)
+    tree.update(0)
+    tree.render(box(live, font_size=5))
+    assert leaves.leaving and leaves.bounds[3] == 10
+
+
+# -- a stylesheet that comes and goes ---------------------------------------------------
+
+
+def test_a_stylesheet_that_arrives_with_its_subtree_matches_nothing_outside_it_and_is_gone_with_it():
+    is_open = signal(False)
+    page = [rule(".lit", background="#202020")]
+    alarm = [rule(":root", background="#5a1420", **ENDING), rule(".lit", background="#ffffff")]
+    tree = shown(box(bar("out", background=None, classes="lit"), computed(lambda: box(
+        bar("in", background=None, classes="lit"), key="alarm", stylesheet=alarm) if is_open() else None), stylesheet=page))
+    before = pixels(tree)
+    is_open.set(True)
+    tree.update(0)
+    assert [tree.find(key).own.get("background") for key in ("out", "alarm", "in")] == ["#202020", "#5a1420", "#ffffff"]
+    inside, held = tree.find("in"), weakref.ref(tree.find("alarm"))
+    is_open.set(False)
+    tree.update(1)
+    assert inside.own["background"] == "#ffffff"
+    tree.update(3)
+    del inside
+    gc.collect()
+    assert pixels(tree) == before and held() is None
+
+
+# -- refused -----------------------------------------------------------------------------
+
+
+def test_a_refusal_deep_in_a_live_child_leaves_every_element_the_one_it_was_and_the_picture_as_it_was():
+    step = signal(0)
+
+    @computed
+    def held():
+        """An earlier element that loses a child, one that is another colour, and a later one with a wrong grandchild."""
+        now = step()
+        return [box(None if now else bar("lost", **ENDING), bar("turned", rotate=now), key="earlier", padding=now),
+                None if now else bar("dropped", 4),
+                text(f"step {now}", key="words"),
+                box(box(bar("deep", height="nonsense" if now == 1 else 5 + now)), key="later")]
+
+    tree = shown(box(held, key="page"))
+    tree.update(0)
+    before, mounted = pixels(tree), {key: tree.find(key) for key in ("lost", "dropped", "turned", "words", "deep", "later")}
+    step.set(1)
+    with pytest.raises(ValueError, match="in <box key='page'.*a child follows Computed.*'nonsense'"):
+        tree.paint()
+    assert {key: tree.find(key) for key in mounted} == mounted and pixels(tree) == before
+    assert keys(tree, "earlier") == ["lost", "turned"] and not mounted["lost"].leaving and len(tree) == 10
+    assert did(tree, lambda: None).stated == 0
+    step.set(2)
+    tree.update(1)
+    assert mounted["lost"].leaving and tree.find("dropped") is None and tree.find("deep") is mounted["deep"]
+    tree.update(3)
+    assert pixels(tree) == pixels(shown(box(box(bar(rotate=2), padding=2), text("step 2"), box(box(bar(height=7))))))
+
+
+def test_an_element_that_came_back_in_a_refused_change_goes_on_leaving():
+    step = signal(0)
+    tree = shown(box(computed(lambda: None if step() == 1 else [bar("panel", **ENDING),
+                                                                step() == 2 and bar("bad", "nonsense")]), key="page"))
+    tree.update(0)
+    panel = tree.find("panel")
+    step.set(1)
+    tree.update(0)
+    tree.update(0.5)
+    step.set(2)
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.update(0.5)
+    assert panel.leaving and tree.find("panel") is None and panel.own["opacity"] == 0.5
+    tree.update(0.75)
+    assert panel.own["opacity"] == 0.25
+    step.set(3)
+    assert tree.find("panel") is panel and not panel.leaving
+    step.set(1)
+    tree.update(1)
+    tree.update(5)
+    assert keys(tree, "page") == []
+
+
+def test_what_an_element_follows_it_follows_still_after_a_refused_change():
+    step, fill, wide = signal(0), signal("#ff0000"), signal(20)
+    tree = shown(box(computed(lambda: [bar("card", background=fill, width=wide if step() else 10),
+                                       bar(height="nonsense" if step() == 1 else 1)]), key="page"))
+    fill.set("#00ff00")
+    step.set(1)
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    tree.paint()
+    assert (tree.find("card").own["background"], tree.bounds("card")[2]) == ("#00ff00", 10)
+    assert did(tree, lambda: wide.set(30)).stated == 0
+    fill.set("#0000ff")
+    tree.lay_out()
+    assert tree.find("card").own["background"] == "#0000ff"
+    step.set(2)
+    assert tree.bounds("card")[2] == 30
+
+
+def test_a_computed_that_raises_is_named_with_the_element_it_stands_in_and_leaves_its_children():
+    count = signal(1)
+    tree = shown(box(computed(lambda: [computed(lambda: bar("card", height=10 / count()))]), key="page"))
+    before = pixels(tree)
+    count.set(0)
+    with pytest.raises(RuntimeError, match="in <box key='page'.*a child follows Computed.*ZeroDivisionError") as raised:
+        tree.bounds("card")
+    assert isinstance(raised.value.__cause__, ZeroDivisionError) and str(raised.value).count("a child follows") == 1
+    assert tree.bounds("card")[3] == 10 and pixels(tree) == before
+    count.set(2)
+    assert tree.bounds("card")[3] == 5
+
+
+def test_a_refusal_as_a_live_child_is_first_mounted_leaves_the_tree_to_be_described_again():
+    height = signal("nonsense")
+    tree = Tree(100, 100)
+    with pytest.raises(ValueError, match="in <box key='page'.*a child follows Computed"):
+        tree.render(box(computed(lambda: bar("card", height())), key="page"))
+    assert tree.root is None and len(tree) == 0
+    height.set(5)
+    tree.render(box(computed(lambda: bar("card", height()))))
+    assert tree.bounds("card")[3] == 5
+
+
+def test_a_refused_description_leaves_nothing_following_what_it_did_even_while_the_error_is_held():
+    fill, other, runs = signal("#ff0000"), signal("#00ff00"), []
+    tree = shown([box(key="a", height=5, background=fill), computed(lambda: runs.append(fill()) or bar())])
+    with pytest.raises(ValueError, match="'nonsense'") as held:
+        tree.render([box(key="a", height=5, background=other), computed(lambda: runs.append(fill()) or bar()),
+                     bar(height="nonsense")])
+    ran = len(runs)
+    tree.render(bar("b"))
+    fill.set("#0000ff")
+    other.set("#0000ff")
+    assert did(tree, lambda: None).stated == 0 and len(runs) == ran and held.value
+
+
+def test_one_live_child_refused_does_not_keep_another_from_changing():
+    first, second = signal(1), signal(1)
+    tree = shown(box(computed(lambda: bar("a", first())), computed(lambda: bar("b", second())), key="page"))
+    first.set("nonsense")
+    second.set(7)
+    with pytest.raises(ValueError):
+        tree.lay_out()
+    assert tree.bounds("b")[3] == 7 and tree.bounds("a")[3] == 1
+
+
+def test_a_change_that_was_cut_short_is_taken_when_the_tree_is_next_asked():
+    class Halting(Kind):
+        name = "halting"
+        measured = True
+        halt = True
+
+        def depends(self, placed):
+            if self.halt:
+                raise KeyboardInterrupt
+
+        def measure(self, placed, *room):
+            return (5, 5)
+
+    halting, is_open = Halting(), signal(False)
+    tree = shown(box(computed(lambda: [bar("a", 1 + is_open()), is_open() and Element(halting, key="late")]), key="page"))
+    is_open.set(True)
+    with pytest.raises(KeyboardInterrupt):
+        tree.paint()
+    assert tree.root.children[0].children[0].element.declared["height"] == 1 and len(tree) == 3
+    halting.halt = False
+    assert keys(tree, "page") == ["a", "late"]
+
+
+# -- let go ------------------------------------------------------------------------------
+
+
+def test_what_leaves_follows_nothing_and_what_is_let_go_is_kept_alive_by_nothing():
+    is_open, word, runs = signal(True), signal("a"), []
+    inside = computed(lambda: runs.append(word()) or text(word()))
+    tree = shown(box(computed(lambda: box(inside, key="panel", **ENDING) if is_open() else None)))
+    tree.update(0)
+    gone = weakref.ref(tree.find("panel"))
+    is_open.set(False)
+    tree.update(1)
+    word.set("b")
+    tree.update(1.5)
+    assert runs == ["a"] and gone().leaving
+    is_open.set(True)
+    assert tree.find("panel") is gone() and gone().children[0].shows == "b"
+    is_open.set(False)
+    tree.update(2)
+    tree.update(4)
+    gc.collect()
+    assert gone() is None
+    word.set("c")
+    tree.paint()
+    assert runs == ["a", "b"]
+    dropped = weakref.ref(tree)
+    del tree
+    gc.collect()
+    assert dropped() is None
+
+
+# -- kept equals fresh -----------------------------------------------------------------------
+
+
+class Live(Description):
+    """A random description in which some of the children stand in live children, one in another among them."""
+
+    def __init__(self, seed, layout):
+        self.present, self.plain = False, layout is BoxLayout
+        super().__init__(seed, layout)
+
+    def node(self, depth):
+        found = super().node(depth)
+        if found.kind == "row" and self.random.random() < 0.2:
+            found.declared["stylesheet"] = self.random.choice(self.PAINT["stylesheet"])
+        if self.random.random() < 0.2:
+            found.declared.update(transition="opacity 1s linear", ending_style={"opacity": 0})
+        if depth < 3 and self.random.random() < 0.4:
+            return self.live(found, depth)
+        return found
+
+    def live(self, *held):
+        """A node that is a live child, kept from one description to the next or written anew in each."""
+        held, depth = list(held[:-1]), held[-1]
+        self.named += 1
+        node = Node("live", f"live {self.named}", held=held + [self.node(depth + 1) for _ in range(self.random.randrange(2))])
+        node.shows, node.move = signal(0), None
+        if self.random.random() < 0.5:
+            node.move = self.answering(node)
+        return node
+
+    def answering(self, node):
+        def answer():
+            node.shows()
+            found = [self.element(each) for each in node.held]
+            return found if len(found) != 1 or node.named_alone else found[0]
+        node.named_alone = self.random.random() < 0.5
+        return computed(answer)
+
+    def element(self, node):
+        if node.kind == "live":
+            if self.present:
+                return [self.element(each) for each in node.held]
+            return self.answering(node) if node.move is None else node.move
+        found = super().element(node)
+        # Some stand without a key, and are matched by their kind.
+        return found if self.keyed(node) else self.unkeyed(node)
+
+    @staticmethod
+    def keyed(node):
+        return int(node.key.split()[1]) % 3 > 0
+
+    def unkeyed(self, node):
+        kept, node.key = node.key, None
+        try:
+            return super().element(node)
+        finally:
+            node.key = kept
+
+    def within(self, nodes):
+        """Every list among some nodes that is not in a live child of theirs, and the live children there."""
+        lists, lives, left = [nodes], [], [nodes]
+        while left:
+            for node in left.pop():
+                if node.kind == "live":
+                    lives.append(node)
+                elif node.kind in ("box", "row"):
+                    lists.append(node.held)
+                    left.append(node.held)
+        return lists, lives
+
+    def lives(self):
+        found, left = [], [self.nodes]
+        while left:
+            inside = self.within(left.pop())[1]
+            found += inside
+            left += [node.held for node in inside]
+        return found
+
+    def keys(self, nodes):
+        """The keys of the nodes in some, however deep."""
+        found = []
+        for node in nodes:
+            if node.kind != "live" and self.keyed(node):
+                found.append(node.key)
+            found += self.keys(node.held)
+        return found
+
+    def alter(self, nodes):
+        """Changes a thing or two of some nodes, and answers what puts them back."""
+        lists = self.within(nodes)[0]
+        before = [(listed, list(listed), [dict(node.declared) for node in listed]) for listed in lists]
+        for _ in range(self.random.randrange(1, 4)):
+            listed = self.random.choice(lists)
+            chance = self.random.random()
+            if chance < 0.3 and len(listed) < 5:
+                listed.insert(self.random.randrange(len(listed) + 1), self.node(1))
+            elif chance < 0.6 and listed:
+                del listed[self.random.randrange(len(listed))]
+            elif chance < 0.7:
+                self.random.shuffle(listed)
+            elif listed and (node := self.random.choice(listed)).kind != "live":
+                name = self.random.choice(list(self.choices))
+                node.declared[name] = self.random.choice(self.choices[name])
+
+        def back():
+            for listed, nodes, declared in before:
+                listed[:] = nodes
+                for node, stated in zip(nodes, declared):
+                    node.declared.clear()
+                    node.declared.update(stated)
+        return back
+
+    def forget(self, nodes):
+        """What was set on elements that were described again is taken back."""
+        gone = set(self.keys(nodes))
+        self.done = [(key, stated) for key, stated in self.done if key not in gone]
+
+    def tree(self, family):
+        made = Tree(WIDTH, HEIGHT, layout=self.layout(), font_family=family, font_size=10, background="#101820")
+        self.describe(made)
+        for key, stated in self.done:
+            made.find(key).set(**stated)
+        return made
+
+    def afresh(self, family):
+        self.present = True
+        try:
+            return self.tree(family)
+        finally:
+            self.present = False
+
+
+def picture(tree):
+    return bytes(_native.render_cpu(tree.paint(), WIDTH, HEIGHT, 1.0, None, True).rgba8())
+
+
+@pytest.mark.parametrize("layout", [BoxLayout, Stacked])
+def test_a_tree_with_live_children_paints_as_one_made_afresh_after_any_run_of_writes_and_refusals(layout, instrument):
+    written = refused = left = 0
+    for seed in range(60):
+        described = Live(seed, layout)
+        pick, live, now = described.random, described.tree(instrument), 0.0
+        for number in range(16):
+            chance, lives = pick.random(), described.lives()
+            if chance < 0.45 and lives:
+                node, written = pick.choice(lives), written + 1
+                described.forget(node.held)
+                described.alter(node.held)
+                described.forget(node.held)
+                node.shows.set(node.shows() + 1)
+            elif chance < 0.65 and lives:
+                node, before = pick.choice(lives), picture(live)
+                back = described.alter(node.held)
+                bad = Node("box", "node 1000000", {"rotate": "nonsense" if pick.random() < 0.5 else "1deg",
+                                                   ("height" if layout is BoxLayout else "nonsense"): "nonsense"})
+                pick.choice(described.within(node.held)[0]).append(bad)
+                node.shows.set(node.shows() + 1)
+                with pytest.raises((TypeError, ValueError, RuntimeError), match="nonsense"):
+                    live.lay_out()
+                back()
+                refused += 1
+                assert picture(live) == before, (seed, number)
+                described.forget(node.held)
+                node.shows.set(node.shows() + 1)
+            elif chance < 0.75:
+                described.alter(described.nodes)
+                described.done.clear()
+                described.describe(live)
+            elif keys := described.keys(described.nodes):
+                key = pick.choice(keys)
+                if not live.find(key).leaving:
+                    stated = described.restated(["background", "color", "border_color", "translate_x", "font_size"])
+                    live.find(key).set(**stated)
+                    described.done.append((key, stated))
+            left += sum(placed.leaving for placed in live._mounted.values())
+            if pick.random() < 0.4:
+                now += 0.25
+                live.update(now)
+            else:
+                for _ in range(2):
+                    now += 5
+                    live.update(now)
+                fresh = described.afresh(instrument)
+                assert picture(live) == picture(fresh), (seed, number)
+                assert len(live) == len(fresh) and not live._moving, (seed, number)
+                assert {placed.key for placed in live._walk(live.root)} == {placed.key for placed in fresh._walk(fresh.root)}
+                assert all(live.find(placed.key) is placed for placed in live._walk(live.root) if placed.key is not None)
+    assert written > 200 and refused > 100 and left > 50

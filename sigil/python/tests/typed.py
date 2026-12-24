@@ -114,6 +114,10 @@ listing(names)
 listing(computed(lambda: ("Red", "Green")))
 raising(loudness)
 
+# A child that is followed, as it is and among others in what one answers
+assert_type(box(computed(lambda: text("Open") if count() else None), names), Element)
+assert_type(computed(lambda: [text(name, key=name) for name in names()]), Computed[list[Element]])
+
 meter("A function", lambda: 0.5)  # pyright: ignore[reportArgumentType]
 meter("A number", 0.5)  # pyright: ignore[reportArgumentType]
 meter("A signal of words", names)  # pyright: ignore[reportArgumentType]
