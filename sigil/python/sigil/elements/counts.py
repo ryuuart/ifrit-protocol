@@ -21,7 +21,8 @@ class Counts:
     styled by the rules that match it, brought to units and told to the
     layout. ``arranged`` is how many times the layout was asked to
     arrange. ``recorded`` is how many times an element's painting steps
-    were run. ``kept`` is how many times a recording kept of a part of the
+    were run, its own box painted from a recording of the box alone among
+    them. ``kept`` is how many times a recording kept of a part of the
     tree was painted in its place, the tree's whole picture answered again
     among them. ``textured`` is how many times a part was shown from a
     texture the graphics device keeps, in frames painted live, the parts

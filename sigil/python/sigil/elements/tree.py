@@ -231,7 +231,7 @@ class Tree:
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._clean, placed._released = False, True
-            placed._kept = placed._part = placed._past = None
+            placed._kept = placed._part = placed._past = placed._box = None
             if placed._following is not None:
                 self._follows_now(placed, None)
             try:
@@ -436,6 +436,7 @@ class Tree:
             except BaseException:
                 self._marked[placed] = True
                 raise
+        placed._box = None
         clean.unclean(placed)
 
     def _remeasure(self, placed: Placed) -> None:
@@ -829,7 +830,7 @@ class Tree:
         self._marked.pop(placed, None)
         self._offsets.discard(placed)
         placed._clean, placed._released, placed._leaving = False, True, False
-        placed._kept = placed._part = placed._past = None
+        placed._kept = placed._part = placed._past = placed._box = None
         if placed._following is not None:
             self._follows_now(placed, None)
         self.layout.released(placed)

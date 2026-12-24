@@ -89,7 +89,7 @@ class Placed:
 
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
-                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
+                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past", "_box",
                  "_located", "_released", "_changing", "_leaving", "_pinned", "_following", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
@@ -187,6 +187,9 @@ class Placed:
         self._part = None
         # How the textures of its recordings fared.
         self._past = None
+        # What its own box was last painted from, and once it was painted
+        # so twice the recording of the box alone: see :mod:`~sigil.elements.paint`.
+        self._box: tuple | None = None
         # The place it had when the tree last worked out where it stands.
         self._located: Place | None = None
         # Whether the tree let it go, so that layout no longer places it.
@@ -357,6 +360,7 @@ class Placed:
         tells. Asked while the tree is painted, it is of the next painting.
         Of an element no longer mounted it is nothing.
         """
+        self._box = None
         if self._tree._recording:
             # Whether the one being recorded is clean is settled once it is.
             if not self._released:

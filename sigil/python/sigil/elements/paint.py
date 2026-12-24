@@ -51,6 +51,10 @@ where it has some. An element that states steps of its own, whose kind
 says it is volatile, or that showed a composition, is recorded every
 time, and so is everything it is in.
 
+An element recorded again because of what it holds, or of what it shows,
+may have its own box as it was. So beside the recording of the whole a
+tree keeps one of the box alone, which :func:`_own_box` says the terms of.
+
 In a frame painted live on the graphics device, a recording kept may be
 shown from a texture the device keeps of it instead, where
 :mod:`~sigil.elements.textures` says it may.
@@ -71,6 +75,7 @@ from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, coefficients
 from . import clean, edging, effect, filtering, ink
 from . import border as borders
+from . import fill as laid
 from . import outline as outlines
 from . import shadow as shadows
 from . import stroke as lines
@@ -251,9 +256,9 @@ def _apart(graphics: Graphics, placed: Placed) -> None:
     letting the parts it holds be shown from textures of their own.
     """
     placed._tree._counts.recorded += 1
-    for step in USUAL:
-        with graphics.state():
-            step(graphics, placed)
+    _own_box(graphics, placed)
+    with graphics.state():
+        content(graphics, placed)
     children(graphics, placed)
     _over(graphics, placed, USUAL)
 
@@ -271,21 +276,114 @@ def _record(graphics: Graphics, placed: Placed) -> None:
     entered = graphics._shown
     placed._tree._counts.recorded += 1
     element = placed.element
-    steps = USUAL if element.painters is None else element.painters
-    for step in steps:
-        # What one step leaves the graphics set to is not the next one's.
+    if element.painters is None:
+        steps = USUAL
+        _own_box(graphics, placed)
         with graphics.state():
-            if element.painters is not None:
+            content(graphics, placed)
+    else:
+        for step in element.painters:
+            # What one step leaves the graphics set to is not the next one's.
+            with graphics.state():
                 started(graphics, placed)
-            step(graphics, placed)
-    if element.painters is not None:
-        steps = _named(steps)
+                step(graphics, placed)
+        steps = _named(element.painters)
     # What the element holds is painted last unless a step already painted it, and its strokes and outline over that.
     if children not in steps and not any(getattr(step, "paints_children", False) for step in steps):
         children(graphics, placed)
     _over(graphics, placed, steps)
     placed._clean = (element.painters is None and graphics._shown == entered and not element.kind.volatile(placed)
                      and all(child._clean for child in placed.children))
+
+
+# The declarations :func:`box` reads, and those of them without which it draws nothing.
+_DRAWN = frozenset({"fill", "box_shadow"}) | borders.NAMES
+_READ = _DRAWN | {"fill_blend", *outlines.DECLARED}
+
+# The classes of values that say the same whenever they are asked, with a tuple of them. A path is among them since
+# an element holds a copy of its own. A function is not, nor a maker, nor a fill of an author's own class.
+_SETTLED = frozenset({str, int, float, bool, type(None), shadows.Shadow, laid.Linear, laid.Radial, laid.Sweep,
+                      _native.Gradient, _native.Image, _native.Pattern, _native.Path})
+
+
+def _own_box(graphics: Graphics, placed: Placed) -> None:
+    """Runs :func:`box` for an element painted by the usual steps, or paints the recording kept of what it drew.
+
+    The recording is of the box alone, taken from its top left corner. It
+    is identified by all the step reads: the element's own paint, its ink,
+    its width, height and border, and the drawing settings in force. Each
+    is compared whenever the element is recorded, by identity and then by
+    equality, so an element stated or placed otherwise has it stale and
+    one in which only something it holds or shows changed does not. The
+    step reads no placement and no scale, so it serves wherever the
+    element stands and however large.
+
+    One is made the second time the box is painted from the same, so one
+    that is another at every painting costs no recording, and none is made
+    where the step may draw otherwise with all of those the same: for a
+    fill or a shape that is a function, a maker or of an author's own
+    class, a box that showed a composition, a kind that says it is
+    volatile, or an element whose declarations are changing over time. An
+    element with steps of its own is not painted here. The element keeps
+    one at most, until its box is painted from anything else, a repaint of
+    it is asked for, or the tree lets it go.
+    """
+    own = placed.own
+    if not own or _DRAWN.isdisjoint(own):
+        return
+    inked, place, before = placed.inherited["ink"], placed.place, placed._box
+    if before is not None:
+        painted, filled, stood, kept, under = before
+        if not ((painted is own or clean.same(painted, own)) and (filled is inked or clean.same(filled, inked))
+                and (stood is place or stood.width == place.width and stood.height == place.height
+                     and stood.border == place.border)):
+            before = None
+        elif kept is None:
+            if _settled(placed):
+                _keep_box(graphics, placed)
+                return
+        elif kept is not _UNKEPT:
+            if clean.same(under, graphics._state.unplaced()):
+                graphics.picture.append(kept, graphics._state.transform.coefficients)
+                return
+            before = None
+    if before is None:
+        placed._box = (own, inked, place, None, None)
+    with graphics.state():
+        box(graphics, placed)
+
+
+# What stands for the recording of a box that is not kept though it is painted from the same.
+_UNKEPT = object()
+
+
+def _settled(placed: Placed) -> bool:
+    """Whether a box painted again from the same declarations and place is known to be drawn the same."""
+    if placed._changing is not None and placed._changing.under_way or placed.element.kind.volatile(placed):
+        return False
+    if all(_says_the_same(value) for name, value in placed.own.items() if name in _READ):
+        return True
+    placed._box = (*placed._box[:3], _UNKEPT, None)
+    return False
+
+
+def _says_the_same(value) -> bool:
+    return value.__class__ in _SETTLED or value.__class__ is tuple and all(map(_says_the_same, value))
+
+
+def _keep_box(graphics: Graphics, placed: Placed) -> None:
+    """Records an element's box apart, from its corner under the drawing settings in force, and paints the recording."""
+    apart = Graphics(graphics.width, graphics.height)
+    apart._state = graphics._state.copy()
+    apart._state.transform = IDENTITY
+    under = apart._state.unplaced()
+    box(apart, placed)
+    if apart._shown:
+        kept, under, recording = _UNKEPT, None, graphics._adopt(apart)
+    else:
+        kept = recording = apart.finish()
+    placed._box = (*placed._box[:3], kept, under)
+    graphics.picture.append(recording, graphics._state.transform.coefficients)
 
 
 def _over(graphics: Graphics, placed: Placed, steps) -> None:

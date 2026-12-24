@@ -1,0 +1,276 @@
+"""Texts changing inside decorated elements: what a tree keeps of the elements round them is what one made afresh paints."""
+
+import random
+
+import pytest
+
+from sigil import _native
+from sigil.elements import (PAINT, BoxLayout, Element, Kind, Shadow, Tree, box, canvas, linear, paint, row, rule, text,
+                            transition, var)
+from sigil.elements.fill import Linear
+
+from conftest import Lamp, pixels
+from test_random_trees import Description, Stacked
+
+
+def shown(tree):
+    """A tree's picture twice over: its pixels, and the text of everything recorded in it."""
+    painted = tree.paint()
+    return (bytes(_native.render_cpu(painted, int(tree.width), int(tree.height), 1.0, None, True).rgba8()),
+            painted.transcript())
+
+
+@pytest.fixture
+def boxes(monkeypatch):
+    """The keys of the elements whose own box was drawn, in order."""
+    drawn, usual = [], paint.box
+    monkeypatch.setattr(paint, "box", lambda graphics, placed: drawn.append(placed.key) or usual(graphics, placed))
+    return drawn
+
+
+SHEET = [rule(".card", padding=6, gap=2, fill="#203040", border_width=1, border_color="#5a6b7d", border_radius=8),
+         rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")), rule(".lit", fill="#804020")]
+
+
+def card(words, **declared):
+    return box(text(words, key="words"), text("steady"), **{"key": "card", "classes": "card raised", **declared})
+
+
+def tree_of(*described, **declared):
+    tree = Tree(160, 100, **{"sheet": SHEET, "size": 10, "ink": "#e0e0e0", **declared})
+    for description in described:
+        tree.render(description)
+        tree.paint()
+    return tree
+
+
+# -- the box of an element something in which changed ---------------------------------
+
+
+def test_a_box_is_drawn_no_more_while_only_what_is_in_it_changes_and_again_once_it_is_another(boxes):
+    tree = tree_of(*(box(card(f"words {number}", width=100)) for number in range(3)))
+    assert boxes.count("card") == 2
+    for number in range(3, 6):
+        tree.render(box(card(f"words {number}", width=100)))
+        assert shown(tree) == shown(tree_of(box(card(f"words {number}", width=100))))
+    del boxes[:]
+    for number, declared in enumerate((dict(fill="#ff0000"), dict(classes="card lit"), dict(width=110), dict(height=60),
+                                       dict(height=60, border_width=3), dict(border_radius=2), dict(border_color="currentcolor"),
+                                       dict(border_color="currentcolor", ink="#ff0000"),
+                                       dict(box_shadow=Shadow(2, 2, 3)), dict(corner_shape="bevel"))):
+        for again in range(4):
+            description = box(card(f"words {number} {again}", **{"width": 100, **declared}))
+            tree.render(description)
+            before = len(boxes)
+            tree.paint()
+            assert boxes[before:].count("card") == (again < 2), (declared, again)
+            assert shown(tree) == shown(tree_of(description)), (declared, again)
+
+
+def test_an_ink_from_the_element_round_it_repaints_a_box_that_takes_it():
+    def described(number, ink):
+        return box(card(f"words {number}", fill=linear("currentcolor", "#00000000"), border_color="currentcolor"), ink=ink)
+
+    tree = tree_of(*(described(number, "#ff0000") for number in range(4)))
+    for number, ink in enumerate(("#ff0000", "#00ff00", "#00ff00", "#00ff00", "#0000ff")):
+        tree.render(described(number, ink))
+        assert shown(tree) == shown(tree_of(described(number, ink))), number
+
+
+def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every_painting(instrument):
+    shade = ["#ff0000"]
+
+    class Shaded(Linear):
+        def lay(self, width, height, ink=None):
+            return (shade[0], None)
+
+    class Wedge:
+        """A shape that is one function throughout, and answers what ``shade`` says."""
+
+        def __call__(self, width, height):
+            return _native.Path.rect(0, 0, width if shade[0] == "#ff0000" else width / 2, height)
+
+    wedge = Wedge()
+    stated = {
+        "a function": dict(fill=lambda width, height: shade[0]),
+        "a fill of an author's own class": dict(fill=Shaded(0.0, ((0.0, "#000000"), (1.0, "#000000")))),
+        "one of several": dict(fill=["#ffffff20", lambda width, height: shade[0]]),
+        "a shape": dict(fill="#ff0000", shape=wedge),
+    }
+    for name, declared in stated.items():
+        shade[0] = "#ff0000"
+        tree = tree_of(*(box(card(f"words {number}", **declared)) for number in range(4)), family=instrument)
+        shade[0] = "#00ff00"
+        description = box(card("words 5", **declared))
+        tree.render(description)
+        assert shown(tree) == shown(tree_of(description, family=instrument)), name
+
+
+def held(placed):
+    """Whether a recording of an element's own box is kept."""
+    return any(isinstance(part, _native.Picture) for part in placed._box or ())
+
+
+@pytest.mark.parametrize("declared", ({"fill": Lamp("#ff0000")}, {"ink": Lamp("#ff0000"), "border_color": "currentcolor"}))
+def test_a_box_that_shows_what_a_maker_makes_keeps_no_recording(declared):
+    tree = tree_of(*(box(card(f"words {number}", **declared)) for number in range(4)))
+    assert not held(tree.find("card"))
+
+
+def test_a_kind_that_says_it_is_volatile_and_an_element_with_steps_have_their_box_drawn_every_time(boxes):
+    class Restless(Kind):
+        name = "restless"
+
+        def volatile(self, placed):
+            return True
+
+    restless = Restless()
+
+    def described(number):
+        return [Element(restless, (text(f"words {number}"),), key="restless", fill="#ff0000"),
+                box(text(f"words {number}"), key="stepped", fill="#00ff00",
+                    paint=lambda graphics, placed: placed.paint_own(graphics)),
+                box(text(f"words {number}"), key="usual", fill="#0000ff")]
+
+    tree = tree_of(*map(described, range(6)))
+    assert (boxes.count("restless"), boxes.count("usual")) == (6, 2)
+    assert shown(tree) == shown(tree_of(described(5)))
+
+
+def test_a_repaint_asked_for_draws_the_box_again(boxes):
+    tree = tree_of(*(box(card(f"words {number}")) for number in range(4)))
+    before = boxes.count("card")
+    tree.find("card").repaint()
+    tree.paint()
+    assert boxes.count("card") == before + 1
+
+
+def test_an_element_that_paints_no_box_keeps_none_and_one_let_go_lets_its_own_go():
+    tree = tree_of(*(box(card(f"words {number}"), key="plain", padding=3, opacity=0.5) for number in range(4)))
+    plain, decorated = tree.find("plain"), tree.find("card")
+    assert plain._box is None and held(decorated)
+    tree.render(box())
+    assert decorated._box is None
+
+
+def test_a_box_whose_own_drawing_settings_differ_is_drawn_under_those_in_force():
+    dash = [None]
+
+    def step(graphics, placed):
+        graphics.fill_rule("evenodd" if dash[0] else "nonzero")
+        paint.children(graphics, placed)
+
+    step.paints_children = True
+
+    def described(number):
+        star = _native.Path()
+        for index, (x, y) in enumerate(((0, 0), (60, 0), (60, 40), (0, 40), (0, 0), (40, 0), (40, 30), (0, 30))):
+            (star.line_to if index else star.move_to)(x, y)
+        star.close()
+        return box(card(f"words {number}", shape=star, border_width=0, box_shadow=None, classes="card"), paint=step)
+
+    tree = tree_of(*(described(number) for number in range(4)))
+    for number, rule_of in enumerate((None, True, True, True, None)):
+        dash[0] = rule_of
+        tree.render(described(number + 5))
+        assert shown(tree) == shown(tree_of(described(number + 5))), number
+
+
+def test_a_box_on_its_way_to_another_paint_is_what_a_replay_painted_whole_at_every_frame_shows():
+    """The same history on two trees, one of which has every element repainted at every frame."""
+    def described(number, fill, width):
+        return box(card(f"words {number}", fill=fill, width=width, transition="fill 1s linear, width 0.5s"), ink="#ffffff")
+
+    kept, whole = tree_of(), tree_of()
+    fills = ["#ff0000"] * 4 + ["#0000ff"] * 12 + ["#00ff00"] * 3 + ["#0000ff"] * 12
+    for number, fill in enumerate(fills):
+        for tree in (kept, whole):
+            tree.render(described(number, fill, 60 if number < 20 else 90))
+            tree.update(number / 8)
+        for placed in whole._walk(whole.root):
+            placed.repaint()
+        assert shown(kept) == shown(whole), number
+
+
+def test_an_element_on_its_way_anywhere_spends_no_recording_on_its_box():
+    # The wait before a transition counts as being on the way.
+    tree, kept = tree_of(), []
+    for number in range(12):
+        declared = dict(fill="#ff0000", opacity=1.0) if number < 2 else dict(fill="#0000ff", opacity=0.2)
+        tree.render(box(card(f"words {number}", transition="opacity 0.25s linear 0.5s", **declared)))
+        tree.update(number / 8)
+        tree.paint()
+        kept.append(held(tree.find("card")))
+    assert kept == [False, True, *[False] * 7, True, True, True]
+
+
+# -- random trees -------------------------------------------------------------------------
+
+
+class Reworded(Description):
+    """A random description nearly every text of which says something else at every step, beside one change or none."""
+
+    def __init__(self, seed, layout):
+        super().__init__(seed, layout)
+        self.number, self.gone = 0, None
+
+    def reword(self):
+        self.number += 1
+        for listed in self.lists():
+            for node in listed:
+                if node.kind == "text" and self.random.random() < 0.7:
+                    node.shows = f"{self.random.choice(['signal', 'a b', 'WWW iiii'])} {self.number}"
+
+    def step(self, tree):
+        pick, chance = self.random, self.random.random()
+        self.done.clear()
+        if chance < 0.97:
+            self.reword()
+        nodes = [node for listed in self.lists() for node in listed]
+        holders = [node for node in nodes if node.held] or nodes
+        change = pick.random()
+        if change < 0.5:
+            pass
+        elif change < 0.6:
+            self.redescribed()
+        elif change < 0.7:
+            pick.choice(holders).declared["classes"] = pick.choice(self.PAINT["classes"])
+        elif change < 0.75:
+            pick.choice(holders).declared["ink"] = pick.choice(self.PAINT["ink"])
+        elif change < 0.8:
+            pick.choice(holders).declared["variables"] = pick.choice(self.PAINT["variables"])
+        elif change < 0.85:
+            self.size = pick.choice([(320, 240), (300, 240), (319.5, 230)])
+            tree.resize(*self.size)
+        elif change < 0.92:
+            if self.gone is None:
+                listed = pick.choice([listed for listed in self.lists() if listed])
+                if len(listed) > 1:
+                    self.gone = (listed, listed.pop())
+            else:
+                listed, node = self.gone
+                listed.append(node)
+                self.gone = None
+        self.describe(tree)
+        if change > 0.95:
+            # One stated anew where it is mounted, by itself.
+            key, stated = pick.choice(nodes).key, self.restated(["fill", "ink", "border_color", "padding_left"]
+                                                                if self.layout is BoxLayout else ["fill", "ink"], None)
+            if tree.find(key) is not None:
+                action = lambda tree: tree.find(key).set(**stated)
+                action(tree)
+                self.done.append(action)
+
+
+def test_random_trees_whose_texts_change_paint_what_a_tree_made_afresh_paints(instrument):
+    kept = 0
+    for layout in (BoxLayout, Stacked):
+        for seed in range(12):
+            described = Reworded(seed, layout)
+            live = described.tree(instrument)
+            for number in range(30):
+                described.step(live)
+                assert shown(live) == shown(described.tree(instrument)), (layout.__name__, seed, number)
+                kept += sum(map(held, live._walk(live.root)))
+    # Runs in which no box was painted from its recording would prove nothing.
+    assert kept > 1000

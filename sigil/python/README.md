@@ -1626,7 +1626,14 @@ fill, stroke, dash, type and the rest a graphics holds) are those it was
 recorded under, so a step that sets them and then paints what its
 element holds has that recorded again. A recording is let go when
 anything in it changes, when its element is let go, and when a render
-that raises leaves nothing mounted. An element with a `backdrop_filter`
+that raises leaves nothing mounted. An element recorded again because of
+what it holds or shows, such as a card a text in which changed, is
+painted with its own box, the fill, border and shadow, from a recording
+of that alone, once the box has been painted twice from the same
+declarations, ink, width, height and border. A fill or a shape that is a
+function, a maker or of a class of your own is asked at every recording
+instead, as is the box of an element with `paint=` steps, of one in a
+transition, and of a kind that says it is `volatile`. An element with a `backdrop_filter`
 reads what is beneath it, and is in no recording. A tree that never
 changes answers its one picture. That picture is the tree's own, so a
 sketch that draws onto what `tree.paint()` answers draws onto
