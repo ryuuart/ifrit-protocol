@@ -11,7 +11,7 @@ use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
-use crate::over_parley::{Layout, Run};
+use crate::{Layout, Run};
 
 /// Writes a face's outline, whose y runs up, into a path whose y runs down.
 struct Downward(BezPath);
@@ -97,15 +97,15 @@ impl Layout {
 mod tests {
     use sigil_picture::kurbo::Shape;
 
-    use crate::over_parley::{Fonts, Paragraph, Style};
+    use crate::{Fonts, Paragraph, Style};
 
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn ten() -> Style {
         Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             ..Style::default()
         }

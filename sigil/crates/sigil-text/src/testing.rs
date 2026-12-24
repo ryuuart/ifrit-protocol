@@ -1,6 +1,6 @@
-//! The instrument faces the tests of this module name.
+//! The instrument faces the tests of this crate name.
 
-use crate::over_parley::Fonts;
+use crate::Fonts;
 
 /// The family whose letters advance 0.6 em, whose space advances 0.3 em,
 /// whose hyphen and full stop advance 0.4 em, and which sets `ffi` as one

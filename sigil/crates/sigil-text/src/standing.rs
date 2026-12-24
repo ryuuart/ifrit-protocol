@@ -15,9 +15,9 @@ use icu_properties::CodePointSetData;
 use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::{Affine, Rect};
 
-use crate::over_parley::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
-use crate::over_parley::shaped::Hand;
-use crate::over_parley::units::Units;
+use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
+use crate::shaped::Hand;
+use crate::units::Units;
 use crate::unicode::{self, Orientation};
 
 /// How the characters of a column stand. The names are those of the CSS
@@ -568,9 +568,9 @@ fn leave_joiners_out(run: &mut Run, parts: &Parts) {
 struct Room<'a> {
     cell: &'a Cell,
     /// The line the cell is when it is set across.
-    own: &'a crate::over_parley::Line,
+    own: &'a crate::Line,
     /// The column it stands in.
-    line: &'a crate::over_parley::Line,
+    line: &'a crate::Line,
     placed: PlacedBox,
     /// Where the room ends down the column, what spacing and justifying
     /// leave after the cell included.
@@ -625,13 +625,13 @@ impl Room<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Align, LineHeight, Style, WritingMode};
+    use crate::{Align, LineHeight, Style, WritingMode};
 
     /// Latin letters and digits advance 0.6 em and a Han character a whole
     /// one, in columns twenty thick.
     fn style() -> Style {
         Style {
-            family: crate::over_parley::testing::HAN_THEN_SANS.into(),
+            family: crate::testing::HAN_THEN_SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(2.0),
             ..Style::default()
@@ -643,7 +643,7 @@ mod tests {
     }
 
     fn set(paragraph: &Paragraph) -> Layout {
-        paragraph.layout(&mut crate::over_parley::testing::fonts())
+        paragraph.layout(&mut crate::testing::fonts())
     }
 
     fn digits(most: u8) -> Style {
@@ -738,7 +738,7 @@ mod tests {
             width: Some(70.0),
             align: Align::Justify,
             text_align_last: Some(Align::Justify),
-            text_justify: crate::over_parley::TextJustify::InterCharacter,
+            text_justify: crate::TextJustify::InterCharacter,
             inline_boxes: vec![InlineBox { width: 5.0, height: 10.0, ..InlineBox::default() }],
             ..paragraph(text, Style { text_orientation: TextOrientation::Upright, ..style() })
         };

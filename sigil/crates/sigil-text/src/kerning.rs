@@ -16,8 +16,8 @@ use sigil_picture::kurbo::{PathEl, PathSeg, Shape};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::over_parley::outline::drawn;
-use crate::over_parley::paragraph::Ink;
+use crate::outline::drawn;
+use crate::paragraph::Ink;
 
 /// The heights an outline's edges are read at, evenly between [`LOWEST`]
 /// and [`HIGHEST`]. A behavioural constant: a mark thinner than the step
@@ -176,14 +176,14 @@ pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<(Rang
 
 #[cfg(test)]
 mod tests {
-    use crate::over_parley::{Fonts, Kerning, Paragraph, Partial, Span, Style};
+    use crate::{Fonts, Kerning, Paragraph, Partial, Span, Style};
 
     /// A face whose A and V lean past each other by a third of an em, whose
     /// `n` leaves 0.16 em beside another, and whose letters advance 0.6.
     const OPTICAL: &str = "Sigil Instrument Optical";
 
     fn fonts() -> Fonts {
-        let mut fonts = crate::over_parley::testing::fonts();
+        let mut fonts = crate::testing::fonts();
         assert!(fonts.has(OPTICAL), "the font '{OPTICAL}' is not installed: run `python assets/fonts/install.py`");
         fonts
     }

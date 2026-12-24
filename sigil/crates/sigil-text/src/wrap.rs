@@ -7,9 +7,9 @@
 
 use parley::BreakReason;
 
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::shaped::Shaped;
-use crate::over_parley::{HangingEnd, HangingPunctuation, Layout, Paragraph, hanging, hyphen};
+use crate::paragraph::Ink;
+use crate::shaped::Shaped;
+use crate::{HangingEnd, HangingPunctuation, Layout, Paragraph, hanging, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -326,17 +326,17 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Align, Fonts, LineHeight, Style};
+    use crate::{Align, Fonts, LineHeight, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// hyphen 0.4 em.
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn paragraph(text: &str, width: f32, wrap: Wrap) -> Paragraph {
         let style = Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.0),
             ..Style::default()
@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn the_table_measures_each_line_as_the_breaker_makes_it() {
-        let english = crate::over_parley::hyphenate(
+        let english = crate::hyphenate(
             "Anfractuous extensive typography considers hyphenation carefully, distributing \
              syllables across consecutive lines.",
             "en-us",

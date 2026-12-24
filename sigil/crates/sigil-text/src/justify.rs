@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use parley::BreakReason;
 
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{Align, Layout, Paragraph, Run};
+use crate::paragraph::Ink;
+use crate::{Align, Layout, Paragraph, Run};
 
 /// Where a justified line is opened to reach both edges. The names are
 /// those of the CSS `text-justify` property.
@@ -169,12 +169,12 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{InlineBox, LineHeight, OBJECT, Style, WritingMode};
+    use crate::{InlineBox, LineHeight, OBJECT, Style, WritingMode};
 
     /// Letters are six wide and a space three.
     fn paragraph(text: &str, width: f32) -> Paragraph {
         let style = Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.0),
             ..Style::default()
@@ -188,7 +188,7 @@ mod tests {
     }
 
     fn set(paragraph: &Paragraph) -> Layout {
-        paragraph.layout(&mut crate::over_parley::testing::fonts())
+        paragraph.layout(&mut crate::testing::fonts())
     }
 
     fn places(layout: &Layout) -> Vec<f32> {
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn a_mark_goes_with_its_letter() {
-        for family in [crate::over_parley::testing::SANS, crate::over_parley::testing::HAN_THEN_SANS] {
+        for family in [crate::testing::SANS, crate::testing::HAN_THEN_SANS] {
             let mut own = Paragraph { text_align_last: Some(Align::Justify), ..paragraph("x\u{301}yx\u{301}y", 80.0) };
             own.style.family = family.into();
             let rest = set(&Paragraph { text_justify: TextJustify::None, ..own.clone() });

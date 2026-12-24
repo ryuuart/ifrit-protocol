@@ -3,8 +3,8 @@
 
 use parley::PositionedInlineBox;
 
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{Layout, Paragraph, WritingMode};
+use crate::paragraph::Ink;
+use crate::{Layout, Paragraph, WritingMode};
 
 /// The character of a text that a box stands in for.
 pub const OBJECT: char = '\u{FFFC}';
@@ -156,16 +156,16 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Fonts, LineHeight, Style, Wrap};
+    use crate::{Fonts, LineHeight, Style, Wrap};
 
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     /// Letters are six wide and a space three, on lines ten tall.
     fn paragraph(text: &str, boxes: &[InlineBox]) -> Paragraph {
         let style = Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.0),
             ..Style::default()
@@ -253,7 +253,7 @@ mod tests {
     fn in_a_column_a_box_stands_on_the_middle_the_upright_characters_do() {
         let set = |width: f32, vertical_align| {
             let style = Style {
-                family: crate::over_parley::testing::HAN_THEN_SANS.into(),
+                family: crate::testing::HAN_THEN_SANS.into(),
                 size: 10.0,
                 line_height: LineHeight::Multiple(2.0),
                 ..Style::default()

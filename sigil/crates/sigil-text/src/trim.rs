@@ -4,7 +4,7 @@
 use parley::PositionedLayoutItem;
 use sigil_picture::kurbo::{Shape, Vec2};
 
-use crate::over_parley::{Fonts, Layout, Paragraph, WritingMode};
+use crate::{Fonts, Layout, Paragraph, WritingMode};
 
 /// Which ends of a text are cut back to its letters. The names are those of
 /// the CSS `text-box-trim` property.
@@ -193,13 +193,13 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{LineHeight, Style};
+    use crate::{LineHeight, Style};
 
     /// Lines thirty tall of a face that reaches eight above the baseline
     /// and two below it, whose capitals are seven tall.
     fn paragraph(text: &str, text_box_trim: TextBoxTrim, edge: &str) -> Paragraph {
         let style = Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(3.0),
             ..Style::default()
@@ -208,7 +208,7 @@ mod tests {
     }
 
     fn set(paragraph: &Paragraph) -> Layout {
-        paragraph.layout(&mut crate::over_parley::testing::fonts())
+        paragraph.layout(&mut crate::testing::fonts())
     }
 
     #[test]

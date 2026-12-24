@@ -24,7 +24,7 @@ from `sigil/engines/blitz`. The library lands at
 (`libsigil_page_blitz.dylib` on macOS, `sigil_page_blitz.dll` on Windows).
 `cargo test --release` drives the exported table as a taker would. The
 library is built again after a change here, to `sigil-page-interface` or
-to `sigil-text`'s `src/over_parley/installed.rs`.
+to `sigil-text`'s `src/installed.rs`.
 
 ## The export
 
@@ -59,7 +59,7 @@ and layer, and the taker records what it is told in its own vocabulary.
   cache, so an installed font's file is loaded once while any page holds
   it. The face list markers are drawn in is added to the collection. A
   family name finds the same face in every process, the one `sigil-text`
-  finds: that crate's own source, `src/over_parley/installed.rs`, is
+  finds: that crate's own source, `src/installed.rs`, is
   compiled here against this build's Parley. On macOS the files of a family
   in which several faces share a width, a style and a weight stay mapped
   while the collection lives.

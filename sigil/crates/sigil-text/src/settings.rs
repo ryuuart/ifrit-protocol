@@ -13,8 +13,8 @@ use std::ops::Range;
 use parley::setting::Tag;
 use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProperty};
 
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
+use crate::paragraph::Ink;
+use crate::{Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
 /// The axis of a face that is drawn for the size it is set at.
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
@@ -219,7 +219,7 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::WritingMode;
+    use crate::WritingMode;
 
     /// Each stretch's range and its variations, as CSS writes them.
     fn set(paragraph: &Paragraph) -> Vec<(Option<Range<usize>>, String)> {
@@ -283,7 +283,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn two_marks_that_meet_take_a_character_and_a_half() {
-        let mut fonts = crate::over_parley::testing::fonts();
+        let mut fonts = crate::testing::fonts();
         let mut long = |text: &str, trim, mode| {
             let style = Style {
                 family: "Hiragino Mincho ProN".into(),

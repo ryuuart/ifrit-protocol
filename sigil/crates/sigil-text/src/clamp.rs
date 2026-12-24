@@ -1,9 +1,9 @@
 //! Text that is not all set: the lines past a limit left out, and what
 //! stands at the end of the text that remains.
 
-use crate::over_parley::paragraph::Breaking;
-use crate::over_parley::shaped::Hand;
-use crate::over_parley::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim};
+use crate::paragraph::Breaking;
+use crate::shaped::Hand;
+use crate::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -244,17 +244,17 @@ impl Paragraph {
 
 #[cfg(test)]
 mod tests {
-    use crate::over_parley::{Block, Fonts, LineHeight, Paragraph, Style};
+    use crate::{Block, Fonts, LineHeight, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// full stop 0.4 em.
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn paragraph(text: &str) -> Paragraph {
         let style = Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.0),
             ..Style::default()
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn paragraphs_stand_apart_by_their_spacing_however_they_are_wrapped() {
-        use crate::over_parley::{Align, Wrap};
+        use crate::{Align, Wrap};
         for wrap in [Wrap::Wrap, Wrap::Pretty] {
             for width in [Some(40.0), None] {
                 let layout = Paragraph {

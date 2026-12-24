@@ -2,9 +2,9 @@
 
 use parley::{BreakReason, YieldData};
 
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::shaped::Hand;
-use crate::over_parley::{Flow, Fonts, Layout, LineHeight, Paragraph};
+use crate::paragraph::Ink;
+use crate::shaped::Hand;
+use crate::{Flow, Fonts, Layout, LineHeight, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -140,16 +140,16 @@ impl Paragraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use crate::over_parley::{Align, Block, Exclusions, Fonts, LineHeight, Paragraph, Style, Wrap};
+    use crate::{Align, Block, Exclusions, Fonts, LineHeight, Paragraph, Style, Wrap};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn ten() -> Style {
         Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.0),
             ..Style::default()

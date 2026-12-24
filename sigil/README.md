@@ -399,8 +399,6 @@ listed here.
 - Every crate returns `sigil_core::Error`, one struct that carries a
   message, but for the `Tree` of `sigil-elements`. The rule has each crate name its failures in an error type of
   its own.
-- `sigil-text` holds its adapter in `over_parley/mod.rs`. The rule is
-  `over_parley.rs` beside `over_parley/`.
 - `sigil-compositor`, `sigil-world` and `sigil-syphon` take and return
   `wgpu` types and do not re-export `wgpu`. The functions the page engine
   calls back in `sigil-page` are `unsafe` and state no `# Safety`.

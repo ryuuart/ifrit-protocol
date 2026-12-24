@@ -7,9 +7,9 @@
 
 use std::ops::Range;
 
-use crate::over_parley::Paragraph;
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::settings::stretches;
+use crate::Paragraph;
+use crate::paragraph::Ink;
+use crate::settings::stretches;
 
 /// Whether the edges of letters are smoothed by painting in part the pixels
 /// they cover in part, by CSS's `font-smooth`.
@@ -57,7 +57,7 @@ mod tests {
     use sigil_picture::Paint;
 
     use super::*;
-    use crate::over_parley::{Partial, Span, Style};
+    use crate::{Partial, Span, Style};
 
     /// Each run's letters, its colour, the span that stated it, and whether
     /// it is antialiased.
@@ -66,8 +66,8 @@ mod tests {
             spans: spans.into_iter().map(|(range, style)| Span { range, style }).collect(),
             ..Paragraph::new("abcdefgh", style)
         };
-        let layout = paragraph.layout(&mut crate::over_parley::testing::fonts());
-        let run = |run: &crate::over_parley::Run| {
+        let layout = paragraph.layout(&mut crate::testing::fonts());
+        let run = |run: &crate::Run| {
             let Paint::Solid(color) = run.glyphs.paint else { panic!("a text is in one colour") };
             (run.glyphs.glyphs.len(), color, run.colored_by, run.glyphs.antialias)
         };
@@ -75,7 +75,7 @@ mod tests {
     }
 
     fn style(font_smooth: FontSmooth) -> Style {
-        Style { family: crate::over_parley::testing::SANS.into(), font_smooth, ..Style::default() }
+        Style { family: crate::testing::SANS.into(), font_smooth, ..Style::default() }
     }
 
     #[test]

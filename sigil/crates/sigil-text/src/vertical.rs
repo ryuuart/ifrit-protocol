@@ -14,7 +14,7 @@ use sigil_picture::kurbo::{Affine, Rect};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::over_parley::{Layout, Paragraph, Run};
+use crate::{Layout, Paragraph, Run};
 
 /// Which way lines run and stack. The names are those of the CSS
 /// `writing-mode` property.
@@ -182,7 +182,7 @@ impl Layout {
             .lines
             .iter()
             .zip(&columns)
-            .map(|(line, (left, baseline, _))| crate::over_parley::Line {
+            .map(|(line, (left, baseline, _))| crate::Line {
                 text: line.text.clone(),
                 baseline: *baseline,
                 top: line.left,
@@ -213,17 +213,17 @@ mod tests {
     use sigil_picture::kurbo::Shape;
 
     use super::*;
-    use crate::over_parley::{Fonts, LineHeight, Style};
+    use crate::{Fonts, LineHeight, Style};
 
     /// A face of Latin letters that advance 0.6 em and one of a Han
     /// character and a kana that advance a whole em.
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn set(text: &str, mode: WritingMode) -> Layout {
         let style = Style {
-            family: crate::over_parley::testing::HAN_THEN_SANS.into(),
+            family: crate::testing::HAN_THEN_SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(2.0),
             ..Style::default()

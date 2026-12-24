@@ -22,9 +22,9 @@ use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
 use crate::Kinsoku;
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::wrap::{Piece, pieces};
-use crate::over_parley::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify};
+use crate::paragraph::Ink;
+use crate::wrap::{Piece, pieces};
+use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
 /// the units a kept text is weighed in. A behavioural constant: it bounds
@@ -522,8 +522,8 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::{BUDGET, Kinsoku, ShapedParagraph};
-    use crate::over_parley::testing;
-    use crate::over_parley::{
+    use crate::testing;
+    use crate::{
         Align, Block, Exclusions, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
         TextJustify, Wrap, WritingMode,
     };
@@ -531,12 +531,12 @@ mod tests {
     /// A face of Latin letters, and one of a Han character and a kana, with
     /// the Latin face the default.
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn style() -> Style {
         Style {
-            family: crate::over_parley::testing::HAN_THEN_SANS.into(),
+            family: crate::testing::HAN_THEN_SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.2),
             ..Style::default()
@@ -589,13 +589,13 @@ mod tests {
     /// of pieces measured under another indent, a flow's line positions, a
     /// limit, the shortened texts an ellipsis is tried with.
     fn settings() -> Vec<(Paragraph, Into)> {
-        let hyphenated = crate::over_parley::hyphenate(
+        let hyphenated = crate::hyphenate(
             "Anfractuous extensive typography considers hyphenation carefully, distributing \
              syllables across consecutive lines.\nA second paragraph follows it here.",
             "en-us",
         )
         .unwrap();
-        let plain = hyphenated.replace(crate::over_parley::SOFT_HYPHEN, "");
+        let plain = hyphenated.replace(crate::SOFT_HYPHEN, "");
         let base = Paragraph {
             width: Some(90.0),
             ..Paragraph::new(hyphenated.as_str(), style())

@@ -15,7 +15,7 @@ mod fonts;
 mod guard;
 /// The machine's fonts as `sigil-text` finds them: its own source, compiled
 /// against the Parley of this build.
-#[path = "../../../crates/sigil-text/src/over_parley/installed.rs"]
+#[path = "../../../crates/sigil-text/src/installed.rs"]
 mod installed;
 mod recorder;
 mod table;

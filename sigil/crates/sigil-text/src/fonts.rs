@@ -3,9 +3,9 @@ use std::fmt;
 use parley::fontique::SourceCache;
 use parley::{FontContext, LayoutContext};
 
-use crate::over_parley::installed::installed;
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::shaped::Store;
+use crate::installed::installed;
+use crate::paragraph::Ink;
+use crate::shaped::Store;
 
 /// Whether this crate's Parley tries the file registered last in a family
 /// before the others.

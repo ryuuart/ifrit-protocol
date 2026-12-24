@@ -6,7 +6,7 @@
 
 use std::sync::OnceLock;
 
-use crate::over_parley::{Layout, Run};
+use crate::{Layout, Run};
 
 /// For every byte of `text`, and one past the last, the number of the word
 /// it lies in, and how many words there are.
@@ -112,9 +112,9 @@ mod tests {
 
     #[test]
     fn white_space_alone_is_the_one_word_its_glyphs_are_of() {
-        use crate::over_parley::{Paragraph, testing};
+        use crate::{Paragraph, testing};
         for (text, count) in [("", 0), (" ", 1), ("\t", 1), (" \n ", 1), (" a", 1)] {
-            let layout = Paragraph::new(text, crate::over_parley::Style::default()).layout(&mut testing::fonts());
+            let layout = Paragraph::new(text, crate::Style::default()).layout(&mut testing::fonts());
             assert_eq!(layout.words(), count, "{text:?}");
             assert!(layout.glyphs().iter().all(|glyph| glyph.word < count), "{text:?}");
         }
@@ -124,7 +124,7 @@ mod tests {
     /// `text`, whoever asks and whenever.
     #[test]
     fn units_asked_for_late_are_those_numbered_at_once() {
-        use crate::over_parley::{
+        use crate::{
             Align, Block, Flow, Paragraph, Partial, Span, Style, TextBoxTrim, TextCombineUpright, TextJustify, Wrap, WritingMode,
             testing,
         };

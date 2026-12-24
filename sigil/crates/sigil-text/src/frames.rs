@@ -8,7 +8,7 @@
 
 use sigil_picture::kurbo::{Affine, BezPath};
 
-use crate::over_parley::{Exclusions, Flow, Interval};
+use crate::{Exclusions, Flow, Interval};
 
 /// One column of a chain and where its top left corner is on the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,16 +114,16 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::*;
-    use crate::over_parley::{Fonts, LineHeight, Paragraph, Style};
+    use crate::{Fonts, LineHeight, Paragraph, Style};
 
     /// One face whose letters advance 0.6 em and whose space 0.3 em.
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn set(text: &str, flow: &mut Frames) -> Vec<(f32, f32, usize)> {
         let style = Style {
-            family: crate::over_parley::testing::SANS.into(),
+            family: crate::testing::SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.0),
             ..Style::default()

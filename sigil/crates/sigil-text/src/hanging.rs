@@ -95,15 +95,15 @@ fn category(character: char) -> GeneralCategory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Align, Fonts, Layout, Paragraph, Style, Wrap, WritingMode};
+    use crate::{Align, Fonts, Layout, Paragraph, Style, Wrap, WritingMode};
 
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     /// Letters are six wide, a space three and a stop or a bracket four.
     fn paragraph(text: &str, width: f32, marks: &str) -> Paragraph {
-        let style = Style { family: crate::over_parley::testing::SANS.into(), size: 10.0, ..Style::default() };
+        let style = Style { family: crate::testing::SANS.into(), size: 10.0, ..Style::default() };
         Paragraph {
             width: Some(width),
             hanging_punctuation: HangingPunctuation::parse(marks).unwrap(),

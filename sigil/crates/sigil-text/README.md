@@ -334,7 +334,7 @@ the same machine's fonts, found by that engine's own search, not through
 this crate, and by a Parley of the engine's own: a line of a page that
 ends at a soft hyphen gets none of the hyphens described here. Which face
 a family name finds is one rule in both, as the engine compiles this
-crate's `src/over_parley/installed.rs`.
+crate's `src/installed.rs`.
 
 ## Known limits
 

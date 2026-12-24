@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathSeg, Vec2};
 use sigil_picture::heading;
 
-use crate::over_parley::{Layout, Placed};
+use crate::{Layout, Placed};
 
 /// How closely a length along a curve is measured.
 const ACCURACY: f64 = 1e-3;
@@ -326,14 +326,14 @@ mod tests {
     use sigil_picture::kurbo::{Circle, Line, Shape};
 
     use super::*;
-    use crate::over_parley::{Align, Paragraph, Style};
+    use crate::{Align, Paragraph, Style};
 
     fn layout(text: &str) -> Layout {
-        let mut fonts = crate::over_parley::testing::fonts();
+        let mut fonts = crate::testing::fonts();
         Paragraph::new(
             text,
             Style {
-                family: crate::over_parley::testing::SANS.into(),
+                family: crate::testing::SANS.into(),
                 size: 10.0,
                 ..Style::default()
             },
@@ -405,9 +405,9 @@ mod tests {
     fn the_start_named_is_that_of_the_letters_wherever_the_layout_has_its_lines() {
         let level = Line::new((0.0, 0.0), (100.0, 0.0)).to_path(0.1);
         let set = |align, indent| {
-            let style = Style { family: crate::over_parley::testing::SANS.into(), size: 10.0, ..Style::default() };
+            let style = Style { family: crate::testing::SANS.into(), size: 10.0, ..Style::default() };
             Paragraph { align, indent, width: Some(60.0), ..Paragraph::new("abc", style) }
-                .layout(&mut crate::over_parley::testing::fonts())
+                .layout(&mut crate::testing::fonts())
         };
         let whole = Along { length: Some((Distance::Share(1.0), LengthAdjust::Spacing)), ..Along::default() };
         for layout in [set(Align::Start, 0.0), set(Align::Center, 0.0), set(Align::End, 0.0), set(Align::Start, 20.0)] {

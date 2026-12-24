@@ -9,9 +9,9 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
-use crate::over_parley::paragraph::Ink;
-use crate::over_parley::units::Units;
-use crate::over_parley::{FontSmooth, PlacedBox, hyphen};
+use crate::paragraph::Ink;
+use crate::units::Units;
+use crate::{FontSmooth, PlacedBox, hyphen};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -433,14 +433,14 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::over_parley::{Fonts, Paragraph, Partial, Span, Style};
+    use crate::{Fonts, Paragraph, Partial, Span, Style};
 
     /// The instrument face: its letters advance 0.6 em, its space advances
     /// 0.3 em, and it sets `ffi` as one glyph.
     const INSTRUMENT: &str = "Sigil Instrument Sans";
 
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn ten() -> Style {

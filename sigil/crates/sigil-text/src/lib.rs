@@ -1,16 +1,61 @@
 //! Fonts, and text set into lines of positioned glyphs.
 //!
-//! Text is shaped, broken into lines and placed by Parley, behind an
-//! adapter of this crate's own.
+//! Shaping, bidirectional reordering, font matching and line breaking are
+//! Parley's here, and this crate is the adapter around it: [`Fonts`] is
+//! the fonts installed on the machine, a [`Paragraph`] is the comparable
+//! description of some text and how it is styled, and a [`Layout`] is the
+//! result, as glyph runs a picture records and as glyphs an author can
+//! address one at a time. A [`Flow`] says where lines may go when that is
+//! not the full width of a column, and a [`Kinsoku`] says which characters
+//! may not open a line or close one.
 
+mod along;
+mod band;
+mod clamp;
+mod fill;
+mod flow;
+mod fonts;
+mod frames;
+mod hanging;
+mod hyphen;
+mod inline;
+mod installed;
+mod justify;
+mod kerning;
 mod kinsoku;
-mod over_parley;
+mod layout;
+mod outline;
+mod paragraph;
+mod place;
+mod settings;
+mod shaped;
+mod smoothing;
+mod spacing;
+mod standing;
+#[cfg(test)]
+mod testing;
+mod trim;
 mod unicode;
+mod units;
+mod vertical;
+mod wrap;
 
+pub use along::{Along, Distance, LengthAdjust, Side, TextAnchor};
+pub use flow::{Block, Exclusions, Flow, Interval};
+pub use fonts::Fonts;
+pub use frames::Frames;
+pub use hanging::{HangingEnd, HangingPunctuation};
+pub use hyphen::{SOFT_HYPHEN, hyphenate};
+pub use inline::{InlineBox, OBJECT, PlacedBox, VerticalAlign};
+pub use justify::TextJustify;
 pub use kinsoku::Kinsoku;
-pub use over_parley::{
-    Align, Along, Block, Distance, Exclusions, Flow, FontSmooth, Fonts, Frames, Glyph, HangingEnd, HangingPunctuation,
-    InlineBox, Interval, Kerning, Layout, LengthAdjust, Line, LineBreak, LineHeight, OpticalSizing, OBJECT,
-    OverEdge, Paragraph, Partial, PlacedBox, Placed, Run, SOFT_HYPHEN, ShapedParagraph, Side, Span, SpacingTrim, Style, TextAnchor,
-    TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, UnderEdge, VerticalAlign, Wrap, WritingMode, hyphenate,
-};
+pub use layout::{Glyph, Layout, Line, Run};
+pub use paragraph::{Align, Kerning, LineBreak, LineHeight, OpticalSizing, Paragraph, Partial, Span, Style};
+pub use place::Placed;
+pub use shaped::ShapedParagraph;
+pub use smoothing::FontSmooth;
+pub use spacing::SpacingTrim;
+pub use standing::{TextCombineUpright, TextOrientation};
+pub use trim::{OverEdge, TextBoxEdge, TextBoxTrim, UnderEdge};
+pub use vertical::WritingMode;
+pub use wrap::Wrap;

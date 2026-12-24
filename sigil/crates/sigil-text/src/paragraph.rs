@@ -12,9 +12,9 @@ use parley::{
 use sigil_core::Color;
 
 use crate::Kinsoku;
-use crate::over_parley::shaped::Hand;
-use crate::over_parley::standing::JOINER;
-use crate::over_parley::{
+use crate::shaped::Hand;
+use crate::standing::JOINER;
+use crate::{
     Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline,
 };
@@ -613,7 +613,7 @@ mod tests {
     const INSTRUMENT: &str = "Sigil Instrument Sans";
 
     fn fonts() -> Fonts {
-        crate::over_parley::testing::fonts()
+        crate::testing::fonts()
     }
 
     fn ten() -> Style {
@@ -716,7 +716,7 @@ mod tests {
         // Two characters fit in a line, and the small kana is the third.
         let starts = |line_break| {
             let style = Style {
-                family: crate::over_parley::testing::HAN.to_owned(),
+                family: crate::testing::HAN.to_owned(),
                 size: 10.0,
                 line_break,
                 ..Style::default()
@@ -738,7 +738,7 @@ mod tests {
         // Two characters fit in a line, and the dash is the third.
         let starts = |lang: &str| {
             let style = Style {
-                family: crate::over_parley::testing::HAN.to_owned(),
+                family: crate::testing::HAN.to_owned(),
                 size: 10.0,
                 lang: lang.to_owned(),
                 line_break: LineBreak::Normal,
