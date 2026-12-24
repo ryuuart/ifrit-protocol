@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 
 from sigil import _native
 from sigil import compositor as composition
@@ -57,12 +58,15 @@ class Scene:
     #: ambient light and are what a smooth surface mirrors.
     environment: Environment | None = None
 
+    @cached_property
     def _keys(self) -> list[str]:
         """Each object's key: its own, or its place among the objects."""
         keys = [item.key if item.key is not None else f"#{index}" for index, item in enumerate(self.objects)]
-        repeated = {key for key in keys if keys.count(key) > 1}
-        if repeated:
-            raise ValueError(f"two objects in the scene are keyed '{sorted(repeated)[0]}'")
+        seen: set[str] = set()
+        for key in keys:
+            if key in seen:
+                raise ValueError(f"two objects in the scene are keyed '{key}'")
+            seen.add(key)
         return keys
 
     def _worn(self) -> dict[str, Texture]:
@@ -80,7 +84,7 @@ class Scene:
                 seen.add(worn._identity())
                 named[name] = worn
 
-        for key, item in zip(self._keys(), self.objects):
+        for key, item in zip(self._keys, self.objects):
             for part, worn in _parts(item.material):
                 take(f"{key} {part}", worn)
         if self.environment is not None:
@@ -148,7 +152,7 @@ class Scene:
             return surface(composition.shader(NORMALS, heights, depth=made.relief_depth), made.relief)
 
         objects = []
-        for key, item in zip(self._keys(), self.objects):
+        for key, item in zip(self._keys, self.objects):
             made = item.material
             objects.append({
                 "key": key, "mesh": item.mesh._lower(), "translation": item.at,
@@ -204,7 +208,7 @@ class Scene:
             notes.append(f"bloom {self.bloom:g}")
         lines = ["scene " + ", ".join(notes), self.camera.describe()]
         lines += [light.describe() for light in self.lights]
-        lines += [item.describe(key) for key, item in zip(self._keys(), self.objects)]
+        lines += [item.describe(key) for key, item in zip(self._keys, self.objects)]
         return "\n".join(lines)
 
 
@@ -317,7 +321,7 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
         background = _seen(background, around)
     made = Scene(tuple(objects), tuple(lights), seen or Camera(), background, ambient, ambient_color,
                  float(exposure), None if bloom is None else float(bloom), tonemap, ambient_ground, around)
-    made._keys()
+    _ = made._keys  # Two objects of one key are refused where the scene is made.
     return made
 
 

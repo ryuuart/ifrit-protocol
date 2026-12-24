@@ -23,7 +23,7 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
         camera((0, 1, 8), fov=math.radians(30)),
         background="#102030", bloom=0.2, tonemap="aces",
     )
-    assert made._keys() == ["card", "#1"]
+    assert made._keys == ["card", "#1"]
     assert [type(light).__name__ for light in made.lights] == ["Sun", "Lamp"]
     assert made.camera.position == (0.0, 1.0, 8.0)
     assert made.describe().splitlines() == [
