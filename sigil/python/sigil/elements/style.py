@@ -124,13 +124,12 @@ _TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging",
                            "move", "by"})
 
 
-def refuse_options(kind: str, names, where: str) -> None:
-    """Refuses, of what is stated for an element of the kind called ``kind``, what text(...) alone is given."""
-    if kind == "text":
-        for name in sorted(names):
-            if name in _TEXT_OPTIONS:
-                raise TypeError(f"{where}: '{name}' is given to text(...) itself, not a declaration a rule states: "
-                                f"it says how that one text is set or drawn")
+def refuse_options(names, where: str) -> None:
+    """Refuses, among the ``names`` of what is stated for a text, what text(...) alone is given."""
+    for name in sorted(names):
+        if name in _TEXT_OPTIONS:
+            raise TypeError(f"{where}: '{name}' is given to text(...) itself, not a declaration a rule states: "
+                            f"it says how that one text is set or drawn")
 
 #: What a tree is set in where no element says otherwise.
 ROOT = {"ink": "#000000", "align": "start", "size": 16.0, "variables": variable.NONE}
@@ -554,8 +553,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             continue
         declaring = name in declares
         if declaring or name in transition.NAMES:
-            if reading and not declaring and name in _MOMENTS and isinstance(value, Mapping):
-                refuse_options(kind.name, value.keys() - declares, f"'{name}'")
+            if reading and not declaring and name in _MOMENTS and kind.name == "text" and isinstance(value, Mapping):
+                refuse_options(value.keys() - declares, f"'{name}'")
             if own is NOTHING:
                 own = {}
             declared = own

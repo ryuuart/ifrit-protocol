@@ -75,10 +75,9 @@ class Rule:
                 read[name] = style.read(name, held(value))
             except (TypeError, ValueError) as problem:
                 raise type(problem)(f"in the rule '{selector}': {problem}") from None
-        for compound in compounds:
-            if compound.kind is not None:
-                for stated in (declared, read.get("starting_style", ()), read.get("ending_style", ())):
-                    style.refuse_options(compound.kind, stated, f"in the rule '{selector}'")
+        if any(compound.kind == "text" for compound in compounds):
+            for stated in (declared, read.get("starting_style", ()), read.get("ending_style", ())):
+                style.refuse_options(stated, f"in the rule '{selector}'")
         object.__setattr__(self, "selector", selector)
         object.__setattr__(self, "declared", MappingProxyType(read))
         object.__setattr__(self, "_taken", frozenset(name for name, value in declared.items() if value is None))

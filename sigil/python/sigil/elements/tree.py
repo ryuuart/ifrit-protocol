@@ -1212,19 +1212,15 @@ def _reshaped(placed: Placed, own: dict) -> bool:
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:
     """Refuses what ``layout`` gave an element for its place where that is not a :class:`Place` of finite numbers."""
-    place = placed.place
-    takes = (f"{type(layout).__name__} gives {placed.element!r} the place {place!r}: a place is a Place of finite "
-             f"numbers, such as Place(x, y, width, height)")
-    if not isinstance(place, Place):
-        raise TypeError(takes)
-    try:
-        sides = (*place.padding, *place.border)
-        finite = len(place.padding) == len(place.border) == 4 and all(
-            map(math.isfinite, (place.x, place.y, place.width, place.height, place.z, *sides)))
-    except TypeError:
-        raise TypeError(takes) from None
-    if not finite:
-        raise ValueError(takes)
+    place, wrong = placed.place, TypeError
+    if isinstance(place, Place):
+        x, y, width, height, padding, border, z = place
+        with suppress(TypeError):
+            if len(padding) == len(border) == 4 and all(map(math.isfinite, (x, y, width, height, z, *padding, *border))):
+                return
+            wrong = ValueError
+    raise wrong(f"{type(layout).__name__} gives {placed.element!r} the place {place!r}: a place is a Place of finite "
+                f"numbers, such as Place(x, y, width, height)")
 
 
 def _refuse_released(asked: str) -> None:
@@ -1246,8 +1242,8 @@ def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Mat
         return layout.read(styled, *sizes)
     except (TypeError, ValueError):
         for rule, decided in matched.deciding(element):
-            style.refuse_options(element.kind.name, decided.keys() - layout.settings().keys(),
-                                 f"in the rule '{rule.selector}'")
+            if element.kind is TEXT:
+                style.refuse_options(decided.keys() - layout.settings().keys(), f"in the rule '{rule.selector}'")
             try:
                 layout.read(element._stated(decided, {}, {}, False), *sizes)
             except (TypeError, ValueError) as refused:
