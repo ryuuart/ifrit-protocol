@@ -70,7 +70,7 @@ fn take_turns<Item: Sorted>(
                 && let Some(mesh) = meshes.get(place.mesh)
                 && let TransparentSortingInfo3d::Sorted { mesh_center, .. } = item.sorting()
             {
-                *mesh_center = place.stands.transform_point(mesh.aabb_center.into());
+                *mesh_center = place.stands.transform_point(mesh.aabb_center);
             }
         }
         phase.items.sort_by_key(|(_, entity), _| placed.0.get(entity).map_or(usize::MAX, |place| place.turn));
