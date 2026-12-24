@@ -82,6 +82,18 @@ impl Written {
         &self.text
     }
 
+    /// This text without the bytes in `parts`, which are in order.
+    pub(crate) fn without(&self, parts: impl Iterator<Item = Range<usize>>) -> Self {
+        let mut own = Self::default();
+        let mut from = 0;
+        for part in parts {
+            own.append(self, from..part.start);
+            from = part.end;
+        }
+        own.append(self, from..self.text.len());
+        own
+    }
+
     /// This text with one character more before each byte `at` names, in
     /// order, which stands for nothing of the author's.
     pub(crate) fn with(&self, at: &[(usize, char)]) -> Self {
@@ -136,6 +148,9 @@ impl Paragraph {
         if self.transforms() {
             written = Some(self.transformed(&written.unwrap_or_else(|| Written::whole(&self.text))));
         }
+        if self.limits_hyphens() {
+            written = Some(self.with_fewer_hyphens(&written.unwrap_or_else(|| Written::whole(&self.text))));
+        }
         if self.has_selectors() {
             written = Some(self.with_selectors(&written.unwrap_or_else(|| Written::whole(&self.text))));
         }
@@ -145,15 +160,7 @@ impl Paragraph {
 
     /// This paragraph without the bytes in `parts`, which are in order.
     pub(crate) fn without(&self, parts: impl Iterator<Item = Range<usize>>) -> Rewritten {
-        let whole = Written::whole(&self.text);
-        let mut written = Written::default();
-        let mut from = 0;
-        for part in parts {
-            written.append(&whole, from..part.start);
-            from = part.end;
-        }
-        written.append(&whole, from..self.text.len());
-        self.written_as(written)
+        self.written_as(Written::whole(&self.text).without(parts))
     }
 
     fn written_as(&self, written: Written) -> Rewritten {

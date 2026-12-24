@@ -470,6 +470,12 @@ property: `HyphenateCharacter::Text` of any text, which has no letter spacing of
 its own, and which shows nothing where it is empty, so that only the letters must
 fit.
 
+`hyphenate_limit_chars` is how many characters a word must have for a line to
+break it, and how many of them must be before the hyphen and after it, by the
+name of the CSS property. `None` for any of the three, which is CSS's `auto`,
+limits nothing. It holds for every soft hyphen of the text, whoever put it there;
+a browser breaks a word its author hyphenated whatever its limits are.
+
 `hyphenate(text, language)` returns the text with a soft hyphen at every
 place the language's rules let a word break. The language is a tag such
 as `en-us`, `en-gb`, `de-1996` or `fr`; the rules for each ship inside

@@ -231,7 +231,8 @@ pub(crate) fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         font_variant_numeric,
         font_variant_ligatures,
         font_variant_east_asian,
-        // Both are written into the text that is shaped.
+        // All three are written into the text that is shaped.
+        hyphenate_limit_chars: _,
         font_variant_emoji: _,
         text_transform: _,
         lang,
@@ -294,7 +295,7 @@ pub(crate) fn exact_look(style: &Style) -> impl Hash + Eq + '_ {
         TextUnderlineOffset::Percentage(percentage) => (2, percentage.to_bits()),
     };
     (
-        (style.font_variant_emoji, style.text_transform, style.text_combine_upright),
+        (style.font_variant_emoji, style.text_transform, style.text_combine_upright, style.hyphenate_limit_chars),
         (style.text_decoration_line, style.text_decoration_color.map(exact_color), style.text_decoration_style),
         (thickness, offset, style.text_underline_position, style.text_decoration_skip_ink),
         style.initial_letter_wrap,
@@ -326,7 +327,8 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         font_variant_numeric,
         font_variant_ligatures,
         font_variant_east_asian,
-        // Both are written into the text that is shaped.
+        // All three are written into the text that is shaped.
+        hyphenate_limit_chars: _,
         font_variant_emoji: _,
         text_transform: _,
         lang,

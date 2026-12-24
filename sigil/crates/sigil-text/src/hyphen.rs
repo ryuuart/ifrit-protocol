@@ -11,11 +11,14 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use hyphenation::{Hyphenator, Language, Load, Standard};
+use icu_properties::CodePointMapData;
+use icu_properties::props::GeneralCategory;
 use parley::{FontContext, LayoutContext};
 use sigil_core::{Error, Result};
 use skrifa::{FontRef, MetadataProvider};
 
 use crate::paragraph::Ink;
+use crate::rewriting::Written;
 use crate::{Layout, Paragraph, Partial, Run, Span, Style, unicode};
 
 /// The character that marks where a word may break.
@@ -30,6 +33,50 @@ pub enum HyphenateCharacter {
     Auto,
     /// A text of the author's own, and nothing at all where it is empty.
     Text(String),
+}
+
+/// How many characters a word must have for a line to break it. The names are
+/// those of the CSS `hyphenate-limit-chars` property, whose three values these
+/// are. One that is `None`, CSS's `auto`, limits nothing: the word breaks
+/// wherever the text has a soft hyphen. Marks set on letters and punctuation
+/// within a word do not count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct HyphenateLimitChars {
+    /// In all of the word.
+    pub word: Option<u32>,
+    /// Before the hyphen.
+    pub before: Option<u32>,
+    /// And after it.
+    pub after: Option<u32>,
+}
+
+impl HyphenateLimitChars {
+    /// The value CSS writes as `text`: one to three of `auto` and a whole
+    /// number, for the word, for what is before the hyphen and for what is
+    /// after it, which is as what is before it where it is not said. `None` for
+    /// anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let of = |word: &str| match word {
+            "auto" => Some(None),
+            _ if word.bytes().all(|byte| byte.is_ascii_digit()) => word.parse().ok().map(Some),
+            _ => None,
+        };
+        let stated: Option<Vec<Option<u32>>> = text.split_whitespace().map(of).collect();
+        match stated?[..] {
+            [word] => Some(Self { word, ..Self::default() }),
+            [word, both] => Some(Self { word, before: both, after: both }),
+            [word, before, after] => Some(Self { word, before, after }),
+            _ => None,
+        }
+    }
+
+    /// Whether a word with so many characters `before` a hyphen and `after` it
+    /// may end a line there.
+    fn allow(self, before: u32, after: u32) -> bool {
+        self.word.is_none_or(|least| before + after >= least)
+            && self.before.is_none_or(|least| before >= least)
+            && self.after.is_none_or(|least| after >= least)
+    }
 }
 
 /// The hyphens a line may end in, the one a face is asked for first ahead.
@@ -51,6 +98,36 @@ pub(crate) struct Hyphen {
 }
 
 impl Paragraph {
+    /// Whether some of its words may not break wherever they have a soft hyphen.
+    pub(crate) fn limits_hyphens(&self) -> bool {
+        let limits = |stated: HyphenateLimitChars| stated != HyphenateLimitChars::default();
+        (limits(self.style.hyphenate_limit_chars)
+            || self.spans.iter().any(|span| span.style.hyphenate_limit_chars.is_some_and(limits)))
+            && self.text.contains(SOFT_HYPHEN)
+    }
+
+    /// `written` without the soft hyphens at which the style of the text they
+    /// stand for has no word break.
+    pub(crate) fn with_fewer_hyphens(&self, written: &Written) -> Written {
+        let limits_at = |here: usize| {
+            let at = written.authored(here, self.text.len());
+            let over = self.spans.iter().rev().filter(|span| span.range.contains(&at));
+            over.filter_map(|span| span.style.hyphenate_limit_chars).next().unwrap_or(self.style.hyphenate_limit_chars)
+        };
+        let text = written.text();
+        let mut left_out = Vec::new();
+        for word in unicode::words(text).filter(|word| text[word.clone()].contains(SOFT_HYPHEN)) {
+            let all = counted(&text[word.clone()]);
+            for (at, _) in text[word.clone()].match_indices(SOFT_HYPHEN) {
+                let before = counted(&text[word.start..word.start + at]);
+                if !limits_at(word.start + at).allow(before, all - before) {
+                    left_out.push(word.start + at..word.start + at + SOFT_HYPHEN.len_utf8());
+                }
+            }
+        }
+        written.without(left_out.into_iter())
+    }
+
     /// The hyphens of this text that are shaped here, in its order, each for
     /// a soft hyphen at which Parley would end a line in none, in one that lies
     /// where the text stands, or in one where the author has another. `set` is
@@ -209,6 +286,15 @@ fn stand(runs: &mut [Run], em: f32, down: f32) -> f32 {
         run.starts = None;
     }
     length
+}
+
+/// How many characters of part of a word count towards its length.
+fn counted(part: &str) -> u32 {
+    let counts = |character: &char| {
+        let category = CodePointMapData::<GeneralCategory>::new().get(*character);
+        category != GeneralCategory::NonspacingMark && !unicode::is_punctuation(*character) && *character != SOFT_HYPHEN
+    };
+    part.chars().filter(counts).count() as u32
 }
 
 /// The dictionaries read so far: reading one out of the binary costs far
@@ -463,6 +549,52 @@ mod tests {
         assert_eq!(layout.lines.iter().map(|line| line.width).collect::<Vec<_>>(), [25.0, 27.0, 21.0]);
         // One that holds a soft hyphen of its own is set as it is written.
         assert_eq!(set(42.0, Text("b\u{ad}".into())).lines[0].width, 27.0);
+    }
+
+    #[test]
+    fn a_word_breaks_only_with_enough_of_it_on_either_line() {
+        let limits = |word, before, after| Some(HyphenateLimitChars { word, before, after });
+        for (text, parsed) in [
+            ("auto", limits(None, None, None)),
+            ("6", limits(Some(6), None, None)),
+            ("auto 3", limits(None, Some(3), Some(3))),
+            ("5 2  auto", limits(Some(5), Some(2), None)),
+            ("", None),
+            ("-1", None),
+            ("1.5", None),
+            ("1 2 3 4", None),
+        ] {
+            assert_eq!(HyphenateLimitChars::parse(text), parsed, "{text:?}");
+        }
+        let left = |text: &str, stated: &str, spans: Vec<Span>| {
+            let style = Style { hyphenate_limit_chars: HyphenateLimitChars::parse(stated).unwrap(), ..Style::default() };
+            let own = crate::Paragraph { spans, ..crate::Paragraph::new(text.replace('|', "\u{ad}"), style) };
+            own.rewritten().map_or(own.text, |own| own.paragraph.text).replace('\u{ad}', "|")
+        };
+        assert_eq!(left("aa|bb cc|ddd", "5", vec![]), "aabb cc|ddd");
+        assert_eq!(left("a|bb|cc|d", "auto 3", vec![]), "abb|ccd");
+        assert_eq!(left("a|bb|cc|d", "auto 1 3", vec![]), "a|bb|ccd");
+        // A mark on a letter and what stands within a word are none of it.
+        assert_eq!(left("ae\u{301}'|cc", "auto 3", vec![]), "ae\u{301}'cc");
+        assert_eq!(left("aa|bb cc|dd", "auto", vec![]), "aa|bb cc|dd");
+        let span = Span { range: 0..4, style: Partial { hyphenate_limit_chars: HyphenateLimitChars::parse("9"), ..Partial::default() } };
+        assert_eq!(left("aa|bb cc|dd", "auto", vec![span]), "aabb cc|dd");
+    }
+
+    #[test]
+    fn a_line_breaks_where_a_word_may_and_is_said_of_the_text_as_written() {
+        let style = |stated| Style {
+            family: crate::testing::SANS.into(),
+            size: 10.0,
+            hyphenate_limit_chars: HyphenateLimitChars::parse(stated).unwrap(),
+            ..Style::default()
+        };
+        let ends = |stated| {
+            let own = crate::Paragraph { width: Some(41.0), ..crate::Paragraph::new("aa\u{ad}aaa\u{ad}aaaaa", style(stated)) };
+            own.layout(&mut fonts()).lines.iter().map(|line| line.text.end).collect::<Vec<_>>()
+        };
+        assert_eq!(ends("auto"), [9, 14]);
+        assert_eq!(ends("auto 2 6"), [4, 14]);
     }
 
     #[test]
