@@ -183,6 +183,33 @@ def orbit():
   data, which cannot be followed: a list that a drawing reads and the sketch
   alters.
 
+**An editor knows the words.** After `dot.` it offers every declaration and
+what a thing can do, after `box(` every keyword, and between the quotes of
+`align_items=""` or `dot.display = ""` the words that go there. It marks
+`box(colour="red")` and `dot.widht = 3`, which are the names of nothing, and an
+attribute given what it does not take, `dot.opacity = "half"`. A keyword given
+such a value is refused when the line runs, and is not marked before. In a
+class, whose elements are not changed, the keywords are completed and marked
+alike. A function of your own that hands its keywords on says so, and is
+completed as `box` is:
+
+```python
+from typing import Unpack
+
+from sigil.elements import Element, box, text
+from sigil.elements.keywords import PieceKeywords
+
+def card(title: str, **declared: Unpack[PieceKeywords]) -> Element:
+    return box(text(title, font_weight=600), **{"padding": 16, "border_radius": 8, **declared})
+```
+
+An editor does not know what only your own code declares: a setting of a layout
+of your own, a declaration of a kind of your own. It marks those, though the
+sketch runs. Write such a layout's settings as one object,
+`layout=Ring.Settings(span=60)`, which is completed, and let the function that
+makes an element of such a kind answer `Any` where its declarations are
+assigned.
+
 **What runs in every frame** is given the frame, a `sigil.Frame`: `frame.time`,
 the seconds on the sketch's clock; `frame.delta`, those since the frame before, 0
 in the first; `frame.size`; `frame.pointer`, with `x`, `y`, `inside` and
@@ -5293,10 +5320,6 @@ with what is published on the machine now.
   should assert that `rule("text", max_lines=3)` is taken by such a kind and
   refused where it matches a text of `text(...)`. Until then give the kind
   another name, or name one of its classes in the selector.
-- `text(...)` takes `paint=` steps as `box` does, but its signature does not
-  name them, so an editor neither completes nor checks them there. It was
-  meant to say what the other makers say. A test should assert that
-  `typing.get_type_hints` gives `text` the `paint` it gives `box`.
 - A layer that is shrunk, or turned or moved by part of a pixel without being
   enlarged, has softer edges on the device than in a still drawn without one,
   which shows most in small letters. The two were meant to draw the same. A

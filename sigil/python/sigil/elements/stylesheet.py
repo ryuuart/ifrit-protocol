@@ -39,9 +39,10 @@ from __future__ import annotations
 
 from itertools import groupby
 from types import MappingProxyType
-from typing import Iterable, Iterator, Mapping
+from typing import Iterable, Iterator, Mapping, Unpack
 
 from . import border, covering, following, style, transition
+from ._declared import RuleDeclarations
 from .asked import changeable, live
 from .clean import same
 from .held import held
@@ -63,7 +64,7 @@ class Rule:
 
     __slots__ = ("selector", "declared", "_taken", "_compounds", "_changeable")
 
-    def __init__(self, selector: str, /, **declared):
+    def __init__(self, selector: str, /, **declared: Unpack[RuleDeclarations]):
         compounds = parsed(selector)
         read = {}
         try:
@@ -112,7 +113,7 @@ class Rule:
         return f"rule({self.selector!r}{stated})"
 
 
-def rule(selector: str, /, **declared) -> Rule:
+def rule(selector: str, /, **declared: Unpack[RuleDeclarations]) -> Rule:
     """A :class:`Rule`: CSS selector text and the declarations an element takes, as flat keywords."""
     return Rule(selector, **declared)
 

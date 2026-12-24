@@ -1,0 +1,125 @@
+"""Writes ``sigil/elements/_declared.py``: the keywords and the attributes of an element, from the table of declarations.
+
+A type checker takes the keywords of a call from one kind of class and the
+attributes of a thing from another, and neither can be made of the other, so
+both are written out from ``sigil/elements/declarations.py``. Run it from
+anywhere after a change to that::
+
+    python python/make_declared.py
+"""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import importlib
+import pathlib
+import sys
+import types
+import typing
+from collections import abc
+
+ELEMENTS = pathlib.Path(__file__).with_name("sigil") / "elements"
+TABLE, WRITTEN = ELEMENTS / "declarations.py", ELEMENTS / "_declared.py"
+
+HEAD = '''"""The declarations of an element as keywords and as attributes, for an editor and a type checker.
+
+Written by python/make_declared.py from declarations.py: change that and run it.
+
+A keyword is held to its name and offers the values it has words for, and
+takes any value. The values of a dictionary that is spread into a call are
+of one type together, which a checker holds against every name there is, so
+a call given ``**dict(width=64, color="red")`` would be marked for each of
+them. An attribute is held to its value too.
+"""
+
+from __future__ import annotations
+
+import builtins
+from typing import Any, Generic, TypedDict, TypeVar
+
+from .declarations import (
+{names}
+)
+
+__all__ = ["Attribute", "Attributes", "Declarations", "ImageDeclarations", "RuleDeclarations", "TextDeclarations",
+           "TypeDeclarations"]
+
+Answer = TypeVar("Answer", covariant=True)
+Given = TypeVar("Given", contravariant=True)
+
+
+class Attribute(Generic[Answer, Given]):
+    """An attribute read as one type and assigned another, since a signal may be assigned. It is only an annotation."""
+
+    def __get__(self, thing: object, kind: type | None = None) -> Answer: ...
+
+    def __set__(self, thing: object, value: Given) -> None: ...
+'''
+
+# Each class of keywords, with what it extends, the part of the table it adds and what it is.
+KEYWORDS = (
+    ("TypeDeclarations", "TypedDict", "OfType", "What a span may state."),
+    ("Declarations", "TypeDeclarations", "OfElements", "What an element of any kind may state."),
+    ("TextDeclarations", "Declarations", "OfTexts", "What a text may state."),
+    ("ImageDeclarations", "Declarations", "OfImages", "What an image may state."),
+    ("RuleDeclarations", "TextDeclarations, ImageDeclarations", None,
+     "What a rule may state, whichever kind of element it matches."),
+)
+
+
+def written() -> str:
+    """The whole file as it should stand."""
+    declarations = importlib.import_module("sigil.elements.declarations")
+    table, used, attributes = {}, set(), []
+    for part in ast.parse(TABLE.read_text(encoding="utf-8")).body:
+        if isinstance(part, ast.ClassDef) and part.name in declarations.__all__:
+            hints = typing.get_type_hints(getattr(declarations, part.name))
+            table[part.name] = stated = {}
+            for each in part.body:
+                if isinstance(each, ast.AnnAssign):
+                    name, takes = each.target.id, ast.unparse(each.annotation)
+                    stated[name] = takes
+                    used |= {inside.id for inside in ast.walk(each.annotation) if isinstance(inside, ast.Name)}
+                    attributes.append(f"    {name}: Attribute[{answered(hints[name])}, {takes}]\n")
+    names = sorted(used - vars(builtins).keys())
+    lines = [HEAD.replace("{names}", "\n".join(f"    {name}," for name in names))]
+    for name, extends, adds, what in KEYWORDS:
+        lines.append(f'\n\nclass {name}({extends}, total=False):\n    """{what}"""\n')
+        if adds:
+            lines += ["\n", *(f"    {each}: {takes} | object\n" for each, takes in table[adds].items())]
+    lines.append('\n\nclass Attributes:\n    """Every declaration an element may state, by its name."""\n\n    __slots__ = ()\n\n')
+    return "".join([*lines, *sorted(attributes)])
+
+
+def answered(hint) -> str:
+    """The type a declaration is read as.
+
+    What was written is read back, which is mostly its simplest form. A
+    union of all it may be would have every use of it checked for each, so
+    it is the simplest one, a number before text, beside ``Any``. What takes
+    a number or several values in a list is read as either.
+    """
+    found, waiting = set(), [hint]
+    while waiting:
+        each = waiting.pop()
+        origin = typing.get_origin(each)
+        if origin is typing.Union or origin is types.UnionType:
+            waiting += typing.get_args(each)
+        else:
+            found.add(str if origin is typing.Literal else each if isinstance(each, type) else origin)
+    if float in found:
+        return "Any" if abc.Sequence in found or tuple in found else "builtins.float | Any"
+    return "builtins.str | Any" if str in found else "Any"
+
+
+if __name__ == "__main__":
+    # The package imports what is written here, so a stand-in goes before it and a file that is missing or broken is
+    # written all the same.
+    before = types.ModuleType("sigil.elements._declared")
+    before.Attributes = type("Attributes", (), {"__slots__": ()})
+    for keywords, *_ in KEYWORDS:
+        setattr(before, keywords, typing.TypedDict(keywords, {}, total=False))
+    sys.modules[before.__name__] = before
+    WRITTEN.write_text(written(), encoding="utf-8")
+    print(f"wrote {WRITTEN}")

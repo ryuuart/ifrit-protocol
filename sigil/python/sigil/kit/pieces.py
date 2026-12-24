@@ -33,9 +33,10 @@ one::
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import Any, Unpack
 
 from sigil.elements import Element, box, canvas, row, text
+from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Readable
 
 __all__ = ["comparison", "figure", "line", "panel", "piece", "section", "stage", "title_card", "well"]
@@ -45,7 +46,7 @@ _PLACES = {"start": "flex-start", "center": "center", "end": "flex-end", "stretc
 
 
 def stage(*content: Any, title: str | None = None, subtitle: str | None = None, footer: str | None = None,
-          ruled: bool = False, **declared: Any) -> Element:
+          ruled: bool = False, **declared: Unpack[PieceKeywords]) -> Element:
     """The whole surface: a title and subtitle over content that takes the room left, a footer under.
 
     ``ruled`` draws a hairline under the title and over the footer.
@@ -58,7 +59,8 @@ def stage(*content: Any, title: str | None = None, subtitle: str | None = None, 
     ), declared)
 
 
-def section(heading: str, *content: Any, note: str | None = None, minor: bool = False, **declared: Any) -> Element:
+def section(heading: str, *content: Any, note: str | None = None, minor: bool = False,
+            **declared: Unpack[PieceKeywords]) -> Element:
     """Content under a heading, a hairline running on from the heading and a note under it, before the content.
 
     ``minor`` sets the heading in the lesser register, for a section
@@ -70,20 +72,20 @@ def section(heading: str, *content: Any, note: str | None = None, minor: bool = 
     ), declared)
 
 
-def comparison(*figures: Any, **declared: Any) -> Element:
+def comparison(*figures: Any, **declared: Unpack[PieceKeywords]) -> Element:
     """Figures side by side in columns of one width."""
     return piece("comparison", figures, declared)
 
 
 def figure(*content: Any, label: str | None = None, code: str | None = None, caption: str | None = None,
-           **declared: Any) -> Element:
+           **declared: Unpack[PieceKeywords]) -> Element:
     """Content with its name and the setting that made it over it, and a caption under."""
     return piece("figure", (
         line("label", label), line("code", code), content, line("caption", caption),
     ), declared)
 
 
-def well(*content: Any, place: str | None = None, **declared: Any) -> Element:
+def well(*content: Any, place: str | None = None, **declared: Unpack[PieceKeywords]) -> Element:
     """A ground a specimen is shown on: a function of a graphics draws over all of it, an element stands in it.
 
     ``place`` says where elements stand: ``"start"``, ``"center"``,
@@ -99,7 +101,7 @@ def well(*content: Any, place: str | None = None, **declared: Any) -> Element:
 
 
 def panel(*content: Any, eyebrow: str | None = None, title: str | None = None, note: str | None = None,
-          ruled: bool = False, **declared: Any) -> Element:
+          ruled: bool = False, **declared: Unpack[PieceKeywords]) -> Element:
     """A bordered region: a small line over a title, a note at the title's far edge, and content under them.
 
     ``ruled`` draws a hairline between those lines and the content.
@@ -114,7 +116,7 @@ def panel(*content: Any, eyebrow: str | None = None, title: str | None = None, n
 
 
 def title_card(title: str, *, eyebrow: str | None = None, subtitle: str | None = None, notes: Iterable[Any] = (),
-               ruled: bool = False, **declared: Any) -> Element:
+               ruled: bool = False, **declared: Unpack[PieceKeywords]) -> Element:
     """A title between a small line over it and a subtitle under, with notes ranged at the far edge, foot to foot.
 
     ``ruled`` draws a hairline under the title's lines.
@@ -135,7 +137,7 @@ def line(classes: str, words: str | None) -> Element | None:
     return text(words, classes=classes) if words else None
 
 
-def piece(name: str, children: tuple, declared: dict[str, Any]) -> Element:
+def piece(name: str, children: tuple, declared: PieceKeywords | dict[str, Any]) -> Element:
     """A box carrying a piece's class beside whatever classes the call gave it."""
     given = declared.pop("classes", None)
     if given is None or isinstance(given, str):

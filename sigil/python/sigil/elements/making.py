@@ -9,24 +9,35 @@ class itself, or by a function a sketch writes round it.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Hashable, Iterable, Mapping
 from types import MappingProxyType
-from typing import Callable, Literal, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, Unpack
 
+from sigil.draw import Graphics
 from sigil.glyphs import Move, Piece
+from sigil.signals import Readable
 from sigil.signals import owner as owners
 from . import following
 from .element import (
     _NO_OPTIONS, _TEXT_AS_UNASKED, Element, _described, _following, _Made, _new, _spanned, _undeclared,
 )
+from .keywords import BoxKeywords, Classes, ImageKeywords, Steps, TextKeywords, Words
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, _text_options
-from .paint import Step
 from .span import Span
 from .thing import over
 
 __all__ = ["box", "canvas", "column", "grid", "image", "row", "text"]
 
+if TYPE_CHECKING:
+    #: What an element may hold: another, text, a signal or a computed of either, or a list of any of them.
+    Child: TypeAlias = "Element | Words | Iterable[Child]"
+else:
+    # It names itself, which nothing but a type checker works out.
+    Child = Any
 
-def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+
+def box(*children: Child, key: Hashable | object = None, classes: Classes | object = None, paint: Steps | object = None,
+        **declared: Unpack[BoxKeywords]) -> Element:
     """A box whose children stack downward."""
     place = owners._place
     if place is not None:
@@ -47,7 +58,8 @@ def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None =
 column = box
 
 
-def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def row(*children: Child, key: Hashable | object = None, classes: Classes | object = None, paint: Steps | object = None,
+        **declared: Unpack[BoxKeywords]) -> Element:
     """A box whose children run across."""
     place = owners._place
     if place is not None:
@@ -56,7 +68,8 @@ def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None =
     return made if place is None else over(made)
 
 
-def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def grid(*children: Child, key: Hashable | object = None, classes: Classes | object = None, paint: Steps | object = None,
+         **declared: Unpack[BoxKeywords]) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
     place = owners._place
     if place is not None:
@@ -65,10 +78,11 @@ def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None 
     return made if place is None else over(made)
 
 
-def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
-         text_overflow: str = "clip", text_indent: float | str = 0.0, writing_mode: str = "horizontal-tb",
+def text(*parts: Words, key: Hashable | object = None, classes: Classes | object = None, paint: Steps | object = None, text_wrap: str = "wrap",
+         max_lines: int | None = None, text_overflow: str = "clip", text_indent: float | str = 0.0,
+         writing_mode: str = "horizontal-tb",
          paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
-         by: Literal["characters", "words", "lines"] = "characters", **declared) -> Element:
+         by: Literal["characters", "words", "lines"] = "characters", **declared: Unpack[TextKeywords]) -> Element:
     """Text, set in the type and colour of the element it is in unless it states its own.
 
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
@@ -118,18 +132,19 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
                else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, text_indent, writing_mode,
                                                   paragraph_spacing, move, by)))
     if len(parts) == 1 and parts[0].__class__ is str:
-        if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
+        if (not declared and paint is None and options is _TEXT_AS_UNASKED
+                and (classes is None or classes.__class__ is str)
                 and (key is None or key.__class__ is str or key.__class__ is int)):
             made = _undeclared(TEXT, (), parts[0], options, key, classes)
             return made if place is None else over(made)
-        made = _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
+        made = _described(_new(Element), TEXT, None, parts[0], options, declared, paint, key, None, classes)
         return made if place is None else over(made)
-    made = _spanned(Span(*parts), options, declared, key, classes)
+    made = _spanned(Span(*parts), options, declared, key, classes, paint)
     return made if place is None else over(made)
 
 
-def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,
-           **declared) -> Element:
+def canvas(draw: Callable[[Graphics], object] | Readable[Any], *, key: Hashable | object = None, classes: Classes | object = None,
+           paint: Steps | object = None, **declared: Unpack[BoxKeywords]) -> Element:
     """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
 
     The graphics starts in the type and colour of the element: its fill is
@@ -152,7 +167,8 @@ def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Ste
     return made if place is None else over(made)
 
 
-def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def image(source: Any, *, key: Hashable | object = None, classes: Classes | object = None, paint: Steps | object = None,
+          **declared: Unpack[ImageKeywords]) -> Element:
     """An image, or what a maker makes, stretched over the element's content.
 
     With no size declared the element is as large as the source: an

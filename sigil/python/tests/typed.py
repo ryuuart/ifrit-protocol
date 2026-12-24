@@ -12,11 +12,12 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Collection
 from math import sin
-from typing import Any, assert_type
+from typing import Any, Unpack, assert_type
 
 import sigil
 from sigil import Context, Frame, Graphics, on_cleanup, sketch, use_frame, use_time
-from sigil.elements import Element, box, canvas, rule, text
+from sigil.elements import Element, Shadow, box, canvas, rule, text
+from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 
 
@@ -112,6 +113,8 @@ def moving() -> Element:
 
     step(3)  # pyright: ignore[reportArgumentType]
     use_frame(3)  # pyright: ignore[reportArgumentType]
+    use_frame(lambda frame: None)
+    use_frame(lambda: None)  # pyright: ignore[reportArgumentType]
     use_frame(time_step="fast")  # pyright: ignore[reportArgumentType]
     return dot
 
@@ -124,6 +127,43 @@ class Named:
 sketch(sise=(640, 360))  # pyright: ignore[reportCallIssue]
 sketch(size=640)  # pyright: ignore[reportArgumentType]
 sketch(size=(640, 360))(lambda: None)  # pyright: ignore[reportArgumentType]
+
+
+# What an element is given and changed by
+
+
+def card(title: str, **declared: Unpack[PieceKeywords]) -> Element:
+    return box(text(title), **{"padding": 12, **declared})
+
+
+SHARED = dict(width=64, color="red", padding=(4, 8), box_shadow=Shadow(0, 2))
+box(**SHARED, key="one", classes="card")
+card("Level", width=240, key="level", classes={"lit": True})
+card("Level", widht=240)  # pyright: ignore[reportCallIssue]
+
+
+def assigned(level: Readable[float]) -> None:
+    dot = box(width=10)
+    assert_type(dot.width, float | Any)
+    assert_type(dot.color, str | Any)
+    assert_type(dot.padding, Any)
+    dot.width += 5
+    dot.opacity = level
+    dot.opacity = None
+    dot.display = "none"
+    dot.display = computed(lambda: "none" if level() > 0.5 else "flex")
+    dot.padding = [level, "1em"]
+    dot.box_shadow = [Shadow(0, 2), Shadow(0, 8, 12)]
+    dot.classes = ["dot", {"loud": level}]
+    dot.stylesheet = rule(".dot", width=20)
+    dot.content = level
+    dot.widht = 5  # pyright: ignore[reportAttributeAccessIssue]
+    dot.display = "hidden"  # pyright: ignore[reportAttributeAccessIssue]
+    dot.width = [1, 2]  # pyright: ignore[reportAttributeAccessIssue]
+    dot.opacity = "half"  # pyright: ignore[reportAttributeAccessIssue]
+    dot.box_shadow = 3  # pyright: ignore[reportAttributeAccessIssue]
+    dot.bounds = (0, 0, 1, 1)  # pyright: ignore[reportAttributeAccessIssue]
+    dot.kind.nome  # pyright: ignore[reportAttributeAccessIssue]
 
 
 # What is read by calling it

@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Unpack
 
 from sigil.elements import Element, box
+from sigil.elements.keywords import PieceKeywords
 from .pieces import panel, piece, section
 
 __all__ = ["instrument", "thumbnail"]
 
 
 def instrument(picture: Any, *readings: Any, picture_label: str = "Picture", readings_label: str = "Readings",
-               **declared: Any) -> Element:
+               **declared: Unpack[PieceKeywords]) -> Element:
     """A picture beside a panel of what is read from it, each under a heading of its own.
 
     The picture keeps the width it states and the readings take the rest;
@@ -24,7 +25,8 @@ def instrument(picture: Any, *readings: Any, picture_label: str = "Picture", rea
     ), {"flex_direction": "row", **declared})
 
 
-def thumbnail(*content: Any, size: tuple[float, float], width: float, **declared: Any) -> Element:
+# The width is a box's keyword too, and is this function's own here.
+def thumbnail(*content: Any, size: tuple[float, float], width: float, **declared: Unpack[PieceKeywords]) -> Element:  # pyright: ignore[reportGeneralTypeIssues]
     """Content laid out in a box of ``size`` and shown at another ``width``, whole and in proportion."""
     across, down = size
     scale = width / across

@@ -8,12 +8,13 @@ import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from numbers import Real
-from typing import Any
+from typing import Any, Unpack
 
 from sigil import scales
 from sigil import text as typesetting
 from sigil._native import Path
 from sigil.elements.element import Element
+from sigil.elements.keywords import PieceKeywords
 from sigil.elements.kind import Kind
 from sigil.scales import Scale
 
@@ -168,7 +169,8 @@ _TYPE = frozenset(typesetting.STYLE) - {"color"}
 _PLOT = _PlotKind()
 
 
-def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False, **declared: Any) -> Element:
+def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False,
+         **declared: Unpack[PieceKeywords]) -> Element:
     """An element that draws ``layers`` over one another, the first beneath, by an x and a y scale.
 
     Each of ``x`` and ``y`` is a scale or a domain, or is made from the

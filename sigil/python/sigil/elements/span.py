@@ -22,12 +22,13 @@ brings them to units once the tree knows those sizes.
 from __future__ import annotations
 
 from collections.abc import Mapping, Set
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Unpack
 
 from sigil import color as colors
 from sigil import _length as lengths
 from sigil.text import STYLE
 from . import following
+from ._declared import TypeDeclarations
 from .style import in_units, read
 
 __all__ = ["STATES", "Span", "bound", "flat", "resolved", "sources", "span", "unresolved"]
@@ -59,7 +60,7 @@ class Span:
 
     __slots__ = ("parts", "style", "_unresolved", "_follows")
 
-    def __init__(self, *parts, **style):
+    def __init__(self, *parts, **style: Unpack[TypeDeclarations]):
         self.parts = tuple(_parts(parts))
         for name, value in style.items():
             if name in _WHOLE:
@@ -104,7 +105,7 @@ class Span:
         return f"span({', '.join(repr(part) for part in self.parts)}{stated})"
 
 
-def span(*parts, **style) -> Span:
+def span(*parts, **style: Unpack[TypeDeclarations]) -> Span:
     """A stretch of a text element's content set in its own type and colour."""
     return Span(*parts, **style)
 

@@ -7,13 +7,14 @@ same annotations as :func:`typing.get_type_hints` does here.
 
 import dataclasses
 import typing
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
 
 from sigil import Graphics, Path
 from sigil.elements import (LAYOUT, BoxLayout, BoxSettings, Element, Kind, Layout, Place, Placed, Tree, box, canvas, column, grid,
-                            image, paint, row)
+                            image, paint, row, text)
 from sigil.signals import Computed, Signal
 
 SIZE = tuple[float, float]
@@ -109,10 +110,10 @@ def test_settings_given_as_one_object_are_those_given_by_name():
 def test_a_step_is_a_public_type_of_the_graphics_and_the_placed_element():
     assert {"Step", "Shape"} <= set(paint.__all__)
     assert typing.get_args(paint.Step) == ([Graphics, Placed], object)
-    assert hints(Element.__init__)["paint"] == paint.Step | typing.Sequence[paint.Step] | None
+    assert hints(Element.__init__)["paint"] == paint.Step | Sequence[paint.Step] | None | object
 
 
-@pytest.mark.parametrize("maker", [box, column, row, grid, canvas, image])
+@pytest.mark.parametrize("maker", [box, column, row, grid, text, canvas, image])
 def test_a_maker_of_an_element_says_that_paint_takes_steps(maker):
     assert hints(maker)["paint"] == hints(Element.__init__)["paint"]
     element = maker(lambda graphics: None, paint=paint.box) if maker is canvas else \

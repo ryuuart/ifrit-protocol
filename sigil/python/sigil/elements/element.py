@@ -11,16 +11,18 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType, MethodType
-from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
 from sigil.signals import Computed, Signal
 from sigil.signals import owner as owners
 from . import border, covering, following, style, transition, variable
 from . import span as spans
 from . import stylesheet as stylesheets
+from ._declared import Attribute, Attributes
 from .asked import live, told
 from .held import held, typed, without
 from .kept import Kept
+from .keywords import Classes, Steps, Styles
 from .kind import BOX, TEXT, Kind
 from .paint import Step
 from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
@@ -32,7 +34,12 @@ __all__ = ["Element"]
 _NO_OPTIONS = MappingProxyType({})
 
 
-class Element:
+# The slots that are assigned one type and read as another. They are named apart because a checker takes a name written
+# among the slots of a class for one that is read as what was assigned.
+_ASSIGNED = ("classes", "stylesheet", "content")
+
+
+class Element(Attributes):
     """One node of a description: a kind, its children and its declarations.
 
     ``children`` are elements, text (a string, a number or a
@@ -97,23 +104,21 @@ class Element:
     is changed by assigning to it.
     """
 
-    __slots__ = ("kind", "children", "key", "classes", "stylesheet", "content", "options", "painters",
+    __slots__ = (*_ASSIGNED, "kind", "children", "key", "options", "painters",
                  "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole",
                  "_opens")
 
     kind: Kind
     children: tuple[Element | Signal | Computed, ...]
     key: Any
-    classes: frozenset[str]
-    stylesheet: stylesheets.Stylesheet | tuple | None
-    content: Any
     options: Mapping[str, Any]
     painters: tuple[Step, ...] | None
 
     if TYPE_CHECKING:
-        # One made in the body of a component has each of its declarations for an attribute.
-        def __getattr__(self, name: str) -> Any: ...
-        def __setattr__(self, name: str, value: Any) -> None: ...
+        # One made in the body of a component is changed by assigning to these and to each of its declarations.
+        classes: Attribute[Any, Classes]
+        stylesheet: Attribute[Any, Styles]
+        content: Attribute[Any, Any]
         @property
         def bounds(self) -> tuple[float, float, float, float]: ...
         def repaint(self) -> None: ...
@@ -123,8 +128,8 @@ class Element:
         return _new(cls if place is None or not place.makes or cls is not Element else _THING)
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
-                 paint: Step | Sequence[Step] | None = None,
-                 content=None, options: dict | None = None, layout=None, classes=None, stylesheet=None, **declared):
+                 paint: Steps | object = None, content=None, options: dict | None = None, layout=None,
+                 classes: Classes | object = None, stylesheet=None, **declared):
         if owners._place is not None:
             owners._place.making(type(self).__name__)
         follows = content is not None and _is_live(content)
@@ -794,11 +799,11 @@ def _box(*children, **declared) -> Element:
     return _described(_new(Element), BOX, children, None, None, declared)
 
 
-def _spanned(content: Span, options, declared: dict, key=None, classes=None) -> Element:
+def _spanned(content: Span, options, declared: dict, key=None, classes=None, paint=None) -> Element:
     """A text of what a span gathers."""
     if content._follows:
-        return _following(_described(_new(Element), TEXT, None, content, options, declared, None, key, None, classes))
-    return _described(_new(Element), TEXT, None, _worded(content), options, declared, None, key, None, classes)
+        return _following(_described(_new(Element), TEXT, None, content, options, declared, paint, key, None, classes))
+    return _described(_new(Element), TEXT, None, _worded(content), options, declared, paint, key, None, classes)
 
 
 def _worded(spanned: Span) -> str | Span:
