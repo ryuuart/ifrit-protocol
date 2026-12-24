@@ -63,15 +63,16 @@ produced is not the reference it is checked against.
   library's own over the elements, glyphs, points or pixels of a frame
   belongs in Rust. A handful of values worked out once, such as the five
   points of a star, is not such a loop.
-- **A crate is a backend that Python drives.** It offers what lets a few
-  calls be enough: a handle to what it keeps between frames, a whole
-  batch in one call, a result shared by reference and not copied. A slow
-  path in Python is answered first by a call of that kind, so that Python
-  touches only what changed and the crate does what must be done for all
-  of a frame. What a Python module decides (which rule wins, what a kind
-  paints, what an author's step does) is not written a second time in
-  Rust, and a crate's interface is a Rust one for a backend, not the
-  Python words turned into Rust.
+- **A crate is a backend that Python drives.** The structures and the
+  algorithms of the engine live in a crate and are designed as Rust:
+  what holds the rules and what each element comes to by them, the tree
+  of what is painted and the walk over it. Python reaches them by calls
+  that make sense from Python: it hands over what changed, holds a
+  handle to what the crate keeps between frames, gives a whole batch in
+  one call, and is called back where the thing to run is an author's own
+  (a kind, a step, a layout). A crate is not a Python module rewritten
+  line for line: its interface is a Rust one for a backend, and the
+  binding is where the two shapes meet.
 - **Cross once.** A hot path hands Rust a whole description or a whole
   array in one call, never one call for each item, because each crossing
   has a cost of its own. Bulk numbers cross through the buffer protocol.

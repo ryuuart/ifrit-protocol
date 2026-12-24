@@ -388,12 +388,13 @@ listed here.
   no caller reaches yet, keeps a registry of faces made from font files'
   bytes. The rule has it find the machine's fonts by family name, as the
   adapter does.
-- `sigil.elements` keeps its tree, resolves styles, goes through what
-  differs between two descriptions and steps transitions in Python, which
-  is where the rule has them. The rule also has Python touch only what
-  changed and reach a crate in few calls, and there it departs: painting
-  one change visits every unchanged element beside the path to it, and
-  each changed text is handed to its crate by calls of its own. A text is
+- `sigil.elements` resolves styles, steps transitions and walks what is
+  painted in Python, one element at a time, and painting one change
+  visits every unchanged element beside the path to it. The rule has a
+  crate hold the rules, what each element comes to by them and the tree
+  of what is painted, with Python handing it what changed and called
+  back for what is an author's own; each changed text is handed to its
+  crate by calls of its own, where the rule has one batch. A text is
   measured in `sigil-elements`, with no call into
   Python, but for one that runs round something, stands in columns, goes on
   through a flow or is lined up by its baseline. `sigil.solids` triangulates, `sigil.physics` steps its
