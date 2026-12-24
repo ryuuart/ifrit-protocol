@@ -19,7 +19,7 @@ EDIT THESE FIRST
 from functools import partial
 from math import cos, radians, sin
 
-from sigil import Gradient, Path, fills, filters, kit, shapes, sketch
+from sigil import Gradient, Graphics, Path, fills, filters, kit, shapes, sketch
 from sigil.color import mix, with_alpha
 from sigil.compositor import shader
 from sigil.elements import Shadow, box, conic_gradient, linear_gradient, paint, row, rule, text
@@ -188,6 +188,34 @@ def pill(words, finish, ground):
                classes="centred", width=158, height=42, border_radius=21, paint=finish)
 
 
+# Cover read as light: all of it where the cover is ``center``, easing to none ``reach`` to either side of that.
+CONTOUR = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let peak = max(0.0, 1.0 - abs(sample(input0, uv).a - params.center) / params.reach);
+    let alpha = params.color.a * peak * peak * (3.0 - 2.0 * peak);
+    return vec4<f32>(params.color.rgb * alpha, alpha);
+}
+"""
+
+
+def satin(color, y, blur, center, reach):
+    """A band of light that follows the outline inside it, as on satin, moved down by ``y``."""
+    room = 3 * blur  # so that the softened outline comes to nothing before the drawing ends
+
+    def step(graphics, placed):
+        _, _, width, height = placed.bounds
+        cover = Graphics(width + 2 * room, height + 2 * room)
+        cover.no_stroke()
+        cover.fill("white")
+        cover.translate(room, room + y)
+        cover.path(placed.outline)
+        band = shader(CONTOUR, filters.blur(cover, blur), color=color, center=center, reach=reach)
+        with graphics.layer(clip=placed.outline):
+            graphics.image(band, -room, -room, cover.width, cover.height)
+
+    return step
+
+
 def gel_pill(words, color):
     return pill(words, [*gel(color, 42), lens(0.028, 0.045, 0.48, 0.9, 0.92)], mix(color, "black", 0.7, space="srgb"))
 
@@ -202,9 +230,9 @@ def flat_pill(words):
     return pill(words, [
         below("#428cf080", 10, 16),
         paint.fill(body),
-        paint.stroke(rim, 1.5),
         paint.layer(paint.fill(glow, lambda width, height: Path.rounded_rect(2, 23.1, width - 4, 16.9, 8.45)),
                     blend_mode="screen"),
+        paint.stroke(rim, 1.5),
         lens(0.05, 0.04, 0.52, 0.72, 1),
     ], (0.043, 0.139, 0.237))
 
@@ -243,10 +271,10 @@ def specimen(shown, caption):
 
 
 def orb():
-    """A ball of gel on a rim of metal, with a second, narrower light along the inside of its foot."""
+    """A ball of gel on a rim of metal, with a band of satin light along the inside of its foot."""
     return box(width=84, height=84, border_radius=42, paint=[
         *gel(AZURE, 84, glow=0.95), metal(0.28, rim=1.25), lens(0.16, 0.045, 0.50, 0.9, 0.92),
-        edge((0.85, 0.95, 1, 0.18), 0, -3.4, blur=1.4, width=2.2),
+        satin((0.85, 0.95, 1, 0.18), y=-3.36, blur=5.88, center=0.48, reach=0.15),
     ])
 
 
@@ -291,7 +319,7 @@ def page():
         box(flex_grow=0.55),
         nameplate(),
         text("· t h e   f u t u r e   i s   c h r o m e ·", font_size=14, letter_spacing=2.5, color="#7fd0ff",
-             align_self="center", margin_top=12, classes="fades", filter=[
+             align_self="center", margin_top=12, classes="fades", transition="opacity 400ms quad-out", filter=[
                  partial(filters.glow, radius=4, color="#fffffff2"),
                  partial(filters.glow, radius=14, color=(0.36, 0.80, 1, 0.9)),
              ]),
@@ -313,9 +341,9 @@ def status_bar(time):
     return row(
         kit.ticker(text(NEWS, font_size=11, letter_spacing=1, color="#39424c", flex_shrink=0),
                    scrolled=SPEED * time, gap=40, flex_grow=1, width=0),
-        box(width=1, height=11, background="#a6adb4"),
         text("56K", font_size=10, letter_spacing=1, color="#6a737d"),
-        classes="bar", height=22, padding=(0, 10), gap=8, box_shadow=Shadow(0, 1, color="white", inset=True), **BRUSHED,
+        classes="bar", height=22, padding=(0, 1, 0, 10), gap=16,
+        box_shadow=Shadow(0, 1, color="white", inset=True), **BRUSHED,
     )
 
 
@@ -330,7 +358,7 @@ def ground():
     ])
 
 
-@sketch(size=(900, 640), pixel_ratio=2, capture_at=6)
+@sketch(size=(900, 640), pixel_ratio=2, capture_at=6, tags=("Materials/Compositing", "Interfaces/Desktop"))
 class Y2kChrome:
     def setup(self):
         self.ground, self.title_bar, self.page = ground(), title_bar(), page()
