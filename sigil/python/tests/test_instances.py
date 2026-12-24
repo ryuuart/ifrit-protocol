@@ -295,7 +295,7 @@ def test_a_tint_multiplies_whatever_paints_the_mark():
 
     def glow(graphics, color=(1, 1, 1, 1)):
         graphics.no_stroke()
-        graphics.fill(Gradient.radial(0, 0, 9, [(0, color), (1, (*color[:3], 0))]))
+        graphics.fill(Gradient.radial(0, 0, 9, [(color, 0), ((*color[:3], 0), 1)]))
 
     many, single, drawn = Graphics(40, 20), Graphics(40, 20), Graphics(20, 20)
     glow(many)

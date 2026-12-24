@@ -74,7 +74,7 @@ def weight(landed, speed):
 class KaraokeWipe:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(34, 46), gap=20, stylesheet=STYLESHEET,
-                         background=Gradient.linear(0, 0, 0, 520, [(0.35, ROOM), (1, FLOOR)]))
+                         background=Gradient.linear(0, 0, 0, 520, [(ROOM, 0.35), (FLOOR, 1)]))
         self.line = typeset.layout(" ".join(word for word, _ in SUNG), font_size=46, **LYRIC)
         self.next = typeset.layout(NEXT, font_size=46 * 0.78, **LYRIC)
         self.letters = glyphs.split(self.line)
@@ -97,7 +97,7 @@ class KaraokeWipe:
             box(height=1, background=FAINT),
             # The glass is the caption's own fill, so that the light the caption adds falls on it.
             box(canvas(self.caption, position="absolute", inset=0,
-                       background=Gradient.radial(WIDTH / 2, HEIGHT * 0.42, WIDTH * 0.62, [(0, GLASS), (1, STAGE)])),
+                       background=Gradient.radial(WIDTH / 2, HEIGHT * 0.42, WIDTH * 0.62, [(GLASS, 0), (STAGE, 1)])),
                 image(shader(TUBE), position="absolute", inset=0),
                 position="relative", width=WIDTH, height=HEIGHT, border_radius=22, overflow="hidden",
                 stroke=BEZEL, stroke_width=1.5, box_shadow=Shadow(0, 6, 46, color=SPILL)),

@@ -24,7 +24,7 @@ pub(crate) struct Gradient {
 #[pymethods]
 impl Gradient {
     /// Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
-    /// `(offset, colour)` with the offset from 0 to 1.
+    /// `(colour, offset)` with the offset from 0 to 1.
     #[staticmethod]
     #[pyo3(signature = (x0, y0, x1, y1, stops, *, spread_method="pad"))]
     fn linear(
@@ -32,7 +32,7 @@ impl Gradient {
         y0: f64,
         x1: f64,
         y1: f64,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        stops: Vec<Bound<'_, PyAny>>,
         spread_method: &str,
     ) -> PyResult<Self> {
         finite([("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)])?;
@@ -50,7 +50,7 @@ impl Gradient {
         x: f64,
         y: f64,
         radius: f32,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        stops: Vec<Bound<'_, PyAny>>,
         focus: Option<(f64, f64)>,
         spread_method: &str,
     ) -> PyResult<Self> {
@@ -73,7 +73,7 @@ impl Gradient {
         y: f64,
         start: f32,
         end: f32,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        stops: Vec<Bound<'_, PyAny>>,
         spread_method: &str,
     ) -> PyResult<Self> {
         finite([("x", x), ("y", y), ("start", f64::from(start)), ("end", f64::from(end))])?;
@@ -88,20 +88,29 @@ impl Gradient {
 }
 
 impl Gradient {
-    fn with(gradient: peniko::Gradient, stops: Vec<(f32, Bound<'_, PyAny>)>, spread_method: &str) -> PyResult<Self> {
+    fn with(gradient: peniko::Gradient, stops: Vec<Bound<'_, PyAny>>, spread_method: &str) -> PyResult<Self> {
         Ok(Self {
             inner: gradient.with_extend(extend(spread_method)?).with_stops(Self::stops(stops)?.as_slice()),
         })
     }
 
-    fn stops(stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Vec<(f32, peniko::Color)>> {
+    fn stops(stops: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<(f32, peniko::Color)>> {
         if stops.len() < 2 {
             return Err(PyValueError::new_err("a gradient needs at least two stops"));
         }
         let mut read = Vec::with_capacity(stops.len());
-        for (offset, value) in &stops {
-            finite([("stops", f64::from(*offset))])?;
-            read.push((*offset, peniko::Color::from(color(value)?)));
+        for stop in &stops {
+            let (given, offset) = stop
+                .extract::<(Bound<'_, PyAny>, f32)>()
+                .ok()
+                .filter(|(given, _)| given.extract::<f64>().is_err())
+                .ok_or_else(|| {
+                    PyTypeError::new_err(format!(
+                        "a gradient's stop is (colour, offset), its colour and then where it stands from 0 to 1, not {stop}"
+                    ))
+                })?;
+            finite([("stops", f64::from(offset))])?;
+            read.push((offset, peniko::Color::from(color(&given)?)));
         }
         Ok(read)
     }

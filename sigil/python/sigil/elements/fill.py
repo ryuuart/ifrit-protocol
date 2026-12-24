@@ -94,8 +94,8 @@ def _toward(value) -> float | str | None:
 
 def _hold(fill) -> None:
     """Has a fill just made hold its stops, and the point it is laid round, in tuples: a list stays the sketch's to edit."""
-    object.__setattr__(fill, "stops", tuple([(place, colour if isinstance(colour, str) else tuple(colour))
-                                             for place, colour in fill.stops]))
+    object.__setattr__(fill, "stops", tuple([(colour if isinstance(colour, str) else tuple(colour), place)
+                                             for colour, place in fill.stops]))
     if not isinstance(fill, LinearGradient):
         object.__setattr__(fill, "at", held(fill.at))
 
@@ -125,7 +125,7 @@ class LinearGradient(Laid):
         # The line runs on past its ends to the first and last stops.
         low, high, stops = _spanned(_along(stops, 2 * half), self.spread_method)
         if low == high:
-            return (stops[-1][1], None)
+            return (stops[-1][0], None)
         start, end = half * (2 * low - 1), half * (2 * high - 1)
         return (_native.Gradient.linear(x + across * start, y + down * start, x + across * end, y + down * end,
                                         list(stops), spread_method=self.spread_method), None)
@@ -160,13 +160,13 @@ class RadialGradient(Laid):
             across, down = across * math.sqrt(2.0), down * math.sqrt(2.0)
         if across <= 0.0 or down <= 0.0:
             # Nothing to spread the colours over: the box is all the last one.
-            return (stops[-1][1], None)
+            return (stops[-1][0], None)
         stops, spread_method = _along(stops, across), self.spread_method
         if spread_method == "pad":
             # The colours run out from the centre, where they are what they are at 0, and on past the edge to the last.
             _, high, stops = _spanned(_from_zero(stops))
-        elif stops[-1][0] == stops[0][0]:
-            return (stops[-1][1], None)
+        elif stops[-1][1] == stops[0][1]:
+            return (stops[-1][0], None)
         else:
             (high, stops), spread_method = _once_round(stops, spread_method), "repeat"
         across, down = across * high, down * high
@@ -198,7 +198,7 @@ class ConicGradient(Laid):
         # The turn shows the colours from 0 to 1 of a gradient that runs on past them to the first and last stops.
         low, high, stops = _spanned(stops, self.spread_method)
         if low == high:
-            return (stops[-1][1], None)
+            return (stops[-1][0], None)
         return (_native.Gradient.conic(x, y, low * math.tau, high * math.tau, list(stops),
                                        spread_method=self.spread_method), turned)
 

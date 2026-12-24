@@ -16,8 +16,8 @@ _NamedSurface: TypeAlias = tuple[str, float, float]
 _Paint: TypeAlias = _Color | Gradient | Image | Pattern | _NamedSurface
 # The six coefficients of an affine transform, in the order of CSS's matrix().
 _Transform: TypeAlias = Sequence[float]
-# A gradient's stop: where it stands from 0 to 1, and its colour.
-_Stop: TypeAlias = tuple[float, _Color]
+# A gradient's stop: its colour, and where it stands from 0 to 1.
+_Stop: TypeAlias = tuple[_Color, float]
 # Top, right, bottom and left, or x, y, width and height.
 _Four: TypeAlias = tuple[float, float, float, float]
 # A corner's radius, or its radii across and down.
@@ -510,7 +510,7 @@ class Gradient:
     def linear(x0: float, y0: float, x1: float, y1: float, stops: Sequence[_Stop], *,
                spread_method: str = "pad") -> Gradient:
         """Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
-        `(offset, colour)` with the offset from 0 to 1.
+        `(colour, offset)` with the offset from 0 to 1.
         """
 
     @staticmethod

@@ -99,7 +99,7 @@ def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every
     wedge = Wedge()
     stated = {
         "a function": dict(background=lambda width, height: shade[0]),
-        "a fill of an author's own class": dict(background=Shaded(0.0, ((0.0, "#000000"), (1.0, "#000000")))),
+        "a fill of an author's own class": dict(background=Shaded(0.0, (("#000000", 0.0), ("#000000", 1.0)))),
         "one of several": dict(background=["#ffffff20", lambda width, height: shade[0]]),
         "a shape": dict(background="#ff0000", border_shape=wedge),
     }
@@ -117,10 +117,10 @@ def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every
                                   lambda stops, at: RadialGradient(stops, at, "circle", "farthest-side")))
 def test_a_fill_made_from_a_list_that_is_edited_later_stays_as_it_was_made(make):
     red, at = [1.0, 0.0, 0.0], [[0.5, True], [0.5, True]]
-    stops = [[0.0, red], (1.0, "#00ff00")]
-    fill, as_made = make(stops, at), make(((0.0, (1.0, 0.0, 0.0)), (1.0, "#00ff00")), ((0.5, True), (0.5, True)))
+    stops = [[red, 0.0], ("#00ff00", 1.0)]
+    fill, as_made = make(stops, at), make((((1.0, 0.0, 0.0), 0.0), ("#00ff00", 1.0)), ((0.5, True), (0.5, True)))
     tree = tree_of(*(box(card(f"words {number}", background=fill)) for number in range(4)))
-    red[2], stops[1], at[0][0] = 1.0, (1.0, "#0000ff"), 0.0
+    red[2], stops[1], at[0][0] = 1.0, ("#0000ff", 1.0), 0.0
     assert fill == as_made and hash(fill) == hash(as_made)
     tree.render(box(card("words 5", background=fill)))
     assert shown(tree) == shown(tree_of(box(card("words 5", background=fill)))) == shown(tree_of(box(card("words 5", background=as_made))))

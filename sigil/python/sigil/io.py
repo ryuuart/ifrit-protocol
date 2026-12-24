@@ -114,8 +114,8 @@ def _colored(values, colors):
         raise ValueError(f"'colors' are what an array of height x width is shown in, not one of {values.shape}")
     values = values / 255.0 if values.dtype.kind in "iu" else values.astype(float)
     read = stops._along(stops._stops(colors), 1.0)
-    places = [place for place, _ in read]
-    channels = zip(*(stops._premultiplied(color) for _, color in read))
+    places = [place for _, place in read]
+    channels = zip(*(stops._premultiplied(color) for color, _ in read))
     mixed = numpy.stack([numpy.interp(values, places, channel) for channel in channels], axis=2)
     alpha = mixed[:, :, 3:]
     mixed[:, :, :3] /= numpy.where(alpha > 0.0, alpha, 1.0)

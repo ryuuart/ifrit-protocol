@@ -24,10 +24,10 @@ CELL, PICTURE, RADIUS = 328, 210, 92
 MIDDLE = CELL / 2, PICTURE / 2
 
 # One ramp for every radial, so what differs between them is the falloff and never the colours.
-EMBER = [(0, (1.00, 0.96, 0.82)), (0.35, (0.98, 0.62, 0.24)), (1, (0.12, 0.10, 0.16))]
+EMBER = [((1.00, 0.96, 0.82), 0), ((0.98, 0.62, 0.24), 0.35), ((0.12, 0.10, 0.16), 1)]
 # The wheel ends on the colour it began with, so the only seam in it is the one at the start angle.
-WHEEL = [(0, (0.94, 0.34, 0.32)), (0.25, (0.94, 0.82, 0.32)), (0.5, (0.36, 0.86, 0.56)), (0.75, (0.40, 0.60, 0.96)),
-         (1, (0.94, 0.34, 0.32))]
+WHEEL = [((0.94, 0.34, 0.32), 0), ((0.94, 0.82, 0.32), 0.25), ((0.36, 0.86, 0.56), 0.5), ((0.40, 0.60, 0.96), 0.75),
+         ((0.94, 0.34, 0.32), 1)]
 
 # The title is in the interface face's cut for 20 units, which is wider than the one for the title's own size.
 STYLESHEET = [

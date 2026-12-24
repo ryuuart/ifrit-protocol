@@ -118,7 +118,7 @@ def streamlines(graphics, time):
         with graphics.state(), graphics.layer(blend_mode="plus-lighter"):
             graphics.translate(*walk[-1][index])
             graphics.fill(Gradient.radial(-0.16 * size, -0.2 * size, 0.46 * size, [
-                (0, "rgb(255 255 224)"), (0.32, "rgb(77 240 255 / 0.96)"), (1, "rgb(46 20 107 / 0)")]))
+                ("rgb(255 255 224)", 0), ("rgb(77 240 255 / 0.96)", 0.32), ("rgb(46 20 107 / 0)", 1)]))
             graphics.circle(0, 0, size)
 
 

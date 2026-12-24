@@ -442,7 +442,7 @@ def _soft(hardness: float) -> Graphics:
     disc = Graphics(1, 1)
     disc.no_stroke()
     # The fade is a cosine's, so neither end of it shows as a ring.
-    fade = [(hardness + (1 - hardness) * share, (1.0, 1.0, 1.0, alpha))
+    fade = [((1.0, 1.0, 1.0, alpha), hardness + (1 - hardness) * share)
             for share, alpha in ((0, 1), (0.25, 0.854), (0.5, 0.5), (0.75, 0.146), (1, 0))]
     disc.fill(Gradient.radial(0, 0, 0.5, fade))
     disc.path(_DISC)

@@ -31,7 +31,7 @@ WHITE, JOINT = "#f2efe7", "#1a1714"
 COBALT = ("cobalt", "#1e4fa0", "#1e8e86")
 TURQUOISE = ("turquoise", "#1e8e86", "#a5402b")
 OCHRE = ("ochre", "#c98a2e", "#2e6e4a")
-GLAZE = Gradient.linear(0, 0, 180, 260, [(0, "#ffffff33"), (0.42, "#ffffff0d"), (0.58, "#00000008"), (1, "#0000001a")])
+GLAZE = Gradient.linear(0, 0, 180, 260, [("#ffffff33", 0), ("#ffffff0d", 0.42), ("#00000008", 0.58), ("#0000001a", 1)])
 
 
 def meeting(sides: int, apothem: float, first: float, contact: float, edge: int, on: float):

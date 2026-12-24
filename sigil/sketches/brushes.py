@@ -158,8 +158,8 @@ def flooded(graphics, line):
 
 def banded(graphics, line):
     left, _, right, _ = line.bounds()
-    graphics.fill(Gradient.linear(left, 0, right, 0, [(0, (0.76, 0.23, 0.17, 1)), (0.5, (0.88, 0.54, 0.12, 1)),
-                                                      (1, (0.18, 0.44, 0.66, 1))]))
+    graphics.fill(Gradient.linear(left, 0, right, 0, [((0.76, 0.23, 0.17, 1), 0), ((0.88, 0.54, 0.12, 1), 0.5),
+                                                      ((0.18, 0.44, 0.66, 1), 1)]))
     graphics.path(brush.ribbon(line, (0, 40, 14, 34, 0)))
 
 

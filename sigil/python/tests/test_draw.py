@@ -308,7 +308,7 @@ def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
 def test_a_gradient_and_a_transform_reach_the_picture():
     pen = Graphics(100, 100)
     pen.no_stroke()
-    pen.fill(Gradient.linear(0, 0, 100, 0, [(0, "#000000"), (1, "#ffffff")]))
+    pen.fill(Gradient.linear(0, 0, 100, 0, [("#000000", 0), ("#ffffff", 1)]))
     pen.apply(Transform.scale(2))
     pen.path(Path.rect(0, 0, 50, 50))
     image = render_cpu(pen.finish(), 100, 100)
@@ -442,7 +442,7 @@ def test_a_list_that_is_not_of_strokes_is_refused_by_what_it_holds():
     assert pen._state.strokes() == (((0.5, 0.5, 0.5), 1.0),)
 
 
-SPECTRUM = Gradient.linear(20, 0, 220, 60, [(0, "#ff0000"), (0.5, "#00ff00"), (1, "#0000ff")])
+SPECTRUM = Gradient.linear(20, 0, 220, 60, [("#ff0000", 0), ("#00ff00", 0.5), ("#0000ff", 1)])
 
 
 def lettered(paint, draw):

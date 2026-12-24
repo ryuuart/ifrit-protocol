@@ -26,7 +26,7 @@ def draw_picture() -> Graphics:
     """A low sun over two hills."""
     canvas = Graphics(WIDTH, HEIGHT)
     canvas.no_stroke()
-    canvas.fill(Gradient.linear(0, 0, 0, HEIGHT, [(0, PALETTE.cool), (1, PALETTE.warm)]))
+    canvas.fill(Gradient.linear(0, 0, 0, HEIGHT, [(PALETTE.cool, 0), (PALETTE.warm, 1)]))
     canvas.rect(0, 0, WIDTH, HEIGHT)
     canvas.fill(PALETTE.foreground)
     canvas.circle(178, 58, 44)

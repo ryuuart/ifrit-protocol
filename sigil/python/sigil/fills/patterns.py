@@ -366,14 +366,14 @@ def _stop_uniforms(name: str, stops: Sequence[Stop], placed: bool) -> dict[str, 
     if len(stops) < 2:
         raise ValueError(f"{name} takes at least two colours")
     if placed:
-        read = [_paired(name, stop)[::-1] for stop in stops]
-        if any(place is None for place, _ in read):
+        read = [_paired(name, stop) for stop in stops]
+        if any(place is None for _, place in read):
             raise ValueError(f"{name} takes each colour with its place in units, (colour, place)")
     else:
         read = _read_stops(stops)
     uniforms: dict[str, object] = {}
     furthest = -math.inf
-    for index, (place, color) in enumerate(read):
+    for index, (color, place) in enumerate(read):
         # A stop placed before the one ahead of it stands where that one does, as in CSS.
         furthest = max(furthest, place)
         uniforms[f"color{index}"] = _ink(color)

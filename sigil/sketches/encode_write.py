@@ -39,7 +39,7 @@ STYLESHEET = [
 def draw_source() -> sigil.Image:
     """A smooth ramp under fine rules and a hard-edged eye."""
     drawing = Graphics(SIDE, SIDE)
-    drawing.clear(Gradient.linear(0, 0, SIDE, SIDE, [(0, (0.10, 0.16, 0.30)), (1, (0.92, 0.62, 0.30))]))
+    drawing.clear(Gradient.linear(0, 0, SIDE, SIDE, [((0.10, 0.16, 0.30), 0), ((0.92, 0.62, 0.30), 1)]))
     drawing.no_stroke()
     drawing.fill(PAPER)
     for index in range(9):

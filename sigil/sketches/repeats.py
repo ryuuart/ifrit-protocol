@@ -16,7 +16,7 @@ from sigil.elements import Tree, box, grid, image, text
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 264, 132
-STOPS = [(0, PALETTE.figure), (0.5, PALETTE.cool), (1, PALETTE.warm)]
+STOPS = [(PALETTE.figure, 0), (PALETTE.cool, 0.5), (PALETTE.warm, 1)]
 
 #: Eight marks, eight pixels a side, a row of a mark to a number.
 MARKS = [

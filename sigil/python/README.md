@@ -417,7 +417,7 @@ A gradient and an image go on past their edge as they are told to:
 from sigil import Gradient, Graphics, Image
 
 graphics = Graphics(400, 300)
-graphics.fill(Gradient.linear(0, 0, 20, 20, [(0, "navy"), (1, "gold")], spread_method="repeat"))
+graphics.fill(Gradient.linear(0, 0, 20, 20, [("navy", 0), ("gold", 1)], spread_method="repeat"))
 graphics.rect(0, 0, 400, 150)
 checks = Image.from_rgba8(2, 1, bytes([255, 255, 255, 255, 0, 0, 0, 255]))
 graphics.fill(checks.pattern("repeat", image_rendering="pixelated"))
@@ -436,7 +436,9 @@ stops)` outward from one, with `focus=(x, y)` the point its first colour
 stands at when that is not the middle, and `Gradient.conic(x, y, start, end,
 stops)` round one, clockwise from one angle to another in radians. An end
 a whole turn, `math.tau`, past the start goes all the way round, and one
-before it runs the colours the other way.
+before it runs the colours the other way. Each stop is `(colour, offset)`,
+the offset a number from 0 to 1, and a pair with the number first is
+refused.
 
 A `sigil.Path` is built by its makers (`rect`, `circle`, `ellipse`,
 `polygon` and the rest, or `Path.from_svg`) or a verb at a time, and
@@ -2937,7 +2939,7 @@ from sigil.world import World, environment, fit_camera, material, scene, sphere
 
 room = Graphics(1024, 512)
 room.no_stroke()
-room.fill(Gradient.linear(0, 0, 0, 512, [(0, "#1f4f8f"), (0.49, "#f1d9b0"), (0.51, "#6b4a33"), (1, "#3a2a20")]))
+room.fill(Gradient.linear(0, 0, 0, 512, [("#1f4f8f", 0), ("#f1d9b0", 0.49), ("#6b4a33", 0.51), ("#3a2a20", 1)]))
 room.rect(0, 0, 1024, 512)
 room.fill("white")
 room.rect(620, 60, 160, 110)

@@ -63,7 +63,7 @@ def draw_rings() -> Graphics:
     pen.no_fill()
     with pen.state():
         pen.rotate(radians(-130))
-        pen.stroke(Gradient.conic(0, 0, 0, 2 * pi, [(0, GOLD), (0.5, UMBER), (1, GOLD)]))
+        pen.stroke(Gradient.conic(0, 0, 0, 2 * pi, [(GOLD, 0), (UMBER, 0.5), (GOLD, 1)]))
         pen.stroke_width(10)
         for radius in RADII:
             pen.circle(0, 0, 2 * radius)

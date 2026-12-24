@@ -240,7 +240,7 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
     layout = text.layout("ab", font_size=30, font_family=instrument)
     word, = glyphs.split(layout, "words")
     move = Move((4, 2), rotate=0.2, scale=(1.4, 0.8))
-    paint = Gradient.linear(0, 0, 60, 0, [(0, "blue"), (1, "lime")])
+    paint = Gradient.linear(0, 0, 60, 0, [("blue", 0), ("lime", 1)])
 
     def by_hand(pen, widths) -> None:
         middle = word.bounds.center
@@ -305,7 +305,7 @@ def test_a_stroke_is_over_the_fill_or_by_its_paint_order_under_it(instrument):
 def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
     layout = text.layout("a", font_size=30, font_family=instrument)
     piece, = glyphs.split(layout)
-    stops, tint = [(0, "#fffbf3"), (0.5, "#80a0ff"), (1, "#d9c8ae80")], "#ff7a59"
+    stops, tint = [("#fffbf3", 0), ("#80a0ff", 0.5), ("#d9c8ae80", 1)], "#ff7a59"
     move = Move((3, 1), rotate=0.3, scale=1.2)
 
     def drawn(**options) -> np.ndarray:
@@ -317,8 +317,8 @@ def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
     def down(shades) -> Gradient:
         return Gradient.linear(0, 0, 0, 40, shades)
 
-    multiplied = [(at, color.with_alpha(color.blend(color.rgba(stop)[:3], tint, "multiply"), color.rgba(stop)[3]))
-                  for at, stop in stops]
+    multiplied = [(color.with_alpha(color.blend(color.rgba(stop)[:3], tint, "multiply"), color.rgba(stop)[3]), offset)
+                  for stop, offset in stops]
     assert alike(drawn(fill=down(stops), tint=tint), drawn(fill=down(multiplied)))
     assert alike(drawn(tint="#804020"), drawn(fill="#800000"))
     assert alike(drawn(tint=(1, 1, 1)), drawn())

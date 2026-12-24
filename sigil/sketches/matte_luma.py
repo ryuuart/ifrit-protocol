@@ -65,9 +65,9 @@ def draw_matte() -> Graphics:
     """Opaque greys falling to black, beside white falling to clear."""
     canvas = Graphics(PANEL, PANEL)
     canvas.no_stroke()
-    canvas.fill(Gradient.linear(0, 0, 0, PANEL, [(0, "white"), (1, "black")]))
+    canvas.fill(Gradient.linear(0, 0, 0, PANEL, [("white", 0), ("black", 1)]))
     canvas.rect(0, 0, PANEL * SPLIT, PANEL)
-    canvas.fill(Gradient.linear(0, 0, 0, PANEL, [(0, "white"), (1, (1, 1, 1, 0))]))
+    canvas.fill(Gradient.linear(0, 0, 0, PANEL, [("white", 0), ((1, 1, 1, 0), 1)]))
     canvas.rect(PANEL * SPLIT, 0, PANEL * (1 - SPLIT), PANEL)
     return canvas
 

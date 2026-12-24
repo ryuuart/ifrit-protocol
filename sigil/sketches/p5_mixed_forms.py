@@ -23,7 +23,7 @@ TYPE = {"font_family": "Helvetica, sans-serif", "font_size": 26, "letter_spacing
 
 GROUND = "rgb(12 14 24)"
 # Lit from above and to the left of each ball's middle.
-SHADE = Gradient.radial(-6, -6, 26, [(0, (1.0, 0.85, 0.6)), (1, (0.75, 0.25, 0.35))])
+SHADE = Gradient.radial(-6, -6, 26, [((1.0, 0.85, 0.6), 0), ((0.75, 0.25, 0.35), 1)])
 
 
 def corner(x, y):
