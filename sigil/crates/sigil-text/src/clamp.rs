@@ -1,9 +1,11 @@
 //! Text that is not all set: the lines past a limit left out, and what
 //! stands at the end of the text that remains.
 
+use std::ops::Range;
+
 use crate::paragraph::Breaking;
 use crate::shaped::Hand;
-use crate::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim, unicode};
+use crate::{Align, Flow, Fonts, Layout, OBJECT, Paragraph, Span, TextBoxTrim, unicode};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -11,6 +13,26 @@ fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut 
         Some(flow) => Some(&mut **flow),
         None => None,
     }
+}
+
+/// What `set` makes of the last of `ends` that it says fits, where any does and
+/// every one before one that fits does too, tried first where the one past
+/// `guess` is.
+fn longest(ends: &[usize], guess: Option<usize>, set: &mut impl FnMut(usize) -> (bool, Layout)) -> Option<Layout> {
+    let guess = guess.map(|guess| ends.partition_point(|end| *end <= guess)).filter(|at| *at < ends.len());
+    let (mut best, mut too_long) = (None, ends.len());
+    let mut next = guess.or((!ends.is_empty()).then_some(0));
+    while let Some(at) = next {
+        match set(ends[at]) {
+            (true, layout) => best = Some((at, layout)),
+            _ => too_long = at,
+        }
+        next = match &best {
+            Some((fits, _)) => (too_long - fits > 1).then_some((fits + too_long) / 2),
+            None => (too_long > 0).then_some(0),
+        };
+    }
+    best.map(|(_, layout)| layout)
 }
 
 impl Paragraph {
@@ -157,53 +179,76 @@ impl Paragraph {
         // The text gives way a character at a time, a letter with its marks,
         // an emoji of several and the base of a ruby each being one, from
         // where it stopped fitting until what is left fits with the ellipsis
-        // after it. Fitting only gets easier as text goes, so the longest
-        // text that fits is found by halving.
+        // after it.
         let ends: Vec<usize> = unicode::grapheme_boundaries(&self.text)
             .take_while(|at| *at < unset)
             .filter(|at| self.parts_no_base(*at))
             .chain(std::iter::once(unset))
             .collect();
-        let (mut fits, mut too_long) = (0, ends.len());
-        let mut best = None;
-        // The last line that is set fitted where it stands, so it still
-        // fits once it has lost as much from its end as the ellipsis is
-        // wide. That is nearly always within a few characters of the
-        // answer, and is where the halving starts when it holds.
-        if let Some(guess) = self.last_with_room(ellipsis, &whole, unset, fonts)
-            && let at = ends.partition_point(|end| *end <= guess)
-            && at < ends.len()
-        {
-            let tried = self.ended(ends[at], ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
-            if tried.0 {
-                fits = at;
-                best = Some(tried);
-            } else {
-                too_long = at;
-            }
-        }
-        let mut best = match best {
-            Some(best) => best,
-            None => self.ended(ends[0], ellipsis, hand.beside_the_same(), fonts, again(&mut flow)),
+        let within = |part: &Range<usize>| {
+            let after = |byte: usize| ends.partition_point(|end| *end <= byte);
+            &ends[after(part.start)..after(part.end)]
         };
-        while too_long - fits > 1 {
-            let middle = (fits + too_long) / 2;
-            let tried = self.ended(ends[middle], ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
-            if tried.0 {
-                fits = middle;
-                best = tried;
-            } else {
-                too_long = middle;
+        // 1. On the last line that is set less of it always fits where more
+        //    does. It fitted where it stands, so it still fits once it has lost
+        //    as much from its end as the ellipsis is wide, which is nearly
+        //    always within a few characters of the answer.
+        let last = whole.lines.iter().rposition(|line| line.text.start < unset);
+        let start = last.map_or(0, |line| whole.lines[line].text.start);
+        let guess = last.and_then(|line| self.last_with_room(ellipsis, &whole, line, fonts));
+        let mut set = |end| self.ended(end, ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
+        if let Some(best) = longest(within(&(start..unset)), guess, &mut set) {
+            return best;
+        }
+        // 2. Where that line has no room even for its first character, the
+        //    text ends before it. A word that ends with the ellipsis may be too
+        //    wide for a line where more text, or less of the word, is not, so
+        //    each stretch no line breaks in is looked through by itself.
+        let widest = self.widest_line(flow.as_deref());
+        let parts: Vec<Range<usize>> = hand.shaped(self, fonts, |shaped| {
+            let pieces = shaped.measured(self).1.iter();
+            pieces.map(|piece| piece.start_byte..piece.end.min(start)).filter(|part| !part.is_empty()).collect()
+        });
+        for part in parts.into_iter().rev() {
+            let ends = within(&part);
+            if !ends.first().is_some_and(|end| self.has_room_on_a_line(part.start..*end, ellipsis, widest, fonts)) {
+                continue;
+            }
+            let mut set = |end| self.ended(end, ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
+            if let Some(best) = longest(ends, None, &mut set) {
+                return best;
             }
         }
-        best.1
+        self.ended(ends[0], ellipsis, hand.beside_the_same(), fonts, again(&mut flow)).1
     }
 
-    /// The byte of the last character that stays on the last line set before
-    /// `unset` when it loses as much from its end as `ellipsis` is wide, when
-    /// its glyphs say.
-    fn last_with_room(&self, ellipsis: &str, whole: &Layout, unset: usize, fonts: &mut Fonts) -> Option<usize> {
-        let line = whole.lines.iter().rposition(|line| line.text.start < unset)?;
+    /// The widest a line of the text may be, set to its width or into `flow`,
+    /// where either says.
+    fn widest_line(&self, flow: Option<&dyn Flow>) -> Option<f32> {
+        flow.map_or(self.width, |flow| Some(flow.width()))
+    }
+
+    /// Whether the character in `own` and the `ellipsis` fit on a line that has
+    /// nothing else on it and is as wide as any may be. A character is asked
+    /// after by itself so that a long text whose lines are all too short for the
+    /// two is not set anew for each of its words.
+    fn has_room_on_a_line(&self, own: Range<usize>, ellipsis: &str, widest: Option<f32>, fonts: &mut Fonts) -> bool {
+        let Some(widest) = widest else {
+            return true;
+        };
+        let character = &self.text[own.clone()];
+        // What a box is wide is not said by its character.
+        if character.contains(OBJECT) {
+            return true;
+        }
+        let style = self.style_of(&own, self.spans.len()).0;
+        let pair = Paragraph { width: Some(widest), writing_mode: self.writing_mode, ..Paragraph::new(format!("{character}{ellipsis}"), style) };
+        pair.set(&mut Hand::default(), fonts).lines.iter().all(|line| line.width <= widest + 0.01)
+    }
+
+    /// The byte of the last character that stays on `line` when it loses as
+    /// much from its end as `ellipsis` is wide, when its glyphs say.
+    fn last_with_room(&self, ellipsis: &str, whole: &Layout, line: usize, fonts: &mut Fonts) -> Option<usize> {
         let mark = Paragraph::new(ellipsis, self.style.clone()).set(&mut Hand::default(), fonts).width;
         let limit = whole.lines[line].left + whole.lines[line].width - mark;
         whole
@@ -264,10 +309,7 @@ impl Paragraph {
         // The widest a line may be, where the paragraph says: a line wider
         // holds a word that overflows it, and the ellipsis after that word
         // would stand outside.
-        let widest = match &flow {
-            Some(flow) => Some(flow.width()),
-            None => self.width,
-        };
+        let widest = self.widest_line(flow.as_deref());
         let mut layout = shortened.whole(&mut hand, fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
@@ -414,6 +456,64 @@ mod tests {
         // Every place there is to cut is one it is cut at, but where a line
         // that is not too long ends.
         assert!(cuts.len() >= whole.len() - 2, "{cuts:?} of {whole:?}");
+    }
+
+    #[test]
+    fn the_lines_before_the_last_stay_when_the_last_is_short_or_too_long() {
+        let clamped = |text: &str, width, most| {
+            let own = Paragraph { width: Some(width), max_lines: Some(most), ellipsis: Some("...".into()), ..paragraph(text) };
+            let layout = own.layout(&mut fonts());
+            (layout.lines.iter().map(|line| line.text.clone()).collect::<Vec<_>>(), layout.overflow)
+        };
+        // The last line is no wider than the ellipsis, and holds it still.
+        assert_eq!(clamped("aaaa bb cccc dd", 26.0, 2), (vec![0..5, 5..7], Some(7)));
+        // The last line is a word with no room for itself.
+        assert_eq!(clamped("aaaaaa bbbbbbbb cccccc", 40.0, 2), (vec![0..7, 7..11], Some(11)));
+        // It is blank, and the word before it has no room for the ellipsis.
+        assert_eq!(clamped("a bbbb\n\ncc", 26.0, 3), (vec![0..2, 2..4], Some(4)));
+    }
+
+    #[test]
+    fn the_text_that_stays_is_the_longest_that_fits() {
+        use crate::{SOFT_HYPHEN, Wrap};
+        let texts = [
+            "aaaa bb cccc dd".to_string(),
+            "aaaaaa bbbbbbbb cccccc".into(),
+            "a bb ccc dddd eeeee ffffff ggggggg".into(),
+            "ggggggg ffffff eeeee dddd ccc bb a".into(),
+            "aaaa\n\nbb cccccc\nd".into(),
+            format!("aa{SOFT_HYPHEN}aaa{SOFT_HYPHEN}aa bbbb{SOFT_HYPHEN}bb cc"),
+            "a-b-cccccc-dd eeeeee-f".into(),
+        ];
+        let mut fonts = fonts();
+        for text in &texts {
+            for (width, most) in (6..80).step_by(3).flat_map(|width| (1..5).map(move |most| (width as f32, most))) {
+                for (wrap, ellipsis) in [(Wrap::Wrap, "..."), (Wrap::Wrap, "."), (Wrap::Pretty, "...")] {
+                    let own = Paragraph { width: Some(width), wrap, ..paragraph(text) };
+                    let Some(unset) = own.layout(&mut fonts).lines.get(most).map(|line| line.text.start) else {
+                        continue;
+                    };
+                    let fits = |end: &usize| {
+                        let tried = Paragraph { text: format!("{}{ellipsis}", text[..*end].trim_end()), ..own.clone() }.layout(&mut fonts);
+                        tried.lines.len() <= most && tried.lines.iter().all(|line| line.width <= width + 0.01)
+                    };
+                    let longest = crate::unicode::grapheme_boundaries(text).filter(|end| *end <= unset).collect::<Vec<_>>();
+                    let longest = longest.into_iter().rev().find(fits).map_or(0, |end| text[..end].trim_end().len());
+                    let cut = Paragraph { max_lines: Some(most), ellipsis: Some(ellipsis.into()), ..own }.layout(&mut fonts);
+                    assert_eq!(cut.overflow, Some(longest), "{text:?} at {width} in {most} with {ellipsis:?}, {wrap:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_text_with_no_room_for_the_ellipsis_is_not_tried_word_by_word() {
+        let mut fonts = fonts();
+        let text = "aaaa bbbb cccc ".repeat(200);
+        let own = Paragraph { width: Some(8.0), ellipsis: Some("...".into()), ..paragraph(&text) };
+        let cut = own.layout_in(&mut fonts, &mut Block { width: 8.0, height: Some(5000.0) });
+        assert_eq!(cut.overflow, Some(0));
+        assert!(fonts.kept.built < 50, "{} texts were shaped", fonts.kept.built);
     }
 
     #[test]

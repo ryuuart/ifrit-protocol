@@ -491,7 +491,7 @@ pub(crate) struct Store {
     let_go: Arc<LetGo>,
     /// How many texts the store has shaped.
     #[cfg(test)]
-    built: usize,
+    pub(crate) built: usize,
 }
 
 impl Store {
