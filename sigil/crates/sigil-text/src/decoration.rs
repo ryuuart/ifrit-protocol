@@ -18,7 +18,7 @@ use crate::ligature::Shares;
 use crate::raising::Edge;
 use crate::unicode::{self, Orientation};
 use crate::vertical::RunFace;
-use crate::{Fonts, Layout, Line, Paragraph, Style, TextOrientation};
+use crate::{Fonts, Layout, Line, Paragraph, Partial, Span, Style, TextOrientation};
 
 mod style;
 
@@ -201,6 +201,64 @@ struct Taken {
 }
 
 impl Paragraph {
+    /// Has every character drawn with the lines stated for it last, by the
+    /// paragraph's own style or by a span, and with no others, each in the
+    /// colour of its letters: lines handed down from a text to what is within it
+    /// as the size of the type is, for a host whose words mean that. As the
+    /// styles stand without this, the lines a text asks for run on through the
+    /// whole of it, in its colour, whatever a span within it states.
+    pub fn hand_down_decorations(&mut self) {
+        let own = self.style.text_decoration_line;
+        let stated = self.spans.iter().filter_map(|span| span.style.text_decoration_line);
+        if stated.chain([own]).all(|lines| lines == TextDecorationLine::NONE) {
+            return;
+        }
+        // Each span that says what is drawn or in what colour, and its range.
+        let says = |style: &Partial| style.text_decoration_line.is_some() || style.color.is_some();
+        let covers: Vec<(Range<usize>, &Partial)> = self
+            .spans
+            .iter()
+            .filter(|span| says(&span.style))
+            .filter_map(|span| Some((self.covered(&span.range)?, &span.style)))
+            .collect();
+        let mut edges: Vec<usize> = covers.iter().flat_map(|(range, _)| [range.start, range.end]).collect();
+        edges.extend([0, self.text.len()]);
+        edges.sort_unstable();
+        edges.dedup();
+        let asked: Vec<Span> = edges
+            .windows(2)
+            .filter_map(|edges| {
+                let last = covers
+                    .iter()
+                    .rfind(|(range, style)| range.contains(&edges[0]) && style.text_decoration_line.is_some())
+                    .map(|(_, style)| *style);
+                let style = match last {
+                    Some(style) => Partial {
+                        text_decoration_line: style.text_decoration_line,
+                        text_decoration_color: style.text_decoration_color,
+                        text_decoration_style: style.text_decoration_style,
+                        text_decoration_thickness: style.text_decoration_thickness,
+                        ..Partial::default()
+                    },
+                    None => Partial {
+                        text_decoration_line: Some(own),
+                        text_decoration_color: Some(self.style.text_decoration_color),
+                        text_decoration_style: Some(self.style.text_decoration_style),
+                        text_decoration_thickness: Some(self.style.text_decoration_thickness),
+                        ..Partial::default()
+                    },
+                };
+                (style.text_decoration_line != Some(TextDecorationLine::NONE))
+                    .then_some(Span { range: edges[0]..edges[1], style })
+            })
+            .collect();
+        self.style.text_decoration_line = TextDecorationLine::NONE;
+        for span in &mut self.spans {
+            span.style.text_decoration_line = None;
+        }
+        self.spans.extend(asked);
+    }
+
     /// Gives `layout`, which is this paragraph's and set where it stays, the
     /// lines its styles ask for.
     pub(crate) fn decorate(&self, layout: &mut Layout, fonts: &mut Fonts) {
@@ -635,7 +693,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{HAN_THEN_SANS, SANS, fonts};
-    use crate::{Align, LineHeight, Partial, Span, TextAutospace, TextJustify, WritingMode};
+    use crate::{Align, LineHeight, TextAutospace, TextJustify, WritingMode};
 
     const BOTH: TextDecorationLine = TextDecorationLine { underline: true, ..TextDecorationLine::LINE_THROUGH };
 
@@ -686,6 +744,34 @@ mod tests {
                 (one.line, round(x0), round(x1), round(y0 - baseline), round(y1 - y0))
             })
             .collect()
+    }
+
+    #[test]
+    fn lines_handed_down_are_those_stated_last_in_the_colour_of_the_letters() {
+        let lines = |lines| Partial { text_decoration_line: Some(lines), ..Partial::default() };
+        let red = Partial { color: Some(Color::rgb(1.0, 0.0, 0.0)), ..Partial::default() };
+        let mut paragraph = Paragraph {
+            spans: vec![span(1..2, lines(TextDecorationLine::NONE)), span(2..3, lines(TextDecorationLine::LINE_THROUGH)), span(4..5, red)],
+            ..Paragraph::new("nnnnnn", underlined())
+        };
+        let drawn = |paragraph: &Paragraph| -> Vec<(DecorationLine, f64, f64, Option<usize>)> {
+            let layout = set(paragraph);
+            layout.decorations.iter().map(|one| (one.kind, one.rect.x0.round(), one.rect.x1.round(), one.colored_by)).collect()
+        };
+        assert_eq!(drawn(&paragraph), [(DecorationLine::Underline, 0.0, 36.0, None), (DecorationLine::LineThrough, 12.0, 18.0, None)]);
+        paragraph.hand_down_decorations();
+        assert_eq!(drawn(&paragraph), [
+            (DecorationLine::Underline, 0.0, 6.0, None),
+            (DecorationLine::Underline, 18.0, 24.0, None),
+            (DecorationLine::Underline, 24.0, 30.0, Some(2)),
+            (DecorationLine::Underline, 30.0, 36.0, None),
+            (DecorationLine::LineThrough, 12.0, 18.0, None),
+        ]);
+        // What is within a text states nothing of it and has its line, at its height.
+        let within = Paragraph { spans: vec![span(1..2, sized(20.0))], ..Paragraph::new("nnn", underlined()) };
+        let mut handed = within.clone();
+        handed.hand_down_decorations();
+        assert_eq!(set(&handed).decorations, set(&within).decorations);
     }
 
     #[test]

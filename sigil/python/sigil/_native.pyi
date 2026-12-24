@@ -1114,12 +1114,13 @@ class TextLayout:
              over_spans: bool = False, stroke_width: float | None = None, linecap: str = "butt",
              linejoin: str = "miter", miterlimit: float = 4.0, dasharray: Sequence[float] | None = None,
              dashoffset: float = 0.0) -> None:
-        """Records the whole layout into a picture. With `paint` a run and its
-        decoration take that paint, whose coordinates are the layout's own,
-        unless a span stated the run's colour: that run keeps its colour,
-        and with `over_spans` takes the paint like the rest. With
-        `stroke_width` the outlines are stroked instead of filled, with the
-        cap, the join and the dashes `Picture.stroke` takes.
+        """Records the whole layout into a picture: the lines under the letters,
+        the letters, then the lines through them. With `paint` all of it takes
+        that paint, whose coordinates are the layout's own, but a run or a line
+        whose colour a span stated: that keeps its colour, and with
+        `over_spans` takes the paint like the rest. With `stroke_width` the
+        letters' outlines are stroked instead of filled, with the cap, the join
+        and the dashes `Picture.stroke` takes.
         """
 
     def with_span_colors(self, colors: Sequence[_Color | None]) -> TextLayout:

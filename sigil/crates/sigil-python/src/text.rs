@@ -7,9 +7,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
-    Align, Along, Distance, Exclusions, FontSmooth, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
+    Align, Along, Distance, Exclusions, FontSmooth, FontStyle, Frames, HangingPunctuation, InlineBox, Interval, Kerning,
     Kinsoku, LengthAdjust, LineBreak, LineHeight, OpticalSizing, Partial, Placed, Side, SpacingTrim, Span, Style, TextAnchor,
-    TextBoxEdge, TextBoxTrim, TextCombineUpright, TextJustify, TextOrientation, VerticalAlign, Wrap, WritingMode, OBJECT,
+    TextAutospace, TextBoxEdge, TextBoxTrim, TextCombineUpright, TextDecorationLine, TextIndent, TextJustify, TextOrientation,
+    VerticalAlign, Wrap, WritingMode, OBJECT,
 };
 
 use crate::convert::{affine, color, refused};
@@ -137,7 +138,7 @@ const TEXT_BOX_TRIMS: [(&str, TextBoxTrim); 4] = [
 const TEXT_WRAPS: [(&str, Wrap); 3] = [("wrap", Wrap::Wrap), ("balance", Wrap::Balance), ("pretty", Wrap::Pretty)];
 
 /// Whether the letters are a face's italic, each by its CSS name.
-const FONT_STYLES: [(&str, bool); 2] = [("normal", false), ("italic", true)];
+const FONT_STYLES: [(&str, FontStyle); 2] = [("normal", FontStyle::Normal), ("italic", FontStyle::Italic)];
 
 /// Which way lines run and stack, each by its CSS name.
 const WRITING_MODES: [(&str, WritingMode); 3] = [
@@ -281,11 +282,11 @@ fn line_height(value: &Bound<'_, PyAny>) -> PyResult<LineHeight> {
 /// Which lines are drawn with the letters, one under them and one through
 /// them, from CSS's names for them, or a refusal of the first word that names
 /// neither.
-fn decoration(written: &str) -> PyResult<(bool, bool)> {
-    let (mut under, mut through) = (false, false);
+fn decoration(written: &str) -> PyResult<TextDecorationLine> {
+    let mut lines = TextDecorationLine::NONE;
     let words: Vec<&str> = written.split_whitespace().collect();
     if words == ["none"] {
-        return Ok((under, through));
+        return Ok(lines);
     }
     let refusal = |word: &str| {
         PyValueError::new_err(format!(
@@ -295,15 +296,15 @@ fn decoration(written: &str) -> PyResult<(bool, bool)> {
     };
     for word in &words {
         let line = match *word {
-            "underline" => &mut under,
-            "line-through" => &mut through,
+            "underline" => &mut lines.underline,
+            "line-through" => &mut lines.line_through,
             _ => return Err(refusal(word)),
         };
         if std::mem::replace(line, true) {
             return Err(refusal(written));
         }
     }
-    if words.is_empty() { Err(refusal(written)) } else { Ok((under, through)) }
+    if words.is_empty() { Err(refusal(written)) } else { Ok(lines) }
 }
 
 /// The properties a style dictionary may hold, as a partial style, with
@@ -318,7 +319,7 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "font_weight" => partial.weight = Some(value.extract()?),
             "font_style" => {
                 let name: String = value.extract()?;
-                partial.italic = Some(named(&FONT_STYLES, &name, "a 'font_style' that is drawn")?);
+                partial.font_style = Some(named(&FONT_STYLES, &name, "a 'font_style' that is drawn")?);
             }
             "font_stretch" => partial.stretch = Some(value.extract()?),
             "line_height" => partial.line_height = Some(line_height(&value)?),
@@ -363,8 +364,7 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
             "color" => partial.color = Some(color(&value)?),
             "text_decoration" => {
                 let written: String = value.extract()?;
-                let (under, through) = decoration(&written)?;
-                (partial.underline, partial.strikethrough) = (Some(under), Some(through));
+                partial.text_decoration_line = Some(decoration(&written)?);
             }
             "no_line_start" | "no_line_end" | "hanging_punctuation" | "line_margin" => match &mut whole {
                 Some(whole) => whole.read(&key, &value)?,
@@ -623,34 +623,37 @@ impl Paragraph {
             });
         }
         let mut whole = Whole::default();
-        let style = Style::default().with(&read_style(style, Some(&mut whole))?);
+        // No word says whether a Han character stands off a letter, so none does.
+        let initial = Style { text_autospace: TextAutospace::NONE, ..Style::default() };
+        let style = initial.with(&read_style(style, Some(&mut whole))?);
         let mut characters = vec![0; text.len() + 1];
         for (character, start) in starts.iter().enumerate() {
             characters[*start] = character;
         }
+        let mut paragraph = sigil_text::Paragraph {
+            text: text.to_owned(),
+            style,
+            spans: read,
+            align,
+            text_align_last,
+            text_justify,
+            text_box_trim,
+            text_box_edge,
+            wrap,
+            inline_boxes: read_boxes(text, inline_boxes)?,
+            kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
+            hanging_punctuation: whole.hanging_punctuation,
+            line_margin: whole.line_margin,
+            text_indent: TextIndent { length: indent, hanging, each_line: true },
+            max_lines,
+            ellipsis,
+            writing_mode,
+            paragraph_spacing,
+            ..sigil_text::Paragraph::default()
+        };
+        paragraph.hand_down_decorations();
         Ok(Self {
-            inner: Arc::new(Mutex::new(sigil_elements::Text::new(sigil_text::Paragraph {
-                text: text.to_owned(),
-                style,
-                spans: read,
-                align,
-                text_align_last,
-                text_justify,
-                text_box_trim,
-                text_box_edge,
-                width: None,
-                wrap,
-                inline_boxes: read_boxes(text, inline_boxes)?,
-                kinsoku: Kinsoku::new(whole.no_line_start.chars(), whole.no_line_end.chars()),
-                hanging_punctuation: whole.hanging_punctuation,
-                line_margin: whole.line_margin,
-                indent,
-                hanging,
-                max_lines,
-                ellipsis,
-                writing_mode,
-                paragraph_spacing,
-            }))),
+            inner: Arc::new(Mutex::new(sigil_elements::Text::new(paragraph))),
             characters: characters.into(),
         })
     }
@@ -841,12 +844,13 @@ impl TextLayout {
         self.inner.rooms()
     }
 
-    /// Records the whole layout into a picture. With `paint` a run and its
-    /// decoration take that paint, whose coordinates are the layout's own,
-    /// unless a span stated the run's colour: that run keeps its colour,
-    /// and with `over_spans` takes the paint like the rest. With
-    /// `stroke_width` the outlines are stroked instead of filled, with the
-    /// cap, the join and the dashes `Picture.stroke` takes.
+    /// Records the whole layout into a picture: the lines under the letters,
+    /// the letters, then the lines through them. With `paint` all of it takes
+    /// that paint, whose coordinates are the layout's own, but a run or a line
+    /// whose colour a span stated: that keeps its colour, and with
+    /// `over_spans` takes the paint like the rest. With `stroke_width` the
+    /// letters' outlines are stroked instead of filled, with the cap, the join
+    /// and the dashes `Picture.stroke` takes.
     #[pyo3(signature = (picture, transform=None, paint=None, over_spans=false, stroke_width=None, linecap="butt",
                         linejoin="miter", miterlimit=4.0, dasharray=None, dashoffset=0.0))]
     #[allow(clippy::too_many_arguments)]
@@ -871,26 +875,7 @@ impl TextLayout {
         if let Some(stroke) = stroke.as_ref().filter(|stroke| !stroke.dash_pattern.is_empty()) {
             check_dashes(&self.inner.outline(), stroke).map_err(refused)?;
         }
-        if paint.is_none() && stroke.is_none() {
-            self.inner.draw(&mut picture.inner, transform);
-            return Ok(());
-        }
-        for run in &self.inner.runs {
-            let paint = paint.as_ref().filter(|_| over_spans || run.colored_by.is_none());
-            let mut glyphs = run.glyphs.clone();
-            glyphs.transform = transform * glyphs.transform;
-            if let Some(paint) = paint {
-                glyphs.paint = paint.clone();
-            }
-            glyphs.stroke = stroke.clone();
-            picture.inner.glyphs(glyphs);
-            for (bar, color) in &run.decorations {
-                match paint {
-                    Some(paint) => picture.inner.fill(bar, paint.clone(), transform),
-                    None => picture.inner.fill(bar, *color, transform),
-                }
-            }
-        }
+        self.inner.draw_in(&mut picture.inner, transform, paint.as_ref(), over_spans, stroke.as_ref());
         Ok(())
     }
 
@@ -983,6 +968,7 @@ impl TextLayout {
                 index,
                 transform: kurbo::Affine::new(coefficients),
                 paint: own.or_else(|| rest.clone().filter(|_| !span_color)),
+                variations: Vec::new(),
             });
         }
         self.inner.draw_placed(&mut picture.inner, &read, affine(transform)).map_err(refused)

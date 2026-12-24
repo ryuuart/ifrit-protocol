@@ -132,14 +132,15 @@ def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrume
     whole = _pen(40, 12)
     whole.fill("#0000ff")
     whole.text(layout, 0, 0)
-    # The paragraph's own colour gives way to the fill; the span's, and its underline's, do not.
-    assert colours(whole) == ["#0000ff", "#ff0000", "#ff0000", "#0000ff"]
+    # The paragraph's own colour gives way to the fill; the span's, and that of its underline, which is under
+    # every letter, do not.
+    assert colours(whole) == ["#ff0000", "#0000ff", "#ff0000", "#0000ff"]
 
     stroked = _pen(40, 12)
     stroked.no_fill()
     stroked.stroke("#0000ff")
     stroked.text(layout, 0, 0)
-    assert colours(stroked) == ["#0000ff", "#ff0000", "#ff0000", "#0000ff"]
+    assert colours(stroked) == ["#ff0000", "#0000ff", "#ff0000", "#0000ff"]
 
     # A glyph placed with a paint of its own is in that paint, whatever its span stated.
     placed = _pen(40, 12)
@@ -699,6 +700,22 @@ def test_a_text_overflow_is_a_mark_of_css_or_one_of_the_authors_own(instrument):
         with pytest.raises(TypeError, match="'text_overflow' takes 'clip', 'ellipsis' or the text that ends text not "
                                             f"all set, such as ' \\(more\\)', not {wrong}"):
             ended(text_overflow=wrong)
+
+
+def test_a_line_under_a_text_is_in_the_colour_of_the_letters_it_is_under(instrument):
+    pen = _pen(60, 12)
+    pen.text(text.layout("abc", font_size=10, font_family=instrument, color="#000000", text_decoration="underline",
+                         spans=[(1, 2, {"color": "#ff0000"})]), 0, 0)
+    lines = [line.split("fill rect ")[1] for line in pen.finish().transcript().splitlines() if "fill rect" in line]
+    # One line of three colours, its height that of the text round the span.
+    assert [line.split(") ")[1].split()[0] for line in lines] == ["#ffffff", "#ff0000", "#ffffff"]
+    assert len({line.split(", ")[1] for line in lines}) == 1
+
+
+def test_a_han_character_stands_no_farther_from_a_letter_than_its_own_width_puts_it():
+    # No word asks for room between the two, so none is given.
+    han = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'"
+    assert text.layout("\u4e2da\u4e2d", font_size=10, font_family=han).width == 26
 
 
 def test_a_text_decoration_draws_the_lines_it_names_and_a_span_that_states_one_states_all_of_its_own():

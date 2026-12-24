@@ -502,11 +502,11 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     the last line of every paragraph sits: ``"auto"``, as the others do but
     for justified text, whose last line starts at the edge, or any that
     ``text_align`` takes. The second is where a justified line opens to reach
-    both edges: ``"inter-word"``, which ``"auto"`` is, between its words,
+    both edges: ``"auto"`` between its words and on either side of every
+    Chinese or Japanese character, ``"inter-word"`` between its words alone,
     ``"inter-character"`` between every character and the next, so that a
-    line of one word reaches them too, or ``"none"`` nowhere. Chinese and
-    Japanese have no spaces between words, and are justified only by
-    ``"inter-character"``.
+    line of one word reaches them too, but not between two of a script whose
+    letters join, such as Arabic, or ``"none"`` nowhere.
 
     ``line_height`` is the distance between baselines, as CSS takes it: a
     number of times the size of the type, a length such as ``"18px"`` or
@@ -533,10 +533,11 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     edge; a line break in the text ends a paragraph. With the word
     ``hanging`` beside the length, as in ``"24px hanging"``, every line but
     the first takes the indent instead, which is what a bullet hangs into.
-    ``paragraph_spacing`` is the room left between one
-    paragraph and the next. Both, and ``letter_spacing``, ``word_spacing``
-    and ``font_size``, are numbers of units or text such as ``"12pt"``; an em
-    is times the size of the text, and in a span's ``font_size`` times the
+    A tab goes on to the next stop, one every eight spaces from the edge of
+    the text. ``paragraph_spacing`` is the room left between one paragraph
+    and the next. ``text_indent``, ``paragraph_spacing``, ``letter_spacing``,
+    ``word_spacing`` and ``font_size`` are numbers of units or text such as
+    ``"12pt"``; an em is times the size of the text, and in a span's ``font_size`` times the
     size of the text it is in.
 
     ``inline_boxes`` are room in the lines for what the author draws
@@ -551,11 +552,15 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     ``"clip"``, as it is when it is not stated, the one character
     ``"\u2026"`` with ``"ellipsis"``, and any other text as it is written.
     The end of the text that is set gives way until that fits after it,
-    within the width, whether the text stopped at ``max_lines`` or ran out of flow.
+    within the width, whether the text stopped at ``max_lines`` or ran out of
+    flow, or all of it is set and the last line, such as one long word, stands past the edge.
 
     ``font_style`` is ``"normal"`` or ``"italic"``, and ``text_decoration``
     the lines drawn with the letters: ``"underline"``, ``"line-through"``,
-    the two in one text for both, or ``"none"``.
+    the two in one text for both, or ``"none"``. The first lies under the
+    letters, broken where one reaches down into it, and the second over them.
+    In a column the line under the letters is at their right for Japanese and
+    Korean, by ``lang``, and at their left otherwise.
 
     ``writing_mode`` is ``"horizontal-tb"``, or ``"vertical-rl"`` for
     columns that read downward and stack from the right, as Chinese and
@@ -570,7 +575,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     ``band(top, height)`` that returns the open stretches of that band
     as ``(start, length)`` pairs, an empty list for a band with no room,
     or ``None`` where the flow ends. ``top`` is how far down the text
-    has come and only grows; a flow that puts its bands elsewhere on the
+    has come and never goes back, though a band may be asked for again with
+    another ``height``; a flow that puts its bands elsewhere on the
     page, as linked columns do, also has a ``page_top(top)`` that
     returns where the band just asked for stands.
 
@@ -594,8 +600,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     ``text_spacing_trim`` is CSS's: with ``"normal"`` a full-width Chinese
     or Japanese bracket or stop gives up its blank half where it meets
     another, in a face that has the feature for it, and with
-    ``"space-all"`` every one is a whole character wide. Marks at a
-    line's edges are not trimmed for being there.
+    ``"space-all"`` every one is a whole character wide. A closing one at
+    the end of a line gives it up too, where the line has no room for it whole.
 
     ``lang`` is the language the text is in, as HTML's attribute of that
     name writes it: a tag such as ``"ja"``, ``"en-GB"`` or ``"zh-Hant"``.
@@ -631,7 +637,7 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
 
     ``hanging_punctuation`` is CSS's: the marks that stand past the edges
     of the lines, so that the letters are what line up, for text set to a
-    ``width`` or a ``height``. ``"none"``, or any of ``"first"``, a
+    ``width`` or a ``height`` or into a ``flow``. ``"none"``, or any of ``"first"``, a
     bracket or quote that opens the first line, ``"last"``, one that
     closes the last, and ``"allow-end"`` or ``"force-end"``, a stop or
     comma at the end of any line, hung where there is no room for it or

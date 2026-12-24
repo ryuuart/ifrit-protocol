@@ -525,7 +525,9 @@ A layout keeps what setting found, for an author to use:
   (`Flow(width, height).exclude(path, margin)`), and text fills both
   sides of a shape that stands in the middle. Anything with a `width`
   and a `band(top, height)` is a flow too. `layout.overflow_start` is the
-  character the flow ran out of room at.
+  character the flow ran out of room at. A band may be asked for again with
+  another `height`, where what is to stand in it is not as high as it was taken
+  to be, so a flow answers by the two numbers alone.
 
 - **Columns and linked frames.** `sigil.text.Flow.columns(count, width,
   height, gap)` is columns side by side, and
@@ -563,6 +565,11 @@ A layout keeps what setting found, for an author to use:
   has the lines it names and no others: `"line-through"` in an underlined
   text is not underlined. CSS draws an element's lines through all it holds
   whatever that states; here they are handed down as the size of the type is.
+  A line keeps one height and one thickness past a word in larger type or
+  another face, ends at the last letter of its line of text, and lies under
+  the letters, broken where one reaches down into it, or over them where it
+  goes through. In a column the line under the letters is at their right for
+  Japanese and Korean, by `lang`, and at their left for any other language.
 - **Wrapping.** `text_wrap=` chooses where text set to a `width` breaks, by
   CSS's names: `"wrap"` fills each line, `"balance"` keeps that many lines
   and evens them, for a heading, and `"pretty"` leaves the least ragged edge
@@ -571,10 +578,11 @@ A layout keeps what setting found, for an author to use:
   `"center"` or `"justify"`. `text_align_last=` takes the same words for the
   last line of every paragraph, which in justified text stands at the start
   until told otherwise. `text_justify=` says where a justified line opens:
-  `"inter-word"`, which `"auto"` is, between its words,
-  `"inter-character"` between one character and the next, so that a line of
-  one word reaches both edges too, and `"none"` nowhere. Chinese and Japanese
-  have no spaces between words and are justified by `"inter-character"` alone.
+  `"auto"` between its words and on either side of every Chinese or Japanese
+  character, `"inter-word"` between its words alone, `"inter-character"`
+  between one character and the next, so that a line of one word reaches both
+  edges too, though not between two letters of a script that joins them, such as
+  Arabic, and `"none"` nowhere.
 - **The height of a line.** `line_height=` is a multiple of the size, a
   number; a length, such as `"18px"` or `"1.2em"`; or `"normal"`, as tall as
   the face asks, which it is until stated. Text with no unit, `"1.2"`, might
@@ -595,7 +603,8 @@ A layout keeps what setting found, for an author to use:
 - **Paragraphs.** A line break in the text ends a paragraph. `text_indent=`
   starts the first line of every paragraph in from the edge, and with the
   word `hanging` beside the length, `"24px hanging"`, every other line
-  instead. `paragraph_spacing=` is the room between one paragraph and the
+  instead. A tab goes on to the next stop, one every eight spaces from the edge
+  of the text. `paragraph_spacing=` is the room between one paragraph and the
   next. Both, and `letter_spacing`,
   `word_spacing` and `font_size`, are units or text such as `"12pt"` or
   `"1.5em"`, an em being the size of the text.
@@ -605,7 +614,8 @@ A layout keeps what setting found, for an author to use:
   or because its flow ran out: nothing with `"clip"`, as it is until told
   otherwise, `…` with `"ellipsis"`, and any other text as it is written,
   such as `" (more)"`. The end of what is set gives way until it fits within
-  the width. `max_lines=0` sets nothing, the
+  the width, and so it does where nothing is left unset but the last line, such
+  as one long word, stands past the edge. `max_lines=0` sets nothing, the
   ellipsis included.
 - **The cut for the size.** A face drawn for several sizes is set in the
   drawing for the size of the type, a span's for the size of the span.
@@ -633,9 +643,10 @@ A layout keeps what setting found, for an author to use:
 - **Punctuation.** `hanging_punctuation` stands marks past the edges of the
   lines, so that the letters are what line up: `"first"` an opening bracket
   or quote, `"last"` a closing one, `"allow-end"` a stop or comma with no
-  room for it and `"force-end"` any that ends a line. `text_spacing_trim`,
-  `"normal"` unless told `"space-all"`, takes the blank half from a
-  full-width bracket or stop that meets another.
+  room for it and `"force-end"` any that ends a line, in a flow as in a width.
+  `text_spacing_trim`, `"normal"` unless told `"space-all"`, takes the blank
+  half from a full-width bracket or stop that meets another on its line, and
+  from a closing one at a line's end that has no room for it whole.
   `font_feature_settings='"palt"'` sets full-width characters to their own
   widths in a face that has the feature.
 - **Room about the lines.** `line_margin=(before, after)`, or one length
@@ -4795,6 +4806,15 @@ with what is published on the machine now.
 - A text along a path is drawn by the pen, in a `canvas` or a paint step,
   and is no element of its own. A text whose pieces `move` has no line
   under it or through it.
+- A `sigil.text.Flow` is laid out along the lines of its text, so for text
+  in columns its `width` is how long a column is, its `height` how far the
+  columns stack, and a shape cut out of it is taken with its x down the column.
+  A shape was meant to be where it is on the page. A test should assert that
+  with `writing_mode="vertical-lr"` a flow with `Path.rect(0, 0, 10, 30)` cut
+  out has its first column alone start lower, by 30; every column that x
+  reaches starts 10 lower. Until then give such a shape with its x and y
+  exchanged, and for columns that stack from the right with its x taken from
+  the right edge.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - A composition that is an element's `background`, or is given to
