@@ -389,10 +389,12 @@ listed here.
   bytes. The rule has it find the machine's fonts by family name, as the
   adapter does.
 - `sigil.elements` keeps its tree, resolves styles, goes through what
-  differs between two descriptions and steps transitions in Python, one
-  element at a time.
-  The rule puts that work in a Rust crate that Python hands a whole
-  description. A text is measured in `sigil-elements`, with no call into
+  differs between two descriptions and steps transitions in Python, which
+  is where the rule has them. The rule also has Python touch only what
+  changed and reach a crate in few calls, and there it departs: painting
+  one change visits every unchanged element beside the path to it, and
+  each changed text is handed to its crate by calls of its own. A text is
+  measured in `sigil-elements`, with no call into
   Python, but for one that runs round something, stands in columns, goes on
   through a flow or is lined up by its baseline. `sigil.solids` triangulates, `sigil.physics` steps its
   links, `sigil.glyphs` visits each glyph, as a text element whose pieces
