@@ -267,9 +267,7 @@ class Placed:
         """A text element's text as it is set in the room layout gave it: its lines and every glyph."""
         if self._released:
             _refuse_released("text")
-        if self.element.kind is not TEXT:
-            return None
-        return TEXT.placed(self)[0]
+        return self._tree._text_of(self)
 
     def set(self, *, content=None, **declared) -> None:
         """States declarations of this element anew where it is mounted, with no new description.
@@ -294,9 +292,7 @@ class Placed:
         by, so a ``paint`` function calls it to add to the usual painting
         and leaves it out to replace it.
         """
-        for step in painting.USUAL:
-            with graphics.state():
-                step(graphics, self)
+        self._tree._paint_own(self, graphics)
 
     def __repr__(self) -> str:
         return f"<placed {self.element!r}>"
@@ -1127,6 +1123,18 @@ class Tree:
             return None
         self.lay_out()
         return self._hit(self._root, x, y)
+
+    @staticmethod
+    def _text_of(placed: Placed) -> typesetting.Layout | None:
+        """What :attr:`Placed.text` answers: a text element's text as it is set, and ``None`` for any other element."""
+        return TEXT.placed(placed)[0] if placed.element.kind is TEXT else None
+
+    @staticmethod
+    def _paint_own(placed: Placed, graphics: Graphics) -> None:
+        """Paints what :meth:`Placed.paint_own` does, each usual step with the graphics as it was given."""
+        for step in painting.USUAL:
+            with graphics.state():
+                step(graphics, placed)
 
     def _hit(self, placed: Placed, x: float, y: float) -> Placed | None:
         if placed._leaving or not painting.shown(placed):
