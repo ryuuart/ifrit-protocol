@@ -18,6 +18,9 @@ impl Paragraph {
     /// Opens the lines of `layout` to whole numbers of steps. Those set into a
     /// flow are so already.
     pub(crate) fn step_lines(&self, layout: &mut Layout) {
+        if self.line_height_step <= 0.0 {
+            return;
+        }
         let more = |line: &crate::Line| self.step_over(if layout.vertical { line.width } else { line.bottom - line.top }) / 2.0;
         let opened: Vec<(f32, f32)> = layout.lines.iter().map(more).map(|half| (half, half)).collect();
         self.open_by(layout, &opened);

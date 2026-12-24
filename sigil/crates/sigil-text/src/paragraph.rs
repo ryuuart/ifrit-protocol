@@ -680,14 +680,14 @@ impl Paragraph {
         dues: &[Due],
     ) -> Layout {
         let mut layout = Layout::read(set, &self.text);
-        let mut given = vec![0.0; layout.lines.len()];
+        // How much wider each line is made, and nothing for a text that is given
+        // nothing, as most are.
+        let mut given = Vec::new();
         if !adjustments.is_empty() {
-            let shaped = set.lines().map(|line| line.metrics().advance - line.metrics().hanging_advance);
-            for ((line, given), shaped) in given.iter_mut().enumerate().zip(shaped) {
-                let nothing = Due::default();
-                *given = layout.lines[line].width - shaped;
-                *given += adjustments.give(&mut layout, line, dues.get(line).unwrap_or(&nothing), set.is_rtl());
-            }
+            given.extend(set.lines().enumerate().map(|(index, line)| {
+                let widened = layout.lines[index].width - (line.metrics().advance - line.metrics().hanging_advance);
+                widened + adjustments.give(&mut layout, index, dues.get(index).unwrap_or(&Due::default()), set.is_rtl())
+            }));
         }
         for (line, due) in layout.lines.iter_mut().zip(dues) {
             line.hung = due.hung.0 + due.hung.1;

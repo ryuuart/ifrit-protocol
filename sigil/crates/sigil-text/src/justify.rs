@@ -114,7 +114,7 @@ impl Paragraph {
     pub(crate) fn open_characters(&self, set: &parley::Layout<Ink>, given: &[f32], layout: &mut Layout) {
         for (index, line) in set.lines().enumerate().filter(|(_, line)| self.justifies(line)) {
             let metrics = line.metrics();
-            let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given[index]
+            let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given.get(index).unwrap_or(&0.0)
                 - layout.lines[index].width;
             let bounds = self.bounds();
             if room.is_finite() && (room > 0.0 || room < 0.0 && bounds.is_some()) {
@@ -126,11 +126,11 @@ impl Paragraph {
 
     /// Makes the lines that were justified between their words as wide as
     /// they were opened to: Parley's advance of a line is without that. Each
-    /// was `given` that much width since.
+    /// was `given` that much width since, or none of them any.
     pub(crate) fn widen_opened(&self, set: &parley::Layout<Ink>, given: &[f32], layout: &mut Layout) {
         for (index, line) in set.lines().enumerate().filter(|(_, line)| self.justifies(line)) {
             let metrics = line.metrics();
-            let width = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given[index];
+            let width = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given.get(index).unwrap_or(&0.0);
             let own = &mut layout.lines[index];
             if width.is_finite() && width > own.width && opens_between_words(&self.text[line.text_range()], &line) {
                 own.width = width;
