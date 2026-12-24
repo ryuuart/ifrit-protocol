@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use parley::{FontContext, LayoutContext};
+use skrifa::{FontRef, MetadataProvider};
 
 use crate::paragraph::Ink;
 use crate::settings::stretches;
@@ -179,6 +180,20 @@ impl Tab {
     }
 }
 
+/// Gives each tab its face has no glyph for the glyph of the face's space, since
+/// the one a face draws for what it lacks is a box, and a tab is blank.
+pub(crate) fn blank(glyphs: &mut [parley::Glyph], at: &[usize], text: &[u8], font: &parley::FontData) {
+    let mut lacking = glyphs.iter_mut().zip(at).filter(|(glyph, at)| glyph.id == 0 && text.get(**at) == Some(&b'\t')).peekable();
+    if lacking.peek().is_none() {
+        return;
+    }
+    let face = FontRef::from_index(font.data.as_ref(), font.index).ok();
+    let Some(space) = face.and_then(|face| face.charmap().map(' ')) else {
+        return;
+    };
+    lacking.for_each(|(glyph, _)| glyph.id = space.to_u32());
+}
+
 /// What of a style says how wide a tab is and whether it hangs.
 #[derive(Clone, Copy)]
 struct Stated {
@@ -339,6 +354,16 @@ mod tests {
 
     fn set(paragraph: &Paragraph) -> Vec<(char, usize, f32)> {
         letters(&paragraph.layout(&mut fonts()), &paragraph.text)
+    }
+
+    #[test]
+    fn a_tab_its_face_has_no_glyph_for_is_blank() {
+        let layout = paragraph("a\tb", TabSize::default()).layout(&mut fonts());
+        let tab = layout.glyphs()[1];
+        let glyphs = &layout.runs[tab.run].glyphs;
+        assert_ne!(glyphs.glyphs[tab.index].id, 0);
+        assert!(layout.glyph_outline(tab.run, tab.index, &[]).is_none_or(|outline| outline.elements().is_empty()));
+        assert_eq!(layout.glyphs()[2].x, 24.0);
     }
 
     #[test]

@@ -596,7 +596,8 @@ is stated. The stops are counted from the edge the line starts at, its indent
 and an initial letter it stands beside being before them, and one nearer than half a space is passed over. What fits
 on a line is counted with its tabs, so text with one in it is set and measured
 as text kerned by its outlines is. A line that is centred or stands at the end
-goes to its place with its tabs in it.
+goes to its place with its tabs in it. A tab is blank whatever its face has for
+it: where the face has no glyph for one it is drawn with that of its space.
 
 `Paragraph::tab_stops` are places of the author's own, for which CSS has no
 word: each a `TabStop` with its `position` from that same edge. A tab goes on to

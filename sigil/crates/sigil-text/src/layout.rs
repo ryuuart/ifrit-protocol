@@ -15,7 +15,7 @@ use crate::paragraph::Ink;
 use crate::tabs::Led;
 use crate::units::Units;
 use crate::annotation::ruby::Base;
-use crate::{Annotation, Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis};
+use crate::{Annotation, Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis, tabs};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,6 +171,7 @@ impl Layout {
         // it is known how many there are.
         let mut raws: Vec<parley::Glyph> = Vec::new();
         let scaled = set.styles().iter().any(|style| style.brush.scale != 1.0);
+        let bytes = text.as_bytes();
         for (line_index, line) in set.lines().enumerate() {
             let metrics = line.metrics();
             let first_run = layout.runs.len();
@@ -270,6 +271,7 @@ impl Layout {
                 }
                 text.resize(raws.len(), run.text_range().start);
                 walked = Some((run.index(), taken));
+                tabs::blank(&mut raws, &text, bytes, run.font());
 
                 let mut stands_off = false;
                 let mut along = glyph_run.offset() + moved;
