@@ -12,6 +12,7 @@ use pyo3::prelude::*;
 mod brush;
 mod convert;
 mod device;
+mod elements;
 mod layout;
 mod outline;
 mod page;
@@ -29,6 +30,8 @@ mod _native {
     use crate::convert::{parse_color, parse_duration, set_reporter};
     #[pymodule_export]
     use crate::device::{Device, Node, Texture};
+    #[pymodule_export]
+    use crate::elements::Tree;
     #[pymodule_export]
     use crate::layout::Boxes;
     #[pymodule_export]

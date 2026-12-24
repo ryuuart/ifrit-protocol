@@ -15,6 +15,7 @@ and the other wrapped classes:
 | `Fonts`, `Flow`, `Paragraph`, `TextLayout`, `hyphenate` | `sigil-text` |
 | `Page`, `check_declaration` | `sigil-page` |
 | `Boxes` | `sigil-layout`, with `sigil-elements` for the texts of its leaves |
+| `Tree` | `sigil-elements`' tree of what is painted: each part of an element goes by a number of its own, and those of several are added together |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
 | `World`, `Triangles` | `sigil-world` |
 | `Syphon`, `SyphonReader` | `sigil-syphon`, on a Mac: a publication a finished frame's `Texture` is published through, and a reader that keeps another program's newest frame as a `Texture` |

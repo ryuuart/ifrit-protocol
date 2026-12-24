@@ -295,7 +295,7 @@ pub(crate) fn check_paint(value: &Bound<'_, PyAny>) -> PyResult<()> {
 /// shows where they overlap goes by the names a 2D canvas gives its
 /// compositing operations, where the source is the layer and the
 /// destination what is beneath it; `add` sums them.
-fn blend(name: &str) -> PyResult<BlendMode> {
+pub(crate) fn blend(name: &str) -> PyResult<BlendMode> {
     let compose = match name {
         "add" => Some(Compose::Plus),
         "source-in" => Some(Compose::SrcIn),

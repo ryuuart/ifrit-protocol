@@ -256,6 +256,121 @@ class Texture:
         """
 
 @final
+class Tree:
+    """What is painted for each element of a tree, kept from one paint to the
+    next. Elements are the numbers the tree hands out.
+    """
+    # The parts of an element, in the order they are drawn. Several are given added together.
+    CUT: ClassVar[int]
+    BOX: ClassVar[int]
+    CONTENT: ClassVar[int]
+    STEPS: ClassVar[int]
+    OVER: ClassVar[int]
+    EFFECT: ClassVar[int]
+    # What a part read in being drawn that has it drawn at every paint. Several are given added together, or 0.
+    READS_PLACEMENT: ClassVar[int]
+    READS_BENEATH: ClassVar[int]
+    READS_OTHER: ClassVar[int]
+    def __new__(cls) -> Tree: ...
+    def __len__(self) -> int: ...
+    def mount(self, parent: int | None = None) -> int:
+        """Adds an element that draws nothing, the last of those `parent` holds,
+        or the root of a tree that has none.
+        """
+
+    def order(self, node: int, children: Sequence[int]) -> None:
+        """States the whole of what an element holds, in order. One that another
+        element held goes over to this one. None that this one held may be
+        left out: let go of it first.
+        """
+
+    def release(self, nodes: Sequence[int]) -> None:
+        """Lets go of elements, each with all it holds."""
+
+    def draws(self, draws: Sequence[tuple[int, int, int, bool]]) -> None:
+        """Says what is drawn for elements, each as `(node, parts, always,
+        paints_children)`: the parts it draws, those of them asked for at
+        every paint, and whether its steps paint what it holds.
+        """
+
+    def place(self, placings: Sequence[tuple[int, _Transform, float, float, str, float, bool]]) -> None:
+        """Says where and how elements are laid down in what holds them, each as
+        `(node, transform, depth, opacity, blend, blur, hidden)`. One given
+        the placing it has changes nothing.
+        """
+
+    def mark(self, marks: Sequence[tuple[int, int]]) -> None:
+        """Marks parts that would now be drawn otherwise, each element as
+        `(node, parts)`. One made while the tree is painted is of the next
+        paint.
+        """
+
+    def asks(self, within: int | None = None) -> list[tuple[int, int]]:
+        """The parts to draw, as `(node, part)` in the order they are painted,
+        in the whole tree or in what the element `within` holds.
+        """
+
+    def every(self, within: int) -> list[tuple[int, int]]:
+        """Every part of what the element `within` holds, good or not, for a
+        reading of the tree with all of them drawn otherwise.
+        """
+
+    def drawn(self, drawings: Sequence[tuple[int, int, Picture, int]]) -> None:
+        """Takes parts that were drawn, each as `(node, part, picture, reads)`
+        with the picture drawn from the element's own corner. The whole batch
+        is taken or none of it.
+        """
+
+    def cut(self, node: int, edge: Path) -> None:
+        """Takes the edge what an element holds is cut to, from its own corner."""
+
+    def picture(self, node: int | None = None) -> Picture:
+        """The whole tree as it stands on the surface, which ends the paint; or
+        one element with all it holds as it stands in what holds it, which
+        does not.
+        """
+
+    def inside(self, node: int, drawn: Sequence[tuple[int, int, Picture]] | None = None) -> Picture:
+        """All an element and what it holds draw, from its own corner: what an
+        effect of it is made of. `drawn` gives parts, each as `(node, part,
+        picture)`, that stand in place of the kept ones for this reading.
+        """
+
+    def children(self, node: int, drawn: Sequence[tuple[int, int, Picture]] | None = None) -> Picture:
+        """What an element holds, cut as the element cuts it, from its own
+        corner: what steps that paint it lay down. `drawn` is as for
+        `inside`.
+        """
+
+    def beneath(
+        self, node: int, within: int | None = None, drawn: Sequence[tuple[int, int, Picture]] | None = None
+    ) -> Picture:
+        """All that is painted before an element, every layer it stands in
+        closed: of the whole surface, or of the element `within`, from that
+        one's corner. `drawn` is as for `inside`.
+        """
+
+    def placement(self, node: int, within: int | None = None) -> tuple[float, float, float, float, float, float]:
+        """The transform an element is drawn under on the surface, or from the
+        corner of the element `within`.
+        """
+
+    def changes(self, node: int) -> tuple[int, int]:
+        """The numbers of the paints in which what an element draws, and its
+        placing, were last another, as `(drawing, placing)`.
+        """
+
+    @property
+    def paint(self) -> int:
+        """The number of the paint to come, or under way."""
+
+    def counts(self) -> dict[str, int]:
+        """What the tree did since it was made: how many parts it asked for, how
+        many came out unchanged, how many lists it wrote, how many elements
+        it kept in them and how many it visited.
+        """
+
+@final
 class Boxes:
     """A tree of boxes laid out by Taffy, and the texts in them. Boxes are the
     numbers the tree hands out.
