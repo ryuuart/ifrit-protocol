@@ -26,7 +26,7 @@ use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::rewriting::Rewritten;
 use crate::wrap::{Piece, pieces};
-use crate::{Align, Flow, FontStyle, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextJustify, VerticalAlign};
+use crate::{Align, Direction, Flow, FontStyle, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextJustify, VerticalAlign};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
 /// the units a kept text is weighed in. A behavioural constant: it bounds
@@ -139,6 +139,7 @@ struct Name {
     kinsoku: Kinsoku,
     inline_boxes: Vec<InlineBox>,
     vertical: bool,
+    direction: Option<Direction>,
 }
 
 impl Name {
@@ -150,6 +151,7 @@ impl Name {
             kinsoku: paragraph.kinsoku.clone(),
             inline_boxes: paragraph.inline_boxes.clone(),
             vertical: paragraph.writing_mode.is_vertical(),
+            direction: paragraph.direction,
         }
     }
 
@@ -160,6 +162,7 @@ impl Name {
             && self.kinsoku == paragraph.kinsoku
             && self.inline_boxes == paragraph.inline_boxes
             && self.vertical == paragraph.writing_mode.is_vertical()
+            && self.direction == paragraph.direction
             && exact_style(&self.style) == exact_style(&paragraph.style)
             && self.spans.len() == paragraph.spans.len()
             && self.spans.iter().zip(&paragraph.spans).all(|(kept, asked)| exact_span(kept) == exact_span(asked))
@@ -178,7 +181,7 @@ fn hash_of(paragraph: &Paragraph) -> u64 {
     for object in &paragraph.inline_boxes {
         (object.width.to_bits(), object.height.to_bits()).hash(&mut hasher);
     }
-    paragraph.writing_mode.is_vertical().hash(&mut hasher);
+    (paragraph.writing_mode.is_vertical(), paragraph.direction).hash(&mut hasher);
     exact_style(&paragraph.style).hash(&mut hasher);
     paragraph.spans.len().hash(&mut hasher);
     for span in &paragraph.spans {

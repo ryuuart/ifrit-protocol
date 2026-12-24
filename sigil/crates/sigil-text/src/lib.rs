@@ -15,6 +15,7 @@ mod band;
 mod breaking;
 mod clamp;
 mod decoration;
+mod direction;
 mod emoji;
 mod fill;
 mod flow;
@@ -55,6 +56,7 @@ pub use decoration::{
     Decoration, DecorationLine, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness,
     TextUnderlineOffset, TextUnderlinePosition, UnderlineSide,
 };
+pub use direction::Direction;
 pub use emoji::FontVariantEmoji;
 pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;

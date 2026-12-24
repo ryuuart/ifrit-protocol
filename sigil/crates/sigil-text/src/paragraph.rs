@@ -16,9 +16,12 @@ use crate::adjust::{Adjustments, Due};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, FontStyle, FontSynthesis, FontVariantEmoji, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
-    OverflowWrap, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
-    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, inline, unicode,
+    Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantEmoji, FontVariantPosition, Fonts,
+    HangingPunctuation, InlineBox, Layout, OverflowWrap, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
+    TextDecorationThickness, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
+    TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
+    unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -405,6 +408,10 @@ pub struct Paragraph {
     pub text: String,
     pub style: Style,
     pub spans: Vec<Span>,
+    /// Which way its lines read, and `None` where the first letter of the text
+    /// that has a direction says, as CSS has it say under `unicode-bidi:
+    /// plaintext`. In CSS a text reads from left to right unless it is stated.
+    pub direction: Option<Direction>,
     pub align: Align,
     /// Where the last line of each paragraph sits, and `None` where it sits
     /// as the others do, or at the start of a justified text.
@@ -589,6 +596,7 @@ impl Paragraph {
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
         builder.set_vertical(self.stands());
+        builder.set_base_direction(direction::base(self.direction));
         push_style(&self.style, |property| builder.push_default(property));
         for (index, span) in self.spans.iter().enumerate() {
             let start = span.range.start.min(self.text.len());

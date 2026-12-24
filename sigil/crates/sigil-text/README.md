@@ -76,8 +76,9 @@ once it is set, such as justified text, text in columns or text cut short.
   are taken with no alignment and no indent so they serve any.
 - **What names it** is exactly what shaping reads: the text, the
   `Style`, the `Span`s, the characters kept from a line's edges, the boxes
-  in its lines, and whether the writing mode is vertical. Two
-  paragraphs whose six are equal, numbers by their bits, share what is
+  in its lines, whether the writing mode is vertical, and which way the text
+  reads. Two
+  paragraphs whose seven are equal, numbers by their bits, share what is
   kept; any other difference does not reach shaping. A text is found by
   a hash of them and then compared with them in full, so another
   text's shaping is never handed back.
@@ -413,6 +414,17 @@ the text the caller gave.
 every line that another follows, for what an author sets there. It is no
 part of a line's box.
 
+## Which way a text reads
+
+`Paragraph::direction` is `Direction::Ltr` or `Direction::Rtl`, and where it is
+`None`, the default here, the text reads as the first letter of it that has a
+direction does, as text on the web does under `unicode-bidi: plaintext`. On the
+web `ltr` is the initial value. It says at which side of the text the marks that
+have no direction stand, and which edge the lines start at: `Align::Start`, an
+indent, the stops of a tab, a hyphen and what hangs past an edge all go by it.
+Within a line each script reads its own way whatever it is. A column that reads
+from the right starts at its foot.
+
 ## Alignment and the height of a line
 
 `Paragraph::align` sets the lines, and `text_align_last` the last of every
@@ -557,6 +569,16 @@ crate's `src/installed.rs`.
   character that neither the named families nor the one for its script have is
   drawn as a missing glyph, whatever else is installed.
 - The last line of a paragraph has no indent of its own.
+- The paragraphs of one text read one way, which the first letter of the first
+  that has a direction says where nothing else does. Under `unicode-bidi:
+  plaintext` each says its own. Parley has one base level for a layout, and
+  would need one for each stretch between two hard breaks, which reordering,
+  alignment, the indent and hanging white space then go by. A test should assert
+  that in `abc.` and `\u{5D0}.` on two lines the first stop is at the right of
+  its line and the second at the left.
+- No span states a direction or how it is set within the text round it, as
+  `direction` and `unicode-bidi` do of an element: the characters Unicode has for
+  it (U+2066 to U+2069) do.
 - Marks hang past the edges of text set to a width, and none past those of
   a flow's stretches.
 - A face with no `halt`, or in a column no `vhal`, keeps its full-width marks
