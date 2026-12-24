@@ -1,276 +1,1293 @@
-import math
+"""Signals and computeds: who is told of a change, how often a function runs, and what is let go."""
+
+from __future__ import annotations
+
+import copy
+import gc
+import random
+import sys
+import traceback
+import tracemalloc
+import weakref
 
 import pytest
 
-from sigil import motion
+from sigil import signals
+from sigil.signals import _Watcher, computed, signal
 
 
-def test_steps_jump_where_css_says():
-    inputs = (-0.5, 0.0, 0.49, 0.5, 0.99, 1.0, 1.5)
-    table = {
-        "steps(2)": (-0.5, 0, 0, 0.5, 0.5, 1, 1.5),
-        "steps(2, end)": (-0.5, 0, 0, 0.5, 0.5, 1, 1.5),
-        "steps(2, jump-start)": (0, 0.5, 0.5, 1, 1, 1, 2),
-        "steps(2, jump-none)": (-1, 0, 0, 1, 1, 1, 3),
-        "steps(2, jump-both)": (0, 1 / 3, 1 / 3, 2 / 3, 2 / 3, 1, 4 / 3),
-        "step-start": (0, 1, 1, 1, 1, 1, 2),
-        "step-end": (-1, 0, 0, 0, 0, 1, 1),
-    }
-    for text, outputs in table.items():
-        assert [motion.ease(text)(at) for at in inputs] == pytest.approx(outputs), text
-    assert motion.steps(3, "jump-none")(0.5) == motion.ease("steps(3, jump-none)")(0.5) == 0.5
+class Counted:
+    """A function that counts its runs."""
+
+    def __init__(self, function):
+        self.function = function
+        self.runs = 0
+
+    def __call__(self):
+        self.runs += 1
+        return self.function()
 
 
-def test_linear_places_its_stops_as_css_does():
-    table = {
-        "linear(0, 0.25 75%, 1)": {-1: -1 / 3, 0: 0, 0.375: 0.125, 0.75: 0.25, 0.875: 0.625, 1: 1, 2: 4},
-        "linear(0, 0.5, 1, 0)": {1 / 3: 0.5, 2 / 3: 1, 1: 0},  # stops with no place stand evenly
-        "linear(0, 1 25% 75%, 0)": {0.25: 1, 0.5: 1, 0.75: 1, 0.875: 0.5},  # held between two places
-        "linear(0, 75% 1, 1)": {0.75: 1, 0.375: 0.5},  # the percentage may come first
-        "linear(0, 0.2 50%, 0.8 50%, 1)": {0.25: 0.1, 0.5: 0.8, 0.75: 0.9},  # a jump takes the later stop
-        "linear(0, 1 60%, 0.5 40%, 1)": {0.6: 0.5, 0.8: 0.75},  # none stands before the one ahead of it
-        "linear(0.3)": {0: 0.3, 1: 0.3},
-    }
-    for text, values in table.items():
-        for at, output in values.items():
-            assert motion.ease(text)(at) == pytest.approx(output), (text, at)
-    assert motion.linear(0, (1, 0.25, 0.75), 0)(0.875) == pytest.approx(0.5)
+class Unruly:
+    """A value whose ``==`` does what it is given to do."""
+
+    def __init__(self, compare):
+        self.compare = compare
+
+    def __eq__(self, other):
+        return self.compare()
+
+    __hash__ = object.__hash__
 
 
-def test_a_cubic_bezier_is_the_curve_and_goes_on_along_its_tangents():
-    for points in ((0.25, 0.1, 0.25, 1), (1, 0, 0, 1), (0, 1, 1, 0), (0.34, 1.56, 0.64, 1), (0, 0, 0, 0), (1, 1, 1, 1)):
-        x1, y1, x2, y2 = points
-        easing = motion.cubic_bezier(*points)
-        assert (easing(0), easing(1)) == (0, 1)
-        for along in (0.1, 0.35, 0.5, 0.8):
-            x, y = (3 * (1 - along) ** 2 * along * first + 3 * (1 - along) * along**2 * second + along**3
-                    for first, second in ((x1, x2), (y1, y2)))
-            # An upright curve turns the last digits of x into more of y.
-            assert easing(x) == pytest.approx(y, abs=2e-3 if points[:3] == (1, 0, 0) else 1e-6), points
-    assert motion.ease("ease-in")(2) == pytest.approx(1 + 1 / 0.58)
-    assert motion.ease("ease-out")(2) == 1
-    assert motion.ease("cubic-bezier(0.5, 1, 1, 1)")(-0.5) == pytest.approx(-1)
+def fail(error):
+    raise error
 
 
-def test_css_text_is_read_in_any_case_and_refused_when_css_refuses_it():
-    assert motion.ease(" Ease-Out ") is motion.ease("ease-out")
-    assert motion.ease("CUBIC-BEZIER( .42,0 , 1,1 )")(0.5) == motion.ease("ease-in")(0.5)
-    for text in ("steps()", "steps(0)", "steps(1.5)", "steps(1, jump-none)", "steps(3, middle)", "steps(3, end, end)",
-                 "cubic-bezier(0, 0, 1)", "cubic-bezier(-0.1, 0, 1, 1)", "cubic-bezier(0, nan, 1, 1)", "linear()",
-                 "linear(0, 50%)", "linear(0, 10% 1 20%)", "linear(0, 1 10% 20% 30%)", "spring(1)", "steps", ""):
-        with pytest.raises(ValueError, match="is not an easing"):
-            motion.ease(text)
+class Refusing:
+    """A value that cannot be written out."""
+
+    def __repr__(self):
+        raise ValueError("no words")
 
 
-def test_every_named_easing_begins_at_zero_and_lands_on_one():
-    for name, easing in motion.EASINGS.items():
-        if name == "step-start":
-            continue
-        assert (easing(0.0), easing(1.0)) == pytest.approx((0, 1), abs=1e-12), name
-        if not name.startswith(("linear", "ease", "step")):
-            assert (easing(-3.0), easing(3.0)) == pytest.approx((0, 1), abs=1e-12), name
-        if name.endswith("-in") and name != "ease-in":
-            arriving, both = motion.ease(name[:-3] + "-out"), motion.ease(name + "-out")
-            assert easing(0.3) == pytest.approx(1 - arriving(0.7)), name
-            assert both(0.15) == pytest.approx(easing(0.3) / 2) and both(0.85) == pytest.approx(1 - easing(0.3) / 2)
-    assert motion.ease("bounce-out")(1 / 2.75) == pytest.approx(1)
-    assert motion.ease("back-out")(0.6) > 1 and max(motion.ease("elastic-out")(at / 50) for at in range(50)) > 1.3
+class Number:
+    """A number as an array library compares it: to a boolean of its own, which has a shape."""
+
+    def __init__(self, value, shape=()):
+        self.value = value
+        self.shape = shape
+
+    def __eq__(self, other):
+        return Number(self.value == other.value, self.shape)
+
+    def item(self):
+        return self.value
 
 
-def test_waves_are_the_oscillators_and_agree_on_their_cycle():
-    eighths = [index / 8 for index in range(8)]
-    table = {
-        motion.sine: (0, math.sqrt(0.5), 1, math.sqrt(0.5), 0, -math.sqrt(0.5), -1, -math.sqrt(0.5)),
-        motion.triangle: (0, 0.5, 1, 0.5, 0, -0.5, -1, -0.5),
-        motion.sawtooth: (0, 0.25, 0.5, 0.75, -1, -0.75, -0.5, -0.25),
-        motion.square: (1, 1, 1, 1, -1, -1, -1, -1),
-    }
-    for wave, values in table.items():
-        assert [wave(time) for time in eighths] == pytest.approx(values), wave.__name__
-        assert [wave(time - 5) for time in eighths] == pytest.approx(values), wave.__name__
-        assert wave(0.8, 10, 40, period="500ms", phase=0.25) == pytest.approx(
-            wave(0.85, 10, 40, frequency=2) if wave is motion.square else 25 + 15 * wave(0.85))
-        assert wave(7.3, frequency=0) == wave(3.1, period=0) == wave(0)
-        with pytest.raises(ValueError, match="not both"):
-            wave(0, frequency=1, period=1)
-    assert [motion.square(time, 0, 1, duty=0.25) for time in (0, 0.2, 0.25, 0.9)] == [1, 1, 0, 0]
+class Writing:
+    """A value that writes a signal when it is let go."""
+
+    def __init__(self, count):
+        self.count = count
+
+    def __del__(self):
+        self.count.set(self.count.peek() + 1)
 
 
-def test_a_time_is_held_between_steps_and_the_steps_are_counted():
-    times = (-0.1, 0, 0.24, 0.25, 0.6, 3)
-    assert [motion.hold(time, frequency=4) for time in times] == [-0.25, 0, 0, 0.25, 0.5, 3]
-    assert [motion.step_index(time, period="250ms") for time in times] == [-1, 0, 0, 1, 2, 12]
-    assert (motion.hold(1.7), motion.step_index(1.7)) == (1, 1) and type(motion.step_index(1.7)) is int
-    for rate in (24, 60, 100):  # a clock that ticks at the rate takes one step a tick, rounding or not
-        ticks = [tick / rate for tick in range(2000)]
-        assert [motion.step_index(time, frequency=rate) for time in ticks] == list(range(2000))
-        held = [motion.hold(time, period=0.3) for time in ticks]
-        assert [motion.hold(time, period=0.3) for time in held] == held
-    with pytest.raises(ValueError, match="not both"):
-        motion.hold(1, frequency=1, period=1)
-    for name in ("frequency", "period"):
-        with pytest.raises(ValueError, match=f"'{name}'"):
-            motion.step_index(1, **{name: 0})
+def chain_from(level, length):
+    """Computeds of which each is one more than the one before, the first than ``level``."""
+    links = [level]
+    for _ in range(length):
+        links.append(computed(lambda before=links[-1]: before() + 1))
+    return links
 
 
-def test_an_envelope_rises_settles_holds_and_is_let_go_from_where_it_is():
-    note = dict(attack=0.1, decay="200ms", sustain=0.5, release=0.4)
-    values = {-1: 0, 0: 0, 0.05: 0.5, 0.1: 1, 0.2: 0.75, 0.3: 0.5, 0.9: 0.5, 1: 0.5, 1.2: 0.25, 1.4: 0, 9: 0}
-    assert [motion.envelope(time, 1, **note) for time in values] == pytest.approx(list(values.values()))
-    assert motion.envelope(9, **note) == 0.5  # never let go
-    assert motion.envelope(0.25, 0.05, **note) == pytest.approx(0.25)  # let go while it rose
-    assert [motion.envelope(time, 1) for time in (-0.1, 0, 0.9, 1)] == [0, 1, 1, 0]
-    assert motion.envelope(0.5, attack=1, easing="quad-in") == 0.25
+# The public surface
 
 
-def test_an_envelope_of_less_than_no_time_is_let_go_at_once():
-    assert [motion.envelope(time, -5, release=2) for time in (-1, 0, 1, 2)] == [
-        motion.envelope(time, 0, release=2) for time in (-1, 0, 1, 2)] == [0, 1, 0.5, 0]
+def test_the_public_names_are_the_two_kinds_and_what_makes_them():
+    assert signals.__all__ == ["Computed", "Signal", "computed", "signal"]
+    assert isinstance(signal(1), signals.Signal)
+    assert isinstance(computed(lambda: 1), signals.Computed)
 
 
-def test_a_decay_loses_the_same_share_in_every_time_constant():
-    levels = [motion.decay(time, "500ms") for time in (-1, 0, 0.5, 1)]
-    assert levels == pytest.approx([0, 1, math.exp(-1), math.exp(-2)])
-    assert 0 < motion.decay(20, 0.5) < 1e-15
-    assert motion.decay(1, math.inf) == 1
-    with pytest.raises(ValueError, match="'time_constant'"):
-        motion.decay(1, 0)
+# Signals
 
 
-def test_chance_answers_the_same_for_the_same_seed_and_index():
-    # Written out, so a change that would move every sketch's draws is seen.
-    assert [round(motion.random(index, 0, 100)) for index in range(6)] == [88, 91, 83, 56, 9, 78]
-    assert motion.random(-3, seed="x") == motion.random(-3, seed="x") != motion.random(-3, seed="y")
-    draws = [motion.random(index, seed=4) for index in range(4000)]
-    assert 0 <= min(draws) < 0.01 and 0.99 < max(draws) < 1
-    assert sum(draws) / 4000 == pytest.approx(0.5, abs=0.02)
-    following = sum((draw - 0.5) * (after - 0.5) for draw, after in zip(draws, draws[1:])) / 4000 * 12
-    seeds = sum((draw - 0.5) * (motion.random(index, seed=5) - 0.5) for index, draw in enumerate(draws)) / 4000 * 12
-    assert abs(following) < 0.05 and abs(seeds) < 0.05
-    assert {motion.random(index, 1, 6, step=1) for index in range(200)} == {1, 2, 3, 4, 5, 6}
-    assert max(motion.random(index, 0, 0.3, step=0.1) for index in range(200)) == pytest.approx(0.3)
-    assert {motion.random_item(index, "abc") for index in range(50)} == set("abc")
+def test_a_signal_answers_the_value_last_written():
+    level = signal(1)
+    assert level() == level.peek() == 1
+    level.set(2)
+    assert level() == level.peek() == 2
 
 
-def test_a_range_is_two_numbers_so_a_die_is_not_mistaken_for_one():
-    for call in (lambda: motion.random(1, 6), lambda: motion.random(1, high=6)):
-        with pytest.raises(TypeError, match="takes an index and then a low and a high"):
-            call()
+def test_a_write_reaches_only_those_that_read_the_signal():
+    read, unread = signal(1), signal(1)
+    function = Counted(lambda: read() * 10)
+    total = computed(function)
+    told = []
+    watcher = _Watcher(total, lambda: told.append("told"))
+    assert watcher.read() == 10
+    unread.set(2)
+    assert (told, total(), function.runs) == ([], 10, 1)
+    read.set(2)
+    assert (told, total(), function.runs) == (["told"], 20, 2)
 
 
-def test_an_octave_adds_a_tremble_as_strong_as_the_falloff_says():
-    def roughness(**options) -> float:
-        wander = [motion.noise(time / 50, **options) for time in range(400)]
-        return sum(abs(before - 2 * here + after) for before, here, after in zip(wander, wander[1:], wander[2:]))
-
-    alone = roughness()
-    assert roughness(octaves=4, falloff=0) == pytest.approx(alone)
-    assert alone < roughness(octaves=4, falloff=0.3) < roughness(octaves=4, falloff=0.8)
-
-
-def test_noise_wanders_without_a_jump_and_stays_in_its_range():
-    for octaves in (1, 4):
-        values = [motion.noise(step / 200, 10, 20, frequency=2, seed="shake", octaves=octaves)
-                  for step in range(-4000, 4000)]
-        assert 10 <= min(values) < 12.5 and 17.5 < max(values) <= 20
-        assert max(abs(after - value) for value, after in zip(values, values[1:])) < 0.35
-    assert motion.noise(1.3, seed=1) != motion.noise(1.3, seed=2)
+@pytest.mark.parametrize("value, equal", [
+    (1.5, 1.5),
+    ("a", "a"),
+    ([1, 2], [1, 2]),
+    (Unruly(lambda: True), object()),
+    (Number(1.5), Number(1.5)),
+])
+def test_writing_an_equal_value_tells_nobody_and_keeps_the_value(value, equal):
+    level = signal(value)
+    function = Counted(level)
+    total = computed(function)
+    total()
+    level.set(equal)
+    assert total() is value
+    assert function.runs == 1
 
 
-def test_noise_at_a_place_is_smooth_every_way_and_stays_in_its_range():
-    places = [(x / 7, y / 7) for x in range(-140, 140) for y in range(-70, 70)]
-    values = [motion.noise(place, 10, 20, octaves=2) for place in places]
-    assert 10 <= min(values) < 12.5 and 17.5 < max(values) <= 20
-    for step in ((1e-4, 0, 0), (0, 1e-4, 0), (0, 0, 1e-4)):
-        for place in ((-0.3, 1.99995, 4.2), (2.99995, -7.5, 0.99995)):
-            moved = tuple(at + by for at, by in zip(place, step))
-            assert motion.noise(moved) == pytest.approx(motion.noise(place), abs=1e-3)
-    # The two coordinates are not one another's, and one alone is a place on the line.
-    assert motion.noise((1.3, 2.6)) != motion.noise((2.6, 1.3))
-    assert motion.noise((1.3,), octaves=3) == motion.noise(1.3, octaves=3)
-    assert motion.noise((1.3, 2.6), frequency=2) == motion.noise((2.6, 5.2))
-    with pytest.raises(ValueError, match="'time'"):
-        motion.noise((1.0, math.nan))
-    with pytest.raises(ValueError, match="'time' is a number or a tuple of coordinates"):
-        motion.noise(())
+def test_writing_the_same_object_tells_nobody_whatever_its_equality_says():
+    value = float("nan")
+    level = signal(value)
+    function = Counted(level)
+    total = computed(function)
+    total()
+    level.set(value)
+    total()
+    assert function.runs == 1
 
 
-def test_a_place_of_a_grid_draws_by_chance_as_an_index_does():
-    draws = [motion.random((column, row), seed=4) for column in range(-40, 40) for row in range(-40, 40)]
-    assert len(set(draws)) == 6400 and sum(draws) / 6400 == pytest.approx(0.5, abs=0.02)
-    assert motion.random((3,)) == motion.random(3)
-    assert motion.random_item((3, 4), "abc") == motion.random_item((3, 4), "abc")
+@pytest.mark.parametrize("compare", [
+    lambda: False,
+    lambda: 1,
+    lambda: [True, True],
+    lambda: NotImplemented,
+    lambda: Number(False),
+    lambda: Number(True, shape=(1,)),
+    lambda: fail(ValueError("ambiguous")),
+    lambda: fail(LookupError("ambiguous")),
+])
+def test_an_equality_that_does_not_answer_true_itself_counts_as_a_change(compare):
+    level = signal(Unruly(compare))
+    function = Counted(level)
+    total = computed(function)
+    total()
+    written = Unruly(compare)
+    level.set(written)
+    assert total() is written
+    assert function.runs == 2
 
 
-def test_arrays_of_coordinates_answer_as_each_place_does():
-    numpy = pytest.importorskip("numpy")
-    across, down = numpy.linspace(-3, 3, 13), numpy.linspace(-2, 9, 7)[:, None]
-    column, row = numpy.arange(-6, 7), numpy.arange(-3, 4)[:, None]
-    with numpy.errstate(all="raise"):
-        field = motion.noise((across, down, 0.7), 2, 5, frequency=3, octaves=3)
-        cells = motion.random((column, row, -2), 1, 6, step=1)
-    assert field.shape == cells.shape == (7, 13)
-    for y in range(7):
-        for x in range(13):
-            place = float(across[x]), float(down[y, 0]), 0.7
-            assert field[y, x] == pytest.approx(motion.noise(place, 2, 5, frequency=3, octaves=3))
-            assert cells[y, x] == motion.random((int(column[x]), int(row[y, 0]), -2), 1, 6, step=1)
+def test_a_peek_at_a_signal_or_a_computed_is_no_dependency():
+    level, other = signal(1), signal(10)
+    doubled = computed(lambda: other() * 2)
+    total = computed(lambda: level() + other.peek() + doubled.peek())
+    assert total() == 31
+    other.set(20)
+    assert total() == 31
+    assert doubled.peek() == 40
+    level.set(2)
+    assert total() == 62
 
 
-def test_an_array_of_times_answers_as_each_time_does():
-    numpy = pytest.importorskip("numpy")
-    times = numpy.linspace(-3, 3, 41)
-    signals = [
-        *(lambda time, wave=wave: wave(time, 2, 5, period=0.7, phase=0.1)
-          for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
-        lambda time: motion.noise(time, 2, 5, frequency=3, seed="a", octaves=3),
-        lambda time: motion.hold(time, frequency=3), lambda time: motion.step_index(time, frequency=3),
-        lambda time: motion.decay(time, 0.4),
+@pytest.mark.parametrize("duplicate", [copy.copy, copy.deepcopy])
+def test_a_copy_of_a_signal_or_a_computed_is_the_one_copied(duplicate):
+    level = signal(1)
+    doubled = computed(lambda: level() * 2)
+    doubled()
+    copied = duplicate({"level": level, "doubled": doubled}["doubled"])
+    assert copied is doubled and duplicate(level) is level
+    del copied
+    gc.collect()
+    level.set(5)
+    assert doubled() == 10
+
+
+# Computeds
+
+
+def test_a_computed_runs_at_the_first_read_and_again_only_at_a_read_after_a_change():
+    level = signal(1)
+    function = Counted(lambda: level() + 1)
+    total = computed(function)
+    assert function.runs == 0
+    assert [total(), total(), total.peek()] == [2, 2, 2]
+    assert function.runs == 1
+    level.set(2)
+    level.set(3)
+    assert function.runs == 1
+    assert total() == 4
+    assert function.runs == 2
+
+
+def test_a_computed_serves_as_a_decorator():
+    level = signal(3)
+
+    @computed
+    def tripled():
+        return level() * 3
+
+    assert tripled() == 9
+
+
+def test_a_computed_refuses_what_is_no_function():
+    with pytest.raises(TypeError, match="function of no arguments"):
+        computed(3)
+
+
+def test_a_branch_not_taken_is_no_dependency():
+    which, left, right = signal(True), signal("left"), signal("right")
+    function = Counted(lambda: left() if which() else right())
+    chosen = computed(function)
+    assert chosen() == "left"
+    right.set("RIGHT")
+    assert (chosen(), function.runs) == ("left", 1)
+    which.set(False)
+    assert (chosen(), function.runs) == ("RIGHT", 2)
+    left.set("LEFT")
+    assert (chosen(), function.runs) == ("RIGHT", 2)
+    right.set("right")
+    assert (chosen(), function.runs) == ("right", 3)
+
+
+def test_a_branch_dropped_tells_no_watcher():
+    which, left = signal(True), signal("left")
+    chosen = computed(lambda: left() if which() else "right")
+    told = []
+    watcher = _Watcher(chosen, lambda: told.append("told"))
+    assert watcher.read() == "left"
+    which.set(False)
+    assert watcher.read() == "right"
+    told.clear()
+    left.set("LEFT")
+    assert told == []
+
+
+def test_what_a_dropped_branch_read_is_not_worked_out_again():
+    which, divisor = signal(True), signal(2)
+    function = Counted(lambda: 10 / divisor())
+    quotient = computed(function)
+    shown = computed(lambda: quotient() if which() else None)
+    assert shown() == 5
+    which.set(False)
+    divisor.set(0)
+    assert shown() is None
+    assert function.runs == 1
+
+
+def test_a_run_that_answers_an_equal_value_does_not_disturb_its_readers():
+    level = signal(1)
+    parity = computed(lambda: level() % 2)
+    function = Counted(lambda: ["even", "odd"][parity()])
+    word = computed(function)
+    assert word() == "odd"
+    level.set(3)
+    assert (word(), function.runs) == ("odd", 1)
+    level.set(4)
+    assert (word(), function.runs) == ("even", 2)
+
+
+def test_a_computed_keeps_its_value_when_a_run_answers_an_equal_one():
+    level = signal(1)
+    row = computed(lambda: [level() % 2])
+    first = row()
+    level.set(3)
+    assert row() is first
+
+
+def test_a_reader_never_sees_a_computed_out_of_step():
+    a = signal(1)
+    seen = []
+    doubled = Counted(lambda: a() * 2)
+    b = computed(doubled)
+
+    def both():
+        seen.append((a(), b()))
+        return seen[-1]
+
+    c = computed(both)
+    c()
+    a.set(5)
+    assert c() == (5, 10)
+    assert seen == [(1, 2), (5, 10)]
+    assert doubled.runs == 2
+
+
+def test_a_stale_computed_read_inside_another_is_brought_up_to_date_first():
+    a, which = signal(1), signal(False)
+    function = Counted(lambda: a() * 2)
+    b = computed(function)
+    assert b() == 2
+    c = computed(lambda: b() if which() else 0)
+    assert c() == 0
+    a.set(2)
+    which.set(True)
+    assert c() == 4
+    assert function.runs == 2
+
+
+def test_a_chain_of_any_length_read_once_is_marked_by_one_write_and_read_from_its_far_end():
+    level = signal(0)
+    chain = chain_from(level, 5000)
+    for link in chain:
+        link()
+    told = []
+    watcher = _Watcher(chain[-1], lambda: told.append("told"))
+    assert watcher.read() == 5000
+    level.set(1)
+    assert told == ["told"]
+    assert watcher.read() == chain[-1]() == 5001
+
+
+def test_a_chain_too_long_for_its_first_read_says_which_and_what_to_do():
+    chain = chain_from(signal(0), 5000)
+    chain[-1].__init__(lambda before=chain[-2]: before() + 1)
+    with pytest.raises(RecursionError) as caught:
+        chain[-1]()
+    [note] = caught.value.__notes__
+    assert "Computed(<lambda>: not worked out)" in note and "from its near end first" in note
+    assert [link() for link in chain][-1] == 5000
+
+
+# Errors
+
+
+def test_a_computed_that_reads_itself_says_so():
+    total = computed(lambda: total() + 1)
+    with pytest.raises(RuntimeError, match="reads itself"):
+        total()
+    peeking = computed(lambda: peeking.peek() + 1)
+    with pytest.raises(RuntimeError, match="reads itself"):
+        peeking()
+
+
+def test_computeds_that_read_each_other_say_so_until_they_no_longer_do():
+    looped = signal(True)
+    first = computed(lambda: second() if looped() else 5)
+    second = computed(lambda: third())
+    third = computed(lambda: first())
+    for reader in (first, second, third, first):
+        with pytest.raises(RuntimeError, match="reads itself"):
+            reader()
+    looped.set(False)
+    assert [third(), second(), first()] == [5, 5, 5]
+    looped.set(True)
+    for reader in (second, first, third):
+        with pytest.raises(RuntimeError, match="reads itself"):
+            reader()
+
+
+def test_a_computed_that_answers_for_its_own_loop_is_kept_up_to_date():
+    level = signal(1)
+
+    def otherwise():
+        try:
+            return total()
+        except RuntimeError:
+            return 0
+
+    fallback = computed(otherwise)
+    total = computed(lambda: fallback() + level())
+    assert total() == 1
+    level.set(2)
+    assert total() == 2
+
+
+def test_an_answer_of_none_takes_the_place_of_an_error():
+    broken = signal(True)
+    quiet = computed(lambda: fail(ValueError("no")) if broken() else None)
+    with pytest.raises(ValueError):
+        quiet()
+    broken.set(False)
+    assert quiet() is None
+
+
+def test_an_error_reaches_every_reader_without_another_run_until_a_change():
+    level, unread = signal(0), signal(0)
+    function = Counted(lambda: 10 // level())
+    quotient = computed(function)
+    outer = Counted(lambda: quotient() + 1)
+    more = computed(outer)
+    for reader in (quotient, quotient.peek, more, more, quotient):
+        with pytest.raises(ZeroDivisionError):
+            reader()
+    unread.set(1)
+    with pytest.raises(ZeroDivisionError):
+        quotient()
+    assert (function.runs, outer.runs) == (1, 1)
+    level.set(5)
+    assert more() == 3
+    assert (function.runs, outer.runs) == (2, 2)
+    level.set(0)
+    with pytest.raises(ZeroDivisionError):
+        more()
+
+
+def test_a_kept_error_does_not_grow_with_its_readers():
+    broken = computed(lambda: fail(ValueError("no")))
+
+    def depth():
+        with pytest.raises(ValueError) as caught:
+            broken()
+        return len(caught.traceback)
+
+    depth()
+    assert depth() == depth()
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RecursionError, MemoryError])
+def test_what_cuts_a_run_short_is_not_kept(error):
+    level = signal(1)
+    cut = [True]
+    inner = computed(lambda: fail(error()) if cut[0] else level())
+    outer = computed(lambda: inner() + 1)
+    with pytest.raises(error):
+        outer()
+    cut[0] = False
+    assert outer() == 2
+    cut[0] = True
+    level.set(2)
+    with pytest.raises(error) as caught:
+        outer()
+    # Only of the stack is there something to say.
+    assert hasattr(caught.value, "__notes__") == (error is RecursionError)
+    cut[0] = False
+    assert outer() == 3
+    level.set(3)
+    assert outer() == 4
+
+
+def test_a_kept_error_holds_nothing_of_those_that_were_given_it():
+    level = signal(0)
+    quotient = computed(lambda: 1 // level())
+    told = []
+
+    class Held(Exception):
+        pass
+
+    gone = []
+
+    def show():
+        held = Held()
+        watcher = _Watcher(quotient, lambda: told.append("told"))
+        gone.extend([weakref.ref(held), weakref.ref(watcher)])
+        try:
+            raise held
+        except Held:
+            for read in (watcher.read, quotient, quotient.peek):
+                with pytest.raises(ZeroDivisionError):
+                    read()
+
+    show()
+    show()
+    gc.collect()
+    assert [reference() for reference in gone] == [None] * 4
+    level.set(1)
+    assert told == []
+
+
+def test_a_kept_error_is_parted_from_what_was_handled_through_what_it_was_raised_from():
+    def convert():
+        try:
+            fail(KeyError("inner"))
+        except KeyError as error:
+            raise ValueError("outer") from error
+
+    broken = computed(convert)
+    held = LookupError("handled by the reader")
+    try:
+        raise held
+    except LookupError:
+        with pytest.raises(ValueError):
+            broken()
+    with pytest.raises(ValueError) as caught:
+        broken()
+    assert isinstance(caught.value.__cause__, KeyError)
+    assert caught.value.__cause__.__context__ is None
+
+
+def test_a_kept_error_still_says_what_its_function_was_handling():
+    def failing():
+        try:
+            fail(KeyError("inner"))
+        except KeyError:
+            raise ValueError("outer")
+
+    broken = computed(failing)
+    try:
+        fail(LookupError("handled by the first reader"))
+    except LookupError:
+        with pytest.raises(ValueError):
+            broken()
+    with pytest.raises(ValueError) as caught:
+        broken()
+    assert isinstance(caught.value.__context__, KeyError)
+
+
+def test_every_reader_of_an_error_is_shown_the_line_that_raised_it():
+    def failing():
+        raise ValueError("no")
+
+    broken = computed(failing)
+    for read in (broken, broken, broken.peek, _Watcher(broken, lambda: None).read):
+        with pytest.raises(ValueError) as caught:
+            read()
+        assert traceback.extract_tb(caught.value.__traceback__)[-1].name == "failing"
+
+
+def test_an_error_given_to_a_reader_is_as_it_was_raised():
+    class Missing(Exception):
+        __slots__ = ("place",)
+
+        def __init__(self, name, *, place):
+            super().__init__(f"no {name}")
+            self.name = name
+            self.place = place
+
+    def missing():
+        error = Missing("row", place=3)
+        error.add_note("a note")
+        raise error from KeyError("row")
+
+    broken = computed(missing)
+    for _ in range(2):
+        with pytest.raises(Missing) as caught:
+            broken()
+        error = caught.value
+        assert str(error) == "no row"
+        assert (error.name, error.place, error.__notes__) == ("row", 3, ["a note"])
+        assert isinstance(error.__cause__, KeyError) and error.__suppress_context__
+        error.add_note("a reader's own")
+
+    for raised in (
+        FileNotFoundError(2, "no such file", "a.png"),
+        UnicodeDecodeError("ascii", b"abc", 1, 2, "no"),
+        ExceptionGroup("several", [ValueError("one")]),
+        StopIteration("done"),
+    ):
+        with pytest.raises(type(raised)) as caught:
+            computed(lambda: fail(raised))()
+        assert str(caught.value) == str(raised) and caught.value is not raised
+
+
+@pytest.mark.parametrize("error", [RecursionError, MemoryError])
+def test_an_answer_given_for_a_run_cut_short_is_not_kept(error):
+    level, cut = signal(1), [True]
+    inner = computed(lambda: fail(error()) if cut[0] else level())
+
+    def otherwise():
+        try:
+            return inner()
+        except error:
+            return "cut short"
+
+    guarded = computed(otherwise)
+    outer = computed(lambda: [guarded()])
+    told = []
+    watcher = _Watcher(outer, lambda: told.append("told"))
+    assert (guarded(), outer()) == ("cut short", ["cut short"])
+    # Told at once, since no write will tell of it.
+    assert (watcher.read(), told) == (["cut short"], ["told"])
+    cut[0] = False
+    assert (outer(), guarded(), watcher.read()) == ([1], 1, [1])
+    level.set(2)
+    assert (outer(), guarded(), told) == ([2], 2, ["told", "told"])
+
+
+def test_a_computed_no_longer_reads_itself_once_a_run_that_did_was_cut_short():
+    looped, cut = signal(True), [True]
+    first = computed(lambda: second())
+
+    def body():
+        if not looped():
+            return 5
+        with pytest.raises(RuntimeError, match="reads itself"):
+            first()
+        if cut[0]:
+            raise KeyboardInterrupt
+        return 1
+
+    second = computed(body)
+    with pytest.raises(KeyboardInterrupt):
+        second()
+    cut[0] = False
+    looped.set(False)
+    assert (second(), first()) == (5, 5)
+
+
+def test_a_computed_no_longer_reads_itself_once_a_run_that_did_answered_for_one_cut_short():
+    looped, cut = signal(True), [True]
+    inner = computed(lambda: fail(MemoryError()) if cut[0] else 1)
+    first = computed(lambda: second())
+
+    def body():
+        if not looped():
+            return 5
+        with pytest.raises(RuntimeError, match="reads itself"):
+            first()
+        with pytest.raises(MemoryError):
+            inner()
+        return 1
+
+    second = computed(body)
+    assert second() == 1
+    cut[0] = False
+    looped.set(False)
+    assert (second(), first()) == (5, 5)
+
+
+def test_a_computed_no_longer_reads_itself_though_what_it_read_answers_as_before():
+    looped = signal(False)
+
+    def body():
+        if looped():
+            with pytest.raises(RuntimeError, match="reads itself"):
+                first()
+        return 5
+
+    first, second = computed(lambda: second()), computed(body)
+    assert (first(), second()) == (5, 5)
+    looped.set(True)
+    assert second() == 5
+    looped.set(False)
+    assert first() == 5
+
+
+def test_a_write_inside_a_computed_is_refused_and_names_the_signal():
+    level = signal(7)
+    writing = computed(lambda: level.set(8))
+    with pytest.raises(RuntimeError, match=r"Signal\(7\).*a computed only reads"):
+        writing()
+    assert level() == 7
+    level.set(9)
+    assert level() == 9
+
+
+def test_a_write_is_refused_inside_a_computed_that_another_or_a_watcher_reads():
+    level = signal(7)
+    inner = computed(lambda: 1)
+    outer = computed(lambda: (inner(), level.set(8)))
+    with pytest.raises(RuntimeError, match="only reads"):
+        _Watcher(outer, lambda: None).read()
+    assert level() == 7
+
+
+@pytest.mark.parametrize("value", [list(range(100_000)), "a" * 100_000, Refusing()])
+def test_the_refusal_of_a_write_is_short_and_is_what_is_raised(value):
+    level = signal(value)
+    with pytest.raises(RuntimeError, match="a computed only reads") as caught:
+        computed(lambda: level.set(1))()
+    assert len(str(caught.value)) < 300
+
+
+# Interruptions, and what runs when a value is let go
+
+
+def interrupted(number, act):
+    """Runs ``act``, interrupted at one step the module takes in it; whether it takes so many."""
+    left = number
+
+    def step(frame, event, argument):
+        nonlocal left
+        if frame.f_code.co_filename != signals.__file__ or frame.f_code.co_name == "__del__":
+            return None
+        if event in ("call", "line"):
+            left -= 1
+            if left < 0:
+                sys.settrace(None)
+                raise KeyboardInterrupt
+        return step
+
+    before = sys.gettrace()
+    sys.settrace(step)
+    try:
+        act()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.settrace(before)
+    return left < 0
+
+
+# Python reports, and goes on, where one falls in the closing of a generator.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_an_interruption_at_any_step_leaves_every_reader_in_step():
+    number, going = 0, True
+    while going:
+        level, other = signal(1), signal(10)
+        near = computed(lambda: level() + 1)
+        middle = computed(lambda: near() + (other() if level() % 2 else 0))
+        far = computed(lambda: middle() * 2)
+        marked = set()
+        watchers = {
+            source: _Watcher(source, lambda source=source: marked.add(source))
+            for source in (level, near, far)
+        }
+        shown = {}
+
+        def show():
+            for source, watcher in watchers.items():
+                if source not in shown or source in marked:
+                    marked.discard(source)
+                    try:
+                        shown[source] = watcher.read()
+                    except BaseException:
+                        # What was not shown is still to be.
+                        marked.add(source)
+                        raise
+
+        def act():
+            show()
+            level.set(2)
+            show()
+            other.set(20)
+            level.set(3)
+            show()
+
+        going = interrupted(number, act)
+        for value in (level.peek(), 4, 5):
+            level.set(value)
+            show()
+            expected = value + 1, value + 1 + (other.peek() if value % 2 else 0)
+            assert (near(), middle(), far()) == (*expected, expected[1] * 2), number
+            assert shown == {level: value, near: near(), far: far()}, number
+        number += 1
+    assert number > 100
+
+
+def test_a_write_by_a_value_let_go_reaches_the_computed_that_let_it_go():
+    count, size = signal(0), signal(1)
+    row = computed(lambda: (size(), count(), Writing(count)))
+    row()
+    size.set(2)
+    row()
+    assert count() == 1
+    assert row()[:2] == (2, 1)
+
+
+def test_a_write_by_a_value_let_go_reaches_one_that_was_being_asked_whether_it_must_run():
+    count, size = signal(0), signal(1)
+
+    class Alike(Writing):
+        def __eq__(self, other):
+            return True
+
+    row = computed(lambda: (size(), Alike(count))[1])
+    beside = computed(lambda: (count(), row())[0])
+    assert beside() == 0
+    # Row answers as before, and what it answered is let go after count was asked.
+    size.set(2)
+    beside()
+    assert beside() == count() == 1
+
+
+def test_a_reader_let_go_while_a_write_marks_the_others_is_passed_over():
+    level = signal(1)
+    held = [computed(level) for _ in range(5)]
+    last = held.pop()
+    for reader in (*held, last):
+        reader()
+
+    def step(frame, event, argument):
+        if frame.f_code.co_name != "_mark":
+            return None
+        if held and frame.f_locals.get("reader") is not None:
+            held.pop()
+        return step
+
+    del reader
+    before = sys.gettrace()
+    sys.settrace(step)
+    try:
+        level.set(2)
+    finally:
+        sys.settrace(before)
+    assert held == [] and last() == 2
+
+
+# What each says it is
+
+
+# What each says it is
+
+
+def test_a_signal_says_its_value():
+    assert repr(signal("a")) == "Signal('a')"
+
+
+def test_a_computed_says_its_value_where_known_without_running():
+    level = signal(2)
+
+    def halved():
+        return 10 / level()
+
+    function = Counted(halved)
+    function.__name__ = "halved"
+    total = computed(function)
+    assert repr(total) == "Computed(halved: not worked out)"
+    assert function.runs == 0
+    total()
+    assert repr(total) == "Computed(halved: 5.0)"
+    level.set(0)
+    assert repr(total) == "Computed(halved: not worked out)"
+    with pytest.raises(ZeroDivisionError):
+        total()
+    assert repr(total).startswith("Computed(halved: raises ZeroDivisionError(")
+    assert function.runs == 2
+
+
+def test_a_computed_says_that_it_is_being_worked_out():
+    total = computed(lambda: repr(total))
+    assert total() == "Computed(<lambda>: being worked out)"
+
+
+def test_a_watcher_says_what_it_watches():
+    watcher = _Watcher(signal(1), lambda: None)
+    assert repr(watcher) == "_Watcher(Signal(1))"
+    watcher.close()
+    assert repr(watcher) == "_Watcher(closed)"
+
+
+def test_saying_what_a_signal_is_is_no_read():
+    level = signal(1)
+    function = Counted(lambda: repr(level))
+    total = computed(function)
+    total()
+    level.set(2)
+    assert (total(), function.runs) == ("Signal(1)", 1)
+
+
+# Watchers
+
+
+def test_a_watcher_is_told_once_until_it_reads_again():
+    level = signal(1)
+    told = []
+    watcher = _Watcher(level, lambda: told.append("told"))
+    level.set(2)
+    assert told == []
+    assert watcher.read() == 2
+    level.set(3)
+    level.set(4)
+    assert told == ["told"]
+    assert watcher.read() == 4
+    level.set(4)
+    assert told == ["told"]
+    level.set(5)
+    assert told == ["told", "told"]
+
+
+def test_no_function_runs_during_a_write():
+    level = signal(1)
+    function = Counted(lambda: level() % 2)
+    parity = computed(function)
+    told = []
+    watcher = _Watcher(parity, lambda: told.append(function.runs))
+    assert watcher.read() == 1
+    level.set(3)
+    assert (told, function.runs) == ([1], 1)
+    assert watcher.read() == 1
+    assert function.runs == 2
+
+
+def test_no_function_runs_during_a_write_though_a_watcher_that_is_told_asks_for_it():
+    level = signal(1)
+    function = Counted(lambda: 1)
+    stale = computed(function)
+    refused = []
+
+    def tell():
+        for read in (stale, stale.peek, _Watcher(stale, lambda: None).read):
+            with pytest.raises(RuntimeError, match="while watchers are being told"):
+                read()
+            refused.append(read)
+
+    watcher = _Watcher(level, tell)
+    watcher.read()
+    level.set(2)
+    assert (len(refused), function.runs) == (3, 0)
+
+
+def test_a_watcher_whose_read_is_cut_short_is_told_at_once_and_reads_again():
+    level, cut = signal(0), [False]
+    total = computed(lambda: fail(MemoryError()) if cut[0] else level())
+    told = []
+    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher.read()
+    level.set(1)
+    cut[0] = True
+    told.clear()
+    with pytest.raises(MemoryError):
+        watcher.read()
+    assert told == ["told"]
+    cut[0] = False
+    assert watcher.read() == 1
+    level.set(2)
+    assert told == ["told", "told"]
+
+
+def test_a_write_passes_by_the_watchers_already_told():
+    level = signal(0)
+    watchers = [_Watcher(level, lambda: None) for _ in range(100)]
+    for watcher in watchers:
+        watcher.read()
+    assert len(level._readers) == 100
+    level.set(1)
+    assert len(level._readers) == 0
+    watchers[0].read()
+    assert len(level._readers) == 1
+
+
+def test_a_watcher_refuses_what_it_cannot_watch_or_tell():
+    with pytest.raises(TypeError, match="a signal or a computed, not 3"):
+        _Watcher(3, int)
+    with pytest.raises(TypeError, match="a function of no arguments, not None"):
+        _Watcher(signal(0), None)
+
+
+@pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
+def test_what_could_not_be_made_is_let_go_in_silence():
+    for make in (signals.Computed, _Watcher, lambda: computed(3), lambda: _Watcher(3, int)):
+        with pytest.raises(TypeError):
+            make()
+    gc.collect()
+
+
+def test_a_watcher_told_once_is_not_told_again_though_another_reads_the_computed():
+    level = signal(1)
+    total = computed(lambda: level() + 1)
+    told = []
+    watcher = _Watcher(total, lambda: told.append("told"))
+    watcher.read()
+    level.set(2)
+    total()
+    level.set(3)
+    assert told == ["told"]
+
+
+def test_a_watcher_that_reads_a_stale_computed_gets_the_present_value_and_listens():
+    level = signal(1)
+    total = computed(lambda: level() + 1)
+    total()
+    level.set(2)
+    told = []
+    watcher = _Watcher(total, lambda: told.append("told"))
+    assert watcher.read() == 3
+    level.set(3)
+    assert told == ["told"]
+
+
+def test_a_watcher_of_a_computed_that_raises_listens_all_the_same():
+    level = signal(0)
+    quotient = computed(lambda: 10 // level())
+    told = []
+    watcher = _Watcher(quotient, lambda: told.append("told"))
+    with pytest.raises(ZeroDivisionError):
+        watcher.read()
+    level.set(2)
+    assert told == ["told"]
+    assert watcher.read() == 5
+
+
+def test_a_watcher_reached_by_two_ways_is_told_once():
+    level = signal(1)
+    left, right = computed(lambda: level() + 1), computed(lambda: level() - 1)
+    both = computed(lambda: left() + right())
+    told = []
+    watcher = _Watcher(both, lambda: told.append("told"))
+    watcher.read()
+    level.set(2)
+    assert told == ["told"]
+    assert watcher.read() == 4
+
+
+def test_a_watchers_read_is_no_dependency_of_the_computed_it_is_made_in():
+    level = signal(1)
+    watcher = _Watcher(level, lambda: None)
+    function = Counted(watcher.read)
+    total = computed(function)
+    assert total() == 1
+    level.set(2)
+    assert (total(), function.runs) == (1, 1)
+
+
+def test_reads_and_writes_while_watchers_are_told_are_refused():
+    level, other = signal(1), signal(1)
+    current, stale = computed(other), computed(other)
+    current()
+    refused = []
+
+    def tell():
+        attempts = (
+            lambda: other.set(2), other, other.peek, current, current.peek,
+            stale, stale.peek, watcher.read,
+        )
+        for attempt in attempts:
+            with pytest.raises(RuntimeError, match="while watchers are being told"):
+                attempt()
+            refused.append(attempt)
+
+    watcher = _Watcher(level, tell)
+    watcher.read()
+    level.set(2)
+    assert len(refused) == 8
+    # Nothing was altered by the attempts, and the graph works on.
+    assert (other(), current(), stale()) == (1, 1, 1)
+    other.set(3)
+    assert (level(), current(), stale()) == (2, 3, 3)
+    level.set(3)
+    assert len(refused) == 8
+
+
+def test_an_error_out_of_a_telling_leaves_the_write_after_every_watcher_was_told():
+    level = signal(1)
+    total = computed(lambda: level() * 2)
+    told = []
+    first = _Watcher(level, lambda: fail(ValueError("first")))
+    second = _Watcher(total, lambda: told.append("told"))
+    first.read(), second.read()
+    with pytest.raises(ValueError, match="first"):
+        level.set(2)
+    assert (told, level(), total()) == (["told"], 2, 4)
+
+    third = _Watcher(level, lambda: fail(KeyError("third")))
+    first.read(), third.read()
+    with pytest.raises(ExceptionGroup) as caught:
+        level.set(3)
+    assert [type(error) for error in caught.value.exceptions] == [ValueError, KeyError]
+
+
+def test_an_interruption_out_of_a_telling_leaves_the_write_after_every_watcher_was_told():
+    level = signal(1)
+    told = []
+    watchers = [
+        _Watcher(level, lambda: fail(KeyboardInterrupt())),
+        _Watcher(level, lambda: fail(ValueError())),
+        _Watcher(level, lambda: told.append("told")),
     ]
-    with numpy.errstate(all="raise"):
-        for signal in signals:
-            assert signal(times).tolist() == pytest.approx([signal(float(time)) for time in times])
-        whole = numpy.arange(-20, 20)
-        assert motion.random(whole, 1, 6, step=1).tolist() == [motion.random(int(at), 1, 6, step=1) for at in whole]
+    for watcher in watchers:
+        watcher.read()
+    with pytest.raises(BaseExceptionGroup) as caught:
+        level.set(2)
+    assert [type(error) for error in caught.value.exceptions] == [KeyboardInterrupt, ValueError]
+    assert told == ["told"]
+    # The graph is as after any other write.
+    assert (watchers[2].read(), level()) == (2, 2)
 
 
-def test_smoothstep_is_the_shader_function():
-    assert [motion.smoothstep(2, 4, value) for value in (1, 2, 2.5, 3, 4, 9)] == [0, 0, 0.15625, 0.5, 1, 1]
+def test_a_closed_watcher_is_told_nothing_and_holds_nothing():
+    class Held:
+        def tell(self):
+            told.append("told")
+
+    told = []
+    level = signal(1)
+    held, total = Held(), computed(lambda: level() + 1)
+    watcher = _Watcher(total, held.tell)
+    watcher.read()
+    watcher.close()
+    watcher.close()
+    level.set(2)
+    assert told == []
+    gone = [weakref.ref(held), weakref.ref(total)]
+    del held, total
+    gc.collect()
+    assert [reference() for reference in gone] == [None, None]
+    with pytest.raises(RuntimeError, match="closed"):
+        watcher.read()
 
 
-def test_octaves_never_weigh_nothing_together():
-    for falloff in (-1, -0.5, math.nan, math.inf, 1e300):
-        with pytest.raises(ValueError, match="'falloff' takes"):
-            motion.noise(0.3, octaves=2, falloff=falloff)
-    assert -1 <= motion.noise(0.3, octaves=motion.chance.OCTAVES, falloff=2.0**24) <= 1
-    for octaves, refused in ((0, ValueError), (2.5, TypeError)):
-        with pytest.raises(refused, match="'octaves'"):
-            motion.noise(0.3, octaves=octaves)
+def test_a_watcher_may_close_itself_and_others_while_it_is_told():
+    level = signal(1)
+    told = []
+
+    def tell(name):
+        told.append(name)
+        first.close()
+        second.close()
+
+    first = _Watcher(level, lambda: tell("first"))
+    second = _Watcher(level, lambda: tell("second"))
+    third = _Watcher(level, lambda: told.append("third"))
+    for watcher in (first, second, third):
+        watcher.read()
+    level.set(2)
+    # The one closed before its turn is passed over.
+    assert told == ["first", "third"]
+    third.read()
+    level.set(3)
+    assert told == ["first", "third", "third"]
 
 
-def test_what_chance_cannot_draw_from_is_refused_by_name():
-    numpy = pytest.importorskip("numpy")
-    refused = {
-        "'time' is a number or a tuple of coordinates": [
-            lambda: motion.noise("0.5"), lambda: motion.noise([1, 2]), lambda: motion.noise((1, None))],
-        "'time' takes a finite number": [lambda: motion.noise(math.nan), lambda: motion.noise((1, math.inf))],
-        "'index' is a number or a tuple of coordinates": [
-            lambda: motion.random("3"), lambda: motion.random([1, 2]), lambda: motion.random_item((1, None), "abc"),
-            lambda: motion.random(())],
-        "'index' takes a whole number, or a tuple of them": [
-            lambda: motion.random(0.5), lambda: motion.random((1, 2.5)), lambda: motion.random_item(2.0, "abc"),
-            lambda: motion.random(numpy.array([1.0, 1.5])), lambda: motion.random(numpy.array([1.0, math.nan]))],
-        "'index' takes a finite number": [lambda: motion.random(math.nan)],
-        "'index' of random_item is one": [lambda: motion.random_item(numpy.arange(3), "abc")],
-        "'items'": [lambda: motion.random_item(1, "")],
-        "'low' takes": [lambda: motion.random(1, math.nan, 2), lambda: motion.noise(1, "0")],
-        "'high' takes": [lambda: motion.random(1, 0, math.inf), lambda: motion.noise(1, 0, None)],
-        "'step'": [lambda: motion.random(1, 0, 1, step=0), lambda: motion.random(1, 0, 1, step="1")],
-        "'frequency'": [lambda: motion.noise(1, frequency=math.nan), lambda: motion.noise(1, frequency=None)],
-    }
-    for message, calls in refused.items():
-        for call in calls:
-            with pytest.raises((TypeError, ValueError), match=message):
-                call()
-    # An array holds whole numbers whatever type it holds them in.
-    assert motion.random(numpy.array([3.0, -4.0])).tolist() == [motion.random(3), motion.random(-4)]
+def test_a_watcher_let_go_while_another_is_told_is_not_told():
+    level = signal(0)
+    told, held = [], []
+    first = _Watcher(level, lambda: (told.append("first"), held.clear()))
+    held.append(_Watcher(level, lambda: told.append("let go")))
+    first.read(), held[0].read()
+    level.set(1)
+    assert told == ["first"]
+
+
+def test_a_watcher_closed_by_the_function_it_reads_stays_closed():
+    level = signal(1)
+    told = []
+
+    def closing():
+        watcher.close()
+        return level()
+
+    total = computed(closing)
+    watcher = _Watcher(total, lambda: told.append("told"))
+    assert watcher.read() == 1
+    assert len(total._readers) == 0
+    level.set(2)
+    assert told == []
+
+
+# What is let go
+
+
+@pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
+def test_a_watcher_that_never_read_is_let_go_in_silence_with_what_it_tells():
+    class Held:
+        def __init__(self):
+            self.watcher = _Watcher(level, self.tell)
+
+        def tell(self):
+            pass
+
+    level = signal(0)
+    keep = _Watcher(level, int)
+    keep.read()
+    Held()
+    gc.collect()
+
+
+def test_a_computed_or_a_watcher_nobody_holds_is_collected():
+    level = signal(1)
+    total = computed(lambda: level() + 1)
+    more = computed(lambda: total() + 1)
+    told = []
+    watcher = _Watcher(more, lambda: told.append("told"))
+    assert watcher.read() == 3
+    gone = [weakref.ref(watcher), weakref.ref(more), weakref.ref(total)]
+    del watcher, more, total
+    gc.collect()
+    assert [reference() for reference in gone] == [None, None, None]
+    level.set(2)
+    assert told == []
+
+
+def test_a_computed_keeps_what_it_reads():
+    level = signal(1)
+    total = computed(lambda: computed(lambda: level() + 1)() * 10)
+    assert total() == 20
+    gc.collect()
+    level.set(2)
+    assert total() == 30
+
+
+def test_a_signal_no_longer_read_is_let_go():
+    which = signal(True)
+    rows = [signal("row")]
+    shown = computed(lambda: rows[0]() if which() else "none")
+    shown()
+    gone = weakref.ref(rows[0])
+    rows.clear()
+    which.set(False)
+    assert shown() == "none"
+    gc.collect()
+    assert gone() is None
+
+
+@pytest.mark.parametrize("leave", ["dropped", "watcher dropped", "closed", "reads another"])
+def test_a_signal_does_not_grow_with_its_past_readers(leave):
+    level, which = signal(1), signal(True)
+    held = []
+
+    def pass_by(count):
+        for _ in range(count):
+            if leave == "dropped":
+                computed(level)()
+            elif leave == "watcher dropped":
+                _Watcher(level, held.clear).read()
+            elif leave == "closed":
+                watcher = _Watcher(level, held.clear)
+                watcher.read()
+                watcher.close()
+            else:
+                which.set(True)
+                switching()
+                which.set(False)
+                switching()
+
+    switching = computed(lambda: level() if which() else 0)
+    pass_by(10_000)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        pass_by(10_000)
+        gc.collect()
+        grown = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        tracemalloc.stop()
+    assert grown < 10_000
+
+
+# Everything at once
+
+
+def test_every_computed_of_a_random_graph_equals_its_function_worked_out_afresh():
+    for seed in range(300):
+        choose = random.Random(seed)
+        inputs = [signal(choose.randrange(4)) for _ in range(choose.randint(1, 5))]
+        # Each node reads earlier ones: a first, and one of two more by its value.
+        recipes = []
+        nodes = list(inputs)
+        runs = []
+
+        def work_out(recipe, read):
+            first, left, right, modulus = recipe
+            chosen = read(left) if read(first) % 2 else read(right)
+            if chosen == 5:
+                raise ValueError("five")
+            return (read(first) + chosen) % modulus
+
+        for index in range(choose.randint(1, 15)):
+            recipe = (*(choose.randrange(len(nodes)) for _ in range(3)), choose.randint(1, 7))
+            recipes.append(recipe)
+
+            def function(recipe=recipe, index=index):
+                runs.append(index)
+                return work_out(recipe, lambda node: nodes[node]())
+
+            nodes.append(computed(function))
+
+        def afresh(node):
+            if node < len(inputs):
+                return inputs[node].peek()
+            return work_out(recipes[node - len(inputs)], afresh)
+
+        def answer(read, *arguments):
+            try:
+                return read(*arguments)
+            except ValueError as error:
+                return str(error)
+
+        told = set()
+        watchers = {
+            node: _Watcher(nodes[node], lambda node=node: told.add(node))
+            for node in range(len(nodes)) if choose.random() < 0.3
+        }
+        shown = {node: answer(watcher.read) for node, watcher in watchers.items()}
+        runs.clear()
+
+        for _ in range(30):
+            for _ in range(choose.randint(1, 3)):
+                choose.choice(inputs).set(choose.randrange(4))
+            assert runs == [], "a write ran a function"
+            # A watcher not told shows what it would show if it read again.
+            for node in watchers:
+                if node not in told:
+                    assert shown[node] == answer(afresh, node), (seed, node)
+            order = list(range(len(nodes)))
+            choose.shuffle(order)
+            for node in order[: choose.randint(0, len(order))]:
+                assert answer(nodes[node]) == answer(afresh, node), (seed, node)
+            assert len(runs) == len(set(runs)), "a function ran twice for one round of writes"
+            for node in list(told):
+                if choose.random() < 0.7:
+                    told.discard(node)
+                    shown[node] = answer(watchers[node].read)
+                    assert shown[node] == answer(afresh, node), (seed, node)
+            runs.clear()
+        for node in order:
+            assert answer(nodes[node]) == answer(afresh, node), (seed, node)
