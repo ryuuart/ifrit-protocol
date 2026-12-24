@@ -3639,16 +3639,16 @@ mouth = physics.Emitter(at=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300,
 cloth = physics.cloth(100, 40, 240, 160, columns=25, rows=17, pins=(0, 12, 24))
 
 for _ in range(60):                                        # what `update` does, once a step of the sketch's clock
-    birds.advance(1 / 60, physics.flock(cohesion=1.2), physics.attract(320, 180, radius=200))
+    birds.step(1 / 60, physics.flock(cohesion=1.2), physics.attract(320, 180, radius=200))
     birds.positions %= (640, 360)                          # out at one side and in at the other
-    sparks.advance(1 / 60, physics.gravity(620), physics.drag(0.3), emitters=[mouth],
+    sparks.step(1 / 60, physics.gravity(620), physics.drag(0.3), emitters=[mouth],
                    constraints=[lambda positions: np.minimum(positions, (math.inf, 350))])
-    cloth.advance(1 / 60, physics.gravity(), physics.drag(1), physics.wind(150))
+    cloth.step(1 / 60, physics.gravity(), physics.drag(1), physics.wind(150))
 
 threads = cloth.positions[cloth.links]                     # both ends of every link: links × 2 × (x, y)
 ```
 
-`advance` is given the seconds that passed and takes whole steps of the
+`step` is given the seconds that passed and takes whole steps of the
 points' own `time_step`, a 120th of a second until given; what is left over
 waits for the next call. So the motion is the same at any frame rate, and
 the same again for the same seeds.
@@ -3672,7 +3672,7 @@ for a force of your own between points.
 
 An `Emitter` says how points are born, and each of its numbers may be a
 range `(low, high)` that chance draws between: `at`, `angle`, `speed`,
-`life` and the named `values` a point carries. Given to `advance` it bears
+`life` and the named `values` a point carries. Given to `step` it bears
 `rate` a second, and `points.emit(emitter, count)` bears a number at once;
 `points.add(positions, velocities, life=, **values)` adds points placed by
 hand. A point is retired at the end of its life, and `points.keep(which)`

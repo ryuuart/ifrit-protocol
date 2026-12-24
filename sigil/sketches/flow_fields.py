@@ -141,10 +141,10 @@ class Deposit:
             [x + chance.uniform(-3, 3, BRISTLES), chance.uniform(20, HEIGHT - 20) + beside])
         self.particles.velocities[bristles] = np.column_stack([chance.uniform(70, 100, BRISTLES), np.zeros(BRISTLES)])
 
-    def advance(self, seconds):
+    def step(self, delta):
         before = self.particles.positions.copy()
-        self.particles.advance(seconds, lambda positions, velocities: 80 * flow(positions),
-                               physics.gravity(0, x=70), physics.drag(1))
+        self.particles.step(delta, lambda positions, velocities: 80 * flow(positions),
+                            physics.gravity(0, x=70), physics.drag(1))
         # A hair is missing now and then, which is what makes a bundle a brush.
         for index in np.flatnonzero(self.chance.random(len(before)) > 0.055).tolist():
             self.marks.append((index, *before[index], *self.particles.positions[index]))
@@ -179,7 +179,7 @@ class FlowFields:
         self.deposit = Deposit()
 
     def update(self):
-        self.deposit.advance(self.context.clock.delta)
+        self.deposit.step(self.context.clock.delta)
 
     def draw(self):
         def panel(shown, label, code, caption):
@@ -198,7 +198,7 @@ class FlowFields:
                       "Each line keeps stepping along the heading; the ink's noise child and clock move the colour, "
                       "not the paths."),
                 panel(image(self.deposit.picture(), width=WIDTH, height=HEIGHT),
-                      "PARTICLES ON A KEPT CANVAS", "physics.Points.advance() · previous()",
+                      "PARTICLES ON A KEPT CANVAS", "physics.Points.step() · previous()",
                       "Bundles of particles pushed by the same field, stepped at a fixed rate, each step laid on a "
                       "canvas that is never cleared."),
             ), note="The heading taken as the way to go next"),

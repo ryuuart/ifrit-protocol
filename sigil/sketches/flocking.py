@@ -84,8 +84,8 @@ class Flight:
         self.color = color
         self.darts = Graphics(WIDTH, HEIGHT)
 
-    def advance(self, seconds):
-        self.birds.advance(seconds, self.force, cruise, physics.drag(DRAG))
+    def step(self, delta):
+        self.birds.step(delta, self.force, cruise, physics.drag(DRAG))
         self.birds.positions = (self.birds.positions + MARGIN) % (WIDTH + 2 * MARGIN, HEIGHT + 2 * MARGIN) - MARGIN
 
     def picture(self):
@@ -109,7 +109,7 @@ class Flocking:
 
     def update(self):
         for flight in self.flights:
-            flight.advance(self.context.clock.delta)
+            flight.step(self.context.clock.delta)
 
     def draw(self):
         self.tree.render(kit.stage(

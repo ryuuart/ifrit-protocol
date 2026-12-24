@@ -41,10 +41,10 @@ class Flock:
 
     def update(self):
         delta = self.context.clock.delta
-        self.birds.advance(delta, FLOCK)
+        self.birds.step(delta, FLOCK)
         self.birds.positions %= (WIDTH, HEIGHT)  # out at one side and in at the other
-        self.drops.advance(delta, physics.gravity(620), physics.drag(0.3), emitters=[MOUTH])
-        self.cloth.advance(delta, physics.gravity(400), physics.drag(1), self.gust)
+        self.drops.step(delta, physics.gravity(620), physics.drag(0.3), emitters=[MOUTH])
+        self.cloth.step(delta, physics.gravity(400), physics.drag(1), self.gust)
 
     def gust(self, positions, velocities):
         """The wind, drifting to the right."""

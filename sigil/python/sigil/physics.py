@@ -2,7 +2,7 @@
 
 :class:`Points` is the one body there is: arrays of positions and
 velocities, one row a point, that a sketch holds and moves on in
-``update`` with :meth:`Points.advance`. What moves them is said in that
+``update`` with :meth:`Points.step`. What moves them is said in that
 call, so a force can follow the pointer or the clock by being written
 with it. A crowd of particles, a flock, a rope and a cloth differ only in
 the forces they are given and the links between their points.
@@ -272,17 +272,17 @@ class Points:
 
     # Motion.
 
-    def advance(self, seconds: float, *forces: Force, emitters: Iterable[Emitter] = (),
-                constraints: Iterable[Constraint] = ()) -> None:
-        """Moves the points on by ``seconds``, a whole step at a time; what is left over waits for the next call.
+    def step(self, delta: float, *forces: Force, emitters: Iterable[Emitter] = (),
+             constraints: Iterable[Constraint] = ()) -> None:
+        """Moves the points on by ``delta`` seconds, a whole step at a time; what is left over waits for the next call.
 
         Each step adds up the forces, moves the points, goes over the
         links and constraints, and retires and bears points. A point that
         a link or a constraint stopped loses the speed it was stopped at.
         """
-        numbers(seconds=seconds)
+        numbers(delta=delta)
         emitters, constraints = tuple(emitters), tuple(constraints)
-        for _ in self._clock.steps_to(self._clock.time + seconds):
+        for _ in self._clock.steps_to(self._clock.time + delta):
             self._steps += 1
             self._move(forces, constraints)
             self.ages = self.ages + self.time_step
