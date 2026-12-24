@@ -70,6 +70,9 @@ def test_a_material_tells_what_it_has_and_nothing_of_what_it_has_not():
         (dict(anisotropy=0.5), "anisotropy 0.5"),
         (dict(anisotropy=0.5, anisotropy_rotation="45deg"), "anisotropy 0.5 turned 45deg"),
         (dict(sheen_color="#0000ff"), "sheen #0000ff roughness 1"),
+        # An alpha says nothing in these colours.
+        (dict(sheen_color="#0000ff80", specular_color="#ff000080"), "mirroring #ff0000, sheen #0000ff roughness 1"),
+        (dict(transmission=1, attenuation_color="#ff000080", attenuation_distance=3), "transmission 1, #ff0000 through 3"),
         (dict(specular=0.5, specular_color="#ff0000", ior=1.33), "specular 0.5, mirroring #ff0000, ior 1.33"),
     ):
         assert material(**look).describe() == f"{plain}, {told}"

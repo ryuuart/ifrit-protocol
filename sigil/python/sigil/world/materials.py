@@ -207,7 +207,7 @@ class Material:
         if "specular" in layers:
             notes.append(f"specular {self.specular:g}")
         if "specular_color" in layers:
-            notes.append(f"mirroring {_hex(self.specular_color)}")
+            notes.append(f"mirroring {_hex(_tint(self.specular_color))}")
         if "ior" in layers:
             notes.append(f"ior {self.ior:g}")
         if "clearcoat" in layers:
@@ -220,12 +220,12 @@ class Material:
             if self.thickness > 0.0:
                 notes.append(f"{self.thickness:g} thick")
             if self.attenuation_distance < math.inf:
-                notes.append(f"{_hex(self.attenuation_color)} through {self.attenuation_distance:g}")
+                notes.append(f"{_hex(_tint(self.attenuation_color))} through {self.attenuation_distance:g}")
         if "anisotropy" in layers:
             notes.append(f"anisotropy {self.anisotropy:g}" + (
                 f" turned {math.degrees(self.anisotropy_rotation):.6g}deg" if self.anisotropy_rotation else ""))
         if "sheen" in layers:
-            notes.append(f"sheen {_hex(self.sheen_color)} roughness {self.sheen_roughness:g}")
+            notes.append(f"sheen {_hex(_tint(self.sheen_color))} roughness {self.sheen_roughness:g}")
         return notes
 
     def _glow(self) -> Vector:
