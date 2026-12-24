@@ -75,7 +75,7 @@ def passage(**style) -> Element:
 @sketch(size=(1100, 800), capture_at=0.05)
 class Document:
     def setup(self):
-        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET + ARTICLE + PAPER + NIGHT)
+        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET + ARTICLE + PAPER + NIGHT)
 
     def draw(self):
         self.page.render(kit.page(

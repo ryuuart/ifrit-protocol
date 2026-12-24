@@ -2210,7 +2210,7 @@ declaration strokes an element with a brush or in a width that varies: a
 step in its `paint` list draws `placed.outline` with `sigil.brush`.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
-type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.STYLESHEET`),
+type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
 `sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
 say where the key stands, and `sigil.kit.turntable(time, radius, height)`
@@ -2516,7 +2516,7 @@ wells with square corners that hold their content at the top left, a small
 monospaced heading and a title of regular weight.
 `sigil.kit.sheet(palette, spacious=False, plain=True)` is either in another
 `sigil.kit.Palette`, or with a smaller title and closer margins, and
-`sigil.kit.stylesheet(palette, spacious=False)` the same as CSS. A page
+`sigil.kit.page_stylesheet(palette, spacious=False)` the same as CSS. A page
 that `sigil.kit.page` frames carries the same classes, `.stage`,
 `.title`, `.subtitle`, `.content` and `.footer`, and its CSS styles a
 `.label`, `.caption`, `.well` and `.output` a page writes itself. A line

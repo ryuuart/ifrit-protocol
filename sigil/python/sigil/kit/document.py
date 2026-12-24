@@ -6,10 +6,10 @@ from sigil import page as html
 from sigil.page import Element, column, div, h1, p
 from .look import MONO, PALETTE, SANS, Palette, measures
 
-__all__ = ["STYLESHEET", "page", "stylesheet"]
+__all__ = ["PAGE_STYLESHEET", "page", "page_stylesheet"]
 
 
-def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True) -> str:
+def page_stylesheet(palette: Palette = PALETTE, *, spacious: bool = True) -> str:
     """The look as CSS for a page, whose classes are those of the pieces that a tree is made of.
 
     The frame :func:`page` answers is ``.stage``, with ``.title``,
@@ -35,7 +35,7 @@ p {{ margin: 0; }}
 
 
 #: The look's style sheet at its roomier size, for a page's ``stylesheet``.
-STYLESHEET = stylesheet()
+PAGE_STYLESHEET = page_stylesheet()
 
 
 def page(*content, title: str | None = None, subtitle: str | None = None, footer: str | None = None,

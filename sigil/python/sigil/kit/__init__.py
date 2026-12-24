@@ -17,13 +17,13 @@ element of :mod:`sigil.elements`:
 :data:`SHEET` is the sheet that styles them, given to the tree they stand
 in, :data:`PLAIN_SHEET` the plainer look of a technical sheet, and
 :func:`sheet` either in another palette or closer. For a page of HTML,
-:func:`page` is the frame and :data:`STYLESHEET` its CSS, in the same
+:func:`page` is the frame and :data:`PAGE_STYLESHEET` its CSS, in the same
 names. :func:`source` reads the words a call is written in, to label what
 it made with. For a world, :func:`three_point` is the look's light and
 :func:`turntable` a camera that goes round its subject.
 """
 
-from .document import STYLESHEET, page, stylesheet
+from .document import PAGE_STYLESHEET, page, page_stylesheet
 from .instrument import instrument, thumbnail
 from .light import three_point, turntable
 from .look import MONO, PALETTE, SANS, Palette
@@ -34,8 +34,8 @@ from .source import source
 from .ticker import ticker
 
 __all__ = [
-    "MONO", "PALETTE", "PLAIN_SHEET", "Palette", "SANS", "SHEET", "STYLESHEET", "comparison", "console", "figure",
-    "gauge", "instrument", "legend", "meter", "output", "page", "panel", "scrollbar", "section", "sheet", "source",
-    "stage", "stylesheet", "three_point", "thumbnail", "ticker", "timeline", "title_card", "turntable",
+    "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_SHEET", "Palette", "SANS", "SHEET", "comparison", "console", "figure",
+    "gauge", "instrument", "legend", "meter", "output", "page", "page_stylesheet", "panel", "scrollbar", "section",
+    "sheet", "source", "stage", "three_point", "thumbnail", "ticker", "timeline", "title_card", "turntable",
     "well",
 ]

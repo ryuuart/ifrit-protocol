@@ -38,7 +38,7 @@ def tree(time):
 @sketch(size=(900, 460), capture_at=1.0)
 class PageOfTime:
     def setup(self):
-        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
+        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET)
 
     def draw(self):
         self.page.render(tree(self.context.clock.time))

@@ -182,7 +182,7 @@ def sheet() -> Element:
 @sketch(size=(1000, 780), capture_at=0.0)
 class DataGarden:
     def setup(self):
-        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
+        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET)
 
     def draw(self):
         self.page.render(sheet())

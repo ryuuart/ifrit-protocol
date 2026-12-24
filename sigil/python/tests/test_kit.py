@@ -170,7 +170,7 @@ def test_a_sheet_in_another_palette_changes_the_colours_and_no_distance():
 
 def test_a_page_and_a_tree_name_the_same_parts_by_the_same_classes():
     """What one style sheet calls a part the other does too, so what is learnt of one is known of both."""
-    on_a_page = set(re.findall(r"\.([a-z]+)", re.sub(r"\{.*?\}", "", kit.STYLESHEET, flags=re.DOTALL)))
+    on_a_page = set(re.findall(r"\.([a-z]+)", re.sub(r"\{.*?\}", "", kit.PAGE_STYLESHEET, flags=re.DOTALL)))
     assert on_a_page <= {each.selector.lstrip(".") for each in kit.SHEET}
     frame = kit.page("body", title="Title", subtitle="Subtitle", footer="Footer")
     carried = {each.attributes["class"] for each in (frame, *frame.children)}
@@ -183,7 +183,7 @@ def test_a_close_sheet_differs_from_a_roomy_one_in_the_size_of_its_title_and_its
     assert {name for name in roomy if close[name] != roomy[name]} == {
         ".stage", ".title", ".subtitle", ".header.ruled", ".footer.ruled"}
     assert close[".title"]["size"] < roomy[".title"]["size"]
-    assert kit.stylesheet(spacious=False) != kit.STYLESHEET
+    assert kit.page_stylesheet(spacious=False) != kit.PAGE_STYLESHEET
 
 
 def written(first, second=0, *rest, **options):

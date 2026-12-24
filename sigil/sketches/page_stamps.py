@@ -50,7 +50,7 @@ def mark() -> Element:
 
 def pictured(tree: Element, size: tuple[float, float]):
     """A tree laid out on a page of its own size, as a picture a graphics can draw."""
-    return Page(*size, stylesheet=kit.stylesheet(spacious=False)).picture(tree)
+    return Page(*size, stylesheet=kit.page_stylesheet(spacious=False)).picture(tree)
 
 
 @sketch(size=(740, 370), capture_at=0.0)

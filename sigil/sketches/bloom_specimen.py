@@ -31,7 +31,7 @@ LAMP_LETTERING = "#2a1606"
 FINE_WORDS = "0417 9328 5562"
 FINE_SIZE = 22
 FINE_TRACKING = 2
-STYLESHEET = kit.stylesheet(spacious=False) + f"""
+STYLESHEET = kit.page_stylesheet(spacious=False) + f"""
 .stage > .content {{ margin-top: 18px; }}
 .control {{ margin: 0; font-family: {kit.MONO}; font-size: 10.5px; line-height: 1.32; color: {kit.PALETTE.ash}; }}
 """

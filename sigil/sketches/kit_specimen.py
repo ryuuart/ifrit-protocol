@@ -173,7 +173,7 @@ def sheet(t: float) -> Element:
 @sketch(size=(1200, 760), capture_at=1.1)
 class KitSpecimen:
     def setup(self):
-        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET + SHEET)
+        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET + SHEET)
 
     def draw(self):
         self.page.render(sheet(self.context.clock.time))

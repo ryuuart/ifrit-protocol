@@ -32,7 +32,7 @@ def card(title: str, detail: str, accent: str, t: float, delay: float = 0.0) -> 
 @sketch(size=(900, 360), capture_at=1.1)
 class HelloPage:
     def setup(self):
-        self.page = Page(*self.context.size, stylesheet=kit.STYLESHEET)
+        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET)
 
     def draw(self):
         time = self.context.clock.time
