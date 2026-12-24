@@ -45,11 +45,11 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 159 |
+| every word is said | 161 |
 | nothing is absent, and something is by hand | 33 |
-| something is absent | 24 |
+| something is absent | 22 |
 
-Of the 24, one thing is absent for 15, two for 6 and three for 3. Point
+Of the 22, one thing is absent for 14, two for 5 and three for 3. Point
 operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 2 with something by
 hand and 3 with something absent.
@@ -59,7 +59,7 @@ hand and 3 with something absent.
 "Alone" is the sketches for which the row is the only thing absent.
 What a scene's surroundings and a surface's layers still lack leads: 8
 sketches dial the matte and the mirrored light of an environment apart, and
-6 put a drawing on a layer of a surface. For 11 of the 24 everything absent
+6 put a drawing on a layer of a surface. For 11 of the 22 everything absent
 is in the scene: its surroundings and lights, the layers of its surfaces,
 its materials, the textures another library holds. For 7 it is in the 2D
 picture: annotations of a text, vertical text round a shape, an element
@@ -74,8 +74,7 @@ turned in depth.
 | A thin film's colours, and glass that splits colours | `iridescence`, `iridescenceIor`, `iridescenceThickness`, `dispersion` | 3 | 0 | `specular_color` tints what a surface mirrors with one colour; `ior` bends every colour alike |
 | A light with an area that casts a shadow, or is round | `rectLight` with `castShadow`, `diskLight` | 2 | 1 | `rect_light` casts none; a `point_light` or a `spot_light` with a `radius` casts the shadow of a point |
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
-| A texture another library holds on the device, taken as it is | `deviceImage`, `importNative` | 2 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture comes in; nothing in Python makes one from a decoder's or another engine's |
-| Video | `media::Video` | 2 | 1 | none |
+| A texture another engine holds on the device, taken as it is | `importNative` | 1 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture and a video's frames come in; nothing in Python makes one from another engine's |
 | Substance materials | `substance::` | 1 | 1 | none |
 | Vertical text set round a shape | `contentFlowAround` on a vertical text | 1 | 1 | text set across flows round a float or a shape; a vertical text stands in a box |
 | A body that casts no shadow under a light that casts them | `castShadow(false)` | 1 | 0 | `shadows` is a light's: every body in its way casts one, a see-through one too |
@@ -108,11 +107,11 @@ counted as lacking it.
 | A motif repeated along an outline, with a piece of its own at each corner | `brush::Pattern`, `CornerArt` | 1 | `sigil.arrange.along` the outline and a drawing put at each place by the pen; the corners from `Path.points` |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element |
 
-Of the 192 sketches for which nothing is absent, 159 have every word. With
-generated fills past the stock ones said there are 165; with effects that
-reach inside a glyph as well, 170; with messages sent back and served as
-well, 175; and with washes that bleed and lines bent by a field as well,
-180.
+Of the 194 sketches for which nothing is absent, 161 have every word. With
+generated fills past the stock ones said there are 167; with effects that
+reach inside a glyph as well, 172; with messages sent back and served as
+well, 177; and with washes that bleed and lines bent by a field as well,
+182.
 
 ## What is said
 
@@ -175,6 +174,7 @@ well, 175; and with washes that bleed and lines bent by a field as well,
 | Particles, flocking and constrained bodies | `physics::` | 4 | `sigil.physics`: `Points` moved on by `step` on a fixed `time_step`, under `gravity`, `drag`, `attract`, `wind`, `flock` or any function of positions and velocities; an `Emitter` bears points and a lifetime retires them; `connect` and `pinned` hold them, with `rope` and `cloth` made so. Weights per point, and mouths that are tilted or round, are NumPy by hand |
 | Another program's picture, read as the texture it is | `sketch::Guest`, Syphon | 3 | `sigil.guest.Guest`, a maker shown by whatever shows one; a sketch's own frames go out with `watch --syphon` |
 | Wires through a run of stops: at any angle, at 45 degrees, round a centre | `routers::polyline`, `octilinear`, `orbit` | 3 | `sigil.route.through(stops)`: a wire through a run of stops at any angle with a `corner_radius`, in runs at 45 degrees, or round a centre |
+| Video | `media::Video`, `deviceImage` | 2 | `sigil.video.Video`, a file whose frame at the sketch's time is shown by whatever shows a maker, in the words of HTML's video element, and `Video.frame` for the frame of a stated time; the frames stay on the device, and a still has exactly the one of its time. Not said: sound |
 | A texture that plays through a sheet of frames | `flipbook` | 2 | `sigil.fills.frame(sheet, index, columns=, rows=)` is one picture of a sheet of equal ones, counted row by row and round again, so the frame worked out from the time plays it; `sigil.fills.Spritesheet(image, description)` reads the JSON of TexturePacker or Aseprite, and answers pictures and runs of them by name |
 | Kerning measured from the outlines of a pair | `opticalKerning` | 1 | `font_kerning="optical"` |
 | Room kept before or after every line, for what is drawn there | `ReservedBand` | 1 | `line_margin`, and `inline_boxes` for a box that stands in a line, in a layout of `sigil.text` |
@@ -383,7 +383,7 @@ what is set aside is told beside them and counts for neither.
 | `ruby_kenten` | annotations |  |  |
 | `warichu_placeholder` | annotations |  |  |
 | `pop_operators` |  |  | points |
-| `video_compose` | video |  |  |
+| `video_compose` |  |  |  |
 | `slang_portable` |  |  |  |
 | `deformed_cloud` |  |  | points |
 | `import_native` | device textures |  |  |
@@ -414,7 +414,7 @@ what is set aside is told beside them and counts for neither.
 | `chaucer_astrolabe` |  |  |  |
 | `surface_lab` |  | fills past the stock ones, painted surroundings |  |
 | `ceramic_glaze` | shadows of area lights, environment dials, layer maps | scattered points, painted surroundings |  |
-| `sticker_collection` | device textures, video |  |  |
+| `sticker_collection` |  |  |  |
 | `metal_instrument` | depth, environment dials | painted surroundings |  |
 | `glass_forms` | thin films, environment dials, shadowless bodies | painted surroundings, light that adds | points |
 | `compute_variant` | compute |  | points |

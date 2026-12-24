@@ -293,6 +293,9 @@ each other, over files both open, and ffmpeg writes what the system does.
 - A process that is ended outright while it writes leaves the hidden file
   behind, and on a Mac one of the system's beside it. Nothing removes them.
 - Through ffmpeg HEVC is written without alpha.
+- The system's coder of H.264 spends its bits by how fast frames are given
+  to it, so two files written from the same frames may decode a few levels
+  apart. ProRes comes out the same each time.
 - Each frame of a GIF has 256 colours of its own, chosen for it alone. That
   makes large files, and a colour that is not among them may differ a little
   from one frame to the next.

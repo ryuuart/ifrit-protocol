@@ -189,10 +189,13 @@ on a Mac that reads Syphon.
 **A picture from outside enters as a texture too.** A library that
 brings one onto the one device hands it over as a texture, and it is a
 surface of the frame like any other: stretched by a composition, shown
-in a drawing, worn by a world. `sigil.guest` is the first, another
-program's frames read through `sigil-syphon`. What arrives from outside
-is not a function of the sketch's clock, so it arrives only in a live
-run, and a still shows what the sketch draws without it.
+in a drawing, worn by a world. `sigil.guest` is one, another program's
+frames read through `sigil-syphon`. What another program draws is not a
+function of the sketch's clock, so it arrives only in a live run, and a
+still shows what the sketch draws without it. `sigil.video` is the other, a
+file's frames read through `sigil-video`. Which of them is shown is a
+function of the clock, so a still has exactly that one, and waits for it;
+a live frame waits for no decoder and has the newest there is.
 
 **wgpu is where the libraries meet.** What crosses between two of the
 Rust libraries on the device is a wgpu texture and nothing wraps it. A
@@ -363,15 +366,14 @@ listed here.
 - `sigil-world` runs Bevy headless as one library among others, each
   world a Bevy app of its own on the shared device. With Bevy as the
   host, the world is a plugin in the host's app.
-- `sigil.io` decodes images in Python. `sigil-video` reads and writes
-  video, and no word of Python's reaches it.
+- `sigil.io` decodes images in Python.
 - The window host, `hosts/window`, reads a sketch's frames as textures
   only on a Mac with Syphon, and is sent pixels everywhere else; nothing
   in it is a control over a sketch.
 - Another program's picture comes in only through Syphon, on a Mac, and
   its colour is taken to be multiplied by its alpha, as Syphon's
-  publishers leave it. A texture a decoder or another engine holds has
-  no way in from Python.
+  publishers leave it. A texture another engine holds has no way in from
+  Python.
 - The window host turns a publication's frame the right way up with a
   pass of its own, beside the one `sigil-syphon`'s reader has.
 - Sigil's own components, `sigil.elements` over `sigil-layout`, have boxes,
@@ -533,6 +535,7 @@ a page or a world holds it and returns it.
 | `curve_shelf.py` | ten parametric curves, among them roses, spirals and trochoids, each the shape of an element |
 | `python_layer_stack.py` | a stack of compositor layers, one of which erases what is beneath it and one masks |
 | `frame_inputs.py` | one table of twelve values as six shader pictures |
+| `video.py` | one looping video file, written by the sketch, fitted by an element two ways, drawn by a pen at eight times at once and worn by half a drum in a lit scene |
 | `encode_write.py` | one picture put through PNG, WebP and JPEG and back, over the bytes each took |
 | `cjk_rules.py` | Japanese lines under a house prohibition, hung punctuation, trimmed brackets and tight setting |
 | `optical_kerning.py` | one headline kerned by its face's table and by its letters' outlines |
@@ -587,6 +590,7 @@ and drops their machinery:
 | a page as the material of a lit surface | `sigil.world` over `sigil-world` |
 | passes, feedback and shader effects over finished frames | `sigil.compositor` over `sigil-compositor` |
 | another program's picture as a texture a sketch draws with | `sigil.guest` over `sigil-syphon` |
+| a video's frame as a function of the sketch's time | `sigil.video` over `sigil-video` |
 | motion as functions of time on the caller's clock | `sigil.motion` |
 | a value that knows what reads it, so that a change reaches only that | `sigil.signals`, followed by the elements of `sigil.elements` |
 | one sketch contract, hosted live, headless and against plates | `sigil.sketch`, `sigil.session`, `sigil.live`, `sigil.plates` |
@@ -602,5 +606,6 @@ and drops their machinery:
   the publication.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
-- Audio and capture devices are not adapted yet, and a video's frames are
-  not yet given to a sketch nor a sketch's written to one.
+- Audio and capture devices are not adapted yet. A sketch's frames are
+  written as a video by a line of Python, `sigil.video.save`, and no
+  command does it.

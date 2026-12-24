@@ -214,6 +214,8 @@ the stack of that one layer. A maker is an object the sketch holds, made in
   its description with `tree.render(description)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
   scene with `world.render(scene)` in every `draw`;
+- `sigil.video.Video(path)`, a video file, which is handed nothing: it is
+  the frame of the sketch's time;
 - `sigil.guest.Guest(name, application)`, another program's picture,
   which is handed nothing: it is whatever that program last drew.
 
@@ -3261,6 +3263,107 @@ until its pixels are asked for. A frame with a composition in a drawing therefor
 needs a device, and painted it is a surface named `composition`,
 `composition 2` and so on, which the frame's transcript shows with its
 size. `previous()` in one is that composition the frame before.
+
+## A video file: `sigil.video`
+
+`sigil.video.Video(path)` is a video file, made in `setup` and kept, whose
+picture is the frame of the sketch's present time. `sigil.video.save`
+writes frames as such a file, so this program needs none to begin with:
+
+```python
+from sigil import Graphics, render_cpu, sketch
+from sigil.elements import box, canvas, image
+from sigil.video import Video, save
+
+def frame(index):
+    drawing = Graphics(160, 90)
+    drawing.clear("#14213d")
+    drawing.no_stroke()
+    drawing.fill("#fca311")
+    drawing.circle(20 + 4 * index, 45, 16)
+    return render_cpu(drawing.finish(), 160, 90)
+
+save((frame(index) for index in range(30)), "ball.mp4", fps=30)
+
+@sketch(size=(640, 360))
+class Plays:
+    def setup(self):
+        self.ball = Video("ball.mp4", loop=True, playback_rate=0.8)
+        return box(
+            image(self.ball, object_fit="cover", width=320, height=360),
+            canvas(self.trail, width=320, height=360),
+            flex_direction="row",
+        )
+
+    def trail(self, graphics):
+        now = self.ball.current_time
+        for index in range(4):
+            graphics.image(self.ball.frame(now - 0.1 * index), 0, 90 * index, 160, 90)
+```
+
+Whatever shows a maker shows a video: a drawing with `image`, at the
+video's own size or stretched to one given, or as a paint; an element or a
+page with their `image`, where `object_fit` is CSS's; a composition; a
+shader, as an input; a world as a material's `color_texture`. One video may
+be shown in all of them at once.
+
+**How it plays is said in the words of a web page's `<video>`.** Unasked it
+starts at the sketch's time zero, runs once and holds its last frame.
+`loop=True` brings it round. `playback_rate` is how many of its seconds
+pass in one of the sketch's, and below 0 it runs backward. `current_time`
+is where in it, in seconds, it stands at the sketch's time zero, and
+`paused=True` keeps it there. All but `paused` may be given another value
+later (`video.current_time = 2.5`), and `video.play()` and `video.pause()`
+be called; a change takes hold in the next frame that shows the video,
+which goes on from where it stands. `video.width` and `video.height` are
+its pixels, `video.duration` its length in seconds, `video.fps` its frames
+a second, and `video.ended` whether it has run to its end.
+
+**`video.frame(time)` is the frame of a time you state**, in seconds of the
+video, whatever the video itself is at. A time past an end is the first or
+the last frame, or comes round where the video loops. Several may be shown
+at once; each time shown together is read by a decoder of its own, up to
+eight, so that all of them play smoothly.
+
+**A still shows exactly the frame of its time**, every run: `render`, a
+plate, `run_to` and `Session.frame` wait until it has been decoded, and
+only the frames that are drawn are. **Live, nothing waits**: `watch`,
+`open` and `repl` wait for the first frame a session shows, and after it
+show the newest one decoded, which is the frame of the present time unless
+the decoder is behind.
+
+The frames stay on the graphics device from the decoder to the frame they
+are shown in, so a video needs one, and a frame that shows one is not
+drawn by `render("cpu")`. The file is opened when the video is made, stays
+open as long as something holds the video, through an edit of a live
+sketch that keeps its state too, and is closed after.
+
+Which files can be read: `.mp4`, `.mov` and `.m4v` on a Mac by the system
+itself, and every other, `.webm` and `.gif` among them, by the program
+`ffmpeg`, as all are on another system. There is nothing to install for
+Python. A file only `ffmpeg` reads is refused where that is missing, with
+how to install it; a file that is not there is a `FileNotFoundError`, and
+one that is no video a `ValueError`.
+
+`sigil.video.save(frames, path, fps=60)` writes images, or the frames
+of a sketch, one after another as one file, and what the path's name ends
+in says which kind: `.mp4`, `.mov` with alpha, `.webm` with alpha, `.gif`.
+Every frame is the size of the first. A sketch is written by drawing it at
+one time after another:
+
+```python
+session = Session(Plays)
+save((session.frame(index / 30).draw("device") for index in range(90)), "plays.mp4", fps=30)
+```
+
+Limits: sound is neither read nor written. Of more than eight times of one
+video shown in one frame, a still shows each exactly, by a seek for each
+past the eighth, and a live frame shows some of them as the nearest time
+that is read. A video that runs backward seeks for every frame, so live it
+may show fewer of them. A live
+sketch loaded again for a changed `setup` opens its files again. A file
+replaced while it is open goes on as it was. `save` takes how finely to
+code from the size and the rate of the frames, and has no word for it.
 
 ## Another program's picture: `sigil.guest`
 
