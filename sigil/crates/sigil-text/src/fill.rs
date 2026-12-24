@@ -105,6 +105,9 @@ impl Paragraph {
         };
         let mut top = 0.0_f32;
         let mut empty = 0;
+        // How far down the page the last band stood from its place in the flow,
+        // which changes where the flow goes on somewhere else.
+        let mut away: Option<f32> = None;
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(widest);
         let done = |breaker: &BreakLines<'_, Ink>, pieces: &Option<Pieces<'_>>| {
@@ -141,10 +144,14 @@ impl Paragraph {
                 let mut needed = (0.0_f32, 0.0_f32);
                 let mut lines = 0;
                 let mut ended = false;
+                let page = flow.page_top(top);
                 let line_top = top + before + open.0;
                 opened_over = opened_over.max(open.0);
-                let page_top = flow.page_top(top) + before + open.0;
-                let deep = deep.unwrap_or_else(|| if own.is_some() { stretches.clone() } else { Vec::new() });
+                let page_top = page + before + open.0;
+                // Where that is past the end of the flow it stands out of the foot
+                // of a frame that is too short for it, at the head of that alone.
+                let at_head = away.is_none_or(|away| (page - top - away).abs() > 0.01);
+                let deep = deep.unwrap_or_else(|| if own.is_some() && at_head { stretches.clone() } else { Vec::new() });
                 for stretch in stretches {
                     if done(&breaker, &pieces) {
                         break;
@@ -210,6 +217,7 @@ impl Paragraph {
                         breaker.finish();
                         return false;
                     }
+                    away = Some(page - top);
                     top += self.line_margin.0 + height;
                     continue 'bands;
                 }
@@ -232,6 +240,7 @@ impl Paragraph {
                     open.1 = wanted.1 + self.step_over(open.0 + tallest + wanted.1);
                 }
                 empty = 0;
+                away = Some(page - top);
                 if let Some(initial) = own {
                     let indent = self.text_indent.of(true, round.initials[initial].paragraph == 0);
                     let from_the_right = pieces.as_ref().is_some_and(|pieces| pieces.right_to_left);

@@ -668,7 +668,9 @@ on beside it, unless it has an initial of its own, which stands below the foot o
 the first; and a text that ends there is as tall as the initial. One that is
 raised over the first line has that line lower by as much. In a flow it stands clear
 of what the flow cuts out over all its depth, moved in or down together with the
-first line, and a stretch on the other side of a shape is as long as it was. In a column it hangs from the head and
+first line, and a stretch on the other side of a shape is as long as it was. Where a
+frame has no room left for all of it, it starts the next, and stands out of the foot
+only of one that is too short for it from its head. In a column it hangs from the head and
 sinks across the columns, an upright character in the middle of those it is
 beside, and a letter that lies on its side with its capitals there. It is on the
 side the text reads from, past the indent, which the lines under the first have

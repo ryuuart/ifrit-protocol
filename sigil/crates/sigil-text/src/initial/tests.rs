@@ -4,7 +4,7 @@ use sigil_picture::kurbo::{Affine, Rect, Shape};
 use super::*;
 use crate::testing::{HAN, HAN_THEN_SANS, SANS, fonts, same_faces, with_face};
 use crate::{
-    Align, Block, Direction, Exclusions, HangingEnd, HangingPunctuation, OverEdge, ShapedParagraph, TextCase, TextDecorationLine,
+    Align, Block, Direction, Exclusions, Frames, HangingEnd, HangingPunctuation, OverEdge, ShapedParagraph, TextCase, TextDecorationLine,
     TextIndent, TextTransform, UnderEdge, Wrap,
 };
 
@@ -302,6 +302,38 @@ fn an_initial_as_wide_as_its_flow_leaves_none_of_the_text_unset() {
             }
         }
     }
+}
+
+#[test]
+fn an_initial_with_no_room_for_all_of_it_goes_to_the_next_frame() {
+    let text = "aaa bbb ccc ddd eee fff\nXaa bbb ccc ddd eee fff";
+    let own = Paragraph { width: None, ..paragraph(text, "3", &[24]) };
+    // Two lines of the first paragraph leave two in a frame, and one in it.
+    let places = |layout: &Layout| layout.lines.iter().map(|line| (line.left, line.top)).collect::<Vec<_>>();
+    let layout = own.layout_in(&mut fonts(), &mut Frames::columns(2, 130.0, 40.0, 10.0));
+    let room = 70.0 + THREE * 0.6;
+    assert_eq!((layout.overflow, layout.lines[2].text.start), (None, 24));
+    assert!(ink(&layout, 24).x0 > 70.0 && ink(&layout, 24).y1 <= 40.0);
+    for (found, expected) in places(&layout).into_iter().zip([(0.0, 0.0), (0.0, 10.0), (room, 0.0), (room, 10.0), (room, 20.0), (70.0, 30.0)]) {
+        assert!(near(found.0, expected.0) && near(found.1, expected.1), "{found:?} is not {expected:?}");
+    }
+    // With no frame after it, it is left unset.
+    let mut block = Block { width: 60.0, height: Some(40.0) };
+    let layout = own.layout_in(&mut fonts(), &mut block);
+    assert_eq!((layout.lines.len(), layout.height, layout.overflow), (2, 20.0, Some(24)));
+    // One that no frame has room for stands at the head of the next.
+    let mut frames = Frames::new();
+    frames.push(Exclusions::new(60.0, Some(40.0)), 0.0, 0.0);
+    frames.push(Exclusions::new(60.0, Some(20.0)), 100.0, 0.0);
+    frames.push(Exclusions::new(60.0, Some(20.0)), 200.0, 0.0);
+    for _ in 0..2 {
+        let layout = own.layout_in(&mut fonts(), &mut frames);
+        assert_eq!(layout.overflow, None);
+        assert_near(&layout.lines[2..].iter().map(|line| line.top).collect::<Vec<_>>(), &[0.0, 10.0, 0.0]);
+        assert_near(&lefts(&layout)[2..], &[100.0 + THREE * 0.6, 100.0 + THREE * 0.6, 200.0]);
+    }
+    let layout = paragraph(WORDS, "3", &[0]).layout_in(&mut fonts(), &mut Block { width: 60.0, height: Some(20.0) });
+    assert_eq!((layout.lines.len(), layout.lines[0].top), (2, 0.0));
 }
 
 #[test]
