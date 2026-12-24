@@ -26,6 +26,7 @@ from sigil import _native
 from sigil import color as colors
 from sigil import compositor
 from sigil._stops import CURRENT
+from . import following
 from . import fill as laid
 
 __all__ = ["CURRENT", "fills", "parts", "read", "several"]
@@ -74,8 +75,12 @@ def read(name: str, value):
             raise ValueError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}")
         return colors.in_range(f"'{name}'", numbers)
     if (isinstance(value, (_native.Gradient, _native.Image, _native.Pattern, compositor.Node)) or compositor.is_maker(value)
-            or (name in _LAID and (isinstance(value, laying.Laid) or callable(value)))):
+            or (name in _LAID and (isinstance(value, laying.Laid)
+                                   or callable(value) and value.__class__ not in following.LIVE))):
         return value
+    if value.__class__ in following.LIVE:
+        raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: an element follows a signal given it for a "
+                        f"declaration, itself or in a list or a dictionary, and none held by a value of another kind")
     if isinstance(value, laying.Laid) or callable(value):
         raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: a fill laid against the box is a fill's or a "
                         f"stroke's alone, since a border and a text's glyphs are not laid against a box")

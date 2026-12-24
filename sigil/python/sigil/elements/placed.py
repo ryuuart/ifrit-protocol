@@ -18,6 +18,7 @@ from . import outline as outlines
 from . import sheet as sheets
 from . import transform as transforming
 from .changing import Changing
+from .following import Following
 
 __all__ = ["Place", "Placed"]
 
@@ -89,10 +90,11 @@ class Placed:
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past",
-                 "_located", "_released", "_changing", "_leaving", "_pinned", "__weakref__")
+                 "_located", "_released", "_changing", "_leaving", "_pinned", "_following", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
-    #: it in all it holds.
+    #: it in all it holds. One given a signal or a computed stands here with
+    #: the value each held when the element was last stated.
     element: _Element
     parent: Placed | None
     children: list[Placed]
@@ -196,6 +198,10 @@ class Placed:
         # that takes it out of the flow.
         self._leaving = False
         self._pinned: dict = {}
+        # What keeps it as its live values are now, where the element was
+        # described with any: ``element`` is then the element with their
+        # present values.
+        self._following: Following | None = None
 
     @property
     def key(self) -> Any:
@@ -321,11 +327,15 @@ class Placed:
         where what the element passes down to it changed, and nothing else
         in the tree is visited. A later description given to the tree
         brings the element back to what that description says.
+
+        A signal or a computed given here is followed as one described is,
+        and any other value takes the place of one followed until then.
         """
         if self._released:
             _refuse_released("set")
         self._tree._refuse_while_busy("placed.set")
-        self._tree._restate(self, self.element.restated(content=content, **declared))
+        described = self.element if self._following is None else self._following.described
+        self._tree._restate(self, described.restated(content=content, **declared))
 
     def paint_own(self, graphics: Graphics) -> None:
         """Paints the element's box and what it shows, with the box's top left corner at the origin.

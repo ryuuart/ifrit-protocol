@@ -146,6 +146,43 @@ class Counting:
         self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
 ```
 
+**A sketch described once.** Where a description is given signals
+(`sigil.signals`), `update` has only to write them, and finds no element:
+the tree states again those that show what changed. A piece of the sketch is
+then a plain function that runs once. It holds what it works out as
+computeds of its own, and answers a description:
+
+```python
+from sigil import motion, sketch
+from sigil.elements import box, row, text
+from sigil.signals import computed, signal
+
+def meter(name, level):
+    """A name over a bar as long as a level, a signal or a computed from 0 to 1."""
+    reading = computed(lambda: f"{level():.0%}")
+    return box(
+        row(text(name), text(reading), justify_content="space-between"),
+        box(height=8, width=reading, fill=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
+        gap=6,
+    )
+
+@sketch(size=(640, 360))
+class Levels:
+    def setup(self):
+        self.left, self.right = signal(0.0), signal(0.0)
+        louder = computed(lambda: max(self.left(), self.right()))
+        return box(meter("Left", self.left), meter("Right", self.right), meter("Louder", louder),
+                   fill="#101820", ink="#e6edf3", padding=40, gap=24)
+
+    def update(self):
+        time = self.context.clock.time
+        self.left.set(motion.sine(time, 0, 1, period="3s"))
+        self.right.set(motion.sine(time, 0, 1, period="2s"))
+```
+
+What is there or not is no value, so a sketch whose elements come and go
+describes them again, from `draw` or with `self.context.tree.render`.
+
 A sketch with no `draw` shows `self.context.tree` whenever a description
 stands in it, by whichever way it came there, and the canvas otherwise.
 `setup` returns a description or nothing, and anything else is refused.
@@ -721,6 +758,85 @@ the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
 where `cargo build --release` in `sigil/engines/blitz` puts it in a
 checkout.
+
+## Values that change: `sigil.signals`
+
+A signal holds a value that is written. A computed is a value worked out
+from others by a function of no arguments, kept until something the
+function read has changed. Both are read by calling them, and reading one
+inside a computed's function is all it takes to depend on it:
+
+```python
+from sigil.signals import computed, signal
+
+level = signal(2)
+
+@computed                             # or computed(lambda: ...)
+def label():
+    return f"level {level()}"
+
+assert label() == "level 2"           # runs the function
+level.set(5)                          # runs nothing
+level.set(6)
+assert label() == "level 6"           # runs it once more, and not again until level changes
+```
+
+- **A write works nothing out.** `level.set(5)` marks what depends on the
+  signal as out of date. A computed out of date runs when it is next read,
+  so of several writes in a row the last is what it sees.
+- **A value equal to the one before is no change**, and nothing that
+  depends on it runs. Nor does anything where a computed comes to what it
+  was. A list altered in place and written again is the same list: write
+  another.
+- **What a computed depends on is what it read the last time it ran**, so a
+  branch not taken is not depended on. `level.peek()` reads without
+  depending.
+- **A computed only reads.** Writing a signal inside its function is
+  refused, and so is one that reads itself. What its function raises, each
+  read raises, until something it read changes.
+- **Nothing holds those that read it.** A computed is let go when its
+  author lets go of it.
+
+Signals belong to the thread that runs the sketch.
+
+Elements take both where a value goes, as *An element that follows a signal*
+tells. Whatever else keeps something worked out from a value (a meter that
+prints, a plot, a plug-in's drawing) follows the value the way the element
+tree does, by a `sigil.signals.Watcher`:
+
+```python
+from sigil.signals import Watcher, signal
+
+class Printed:
+    """What a value reads as, worked out again only after it changed."""
+
+    def __init__(self, source):
+        self.stale = True
+        self.watcher = Watcher(source, self.mark)
+
+    def mark(self):                   # told, inside the write
+        self.stale = True
+
+    def line(self):                   # asked, whenever the line is needed
+        if self.stale:
+            self.stale = False
+            self.kept = f"{self.watcher.read():.1f}"
+        return self.kept
+
+level = signal(1)
+printed = Printed(level)
+assert printed.line() == "1.0"
+level.set(2)
+assert printed.line() == "2.0"
+printed.watcher.close()
+```
+
+`Watcher(source, tell)` listens from the first `read()` on. At the next
+write that may have changed the value it calls `tell()`, once, and not again
+until it has been read again. `tell` is called inside the write, so it only
+marks something of its own and runs nothing an author wrote; a read or a
+write of a signal in it is refused. `close()` ends it, and one that is let go
+of is closed.
 
 ## Components: `sigil.elements`
 
@@ -2097,6 +2213,88 @@ time too. In a tree never told one, a tree or a page among them is as it was
 when it was last told a time itself, or shows what is stated, and any other
 maker is painted at 0. A still at a moment is the moment a run comes to, and in a
 frame where nothing changes the tree does no work for any of this.
+
+### An element that follows a signal
+
+A signal or a computed of `sigil.signals` stands where a value goes in a
+description. The element shows the value it has now, and when it changes
+the tree states that one element again, and nothing else is described or
+looked at:
+
+```python
+from sigil.elements import Tree, box, text
+from sigil.signals import computed, signal
+
+level = signal(0.2)
+
+tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
+tree.render([
+    text("Level ", computed(lambda: f"{level():.0%}"), key="reading"),
+    box(key="bar", height=12, width=computed(lambda: 400 * level()),
+        fill=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
+])
+level.set(0.9)
+assert tree.bounds("bar")[2] == 360
+assert tree.find("reading").shows == "Level 90%"
+```
+
+**Where one may go:**
+
+- for any declaration: a layout setting (`width`, `padding`), the paint
+  (`fill`, `opacity`, `rotate`), the type and ink (`size`, `ink`), and a name
+  that a kind of the sketch's own declares;
+- inside a list, a tuple or a dictionary of one: `border=(1, "solid",
+  colour)`, `padding=(gap, 0)`, `variables={"accent": colour}`;
+- for `classes`, or among the names in a list of them, where one that is
+  `None` is no class;
+- for what an element shows: `text(label)`, a part of a text or of a `span`,
+  what a span states, the picture of an `image`, the function of a `canvas`;
+- in `placed.set(fill=colour)`, for an element already mounted.
+
+A rule takes one through a variable, `rule(".card", fill=var("accent"))`,
+whose value the outermost element gives as `variables={"accent": colour}`.
+
+**What happens when it changes.** The write only marks the element, and runs
+no function of the sketch's. Before the tree next lays out or paints, or is
+told the time, each marked element is stated again once with its present
+values, however many of them were written and however often. It is stated as
+`placed.set` states it, so what a rule says of its new classes holds, its
+`transition` plays, a layout is told the setting changed, and where the tree
+is shown (as the sketch's own, by `image(tree)`, or worn by a world) the
+change shows. A computed that comes to the value it had states nothing.
+
+**Code that reads an element meets plain values.** `placed.own["level"]`,
+`placed.settings.width` and `placed.shows` answer what the signal held when
+the element was last stated, so a kind, a layout or a paint step of a
+sketch's own is written as if no signal existed.
+
+**Described again,** an element given the same signal in the same place is
+unchanged, and goes on following it. Any other value given there, live or
+plain, by a description or by `placed.set`, takes its place. An element that
+leaves follows nothing from then on, and shows what it showed while its
+`ending_style` plays.
+
+**A value it cannot take** is refused when the element is stated, with the
+element, the declaration and the signal named, and so is a computed whose
+function raises. The error comes out of what asked: the paint, `tree.bounds`,
+`tree.update`. The element keeps the value it had, and the next change is
+read as any other.
+
+**What is not live:**
+
+- *A function.* `fill=lambda width, height: ...` is a paint worked out from
+  the box's size, and `paint=` is a list of steps; neither is run again
+  because something it read has changed. Wrap what is to be followed:
+  `fill=computed(lambda: ...)`.
+- *Children.* A signal is not a child, and `box(items)` for a signal of a
+  list is refused. A list that grows is described again, with each child
+  keyed, and its children may follow signals.
+- *What is said once*: a `key`, a `sheet`, a rule's own declarations, the
+  steps of `paint=`, the options of a text (`wrap`, `move`), the fields of a
+  `layout=` object, the stops of a gradient and the parts of a `Stroke` or a
+  `Shadow`, and what a `Tree` is made with. A computed that answers the whole
+  gradient or shadow is followed: `fill=computed(lambda: linear(low(),
+  "#000000"))`.
 
 ### The house's pieces: `sigil.kit`
 

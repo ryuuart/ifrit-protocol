@@ -26,9 +26,10 @@ from typing import Iterable, Iterator
 from sigil import color as colors
 from sigil import _length as lengths
 from sigil.text import STYLE
+from . import following
 from .style import in_units, read
 
-__all__ = ["STATES", "Span", "flat", "resolved", "span", "unresolved"]
+__all__ = ["STATES", "Span", "bound", "flat", "resolved", "sources", "span", "unresolved"]
 
 # What is of the lines of a whole text, which no stretch of it states.
 _WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"})
@@ -51,9 +52,12 @@ class Span:
     and bytes are refused, as an element's children are. A span inside a
     span has what the outer one states wherever it states nothing
     itself. ``ink`` is a colour.
+
+    A part, and what the span states, may be a signal or a computed, whose
+    present value the text that shows the span has in its place.
     """
 
-    __slots__ = ("parts", "style", "_unresolved")
+    __slots__ = ("parts", "style", "_unresolved", "_follows")
 
     def __init__(self, *parts, **style):
         self.parts = tuple(_parts(parts))
@@ -64,7 +68,7 @@ class Span:
             if name not in STATES:
                 raise TypeError(f"a span states type and ink, and '{name}' is neither: "
                                 f"use one of {', '.join(sorted(STATES))}")
-            if name == "ink" and value is not None:
+            if name == "ink" and value is not None and value.__class__ not in following.LIVE:
                 try:
                     colors.rgba(value)
                 except (TypeError, ValueError) as problem:
@@ -72,15 +76,23 @@ class Span:
         self.style = {name: read(name, value) for name, value in style.items() if value is not None} if style else {}
         # Whether this span, or one inside it, states an em or a rem: a
         # length read as one is kept as the text it was written in.
-        unresolved = False
+        unresolved = follows = False
         if self.style:
             for name in _LENGTHS:
                 if lengths.unresolved(self.style.get(name)):
                     unresolved = True
+            for value in self.style.values():
+                if value.__class__ in following.LIVE:
+                    follows = True
         for part in self.parts:
-            if isinstance(part, Span) and part._unresolved:
-                unresolved = True
+            if part.__class__ is not str:
+                if isinstance(part, Span):
+                    unresolved, follows = unresolved or part._unresolved, follows or part._follows
+                elif part.__class__ in following.LIVE:
+                    follows = True
         self._unresolved = unresolved
+        # Whether a signal or a computed is in it, itself or in a span inside it.
+        self._follows = follows
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Span) and (self.parts, self.style) == (other.parts, other.style)
@@ -109,8 +121,11 @@ def _unordered(value) -> str:
     return "a dict or a set holds nothing in an order, so a list of its keys or values is given instead"
 
 
-def _parts(parts) -> Iterator["str | Span"]:
-    """Parts as given: lists and generators opened, ``None``, ``True`` and ``False`` dropped, numbers written out."""
+def _parts(parts) -> Iterator:
+    """Parts as given: lists and generators opened, ``None``, ``True`` and ``False`` dropped, numbers written out.
+
+    What is left are strings, spans, and signals and computeds as they are.
+    """
     for part in parts:
         if isinstance(part, (str, Span)):
             yield part
@@ -122,6 +137,8 @@ def _parts(parts) -> Iterator["str | Span"]:
             raise TypeError(f"a part of a text is a string, a number or a span, not {part!r}: {_unordered(part)}")
         elif isinstance(part, Iterable):
             yield from _parts(part)
+        elif part.__class__ in following.LIVE:
+            yield part
         else:
             raise TypeError(f"a part of a text is a string, a number or a span, not {part!r}")
 
@@ -156,6 +173,25 @@ def flat(content) -> tuple[str, tuple[tuple[int, int, dict], ...]]:
 
     walk(content, 0)
     return ("".join(pieces), tuple(stretch for stretch in stretches if stretch is not None))
+
+
+def sources(content: Span) -> Iterator:
+    """The signals and computeds in a span and the spans inside it, each as often as it stands there."""
+    for part in content.parts:
+        if isinstance(part, Span):
+            yield from sources(part)
+        else:
+            yield from following.sources(part)
+    yield from following.sources(content.style)
+
+
+def bound(content: Span, values: Mapping) -> Span:
+    """A span with what ``values`` has for each signal and computed in its place."""
+    if not content._follows:
+        return content
+    return Span(*(bound(part, values) if isinstance(part, Span) else following.bound(part, values)
+                  for part in content.parts),
+                **{name: following.bound(value, values) for name, value in content.style.items()})
 
 
 def unresolved(content) -> bool:

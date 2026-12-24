@@ -18,11 +18,13 @@ remembers the cards it made gives every other card as the very element
 of the frame before (``remembered parts``), changes one fill, one card's turn and fade or its
 width, or every text; or, with no new description, states one fill anew
 with ``placed.set``, always the first card's or each card's in turn, a
-different one every frame, or moves one element by its offset. The card
-whose width changes does not shrink, so its row has it at the width it states.
+different one every frame, moves one element by its offset, or writes the
+signal that one card's fill or one text follows (``a live fill``, ``a live
+text``), whose element the tree states again as it lays out. The card whose
+width changes does not shrink, so its row has it at the width it states.
 After a few frames of warm-up, every stage of a frame is timed apart:
 building the description (``describe``), ``tree.render`` (for the
-cases with no description, the ``set`` or the offset in its place),
+cases with no description, the ``set``, the offset or the write in its place),
 ``tree.lay_out`` and ``tree.paint``. The table gives the median of each
 stage over the frames, the median of the whole frame and the frame below
 which nineteen in twenty fall (``p95``), in microseconds, and the counts
@@ -64,6 +66,7 @@ import time
 import sigil
 from sigil import Frame, Session, compositor
 from sigil.elements import Shadow, Tree, box, row, rule, text
+from sigil.signals import signal
 
 SHEET = [
     rule(":root", size="10pt", ink="#e6edf3"),
@@ -131,6 +134,28 @@ def in_turn(first, number):
     return rows[line].children[column]
 
 
+def live_fill():
+    """A case that writes the signal the first card's fill follows from the first frame on."""
+    fill = signal(ink(0))
+
+    def case(number, first):
+        if number == 0:
+            first.set(fill=fill)
+        fill.set(ink(number))
+    return case
+
+
+def live_text():
+    """A case that writes the signal a text of the first card shows from the first frame on."""
+    words = signal("signal")
+
+    def case(number, first):
+        if number == 0:
+            first.children[1].set(content=words)
+        words.set(f"signal {number}")
+    return case
+
+
 def cases(scene, rows, columns):
     """Each case of a scene by name: the very description rendered every frame, or a function of the frame's number and
     the first card mounted.
@@ -142,7 +167,8 @@ def cases(scene, rows, columns):
         return {doing: lambda number, first, step=step: first.parent.parent.set(translate_y=-step * number)
                 for doing, step in (("scrolled", 1), ("scrolled between", 0.37))}
     if scene in (boxes, panels):
-        return {"set a fill": lambda number, first: first.set(fill=ink(number))}
+        return {"set a fill": lambda number, first: first.set(fill=ink(number)),
+                "a live fill": live_fill()}
 
     def one_text(number):
         """The label of each card: the frame's number on the first."""
@@ -161,6 +187,8 @@ def cases(scene, rows, columns):
         "one width": lambda number, first: cards(rows, columns, first={"width": 96 + number % 8, "flex_shrink": 0}),
         "every text": lambda number, first: cards(rows, columns, lambda line, column: f"{line}.{column} {number}"),
         "set a fill": lambda number, first: first.set(fill=ink(number)),
+        "a live fill": live_fill(),
+        "a live text": live_text(),
         "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
         "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(fill=ink(number)),
     }

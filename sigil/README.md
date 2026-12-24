@@ -588,6 +588,7 @@ and drops their machinery:
 | passes, feedback and shader effects over finished frames | `sigil.compositor` over `sigil-compositor` |
 | another program's picture as a texture a sketch draws with | `sigil.guest` over `sigil-syphon` |
 | motion as functions of time on the caller's clock | `sigil.motion` |
+| a value that knows what reads it, so that a change reaches only that | `sigil.signals`, followed by the elements of `sigil.elements` |
 | one sketch contract, hosted live, headless and against plates | `sigil.sketch`, `sigil.session`, `sigil.live`, `sigil.plates` |
 | resource access and image meaning | Python's own libraries, through `sigil.io` |
 

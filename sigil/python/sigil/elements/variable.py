@@ -25,9 +25,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Callable
 
+from .following import LIVE
 from .held import held
 
-__all__ = ["NONE", "UNSET", "Var", "bound", "holds", "in_force", "stated", "var"]
+__all__ = ["FOLLOWS", "NONE", "TAKES", "UNSET", "Var", "bound", "holds", "in_force", "stated", "var"]
 
 #: The variables in force where no element states any.
 NONE: Mapping = MappingProxyType({})
@@ -35,6 +36,9 @@ NONE: Mapping = MappingProxyType({})
 #: What a value comes to that takes a variable with no value and no fallback, and what a declaration is that an
 #: element takes back for a moment of its own.
 UNSET = object()
+
+#: What :func:`holds` answers of a value that takes a variable, and of one a signal or a computed is in.
+TAKES, FOLLOWS = 1, 2
 
 # A name as CSS writes one after its two hyphens, or as Python writes one.
 _NAME = re.compile(r"[^\W\d][\w-]*")
@@ -49,6 +53,9 @@ class Var:
 
     def __post_init__(self):
         _named("var", self.name)
+        if holds(self.fallback) == FOLLOWS:
+            raise TypeError(f"'var' takes a fallback that stays as it is, not {self.fallback!r}: give the variable the "
+                            f"signal where an element states its 'variables'")
         object.__setattr__(self, "fallback", held(self.fallback))
 
 
@@ -79,13 +86,26 @@ def stated(name: str, value) -> Mapping:
     return held(dict(value))
 
 
-def holds(value) -> bool:
-    """Whether a value takes a variable, itself or in a list or a dictionary in it."""
+def holds(value) -> int:
+    """Whether a value is to be read only where the element is placed, itself or for what a list or a dictionary in it holds.
+
+    It is :data:`FOLLOWS` where a signal or a computed is in it, else
+    :data:`TAKES` where it takes a variable, and else 0.
+    """
     if value.__class__ is Var:
-        return True
+        return TAKES
     if isinstance(value, tuple):
-        return any(holds(part) for part in value)
-    return value.__class__ is MappingProxyType and any(holds(part) for part in value.values())
+        parts = value
+    elif value.__class__ is MappingProxyType:
+        parts = value.values()
+    else:
+        return FOLLOWS if value.__class__ in LIVE else 0
+    found = 0
+    for part in parts:
+        one = holds(part)
+        if one > found:
+            found = one
+    return found
 
 
 def bound(value, find: Callable[[str], object]):

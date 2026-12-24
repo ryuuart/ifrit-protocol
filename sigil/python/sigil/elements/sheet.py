@@ -38,7 +38,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Iterable, Iterator
 
-from . import border, covering, style, transition
+from . import border, covering, following, style, transition
 from .asked import changeable, live
 from .clean import same
 from .held import held
@@ -73,6 +73,10 @@ class Rule:
                                 f"not a declaration a rule states: {style._GIVEN[name]}")
             if value is None:
                 continue
+            if following.holds(value):
+                raise TypeError(f"in the rule '{selector}': '{name}' takes a value that stays as it is, not {value!r}: "
+                                f"have the rule take a variable, var('...'), and give the variable the signal where an "
+                                f"element states its 'variables'")
             try:
                 read[name] = style.read(name, held(value))
             except (TypeError, ValueError) as problem:

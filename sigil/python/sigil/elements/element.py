@@ -9,11 +9,13 @@ it mounted as saying nothing new, of itself or of anything in it.
 
 from __future__ import annotations
 
+import dataclasses
 from types import MappingProxyType, MethodType
 from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
 
 from sigil.glyphs import Move, Piece
-from . import border, covering, style, transition, variable
+from . import border, covering, following, style, transition, variable
+from . import span as spans
 from .asked import live, told
 from .clean import same
 from .held import held, typed, without
@@ -61,6 +63,11 @@ class Element:
     ``None`` for a declaration says nothing, as if it had not been
     written, so what a rule or the element it is in states shows.
 
+    A signal or a computed of :mod:`sigil.signals` may be given for a
+    declaration or a part of one, for ``classes`` or a name among them, and
+    for ``content``: a tree has its present value there, and states the
+    element again when that changes. The element itself holds the signal.
+
     A declaration that is neither the kind's own nor type and ink is a
     setting of the layout that will place the element, kept in
     ``settings`` as written, a list as a tuple. ``layout`` takes the same
@@ -93,6 +100,8 @@ class Element:
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
                    key, paint, layout, classes, sheet)
+        if content is not None and _is_live(content):
+            _following(self)
 
     # What the element states is held in dicts of its own that the package
     # reads and never writes, and is answered in a copy that refuses to be
@@ -142,11 +151,14 @@ class Element:
                 raise TypeError(f"'content' is what an element shows, and a {self.kind.name} shows nothing of its own: "
                                 f"what is in it is its children, which are given where it is described, or changed "
                                 f"one by one with their own placed.set")
-            if self.kind is IMAGE:
-                IMAGE.natural(content)
+            if not _is_live(content):
+                _shows(self.kind, content)
         classes = declared.pop("classes", self.classes)
         sheet = declared.pop("sheet", self.sheet)
-        declared = transition.expanded(border.expanded(declared))
+        if _SEVERAL.isdisjoint(declared) or not any(map(following.holds, declared.values())):
+            declared = transition.expanded(border.expanded(declared))
+        else:
+            declared = _spread(declared, True)
         layout = self._typed
         if layout is not None:
             layout = without(layout, {each for name, value in declared.items() if value is None
@@ -278,6 +290,115 @@ class _Made(Element):
                              f"describe another, or restate a mounted one with placed.set")
 
 
+class _Following(_Made):
+    """An element once it is made that is given a signal or a computed, which is held where its value goes.
+
+    A tree never mounts one: it mounts what :meth:`_present` answers, and
+    knows by this class that there is something to follow.
+    """
+
+    __slots__ = ()
+
+    def _followed(self) -> dict:
+        """Each signal and computed the element is given, with the names it is given for, as they were written."""
+        given = [(value.name if value.__class__ is following.Part else name, following.sources(value))
+                 for name, value in self._declared.items()]
+        given.append(("classes", following.sources(self.classes)))
+        given.append(("content", spans.sources(self.content) if isinstance(self.content, Span)
+                      else following.sources(self.content)))
+        found: dict = {}
+        for name, followed in given:
+            for source in followed:
+                found.setdefault(source, {})[name] = None
+        return found
+
+    def _present(self, values: Mapping) -> Element:
+        """The element that is described with what ``values`` has for each signal and computed in its place.
+
+        It is told apart from one that was described so by what it stands
+        for, and equals, as a whole, whatever equals this one.
+        """
+        content = self.content
+        if content is not None and _is_live(content):
+            content = spans.bound(content, values) if isinstance(content, Span) else values[content]
+            if self.kind is TEXT:
+                content = _worded(content if isinstance(content, Span) else Span(content))
+            _shows(self.kind, content)
+        present = _described(_new(Element), self.kind, self.children, content, self.options,
+                             {name: following.bound(value, values) for name, value in self._declared.items()},
+                             self.key, self.painters, self._typed, _named(self.classes, values), self.sheet)
+        object.__setattr__(present, "_whole", self._whole)
+        object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])
+        return present
+
+    def __repr__(self) -> str:
+        if isinstance(self.classes, frozenset):
+            return super().__repr__()
+        key = "" if self.key is None else f" key={self.key!r}"
+        return f"<{self.kind.name} classes={self.classes!r}{key} with {len(self.children)} children>"
+
+
+def _following(element: Element) -> Element:
+    """An element just made, as one that is given something to follow."""
+    object.__setattr__(element, "__class__", _Following)
+    return element
+
+
+def _is_live(content) -> bool:
+    """Whether what an element shows is a signal or a computed, or text with one in it."""
+    return content.__class__ in following.LIVE or content.__class__ is Span and content._follows
+
+
+def _shows(kind: Kind, content) -> None:
+    """Refuses content that an element of one of the package's own kinds cannot show."""
+    if kind is IMAGE:
+        IMAGE.natural(content)
+    elif kind is CANVAS and not callable(content):
+        raise TypeError("canvas takes a function of a graphics")
+
+
+def _named(classes, values: Mapping):
+    """An element's classes with those that are live as they are now: each names any number of them, or with ``None`` none."""
+    if isinstance(classes, frozenset):
+        return classes
+    if classes.__class__ in following.LIVE:
+        return values[classes]
+    return frozenset().union(*(class_names(values[each] if each.__class__ in following.LIVE else (each,))
+                               for each in classes))
+
+
+def _several(name: str, value) -> dict:
+    """What one declaration that states several states each of them as; each ``None`` where it is ``None``."""
+    return transition.expanded(border.expanded({name: value}))
+
+
+def _spread(declared: dict, taking: bool = False) -> dict:
+    """Declarations with something to follow among them, with each that states several named by those it states.
+
+    What a signal comes to is not known here, and ``None`` would say
+    nothing, so no side's is left out for one of every side stated after it:
+    the declarations stand in the order they were written, and are read so
+    once each has its value. With ``taking`` a ``None`` among them, which
+    takes a declaration back, is kept.
+    """
+    stated: dict = {}
+    for name, value in declared.items():
+        if value is None and not taking:
+            continue
+        if name not in _SEVERAL:
+            each = {name: value}
+        elif following.holds(value):
+            value = held(value)
+            each = {one: following.Part(_several, name, value, index) for index, one in enumerate(_several(name, None))}
+        else:
+            each = _several(name, value)
+        for one, part in each.items():
+            # Taken out first, since the last to state it says where it stands.
+            stated.pop(one, None)
+            stated[one] = part
+    return stated
+
+
 # An element is made empty by this, so that a maker's keywords are gathered in one dict and not in a second.
 _new = object.__new__
 
@@ -291,6 +412,8 @@ _COMPARED = frozenset({str, Span, MethodType, type(None)})
 _HELD = frozenset({"self", "kind", "children", "content", "options"})
 # Those, and the declarations that state others or say something of them.
 _ASIDE = _HELD | border.JOINED | {"transition"}
+# The declarations that state several others in one value.
+_SEVERAL = border._WHOLE.keys() | {"transition"}
 
 
 def _described(element: Element, kind: Kind, children: tuple | None, content, options, declared: dict,
@@ -313,6 +436,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
             layout = declared.pop("layout")
         if "sheet" in declared:
             sheet = declared.pop("sheet")
+    # What it becomes once it is made.
+    made = _Made
     # Whether every keyword left is a declaration that says nothing of another.
     plain = not declared or _ASIDE.isdisjoint(declared)
     if not plain and not _HELD.isdisjoint(declared):
@@ -324,7 +449,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # Children that are all elements are held in the tuple they were given in.
     if children:
         for child in children:
-            if child.__class__ is not _Made:
+            if child.__class__ is not _Made and child.__class__ is not _Following:
                 gathered: list = []
                 _gather(children, gathered)
                 children = tuple(gathered)
@@ -338,7 +463,21 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                             f"not {key!r}") from None
     element.key = key
     # The class names the element carries, as a set.
-    element.classes = _NO_CLASSES if classes is None else class_names(classes)
+    if classes is None:
+        element.classes = _NO_CLASSES
+    else:
+        try:
+            element.classes = class_names(classes)
+        except (TypeError, ValueError):
+            if isinstance(classes, (set, frozenset)):
+                classes = tuple(classes)
+            if not following.holds(classes):
+                raise
+            # Those that are not live are read, and refused, here.
+            if classes.__class__ not in following.LIVE:
+                class_names([each for each in classes if each.__class__ not in following.LIVE])
+                classes = tuple(classes)
+            element.classes, made = classes, _Following
     # The sheet given to the element, or ``None``.
     element.sheet = None if sheet is None else Sheet.of(sheet)
     # The steps that paint the element, or ``None`` for the usual ones.
@@ -360,14 +499,31 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     asked = None
     if declared or layout is not None:
         if not plain:
-            declared = transition.expanded(border.expanded(declared, False), False)
+            written = declared
+            try:
+                declared = transition.expanded(border.expanded(declared, False), False)
+            except (TypeError, ValueError):
+                if not any(map(following.holds, written.values())):
+                    raise
+                declared = _spread(written)
         # Every declaration as it was written, one that states three named by the three.
         element._declared = declared
         settings, own, inherited, relative, simple, element._varies = style.declarations(kind, declared, layout)
         if not simple:
+            if element._varies == variable.FOLLOWS:
+                made = _Following
+                if not plain:
+                    element._declared = declared = _spread(written)
+                    settings, own, inherited = style.declarations(kind, declared, layout)[:3]
             asked = live(declared) or None
+            if made is _Following and not plain:
+                # Of these the order says which stands.
+                asked = [*(asked or ()), tuple(declared)]
         if layout is not None:
             asked = [*(asked or ()), *live(settings)] or None
+            if element._varies == variable.FOLLOWS:
+                _refuse_live({each.name: getattr(layout, each.name) for each in dataclasses.fields(layout) if each.init},
+                             f"is a setting of a {type(layout).__name__}, which stays as it is")
         # A layout given as an object may state one side's border beside every side's.
         if not plain or layout is not None:
             settings = border.settled(settings, own)
@@ -378,7 +534,10 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         element._declared = element._settings = element._own = element._inherited = style.NOTHING
         element._unresolved, element._varies = isinstance(content, Span) and content._unresolved, False
     if options is not None and options is not _TEXT_AS_UNASKED:
-        asked = [*(asked or ()), *live(options)] or None
+        given = live(options)
+        if given:
+            _refuse_live(options, f"is given to {kind.name}(...) where it is described, and stays as it is")
+        asked = [*(asked or ()), *given] or None
     if element.sheet is not None and element.sheet._changeable:
         asked = [*(asked or ()), *element.sheet._live()]
     element._asked = asked
@@ -394,8 +553,16 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                       element.painters and [told(step) for step in element.painters],
                       [child._whole for child in children] if children else None)
     # Made: from here on it refuses to change.
-    element.__class__ = _Made
+    element.__class__ = made
     return element
+
+
+def _refuse_live(given: Mapping, why: str) -> None:
+    """Refuses a signal or a computed among values nothing follows, naming it and saying ``why``."""
+    for name, value in given.items():
+        if following.holds(value):
+            raise TypeError(f"'{name}' {why}, not {value!r}: a signal is given for a declaration by its own name, for "
+                            f"'classes' or for what the element shows")
 
 
 def _steps(paint) -> tuple[Step, ...] | None:
@@ -406,6 +573,9 @@ def _steps(paint) -> tuple[Step, ...] | None:
     if steps is None or not all(callable(step) for step in steps):
         raise TypeError(f"'paint' takes a function of a graphics and the placed element, or a list of them, "
                         f"not {paint!r}")
+    if any(step.__class__ in following.LIVE for step in steps):
+        raise TypeError(f"'paint' takes the steps an element is painted by, which stay as they are, not {paint!r}: a "
+                        f"step reads what the element states")
     return steps
 
 
@@ -423,6 +593,11 @@ def _gather(children, gathered: list) -> None:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
         elif isinstance(child, Iterable):
             _gather(child, gathered)
+        elif child.__class__ is _Following:
+            gathered.append(child)
+        elif child.__class__ in following.LIVE:
+            raise TypeError(f"a child is an element, text or a list of them, not {child!r}: text(...) shows the value of "
+                            f"a signal, and children that change are described again")
         else:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
 
@@ -490,10 +665,9 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     if len(parts) == 1 and parts[0].__class__ is str:
         content = parts[0]
     else:
-        spanned = Span(*parts)
-        string, stretches = flat(spanned)
-        # Text no span sets apart is its string, however many parts it was written in.
-        content = spanned if stretches else string
+        content = Span(*parts)
+        if not content._follows:
+            content = _worded(content)
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0.0
                                     and indent is not False and hanging is False and writing_mode == "horizontal-tb"
@@ -501,8 +675,14 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
                                     and move is None and by == "glyphs")
                else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
                                                   paragraph_spacing, move, by)))
-    return _described(_new(Element), TEXT, None, content, options, declared,
-                      paint=declared.pop("paint", None))
+    element = _described(_new(Element), TEXT, None, content, options, declared, paint=declared.pop("paint", None))
+    return _following(element) if content.__class__ is Span and content._follows else element
+
+
+def _worded(spanned: Span) -> str | Span:
+    """What a text shows of parts gathered in a span: their string, however many they are, where no span sets one apart."""
+    string, stretches = flat(spanned)
+    return spanned if stretches else string
 
 
 # What a text is set by when its call states nothing of how.
@@ -518,6 +698,8 @@ def canvas(draw: Callable, *, paint: Step | Sequence[Step] | None = None, **decl
     the ink, and it sets text in the family, the size and the rest that a
     text there would have. Everything else is as a new graphics has it.
     """
+    if draw.__class__ in following.LIVE:
+        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint=paint))
     if not callable(draw):
         raise TypeError("canvas takes a function of a graphics")
     return _described(_new(Element), CANVAS, None, draw, None, declared, paint=paint)
@@ -536,6 +718,8 @@ def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> 
     element declares. A file or an array is read with
     :func:`sigil.io.image`, and anything else is refused here.
     """
+    if source.__class__ in following.LIVE:
+        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint=paint))
     IMAGE.natural(source)
     return _described(_new(Element), IMAGE, None, source, None, declared, paint=paint)
 

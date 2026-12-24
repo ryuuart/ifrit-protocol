@@ -515,7 +515,7 @@ def read(name: str, value):
     return _reading(name, value)[0] if name in READ else value
 
 
-def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool, bool, bool]:
+def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tuple[dict, dict, dict, bool, bool, int]:
     """An element's keyword arguments sorted into layout settings, own and inherited declarations.
 
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
@@ -531,12 +531,15 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     is false because ``given`` was held and read already, as a rule's
     declarations are. Answered after the three are whether one of them,
     once read, holds an em or a rem, whether every one was given as a
-    value of :data:`SIMPLE`, and whether one states variables or takes
+    value of :data:`SIMPLE`, and what is known only where the element is
+    placed: 0 for nothing, :data:`~sigil.elements.variable.FOLLOWS` where one
+    holds a signal or a computed, which is left as it is, and else
+    :data:`~sigil.elements.variable.TAKES` where one states variables or takes
     one, so that :func:`bound` has something to do.
     """
     # Each is a dict of its own from the first declaration it holds.
     settings = own = inherited = NOTHING
-    relative, simple, varies, silent = False, True, False, False
+    relative, simple, varies, silent = False, True, 0, False
     if typed is not None:
         for field in dataclasses.fields(typed):
             value = getattr(typed, field.name) if field.init else None
@@ -544,7 +547,9 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 if settings is NOTHING:
                     settings = {}
                 settings[field.name] = value
-                varies = varies or variable.holds(value)
+                late = variable.holds(value)
+                if late > varies:
+                    varies = late
     declares = kind.declares
     for name, value in given.items():
         if value is None:
@@ -568,16 +573,19 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 simple = False
                 if reading:
                     given[name] = value = held(value)
-                varies = varies or variable.holds(value)
+                late = variable.holds(value)
+                if late > varies:
+                    varies = late
             settings[name] = value
             continue
         if value.__class__ not in SIMPLE:
             simple = False
             if reading:
                 given[name] = value = held(value)
-            if name == "variables" or variable.holds(value):
-                varies = True
-                if name not in _PARTED:
+            late = variable.holds(value)
+            if late or name == "variables":
+                varies = max(varies, late, variable.TAKES)
+                if name not in _PARTED or late == variable.FOLLOWS:
                     declared[name] = value
                     continue
         if name in READ:
