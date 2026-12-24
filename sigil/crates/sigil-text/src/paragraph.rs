@@ -12,7 +12,7 @@ use parley::{
 use sigil_core::Color;
 
 use crate::Kinsoku;
-use crate::adjust::Adjustments;
+use crate::adjust::{Adjustments, EdgeMarks};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
@@ -400,7 +400,7 @@ impl Paragraph {
                 layout
             }
             Breaking::Parley => hand.shaped(self, fonts, |shaped| {
-                if shaped.is_adjusted() {
+                if shaped.is_adjusted(self.width) {
                     self.layout_adjusted(shaped)
                 } else {
                     self.read(shaped.lines(self))
@@ -421,17 +421,24 @@ impl Paragraph {
     /// What `set` came to, once its lines are broken, with those justified
     /// that Parley does not justify.
     pub(crate) fn read(&self, set: &parley::Layout<Ink>) -> Layout {
-        self.read_adjusted(set, &Adjustments::default())
+        self.read_adjusted(set, &Adjustments::default(), &[])
     }
 
     /// [`Paragraph::read`] of text whose lines were broken to be given the
-    /// `adjustments`, with them given.
-    pub(crate) fn read_adjusted(&self, set: &parley::Layout<Ink>, adjustments: &Adjustments) -> Layout {
+    /// `adjustments`, with them given, and to the `marks` at the edges of
+    /// each line what is due to them.
+    pub(crate) fn read_adjusted(
+        &self,
+        set: &parley::Layout<Ink>,
+        adjustments: &Adjustments,
+        marks: &[EdgeMarks],
+    ) -> Layout {
         let mut layout = Layout::read(set, &self.text);
         let mut given = vec![0.0; layout.lines.len()];
         if !adjustments.is_empty() {
             for (line, given) in given.iter_mut().enumerate() {
-                *given = adjustments.give(&mut layout, line, set.is_rtl());
+                let marks = marks.get(line).copied().unwrap_or_default();
+                *given = adjustments.give(&mut layout, line, marks, set.is_rtl());
             }
         }
         if self.opens_characters() {
@@ -461,14 +468,15 @@ impl Paragraph {
             };
         }
         let hyphens = self.hyphens(&mut set, context, scratch);
+        let halves = self.halves(&mut set, context, scratch);
         if self.stands() {
             inline::center_in_column(&mut set, &self.inline_boxes);
         }
-        (set, Adjustments::new(kerns, hyphens))
+        (set, Adjustments::new(kerns, hyphens, halves))
     }
 
     /// The text shaped, with its letter spacing where it is `spaced`.
-    fn shape_spaced(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>, spaced: bool) -> parley::Layout<Ink> {
+    pub(crate) fn shape_spaced(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>, spaced: bool) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
         // Parley lets a line break beside any object unless told otherwise,
         // where a joiner stands too.

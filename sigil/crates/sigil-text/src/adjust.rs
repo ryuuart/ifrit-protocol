@@ -21,23 +21,60 @@ pub(crate) struct Kern {
     pub by: f32,
 }
 
+/// A full-width mark that is another width at the edge of a line than it is
+/// shaped at, for a line may end and start where it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Half {
+    /// The byte the mark starts at.
+    pub at: usize,
+    /// How much of its width is its blank half.
+    pub by: f32,
+    /// Whether it was shaped without that half, for the mark beside it.
+    pub halved: bool,
+}
+
+/// What the marks at the two edges of one line are given of their blank
+/// halves, or lose when below zero, each by the byte it starts at.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct EdgeMarks {
+    pub start: Option<(usize, f32)>,
+    pub end: Option<(usize, f32)>,
+}
+
+impl EdgeMarks {
+    pub(crate) fn width(self) -> f32 {
+        [self.start, self.end].into_iter().flatten().map(|(_, by)| by).sum()
+    }
+}
+
 /// Everything the lines of one shaped text are given. Empty for most texts,
 /// whose lines Parley then breaks and places by itself.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Adjustments {
-    /// Both in the order of the text.
+    /// All in the order of the text.
     kerns: Vec<Kern>,
     hyphens: Vec<Hyphen>,
+    halves: Vec<Half>,
 }
 
 impl Adjustments {
-    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>) -> Self {
+    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>, halves: Vec<Half>) -> Self {
         kerns.sort_by_key(|kern| kern.between);
-        Self { kerns, hyphens }
+        Self { kerns, hyphens, halves }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.kerns.is_empty() && self.hyphens.is_empty()
+        self.kerns.is_empty() && self.hyphens.is_empty() && self.halves.is_empty()
+    }
+
+    /// Whether lines that end only where the text says so are given nothing.
+    pub(crate) fn is_for_breaks_alone(&self) -> bool {
+        self.kerns.is_empty()
+    }
+
+    /// The mark at a byte, where it is one that changes at a line's edge.
+    pub(crate) fn half_at(&self, at: usize) -> Option<Half> {
+        self.halves.binary_search_by_key(&at, |half| half.at).ok().map(|found| self.halves[found])
     }
 
     pub(crate) fn kerns(&self) -> &[Kern] {
@@ -65,16 +102,21 @@ impl Adjustments {
     }
 
     /// Gives the line at `index` of `layout` what is due to the bytes it
-    /// holds, and says how much wider that leaves it. The line grows to the
-    /// right, so it is aligned as one that much narrower.
-    pub(crate) fn give(&self, layout: &mut Layout, index: usize, right_to_left: bool) -> f32 {
+    /// holds and to the `marks` at its edges, and says how much wider that
+    /// leaves it. The line grows to the right, so it is aligned as one that
+    /// much narrower.
+    pub(crate) fn give(&self, layout: &mut Layout, index: usize, marks: EdgeMarks, right_to_left: bool) -> f32 {
         let (text, before) = (layout.lines[index].text.clone(), layout.lines[index].width);
         if let Some(hyphen) = self.hyphen_after(&text) {
             layout.end_in(index, hyphen, right_to_left);
         }
-        let kerns = self.kerns_within(&text);
-        if !kerns.is_empty() {
-            layout.widen(index, kerns.iter().map(|kern| (kern.left, kern.by)).collect());
+        let mut rooms: Vec<(usize, f32)> = self.kerns_within(&text).iter().map(|kern| (kern.left, kern.by)).collect();
+        rooms.extend([marks.start, marks.end].into_iter().flatten());
+        if !rooms.is_empty() {
+            layout.widen(index, rooms);
+        }
+        if let Some((at, by)) = marks.start {
+            layout.move_mark(index, at, by);
         }
         layout.lines[index].width - before
     }
@@ -122,6 +164,23 @@ impl Layout {
             placed.x += before.checked_sub(1).map_or(0.0, |last| ends[last].1);
         }
         self.lines[line].width += moved;
+    }
+
+    /// Moves the ink of the mark at byte `at` of a line along it, in the room
+    /// it has.
+    fn move_mark(&mut self, line: usize, at: usize, by: f32) {
+        for run in self.runs.iter_mut().filter(|run| run.line == line) {
+            let starts = run.starts().into_owned();
+            for index in (0..run.text.len()).filter(|index| run.text[*index] == at) {
+                match &mut run.upright {
+                    Some(offsets) => offsets[index].1 += by,
+                    None => {
+                        run.glyphs.glyphs[index].x += by;
+                        run.starts.get_or_insert_with(|| starts.clone());
+                    }
+                }
+            }
+        }
     }
 
     /// Ends a line in `hyphen`, in place of whatever its soft hyphen is

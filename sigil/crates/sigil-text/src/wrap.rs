@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use parley::{BreakLines, BreakReason};
 
-use crate::adjust::Adjustments;
+use crate::adjust::{Adjustments, EdgeMarks, Half};
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
 use crate::{HangingEnd, HangingPunctuation, Layout, Paragraph, hanging, hyphen, unicode};
@@ -46,6 +46,10 @@ pub(crate) struct Piece {
     /// hyphen with text to come, that includes the hyphen Parley ends the
     /// line with.
     ending: f32,
+    /// The mark it starts with and the one its marks end with, where either
+    /// is another width at a line's edge. `ending` has the last one whole.
+    start: Option<Half>,
+    end_mark: Option<Half>,
     /// How much wider than Parley's the hyphen is that is shaped for it, of
     /// which `ending` includes all.
     hyphen: f32,
@@ -111,6 +115,10 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
             };
             let (first, end) = (marks.chars().next(), marks.chars().next_back());
             let end_start = marks_end - end.map_or(0, char::len_utf8);
+            let half = |character: Option<char>, start: usize| character.and_then(|_| adjustments.half_at(start));
+            let end_mark = half(end, end_start);
+            // A mark that met the one after it has its blank half back.
+            let back = end_mark.filter(|mark| mark.halved).map_or(0.0, |mark| mark.by);
             // A hyphen shaped for the piece stands in place of Parley's.
             let hyphen = adjustments.hyphen_after(&range).map_or(0.0, |hyphen| {
                 let clusters = line.runs().flat_map(|run| run.clusters().collect::<Vec<_>>());
@@ -126,11 +134,14 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
                 space: joined(marks_end..range.end),
                 ending: metrics.advance - metrics.hanging_advance
                     + adjustments.kerned_within(&range)
-                    + hyphen,
+                    + hyphen
+                    + back,
+                start: half(first, range.start).filter(|mark| mark.halved),
+                end_mark,
                 hyphen,
                 opens: edge(first, range.start, hanging::is_opening),
-                closes: edge(end, end_start, hanging::is_closing),
-                stops: edge(end, end_start, hanging::is_stop),
+                closes: edge(end, end_start, hanging::is_closing) + if end.is_some_and(hanging::is_closing) { back } else { 0.0 },
+                stops: edge(end, end_start, hanging::is_stop) + if end.is_some_and(hanging::is_stop) { back } else { 0.0 },
                 broken: !last && piece.ends_with(hyphen::SOFT_HYPHEN),
                 last,
             }
@@ -140,7 +151,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
 
 /// How wide a line of `pieces` is: every piece but the last as it is when
 /// another follows it, and the last as it is when it ends the line, its
-/// white space hanging.
+/// white space hanging. A mark at either end is whole.
 fn length(pieces: &[Piece]) -> f32 {
     let Some((end, before)) = pieces.split_last() else {
         return 0.0;
@@ -150,7 +161,8 @@ fn length(pieces: &[Piece]) -> f32 {
     let joined = before.iter().map(|piece| piece.marks + piece.space).sum::<f32>();
     // 2. The last piece as it ends the line: its marks, with the hyphen
     //    where a word breaks there, and no white space.
-    joined + end.ending
+    let start = pieces[0].start.map_or(0.0, |mark| mark.by);
+    start + joined + end.ending
 }
 
 /// What stands at the edges of the lines of one paragraph: the room its
@@ -193,8 +205,29 @@ impl Edges {
 
     /// The room that line takes between the edges.
     fn taken(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> f32 {
+        self.whole(pieces, from, to, width) - self.given_up(pieces, from, to, width)
+    }
+
+    /// The room it would take with the mark at its end whole.
+    fn whole(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> f32 {
         let (before, after) = self.hung(pieces, from, to, width);
         length(&pieces[from..to]) + self.indent_of(from) - before - after
+    }
+
+    /// What the mark at the end of that line gives up of its blank half, which
+    /// is nothing where it hangs or has room.
+    fn given_up(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> f32 {
+        let hangs = self.hung(pieces, from, to, width).1 > 0.0;
+        let blank = pieces[to - 1].end_mark.filter(|_| !hangs).map_or(0.0, |mark| mark.by);
+        if blank > 0.0 && self.whole(pieces, from, to, width) > width + 0.01 { blank } else { 0.0 }
+    }
+
+    /// What the marks at the edges of that line are given over what they
+    /// were shaped at.
+    fn marks(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> EdgeMarks {
+        let up = self.given_up(pieces, from, to, width);
+        let end = pieces[to - 1].end_mark.map(|mark| (mark.at, if mark.halved { mark.by - up } else { -up }));
+        EdgeMarks { start: pieces[from].start.map(|mark| (mark.at, mark.by)), end: end.filter(|(_, by)| *by != 0.0) }
     }
 }
 
@@ -299,7 +332,8 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges) -> Vec<usize> {
 }
 
 /// How much of a line of `pieces` that holds the bytes in `text` it is given
-/// once it is broken, so that Parley aligns it as one without.
+/// once it is broken, besides what the marks at its edges are, so that Parley
+/// aligns it as one without.
 fn given(pieces: &[Piece], text: &Range<usize>, adjustments: &Adjustments) -> f32 {
     adjustments.kerned_within(text) + pieces.last().map_or(0.0, |last| last.hyphen)
 }
@@ -343,6 +377,8 @@ pub(crate) struct Taken {
     /// once it is broken.
     pub width: f32,
     pub given: f32,
+    /// What of that the marks at its edges are given.
+    pub marks: EdgeMarks,
     /// Whether it ends its paragraph.
     pub last: bool,
     /// Whether no character is left after it.
@@ -377,10 +413,12 @@ impl<'a> Pieces<'a> {
         if to == count {
             self.paragraph = self.next;
         }
+        let marks = self.edges.marks(paragraph, from, to, width);
         Some(Taken {
             characters: line.iter().map(|piece| piece.characters).sum(),
             width: self.edges.taken(paragraph, from, to, width),
-            given: given(line, &text, self.adjustments),
+            given: given(line, &text, self.adjustments) + marks.width(),
+            marks,
             last: to == count,
             ends_text: self.pieces.last().is_some_and(|piece| piece.end == text.end),
         })
@@ -398,6 +436,8 @@ impl Paragraph {
         breaker.state_mut().set_layout_max_advance(width);
         // How much of each line hangs past the edges.
         let mut hung = Vec::new();
+        // What is due to the marks at the edges of each.
+        let mut marks = Vec::new();
         let mut before = 0;
         let mut from_byte = 0;
         for paragraph in pieces.split_inclusive(|piece| piece.last) {
@@ -424,7 +464,9 @@ impl Paragraph {
                 // it is given afterwards is room it is aligned without.
                 let (start, end) = edges.hung(paragraph, from, to, width);
                 state.set_line_x(if right_to_left { -end } else { -start });
-                let room = width + start + end - given(line, &text, adjustments);
+                let edge_marks = edges.marks(paragraph, from, to, width);
+                let room = width + start + end - given(line, &text, adjustments) - edge_marks.width();
+                marks.push(edge_marks);
                 let top = state.line_y() + f64::from(self.line_margin.0);
                 state.set_line_y(top);
                 hung.push(start + end);
@@ -439,7 +481,7 @@ impl Paragraph {
             breaker.state_mut().set_line_y(below);
         }
         breaker.finish();
-        let mut layout = self.read_adjusted(set, adjustments);
+        let mut layout = self.read_adjusted(set, adjustments, &marks);
         for (line, hung) in layout.lines.iter_mut().zip(hung) {
             line.hung = hung;
         }
@@ -473,7 +515,7 @@ impl Paragraph {
     /// How wide the widest line of the shaped text is where none is broken.
     /// No limit at all where Parley finds that out for itself.
     pub(crate) fn natural_width(&self, shaped: &mut Shaped) -> f32 {
-        if !shaped.is_adjusted() {
+        if !shaped.is_adjusted(None) {
             return f32::MAX;
         }
         let (_, pieces, adjustments) = shaped.measured(&self.text);

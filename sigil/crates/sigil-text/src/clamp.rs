@@ -50,7 +50,7 @@ impl Paragraph {
             return None;
         }
         hand.shaped(self, fonts, |shaped| {
-            if shaped.is_adjusted() {
+            if shaped.is_adjusted(self.width) {
                 return None;
             }
             let set = shaped.lines(self);

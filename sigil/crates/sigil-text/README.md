@@ -343,8 +343,13 @@ a pair that a line breaks between is given none. What fits on a line is
 counted with it.
 
 `SpacingTrim::Normal` takes the blank half out of a full-width bracket or
-stop that meets another, by the face's own feature for it, and
-`SpacingTrim::SpaceAll` leaves every mark a whole character wide.
+stop that meets another on its line, by the face's own feature for it, and
+`SpacingTrim::SpaceAll` leaves every mark a whole character wide. Two that a
+line's end parts do not meet, and are whole. A closing one at the end of a line
+gives its blank half up where the line has no room for it whole, before the
+line would break sooner, unless it hangs past the edge. Which marks are at an
+edge is known once the breaks are, so they are given and lose their halves
+then, and what fits is counted with it.
 
 ## Boxes in a line
 
@@ -428,9 +433,7 @@ crate's `src/installed.rs`.
 - The last line of a paragraph has no indent of its own.
 - Marks hang past the edges of text set to a width, and none past those of
   a flow's stretches.
-- A full-width mark is trimmed for meeting another and not for standing at
-  a line's edge, and two that a line break parts are trimmed as if they
-  still met. A face with no `halt`, or in a column no `vhal`, keeps them
+- A face with no `halt`, or in a column no `vhal`, keeps its full-width marks
   whole.
 - Optical kerning measures a distance where a designer judges an area, so a
   face with serifs comes out tight.

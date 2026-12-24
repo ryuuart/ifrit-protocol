@@ -2,6 +2,7 @@
 
 use parley::{BreakLines, BreakReason, YieldData};
 
+use crate::adjust::EdgeMarks;
 use crate::paragraph::Ink;
 use crate::shaped::Hand;
 use crate::wrap::Pieces;
@@ -24,15 +25,16 @@ impl Paragraph {
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     pub(crate) fn set_in(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
-            if !shaped.is_adjusted() {
+            let mut marks = Vec::new();
+            if !shaped.is_adjusted(Some(flow.width())) {
                 let set = shaped.unbroken(self);
-                let room = self.fill(set, None, flow);
+                let room = self.fill(set, None, &mut marks, flow);
                 return (room, self.read(set));
             }
             let (set, pieces, adjustments) = shaped.measured(&self.text);
             self.arrange(set);
-            let room = self.fill(set, Some(Pieces::new(pieces, self, adjustments)), flow);
-            (room, self.read_adjusted(set, adjustments))
+            let room = self.fill(set, Some(Pieces::new(pieces, self, adjustments)), &mut marks, flow);
+            (room, self.read_adjusted(set, adjustments, &marks))
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
@@ -47,11 +49,13 @@ impl Paragraph {
 
     /// Breaks `set` into the stretches `flow` opens and says whether the
     /// flow had room for all of it. What a line holds is Parley's to say, or
-    /// that of the `pieces`, where lines are given what Parley does not count.
+    /// that of the `pieces`, where lines are given what Parley does not count,
+    /// and `marks` then takes what is due at the edges of each.
     fn fill(
         &self,
         set: &mut parley::Layout<Ink>,
         mut pieces: Option<Pieces<'_>>,
+        marks: &mut Vec<EdgeMarks>,
         flow: &mut dyn Flow,
     ) -> bool {
         let widest = flow.width();
@@ -81,7 +85,7 @@ impl Paragraph {
                     breaker.finish();
                     return false;
                 };
-                let before_band = (breaker.state().clone(), pieces);
+                let before_band = (breaker.state().clone(), pieces, marks.len());
                 let mut tallest = 0.0_f32;
                 let mut lines = 0;
                 let mut ended = false;
@@ -102,7 +106,7 @@ impl Paragraph {
                         Some(pieces) => break_piece_line(&mut breaker, pieces, length),
                         None => break_line(&mut breaker),
                     };
-                    let Some(Broken { width: content, height: line_height, last }) = broken else {
+                    let Some(Broken { width: content, height: line_height, last, marks: edges }) = broken else {
                         break;
                     };
                     if content > length + 0.5 && length < widest - 0.5 {
@@ -111,6 +115,7 @@ impl Paragraph {
                         continue;
                     }
                     tallest = tallest.max(line_height);
+                    marks.push(edges);
                     lines += 1;
                     if last {
                         ended = true;
@@ -120,6 +125,7 @@ impl Paragraph {
                 if lines == 0 {
                     breaker.revert_to(before_band.0);
                     pieces = before_band.1;
+                    marks.truncate(before_band.2);
                     empty += 1;
                     if empty > EMPTY_BANDS {
                         breaker.finish();
@@ -131,6 +137,7 @@ impl Paragraph {
                 if tallest > height + 0.01 && retried < 3 {
                     breaker.revert_to(before_band.0);
                     pieces = before_band.1;
+                    marks.truncate(before_band.2);
                     height = tallest;
                     retried += 1;
                     continue;
@@ -155,6 +162,7 @@ struct Broken {
     height: f32,
     /// Whether it ends its paragraph.
     last: bool,
+    marks: EdgeMarks,
 }
 
 /// Breaks the line that Parley finds room for.
@@ -166,6 +174,7 @@ fn break_line(breaker: &mut BreakLines<'_, Ink>) -> Option<Broken> {
                     width: line.metrics.advance - line.metrics.hanging_advance,
                     height: line.metrics.line_height,
                     last: line.reason == BreakReason::Explicit,
+                    marks: EdgeMarks::default(),
                 });
             }
             // A floated box takes no room on the line: the breaker goes on
@@ -181,7 +190,7 @@ fn break_piece_line(breaker: &mut BreakLines<'_, Ink>, pieces: &mut Pieces<'_>, 
     let line = pieces.line(length)?;
     let top = breaker.state().line_y();
     wrap::break_line(breaker, line.characters, length - line.given, line.ends_text)?;
-    Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last })
+    Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last, marks: line.marks })
 }
 
 #[cfg(test)]

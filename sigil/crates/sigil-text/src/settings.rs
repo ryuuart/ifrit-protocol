@@ -191,6 +191,17 @@ impl Paragraph {
         }
     }
 
+    /// Whether the full-width mark over the bytes it is asked about gives its
+    /// blank half up, by the style and the language it is in.
+    pub(crate) fn trims_marks(&self) -> impl Fn(&Range<usize>) -> bool + '_ {
+        let whole = Stated::of(&self.style);
+        let stretches = self.stated();
+        move |range| {
+            let stated = stated_at(&stretches, whole, range.start);
+            stated.spacing_trim == SpacingTrim::Normal && spacing::has_blank_half(&self.text[range.clone()], stated.lang)
+        }
+    }
+
     /// Whether any of the text is kerned by its outlines.
     pub(crate) fn has_optical_kerning(&self) -> bool {
         let optical = |kerning: Option<Kerning>| kerning == Some(Kerning::Optical);
@@ -297,6 +308,74 @@ mod tests {
             assert_eq!(long("中」「中", SpacingTrim::Normal, mode), 70.0, "{mode:?}");
             assert_eq!(long("「中」中", SpacingTrim::Normal, mode), 80.0, "{mode:?}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mark_at_the_edge_of_a_line_is_whole_where_it_fits_and_half_where_it_does_not() {
+        use crate::{Align, HangingPunctuation, Layout};
+        let mut fonts = crate::testing::fonts();
+        let mut set = |text: &str, width: f32, change: &dyn Fn(&mut Paragraph)| {
+            let style = Style { family: "Hiragino Mincho ProN".into(), size: 20.0, ..Style::default() };
+            let mut own = Paragraph { width: Some(width), ..Paragraph::new(text, style) };
+            change(&mut own);
+            own.layout(&mut fonts)
+        };
+        let widths = |layout: &Layout| -> Vec<(usize, f32)> {
+            layout
+                .lines
+                .iter()
+                .map(|line| {
+                    let long = if layout.vertical { line.bottom - line.top } else { line.width };
+                    (line.text.end / 3, (long * 10.0).round() / 10.0)
+                })
+                .collect()
+        };
+        let as_it_is = |_: &mut Paragraph| {};
+        let down = |own: &mut Paragraph| own.writing_mode = WritingMode::VerticalRl;
+        for change in [&as_it_is as &dyn Fn(&mut Paragraph), &down] {
+            // Four characters and a closing mark: whole in a hundred, half
+            // in ninety, and in eighty-nine it takes one along.
+            for (width, first) in [(100.0, (5, 100.0)), (99.0, (5, 90.0)), (90.0, (5, 90.0)), (89.0, (3, 60.0))] {
+                assert_eq!(widths(&set("中中中中」中中中", width, change))[0], first, "{width}");
+            }
+            // Two marks that met are parted by a line's end, and whole.
+            assert_eq!(widths(&set("中中」「中」", 60.0, change)), [(3, 60.0), (6, 60.0)]);
+            assert_eq!(widths(&set("中中」「中」", 50.0, change)), [(3, 50.0), (6, 50.0)]);
+            // On one line they are as they were.
+            assert_eq!(widths(&set("中中」「中」", 110.0, change)), [(6, 110.0)]);
+            // An opening one that met what is before it is whole too, with its
+            // ink on the later half.
+            let parted = set("中中・「中", 65.0, change);
+            assert_eq!(widths(&parted), [(3, 60.0), (5, 40.0)]);
+            let alone = set("「中", 65.0, change);
+            let at = |layout: &Layout, line: usize, index: usize| {
+                let glyph = layout.glyphs().into_iter().filter(|glyph| glyph.line == line).nth(index).unwrap();
+                if layout.vertical { glyph.y } else { glyph.x }
+            };
+            let (opening, next) = (at(&parted, 1, 0) - at(&alone, 0, 0), at(&parted, 1, 1) - at(&alone, 0, 1));
+            assert!(opening.abs() < 0.01 && next.abs() < 0.01, "{opening} {next}");
+            let kept = |own: &mut Paragraph| {
+                change(own);
+                own.style.text_spacing_trim = SpacingTrim::SpaceAll;
+            };
+            assert_eq!(widths(&set("中中中中」中中中", 99.0, &kept))[0], (3, 60.0));
+        }
+        // It is trimmed before the line is justified or set to its end.
+        let ended = set("中中中中」中中中", 95.0, &|own| own.align = Align::End);
+        assert!((ended.lines[0].left - 5.0).abs() < 0.01 && (ended.lines[0].width - 90.0).abs() < 0.01);
+        let justified = set("中中中中」中中中", 95.0, &|own| own.align = Align::Justify);
+        assert!((justified.lines[0].left + justified.lines[0].width - 95.0).abs() < 0.01);
+        // One that hangs is whole.
+        let hung = set("中中中中。中中中", 85.0, &|own| own.hanging_punctuation = HangingPunctuation::parse("allow-end").unwrap());
+        assert_eq!(widths(&hung)[0], (5, 100.0));
+        // A flow's lines are the same.
+        let style = Style { family: "Hiragino Mincho ProN".into(), size: 20.0, ..Style::default() };
+        let own = Paragraph { width: Some(95.0), ..Paragraph::new("中中中中」中中」「中", style) };
+        let flowed = own.layout_in(&mut fonts, &mut crate::Block { width: 95.0, height: None });
+        let plain = own.layout(&mut fonts);
+        assert_eq!((&flowed.lines, flowed.glyphs()), (&plain.lines, plain.glyphs()));
+        assert_eq!(widths(&flowed)[0], (5, 90.0));
     }
 
     #[test]

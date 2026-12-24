@@ -85,9 +85,10 @@ impl Shaped {
     }
 
     /// Whether its lines are given anything Parley does not count as it
-    /// breaks them, so that only [`Shaped::measured`] says what fits.
-    pub(crate) fn is_adjusted(&self) -> bool {
-        !self.adjustments.is_empty()
+    /// breaks them to a `width`, so that only [`Shaped::measured`] says what
+    /// fits.
+    pub(crate) fn is_adjusted(&self, width: Option<f32>) -> bool {
+        !(self.adjustments.is_empty() || width.is_none() && self.adjustments.is_for_breaks_alone())
     }
 
     /// The text in the lines Parley breaks it into at the width of
@@ -516,8 +517,9 @@ impl ShapedParagraph {
     /// broken decides the size too, and is not guessed at: text that is
     /// justified, wrapped by breaks chosen over the whole of it, with marks
     /// that hang, with room between its lines or paragraphs, cut back to its
-    /// letters, in columns, of more lines than it may have, or with letters
-    /// kerned by their outlines.
+    /// letters, in columns, of more lines than it may have, with letters
+    /// kerned by their outlines, or with hyphens or full-width marks that are
+    /// not at the end of a line what its face shapes there.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
         self.paragraph.width = width;
         self.paragraph.measure_held(&mut self.hand, fonts)
