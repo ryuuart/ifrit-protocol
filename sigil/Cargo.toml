@@ -22,6 +22,7 @@ sigil-page-interface = { path = "crates/sigil-page-interface" }
 sigil-compositor = { path = "crates/sigil-compositor" }
 sigil-world = { path = "crates/sigil-world" }
 sigil-syphon = { path = "crates/sigil-syphon" }
+sigil-video = { path = "crates/sigil-video" }
 
 # The 2D stack: curves, brushes, and the sparse-strip renderers that share
 # one drawing vocabulary between a CPU executor and a wgpu one.
@@ -105,6 +106,20 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "zstd_rust",
     "hdr",
 ] }
+
+# The Mac's own frameworks, for what decodes a video on the device that
+# shows it: one family of bindings, at the release wgpu's Metal backend is
+# built on, so that a Metal object that crosses to it is one type. Each
+# crate that uses them says which classes it needs.
+objc2 = "0.6.3"
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-media = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std"] }
+block2 = "0.6.2"
 
 # The Python surface.
 pyo3 = "0.30.1"

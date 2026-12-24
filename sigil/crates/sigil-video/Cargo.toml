@@ -1,0 +1,63 @@
+[package]
+name = "sigil-video"
+description = "A video file's frames on the graphics device: the frame for a time, as a texture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+wgpu.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-av-foundation = { workspace = true, features = [
+    "AVAsset",
+    "AVAssetReader",
+    "AVAssetReaderOutput",
+    "AVAssetTrack",
+    "AVError",
+    "AVMediaFormat",
+    "AVVideoSettings",
+    "objc2-core-foundation",
+    "objc2-core-media",
+] }
+objc2-core-foundation = { workspace = true, features = ["CFCGTypes", "CFDictionary", "CFString"] }
+objc2-core-media = { workspace = true, features = [
+    "CMFormatDescription",
+    "CMSampleBuffer",
+    "CMTime",
+    "CMTimeRange",
+    "objc2-core-video",
+] }
+objc2-core-video = { workspace = true, features = [
+    "CVBuffer",
+    "CVImageBuffer",
+    "CVPixelBuffer",
+    "CVPixelBufferIOSurface",
+    "objc2-io-surface",
+] }
+objc2-foundation = { workspace = true, features = [
+    "NSArray",
+    "NSDictionary",
+    "NSError",
+    "NSString",
+    "NSURL",
+    "NSValue",
+] }
+objc2-io-surface = { workspace = true, features = ["IOSurfaceRef", "objc2-core-foundation"] }
+objc2-metal = { workspace = true, features = ["MTLDevice", "MTLPixelFormat", "MTLResource", "MTLTexture", "objc2-io-surface"] }
+
+[dev-dependencies]
+sigil-compositor.workspace = true
+
+# What the tests write their own clips with.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+block2.workspace = true
+objc2-av-foundation = { workspace = true, features = ["AVAssetWriter", "AVAssetWriterInput", "block2", "objc2-core-video"] }
+objc2-core-video = { workspace = true, features = ["CVPixelBufferPool", "CVReturn", "bitflags"] }
+objc2-io-surface = { workspace = true, features = ["IOSurfaceTypes"] }
+
+[lints]
+workspace = true
