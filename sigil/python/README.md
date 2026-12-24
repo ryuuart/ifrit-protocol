@@ -68,8 +68,9 @@ is a class that works with no sketch at all:
 ### What `draw` shows
 
 When `draw` returns nothing, the frame is the canvas. Otherwise it
-returns a maker, or a composition of makers. A maker is an object the
-sketch holds, made in `setup`:
+returns a maker, or a composition of makers; a `layer(...)` by itself is
+the stack of that one layer. A maker is an object the sketch holds, made in
+`setup`:
 
 - `sigil.Graphics(width, height)`, a surface drawn on with verbs;
 - `sigil.page.Page(width, height, stylesheet=...)`, a document, handed
@@ -87,7 +88,8 @@ graphics with `sigil.world.texture(maker)`. A composition is shown the
 same way and has no size of its own: it is made at the size of whatever
 shows it, the frame when `draw` returns it, the rectangle a drawing gives
 it otherwise. A maker that would show itself, directly or through
-others, is refused when the frame is painted.
+others, is refused when the frame is painted, and so is a tree that draws
+its own `tree.paint()`.
 
 ```python
 from sigil import Graphics, sketch
@@ -793,10 +795,13 @@ A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
 settings can be written as one object that an editor or a prompt
 completes: `box(layout=BoxLayout.Settings(width=120, gap=8))` is
-`box(width=120, gap=8)`. A setting the element states, by its keywords or
-a rule, beats the same setting its kind starts from, under any layout.
-CSS text the box layout has read once is not read again while it is
-kept, and it keeps a bounded number, so a length that changes every frame
+`box(width=120, gap=8)`. A field of the object equal to the value it has
+when unstated is not stated, whether or not it was written, so a rule or
+the element's kind may still state it. To state that very value over a
+rule, write it as a keyword, beside the object or without one. A setting
+the element states, by its keywords or a rule, beats the same setting its
+kind starts from, under any layout. CSS text the box layout has read once is
+not read again while it is kept, and it keeps a bounded number, so a length that changes every frame
 is read once a frame and does not grow what it keeps.
 
 Declarations shared by many elements are written once, in rules. Every
@@ -860,9 +865,13 @@ shadow, a transform, a `shape` or any type that is wrong is refused by
 so one a rule states is refused when the tree is rendered, by the
 layout, naming the selector. What an
 element is given beside its declarations (`key`, `paint`, `content`,
-`options`, `layout`, `classes`, `sheet`, its children, and the
-arguments of `text(...)` that say how it is broken) is refused by
-`rule`, saying what it is.
+`options`, `layout`, `classes`, `sheet` and its children) is refused by
+`rule`, saying what it is. The arguments of `text(...)` that say how it is
+broken, such as `max_lines`, are refused of a text alone: by `rule` where
+the selector names `text`, by `text(...)` in a `starting_style` or an
+`ending_style`, and when the tree is rendered where a selector such as
+`.note` matches one. A kind of a sketch's own may declare those names, and
+rules state them for it as they do any other.
 
 `placed.rules` are the rules that matched a placed element, weakest
 first, so a sketch can show where a value came from; its `own`,
@@ -895,7 +904,8 @@ Selectors that name where an element stands among others are not matched.
 
 `variables` are CSS's custom properties: values an element or a rule names
 for whatever is in it, taken by `sigil.elements.var(name, fallback)`
-wherever a declaration takes a value or a part of a list:
+wherever a declaration takes a value, a part of a list or a value of a
+dictionary:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text, var
@@ -918,7 +928,9 @@ Paint, type and layout settings take one, those of a `starting_style` and
 an `ending_style` too. One is not taken inside a `Shadow`, a `Stroke` or a
 stop of a gradient, by a span, by the arguments that say how a text is
 broken, by the shorthand `transition`, or within CSS text. A paint step
-reads the ones in force as `placed.inherited["variables"]`.
+reads the ones in force as `placed.inherited["variables"]`. A variable
+itself changes at once, whatever a `transition` names; a declaration that
+takes one moves to its new value as to any other.
 
 An element is painted in one order, each step over the one before: the
 shadows its box casts outward, its fill, the shadows cast into it, its
@@ -1328,7 +1340,12 @@ and a maker or a function that is a declaration's value or in a list
 given as one. Anything else may be kept in place of an equal one given
 later: any other value or key, a step, a maker or a function that can be
 hashed and so does not change, and a maker that is an `ink`, that a
-rule states or that a composition holds. The tree relies on an element
+rule states or that a composition holds. A function that cannot be hashed,
+such as an instance of a dataclass that is not frozen, may answer otherwise
+later, so an element that declares one or takes one from a rule or a
+variable, and a text whose `move` is one, is painted anew each time it is
+described again, though it is given the same function. One of a frozen
+dataclass is told by what its fields then hold. The tree relies on an element
 being a value: it is never changed after it is made, nor is what it
 declares, and a changed one is a new element. An element stated anew
 passes down the same type it did when what it passes down is equal, so
@@ -1453,9 +1470,8 @@ frame after one drawn other than live.
 What can paint otherwise with nothing about it changed is recorded every
 time, and so is everything it is in, while what stands beside it is still
 kept: an element with `paint=` steps of its own, a canvas, an image of
-anything but an `Image` (a maker, which makes anew, a composition or a
-`Picture`), and any element that shows a composition, as a fill or an ink
-or otherwise.
+anything but an `Image` (a maker, which makes anew, or a composition), and
+any element that shows a composition, as a fill or an ink or otherwise.
 
 `tree.counts` is the work the tree did since it was made, as a
 `sigil.elements.Counts`: how many times an element was `stated` (styled
@@ -1527,17 +1543,24 @@ The usual painting is two steps of `sigil.elements.paint`: `paint.box`,
 the element's shadows, fill and border as it declares them, then
 `paint.content`, what its kind shows. The parts of `paint.box` are steps
 too, each given what it paints: `paint.shadow(*shadows)`,
-`paint.fill(paint)` and `paint.border(color, width=None, style="solid")`,
-and `paint.stroke(paint, width)` with a `Stroke`'s other parts is a line
-along the outline. Every one
-follows the element's outline unless it is handed a `shape` of its own.
+`paint.fill(paint)` and
+`paint.border(color, width=None, *, shape=None, style="solid")`, and
+`paint.stroke(paint, width)` with a `Stroke`'s other parts is a line along
+the outline. Every one follows the element's outline unless it is handed a
+`shape` of its own. A step reads what it is given as the declaration of
+that name does and refuses the rest where it is written, but its lengths
+are units, px or pt: an em or a rem is times the type of an element that
+declares it, and a step declares nothing.
 `paint.bevel(depth=, size=, azimuth=)` lights the outline's edge from one
 side, as if it were raised, with a `highlight` toward the light and a
 `shadow` away from it. `paint.layer(*steps, opacity=, blend=, blur=, clip=)`
 paints steps apart and lays them down as one, as a layer of a graphics
-does, and `clip=True` cuts them to the outline. So a `paint` list says
-exactly what an element is painted by and in what
-order, with a step of the sketch's own anywhere in it:
+does, its `opacity` held to 0 to 1, and `clip=True` cuts them to the
+outline. So a `paint` list says exactly what an element is painted by and in
+what order, with a step of the sketch's own anywhere in it. `paint.Step` is
+the type of a step and `paint.Shape` that of a `shape`, so a step annotated
+`def hatch(graphics: Graphics, placed: Placed)` is completed as it is
+written:
 
 ```python
 from sigil import Path
@@ -1572,6 +1595,28 @@ painted after everything in its list, unless the list names
 no `width` is as wide on each side as layout made the border; given one
 it is that wide on every side and takes no room.
 
+A `box` has no declaration for a number that only a step of the sketch's own
+reads. One that is to enter, change and leave over a `transition`, as
+`opacity` does, is carried by an element of a kind that declares it:
+
+```python
+from sigil.elements import PAINT, Element, Kind, paint
+
+class Dial(Kind):
+    name = "dial"
+    declares = PAINT | {"level"}
+
+DIAL = Dial()
+
+def needle(graphics, placed):
+    x, y, width, height = placed.inner
+    graphics.rect(x, y, width * placed.own["level"], height)    # part of the way there, while it moves
+
+def dial(level):
+    return Element(DIAL, level=level, height=8, paint=[paint.box, needle],
+                   transition="level 300ms", starting_style=dict(level=0))
+```
+
 Where elements stand is not the tree's to decide. The tree is a
 reconciler: it mounts descriptions, keeps what did not change, and paints
 what is placed. Placing is the work of a `sigil.elements.Layout`, given
@@ -1603,12 +1648,18 @@ The tree asks for an arrange only when something a layout reads changed
 since the last: an element mounted or let go, children reordered,
 content to be measured anew, the surface resized, or an element stated
 anew whose layout's `stated(placed, before)` did not answer `False`.
+When `stated` is called the placed element holds all it was stated with:
+its `settings`, `inherited`, `own` and `shows` are those now in force.
 `False` says the statement moves nothing; anything else, `None` as the
 base class answers, says any place may have changed. The box layout
 answers `False` when the element's settings are the ones it already
 holds, so a new description or a `set` that changes only paint, a fill or
 an ink, leaves every place as it was and arranges nothing. An arrange
-that raises is asked again by the next question that needs places.
+that raises is asked again by the next question that needs places. So is
+one that gives an element what is not a `Place` of finite numbers, or
+answers what is not a placed element, which is refused naming the layout
+and what it gave. Every element is worked out on the surface after that,
+so the next answer need not repeat what the failed one had placed.
 
 A layout that places by another rule (a ring, a packing, a solver of
 constraints, positions read from data) is a class with an `arrange` of
@@ -1619,12 +1670,30 @@ element's settings into one, as `placed.settings`, and refuses a name
 that is not a field. `em` and `rem` are the sizes an em and a rem are
 times there; a layout that takes lengths written as text overrides `read`
 to bring them to units, as the box layout does, and one that does not
-is given its settings as written. A setting cannot have the name
-of a type declaration such as `size`, which every element already
-states for its text, and a tree refuses a layout that has one. The box
-layout's words mean nothing to it, and a kind's starting `layout` is
-taken where the layout has the name and passed over where it has not, so
-the stock kinds mount under any layout:
+is given its settings as written. A field with `init=False` is worked out
+by the class and is no setting. A setting cannot have a name every
+element takes for itself: a declaration of its paint, its type or how
+they change (`rotate`, `size`, `transition`), one that states several,
+such as `border`, or what it is given beside them (`key`, `content`,
+`classes`). A tree refuses a layout that has one when it is made. A name
+only one kind declares, such as an image's `fit`, or that `text(...)`
+takes as an argument, such as `indent`, is that kind's when written as a
+keyword, and the layout's in its settings object.
+
+The box layout's words are refused under such a layout unless it has
+fields by those names, and what most of them mean is then its own to say.
+A few the tree obeys itself, under any layout that has the field:
+`display="none"` leaves an element and what it holds out of the picture
+and out of `hit`; `overflow`, `overflow_x` and `overflow_y` cut what it
+holds to the room inside its border, in both; and `position`, as
+`"absolute"` or `"fixed"` in an `ending_style`, has an element on its way
+out told where it stood, in those of `left`, `top`, `width`, `height`,
+`box_sizing` and the four margins the layout has. A leaving element is
+still among its parent's `children`, and `placed.leaving` is how a layout
+that places by count or by order passes over it. How wide a border is
+reaches painting only as `Place.border`, whatever a setting says. A kind's
+starting `layout` is taken where the layout has the name and passed over
+where it has not, so the stock kinds mount under any layout:
 
 ```python
 import math
@@ -1660,6 +1729,41 @@ tree.render([box(text("I"), span=60, lift=1, fill="#e6edf3"), box(fill="#58a6ff"
 `box(padding=8)` on that tree is refused: "'padding' is not something a
 box declares under Ring. Ring takes lift, span; ...".
 
+The box layout is extended the same way. A subclass of `BoxLayout` whose
+`Settings` extends `BoxSettings` takes the settings it adds beside those of
+a box, from an element or a rule. Each is on `placed.settings` as it was
+written, the boxes know nothing of it, and one that changes asks for an
+arrange. A setting of a box that it gives a value of its own has that value
+on every element that states no other. The box layout's own `arrange`
+answers only the elements it placed anew, so a subclass that moves what it
+placed keeps where each stood:
+
+```python
+from dataclasses import dataclass
+from sigil.elements import BoxLayout, BoxSettings, Tree, box
+
+class Leaning(BoxLayout):
+    @dataclass(frozen=True)
+    class Settings(BoxSettings):
+        lean: float = 0.0
+
+    def __init__(self):
+        super().__init__()
+        self.stood = {}                             # where the boxes put each element
+
+    def arrange(self, root, width, height):
+        self.stood.update({placed: placed.place for placed in super().arrange(root, width, height)})
+        for placed, place in self.stood.items():
+            placed.place = place._replace(x=place.x + placed.settings.lean)
+
+    def released(self, placed):
+        super().released(placed)
+        self.stood.pop(placed, None)
+
+tree = Tree(480, 480, layout=Leaning(), gap=8)
+tree.render([box(width=60, height=20, lean=12, fill="#58a6ff"), box(width=60, height=20, fill="#58a6ff")])
+```
+
 What an element is belongs to its `sigil.elements.Kind`, and the set is
 open. A kind states the `layout` its elements start from, the names its
 elements may declare beside layout and type (`declares`), and three
@@ -1687,13 +1791,23 @@ too. The canvas does, since its function is called each time it is painted,
 and so does an image of anything but an `Image`, whose maker may make
 another picture, of another size. A measured kind whose content stands on a
 line answers `has_baseline(placed)` true and `baseline(placed, width)` with
-how far down that is, which is what lines it up by baseline. What a kind
+how far down that is, which is what lines it up by baseline. A box's edges
+are rounded to whole units after its content is measured, so the room
+`paint` finds in `placed.inner` may be a fraction of a unit less than
+`measure` answered. Content that comes out otherwise in less room than it
+asked for, as text breaks into another line, has two ways round that:
+`measure` answers whole units, each rounded up with `math.ceil`, or it keeps
+in `placed.state` what it worked out for the room it was told last, and
+`paint` draws that. What a kind
 raises in one of its methods is what the sketch reads. Fonts set one text at
 a time, so laying a tree out from inside the setting of another text, as
 from the `band` of a flow, raises `RuntimeError`. The box, text, canvas and
 image are kinds written this way, and a sketch writes another the same way
 and builds its elements with `sigil.elements.Element(kind, children,
-**declared)`:
+**declared)`. A method written over one of `Kind`'s or `Layout`'s takes its
+types, so an editor completes `graphics`, `placed` and `root` with no
+annotation; what `placed.settings` holds is the layout's own class, which
+an editor is not told:
 
 ```python
 from sigil.elements import PAINT, Element, Kind
@@ -1715,13 +1829,53 @@ def meter(level, **declared):
     return Element(METER, level=level, **declared)
 ```
 
+A kind may show another tree or a page laid out in whatever room the element
+comes to, where an `image` stretches it from the size it has. A frame paints
+each maker once, so a page shown at a size of the element's own is laid out
+by the kind itself: it resizes the guest, tells it the time and draws its
+picture, which stays vectors at any scale. The kind is not told the time, so
+the element declares it, and it is volatile, since the guest may look
+otherwise with nothing about the element changed:
+
+```python
+from sigil import Path
+from sigil.elements import PAINT, Element, Kind
+
+class Pane(Kind):
+    name = "pane"
+    declares = PAINT | {"time"}
+
+    def volatile(self, placed):
+        return True
+
+    def paint(self, graphics, placed):
+        x, y, width, height = placed.inner
+        guest = placed.element.content             # a Page or a Tree
+        guest.resize(width, height)
+        guest.update(placed.own["time"])
+        with graphics.layer(clip=Path.rect(x, y, width, height)):
+            graphics.draw(guest.paint(), x, y)
+
+PANE = Pane()
+
+def pane(guest, time, **declared):                 # pane(self.page, self.context.clock.time, width=180, height=100)
+    return Element(PANE, content=guest, time=time, **declared)
+```
+
 `sigil.elements.canvas(draw, **declared)` is an element drawn by
 `draw(graphics)`, on a graphics that starts in the element's own ink and
 type: its fill is the ink, it sets text as a text there would be set, and
 the rest is as a new graphics has it. `sigil.elements.image(source, **declared)` shows an
-`Image` or a maker, as large as its source unless a size is declared. It
+`Image` or a maker, as large as its source unless a size is declared or the
+box it is in stretches it. A box stretches what it holds across itself, as
+CSS has it, so an image of 40 by 20 alone in a `box` 120 wide is 120 by 60,
+and in a `row` 100 tall is 200 by 100. `align_self="flex-start"` on the
+image, or `align_items="flex-start"` on the box, leaves it 40 by 20. It
 shows a composition too, which has no size and so takes the room the
-element declares, and is made at that room's size.
+element declares, and is made at that room's size. Anything else is refused
+where it is written: a file or an array is read with `sigil.io.image`, and a
+`Picture`, which has no size of its own, is shown by giving the graphics,
+the tree or the page that drew it, or drawn in a `canvas`.
 Where the room an image has is not its source's shape, `fit` says what
 becomes of it, by the names of CSS `object-fit`: `"fill"` stretches it
 over the room, which is what an image does unasked; `"contain"` shows all
@@ -1729,9 +1883,11 @@ of it as large as fits; `"cover"` fills the room and is cut where it runs
 over; `"none"` keeps its own size. The last three centre it, unless
 `object_position` says where in the room it stands, `"left"`, `"50% 0%"`
 or two lengths, and the source is cut to the room and to the box's rounded
-corners. `image_rendering="pixelated"` shows an image's pixels as squares
-where it is drawn larger. As in CSS it is inherited, so a box states it for
-every image in it. An image element that shows anything else and states it
+corners. A maker shown so is a surface of its own, which ends at its `width`
+and its `height`: what it draws past them does not show, and what it blends
+meets only what it drew itself. `image_rendering="pixelated"`
+shows an image's pixels as squares where it is drawn larger. As in CSS it is
+inherited, so a box states it for every image in it. An image element that shows anything else and states it
 itself is refused.
 
 This is not a page: its sheets are Python values whose selectors name
@@ -1792,7 +1948,12 @@ no longer stated changes to what the declaration for every side gives it.
   so `opacity=0` moves to and from nothing stated. A gradient and a colour,
   a `blend`, a `family`, a length and `"auto"`, or a percentage and a
   length neither of which is zero, have nothing between them and change at
-  once, or half way with `transition="1s allow-discrete"`.
+  once, or half way with `transition="1s allow-discrete"`. A name a kind of
+  the sketch's own declares moves too, as the kind's even where a layout
+  setting is called so, by what its two values are: numbers, CSS text that
+  differs only in its numbers, lists of as many parts, a `NamedTuple` staying
+  one, and two colours where at least one is written as text. Two lists of
+  four numbers are mixed as numbers, not as colours.
 - **A change of mind** starts from where the value is. One turned back to
   where it came from takes as long to return as it had taken.
 - **What is inherited** moves in what holds it: an element that states an
@@ -1810,6 +1971,8 @@ no longer stated changes to what the declaration for every side gives it.
   `dict(opacity=0, height=0)` closes the gap it leaves and `dict(fill=None)`
   fades its fill away. With `position="absolute"` in it, the element stands
   where it stood, out of the flow, and the others take its place at once.
+  That is so under the box layout; a layout of a sketch's own that has a
+  `position` is told it, and places what leaves as it sees fit.
   What it holds stays as it was. A `transition`, or a `transition_delay`
   alone, in it is how the element changes as it leaves, in place of the one
   it states, so the last of a list may be the first to go. `placed.leaving`
@@ -1824,7 +1987,10 @@ that made it, so between `tree.render` and the frame's painting a tree
 answers where things were. `tree.update(seconds)` tells it the time, for a
 sketch that asks before then or paints a tree itself; `tree.paint()` with
 no frame at work shows the time last told, and a tree never told one shows
-what is stated. A still at a moment is the moment a run comes to, and in a
+what is stated. The makers its images and masks show are painted at that
+time too. In a tree never told one, a tree or a page among them is as it was
+when it was last told a time itself, or shows what is stated, and any other
+maker is painted at 0. A still at a moment is the moment a run comes to, and in a
 frame where nothing changes the tree does no work for any of this.
 
 ### The house's pieces: `sigil.kit`
@@ -2487,7 +2653,11 @@ in the shape of the word, to be laid over something as a layer of another
 stack. A stack within a stack is composed apart and then
 laid over what is beneath it, so its layers blend only with each other.
 A composition draws the same on the device and in a still drawn without
-one.
+one, whatever its layers enlarge: a graphics, a page or a tree in a layer
+whose `transform` makes it larger is drawn at the size it is shown at. One
+that a layer shrinks, or turns or moves by part of a pixel without enlarging
+it, is a texture laid down so on the device, and its edges are softer there
+than in the still.
 
 A trail is the frame before, faded. `previous().faded(0.15, "#0c0e18")` over
 `solid("#0c0e18")` arrives at the colour, every channel of it moving by a
@@ -3920,14 +4090,45 @@ with what is published on the machine now.
   the durations of `sigil.motion` are. A test should assert that
   `turntable(1, period="2s")` is `turntable(1, period=2)`, and `"-2s"` goes
   the other way round.
-- Some refusals do not say what to write. `paint.bevel` speaks of a
-  shadow's `blur` and `color` where its own `size`, `highlight` or `shadow`
-  is wrong; `sigil.shapes.parametric` raises Python's own error for a
-  function that answers no pair; and a `corner_radius` of `"max(26px, 4px)"`
+- Some refusals do not say what to write. `sigil.shapes.parametric` raises
+  Python's own error for a function that answers no pair; and a
+  `corner_radius` of `"max(26px, 4px)"`
   or `"calc(26px + 4px)"` is called no length with no word that `"min()"`,
   in small letters, is the one function taken. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- An image or a kind of a sketch's own that keeps its content's shape, in a
+  box sized to what it holds, is as large as the room round that box lets it
+  be, and not as large as it wants: on a surface 200 wide,
+  `tree.measure(image(dial))` of a graphics 40 by 20 is `(200, 100)`, and so
+  is a `box(image(dial), position="absolute")`. The box takes the height the
+  image has at the width it is stretched to, and then the width it has at
+  that height. A box sized to its content was meant to be no larger than the
+  content asks for. A test should assert that both are 40 by 20, and that in
+  a box stated 120 wide the image is still 120 by 60. Until then state
+  `align_items="flex-start"` on the box, or a size on the image.
+- A rule whose selector names `text` is refused for `max_lines` and the other
+  arguments of `text(...)`, though it may be a kind of the sketch's own that
+  is called `text` and declares them, which a rule is meant to reach. A test
+  should assert that `rule("text", max_lines=3)` is taken by such a kind and
+  refused where it matches a text of `text(...)`. Until then give the kind
+  another name, or name one of its classes in the selector.
+- `text(...)` takes `paint=` steps as `box` does, but its signature does not
+  name them, so an editor neither completes nor checks them there. It was
+  meant to say what the other makers say. A test should assert that
+  `typing.get_type_hints` gives `text` the `paint` it gives `box`.
+- A layer that is shrunk, or turned or moved by part of a pixel without being
+  enlarged, has softer edges on the device than in a still drawn without one,
+  which shows most in small letters. The two were meant to draw the same. A
+  test should assert that a tree of text in `layer(tree,
+  transform=Transform.translate(20.5, 3.5))` is within two levels of itself
+  rendered both ways. Until then move such a layer by whole pixels.
+- An `image` of a maker that shows a composition is drawn in a layer of its
+  own even where the maker stays within its size and blends with nothing
+  beneath it. The pixels are the same, and the layer is work for nothing; it
+  was meant to be there only where it changes them. A test should assert that
+  the transcript of a tree that holds an `image` of such a graphics has no
+  `layer` in it.
 - An element with `overflow="hidden"` draws what it holds as one group,
   which is then laid on its own fill, so a blend inside it does not meet
   that fill: what is painted `"add"` there adds to nothing. A clip was meant
@@ -3955,6 +4156,10 @@ with what is published on the machine now.
 - A composition shown in a drawing is made at its size in units times
   the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
   pixels with it.
+- A world, an image and what a blur or a shader made have pixels of their
+  own, or are made at the frame's, so a layer whose `transform` enlarges one
+  enlarges its pixels. A graphics, a page and a tree are drawn at the size
+  they are shown at.
 - The stock programs of `sigil.fills`, `sigil.filters`, `sigil.masks`
   and `sigil.surface` are drawn on a graphics device; a mask by alpha
   and a region of an image are the ones that need none.
