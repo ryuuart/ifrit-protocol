@@ -15,7 +15,7 @@ use icu_properties::CodePointSetData;
 use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::Affine;
 
-use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
+use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak};
 use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::units::Units;
@@ -533,7 +533,13 @@ impl Paragraph {
                 let (Some(before), Some(after)) = (before, after) else {
                     return false;
                 };
-                let kept_together = breaks.binary_search(there).is_err()
+                let letters = before.is_alphanumeric() && after.is_alphanumeric();
+                let may = match self.style.word_break {
+                    WordBreak::BreakAll if letters => true,
+                    WordBreak::KeepAll if letters => false,
+                    _ => breaks.binary_search(there).is_ok(),
+                };
+                let kept_together = !may
                     || self.kinsoku.forbids_start(after)
                     || self.kinsoku.forbids_end(before);
                 kept_together && !before.is_whitespace() && !after.is_whitespace()

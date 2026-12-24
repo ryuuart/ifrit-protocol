@@ -17,8 +17,8 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, FontSmooth, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
-    TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
-    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, VerticalAlign, Wrap, WritingMode, inline, unicode,
+    OverflowWrap, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
+    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WordBreak, Wrap, WritingMode, inline, unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -139,6 +139,12 @@ pub struct Style {
     pub lang: String,
     /// How strictly the rules of where a line may break are kept.
     pub line_break: LineBreak,
+    /// Where a line may break within a word.
+    pub word_break: WordBreak,
+    /// Whether a word that no line has room for is broken.
+    pub overflow_wrap: OverflowWrap,
+    /// Whether lines are broken for want of room.
+    pub text_wrap_mode: TextWrapMode,
     /// How the characters of a column stand.
     pub text_orientation: TextOrientation,
     /// Which characters of a column are set across it in the room of one.
@@ -183,6 +189,9 @@ impl Default for Style {
             font_variant_position: FontVariantPosition::Normal,
             lang: String::new(),
             line_break: LineBreak::Auto,
+            word_break: WordBreak::Normal,
+            overflow_wrap: OverflowWrap::Normal,
+            text_wrap_mode: TextWrapMode::Wrap,
             text_orientation: TextOrientation::Mixed,
             text_combine_upright: TextCombineUpright::None,
             font_smooth: FontSmooth::Auto,
@@ -224,6 +233,9 @@ impl Style {
             font_variant_position,
             lang,
             line_break,
+            word_break,
+            overflow_wrap,
+            text_wrap_mode,
             text_orientation,
             text_combine_upright,
             font_smooth,
@@ -260,6 +272,9 @@ pub struct Partial {
     pub font_variant_position: Option<FontVariantPosition>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
+    pub word_break: Option<WordBreak>,
+    pub overflow_wrap: Option<OverflowWrap>,
+    pub text_wrap_mode: Option<TextWrapMode>,
     pub text_orientation: Option<TextOrientation>,
     pub text_combine_upright: Option<TextCombineUpright>,
     pub font_smooth: Option<FontSmooth>,
@@ -610,6 +625,9 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
     push(style.line_break.property());
+    push(style.word_break.property());
+    push(style.overflow_wrap.property());
+    push(style.text_wrap_mode.property());
     push(StyleProperty::Brush(Ink { color: style.color, span: None, smooth: style.font_smooth }));
 }
 
@@ -652,6 +670,15 @@ fn push_partial<'a>(
     }
     if let Some(line_break) = partial.line_break {
         push(line_break.property());
+    }
+    if let Some(word_break) = partial.word_break {
+        push(word_break.property());
+    }
+    if let Some(overflow_wrap) = partial.overflow_wrap {
+        push(overflow_wrap.property());
+    }
+    if let Some(text_wrap_mode) = partial.text_wrap_mode {
+        push(text_wrap_mode.property());
     }
     if let Some(color) = partial.color {
         push(StyleProperty::Brush(Ink { color, span: Some(index), smooth }));

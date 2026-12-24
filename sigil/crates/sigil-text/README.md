@@ -328,6 +328,21 @@ word broken at a soft hyphen includes the hyphen; and both hand the lines
 they chose to Parley to make, so alignment and justification are still
 Parley's.
 
+Where a line may break at all is a style's to say, or a span's, by the names
+of the CSS properties:
+
+- **`word_break`**: `BreakAll` lets a line break between any two letters, and
+  `KeepAll` within no word, of Han characters, kana and Hangul as well.
+- **`overflow_wrap`**: a word that no line has room for stands past the edge,
+  and with `BreakWord` or `Anywhere` is broken, on a line of its own first and
+  where that is full. Each part of it but the last fills its line, under every
+  way of wrapping. The two differ in how narrow the text can be made: only with
+  `Anywhere` is that the width of a character.
+- **`text_wrap_mode`**: with `Nowrap` a line breaks only where the text says.
+
+`ShapedParagraph::least_size` is the size of a paragraph made as narrow as it
+goes, which is as wide as the widest part of it that is not broken within.
+
 ## Indents and limits
 
 A line break in the text ends a paragraph. `Paragraph::indent` starts the

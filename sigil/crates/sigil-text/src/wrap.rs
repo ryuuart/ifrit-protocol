@@ -61,6 +61,9 @@ pub(crate) struct Piece {
     stops: f32,
     /// Whether it ends where a word may break.
     broken: bool,
+    /// Whether it ends within a word that is broken only where no line has
+    /// room for it.
+    within: bool,
     /// Whether a line must end after it.
     last: bool,
 }
@@ -106,7 +109,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
             let range = line.text_range();
             let metrics = line.metrics();
             let piece = text.get(range.clone()).unwrap_or_default();
-            let last = line.break_reason() != BreakReason::Regular;
+            let last = matches!(line.break_reason(), BreakReason::None | BreakReason::Explicit);
             let marks = piece.trim_end();
             let marks_end = range.start + marks.len();
             let edge = |character: Option<char>, start: usize, hangs: fn(char) -> bool| match character {
@@ -143,6 +146,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
                 closes: edge(end, end_start, hanging::is_closing) + if end.is_some_and(hanging::is_closing) { back } else { 0.0 },
                 stops: edge(end, end_start, hanging::is_stop) + if end.is_some_and(hanging::is_stop) { back } else { 0.0 },
                 broken: !last && piece.ends_with(hyphen::SOFT_HYPHEN),
+                within: line.break_reason() == BreakReason::Emergency,
                 last,
             }
         })
@@ -251,6 +255,13 @@ fn fitted(pieces: &[Piece], from: usize, width: f32, edges: Edges) -> usize {
     while to < pieces.len() && edges.taken(pieces, from, to + 1, width) <= width + 0.01 {
         to += 1;
     }
+    // A word is broken where no line has room for it, and goes to a line of
+    // its own first.
+    if pieces.get(to - 1).is_some_and(|piece| piece.within)
+        && let Some(whole) = (from + 1..to).rev().find(|end| !pieces[end - 1].within)
+    {
+        return whole;
+    }
     to
 }
 
@@ -260,15 +271,23 @@ fn balanced(pieces: &[Piece], width: f32, edges: Edges) -> Vec<usize> {
     let lines = greedy(pieces, width, edges);
     let (mut narrow, mut wide) = (0.0_f32, width);
     let mut best = lines.clone();
+    // Where words are broken for want of room, which is where the full width
+    // breaks them: no narrower one breaks a word elsewhere.
+    let broken = |lines: &[usize]| -> Vec<usize> {
+        spans(lines).map(|(_, to)| to).filter(|to| pieces[to - 1].within).collect()
+    };
+    let words_broken = broken(&lines);
     while wide - narrow > 0.01 {
         let middle = (narrow + wide) / 2.0;
         let tried = greedy(pieces, middle, edges);
         // A width so narrow that a piece overflows it sets as few lines
         // as any, so the lines must also fit.
-        let fits = tried.len() <= lines.len() && spans(&tried).all(|(from, to)| {
-            let long = edges.taken(pieces, from, to, middle);
-            to - from == 1 && long > width || long <= middle + 0.01
-        });
+        let fits = tried.len() <= lines.len()
+            && broken(&tried) == words_broken
+            && spans(&tried).all(|(from, to)| {
+                let long = edges.taken(pieces, from, to, middle);
+                to - from == 1 && long > width || long <= middle + 0.01
+            });
         if fits {
             wide = middle;
             best = tried;
@@ -306,14 +325,24 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges) -> Vec<usize> {
             if room < -0.01 && line.len() > 1 {
                 break;
             }
+            // A line ends within a word only where it holds nothing but
+            // part of that word, and as much of it as fits.
+            if pieces[to - 1].within
+                && (line.iter().any(|piece| !piece.within)
+                    || edges.taken(pieces, start, to + 1, width) <= width + 0.01)
+            {
+                continue;
+            }
             // A line costs the room it leaves unfilled, squared, and an
             // em's worth more when it ends where a word broke. The last
             // line costs nothing unless it holds one piece alone, which
             // costs as much as a line left empty.
             let cost = if to == count {
-                if line.len() == 1 && start > 0 { width * width } else { 0.0 }
+                let alone = line[..line.len() - 1].iter().all(|piece| piece.within);
+                if alone && start > 0 { width * width } else { 0.0 }
             } else {
-                room.max(0.0).powi(2) + if pieces[to - 1].broken { em * em } else { 0.0 }
+                let broken = if pieces[to - 1].broken { em * em } else { 0.0 };
+                room.max(0.0).powi(2) + broken
             };
             if best[start] + cost < best[to] {
                 best[to] = best[start] + cost;
@@ -483,12 +512,15 @@ impl Paragraph {
             (Some(width), true) => self.layout_chosen(shaped, width),
             (None, _) => self.layout_chosen(shaped, self.width.unwrap_or(f32::MAX)),
         };
-        let indent = |line: &crate::Line| {
-            let opens = self.text[..line.text.start].chars().next_back().is_none_or(unicode::is_hard_line_break);
-            if opens != self.hanging { self.indent.max(0.0) } else { 0.0 }
-        };
-        layout.width = layout.lines.iter().map(|line| line.width + indent(line)).fold(0.0, f32::max);
+        layout.width =
+            layout.lines.iter().map(|line| line.width + self.indent_at(line.text.start)).fold(0.0, f32::max);
         layout
+    }
+
+    /// How far in the line that starts at the byte `start` begins.
+    pub(crate) fn indent_at(&self, start: usize) -> f32 {
+        let opens = self.text[..start].chars().next_back().is_none_or(unicode::is_hard_line_break);
+        if opens != self.hanging { self.indent.max(0.0) } else { 0.0 }
     }
 
     /// How wide the widest line of the shaped text is where none is broken.

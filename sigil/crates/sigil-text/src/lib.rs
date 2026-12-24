@@ -12,6 +12,7 @@
 mod adjust;
 mod along;
 mod band;
+mod breaking;
 mod clamp;
 mod decoration;
 mod fill;
@@ -45,6 +46,7 @@ mod vertical;
 mod wrap;
 
 pub use along::{Along, Distance, LengthAdjust, Side, TextAnchor};
+pub use breaking::{OverflowWrap, TextWrapMode, WordBreak};
 pub use decoration::{
     Decoration, DecorationLine, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness,
     TextUnderlineOffset, TextUnderlinePosition, UnderlineSide,

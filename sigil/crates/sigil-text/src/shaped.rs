@@ -207,6 +207,9 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         font_variant_position,
         lang,
         line_break,
+        word_break,
+        overflow_wrap,
+        text_wrap_mode,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
@@ -226,6 +229,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
+        (*word_break, *overflow_wrap, *text_wrap_mode),
         (*font_variant_position, lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
     )
 }
@@ -249,6 +253,9 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         font_variant_position,
         lang,
         line_break,
+        word_break,
+        overflow_wrap,
+        text_wrap_mode,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
@@ -271,6 +278,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
+        (*word_break, *overflow_wrap, *text_wrap_mode),
         (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
 }
@@ -550,6 +558,41 @@ impl ShapedParagraph {
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
         self.paragraph.width = width;
         self.paragraph.measure_held(&mut self.hand, fonts)
+    }
+
+    /// The size of the paragraph made as narrow as it goes, and along a column
+    /// as short: as wide as the widest part of it that no line breaks within.
+    ///
+    /// A word that is broken only for want of room is such a part, unless
+    /// [`OverflowWrap::Anywhere`](crate::OverflowWrap::Anywhere) has it broken: under
+    /// [`OverflowWrap::BreakWord`](crate::OverflowWrap::BreakWord) it counts whole.
+    pub fn least_size(&mut self, fonts: &mut Fonts) -> (f32, f32) {
+        let whole = self.paragraph.with_words_whole();
+        // Lines of no width say it themselves, where no word is broken in them.
+        if whole.is_none()
+            && let Some(size) = self.measure(Some(0.0), fonts)
+        {
+            return size;
+        }
+        let least = match whole.map(Self::new) {
+            Some(mut whole) => whole.widest_part(fonts),
+            None => self.widest_part(fonts),
+        };
+        self.measure(Some(least), fonts).unwrap_or_else(|| {
+            let set = self.layout(Some(least), fonts);
+            (set.width, set.height)
+        })
+    }
+
+    /// How long the longest line is, its indent included, with a line for
+    /// every part that is not broken.
+    fn widest_part(&mut self, fonts: &mut Fonts) -> f32 {
+        let set = self.layout(Some(0.0), fonts);
+        let long = |line: &crate::Line| {
+            let length = if set.vertical { line.bottom - line.top } else { line.width - line.hung };
+            length + self.paragraph.indent_at(line.text.start)
+        };
+        set.lines.iter().map(long).fold(0.0, f32::max)
     }
 }
 

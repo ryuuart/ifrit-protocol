@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use sigil_elements::{Text, Texts};
 use sigil_layout::{Boxes, Extent};
-use sigil_text::{Align, Fonts, LineHeight, Paragraph, Style, TextBoxTrim, Wrap, WritingMode};
+use sigil_text::{Align, Fonts, LineHeight, OverflowWrap, Paragraph, Style, TextBoxTrim, Wrap, WritingMode};
 
 /// The family whose letters advance 0.6 em and whose space advances 0.3 em.
 const SANS: &str = "Sigil Instrument Sans";
@@ -259,4 +259,24 @@ fn a_text_is_set_once_at_each_length_among_the_last_asked_for() {
     let again = text.set(Some(20.5), fonts);
     assert!(!Arc::ptr_eq(&first, &again));
     assert_eq!(first, again);
+}
+
+#[test]
+fn a_leaf_as_narrow_as_it_goes_holds_the_widest_part_no_line_breaks_within() {
+    let wide = |text: Paragraph| {
+        let mut page = Page::new(1);
+        page.show(0, text);
+        page.set(0, "width", "min-content");
+        page.lay_out();
+        page.size(0).0
+    };
+    for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+        for (overflow_wrap, width) in
+            [(OverflowWrap::Normal, 24.0), (OverflowWrap::BreakWord, 24.0), (OverflowWrap::Anywhere, 6.0)]
+        {
+            let mut text = Paragraph { wrap, ..paragraph("ab abcd") };
+            text.style.overflow_wrap = overflow_wrap;
+            assert_eq!(wide(text), width, "{wrap:?} {overflow_wrap:?}");
+        }
+    }
 }
