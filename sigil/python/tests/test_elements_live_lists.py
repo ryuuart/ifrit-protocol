@@ -43,6 +43,28 @@ def test_adding_an_item_runs_the_component_once_and_mounts_one_element_and_remov
     assert keys(tree, "page") == [None, *range(count)]
 
 
+@pytest.mark.parametrize("count", [4, 300])
+@pytest.mark.parametrize("change, ran, stated, paired", [
+    # A row that is another is paired among the list's, and then its element among the row's.
+    (lambda held: [(0, 2), *held[1:-1], (held[-1][0], 2)], 2, 2, 4),
+    (lambda held: [held[-1], *held[1:-1], held[0]], 0, 0, 0),
+    (lambda held: [*held[1:], held[0]], 0, 0, 0),
+    (lambda held: held[::-1], 0, 0, 0),
+    (lambda held: [*held[1:], ("new", 2)], 1, 1, 1),
+    (lambda held: [("new", 2), *held, ("newer", 2)], 2, 2, 2),
+    (lambda held: [("new", 2), *held[1:-1], (held[-1][0], 2), ("newer", 2)], 3, 3, 4),
+])
+def test_the_work_of_a_change_of_a_list_is_of_the_rows_that_are_others_however_far_apart(count, change, ran, stated, paired):
+    items, (component, notes) = signal([(name, 1) for name in range(count)]), counted(lambda item: bar(height=item[1]))
+    tree = shown(box(each(items, component, key=lambda item: item[0]), key="page"))
+    placed = {each.key: each for each in tree.find("page").children}
+    notes.clear()
+    work = did(tree, lambda: items.set(change(items())))
+    assert (len(notes), work.stated, work.paired) == (ran, stated, paired)
+    assert [(each.key, each.bounds[3]) for each in tree.find("page").children] == items()
+    assert all(tree.find(name) is placed[name] for name, _ in items() if name in placed)
+
+
 def test_a_reversed_list_keeps_every_mounted_element_runs_nothing_and_states_nothing():
     names, (component, ran) = signal(list(range(20))), counted(lambda name: bar(height=1))
     tree = shown(box(each(names, component), key="page"))

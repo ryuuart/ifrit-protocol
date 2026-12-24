@@ -18,7 +18,7 @@ as layout and painting know them.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Container, Iterator, Sequence
 from itertools import count
 
 from sigil.reconcile import pair
@@ -135,23 +135,45 @@ def woven(before: Sequence, described: Sequence) -> list:
     return result
 
 
-def alike(before: Sequence, items: Sequence, standing: Sequence, altered: bool) -> tuple[int, int]:
-    """How many items two lists have in common at their start and then at their end, each the very same object.
+def alike(before: Sequence, items: Sequence, standing: Sequence, altered: bool,
+          told: Container = ()) -> tuple[int, int, list]:
+    """How many items two lists have in common at their start and then at their end, and what each between goes on being.
 
-    ``standing`` is what each of ``before`` is mounted as. With ``altered``
-    one may no longer be as its item says, and such a one is not counted,
-    since it is described again by the item.
+    An item is in common where it is the very same object in the same place,
+    counted from either end. Of those between, one that stands where it stood
+    in a list as long, or is a live child that stood elsewhere, goes on
+    being what it is mounted as, which ``standing`` has for each of
+    ``before``; for any other the answer is ``None``, and so it is for one
+    that is ``told`` of a change of its own, which is taken or refused along
+    with the list. With ``altered`` one may no longer be as its item says,
+    and such a one is not in common, since it is described again by the item.
     """
-    def same(at: int) -> bool:
-        return before[at] is items[at] and (not altered or _as_described(standing[at], items[at]))
+    def same(was: int, now: int) -> bool:
+        return before[was] is items[now] and (not altered or _as_described(standing[was], items[now]))
 
     most = min(len(before), len(items))
     start = end = 0
-    while start < most and same(start):
+    while start < most and same(start, start):
         start += 1
-    while end < most - start and same(-1 - end):
+    while end < most - start and same(-1 - end, -1 - end):
         end += 1
-    return start, end
+    last = len(before) - end
+    between: list = [None] * (len(items) - start - end)
+    if len(before) == len(items):
+        between = [standing[place] if same(place, place) and standing[place] not in told else None
+                   for place in range(start, last)]
+    # Where each live child stood that is not where it was, the first of several of one source last.
+    stood: dict[Signal | Computed, list[int]] = {}
+    for place in reversed(range(start, last)):
+        if before[place].__class__ in FOLLOWED and (len(before) != len(items) or between[place - start] is None):
+            stood.setdefault(before[place], []).append(place)
+    if stood:
+        for place, each in enumerate(between, start):
+            if each is None and items[place].__class__ in FOLLOWED and stood.get(items[place]):
+                was = stood[items[place]].pop()
+                if same(was, place) and standing[was] not in told:
+                    between[place - start] = standing[was]
+    return start, end, between
 
 
 def _as_described(each: Placed | Stretch, item) -> bool:

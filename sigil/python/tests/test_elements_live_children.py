@@ -164,6 +164,22 @@ def test_the_items_a_list_has_in_common_with_the_one_before_are_not_paired():
     assert did(tree, lambda: items.set([*rest[:50], *rest[51:]])).paired == 1
     assert did(tree, lambda: items.set([*rest[:50], bar("new"), bar("newer"), *rest[51:]])).paired == 2
     assert keys(tree, "list") == [*range(50), "new", "newer", *range(51, 100)]
+    first, *between, last = items()
+    assert did(tree, lambda: items.set([bar("one"), *between, bar("other")])).paired == 2
+    assert keys(tree, "list") == ["one", *range(1, 50), "new", "newer", *range(51, 99), "other"]
+
+
+def test_one_live_child_that_stands_twice_in_a_list_that_changes_keeps_the_elements_of_each():
+    twice, height = computed(lambda: bar(height=height())), signal(3)
+    items = signal([bar("a"), twice, bar("b"), twice])
+    tree = shown(box(items, key="list"))
+    _, first, _, second = tree.find("list").children
+    for given in ([twice, bar("b"), twice, bar("c")], [twice, twice], [bar("d"), twice, bar("e"), bar("f"), twice]):
+        items.set(given)
+        tree.paint()
+        assert [placed for placed in tree.find("list").children if placed.key is None] == [first, second]
+    height.set(4)
+    assert first.bounds[3] == second.bounds[3] == 4
 
 
 def test_several_live_children_of_one_element_that_change_in_one_frame_are_put_in_order_once():

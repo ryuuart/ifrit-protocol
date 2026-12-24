@@ -398,12 +398,12 @@ class Tree:
         ``stretch`` is what the live child was, or ``None`` for one that is
         new. It is read where it was told of since or follows another
         source. With ``trimming`` nothing about the owner is another, so of
-        what the value holds only what lies between the items that are the
-        very ones held at its start and its end is paired. What was set on
-        an element of the stretch lasts until it is read again, as what is
-        set on any lasts until it is described again. A row that was on its
-        way out turns back with all it held then, and with ``returning`` so
-        does any live child that was, which is in such a row.
+        what the value holds only the items that are not the very ones held
+        are paired, as :func:`~sigil.elements.slots.alike` tells them. What
+        was set on an element of the stretch lasts until it is read again,
+        as what is set on any lasts until it is described again. A row that
+        was on its way out turns back with all it held then, and with
+        ``returning`` so does any live child that was, which is in such a row.
         """
         change = self._change
         first = stretch is None
@@ -429,13 +429,15 @@ class Tree:
             held = stretch.held
             if trimming:
                 standing = [each for each in held if not each._leaving]
-                start, end = slots.alike(stretch.items, items, standing, owner._altered)
-                last = len(standing) - end
-                between = standing[start:last] + [each for each in held if each._leaving]
-                coming = items[start:len(items) - end]
+                start, end, staying = slots.alike(stretch.items, items, standing, owner._altered, self._heard)
+                last, stays = len(standing) - end, set(staying)
+                between = [each for each in standing[start:last] if each not in stays] + [
+                    each for each in held if each._leaving]
+                coming = [item for item, stands in zip(items[start:len(items) - end], staying) if stands is None]
                 self._counts.paired += max(len(between), len(coming))
-                paired = self._reconcile(owner, between, coming, context, level, True, slots.row_key(source, items))
-                result = [*standing[:start], *paired, *standing[last:]]
+                paired = iter(self._reconcile(owner, between, coming, context, level, True, slots.row_key(source, items)))
+                result = [*standing[:start], *(next(paired) if stands is None else stands for stands in staying),
+                          *standing[last:]]
             else:
                 if not first:
                     self._counts.paired += max(len(held), len(items))

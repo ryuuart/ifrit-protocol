@@ -2655,9 +2655,9 @@ is read once, those nearest the root first, and one in an element that goes
 with that is not read. What it answers is described as `tree.render`
 describes the whole, under what the elements it is in pass down at that moment: an element that is another is stated, what has come is
 mounted and plays its `starting_style`, and what has gone plays its
-`ending_style` first. A value that is the very same object, and an item of a
-list that is the very one it held at its start or its end, is not looked
-into. An empty one keeps its place, so what comes stands between the same
+`ending_style` first. A value that is the very same object is not looked into, nor is an item of a
+list that is the very one it held in the same place, counted from its start or
+its end, nor a signal or a computed in it that only moved. An empty one keeps its place, so what comes stands between the same
 siblings.
 
 An element and what it holds are brought up together where they need it: a
@@ -2728,8 +2728,9 @@ the signal holds that, and is written another, `state.set({**state(), "Hat": 0.4
 `each(state, ...)` goes through its keys, and a computed answers its items,
 `each(computed(lambda: state().items()), ..., key=lambda item: item[0])`. A signal
 that holds the view itself shows its dictionary as that is now, so of an alteration
-that keeps the length nothing is known. The component is handed the item as it is. An iterator is
-refused, since it can be read only once, and so is a set, which has no order.
+that keeps the length nothing is known. The component is handed the item as it is.
+An iterator is refused, since it can be read only once, and so is a set, which has
+no order.
 
 **A key names a row.** It is the item itself, or `key(item)`:
 `each(cards, card, key=lambda card: card["name"])`. What cannot be hashed is
@@ -2748,6 +2749,10 @@ refused without a `key=`, and so are two rows of one key.
 - An element that is alone in its row and states no `key` is known by the row's:
   `tree.find("Drums")` above, and its `placed.key`. Where a component answers
   several, each has only the key it states.
+
+A write of the list has all its items gone through once, to compare each with the one
+before; described are only the rows that are others, wherever in the list they are. A
+value that changes often is best a signal that the row reads, which looks at no list.
 
 **An item is replaced,** as the list is. One altered in place is the very item its
 row was made for, so the row goes on showing what it did, in a new list too. Write
