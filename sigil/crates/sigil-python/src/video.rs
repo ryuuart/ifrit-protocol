@@ -1,10 +1,11 @@
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyFileNotFoundError, PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use sigil_compositor::Gpu;
-use sigil_video::{Error, Moments, Settings};
+use sigil_video::{Error, Info, Moments, Settings};
 
 use crate::device::{Device, Texture};
 use crate::picture::Image;
@@ -37,14 +38,24 @@ fn raised(problem: Error) -> PyErr {
 }
 
 /// An open video file, whose frames are textures on the graphics device.
-#[pyclass(module = "sigil._native")]
+///
+/// Any thread may ask it anything: what the file is stands from the start,
+/// and one that asks for a frame while another waits for one comes after it.
+#[pyclass(module = "sigil._native", frozen)]
 pub(crate) struct Video {
-    moments: Moments,
+    info: Info,
+    /// Locked only while the interpreter is let go of, for whoever holds
+    /// this may be waiting for a frame.
+    moments: Mutex<Moments>,
     gpu: Gpu,
     /// The frames given this turn and the one before, so that the same
     /// frame asked for again is the same `Texture`, which tells whatever
     /// shows it that nothing changed.
-    given: Vec<(u64, Py<Texture>)>,
+    given: Mutex<Vec<(u64, Py<Texture>)>>,
+}
+
+fn locked<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[pymethods]
@@ -56,40 +67,41 @@ impl Video {
         let gpu = device.gpu().clone();
         let moments = py.detach(|| Moments::open(&path, &gpu.device, &gpu.queue)).map_err(raised)?;
         Ok(Self {
-            moments,
+            info: moments.info().clone(),
+            moments: Mutex::new(moments),
             gpu,
-            given: Vec::new(),
+            given: Mutex::default(),
         })
     }
 
     /// How many pixels across it is shown at.
     #[getter]
     fn width(&self) -> u32 {
-        self.moments.info().width
+        self.info.width
     }
 
     /// How many pixels down it is shown at.
     #[getter]
     fn height(&self) -> u32 {
-        self.moments.info().height
+        self.info.height
     }
 
     /// How long it is, in seconds.
     #[getter]
     fn duration(&self) -> f64 {
-        self.moments.info().duration
+        self.info.duration
     }
 
     /// How many frames it has a second, and the mean of that where they
     /// are not evenly spaced.
     #[getter]
     fn frame_rate(&self) -> f64 {
-        self.moments.info().frame_rate
+        self.info.frame_rate
     }
 
     /// Whether the start of the file is read ahead when its end is near.
-    fn set_looping(&mut self, looping: bool) {
-        self.moments.set_looping(looping);
+    fn set_looping(&self, py: Python<'_>, looping: bool) {
+        py.detach(|| locked(&self.moments).set_looping(looping));
     }
 
     /// The frame at `time`, in seconds on the file's timeline. Told to
@@ -98,33 +110,33 @@ impl Video {
     /// been, and beside it whether it stands in so for one still on its
     /// way. Times asked for under one `turn` are shown together, and each
     /// goes forward undisturbed by the others.
-    fn frame(&mut self, py: Python<'_>, turn: u64, time: f64, wait: bool) -> PyResult<(Option<Py<Texture>>, bool)> {
-        let moments = &mut self.moments;
-        let found = if wait {
-            py.detach(|| moments.frame(turn, time)).map(Some)
-        } else {
-            moments.try_frame(turn, time)
-        };
-        let found = found.map_err(raised)?;
-        let behind = moments.is_behind();
+    fn frame(&self, py: Python<'_>, turn: u64, time: f64, wait: bool) -> PyResult<(Option<Py<Texture>>, bool)> {
+        let found = py.detach(|| {
+            let mut moments = locked(&self.moments);
+            let found = if wait { moments.frame(turn, time).map(Some) } else { moments.try_frame(turn, time) };
+            found.map(|found| (found, moments.is_behind()))
+        });
+        let (found, behind) = found.map_err(raised)?;
         let Some(frame) = found else {
             return Ok((None, behind));
         };
-        self.given.retain(|(given, _)| given.abs_diff(turn) <= 1);
-        for (given, texture) in &mut self.given {
+        // Held only over what never lets go of the interpreter.
+        let mut kept = locked(&self.given);
+        kept.retain(|(given, _)| given.abs_diff(turn) <= 1);
+        for (given, texture) in &mut *kept {
             if *texture.borrow(py).on_device().1 == frame.texture {
                 *given = turn;
                 return Ok((Some(texture.clone_ref(py)), behind));
             }
         }
+        drop(kept);
         let texture = Py::new(py, Texture::holding(&self.gpu, frame.texture))?;
-        self.given.push((turn, texture.clone_ref(py)));
+        locked(&self.given).push((turn, texture.clone_ref(py)));
         Ok((Some(texture), behind))
     }
 
     fn __repr__(&self) -> String {
-        let info = self.moments.info();
-        format!("Video({}x{}, {} s)", info.width, info.height, info.duration)
+        format!("Video({}x{}, {} s)", self.info.width, self.info.height, self.info.duration)
     }
 }
 

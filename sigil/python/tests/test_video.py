@@ -1,5 +1,6 @@
 import gc
 import textwrap
+import threading
 import time
 import weakref
 
@@ -234,6 +235,30 @@ def test_whatever_shows_a_maker_shows_a_video_without_its_pixels_leaving_the_dev
     # A shader reads it as an input.
     red, _, blue, _ = showing(lambda self: shader(SWAPPED, video)).render(12 / FPS).pixel(32, 24)
     assert red < 60 and round(blue / 16) == 12
+
+
+def test_another_thread_may_ask_while_one_waits_for_a_frame(tmp_path, needs_device):
+    video = Video(saved(frames(), tmp_path / "asked.webm"))
+    done, said = threading.Event(), []
+
+    def ask():
+        while not done.is_set():
+            try:
+                said.append((video.width, video.height, video.duration, video.fps))
+                video._native.set_looping(True)
+            except RuntimeError as problem:
+                said.append(problem)
+
+    asker = threading.Thread(target=ask)
+    asker.start()
+    try:
+        # Backward each is a seek, which is waited for.
+        shown = [number(video._native.frame(turn, index / FPS, True)[0].image().pixel(5, 5))
+                 for turn, index in enumerate((12, 9, 6, 3, 0))]
+    finally:
+        done.set()
+        asker.join()
+    assert shown == [12, 9, 6, 3, 0] and set(said) == {(WIDTH, HEIGHT, 0.5, 30.0)}
 
 
 def test_the_same_frame_is_the_same_texture(clip, needs_device):
