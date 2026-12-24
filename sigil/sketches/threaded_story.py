@@ -14,10 +14,12 @@ EDIT THESE FIRST
 """
 
 from sigil import kit, sketch
-from sigil.elements import Tree, box, row, rule, span, text
+from sigil.elements import box, row, rule, span, text
 
 NARROW, WIDE = 210, 320
-DEPTH, COLUMN_DEPTH, GUTTER = 162, 258, 24
+DEPTH, COLUMN_DEPTH, INDENT = 162, 258, 16
+# The room round the disc and between the columns, a hair under 9 and 24 so that one line more of each fills up.
+MARGIN, GUTTER = 8.8, 23.8
 KEPT_MEASURE, KEPT_DEPTH, CLOSE_DEPTH = 168, 158, 120
 
 PAPER, INK, FAINT = "#f2f1ee", "#191b1e", "rgb(25 27 30 / 65%)"
@@ -67,14 +69,19 @@ def chain(name: str, measure: float):
     """The story through a frame with a disc in it and then two columns, by a flow of its own name."""
     # A text has one indent and one room between paragraphs, so the heading, which has others, is a text beside it.
     disc = box(position="absolute", left=0.45 * measure, top=58, width=74, height=74, background=DISC,
-               border_radius=37, wrap_flow="both", shape_outside="border-box", shape_margin=9)
-    story = text(STORY, flow_into=name, flow_from=name, text_indent=16, paragraph_spacing=7, text_overflow="ellipsis",
-                 orphans=1, widows=1, flex_grow=1, flex_basis=0, min_height=0)
-    column = dict(flow_from=name, width=(measure - GUTTER) / 2, height=COLUMN_DEPTH)
+               border_radius=37, wrap_flow="both", shape_outside="border-box", shape_margin=MARGIN)
+    story = text(STORY, flow_into=name, flow_from=name, text_indent=INDENT, paragraph_spacing=7,
+                 text_overflow="ellipsis", orphans=1, widows=1, flex_grow=1, flex_basis=0, min_height=0)
+
+    def column():
+        # A line that carries a paragraph on takes no indent, so an empty float as wide as one starts each column in.
+        return box(box(float="left", width=INDENT, height=1), text(flow_from=name, height=COLUMN_DEPTH),
+                   width=(measure - GUTTER) / 2)
+
     return box(
         box(disc, text("WHERE A STORY IS CUT", font_size=16, margin_bottom=12), story,
             classes="plate", position="relative", padding=14, width=measure + 28, height=DEPTH + 28),
-        row(text(**column), text(**column), classes="plate", padding=14, gap=GUTTER, width=measure + 28),
+        row(column(), column(), classes="plate", padding=14, gap=GUTTER, width=measure + 28),
         gap=12)
 
 
@@ -94,8 +101,7 @@ def threaded(name: str, *words, depth: float, lines: int = 1):
 @sketch(size=(1180, 1260), capture_at=0.4)
 class ThreadedStory:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
-        self.tree.render(box(
+        return box(
             box(text("One story, three frames", classes="title"),
                 text("Change the first frame's width. The same story continues from a different word in each column.",
                      classes="lead"),
@@ -115,18 +121,15 @@ class ThreadedStory:
                 position="absolute", left=850, top=128, width=246, gap=14),
             box(text("KEEPS AT THE CUT", classes="heading"),
                 row(kit.figure(threaded("free", OPENING, LONG, "\n", CLOSE, depth=KEPT_DEPTH),
-                               label="FILL TO THE FOOT", code="orphans=1, widows=1"),
+                               label="FILL TO THE FOOT", code="No keep options."),
                     kit.figure(threaded("kept", OPENING, LONG, "\n", CLOSE, depth=KEPT_DEPTH, lines=2),
-                               label="CARRY A PAIR", code="orphans=2, widows=2"), gap=44),
+                               label="CARRY A PAIR", code="widows=2 · orphans=2"), gap=44),
                 row(kit.figure(threaded("follows", OPENING, SHORT, "\n", CLOSE, depth=CLOSE_DEPTH),
                                label="CONTINUE IN PLACE", code="A shorter story; the close uses the room left."),
                     kit.figure(pair(text(OPENING, SHORT, paragraph_spacing=6), text(CLOSE), CLOSE_DEPTH),
-                               label="START A NEW FRAME", code="The close is a text of its own, in the second frame."),
+                               label="START A NEW FRAME", code="The close starts in the next frame."),
                     gap=44),
                 position="absolute", left=56, top=720, gap=22),
             text("a Western column is a FRAME; the vertical writing mode keeps the word for the thing it already meant",
                  classes="footer", position="absolute", left=56, top=1228),
-            width="100%", height="100%"))
-
-    def draw(self):
-        return self.tree
+            stylesheet=STYLESHEET)
