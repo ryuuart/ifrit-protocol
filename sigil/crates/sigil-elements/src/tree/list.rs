@@ -159,7 +159,8 @@ impl<'a> Sources<'a> {
     }
 
     /// Enters some of what an element holds, cut where it cuts them, and
-    /// `last` over them, laid down as it says.
+    /// `last` over them, laid down as it says. With a `last`, what cuts it
+    /// is entered though nothing is in it yet.
     pub(super) fn hold(
         self,
         id: NodeId,
@@ -177,11 +178,11 @@ impl<'a> Sources<'a> {
             }
         }
         entries.extend(last.filter(|(placing, drawing)| !placing.lays_nothing(drawing)));
-        if entries.is_empty() {
-            return Ok(());
-        }
         let node = &self.nodes[id];
         let cut = node.draws.parts.contains(Parts::CUT);
+        if entries.is_empty() && !(cut && last.is_some()) {
+            return Ok(());
+        }
         let onto = list.open();
         if cut {
             let handed = !node.asked.contains(Parts::CUT);

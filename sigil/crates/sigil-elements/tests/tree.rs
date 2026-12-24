@@ -626,7 +626,11 @@ fn what_is_held_is_painted_by_depth_and_then_in_order_between_what_lies_under_an
          \x20 end\n\
          end\n"
     );
-    assert_eq!(tree.beneath(children[1], None, None).unwrap(), dot(10.0));
+    // The layer it stands in is there though nothing is in it yet.
+    assert_eq!(
+        tree.beneath(children[1], None, None).unwrap().transcript(),
+        "fill rect (10, 0, 11, 1) #ffffff\nlayer clip rect (0, 0, 9, 9)\nend\n"
+    );
     assert!(tree.beneath(root, None, None).unwrap().is_empty());
 }
 

@@ -57,7 +57,8 @@ A paint tells the tree what changed (`mount`, `order`, `release`, `draws`,
 `drawn` or `cut`, and takes the whole from `picture`. The tree calls nobody
 back, so whoever draws may ask it anything meanwhile: `inside`, which an
 effect is made of; `children`, for steps that paint what the element holds;
-`beneath`, for a drawing made of what is behind it; and `placement`.
+`beneath`, for a drawing made of what is behind it, with what the steps it
+is in drew so far laid `over` that; and `placement`.
 
 - **A part is drawn again** when it was marked, when `Draws::always` names
   it, or when what it read last time is a thing the tree is not told the
@@ -74,6 +75,9 @@ effect is made of; `children`, for steps that paint what the element holds;
 - **What a kept tree draws is what a new one would**, given the same parts:
   the tests hold the two equal over random histories of marks, moves,
   orders, releases and paints that were broken off.
+- **`picture_with`** answers the whole with other pictures in place of what
+  some elements draw, such as a texture each was drawn into, and keeps
+  nothing of it.
 - **`redrawn`** reads the tree with some parts drawn otherwise, such as at
   another time, and keeps nothing of it. `every` answers the parts to draw
   for that.
