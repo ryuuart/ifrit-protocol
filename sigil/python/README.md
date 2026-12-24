@@ -2317,7 +2317,10 @@ assert tree.find("reading").shows == "Level 90%"
 - for `classes`, or among the names in a list of them, where one that is
   `None` is no class;
 - for what an element shows: `text(label)`, a part of a text or of a `span`,
-  what a span states, the picture of an `image`, the function of a `canvas`;
+  what a span states, the picture of an `image`, the function of a `canvas`,
+  and the `content` of a kind of the sketch's own, or a part of a list, a tuple
+  or a dictionary given as that, where the kind then finds a tuple or a
+  read-only dictionary of plain values;
 - in `placed.set(fill=colour)`, for an element already mounted.
 
 A rule takes one through a variable, `rule(".card", fill=var("accent"))`,

@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import partial
+from itertools import chain
 from types import MappingProxyType
 from typing import Any
 
@@ -46,12 +47,24 @@ class Part:
 #: The classes of values that are live.
 LIVE = frozenset({Signal, Computed, Part})
 
+# The classes of values that hold nothing, and of those that hold parts in an order.
+_PLAIN = frozenset({str, int, float, bool, type(None)})
+_LISTS = frozenset({tuple, list})
+
 
 def holds(value) -> bool:
     """Whether a value is live, or is a list or a dictionary with a live value in it."""
     if value.__class__ in LIVE:
         return True
+    if value.__class__ in _PLAIN:
+        return False
     if isinstance(value, (tuple, list)):
+        # Numbers, or points of numbers, however many, are looked through by their classes at once.
+        classes = set(map(type, value))
+        if classes <= _PLAIN:
+            return False
+        if classes <= _LISTS:
+            return holds(tuple(chain.from_iterable(value)))
         return any(map(holds, value))
     return isinstance(value, Mapping) and any(map(holds, value.values()))
 

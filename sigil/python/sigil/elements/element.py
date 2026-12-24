@@ -50,7 +50,8 @@ class Element:
     says where. :mod:`sigil.elements.paint` has the steps an element is
     painted by when it states none.
     ``content`` is whatever the kind shows: a text's string or
-    :class:`~sigil.elements.Span`, a canvas's function, an image's source. ``options`` are the kind's own settings
+    :class:`~sigil.elements.Span`, a canvas's function, an image's source,
+    whatever a kind of a sketch's own reads. ``options`` are the kind's own settings
     that are not declarations, such as how a text wraps.
 
     ``classes`` are the names a rule's selector matches the element by:
@@ -64,8 +65,9 @@ class Element:
 
     A signal or a computed of :mod:`sigil.signals` may be given for a
     declaration or a part of one, for ``classes`` or a name among them, and
-    for ``content``: a tree has its present value there, and states the
-    element again when that changes. The element itself holds the signal.
+    for ``content`` or a part of a list or a dictionary that is: a tree has
+    its present value there, and states the element again when that changes.
+    The element itself holds the signal.
 
     A declaration that is neither the kind's own nor type and ink is a
     setting of the layout that will place the element, kept in
@@ -78,7 +80,8 @@ class Element:
     into ``settings``, ``own``, ``inherited``, ``declared`` or ``options``:
     another is described, or a mounted one restated with ``placed.set``. A
     list or a dictionary given to it is copied, so editing it afterwards
-    changes nothing here; ``content`` is held as it is given.
+    changes nothing here; ``content`` is held as it is given, but for a
+    list or a dictionary with a signal in it, which is copied too.
     """
 
     __slots__ = ("kind", "children", "key", "classes", "sheet", "content", "options", "painters",
@@ -96,10 +99,13 @@ class Element:
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Step | Sequence[Step] | None = None,
                  content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
+        follows = content is not None and _is_live(content)
+        if follows:
+            content = held(content)
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
                    paint, key, layout, classes, sheet)
-        if content is not None and _is_live(content):
+        if follows:
             _following(self)
 
     # What the element states is held in dicts of its own that the package
@@ -316,7 +322,7 @@ class _Following(_Made):
         """
         content = self.content
         if content is not None and _is_live(content):
-            content = spans.bound(content, values) if isinstance(content, Span) else values[content]
+            content = (spans if isinstance(content, Span) else following).bound(content, values)
             if self.kind is TEXT:
                 content = _worded(content if isinstance(content, Span) else Span(content))
             _shows(self.kind, content)
@@ -341,8 +347,8 @@ def _following(element: Element) -> Element:
 
 
 def _is_live(content) -> bool:
-    """Whether what an element shows is a signal or a computed, or text with one in it."""
-    return content.__class__ in following.LIVE or content.__class__ is Span and content._follows
+    """Whether what an element shows is a signal or a computed, or text, a list or a dictionary with one in it."""
+    return content._follows if content.__class__ is Span else following.holds(content)
 
 
 def _shows(kind: Kind, content) -> None:

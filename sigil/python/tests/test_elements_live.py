@@ -97,6 +97,37 @@ def test_a_value_of_a_kinds_own_is_plain_wherever_the_kind_reads_it():
     assert set(seen) == {0.25, 0.75} and tree.find("meter").own["level"] == 0.75
 
 
+@pytest.mark.parametrize("described, shows", [
+    (lambda level: level, lambda level: level),
+    (lambda level: [level, 2], lambda level: (level, 2)),
+    (lambda level: {"levels": [(0, level), (1, 2)], "name": "a"}, lambda level: {"levels": ((0, level), (1, 2)), "name": "a"}),
+])
+def test_what_a_kind_of_a_sketchs_own_shows_is_followed_whole_or_in_a_list_or_a_dictionary(described, shows):
+    seen = []
+
+    class Spark(Kind):
+        name = "spark"
+
+        def paint(self, graphics, placed):
+            seen.append(placed.shows)
+
+    spark, level = Spark(), signal(1)
+    tree = shown(Element(spark, content=described(level), key="spark", height=10))
+    tree.paint()
+    assert moved(tree, lambda: tree.render(Element(spark, content=described(level), key="spark", height=10))) == (0, 0)
+    level.set(5)
+    tree.paint()
+    tree.find("spark").set(content=described(computed(lambda: level() + 1)))
+    tree.paint()
+    assert seen == [shows(1), shows(5), shows(6)]
+
+
+def test_a_list_a_kind_shows_with_nothing_live_in_it_is_the_very_list_it_was_given():
+    points = [(0, 1), (1, 2)]
+    tree = shown(Element(GAUGE, content=points, key="gauge"))
+    assert tree.find("gauge").shows is points
+
+
 def test_a_text_shows_a_signal_as_all_it_says_a_part_of_it_or_a_part_of_a_span():
     count = signal(1)
     tree = shown(box(text(count, key="all"), text("of ", count, " and ", span(count, weight=700), key="part"),
