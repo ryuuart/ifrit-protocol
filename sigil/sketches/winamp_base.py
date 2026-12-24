@@ -425,8 +425,8 @@ def curve(bands):
     index = np.minimum(along.astype(int), len(bands) - 2)
     through = along - index
     before, start, end, after = np.pad(bands, 1, mode="edge")[index + np.arange(4)[:, None]]
-    value = start + through * (end - before + through * (2 * before - 5 * start + 4 * end - after
-                                                   + through * (3 * start - before - 3 * end + after))) / 2
+    bend = 2 * before - 5 * start + 4 * end - after + through * (3 * start - before - 3 * end + after)
+    value = start + through * (end - before + through * bend) / 2
     return np.clip(np.rint(8 - 7.5 * value), 0, 16)
 
 
