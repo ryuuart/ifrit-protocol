@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
-use crate::Kinsoku;
+use crate::{Kinsoku, Mojikumi};
 use crate::adjust::Adjustments;
 use crate::annotation::ruby::{Base, Reading};
 use crate::initial::Initial;
@@ -143,6 +143,7 @@ struct Name {
     style: Style,
     spans: Vec<Span>,
     kinsoku: Kinsoku,
+    mojikumi: Mojikumi,
     inline_boxes: Vec<InlineBox>,
     vertical: bool,
     direction: Option<Direction>,
@@ -156,6 +157,7 @@ impl Name {
             style: paragraph.style.clone(),
             spans: paragraph.spans.clone(),
             kinsoku: paragraph.kinsoku.clone(),
+            mojikumi: paragraph.mojikumi.clone(),
             inline_boxes: paragraph.inline_boxes.clone(),
             vertical: paragraph.writing_mode.is_vertical(),
             direction: paragraph.direction,
@@ -168,6 +170,7 @@ impl Name {
     fn is(&self, paragraph: &Paragraph, readings: &[Reading]) -> bool {
         self.text == paragraph.text
             && self.kinsoku == paragraph.kinsoku
+            && self.mojikumi.exact().eq(paragraph.mojikumi.exact())
             && self.inline_boxes == paragraph.inline_boxes
             && self.vertical == paragraph.writing_mode.is_vertical()
             && self.direction == paragraph.direction
@@ -189,6 +192,9 @@ fn hash_of(paragraph: &Paragraph, readings: &[Reading]) -> u64 {
     let mut hasher = DefaultHasher::new();
     paragraph.text.hash(&mut hasher);
     paragraph.kinsoku.hash(&mut hasher);
+    for pair in paragraph.mojikumi.exact() {
+        pair.hash(&mut hasher);
+    }
     for object in &paragraph.inline_boxes {
         (object.width.to_bits(), object.height.to_bits()).hash(&mut hasher);
     }

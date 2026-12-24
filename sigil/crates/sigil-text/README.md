@@ -790,6 +790,17 @@ none. A letter as wide as a Han character, a Korean one, and one that stands
 upright in a column or is set across it are set as Han characters are, and have
 none beside them.
 
+`Paragraph::mojikumi` is a house's own table of such room, which CSS has no words
+for: a `Mojikumi` of pairs, the `CharacterClass` of a character and that of the one
+right after it, with the room between them as a ratio of the size of the first,
+less than zero to bring them together. A class is the Han characters and kana, the
+letters, the digits or the characters of a text, so the brackets of a house are one
+it lists. What the table says of a pair is said in place of `text_autospace`, zero
+among it, and a pair it does not say anything of is as it is without one. It says
+nothing of the edges of a line. A bracket or stop loses its blank half by
+`text_spacing_trim` besides, which a table that is to have the whole say goes with
+as `SpacingTrim::SpaceAll`.
+
 ## Boxes in a line
 
 `Paragraph::inline_boxes` keeps room in the lines for what an author draws,
@@ -882,7 +893,8 @@ crate's `src/installed.rs`.
   between two of them.
 - `text_autospace` takes no typed space out, as CSS's `replace` does, and puts no
   room before the marks of French, as its `punctuation` does. Han characters a
-  span lays on their side in a column of others that stand have none.
+  span lays on their side in a column of others that stand have none, and neither
+  they nor characters set across a column have any by a `Mojikumi`.
 - A line of a script whose letters join is opened between its words alone:
   none of its joins is drawn longer.
 - On macOS a character that only PingFang has, such as the strokes of Han

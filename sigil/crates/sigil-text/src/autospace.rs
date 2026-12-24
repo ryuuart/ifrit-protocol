@@ -76,7 +76,7 @@ impl Default for TextAutospace {
 
 /// What a character is to the characters beside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Class {
+pub(crate) enum Class {
     /// A Han character or a kana, and no mark of punctuation among them.
     Ideograph,
     /// A letter as wide as it is drawn, and not as wide as a Han character.
@@ -87,7 +87,7 @@ enum Class {
 }
 
 impl Class {
-    fn of(character: char) -> Self {
+    pub(crate) fn of(character: char) -> Self {
         let category = CodePointMapData::<GeneralCategory>::new().get(character);
         let is_letter = GeneralCategoryGroup::Letter.contains(category);
         // The zero of Chinese is a number of one letter, and is set as one.
@@ -115,18 +115,24 @@ struct Unit {
     /// What stands at the left end of it, and what at the right.
     left: Class,
     right: Class,
+    /// The characters at its two ends in the order of the text, and the size of
+    /// their type.
+    first: char,
+    last: char,
+    size: f32,
     /// How wide a Han character is in its face.
     wide: f32,
 }
 
 impl Paragraph {
     /// The room of this text between its Han characters and kana and the letters
-    /// and digits beside them. `set` is the text shaped.
+    /// and digits beside them, and what its [`Mojikumi`](crate::Mojikumi) says of
+    /// any two. `set` is the text shaped.
     pub(crate) fn autospaces(&self, set: &mut parley::Layout<Ink>) -> Vec<Opening> {
         let stated: Vec<&Span> = self.spans.iter().filter(|span| is_stated_by(&span.style)).collect();
         let none = self.style.text_autospace == TextAutospace::NONE
             && stated.iter().all(|span| matches!(span.style.text_autospace, None | Some(TextAutospace::NONE)));
-        if none || !self.text.chars().any(unicode::is_ideographic) {
+        if self.mojikumi.is_empty() && (none || !self.text.chars().any(unicode::is_ideographic)) {
             return Vec::new();
         }
         // What is between two characters is of the text that holds both.
@@ -145,6 +151,23 @@ impl Paragraph {
                 let [left, right] = pair else {
                     continue;
                 };
+                let follows = left.bytes.end == right.bytes.start;
+                if follows || right.bytes.end == left.bytes.start {
+                    let (before, after) = if follows { (left, right) } else { (right, left) };
+                    if let Some(room) = self.mojikumi.between(before.last, after.first) {
+                        let room = room * before.size;
+                        if room != 0.0 {
+                            openings.push(Opening {
+                                at: left.bytes.clone(),
+                                object: None,
+                                left: 0.0,
+                                right: room,
+                                between: Some(after.bytes.start),
+                            });
+                        }
+                        continue;
+                    }
+                }
                 if left.right != Class::Ideograph && right.left != Class::Ideograph {
                     continue;
                 }
@@ -181,6 +204,7 @@ impl Paragraph {
                 Some(last) if unseen || cluster.is_ligature_continuation() => {
                     last.bytes.end = bytes.end;
                     if !unseen {
+                        last.last = character;
                         last.right = Class::of(character);
                     }
                 }
@@ -190,7 +214,15 @@ impl Paragraph {
                     // characters round it are.
                     let class = if run.is_upright() && class != Class::Ideograph { Class::Other } else { class };
                     let wide = if class == Class::Ideograph { wide(run, cluster.style().brush.scale) } else { 0.0 };
-                    units.push(Unit { bytes, left: class, right: class, wide });
+                    units.push(Unit {
+                        bytes,
+                        left: class,
+                        right: class,
+                        first: character,
+                        last: character,
+                        size: run.font_size(),
+                        wide,
+                    });
                 }
             }
         }

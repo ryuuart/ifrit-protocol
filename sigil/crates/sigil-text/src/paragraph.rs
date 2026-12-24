@@ -11,7 +11,7 @@ use parley::{
 };
 use sigil_core::Color;
 
-use crate::Kinsoku;
+use crate::{Kinsoku, Mojikumi};
 use crate::adjust::{Adjustments, Due};
 use crate::narrowing::drawable;
 use crate::shaped::Hand;
@@ -559,6 +559,10 @@ pub struct Paragraph {
     /// besides what the rules of line breaking already keep: such a
     /// character takes the one beside it along to its line.
     pub kinsoku: Kinsoku,
+    /// The room between two characters by their kinds. What it says of a pair is
+    /// said in place of `text_autospace`, and besides what `text_spacing_trim`
+    /// takes out of a mark.
+    pub mojikumi: Mojikumi,
     /// The marks that stand past the edges of the lines, or of the stretches of
     /// a flow. Text whose lines have no edge to be set to hangs none.
     pub hanging_punctuation: HangingPunctuation,
