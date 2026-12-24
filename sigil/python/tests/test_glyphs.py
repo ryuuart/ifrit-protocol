@@ -495,8 +495,8 @@ def test_a_letter_is_drawn_elsewhere_on_an_axis_with_its_outline_in_the_place_it
         return ink.reshape(int(layout.height), int(layout.width), 4)[..., 3].astype(int).sum(axis=0)
 
     plain, thick = drawn(None), drawn('"GRAD" 150')
-    # Its own room, and what the thicker letter reaches of the white on either side of it.
-    middle = slice(int(pieces[1].bounds.x) - 8, int(pieces[2].bounds.x) + 8)
+    # From where the letter stands to the ink of the next, whose white the thicker one reaches into.
+    middle = slice(60, 130)
     assert thick[middle].sum() > plain[middle].sum()
     assert np.array_equal(np.delete(thick, middle), np.delete(plain, middle))
     # Faded, tinted or outlined it is the same letter, and what it is not told stays where the text has it.
