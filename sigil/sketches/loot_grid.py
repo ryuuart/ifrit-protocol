@@ -10,7 +10,7 @@ gold counts up as the picture opens. Beside the panel stand the belt, the
 card of the sword and a second grid on the same cell, the Horadric Cube.
 
 Every item is one outline under one run of its own colour, and leather and
-stone are noise: nothing here is an image.
+stone are noise: no image is read.
 
 EDIT THESE FIRST
   ITEMS: the hoard, each by its shape, its column and row, its cells across and down, its quality and its colour.
@@ -21,18 +21,21 @@ EDIT THESE FIRST
 
 from functools import partial
 
-from sigil import Gradient, Path, fills, motion, shapes, sketch
-from sigil.color import rgba, with_alpha
-from sigil.compositor import stack
-from sigil.elements import Shadow, Stroke, box, grid, linear_gradient, paint, radial_gradient, row, rule, text
+import numpy as np
+
+from sigil import Gradient, Path, fills, io, motion, shapes, sketch
+from sigil.color import mix, rgba, with_alpha
+from sigil.elements import Shadow, Stroke, box, grid, image, linear_gradient, paint, radial_gradient, row, rule, text
 from sigil.signals import computed, signal
 
+SIZE = 900, 880
 CELL, GAP = 38, 2
 GOLD = 214860
 
 STONE = "#2a2723", "#14120f"  # a plate, from its top to its foot
 BRONZE, LIT, DIM = "#8c7247", "#c9a96a", "#4a3b23"
 PARCHMENT, ASH, RED = "#c8bc9a", "#7a705c", "#d04040"
+FINE = 0.68  # pixels a unit in the image of the leather
 QUALITY = {"normal": "#e8e4dc", "magic": "#6969ff", "rare": "#ffff64", "set": "#00ff00", "unique": "#c7b377"}
 FITS, BLOCKS = ("#29cc3d", "#59ff73"), ("#e62924", "#ff594d")  # a footprint and its edge
 
@@ -125,12 +128,10 @@ def art(name, across, down, tint):
             drawn.extend(shapes.circle(x=x * width / 100, y=y * height / 100, radius=radius * width / 100))
         return drawn
 
-    red, green, blue, _ = rgba(tint)
-    light = tint if name == "potion" else tuple(min(1, 1.55 * channel + 0.2) for channel in (red, green, blue))
-    dark = tuple(0.32 * channel for channel in (red, green, blue))
+    light = tint if name == "potion" else tuple(min(1, 1.55 * channel + 0.2) for channel in rgba(tint)[:3])
     return box(width=f"{across}%", height=f"{down}%", border_shape=outline, stroke="#080808d9", stroke_width=1.1,
                background=lambda width, height: Gradient.linear(
-                   0, 0, 0.35 * width, height, [(0, light), (0.55, tint), (1, dark)]))
+                   0, 0, 0.35 * width, height, [(0, light), (0.55, tint), (1, mix(tint, "black", 0.68, "srgb"))]))
 
 
 def well(*content, **placed):
@@ -154,12 +155,16 @@ def gleam(phase):
 
 def item(name, column, line, across, down, quality, tint, phase):
     color, best = QUALITY[quality], quality in ("set", "unique")
-    glow = paint.layer(paint.fill(color), opacity=0.57, blur=6.5)
+    steps = [paint.box, paint.children]
+    if best:
+        steps = [paint.layer(paint.fill(color), opacity=0.57, blur=6.5), *steps]
+    if quality == "unique":
+        steps = [*steps, gleam(phase)]
     return box(
         art(name, 76, 80, tint),
         classes="cell middle", grid_column=f"{column + 1} / span {across}", grid_row=f"{line + 1} / span {down}",
         stroke=with_alpha(color, 0.8 if best else 0.34),
-        paint=[*[glow] * best, paint.box, paint.children, *[gleam(phase)] * (quality == "unique")],
+        paint=steps,
     )
 
 
@@ -196,7 +201,7 @@ def socket(name, shape, left, top, across, down, worn):
 
 
 def stat(name, figure, color):
-    return row(text(name, font_size=10.5, letter_spacing=1.1),
+    return row(text(name, font_size=10.5, letter_spacing=1.1, translate_y=-1),
                box(height=1, flex_grow=1, margin=(0, 6), background="#6b614f47"),
                text(figure, classes="value", color=color), width=166, align_items="center")
 
@@ -212,7 +217,8 @@ def panel(share, phase):
         row((box((stat(*each) for each in column), gap=4) for column in STATS), classes="placed", left=43, top=392,
             gap=20),
         text("HOARD", classes="placed heading", left=16, top=492),
-        text("10 × 4", classes="placed", left=398, top=493, width=50, font_size=11, letter_spacing=2),
+        text("10\N{NO-BREAK SPACE}×\N{NO-BREAK SPACE}4", classes="placed", left=398, top=493, font_size=11,
+             letter_spacing=2),
         lattice(10, 4, (item(*each, phase) for each in ITEMS), held(share), position="absolute", left=16, top=516),
         classes="placed panel", left=30, top=96, width=430, height=690,
     )
@@ -230,9 +236,9 @@ def card():
             background=linear_gradient("to right", "transparent", with_alpha(color, 0.5), "transparent")),
         text("Required Strength: 189"),
         text("Required Level: 63", color=RED),
-        classes="placed", left=500, top=300, width=300, padding=(11, 14), gap=2, align_items="center",
-        font_size=11.5, letter_spacing=0.2, border_radius=2, stroke=with_alpha(color, 0.45), background="#050505f7",
-        box_shadow=Shadow(0, 5, 12, color="#000000b3"),
+        classes="placed", left=500, top=300, width=300, padding=(11, 15, 11, 14), gap=2, align_items="center",
+        font_size=11.5, letter_spacing=0.2, border_radius=2, stroke=with_alpha(color, 0.45), background="#050505e6",
+        filter="drop-shadow(0 5px 12px #000000b3)",  # which darkens what shows through the card too
         transition="opacity 380ms, translate 460ms", starting_style=dict(opacity=0, translate_y=8),
     )
 
@@ -261,7 +267,7 @@ def purse(gold):
     return row(
         box(width=13, height=13, border_radius=6.5, background=coin),
         text(gold, font_size=17, letter_spacing=1.6, color="#d8b95c"),
-        text("GOLD", font_size=10, letter_spacing=2.2),
+        text("GOLD", font_size=10, letter_spacing=2.2, translate_y=-1),
         classes="placed", right=30, top=38, padding=(7, 13), gap=9, align_items="center", border_radius=3,
         background=linear_gradient(*STONE), stroke=DIM,
     )
@@ -277,21 +283,32 @@ def legend(entries, side, gap, **placed):
 
 
 def leather():
-    """A grain and a grid of gold lines, each beside a dark one, a little soft, and so laid past the frame."""
-    grain = fills.turbulence(type="fractalNoise", base_frequency=0.34, num_octaves=2, seed=3)
-    lines = [fills.stripes((color, 1), ("transparent", 95), x=shift + 4, y=shift + 4, angle=angle)
-             for color, shift in (("#9e80421a", 0), ("#00000038", 1)) for angle in ("90deg", "180deg")]
-    return box(box(classes="placed", inset=0, background=grain, opacity=0.34),
-               box(classes="placed", inset=0, background=stack(*lines)), classes="placed", inset=-4, blur=0.45)
+    """A grain and a grid of gold lines, each beside a dark one, as an image of fewer pixels than the frame has.
+
+    Enlarged to the frame its grain is soft, and a line is bright or faint by how it falls on the pixels.
+    """
+    width, height = (round(FINE * side) for side in SIZE)
+    grain = np.random.default_rng(3).normal(0.5, 0.122, (height, width, 4))
+
+    def lines(color, shift):
+        """One line a unit wide every 96, each pixel in the colour by how much of it the lines cover."""
+        def covered(count):
+            edges = np.arange(count + 1) / FINE - shift
+            return np.diff(edges // 96 + np.minimum(edges % 96, 1)) * FINE
+        clear = np.outer(1 - covered(height), 1 - covered(width))
+        return io.image(1 - clear, colors=(with_alpha(color, 0), color))
+
+    whole = dict(classes="placed", left=0, top=0, width=SIZE[0], height=SIZE[1])
+    return [image(io.image(np.clip(grain, 0, 1)), opacity=0.34, **whole),
+            image(lines("#9e80421a", 0), **whole), image(lines("#00000038", 1), **whole)]
 
 
-@sketch(size=(900, 880), capture_at=5.1, tags=("Interfaces/Game",))
+@sketch(size=SIZE, capture_at=5.1, tags=("Interfaces/Game",))
 class LootGrid:
     def setup(self):
         self.time = signal(0.0)
         share = computed(lambda: TRAVEL(self.time() % 4.4))
-        ladder = [(name, tuple(0.35 * channel for channel in rgba(color)[:3]), color, color)
-                  for name, color in QUALITY.items()]
+        ladder = [(name, mix(color, "black", 0.65, "srgb"), color, color) for name, color in QUALITY.items()]
         answers = [(name, with_alpha(fill, 0.3), with_alpha(edge, 0.8), ASH)
                    for name, (fill, edge) in (("fits", FITS), ("blocked", BLOCKS))]
         return box(
