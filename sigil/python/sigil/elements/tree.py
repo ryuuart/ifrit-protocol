@@ -221,11 +221,16 @@ class Tree:
             self._wordless = None
             surface = box(description, **self._declared)
             self._rem = self._size
+            # What was refused is not what its signal holds, so it is read again wherever this description comes to it.
+            self._try_again()
             self._change = change = Change(False)
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem), 0)[0]
             self._accept(change, self._decided(change))
-            self._try_again()
+            for each, refused in self._refused.items():
+                # Described as it is, so passed over: it is raised again, as a new tree would raise it.
+                self._hear_again(each, refused.said)
+                refused.said.clear()
             self._watch()
             for placed in self._offsets:
                 if not clean.same(placed._offset, (0.0, 0.0)):
@@ -340,7 +345,7 @@ class Tree:
             else:
                 before = placed.element
                 reached = not _unchanged(placed._context, context)
-                if (not placed._leaving and not reached and not placed._altered
+                if (not placed._leaving and not reached and not placed._altered and placed not in self._refused
                         and _described_as(placed, element, whole or not element.children)):
                     result.append(placed)
                     continue

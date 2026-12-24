@@ -2518,7 +2518,9 @@ What was refused is tried again with whatever changes next in the tree, and
 shows once nothing is in its way, so it does not matter what mends it: that
 signal, another beside it, `placed.set` or a new description. While it is
 refused for the same reason nothing more is raised, unless the signal is
-written again. Several refused at once are raised as one error, which has
+written again or the tree is described again: a kept tree never takes what it
+had for what the signal holds, so `tree.render` raises as a new tree would.
+Several refused at once are raised as one error, which has
 the others in its notes.
 
 **What is not live:**

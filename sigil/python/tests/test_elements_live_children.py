@@ -637,6 +637,44 @@ def test_a_refused_change_is_taken_once_whatever_was_in_its_way_is_mended(given)
     assert pixels(tree) == pixels(fresh) and len(tree) == len(fresh)
 
 
+@pytest.mark.parametrize("given", [
+    lambda value: (value, None), lambda value: (bar("a", value), None), lambda value: (computed(lambda: bar("a", value())), None),
+    lambda value: (value, bar("b")),
+])
+def test_a_value_that_is_refused_is_refused_of_a_description_that_comes_to_it_and_shown_by_one_after_it_is_mended(given):
+    """A kept tree does not take the children or the value it had for those its signal has."""
+    height = signal(5)
+    live, beside = given(height)
+    whole = live is height
+    good, bad, mended = (bar("a"), bar("a", "nonsense"), bar("a", 7)) if whole else (5, "nonsense", 7)
+    height.set(good)
+
+    def described(words):
+        return box(text(words), box(live, beside, key="page"))
+
+    tree = shown(described("one"))
+    height.set(bad)
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    # What holds it is as it was described, and is passed over.
+    tree.render(described("two"))
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    tree.paint()
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.render(box(text("two"), box(live, beside, key="page", padding=1)))
+    assert tree.root is None
+    height.set(mended)
+    tree.render(described("two"))
+    assert tree.bounds("a")[3] == 7
+    height.set(bad)
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    height.set(mended)
+    tree.render(box(text("two"), box(live, beside, key="page", padding=1)))
+    assert tree.bounds("a")[3] == 7 and not tree._refused
+
+
 def test_what_goes_on_being_refused_is_raised_once_and_again_when_it_is_written_or_refused_for_another_reason():
     child, fill, height = signal(bar("a")), signal("#ff0000"), signal("nonsense")
     tree = shown(box(child, bar("beside", background=fill), key="page"))
