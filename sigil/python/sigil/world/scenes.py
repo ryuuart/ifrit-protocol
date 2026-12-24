@@ -160,7 +160,7 @@ class Scene:
         for key, item in zip(self._keys, self.objects):
             made = item.material
             objects.append({
-                "key": key, "mesh": item.mesh._lower(), "translation": item.at,
+                "key": key, "mesh": item.mesh._lower(), "translation": item.position,
                 "rotation": item.rotation, "scale": item.scale,
                 "instances": None if item.instances is None else item.instances._native,
                 "material": {

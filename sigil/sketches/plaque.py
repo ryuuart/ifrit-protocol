@@ -84,12 +84,12 @@ class Plaque:
         width, height, depth = PLATE
         plaque = group(
             box(width, height, depth, key="slab", material=material(STONE, roughness=0.85)),
-            plane(width, height, at=(0, 0, depth / 2 + 0.001), key="face", material=material(
+            plane(width, height, position=(0, 0, depth / 2 + 0.001), key="face", material=material(
                 texture=painted["colour"],
                 relief=painted["height"], relief_depth=5, relief_shoulder=5,
                 metallic_texture=painted["metal"], roughness=0.7,
                 emissive_texture=texture(self.glow, density=2), emissive_strength=4 + 5 * breath)),
-            rotate=(radians(-12), arrival, 0), key="plaque",
+            rotation=(radians(-12), arrival, 0), key="plaque",
         )
         self.world.render(scene(
             plaque,

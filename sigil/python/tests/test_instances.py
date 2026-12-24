@@ -135,9 +135,9 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
         layered.circle(0, 0, 2)
     window.image(world.World(4, 4))
     for given, error, words in (
-        ((dot, np.zeros(5)), ValueError, r"'at' is an array of \(x, y\)"),
-        ((dot, np.zeros((5, 3))), ValueError, r"'at' .* not one of shape \(5, 3\)"),
-        ((dot, [(0, float("nan"))]), ValueError, "'at' holds a number that is not finite"),
+        ((dot, np.zeros(5)), ValueError, r"'position' is an array of \(x, y\)"),
+        ((dot, np.zeros((5, 3))), ValueError, r"'position' .* not one of shape \(5, 3\)"),
+        ((dot, [(0, float("nan"))]), ValueError, "'position' holds a number that is not finite"),
         ((dot, places, {"rotate": np.zeros(4)}), ValueError, r"'rotate' .* 5 places, not an array of shape \(4,\)"),
         ((dot, places, {"scale": np.zeros((5, 3))}), ValueError, "'scale' is one number"),
         ((dot, places, {"fill": np.zeros((4, 3))}), ValueError, r"'fill' is a colour for each of the 5 places"),
@@ -156,15 +156,15 @@ def test_arrays_of_the_wrong_shape_are_refused_by_name():
     with pytest.raises(ValueError, match=r"'ends' is an array of \(x0, y0, x1, y1\)"):
         Graphics(10, 10).lines(places)
     for options, words in (
-        ({"at": places}, r"'at' is an array of \(x, y, z\)"),
-        ({"at": np.zeros((5, 3)), "rotate": np.zeros(5)}, "'rotate' is three turns"),
-        ({"at": np.zeros((5, 3)), "scale": np.zeros((5, 2))}, "'scale' is one number"),
-        ({"at": np.zeros((5, 3)), "color": np.zeros((2, 3))}, "'color' is a colour for each"),
+        ({"position": places}, r"'position' is an array of \(x, y, z\)"),
+        ({"position": np.zeros((5, 3)), "rotation": np.zeros(5)}, "'rotation' is three turns"),
+        ({"position": np.zeros((5, 3)), "scale": np.zeros((5, 2))}, "'scale' is one number"),
+        ({"position": np.zeros((5, 3)), "color": np.zeros((2, 3))}, "'color' is a colour for each"),
     ):
         with pytest.raises(ValueError, match=words):
             world.instances(world.sphere(1), **options)
     with pytest.raises(ValueError, match="says where each body is"):
-        world.instances(world.sphere(1, at=(1, 0, 0)), np.zeros((5, 3)))
+        world.instances(world.sphere(1, position=(1, 0, 0)), np.zeros((5, 3)))
 
 
 def test_a_body_at_many_places_is_the_bodies_stated_one_by_one(needs_device):
@@ -172,16 +172,16 @@ def test_a_body_at_many_places_is_the_bodies_stated_one_by_one(needs_device):
     at, turns = chance.uniform(-1, 1, (40, 3)), chance.uniform(-2, 2, (40, 3))
     sizes, colors = chance.uniform(0.5, 1.5, (40, 3)), np.eye(3)[chance.integers(0, 3, 40)]
     body = world.box(0.3, 0.2, 0.1, material=world.material(roughness=0.7))
-    many = world.instances(body, at, rotate=turns, scale=sizes, color=colors)
-    single = [body.placed(at=place, rotate=turn, scale=size) for place, turn, size in zip(at, turns, sizes)]
-    single = [world.model(one.mesh, at=one.at, rotate=one.rotation, scale=one.scale,
+    many = world.instances(body, at, rotation=turns, scale=sizes, color=colors)
+    single = [body.replace(position=place, rotation=turn, scale=size) for place, turn, size in zip(at, turns, sizes)]
+    single = [world.model(one.mesh, position=one.position, rotation=one.rotation, scale=one.scale,
                           material=world.material(color, roughness=0.7))
               for one, color in zip(single, colors.tolist())]
 
     def seen(*things):
         # A group moves the many as it moves the few.
         shown = world.World(80, 80)
-        shown.render(world.scene(world.group(*things, at=(0.2, 0, 0), rotate=(0, 0.5, 0)), world.sun(),
+        shown.render(world.scene(world.group(*things, position=(0.2, 0, 0), rotation=(0, 0.5, 0)), world.sun(),
                                  world.camera((0, 0, 5)), background="black"))
         return np.frombuffer(shown.image().rgba8(), np.uint8).astype(int)
 

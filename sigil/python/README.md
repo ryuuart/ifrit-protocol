@@ -311,7 +311,7 @@ state is a stack:
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
   `end_shape`. The corners of a `polygon` are pairs, or an array of a row
   `(x, y)` each
-- one mark many times: `instances(mark, at, rotate=, scale=, fill=,
+- one mark many times: `instances(mark, position, rotate=, scale=, fill=,
   stroke=, opacity=, tint=, blend_mode=, stroke_scaling=)` draws a path, an
   image, a picture or another graphics at every row of an array, below
 - layers: `with graphics.layer(opacity=, blend_mode=, blur=, shadow=, clip=,
@@ -374,8 +374,8 @@ places = chance.uniform((0, 0), (400, 300), (5000, 2))
 graphics.instances(Path.rect(-3, -0.5, 6, 1), places, rotate=places[:, 0] / 60, fill=chance.uniform(0, 1, (5000, 3)))
 ```
 
-`at=` is a row `(x, y)` a place. `rotate=` and `scale=` are one number for
-all or one for each, and `scale=` may be `(across, down)` for each. A
+`position=` is a row `(x, y)` a place. `rotate=` and `scale=` are one number
+for all or one for each, and `scale=` may be `(across, down)` for each. A
 stroke is scaled with its mark, and with `stroke_scaling=False` it is as
 wide on every mark as the pen draws it, and a gradient or an image it is
 painted with stays where the pen is. Where the pen has several strokes the
@@ -2697,8 +2697,8 @@ from sigil.world import World, facing, material, plane, scene, sphere, sun
     def draw(self):
         self.page.render(...)
         self.world.render(scene(
-            plane(6.4, 3.6, rotate=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
-            sphere(0.5, at=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
+            plane(6.4, 3.6, rotation=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
+            sphere(0.5, position=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
             sun((-0.4, -0.6, -1.0), illuminance=6000),
             facing(4.4),
         ))
@@ -2713,15 +2713,16 @@ from sigil.world import World, facing, material, plane, scene, sphere, sun
   a mesh of triangles keeps its points as it was given them and is read
   into the renderer once, so a large one made once and shown every frame
   costs nothing for its size
-- placement, on every shape: `at`, `rotate` (three turns about x, y, z or
-  a quaternion from `sigil.world.turn`), `scale`, `key`;
+- placement, on every shape: `position`, `rotation` (three turns about x,
+  y, z or a quaternion from `sigil.world.quaternion`), `scale`, `key`;
+  `replace` answers a copy of an object with any of the four stated anew;
   `sigil.world.group` moves several objects as one body
-- one body many times: `sigil.world.instances(body, at, rotate=, scale=,
-  color=)`, where the arrays are a row a place, as `graphics.instances`
-  takes them, `at` and `scale` with a z and `rotate` three turns or a
-  quaternion. It is one object, moved whole by `placed` and `group`, and
-  the renderer draws its bodies together. A `color` for each stands in
-  place of the material's
+- one body many times: `sigil.world.instances(body, position, rotation=,
+  scale=, color=)`, where the arrays are a row a place, as
+  `graphics.instances` takes them, `position` and `scale` with a z and
+  `rotation` three turns or a quaternion. It is one object, moved whole by
+  `replace` and `group`, and the renderer draws its bodies together. A
+  `color` for each stands in place of the material's
 - what it is made of, on every shape: `material=` takes a material and
   nothing else, and a shape given none is white, half rough and no metal.
   `sigil.world.material` makes one from a colour and whichever of these it
@@ -2783,8 +2784,8 @@ polished = replace(steel, roughness=0.08)
 
 world = World(640, 360)
 world.render(scene(
-    box(1.2, 1.2, 1.2, at=(-1, 0, 0), rotate=(0.3, 0.6, 0), material=steel),
-    sphere(0.7, at=(1, 0, 0), material=polished),
+    box(1.2, 1.2, 1.2, position=(-1, 0, 0), rotation=(0.3, 0.6, 0), material=steel),
+    sphere(0.7, position=(1, 0, 0), material=polished),
     sun(), facing(2.6),
 ))
 ```
@@ -2836,13 +2837,13 @@ glaze = material("#15171b", roughness=0.25, specular=0.8, specular_color="#ffcf8
 
 world = World(640, 160)
 world.render(scene(
-    sphere(0.4, at=(-2.5, 0, 0), material=lacquer),
-    sphere(0.4, at=(-1.5, 0, 0), material=glass),
-    plane(0.8, 0.8, at=(-0.5, 0, 0), material=paper),
-    sphere(0.4, at=(0.5, 0, 0), material=brushed).placed(rotate=(radians(-90), 0, 0)),
-    lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], at=(1.5, 0, 0), material=velvet),
-    sphere(0.4, at=(2.5, 0, 0), material=glaze),
-    plane(7, 2, at=(0, 0, -1), material=material("#335577", unlit=True)),
+    sphere(0.4, position=(-2.5, 0, 0), material=lacquer),
+    sphere(0.4, position=(-1.5, 0, 0), material=glass),
+    plane(0.8, 0.8, position=(-0.5, 0, 0), material=paper),
+    sphere(0.4, position=(0.5, 0, 0), material=brushed).replace(rotation=(radians(-90), 0, 0)),
+    lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], position=(1.5, 0, 0), material=velvet),
+    sphere(0.4, position=(2.5, 0, 0), material=glaze),
+    plane(7, 2, position=(0, 0, -1), material=material("#335577", unlit=True)),
     rect_light((0, 2, 3), width=3, height=1, intensity=lumens(5000, 3.6, width=3, height=1)),
     facing(1.6),
 ))
@@ -2894,7 +2895,7 @@ from sigil.world import World, box, camera, lamp, lumens, material, rect_light, 
 
 world = World(320, 180)
 world.render(scene(
-    box(7, 0.1, 7, at=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
+    box(7, 0.1, 7, position=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
     sphere(0.75, material=material("#e9e6df", roughness=0.85)),
     rect_light((0, 1.6, -1.8), width=2.4, height=0.5, intensity=lumens(9000, 2.4, width=2.4, height=0.5)),
     lamp((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
@@ -2937,8 +2938,8 @@ room.rect(620, 60, 160, 110)
 around = environment(room, brightness=1200, rotation="30deg")
 world = World(320, 180)
 world.render(scene(
-    sphere(0.6, at=(-0.8, 0, 0), material=material(metallic=1, roughness=0.05)),
-    sphere(0.6, at=(0.8, 0, 0), material=material(roughness=0.9)),
+    sphere(0.6, position=(-0.8, 0, 0), material=material(metallic=1, roughness=0.05)),
+    sphere(0.6, position=(0.8, 0, 0), material=material(roughness=0.9)),
     facing(2.0),
     environment=around, background=around,
 ))
@@ -2992,8 +2993,9 @@ A mesh made from a path or from numbers, or read from a file. Each function answ
 from sigil import shapes, solids
 from sigil.world import World, facing, material, model, scene, sun
 
-star = model(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotate=(0.2, 0.5, 0), material=material("gold"))
-vase = model(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])), at=(2, 0, 0))
+star = model(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotation=(0.2, 0.5, 0), material=material("gold"))
+vase = model(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])),
+             position=(2, 0, 0))
 
 world = World(640, 360)
 world.render(scene(star, vase, sun(), facing(3)))
@@ -3060,7 +3062,7 @@ eye = facing(4)
 world = World(640, 360)
 world.render(scene(
     model(curves.tube(wire, 0.05), material=material("#8bd0bd")),
-    [box(0.04, 0.3, 0.3, at=place.at, rotate=place.rotate) for place in curves.along(wire, 12)],
+    [box(0.04, 0.3, 0.3, position=place.position, rotation=place.rotation) for place in curves.along(wire, 12)],
     sun(), eye,
 ))
 
@@ -3086,13 +3088,13 @@ graphics.path(curves.project(wire, eye, 640, 360))
 Both bodies are a `sigil.world.Mesh` for `model`, and take a `start=` and
 an `end=` too, so a tube grows along its curve or a banner travels round it.
 
-A place is a `Frame`: `at`, and three ways square to each other, `forward`
-along the curve, `up`, and `side` to the right of both. Its `rotate` turns
-a body's x axis forward, its y up and its z to the side, so a plane set
+A place is a `Frame`: its `position`, and three ways square to each other,
+`forward` along the curve, `up`, and `right` of both. Its `rotation` turns
+a body's x axis forward, its y up and its z to the right, so a plane set
 there reads along the curve. To turn a body in its frame as well, put it in
-a group: `group(box(1, 1, 1, rotate=(roll, 0, 0)), at=place.at,
-rotate=place.rotate)`. A camera rides a curve by
-`camera(place.at, further.at, up=place.up)`.
+a group: `group(box(1, 1, 1, rotation=(roll, 0, 0)),
+position=place.position, rotation=place.rotation)`. A camera rides a curve by
+`camera(place.position, further.position, up=place.up)`.
 
 Frames start as near to `up=(0, 1, 0)` as they can and turn about the curve
 only as it bends, so nothing flips where it bends the other way, and round
@@ -3635,9 +3637,10 @@ import numpy as np
 from sigil import physics
 
 birds = physics.Points()
-birds.emit(physics.Emitter(at=((0, 640), (0, 360)), speed=120, lifetime=math.inf), 200)
+birds.emit(physics.Emitter(position=((0, 640), (0, 360)), speed=120, lifetime=math.inf), 200)
 sparks = physics.Points()
-mouth = physics.Emitter(at=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420), lifetime=(1, 2),
+mouth = physics.Emitter(position=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420),
+                        lifetime=(1, 2),
                         values={"size": (2, 5)})
 cloth = physics.cloth(100, 40, 240, 160, columns=25, rows=17, pins=(0, 12, 24))
 
@@ -3674,7 +3677,7 @@ point or one for all, and yours stands beside the stock ones:
 for a force of your own between points.
 
 An `Emitter` says how points are born, and each of its numbers may be a
-range `(low, high)` that chance draws between: `at`, `angle`, `speed`,
+range `(low, high)` that chance draws between: `position`, `angle`, `speed`,
 `lifetime` and the named `values` a point carries. Given to `step` it bears
 `rate` a second, and `points.emit(emitter, count)` bears a number at once;
 `points.add(positions, velocities, lifetime=, **values)` adds points placed by
@@ -3867,9 +3870,9 @@ the path, `"bristle"`, a number each bristle keeps, or `"random"`, one drawn
 for each dab, over the stretch `over=(0, 1)`. A setting may have several.
 
 `sigil.brush.dabs(path, brush)` answers where the dabs stand as arrays,
-`at`, `rotate`, `scale` and `opacity`, for a sketch that puts something of
-its own there; they are the sketch's to write into. A stroke is one
-operation of the picture however many dabs it has. It needs NumPy
+`position`, `rotate`, `scale` and `opacity`, for a sketch that puts
+something of its own there; they are the sketch's to write into. A stroke is
+one operation of the picture however many dabs it has. It needs NumPy
 (`sketches/brushes.py`).
 
 **Bands, hatching and washes.** Two makers of paths and one more verb:

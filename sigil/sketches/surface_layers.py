@@ -81,7 +81,7 @@ class SurfaceLayers:
         self.room.render(room())
         self.wall.render(wall())
         self.around = environment(self.room, brightness=1600)
-        self.behind = plane(6.4, 4.8, at=(0, 0, -2.2), key="wall",
+        self.behind = plane(6.4, 4.8, position=(0, 0, -2.2), key="wall",
                             material=material(texture=self.wall, unlit=True))
         self.shown = [(World(264, 300), sphere(0.8, material=make()), label, kit.source(make), caption)
                       for label, caption, make in layers()]
@@ -97,7 +97,7 @@ class SurfaceLayers:
         ]
         for world, ball, *_ in self.shown:
             # A ball is made with its poles along z, and stands here with them up.
-            world.render(scene(ball.placed(rotate=(radians(-90), 0, 0)), self.behind, lights, facing(2.5),
+            world.render(scene(ball.replace(rotation=(radians(-90), 0, 0)), self.behind, lights, facing(2.5),
                                environment=self.around))
         figures = [kit.figure(kit.well(image(world), height=300), label=label, code=code, caption=caption)
                    for world, _, label, code, caption in self.shown]

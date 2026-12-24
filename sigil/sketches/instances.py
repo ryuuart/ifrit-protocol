@@ -48,7 +48,8 @@ class Instances:
         depth = chance.uniform(0.3, 1, BODIES) ** (1 / 3)
         directions = np.column_stack([out * np.cos(around), height, out * np.sin(around)])
         # The cloud is made once; a frame only turns it.
-        self.cloud = instances(BODY, 1.7 * depth[:, None] * directions, rotate=chance.uniform(0, math.tau, (BODIES, 3)),
+        self.cloud = instances(BODY, 1.7 * depth[:, None] * directions,
+                               rotation=chance.uniform(0, math.tau, (BODIES, 3)),
                                scale=chance.uniform(0.5, 1.5, BODIES), color=shaded((height + 1) / 2))
         self.world = World(WIDTH, HEIGHT)
 
@@ -63,7 +64,7 @@ class Instances:
                            fill=shaded(near))
 
     def draw(self):
-        self.world.render(scene(group(self.cloud, rotate=(0.3, self.context.clock.time * 0.4, 0)), kit.three_point(),
+        self.world.render(scene(group(self.cloud, rotation=(0.3, self.context.clock.time * 0.4, 0)), kit.three_point(),
                                 camera((0, 0, 5.4), fov=math.radians(42))))
         self.tree.render(kit.stage(
             kit.comparison(
@@ -71,7 +72,7 @@ class Instances:
                            code="graphics.instances(MARK, places, rotate=, scale=, fill=)",
                            caption=f"{len(self.places):,} marks as one operation of the picture."),
                 kit.figure(kit.well(image(self.world), height=HEIGHT), label="In a world",
-                           code="world.instances(BODY, places, rotate=, scale=, color=)",
+                           code="world.instances(BODY, places, rotation=, scale=, color=)",
                            caption=f"{BODIES:,} bodies as one object of the scene."),
             ),
             title="One shape at many places",

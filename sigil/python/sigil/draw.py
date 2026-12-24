@@ -664,12 +664,12 @@ class Graphics:
             with self.layer(clip=Path.rect(0.0, 0.0, across, down)):
                 self.draw(picture)
 
-    def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
+    def instances(self, mark: "Path | Image | Picture | Graphics", position, *, rotate=0.0, scale=1.0, fill=None,
                   stroke=None, opacity=None, tint=None, blend_mode: str = "normal",
                   stroke_scaling: bool = True) -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
-        ``at`` is an array of ``(x, y)``, a row for each place, and the
+        ``position`` is an array of ``(x, y)``, a row for each place, and the
         mark is drawn as if the pen were moved there, turned by
         ``rotate`` and scaled by ``scale``, once for each in their order.
         ``rotate`` is an angle in radians and ``scale`` a number, one for
@@ -705,7 +705,7 @@ class Graphics:
         refused. A graphics given to itself is drawn as far as it has
         come.
         """
-        places = many.transforms(at, rotate, scale)
+        places = many.transforms(position, rotate, scale)
         count = len(places)
         if not count:
             return

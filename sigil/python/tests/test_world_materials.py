@@ -119,9 +119,9 @@ def test_every_shape_is_placed_alike_and_is_made_of_the_one_material_it_is_given
     steel = material("#888888", metallic=1)
     for name, own in SHAPES.items():
         make = getattr(world, name)
-        made = make(*own, at=(1, 2, 3), rotate=(0, 0, 1, 0), scale=2, key="it", material=steel)
+        made = make(*own, position=(1, 2, 3), rotation=(0, 0, 1, 0), scale=2, key="it", material=steel)
         assert made.material is steel, name
-        assert (made.at, made.rotation, made.scale, made.key) == (
+        assert (made.position, made.rotation, made.scale, made.key) == (
             (1.0, 2.0, 3.0), (0.0, 0.0, 1.0, 0.0), (2.0, 2.0, 2.0), "it"), name
         assert vars(make(*own).material) == vars(Material()), name
 
@@ -235,7 +235,7 @@ def test_what_mirrors_nothing_and_is_black_is_not_seen(needs_device):
 
 def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_device):
     kept = World(SIZE, SIZE)
-    behind = plane(9, 9, at=(0, 0, -1), material=material("#ffff00", unlit=True))
+    behind = plane(9, 9, position=(0, 0, -1), material=material("#ffff00", unlit=True))
     smooth = material(roughness=0.0)
     assert shown(kept, behind, plane(1, 1, material=smooth)).pixel(32, 32)[:3] == (0, 0, 0)
     red, green, blue, _ = shown(kept, behind, plane(1, 1, material=replace(smooth, transmission=1))).pixel(32, 32)
@@ -245,7 +245,7 @@ def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_
     red, green, blue, _ = shown(kept, behind, plane(1, 1, material=body)).pixel(32, 32)
     assert red > 200 and green < 40 and blue < 40
     # What comes through as much of the body as is stated has the colour that is stated.
-    white = plane(9, 9, at=(0, 0, -1), material=material("white", unlit=True))
+    white = plane(9, 9, position=(0, 0, -1), material=material("white", unlit=True))
     body = replace(body, ior=1.0, attenuation_color="#60c0ff", attenuation_distance=2)
     red, green, blue, _ = shown(kept, white, plane(1, 1, material=body)).pixel(32, 32)
     assert (red, green, blue) == pytest.approx((0x60, 0xC0, 0xFF), abs=4)

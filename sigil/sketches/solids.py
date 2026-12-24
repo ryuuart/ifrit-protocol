@@ -67,7 +67,7 @@ class Solids:
     def draw(self):
         turned = math.radians(-35 + 12 * self.context.clock.time)
         for world, body, *_ in self.shown:
-            world.render(scene(body.placed(rotate=(math.radians(14), turned, 0)), kit.three_point(), facing(2.9),
+            world.render(scene(body.replace(rotation=(math.radians(14), turned, 0)), kit.three_point(), facing(2.9),
                                ambient=40))
         self.tree.render(kit.stage(
             kit.comparison(

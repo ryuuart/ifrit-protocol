@@ -69,7 +69,7 @@ def light(bearing: float, elevation: float, strength: float):
 
 
 LIGHTS = [light(-34, 34, 2.6), light(56, 13.6, 0.9), light(146, 54.4, 1.4)]
-FLOOR = model(superellipsoid((420, 10, 300), 8, 12, 8), at=(0, -12, 0),
+FLOOR = model(superellipsoid((420, 10, 300), 8, 12, 8), position=(0, -12, 0),
               material=material((0.20, 0.21, 0.24), roughness=0.7))
 SLAB = superellipsoid((22, 30, 22), 3, 18, 12)
 COOL = model(SLAB, material=material((0.62, 0.68, 0.78), roughness=0.45))

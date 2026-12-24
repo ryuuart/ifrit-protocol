@@ -59,9 +59,9 @@ def test_a_number_that_is_not_one_is_refused_by_the_name_it_was_given():
         ("amount", lambda: physics.drag(NAN)), ("y", lambda: physics.gravity(NAN)),
         ("x1", lambda: physics.rope(0, 0, NAN, 0, 3)),
         ("width", lambda: physics.cloth(0, 0, NAN, 1, columns=2, rows=2)),
-        ("at", lambda: physics.Emitter(at=(0, (0, NAN)))),
-        ("lifetime", lambda: physics.Emitter(at=(0, 0), lifetime=NAN)),
-        ("speed", lambda: physics.Emitter(at=(0, 0), speed=(1, NAN))),
+        ("position", lambda: physics.Emitter(position=(0, (0, NAN)))),
+        ("lifetime", lambda: physics.Emitter(position=(0, 0), lifetime=NAN)),
+        ("speed", lambda: physics.Emitter(position=(0, 0), speed=(1, NAN))),
         ("bevel_size", lambda: solids.extrude(BLOCK, 1, bevel_size=NAN)),
         ("tolerance", lambda: solids.extrude(BLOCK, 1, tolerance=NAN)),
         ("end", lambda: solids.lathe([(1, 0), (1, 1)], end=NAN)),
@@ -82,7 +82,7 @@ def test_more_of_a_thing_than_can_be_meant_is_refused_and_not_begun():
         ("count", lambda: arrange.along(LINE, 10**9)), ("count", lambda: shapes.ticks(10**9)),
         ("sides", lambda: shapes.regular_polygon(10**9)), ("rows", lambda: arrange.cells(0, 0, 9, 9, rows=10**9)),
         ("num_octaves", lambda: motion.noise(1, num_octaves=2000)),
-        ("rate", lambda: physics.Emitter(at=(0, 0), rate=1e9)),
+        ("rate", lambda: physics.Emitter(position=(0, 0), rate=1e9)),
         ("segments", lambda: solids.lathe([(1, 0), (1, 1)], segments=10**9)),
         ("count", lambda: physics.rope(0, 0, 1, 1, 10**9)),
     ]) == []
@@ -102,8 +102,9 @@ def test_an_angle_is_radians_or_text_with_its_unit_wherever_one_is_taken():
         "end": [lambda angle: solids.lathe([(1, 0), (1, 1)], start=0, end=angle),
                 lambda angle: shapes.sector(end=angle), lambda angle: shapes.ticks(end=angle),
                 lambda angle: arrange.ring(0, 0, 9, 4, end=angle)],
-        "angle": [lambda angle: arrange.on_ring(0, 0, 9, angle), lambda angle: physics.Emitter(at=(0, 0), angle=angle),
-                  lambda angle: physics.Emitter(at=(0, 0), angle=(0, angle))],
+        "angle": [lambda angle: arrange.on_ring(0, 0, 9, angle),
+                  lambda angle: physics.Emitter(position=(0, 0), angle=angle),
+                  lambda angle: physics.Emitter(position=(0, 0), angle=(0, angle))],
         "rotate": [lambda angle: glyphs.Move(rotate=angle)], "skew": [lambda angle: glyphs.Move(skew=(angle, 0))],
     }
     for name, calls in takes.items():
@@ -114,7 +115,7 @@ def test_an_angle_is_radians_or_text_with_its_unit_wherever_one_is_taken():
 
 def test_a_seed_is_a_whole_number_or_a_word():
     for call in [lambda seed: shapes.blob(seed), lambda seed: motion.random(4, seed=seed),
-                 lambda seed: physics.Emitter(at=(0, 0), seed=seed),
+                 lambda seed: physics.Emitter(position=(0, 0), seed=seed),
                  lambda seed: fills.dots("red", seed=seed), lambda seed: fills.turbulence(seed=seed),
                  lambda seed: fills.grain("red", seed=seed)]:
         assert call("leaf") == call("leaf") != call("stone") and call(3) == call(3)

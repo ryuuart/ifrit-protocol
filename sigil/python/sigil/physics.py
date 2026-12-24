@@ -61,7 +61,7 @@ class Emitter:
     """How points are born: each number is one for all, or a lowest and highest that chance draws between."""
 
     #: Where, as ``(x, y)``: a range of either makes the mouth a line, of both a box.
-    at: tuple[Range, Range]
+    position: tuple[Range, Range]
     #: How many are born a second.
     rate: float = 60.0
     #: The way they set off, clockwise from three o'clock: every way until given.
@@ -75,10 +75,12 @@ class Emitter:
 
     def __post_init__(self) -> None:
         try:
-            across, down = self.at
+            across, down = self.position
         except (TypeError, ValueError):
-            raise TypeError(f"'at' takes an x and a y, each a number or a range of them, not {self.at!r}") from None
-        read = {"at": (_range("at", across), _range("at", down)), "rate": number("rate", self.rate, least=0, most=MOST),
+            raise TypeError("'position' takes an x and a y, each a number or a range of them, "
+                            f"not {self.position!r}") from None
+        read = {"position": (_range("position", across), _range("position", down)),
+                "rate": number("rate", self.rate, least=0, most=MOST),
                 "angle": _range("angle", self.angle, read_angle), "speed": _range("speed", self.speed),
                 "lifetime": _range("lifetime", self.lifetime, endless), "seed": read_seed(self.seed),
                 "values": {name: _range(name, between) for name, between in self.values.items()}}
@@ -207,7 +209,7 @@ class Points:
 
         angle, speed = drawn("angle", emitter.angle), drawn("speed", emitter.speed)
         velocities = np.column_stack([np.cos(angle) * speed, np.sin(angle) * speed])
-        places = np.column_stack([drawn("x", emitter.at[0]), drawn("y", emitter.at[1])])
+        places = np.column_stack([drawn("x", emitter.position[0]), drawn("y", emitter.position[1])])
         return self.add(places + velocities * late[:, None], velocities,
                         lifetime=drawn("life", emitter.lifetime), age=late,
                         **{name: drawn(f"value {name}", between) for name, between in emitter.values.items()})

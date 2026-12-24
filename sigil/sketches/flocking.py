@@ -79,7 +79,7 @@ class Flight:
 
     def __init__(self, weights, color):
         self.birds = physics.Points(time_step=1 / 60)
-        self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=60, lifetime=math.inf), BIRDS)
+        self.birds.emit(physics.Emitter(position=((0, WIDTH), (0, HEIGHT)), speed=60, lifetime=math.inf), BIRDS)
         self.force = boids(weights, REACH, STEERING)
         self.color = color
         self.darts = Graphics(WIDTH, HEIGHT)

@@ -9,7 +9,7 @@ from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
 from sigil.world import (
     Mesh, World, box, camera, curved_plane, dodecahedron, facing, group, heightfield, lamp, lathe, lumens, material,
-    model, parametric, plane, scene, sphere, spot, sun, texture, turn,
+    model, parametric, plane, quaternion, scene, sphere, spot, sun, texture,
 )
 from sigil.world import scenes, values
 
@@ -18,7 +18,7 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
     page = Graphics(40, 30)
     made = scene(
         plane(4, 3, material=material(texture=page), key="card"),
-        [sphere(1, at=(2, 0, 0)), None, sun((0, -1, 0))],
+        [sphere(1, position=(2, 0, 0)), None, sun((0, -1, 0))],
         lamp((1, 2, 3)),
         camera((0, 1, 8), fov=math.radians(30)),
         background="#102030", bloom=0.2, tonemap="aces",
@@ -62,10 +62,10 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
 def test_turns_and_shapes_are_what_their_words_say():
     # A quarter turn about y carries the right of a plane straight away
     # from the viewer; turns about x, y and z are made in that order.
-    x, y, z, w = turn(0, math.pi / 2, 0)
+    x, y, z, w = quaternion(0, math.pi / 2, 0)
     assert (x, y, z, w) == pytest.approx((0, math.sqrt(0.5), 0, math.sqrt(0.5)))
-    assert turn(about=(0, 2, 0), angle=math.pi / 2) == pytest.approx((x, y, z, w))
-    assert turn(math.pi / 2, math.pi / 2, 0) == pytest.approx((0.5, 0.5, -0.5, 0.5))
+    assert quaternion(axis=(0, 2, 0), angle=math.pi / 2) == pytest.approx((x, y, z, w))
+    assert quaternion(math.pi / 2, math.pi / 2, 0) == pytest.approx((0.5, 0.5, -0.5, 0.5))
 
     # A curved plane is as wide along its curve as a flat one, and its edges
     # go away from the viewer when the angle is positive.
@@ -109,13 +109,13 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert all(sum(a * b for a, b in zip(point, normal)) > 0.7 for point, normal in zip(positions, normals))
 
     # A group places its objects as one body: scaled, turned, then moved.
-    arm, hand = group(sphere(1, at=(1, 0, 0), key="arm"), box(1, 1, 1, at=(0, 2, 0)),
-                      at=(0, 0, 5), rotate=(0, 0, math.pi / 2), scale=2, key="body")
-    assert arm.at == pytest.approx((0, 2, 5)) and arm.scale == (2.0, 2.0, 2.0) and arm.key == "body/arm"
-    assert hand.at == pytest.approx((-4, 0, 5)) and hand.key == "body/#1"
-    assert hand.rotation == pytest.approx(turn(0, 0, math.pi / 2))
-    moved = arm.placed(at=(1, 1, 1), key="elsewhere")
-    assert (moved.at, moved.key, moved.scale) == ((1.0, 1.0, 1.0), "elsewhere", arm.scale)
+    arm, hand = group(sphere(1, position=(1, 0, 0), key="arm"), box(1, 1, 1, position=(0, 2, 0)),
+                      position=(0, 0, 5), rotation=(0, 0, math.pi / 2), scale=2, key="body")
+    assert arm.position == pytest.approx((0, 2, 5)) and arm.scale == (2.0, 2.0, 2.0) and arm.key == "body/arm"
+    assert hand.position == pytest.approx((-4, 0, 5)) and hand.key == "body/#1"
+    assert hand.rotation == pytest.approx(quaternion(0, 0, math.pi / 2))
+    moved = arm.replace(position=(1, 1, 1), key="elsewhere")
+    assert (moved.position, moved.key, moved.scale) == ((1.0, 1.0, 1.0), "elsewhere", arm.scale)
 
     # A three-point rig is a key in front, a fill across and a light behind.
     key, fill, back = kit.three_point(0.0, "30deg")
@@ -241,7 +241,7 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
 
         def draw(self):
             moved = self.context.clock.time / 1000
-            self.world.render(flat(model(mesh, at=(moved, 0, 0), material=material(unlit=True))))
+            self.world.render(flat(model(mesh, position=(moved, 0, 0), material=material(unlit=True))))
             return self.world
 
     session = Session(Shown)
@@ -396,7 +396,7 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
 
     # What is not lit is not brought into range, and neither is the background.
     orange = World(16, 16)
-    unlit = plane(1, 9, at=(0.5, 0, 0), material=material("#ff9433", unlit=True))
+    unlit = plane(1, 9, position=(0.5, 0, 0), material=material("#ff9433", unlit=True))
     for tonemap in scenes.TONEMAPS:
         orange.render(scene(unlit, camera(orthographic=2.0), background="#339966", tonemap=tonemap, exposure=3))
         image_ = orange.image()

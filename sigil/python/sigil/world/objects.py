@@ -125,28 +125,28 @@ class Object:
 
     mesh: Mesh
     material: Material
-    at: Vector = (0.0, 0.0, 0.0)
+    position: Vector = (0.0, 0.0, 0.0)
     rotation: Quaternion = (0.0, 0.0, 0.0, 1.0)
     scale: Vector = (1.0, 1.0, 1.0)
     key: str | None = None
     #: Where the body is drawn within the object's own placement, when it is drawn at many places.
     instances: "Instances | None" = None
 
-    def placed(self, *, at: Sequence[float] | None = None, rotate: Sequence[float] | None = None,
-               scale: float | Sequence[float] | None = None, key: str | None = None) -> "Object":
-        """This object somewhere else: what is given replaces where it was, how it was turned and its size."""
+    def replace(self, *, position: Sequence[float] | None = None, rotation: Sequence[float] | None = None,
+                scale: float | Sequence[float] | None = None, key: str | None = None) -> "Object":
+        """A copy of this object that stands, is turned, is as large or is keyed as given, and is otherwise as it was."""
         if scale is not None:
             scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
         return replace(
             self,
-            at=self.at if at is None else _vector(at, "where an object is"),
-            rotation=self.rotation if rotate is None else _rotation(rotate),
+            position=self.position if position is None else _vector(position, "where an object is"),
+            rotation=self.rotation if rotation is None else _rotation(rotation),
             scale=self.scale if scale is None else scale,
             key=self.key if key is None else str(key),
         )
 
     def describe(self, key: str) -> str:
-        placed = [f"at {_numbers(self.at)}"]
+        placed = [f"at {_numbers(self.position)}"]
         if self.rotation != (0.0, 0.0, 0.0, 1.0):
             placed.append(f"turned {_numbers(self.rotation)}")
         if self.scale != (1.0, 1.0, 1.0):
@@ -156,12 +156,12 @@ class Object:
         return f"object {key}: {self.mesh.describe()} {' '.join(placed)}\n  {self.material.describe()}"
 
 
-def model(mesh: Mesh, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+def model(mesh: Mesh, *, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
           scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """An object of any mesh.
 
-    ``rotate`` is three turns about x, y and z, or a quaternion as
-    :func:`turn` makes one; ``scale`` is one number or one an axis.
+    ``rotation`` is three turns about x, y and z, or a quaternion as
+    :func:`quaternion` makes one; ``scale`` is one number or one an axis.
     ``material`` is what it is made of, as :func:`material` makes one, and
     the plain material where it is left out.
     """
@@ -173,21 +173,21 @@ def model(mesh: Mesh, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence
         part = "texture" if _is_drawing(material) else "color"
         raise TypeError(f"'material' takes a Material, not {material!r}: give material=material({part}=...)")
     scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
-    return Object(mesh, material, _vector(at, "where an object is"),
-                  (0.0, 0.0, 0.0, 1.0) if rotate is None else _rotation(rotate), scale,
+    return Object(mesh, material, _vector(position, "where an object is"),
+                  (0.0, 0.0, 0.0, 1.0) if rotation is None else _rotation(rotation), scale,
                   None if key is None else str(key))
 
 
-def group(*things: Object | Iterable | None, at: Sequence[float] = (0.0, 0.0, 0.0),
-          rotate: Sequence[float] | None = None, scale: float = 1.0, key: str | None = None) -> list[Object]:
+def group(*things: Object | Iterable | None, position: Sequence[float] = (0.0, 0.0, 0.0),
+          rotation: Sequence[float] | None = None, scale: float = 1.0, key: str | None = None) -> list[Object]:
     """Objects moved as one body: each keeps its own place within the group, and the group is placed.
 
     The group is scaled, then turned about its own origin, then moved
-    to ``at``. With a ``key`` each object's key is that of the group, a
+    to ``position``. With a ``key`` each object's key is that of the group, a
     stroke, and its own.
     """
-    at = _vector(at, "where a group is")
-    turned = (0.0, 0.0, 0.0, 1.0) if rotate is None else _rotation(rotate)
+    position = _vector(position, "where a group is")
+    turned = (0.0, 0.0, 0.0, 1.0) if rotation is None else _rotation(rotation)
     scale = float(scale)
     placed: list[Object] = []
 
@@ -195,11 +195,11 @@ def group(*things: Object | Iterable | None, at: Sequence[float] = (0.0, 0.0, 0.
         if thing is None:
             return
         if isinstance(thing, Object):
-            x, y, z = _turned(tuple(part * scale for part in thing.at), turned)
+            x, y, z = _turned(tuple(part * scale for part in thing.position), turned)
             own = thing.key if thing.key is not None else f"#{len(placed)}"
             placed.append(replace(
-                thing, at=(x + at[0], y + at[1], z + at[2]), rotation=_after(thing.rotation, turned),
-                scale=tuple(part * scale for part in thing.scale),
+                thing, position=(x + position[0], y + position[1], z + position[2]),
+                rotation=_after(thing.rotation, turned), scale=tuple(part * scale for part in thing.scale),
                 key=thing.key if key is None else f"{key}/{own}"))
         elif isinstance(thing, (list, tuple)) or hasattr(thing, "__next__"):
             for inner in thing:
@@ -229,18 +229,18 @@ class Instances:
         return f"at {len(self)} places{colored} {zlib.crc32(held):08x}"
 
 
-def instances(body: Object | Mesh, at: "ArrayLike", *, rotate: "ArrayLike" = (0.0, 0.0, 0.0),
+def instances(body: Object | Mesh, position: "ArrayLike", *, rotation: "ArrayLike" = (0.0, 0.0, 0.0),
               scale: "ArrayLike" = 1.0, color: "ArrayLike | Sequence[Color] | None" = None,
               key: str | None = None) -> Object:
     """One body at many places, given as arrays, as one object of the scene.
 
     ``body`` is a shape and what it is made of, such as ``sphere(0.1,
-    material=material(roughness=0.3))``. ``at`` is an array of ``(x, y, z)``, a row for each
-    place. ``rotate`` is three turns about x, y and z, or a quaternion,
-    and ``scale`` a number, one for all or a row for each; ``scale`` may
-    be three a place, one an axis, too. ``color`` is a colour for each
-    place in place of the material's: an array of three or four numbers
-    from 0 to 1 a row, or a list of colours.
+    material=material(roughness=0.3))``. ``position`` is an array of rows
+    ``(x, y, z)``, one for each place. ``rotation`` is three turns about x,
+    y and z, or a quaternion, and ``scale`` a number, one for all or a row
+    for each; ``scale`` may be three a place, one an axis, too. ``color``
+    is a colour for each place in place of the material's: an array of
+    three or four numbers from 0 to 1 a row, or a list of colours.
 
     The renderer draws bodies of one mesh together, however many there
     are. Colours are told apart as a screen shows them, a byte a channel,
@@ -249,65 +249,68 @@ def instances(body: Object | Mesh, at: "ArrayLike", *, rotate: "ArrayLike" = (0.
     repeat a colour. An object made once and shown every frame has its
     arrays read once.
 
-    What comes back is an object: ``placed()`` and :func:`group` move all
+    What comes back is an object: ``replace()`` and :func:`group` move all
     of them as one.
     """
     if isinstance(body, Mesh):
         body = model(body)
     if not isinstance(body, Object):
         raise TypeError(f"instances() draws an object or a Mesh, not {body!r}")
-    if body.instances is not None or (body.at, body.rotation, body.scale) != (
+    if body.instances is not None or (body.position, body.rotation, body.scale) != (
             (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0)):
-        raise ValueError("instances() says where each body is: give it one with no at, rotate or scale of its own")
-    placed = many.places(at, 3)
+        raise ValueError("instances() says where each body is: "
+                         "give it one with no position, rotation or scale of its own")
+    placed = many.places(position, 3)
     count = len(placed)
     rows = np.empty((count, 10), np.float32)
     rows[:, :3] = placed
-    rows[:, 3:7] = many.rotations(rotate, count)
+    rows[:, 3:7] = many.rotations(rotation, count)
     rows[:, 7:] = many.scales(scale, count, 3)
     colors = None if color is None else many.colors("color", color, count)
     return replace(body, instances=Instances(rows, colors), key=body.key if key is None else str(key))
 
 
-def plane(width: float, height: float, *, at: Sequence[float] = (0.0, 0.0, 0.0),
-          rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+def plane(width: float, height: float, *, position: Sequence[float] = (0.0, 0.0, 0.0),
+          rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
           material: Material | None = None) -> Object:
     """A flat rectangle facing the viewer, textured edge to edge with the texture's top up."""
     return model(Mesh("rectangle", (float(width), float(height))),
-                 at=at, rotate=rotate, scale=scale, key=key, material=material)
+                 position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
-def box(width: float, height: float, depth: float, *, at: Sequence[float] = (0.0, 0.0, 0.0),
-        rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+def box(width: float, height: float, depth: float, *, position: Sequence[float] = (0.0, 0.0, 0.0),
+        rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
         material: Material | None = None) -> Object:
     """A box."""
     return model(Mesh("box", (float(width), float(height), float(depth))),
-                 at=at, rotate=rotate, scale=scale, key=key, material=material)
+                 position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
-def sphere(radius: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+def sphere(radius: float, *, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
            scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """A ball."""
-    return model(Mesh("sphere", (float(radius),)), at=at, rotate=rotate, scale=scale, key=key, material=material)
+    return model(Mesh("sphere", (float(radius),)), position=position, rotation=rotation, scale=scale, key=key,
+                 material=material)
 
 
-def cylinder(radius: float, height: float, *, at: Sequence[float] = (0.0, 0.0, 0.0),
-             rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+def cylinder(radius: float, height: float, *, position: Sequence[float] = (0.0, 0.0, 0.0),
+             rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
              material: Material | None = None) -> Object:
     """A cylinder standing along y."""
     return model(Mesh("cylinder", (float(radius), float(height))),
-                 at=at, rotate=rotate, scale=scale, key=key, material=material)
+                 position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
-def torus(radius: float, tube: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+def torus(radius: float, tube: float, *, position: Sequence[float] = (0.0, 0.0, 0.0),
+          rotation: Sequence[float] | None = None,
           scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """A ring lying flat, ``radius`` from its centre to the middle of a tube ``tube`` thick."""
     return model(Mesh("torus", (float(tube), float(radius))),
-                 at=at, rotate=rotate, scale=scale, key=key, material=material)
+                 position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
 def curved_plane(width: float, height: float, angle: float, *, width_segments: int = 48,
-                 at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+                 position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
                  scale: float | Sequence[float] = 1.0, key: str | None = None,
                  material: Material | None = None) -> Object:
     """A plane rolled about a vertical axis through ``angle``, as wide along its curve as a flat one.
@@ -317,7 +320,7 @@ def curved_plane(width: float, height: float, angle: float, *, width_segments: i
     a screen that surrounds. It is drawn in ``width_segments`` flat strips.
     """
     if abs(angle) < 1e-6:
-        return plane(width, height, at=at, rotate=rotate, scale=scale, key=key, material=material)
+        return plane(width, height, position=position, rotation=rotation, scale=scale, key=key, material=material)
     radius = width / angle
     top, bottom = height / 2.0, -height / 2.0
     points: list[list[Vector]] = [[], []]
@@ -330,11 +333,13 @@ def curved_plane(width: float, height: float, angle: float, *, width_segments: i
         points[1].append((x, bottom, z))
         normals[0].append(normal)
         normals[1].append(normal)
-    return model(Mesh.grid(points, normals), at=at, rotate=rotate, scale=scale, key=key, material=material)
+    return model(Mesh.grid(points, normals), position=position, rotation=rotation, scale=scale, key=key,
+                 material=material)
 
 
 def heightfield(width: float, height: float, depth: Callable[[float, float], float], *, width_segments: int = 32,
-                height_segments: int = 32, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+                height_segments: int = 32, position: Sequence[float] = (0.0, 0.0, 0.0),
+                rotation: Sequence[float] | None = None,
                 scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """A plane whose points are pushed toward the viewer by ``depth(u, v)``.
 
@@ -359,7 +364,8 @@ def heightfield(width: float, height: float, depth: Callable[[float, float], flo
             length = math.sqrt(x * x + y * y + z * z) or 1.0
             line.append((x / length, y / length, z / length))
         normals.append(line)
-    return model(Mesh.grid(points, normals), at=at, rotate=rotate, scale=scale, key=key, material=material)
+    return model(Mesh.grid(points, normals), position=position, rotation=rotation, scale=scale, key=key,
+                 material=material)
 
 
 def _unit(x: float, y: float, z: float, otherwise: Vector = (0.0, 0.0, 1.0)) -> Vector:
@@ -371,8 +377,8 @@ def _cross(a: Vector, b: Vector) -> Vector:
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
-def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, at: Sequence[float] = (0.0, 0.0, 0.0),
-          rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, position: Sequence[float] = (0.0, 0.0, 0.0),
+          rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
           material: Material | None = None) -> Object:
     """A shape turned on a lathe: ``profile`` is radius and height pairs from foot to lip, swept about y.
 
@@ -400,11 +406,11 @@ def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, at: Sequenc
             above = corner + segments + 1
             indices += [corner, above, corner + 1, above, above + 1, corner + 1]
     return model(Mesh.triangles(positions, indices, normals, uvs),
-                 at=at, rotate=rotate, scale=scale, key=key, material=material)
+                 position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
 def parametric(point: Callable[[float, float], Sequence[float]], *, width_segments: int = 64, height_segments: int = 24,
-               at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+               position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
                scale: float | Sequence[float] = 1.0, key: str | None = None,
                material: Material | None = None) -> Object:
     """A surface through ``point(u, v)`` for u and v from 0 to 1, textured edge to edge.
@@ -439,11 +445,12 @@ def parametric(point: Callable[[float, float], Sequence[float]], *, width_segmen
             facing_line.append(faces or (0.0, 0.0, 1.0))
         points.append(line)
         normals.append(facing_line)
-    return model(Mesh.grid(points, normals), at=at, rotate=rotate, scale=scale, key=key, material=material)
+    return model(Mesh.grid(points, normals), position=position, rotation=rotation, scale=scale, key=key,
+                 material=material)
 
 
 def polyhedron(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]], *,
-               at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+               position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
                scale: float | Sequence[float] = 1.0, key: str | None = None,
                material: Material | None = None) -> Object:
     """A solid with flat faces; each face lists its corners anticlockwise seen from outside."""
@@ -464,10 +471,10 @@ def polyhedron(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]]
         for fan in range(1, len(corners) - 1):
             indices += [first, first + fan, first + fan + 1]
     return model(Mesh.triangles(positions, indices, normals, uvs),
-                 at=at, rotate=rotate, scale=scale, key=key, material=material)
+                 position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
-def dodecahedron(radius: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+def dodecahedron(radius: float, *, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
                  scale: float | Sequence[float] = 1.0, key: str | None = None,
                  material: Material | None = None) -> Object:
     """The regular solid of twelve pentagons, its corners ``radius`` from its centre."""
@@ -498,4 +505,4 @@ def dodecahedron(radius: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate
             return math.atan2(sum(a * b for a, b in zip(offset, upward)), sum(a * b for a, b in zip(offset, across)))
 
         faces.append(sorted(reaching, key=around))
-    return polyhedron(corners, faces, at=at, rotate=rotate, scale=scale, key=key, material=material)
+    return polyhedron(corners, faces, position=position, rotation=rotation, scale=scale, key=key, material=material)

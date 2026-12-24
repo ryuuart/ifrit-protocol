@@ -213,7 +213,7 @@ class Dabs(NamedTuple):
     """Every dab of a stroke as arrays, a row a dab in the order they are laid, as :func:`dabs` answers them."""
 
     #: Where the middle of each stands: ``(x, y)``.
-    at: NDArray
+    position: NDArray
     #: How each is turned, in radians.
     rotate: NDArray
     #: How wide and how tall each is, before it is turned.
@@ -341,10 +341,10 @@ def _loaded(verb: str, graphics: Graphics, brush: Brush, color: Color | None,
 def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, float, float, float],
             clip: Path | None = None, fill_rule: FillRule = "nonzero") -> None:
     """Puts a brush's tip at every dab in one colour, and the whole of them on the surface as the brush says."""
-    if not len(laid.at):
+    if not len(laid.position):
         return
     red, green, blue, alpha = color
-    colors = numpy.empty((len(laid.at), 4))
+    colors = numpy.empty((len(laid.position), 4))
     colors[:] = red, green, blue, 1
     colors[:, 3] = laid.opacity
 
@@ -361,8 +361,8 @@ def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, fl
         _put(graphics, brush, laid, colors)
         if brush.paper is not None:
             reach = laid.scale.max()
-            left, top = laid.at.min(axis=0) - reach
-            right, bottom = laid.at.max(axis=0) + reach
+            left, top = laid.position.min(axis=0) - reach
+            right, bottom = laid.position.max(axis=0) + reach
             with graphics.layer(blend_mode="destination-in"), graphics.state():
                 graphics.no_stroke()
                 graphics.fill(brush.paper)
@@ -416,20 +416,21 @@ def _put(graphics: Graphics, brush: Brush, laid: Dabs, colors: NDArray) -> None:
     """Draws the tip of a brush at every dab."""
     tip = brush.tip
     if tip is None and brush.hardness < 1.0:
-        graphics.instances(_soft(brush.hardness), laid.at, rotate=laid.rotate, scale=laid.scale, tint=colors)
+        graphics.instances(_soft(brush.hardness), laid.position, rotate=laid.rotate, scale=laid.scale, tint=colors)
     elif isinstance(tip, Image):
-        graphics.instances(tip, laid.at, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height), tint=colors)
+        graphics.instances(tip, laid.position, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
+                           tint=colors)
     elif isinstance(tip, Graphics):
         centred = Graphics(tip.width, tip.height)
         centred.draw(tip, -tip.width / 2, -tip.height / 2)
-        graphics.instances(centred, laid.at, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
+        graphics.instances(centred, laid.position, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
                            tint=colors)
     else:
         with graphics.state():
             graphics.no_stroke()
             graphics.fill_rule("nonzero")
-            graphics.instances(_DISC if tip is None else _centred(tip), laid.at, rotate=laid.rotate, scale=laid.scale,
-                               fill=colors)
+            graphics.instances(_DISC if tip is None else _centred(tip), laid.position, rotate=laid.rotate,
+                               scale=laid.scale, fill=colors)
 
 
 _DISC = Path.circle(0, 0, 0.5)

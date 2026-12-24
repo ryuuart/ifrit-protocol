@@ -24,7 +24,7 @@ def speeds(points: Points) -> np.ndarray:
 def test_the_same_seconds_give_the_same_motion_at_any_frame_rate():
     def moved(frames_a_second: int) -> Points:
         points = physics.cloth(100, 40, 80, 60, columns=5, rows=4)
-        mouth = Emitter(at=((0, 200), 0), rate=70, lifetime=(0.4, 0.9), values={"size": (2, 5)})
+        mouth = Emitter(position=((0, 200), 0), rate=70, lifetime=(0.4, 0.9), values={"size": (2, 5)})
         for _ in range(2 * frames_a_second):
             points.step(1 / frames_a_second, physics.gravity(), physics.wind(), physics.flock(), emitters=[mouth])
         return points
@@ -96,7 +96,7 @@ def test_neighbors_are_the_pairs_that_measuring_every_pair_finds():
 def test_each_weight_of_a_flock_does_what_it_is_named_for():
     def flown(**weights: float) -> Points:
         birds = Points()
-        birds.emit(Emitter(at=((0, 160), (0, 160)), speed=100, lifetime=math.inf, seed="birds"), 60)
+        birds.emit(Emitter(position=((0, 160), (0, 160)), speed=100, lifetime=math.inf, seed="birds"), 60)
         unweighed = {"separation": 0, "alignment": 0, "cohesion": 0}
         birds.step(3, physics.flock(**unweighed | weights, radius=400, separation_radius=60, max_speed=100))
         return birds
@@ -168,8 +168,9 @@ def test_points_that_cannot_be_added_leave_the_others_as_they_were():
 
 
 def test_a_pair_is_a_tuple_or_a_list():
-    ranges = {"at": [[0, 10], [0, 10]], "angle": ["-90deg", "0deg"], "speed": [10, 20], "values": {"size": [1, 2]}}
-    pairs = {"at": ((0, 10), (0, 10)), "angle": (-math.pi / 2, 0), "speed": (10, 20), "values": {"size": (1, 2)}}
+    ranges = {"position": [[0, 10], [0, 10]], "angle": ["-90deg", "0deg"], "speed": [10, 20],
+              "values": {"size": [1, 2]}}
+    pairs = {"position": ((0, 10), (0, 10)), "angle": (-math.pi / 2, 0), "speed": (10, 20), "values": {"size": (1, 2)}}
     born = []
     for given in (ranges, pairs):
         points = Points()
@@ -183,7 +184,7 @@ def test_a_pair_is_a_tuple_or_a_list():
 
 def test_an_emitter_keeps_its_rate_and_bears_points_within_what_it_says():
     points = Points()
-    mouth = Emitter(at=((10, 20), 5), rate=50, angle=(-0.5, 0.5), speed=(80, 90), lifetime=9,
+    mouth = Emitter(position=((10, 20), 5), rate=50, angle=(-0.5, 0.5), speed=(80, 90), lifetime=9,
                     values={"size": (2, 3), "kind": 4})
     points.step(2, emitters=[mouth])
     assert len(points) == 100

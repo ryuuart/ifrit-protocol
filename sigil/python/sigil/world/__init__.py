@@ -31,11 +31,12 @@ from .objects import (
 )
 from .scenes import Scene, World, scene
 from .surroundings import environment
-from .values import turn
+from .values import quaternion
 from .view import camera, facing
 
 __all__ = [
     "Material", "Mesh", "Object", "Scene", "World", "box", "camera", "curved_plane", "cylinder", "dodecahedron",
     "environment", "facing", "group", "heightfield", "instances", "lamp", "lathe", "lumens", "material", "model",
-    "parametric", "plane", "polyhedron", "rect_light", "scene", "sphere", "spot", "sun", "texture", "torus", "turn",
+    "parametric", "plane", "polyhedron", "quaternion", "rect_light", "scene", "sphere", "spot", "sun",
+    "texture", "torus",
 ]

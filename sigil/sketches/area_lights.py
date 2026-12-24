@@ -22,7 +22,7 @@ from sigil.world import World, box, camera, lamp, lumens, material, rect_light, 
 PALETTE = kit.PALETTE
 PANORAMA = (1024, 512)
 
-FLOOR = box(7, 0.1, 7, at=(0, -0.85, 0), key="floor", material=material("#101216", roughness=0.12))
+FLOOR = box(7, 0.1, 7, position=(0, -0.85, 0), key="floor", material=material("#101216", roughness=0.12))
 PALE = material("#e9e6df", roughness=0.85)
 POLISHED = material("#101216", roughness=0.08)
 MIRROR = material("white", metallic=1, roughness=0.03)
@@ -56,11 +56,11 @@ def lit() -> list:
          lambda room: [lamp((-1.5, 1.3, 2.2), intensity=lumens(6000, 3)),
                        lamp((1.5, 1.3, 2.2), intensity=lumens(6000, 3), radius=0.45)]),
         ("A sky and a ground", "Ambient light of two colours: one from above, one from below.", 1.3,
-         [torus(0.55, 0.26, rotate=(radians(68), 0, radians(20)), material=PALE)],
+         [torus(0.55, 0.26, rotation=(radians(68), 0, radians(20)), material=PALE)],
          lambda room: dict(ambient=900, ambient_color=PALETTE.sky, ambient_ground=PALETTE.warm)),
         ("An environment", "A panorama lights the scene, is mirrored in it and is seen behind it.", 0.3,
-         [sphere(0.55, at=(-0.62, 0, 0), material=MIRROR),
-          sphere(0.55, at=(0.62, 0, 0), material=PALE)],
+         [sphere(0.55, position=(-0.62, 0, 0), material=MIRROR),
+          sphere(0.55, position=(0.62, 0, 0), material=PALE)],
          lambda room: dict(environment=room, background=room)),
     ]
 

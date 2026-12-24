@@ -34,7 +34,7 @@ def test_a_stock_brush_draws_along_its_path_and_no_further_than_it_reaches(name)
     laid = brush.dabs(LINE, tool)
     # A dab turned to its corner reaches past half its side.
     reach = np.hypot(*laid.scale.max(axis=0)) / 2 + 1
-    (left, top), (right, bottom) = laid.at.min(axis=0) - reach, laid.at.max(axis=0) + reach
+    (left, top), (right, bottom) = laid.position.min(axis=0) - reach, laid.position.max(axis=0) + reach
     assert left <= columns.min() and columns.max() <= right and top <= rows.min() and rows.max() <= bottom
     # The brush reaches both ends of the line and stands about it.
     assert columns.min() < 50 and columns.max() > 150
@@ -53,7 +53,7 @@ def test_a_stroke_is_one_operation_however_many_dabs_it_has():
     graphics = Graphics(2000, 100)
     path = Path.line(0, 50, 2000, 50)
     brush.paint(graphics, path, brush.charcoal)
-    assert len(brush.dabs(path, brush.charcoal).at) > 5000
+    assert len(brush.dabs(path, brush.charcoal).position) > 5000
     assert len(graphics.finish()) == 1
 
 
@@ -143,7 +143,7 @@ def test_a_speed_is_worked_out_from_the_time_of_each_place():
 
 def test_a_spacing_is_a_share_of_the_dab_or_text_in_units_and_a_drive_of_the_dab_moves_neither():
     def steps(tool):
-        return np.diff(brush.dabs(LINE, tool, pressure=0.5).at[:, 0]).tolist()
+        return np.diff(brush.dabs(LINE, tool, pressure=0.5).position[:, 0]).tolist()
 
     share = Brush(size=20, spacing=0.5, size_by=Drive("pressure"))
     assert steps(share) == [5] * 24
@@ -161,15 +161,15 @@ def test_a_spacing_is_a_share_of_the_dab_or_text_in_units_and_a_drive_of_the_dab
 def test_several_dabs_at_a_place_scatter_over_the_area_of_a_round_and_stand_aside_as_told():
     can = Brush(size=25, spacing="3px", count=10, scatter=1, scatter_over="area", dab_by=Drive("speed", (0.2, 0.1)))
     laid = brush.dabs(LINE, can, speed=1)
-    assert len(laid.at) == 41 * 10 and np.allclose(laid.scale, 2.5)
-    reach = np.hypot(*(laid.at - np.column_stack([np.repeat(np.arange(40, 161, 3), 10), np.full(410, 50)])).T)
+    assert len(laid.position) == 41 * 10 and np.allclose(laid.scale, 2.5)
+    reach = np.hypot(*(laid.position - np.column_stack([np.repeat(np.arange(40, 161, 3), 10), np.full(410, 50)])).T)
     assert reach.max() <= 25 and abs(np.mean(reach < 25 / 2 ** 0.5) - 0.5) < 0.07
 
     leaning = Brush(size=20, spacing="10px", offset=0.65, offset_by=Drive("tilt"))
     laid = brush.dabs(LINE, leaning, tilt=0.5, azimuth=math.pi / 2)
-    assert np.allclose(laid.at[:, 1], 56.5) and np.allclose(laid.at[:, 0], np.arange(40, 161, 10))
+    assert np.allclose(laid.position[:, 1], 56.5) and np.allclose(laid.position[:, 0], np.arange(40, 161, 10))
 
-    uneven = brush.dabs(LINE, Brush(spacing="10px", jitter=0.12)).at
+    uneven = brush.dabs(LINE, Brush(spacing="10px", jitter=0.12)).position
     aside = uneven[:, 0] - np.arange(40, 161, 10)
     assert (uneven[:, 1] == 50).all() and 0.2 < np.abs(aside).max() <= 1.2
 
@@ -206,7 +206,7 @@ def test_a_brush_is_a_value():
     assert Brush(size=3) == Brush(size=3) != Brush(size=4)
     assert replace(brush.pencil, size=5).density == brush.pencil.density
     assert Brush(rotate="0.25turn").rotate == math.pi / 2
-    assert brush.dabs(Path(), brush.ink).at.shape == (0, 2)
+    assert brush.dabs(Path(), brush.ink).position.shape == (0, 2)
     assert not painted(Path()).any()
 
 
@@ -324,14 +324,15 @@ def test_what_is_no_brush_or_no_paper_is_refused_with_nothing_drawn():
 
 
 def test_a_seed_and_its_negative_draw_two_strokes():
-    assert (brush.dabs(LINE, brush.charcoal, seed=5).at != brush.dabs(LINE, brush.charcoal, seed=-5).at[:1]).any()
+    assert (brush.dabs(LINE, brush.charcoal, seed=5).position
+            != brush.dabs(LINE, brush.charcoal, seed=-5).position[:1]).any()
     assert not np.array_equal(painted(seed=5), painted(seed=-5))
 
 
 def test_a_stroke_that_has_not_begun_has_no_dab_and_a_point_that_is_closed_has_one():
     assert not painted(end=0).any() and not painted(start=0.5, end=0.5).any()
     dabs = brush.dabs(Path.from_svg("M5 6Z"), Brush())
-    assert dabs.at.tolist() == [[5, 6]]
+    assert dabs.position.tolist() == [[5, 6]]
     # What is answered is the sketch's to change.
-    dabs.at[0, 0] = 9
-    assert dabs.at.tolist() == [[9, 6]]
+    dabs.position[0, 0] = 9
+    assert dabs.position.tolist() == [[9, 6]]

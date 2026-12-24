@@ -58,12 +58,12 @@ class CurvesInSpace:
         half = model(curves.tube(LOOP, 0.05, end="50%"), material=cool)
         band = model(curves.ribbon(HUNG, 0.42), material=material(texture=tape(), roughness=0.6, double_sided=True))
         self.type.render(lit(band))
-        self.line.render(lit(half, [sphere(0.09, at=point, material=rose) for point in POINTS]))
+        self.line.render(lit(half, [sphere(0.09, position=point, material=rose) for point in POINTS]))
 
     def draw(self):
         travelled = 0.2 * self.context.clock.time
         self.plates.render(lit(self.tube, [
-            box(0.05, 0.42, 0.26, at=place.at, rotate=place.rotate, material=material(PALETTE.warm))
+            box(0.05, 0.42, 0.26, position=place.position, rotation=place.rotation, material=material(PALETTE.warm))
             for place in curves.along(LOOP, 24, start=travelled, end=travelled + LOOP.length())
         ]))
         self.tree.render(kit.stage(

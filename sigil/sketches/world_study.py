@@ -93,9 +93,9 @@ class WorldStudy:
         time = self.context.clock.time
         things = []
         for index, (x, form, (size, height)) in enumerate(zip((-2.05, 0.0, 2.05), self.forms, self.stands)):
-            things.append(form.placed(at=(x, height, 0), rotate=(0, radians(time * 14), 0), scale=size,
-                                      key=f"form-{index}"))
-            things.append(box(1.6, 0.18, 1.36, at=(x, -0.74, 0), key=f"plinth-{index}",
+            things.append(form.replace(position=(x, height, 0), rotation=(0, radians(time * 14), 0), scale=size,
+                                       key=f"form-{index}"))
+            things.append(box(1.6, 0.18, 1.36, position=(x, -0.74, 0), key=f"plinth-{index}",
                               material=material("#283642", roughness=0.9)))
         self.world.render(scene(
             things,

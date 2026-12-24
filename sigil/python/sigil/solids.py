@@ -5,7 +5,7 @@ round an axis, :func:`superellipsoid` is a box as round as it is told to
 be, and :func:`read` reads glTF, OBJ, STL and PLY. What each answers is
 what :func:`sigil.world.model` places in a scene::
 
-    model(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), rotate=(0, 0.5, 0), material=material("gold"))
+    model(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), rotation=(0, 0.5, 0), material=material("gold"))
 
 A path is drawn with y running down and a scene has y running up: a solid
 stands the way its path looks, about the same origin, so a path drawn

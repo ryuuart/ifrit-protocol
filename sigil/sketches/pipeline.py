@@ -60,9 +60,9 @@ def staged(worn, time: float):
     side, depth = 2.0, 0.16
     slab = group(
         box(side, side, depth, key="slab", material=material(INK, roughness=0.55, metallic=0.3)),
-        plane(side * 0.94, side * 0.94, at=(0, 0, depth / 2 + 0.001), key="face",
+        plane(side * 0.94, side * 0.94, position=(0, 0, depth / 2 + 0.001), key="face",
              material=material(texture=worn, roughness=0.45)),
-        rotate=(radians(-14), radians(34) * sin(time * tau / 9), radians(4)), key="dial",
+        rotation=(radians(-14), radians(34) * sin(time * tau / 9), radians(4)), key="dial",
     )
     return scene(
         slab,

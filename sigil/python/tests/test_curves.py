@@ -4,7 +4,7 @@ from collections import Counter
 import pytest
 
 from sigil import Path, curves, shapes
-from sigil.world import World, box, camera, facing, material, scene, sphere, turn
+from sigil.world import World, box, camera, facing, material, quaternion, scene, sphere
 
 numpy = pytest.importorskip("numpy")
 
@@ -55,14 +55,14 @@ def test_a_curve_in_a_plane_is_the_one_shapes_draws():
             assert made.length() == pytest.approx(drawn.length(), rel=1e-3), (tension, closed)
             for share in (0.0, 0.13, 0.5, 0.77):
                 x, y, _ = drawn.point_at_length(drawn.length() * share)
-                found = curves.on_curve(made, f"{share * 100}%").at
+                found = curves.on_curve(made, f"{share * 100}%").position
                 assert found == pytest.approx((x, y, 0), abs=0.1), (tension, closed, share)
 
 
 def test_places_are_dealt_as_they_are_along_a_path():
     line = curves.curve([(0, 0, 0), (0, 0, 10)])
     ring = curves.curve([(math.cos(at), 0, math.sin(at)) for at in numpy.arange(12) * math.tau / 12], closed=True)
-    depths = lambda places: [round(place.at[2], 3) for place in places]  # noqa: E731
+    depths = lambda places: [round(place.position[2], 3) for place in places]  # noqa: E731
     assert depths(curves.along(line, 3)) == [0, 5, 10]
     assert depths(curves.along(line, spacing=4)) == [0, 4, 8]
     assert depths(curves.along(line, spacing="50%", start=10, end=0)) == [10, 5, 0]
@@ -70,11 +70,11 @@ def test_places_are_dealt_as_they_are_along_a_path():
     assert curves.along(line, 0) == []
     # Once round a closed curve the last stops a step short, and a distance goes on round.
     quarters = curves.along(ring, 4)
-    assert [place.at for place in quarters] == [pytest.approx(at, abs=1e-3) for at in
-                                                ((1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1))]
+    assert [place.position for place in quarters] == [pytest.approx(at, abs=1e-3) for at in
+                                                      ((1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1))]
     assert len(curves.along(ring, spacing="25%")) == 4 and len(curves.along(ring, 3, end="50%")) == 3
-    assert curves.on_curve(ring, "125%").at == pytest.approx(quarters[1].at)
-    gaps_between = [math.dist(one.at, other.at) for one, other in zip(quarters, quarters[1:])]
+    assert curves.on_curve(ring, "125%").position == pytest.approx(quarters[1].position)
+    gaps_between = [math.dist(one.position, other.position) for one, other in zip(quarters, quarters[1:])]
     assert max(gaps_between) - min(gaps_between) < 1e-3
     with pytest.raises(TypeError, match="a count or a spacing"):
         curves.along(line)
@@ -82,25 +82,26 @@ def test_places_are_dealt_as_they_are_along_a_path():
 
 def test_a_frame_says_how_a_body_stands_there():
     # Along x with y up is how a body stands that was never turned.
-    assert curves.on_curve(curves.curve([(0, 0, 0), (1, 0, 0)])).rotate == pytest.approx((0, 0, 0, 1))
+    assert curves.on_curve(curves.curve([(0, 0, 0), (1, 0, 0)])).rotation == pytest.approx((0, 0, 0, 1))
     for place in curves.along(curves.curve(BENDS, closed=True), 40) + curves.along(curves.curve(HELIX), 40):
         ways = numpy.array(place[1:])
         assert ways @ ways.T == pytest.approx(numpy.eye(3), abs=1e-9) and numpy.linalg.det(ways) > 0
         for axis, way in zip(numpy.eye(3), ways):
-            assert carried(axis, place.rotate) == pytest.approx(way, abs=1e-9)
-        body = box(1, 1, 1, at=place.at, rotate=place.rotate)
-        assert body.at == place.at and body.rotation == place.rotate
+            assert carried(axis, place.rotation) == pytest.approx(way, abs=1e-9)
+        body = box(1, 1, 1, position=place.position, rotation=place.rotation)
+        assert body.position == place.position and body.rotation == place.rotation
 
 
 def test_a_frame_turns_about_the_curve_only_as_it_bends():
     # A curve that bends one way and then the other never turns its up over.
     wave = curves.curve([(step, math.sin(step), 0) for step in range(12)])
     assert min(place.up[1] for place in curves.along(wave, 200)) > 0.6
-    assert all(place.side == pytest.approx((0, 0, 1), abs=1e-9) for place in curves.along(wave, 200))
+    assert all(place.right == pytest.approx((0, 0, 1), abs=1e-9) for place in curves.along(wave, 200))
     # Along a screw, the way toward its axis goes round the frame by the screw's torsion.
     places = curves.along(curves.curve(HELIX), 400, start="5%", end="95%")
-    angles = numpy.unwrap([math.atan2(-(place.side[0] * place.at[0] + place.side[2] * place.at[2]),
-                                      -(place.up[0] * place.at[0] + place.up[2] * place.at[2])) for place in places])
+    angles = numpy.unwrap([math.atan2(-(place.right[0] * place.position[0] + place.right[2] * place.position[2]),
+                                      -(place.up[0] * place.position[0] + place.up[2] * place.position[2]))
+                           for place in places])
     torsion = 0.4 / (1 + 0.4 ** 2)
     assert abs(angles[-1] - angles[0]) == pytest.approx(torsion * curves.curve(HELIX).length() * 0.9, rel=0.01)
     # Round a closed curve the end meets the start, and a frame is the same whatever part it is asked for in.
@@ -119,7 +120,7 @@ def test_an_upright_curve_hangs_from_its_up_everywhere():
             if numpy.linalg.norm(level) > 0.35:
                 assert numpy.array(place.up) == pytest.approx(level / numpy.linalg.norm(level), abs=1e-2)
     # Straight up there is no upright to hold, and nothing is lost for it.
-    assert curves.on_curve(curves.curve([(0, 0, 0), (0, 1, 0)], upright=True), "50%").side == pytest.approx((0, 0, 1))
+    assert curves.on_curve(curves.curve([(0, 0, 0), (0, 1, 0)], upright=True), "50%").right == pytest.approx((0, 0, 1))
 
 
 def test_a_tube_is_a_closed_solid_lit_from_outside():
@@ -147,7 +148,7 @@ def test_a_ribbon_is_a_sheet_that_follows_the_curve():
     assert corners[0, 0] == pytest.approx((-2, 0.5, 0)) and corners[1, 1] == pytest.approx((2, -0.5, 0))
     # Rolled back by a quarter turn it lies flat with its front up, as a plane turned so does.
     _, normals, _, _ = lanes(curves.ribbon(straight, 1, roll="-90deg"))
-    assert normals[0] == pytest.approx(carried((0, 0, 1), turn(-math.pi / 2)))
+    assert normals[0] == pytest.approx(carried((0, 0, 1), quaternion(-math.pi / 2)))
     assert normals[0] == pytest.approx((0, 1, 0))
     assert lit_from_outside(curves.ribbon(curves.curve(BENDS, closed=True), 0.1))
 
@@ -193,7 +194,7 @@ def test_a_projected_curve_lies_on_what_the_world_shows_of_it(needs_device):
     seen = camera((2, 1.5, 5), (0, 0, 0), up=(0.2, 1, 0))
     world = World(240, 160)
     for share in ("0%", "30%", "100%"):
-        marker = sphere(0.05, at=curves.on_curve(bends, share).at, material=material("white", unlit=True))
+        marker = sphere(0.05, position=curves.on_curve(bends, share).position, material=material("white", unlit=True))
         world.render(scene(marker, seen, background="black", tonemap="none"))
         image = world.image()
         light = numpy.frombuffer(image.rgba8(), numpy.uint8).reshape(image.height, image.width, 4)[..., 0].astype(float)

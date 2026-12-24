@@ -36,9 +36,9 @@ BODIES = [
 
 SHELL = superellipsoid((0.19, 0.26, 0.19), 1.4, width_segments=24, height_segments=16)
 ROOM = [
-    model(superellipsoid((2.8, 0.16, 2.8), 8, width_segments=48, height_segments=16), at=(0, FLOOR, 0),
+    model(superellipsoid((2.8, 0.16, 2.8), 8, width_segments=48, height_segments=16), position=(0, FLOOR, 0),
           material=material((0.13, 0.13, 0.16), roughness=0.8)),
-    [model(superellipsoid(radii, exponent, width_segments=40, height_segments=26), at=(x, FLOOR + y, z),
+    [model(superellipsoid(radii, exponent, width_segments=40, height_segments=26), position=(x, FLOOR + y, z),
            material=material((0.52, 0.53, 0.57), roughness=0.5)) for (x, y, z), radii, exponent in BODIES],
     sun((-0.35, -0.85, -0.4), color=(0.52, 0.60, 0.86), illuminance=0.55 * LUX),
     spot((0, 5.2, 0), (0, 0, 0), color=(1, 0.96, 0.88), intensity=lumens(1.4 * LUX, 6), range=9,
@@ -57,7 +57,7 @@ def lantern(time: float, bearing: float, height: float, color: tuple, strength: 
     """A shell and the lamp inside it, whose light is the shell's colour unless it is given its own."""
     around = radians(bearing)
     at = (RING * sin(around), FLOOR + height + 0.42 * sin(0.75 * time + 0.03 * bearing), RING * cos(around))
-    return [model(SHELL, at=at, material=glow(color)),
+    return [model(SHELL, position=at, material=glow(color)),
             lamp(at, color=light or color, intensity=lumens(strength * LUX, RING), range=6.2, shadows=True)]
 
 
