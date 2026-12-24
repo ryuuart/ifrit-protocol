@@ -30,21 +30,25 @@ pub(crate) struct Piece {
     /// How wide the white space after its marks is: room a line takes
     /// only when another piece follows on it.
     pub(crate) space: f32,
-    /// How wide its marks are when it ends a line. Where it ends at a soft
-    /// hyphen with text to come, that includes the hyphen Parley ends the
-    /// line with.
-    pub(crate) ending: f32,
+    /// How wide it is with the white space after its marks when it starts a line
+    /// that another piece follows on, how wide its marks are when it ends one
+    /// that another is before it on, and how wide when it is a line alone. Where
+    /// it ends at a soft hyphen with text to come, the last two include the
+    /// hyphen Parley ends the line with.
+    pub(crate) starting: Edge,
+    pub(crate) ending: Edge,
+    pub(crate) alone: Edge,
     /// The mark it starts with and the one its marks end with, where either
-    /// is another width at a line's edge. `ending` has the last one whole.
+    /// is another width at a line's edge. `ending` and `alone` have the last one
+    /// whole.
     pub(crate) start: Option<Half>,
     pub(crate) end_mark: Option<Half>,
     /// How much wider than Parley's the hyphen is that is shaped for it, of
-    /// which `ending` includes all.
+    /// which `ending` and `alone` include all.
     pub(crate) hyphen: f32,
-    /// How much wider than Parley's its letters are, where they are set in
-    /// another width than their face's: with another piece after it on its
-    /// line, and at the end of one.
-    pub(crate) widened: (f32, f32),
+    /// How much wider than Parley's its letters are inside a line, where they
+    /// are set in another width than their face's.
+    pub(crate) widened: f32,
     /// How wide the bracket or quote it starts with is, and the bracket or
     /// quote, the stop or comma, its marks end with, each zero for none:
     /// what may hang past the edges of a line.
@@ -69,47 +73,89 @@ pub(crate) struct Piece {
     pub(crate) joint: f32,
 }
 
+/// A piece as it is measured at an edge of a line.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Edge {
+    /// How wide it is, and how much of that is over what Parley has it, for
+    /// letters set in another width than their face's.
+    pub(crate) width: f32,
+    pub(crate) widened: f32,
+}
+
+/// How far each cluster of some lines advances, by the byte it starts at, in the
+/// order of the text, and how much of that is over what Parley has it.
+struct Advances(Vec<(usize, f32, f32)>);
+
+impl Advances {
+    fn of<'a>(lines: impl Iterator<Item = parley::Line<'a, Ink>>, text: &str, scaled: bool) -> Self {
+        let mut clusters = Vec::new();
+        for line in lines {
+            let widened = if scaled { Widened::of(&line, text) } else { Widened::default() };
+            clusters.extend(line.runs().flat_map(|run| run.clusters().collect::<Vec<_>>()).map(|cluster| {
+                let start = cluster.text_range().start;
+                let by = widened.at(start);
+                (start, cluster.advance() + by, by)
+            }));
+        }
+        clusters.sort_by_key(|(start, ..)| *start);
+        Self(clusters)
+    }
+
+    /// Those that start at the bytes in `bytes`.
+    fn clusters(&self, bytes: &Range<usize>) -> &[(usize, f32, f32)] {
+        let from = self.0.partition_point(|(start, ..)| *start < bytes.start);
+        let to = self.0.partition_point(|(start, ..)| *start < bytes.end);
+        &self.0[from..to.max(from)]
+    }
+
+    /// How far those advance together.
+    fn within(&self, bytes: &Range<usize>) -> Edge {
+        self.clusters(bytes).iter().fold(Edge::default(), |all, (_, advance, by)| Edge { width: all.width + advance, widened: all.widened + by })
+    }
+}
+
+impl Piece {
+    /// Whether it is another width where it starts a line than `inside` one, by
+    /// how its clusters advance on a line of its own. What only its end is given
+    /// or loses there is with its last, or with the letter before its hyphen.
+    fn starts_otherwise(&self, inside: &Advances, alone: &Advances) -> bool {
+        let (inside, alone) = (inside.clusters(&(self.start_byte..self.end)), alone.clusters(&(self.start_byte..self.end)));
+        let end = if self.broken { 2 } else { 1 };
+        let own = alone.len().saturating_sub(end).max(1);
+        inside.iter().zip(alone).take(own).any(|((_, one, _), (_, other, _))| (one - other).abs() > 0.001)
+    }
+}
+
 /// Every piece of the shaped text, measured as it is inside a line and as
-/// it is at a line's end.
+/// it is at a line's edges.
 ///
 /// Parley reshapes the edges of a line, so a piece set alone on a line can
 /// measure otherwise than the same piece inside one: shaping across the
-/// joint with the next piece is lost, and a piece that ends at a soft
-/// hyphen gains the hyphen. Each piece is therefore measured twice. Both
-/// count what the `adjustments` give a line that holds it.
+/// joints with the pieces beside it is lost, and a piece that ends at a soft
+/// hyphen gains the hyphen. Each piece is therefore measured twice, and in a
+/// text with one that starts a line otherwise than it stands inside one, twice
+/// more, beside the piece after it and the one before. All count what the
+/// `adjustments` give a line that holds it.
 pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mut Adjustments) -> Vec<Piece> {
     // 1. Set the text with no breaks chosen, so every piece is shaped
     //    joined to its neighbours, and note each cluster's first byte and
     //    advance.
     set.break_all_lines(None);
-    let mut clusters: Vec<(usize, f32)> = Vec::new();
-    let mut scaled: Vec<(usize, f32)> = Vec::new();
+    let scaled = adjustments.is_scaled();
+    let inside = Advances::of(set.lines(), text, scaled);
     let mut sizes: Vec<(usize, f32, bool)> = Vec::new();
     for line in set.lines() {
         for run in line.runs() {
             let (size, upright) = (run.font_size(), run.is_upright());
             sizes.extend(run.clusters().map(|cluster| (cluster.text_range().start, size, upright)));
-            clusters.extend(run.clusters().map(|cluster| (cluster.text_range().start, cluster.advance())));
-        }
-        if adjustments.is_scaled() {
-            scaled.extend(Widened::of(&line, text).clusters());
         }
     }
-    clusters.sort_by_key(|(start, _)| *start);
     sizes.sort_by_key(|(start, ..)| *start);
-    for ((_, advance), (_, by)) in clusters.iter_mut().zip(&scaled) {
-        *advance += by;
-    }
-    let joined_wider = |bytes: &Range<usize>| -> f32 {
-        let from = scaled.partition_point(|(start, _)| *start < bytes.start);
-        scaled[from..].iter().take_while(|(start, _)| *start < bytes.end).map(|(_, by)| by).sum()
-    };
     // What of a stretch gives, and the size of the last letter in it.
-    let widths = clusters.clone();
     let gives = |bytes: Range<usize>| -> (Gives, f32) {
         let (mut gives, mut before) = (Gives::default(), 0.0);
-        let from = widths.partition_point(|(start, _)| *start < bytes.start);
-        for ((start, advance), (_, size, upright)) in widths[from..].iter().zip(&sizes[from..]) {
+        let from = sizes.partition_point(|(start, ..)| *start < bytes.start);
+        for ((start, advance, _), (_, size, upright)) in inside.0[from..].iter().zip(&sizes[from..]) {
             let Some(character) = text[*start..].chars().next().filter(|_| *start < bytes.end) else {
                 break;
             };
@@ -123,6 +169,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
         }
         (gives, before)
     };
+    let mut clusters: Vec<(usize, f32)> = inside.0.iter().map(|(start, advance, _)| (*start, *advance)).collect();
     // The room of a pair is with the first of the two, so it counts where the
     // other is on the line as well.
     for kern in adjustments.kerns() {
@@ -153,7 +200,8 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
     // 2. Break the text at every place a line may break, so every piece is
     //    a line of its own, ended as Parley ends a line there.
     set.break_all_lines(Some(0.0));
-    set.lines()
+    let mut pieces: Vec<Piece> = set
+        .lines()
         .map(|line| {
             let range = line.text_range();
             let metrics = line.metrics();
@@ -171,7 +219,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
             let end_mark = half(end, end_start);
             // A mark that met the one after it has its blank half back.
             let back = end_mark.filter(|mark| mark.halved).map_or(0.0, |mark| mark.by);
-            let widened = if adjustments.is_scaled() { Widened::of(&line, text) } else { Widened::default() };
+            let widened = if scaled { Widened::of(&line, text) } else { Widened::default() };
             // A hyphen shaped for the piece stands in place of Parley's.
             let hyphen = adjustments.hyphen_after(&range).map_or(0.0, |hyphen| {
                 let clusters = line.runs().flat_map(|run| run.clusters().collect::<Vec<_>>());
@@ -179,6 +227,12 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 hyphen.width - own.map(|cluster| cluster.advance()).sum::<f32>() - widened.at(hyphen.at)
             });
             let (gives, joint) = gives(range.clone());
+            let alone = Edge {
+                width: metrics.advance - metrics.hanging_advance + widened.set + adjustments.given_within(&range) + hyphen + back,
+                widened: widened.set,
+            };
+            let (marks, space) = (joined(range.start..marks_end), joined(marks_end..range.end));
+            let widened = inside.within(&range).widened;
             let broken = !last && piece.ends_with(hyphen::SOFT_HYPHEN);
             let final_mark = if broken {
                 let own = || line.runs().flat_map(|run| run.clusters().filter(|cluster| cluster.text_range().start == end_start).map(|cluster| cluster.advance()).collect::<Vec<_>>());
@@ -195,17 +249,15 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 end: range.end,
                 ahead: ahead(range.start),
                 characters: piece.chars().count() as u32,
-                marks: joined(range.start..marks_end),
-                space: joined(marks_end..range.end),
-                ending: metrics.advance - metrics.hanging_advance
-                    + widened.set
-                    + adjustments.given_within(&range)
-                    + hyphen
-                    + back,
+                marks,
+                space,
+                starting: Edge { width: marks + space, widened },
+                ending: alone,
+                alone,
                 start: half(first, range.start).filter(|mark| mark.halved),
                 end_mark,
                 hyphen,
-                widened: (joined_wider(&range), widened.set),
+                widened,
                 opens: edge(first, range.start, hanging::is_opening),
                 closes: edge(end, end_start, hanging::is_closing) + if end.is_some_and(hanging::is_closing) { back } else { 0.0 },
                 stops: edge(end, end_start, hanging::is_stop) + if end.is_some_and(hanging::is_stop) { back } else { 0.0 },
@@ -221,21 +273,156 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 joint,
             }
         })
-        .collect()
+        .collect();
+    // 4. Where shaping reaches over the start of a piece, set them two on a
+    //    line, each with the one after it and then each with the one before. A
+    //    word that is broken for want of room is mostly whole at an edge, and
+    //    what its letters are together is not what they are two by two.
+    let alone = Advances::of(set.lines(), text, scaled);
+    if pieces.iter().any(|piece| piece.starts_otherwise(&inside, &alone)) {
+        let parts = pieces.iter().any(|piece| piece.within);
+        for (words, before) in [(false, 0), (false, 1), (true, 0), (true, 1)].into_iter().filter(|(words, _)| *words || parts) {
+            measure_in_twos(set, text, &mut pieces, (words, before), &inside, &alone);
+        }
+    }
+    pieces
 }
 
-/// How wide a line of `pieces` is: every piece but the last as it is when
-/// another follows it, and the last as it is when it ends the line, its
-/// white space hanging. A mark at either end is whole.
+/// Measures how wide pieces are at the edges of a line that holds several, by
+/// setting two on every line, or two whole `words`, the first line of a paragraph
+/// holding `before` fewer.
+fn measure_in_twos(
+    set: &mut parley::Layout<Ink>,
+    text: &str,
+    pieces: &mut [Piece],
+    (words, before): (bool, usize),
+    inside: &Advances,
+    alone: &Advances,
+) {
+    let scaled = inside.0.iter().any(|(.., by)| *by != 0.0);
+    // 1. The pieces each line is of.
+    let mut lines: Vec<Range<usize>> = Vec::new();
+    let mut from = 0;
+    let mut most = 2 - before;
+    let mut held = 0;
+    for (index, piece) in pieces.iter().enumerate() {
+        held += usize::from(!words || !piece.within);
+        if held == most || piece.last {
+            lines.push(from..index + 1);
+            (from, held) = (index + 1, 0);
+            most = if piece.last { 2 - before } else { 2 };
+        }
+    }
+    let mut breaker = set.break_lines();
+    breaker.state_mut().set_layout_max_advance(f32::MAX);
+    breaker.state_mut().set_line_max_advance(f32::MAX);
+    for line in &lines {
+        breaker.break_next_with_length(pieces[line.clone()].iter().map(|piece| piece.characters).sum());
+    }
+    breaker.finish();
+    // 2. What each at an edge is given or loses there.
+    let twos = Advances::of(set.lines(), text, scaled);
+    for line in lines.iter().filter(|line| line.len() > 1) {
+        let starting = &mut pieces[line.start];
+        let bytes = starting.start_byte..starting.end;
+        let (own, joined) = (twos.within(&bytes), inside.within(&bytes));
+        starting.starting = Edge { width: starting.marks + starting.space + own.width - joined.width, widened: own.widened };
+        let ending = &mut pieces[line.end - 1];
+        let bytes = ending.start_byte..ending.end;
+        let (own, other) = (twos.within(&bytes), alone.within(&bytes));
+        ending.ending.width = ending.alone.width + own.width - other.width;
+        ending.ending.widened = ending.alone.widened + own.widened - other.widened;
+    }
+}
+
+/// How wide a line of `pieces` is: the first as it is when it starts the line,
+/// those after it as they are between others, and the last as it is when it ends
+/// the line, its white space hanging. A mark at either end is whole.
 pub(crate) fn length(pieces: &[Piece]) -> f32 {
-    let Some((end, before)) = pieces.split_last() else {
-        return 0.0;
-    };
-    // 1. Every piece but the last, joined to the one after it: its marks
-    //    and the white space after them.
-    let joined = before.iter().map(|piece| piece.marks + piece.space).sum::<f32>();
-    // 2. The last piece as it ends the line: its marks, with the hyphen
-    //    where a word breaks there, and no white space.
-    let start = pieces[0].start.map_or(0.0, |mark| mark.by);
-    start + joined + end.ending
+    let start = pieces.first().and_then(|piece| piece.start).map_or(0.0, |mark| mark.by);
+    start
+        + match pieces {
+            [] => 0.0,
+            [alone] => alone.alone.width,
+            [first, between @ .., last] => {
+                first.starting.width + between.iter().map(|piece| piece.marks + piece.space).sum::<f32>() + last.ending.width
+            }
+        }
+}
+
+/// How much of that is over what Parley has it, for letters set in another width
+/// than their face's.
+pub(crate) fn widened(pieces: &[Piece]) -> f32 {
+    match pieces {
+        [] => 0.0,
+        [alone] => alone.alone.widened,
+        [first, between @ .., last] => {
+            first.starting.widened + between.iter().map(|piece| piece.widened).sum::<f32>() + last.ending.widened
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Fonts, HangingPunctuation, Layout, OverflowWrap, Paragraph, Style, Wrap};
+
+    const EVERY: [Wrap; 3] = [Wrap::Wrap, Wrap::Balance, Wrap::Pretty];
+
+    /// Letters are six wide and a space three, and each of `T`, of an `o`
+    /// beside it and of the space before it half a unit less for the other.
+    fn kerned(text: &str) -> Paragraph {
+        Paragraph::new(text, Style { family: "Sigil Instrument Kerned".into(), size: 10.0, ..Style::default() })
+    }
+
+    fn fonts() -> Fonts {
+        crate::testing::with_face("Kerned.ttf")
+    }
+
+    /// Where each line starts.
+    fn starts(layout: &Layout) -> Vec<usize> {
+        layout.lines.iter().map(|line| line.text.start).collect()
+    }
+
+    #[test]
+    fn a_text_is_one_line_at_the_width_it_has_in_one_however_its_face_kerns() {
+        let mut fonts = fonts();
+        let first = HangingPunctuation { first: true, ..HangingPunctuation::default() };
+        for text in ["To", "a To", "oTo ToT oT", "a To a\noToT a"] {
+            for (overflow_wrap, wrap, hanging_punctuation, paragraph_spacing) in
+                [OverflowWrap::Normal, OverflowWrap::BreakWord].into_iter().flat_map(|overflow| {
+                    let ways = EVERY.into_iter().flat_map(|wrap| [HangingPunctuation::default(), first].map(|hangs| (wrap, hangs)));
+                    ways.flat_map(move |(wrap, hangs)| [0.0, 3.0].map(|spacing| (overflow, wrap, hangs, spacing)))
+                })
+            {
+                let mut own = Paragraph { wrap, hanging_punctuation, paragraph_spacing, ..kerned(text) };
+                own.style.overflow_wrap = overflow_wrap;
+                let whole = own.layout(&mut fonts);
+                let expected = starts(&whole);
+                assert_eq!(expected.len(), text.split('\n').count());
+                for width in [whole.width, whole.width.ceil()] {
+                    let set = Paragraph { width: Some(width), ..own.clone() }.layout(&mut fonts);
+                    assert_eq!(starts(&set), expected, "{width}: {own:?}");
+                    let wide = |layout: &Layout| layout.lines.iter().map(|line| line.width).collect::<Vec<_>>();
+                    assert_eq!(wide(&set), wide(&whole), "{own:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_chosen_from_pieces_holds_what_one_the_breaker_fills_does() {
+        let mut fonts = fonts();
+        for overflow_wrap in [OverflowWrap::Normal, OverflowWrap::BreakWord] {
+            for text in ["a To oT Too aToToT a To", "ToToToToTo", "To\u{ad}To oT\u{ad}oa ToT"] {
+                for tenths in 40..400 {
+                    let width = Some(tenths as f32 / 10.0);
+                    let mut own = Paragraph { width, ..kerned(text) };
+                    own.style.overflow_wrap = overflow_wrap;
+                    let hanging_punctuation = HangingPunctuation { first: true, ..HangingPunctuation::default() };
+                    let chosen = Paragraph { hanging_punctuation, ..own.clone() };
+                    assert_eq!(chosen.layout(&mut fonts).lines, own.layout(&mut fonts).lines, "{text:?} {width:?} {overflow_wrap:?}");
+                }
+            }
+        }
+    }
 }

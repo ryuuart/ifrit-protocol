@@ -10,7 +10,7 @@ use std::ops::Range;
 use crate::adjust::{Adjustments, Due};
 use crate::bounds::Gives;
 use crate::initial::{Initial, Opening, Sinking, Stood};
-use crate::pieces::{Piece, length};
+use crate::pieces::{Piece, length, widened};
 use crate::shaped::Shaped;
 use crate::tabs::{Tabbed, Tabs};
 use crate::{HangingEnd, HangingMarks, HangingPunctuation, HyphenateLimitZone, JustificationLimits, Layout, Paragraph, TextIndent};
@@ -93,8 +93,12 @@ impl Edges<'_> {
     /// The tabs of that line, but those that hang off its end.
     fn tabs_of(self, pieces: &[Piece], from: usize, to: usize) -> impl Iterator<Item = Tabbed> {
         let (first, last) = (pieces[from], pieces[to - 1]);
-        let along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by);
-        let ends = (last.marks_end, last.ahead + f64::from(last.ending));
+        let (start, end) = match to - from {
+            1 => (0.0, last.alone),
+            _ => (first.starting.width - first.marks - first.space, last.ending),
+        };
+        let along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by) + start;
+        let ends = (last.marks_end, last.ahead + f64::from(end.width));
         self.tabs.on_line(first.start_byte..last.end, ends, first.ahead, along)
     }
 
@@ -345,11 +349,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
 /// once it is broken, besides what the marks at its edges are, so that Parley
 /// aligns it as one without.
 fn given(pieces: &[Piece], text: &Range<usize>, adjustments: &Adjustments) -> f32 {
-    let Some((last, before)) = pieces.split_last() else {
-        return 0.0;
-    };
-    let widened = before.iter().map(|piece| piece.widened.0).sum::<f32>() + last.widened.1;
-    adjustments.given_within(text) + last.hyphen + widened
+    adjustments.given_within(text) + pieces.last().map_or(0.0, |last| last.hyphen) + widened(pieces)
 }
 
 /// The pieces of a text shaped, handed out a line at a time to whoever finds

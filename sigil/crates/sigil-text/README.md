@@ -524,11 +524,11 @@ so a heading's lines come out near one length. `Wrap::Pretty` takes the
 breaks whose lines, the last left out, leave the least room unfilled,
 counting that room squared; a word broken at a line's end costs as much
 as a line left an em short, and a word alone on the last line as much as
-a line left empty. Both measure each piece twice, as it is when
-another follows it on a line and as it is when it ends one, which for a
-word broken at a soft hyphen includes the hyphen; and both hand the lines
-they chose to Parley to make, so alignment and justification are still
-Parley's.
+a line left empty. Both measure each piece as it is between two others on a
+line and as it is at an edge of one, where a face that kerns leaves it what
+the letter over the edge had taken, and where a word broken at a soft hyphen
+has the hyphen; and both hand the lines they chose to Parley to make, so
+alignment and justification are still Parley's.
 
 Where a line may break at all is a style's to say, or a span's, by the names
 of the CSS properties:
