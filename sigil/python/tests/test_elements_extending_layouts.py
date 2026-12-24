@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy
 import pytest
 
-from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box
+from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box, canvas
 
 
 class Placing(Layout):
@@ -113,3 +113,19 @@ def test_a_content_whose_size_depends_on_what_cannot_be_compared_is_measured_ane
             for each in (tree, fresh):
                 each.render(described)
             assert tree.bounds("a") == fresh.bounds("a") == (0, 0, max(data), 10)
+
+
+def test_a_tree_that_draws_its_own_picture_is_refused_as_one_that_shows_itself_and_paints_what_is_described_next():
+    tree, other = Tree(100, 50), Tree(100, 50)
+    other.render(canvas(lambda graphics: graphics.draw(tree.paint()), width=10, height=10))
+    for shows in (lambda graphics: graphics.draw(tree.paint()), lambda graphics: graphics.draw(other.paint())):
+        tree.render(canvas(shows, width=10, height=10))
+        with pytest.raises(ValueError, match="^a tree is shown inside itself, through the makers that show it"):
+            tree.paint()
+        fresh = Tree(100, 50)
+        for each in (tree, fresh):
+            each.render(box(width=10, height=10, fill="#ff0000"))
+        assert painted(tree) == painted(fresh)
+    # A picture of another tree is drawn like any other.
+    tree.render(canvas(lambda graphics: graphics.draw(fresh.paint()), width=10, height=10))
+    assert "#ff0000" in painted(tree)

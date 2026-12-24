@@ -1000,6 +1000,9 @@ class Tree:
         return self._painting(painter, True)
 
     def _painting(self, painter, live: bool) -> tuple[_native.Picture, dict]:
+        if self._busy == "painting":
+            raise ValueError("a tree is shown inside itself, through the makers that show it: "
+                             "a maker cannot be its own input")
         busy, self._busy = self._busy, "painting"
         try:
             return self._painted_now(painter, live)
