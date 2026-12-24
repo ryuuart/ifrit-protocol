@@ -2,16 +2,15 @@
 
 A piece is a function from what it says to an element, and states no
 colour, size or distance: it carries a class, and the kit's sheet holds
-the rules for those classes. ::
+the rules for those classes. A sketch's ``draw`` returns ::
 
-    tree = Tree(*self.context.size, sheet=kit.SHEET)
-    tree.render(kit.stage(
+    kit.stage(
         kit.section("One outline, two corners", kit.comparison(
             kit.figure(kit.well(square, height=160), label="Plain", code="corner_radius=0"),
             kit.figure(kit.well(rounded, height=160), label="Rounded", code="corner_radius=22"),
         )),
-        title="Corner shapes",
-    ))
+        title="Corner shapes", sheet=kit.SHEET,
+    )
 
 A piece's class is its own name, and each line it sets carries the name
 of the keyword that gave it: ``.stage`` with ``.title``, ``.subtitle`` and
@@ -27,7 +26,7 @@ hairline is ruled along is ``.ruled`` beside its own class. A rule after the
 kit's restyles a piece everywhere, and a keyword on one call restyles that
 one::
 
-    Tree(*size, sheet=[kit.SHEET, rule(".well", border_radius=0), rule(".hairline", display="none")])
+    kit.stage(content, sheet=[kit.SHEET, rule(".well", border_radius=0), rule(".hairline", display="none")])
     kit.well(square, height=160, padding=20)
 """
 

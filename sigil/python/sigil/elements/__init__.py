@@ -5,8 +5,9 @@ and declarations. A :class:`Kind` is what an element is, and is open: the
 box, text, canvas and image here are kinds written the way a sketch writes
 its own. A component is any function that returns one. A
 :class:`Tree` is where descriptions become boxes with places, and a
-maker: a sketch hands it the whole description in every ``draw`` and
-returns it, and the tree keeps what did not change. ::
+maker: a sketch returns the whole description from every ``draw``, which
+is rendered into the tree the sketch is lent, and the tree keeps what did
+not change. ::
 
     box(
         text("Signal", size=24),

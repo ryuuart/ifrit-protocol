@@ -143,6 +143,41 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     assert live.clock.time == pytest.approx(CATCH_UP * 4 + 0.1)
 
 
+DESCRIBED = """
+    from sigil import sketch
+    from sigil.elements import box
+
+    @sketch(size=({side}, 10))
+    class Described:
+        def {method}(self):
+            return box(box(key="card", width={width}, flex_grow=1, fill="{ink}"), fill="#000000")
+"""
+
+
+def test_a_description_is_shown_live_and_follows_the_code_that_gives_it(tmp_path):
+    def saved(later, **given):
+        return write(tmp_path / "described.py", DESCRIBED.format(**{"side": 10, "width": 10, "ink": "#ff0000", **given}),
+                     later=later)
+
+    reports = []
+    live = Live(saved(0, method="draw"), report=reports.append)
+    assert live.step(0.0).image().pixel(5, 5) == (255, 0, 0, 255)
+    tree = live.session.context.tree
+    card = tree.find("card")
+    saved(2, method="draw", side=20, width=20, ink="#00ff00")
+    assert live.poll()
+    image = live.step(0.1).image()
+    assert (image.width, image.pixel(15, 5)) == (20, (0, 255, 0, 255)) and tree.find("card") is card
+
+    # What setup described stands while the code is edited, and an edit that is refused does not take it away.
+    live = Live(saved(4, method="setup"), report=reports.append)
+    live.step(0.0)
+    assert not reports
+    saved(6, method="draw", width="'bogus'")
+    assert live.poll() and live.step(0.1) is None and "'width'" in reports[-1]
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+
+
 def test_a_live_clock_moves_at_most_a_catch_up_a_frame(tmp_path):
     live = Live(write(tmp_path / "counter.py", COUNTER.format(step=1, ink="#ff0000")), target="cpu")
     live.step(0.0)

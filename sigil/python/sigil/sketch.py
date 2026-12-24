@@ -6,13 +6,17 @@ its lifecycle:
 
 ``setup(self)``
     Makes the sketch's data and the makers it draws with. Runs once, after
-    ``self.context`` is in place and before the first frame.
+    ``self.context`` is in place and before the first frame. It may return
+    a description, one element, which is shown from then on by a sketch
+    with no ``draw``.
 ``update(self)``
     Changes the data. Runs once for every step of the clock.
 ``draw(self)``
     Views the data and changes none of it. Runs once for every frame
-    shown. It returns what is shown: nothing for the canvas lent in
-    ``self.context.canvas``, or a maker, or a composition of makers.
+    shown. It returns what is shown: a description, one element, which is
+    rendered into the tree lent in ``self.context.tree``; nothing, for the
+    canvas lent in ``self.context.canvas``; or a maker, or a composition
+    of makers.
 ``finish(self)``
     Closes what ``setup`` opened. Runs when the sketch is restarted or
     closed.
@@ -31,8 +35,8 @@ LIFECYCLE = ("setup", "update", "draw", "finish")
 
 # Methods a sketch may not define, and what to write instead.
 _REFUSED = {
-    "describe": "make a sigil.page.Page in setup(), hand it the tree with page.render(tree) in draw(), "
-                "and return the page from draw()",
+    "describe": "return the description from draw(), one element of sigil.elements; for a page, make a "
+                "sigil.page.Page in setup(), hand it the tree with page.render(tree) in draw(), and return the page",
     "world": "make a sigil.world.World in setup(), hand it the scene with world.render(scene) in draw(), "
              "and return the world from draw()",
     "compose": "return the composition from draw(): stack(...) or layer(...) of the makers it shows",
@@ -133,7 +137,7 @@ def _check(target: type) -> None:
         if any(parameter.default is parameter.empty and parameter.kind in (parameter.POSITIONAL_ONLY,
                parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY) for parameter in parameters):
             raise TypeError(f"{target.__name__}.{name}() takes no argument but self: "
-                            "the clock, the input, the size and the canvas are in self.context")
+                            "the clock, the input, the size, the canvas and the tree are in self.context")
 
 
 def sketch(target=None, /, **settings):

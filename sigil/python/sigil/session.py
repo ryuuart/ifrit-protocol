@@ -33,6 +33,7 @@ from .clock import Clock
 from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
+from .elements.element import Element
 from .keys import Keys
 from .painter import Names, Painter, Staged, sources
 from .pointer import Pointer
@@ -314,6 +315,9 @@ class Session:
         self.context = self._context()
         #: The instance of the sketch's class, once :meth:`start` made it.
         self.instance = None
+        # The description ``setup`` returned, for a sketch with no ``draw`` to be shown again
+        # where a description that was refused has left its tree with none.
+        self._set_up: Element | None = None
         self._stream = next(_streams)
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
@@ -343,7 +347,10 @@ class Session:
         return self.settings.size
 
     def start(self) -> None:
-        """Makes the sketch's instance, gives it the context and runs ``setup``; done on the first frame if not before."""
+        """Makes the sketch's instance, gives it the context and runs ``setup``; done on the first frame if not before.
+
+        A description ``setup`` returns is rendered into the context's tree.
+        """
         if self.instance is not None:
             return
         instance = self.sketch.make()
@@ -352,7 +359,14 @@ class Session:
         if self._fewer_collections:
             _fewer_collections.hold()
             self._release = weakref.finalize(self, _fewer_collections.release)
-        self._call("setup")
+        returned = self._call("setup")
+        self._set_up = returned if isinstance(returned, Element) else None
+        if self._set_up is not None:
+            self.context.tree.render(self._set_up)
+        elif returned is not None:
+            raise TypeError(f"{type(instance).__name__}.setup() returns nothing, or a description of what the sketch "
+                            f"shows, one element such as box(...), not {returned!r}: a maker is held on the sketch "
+                            f"and returned from draw()")
 
     def finish(self) -> None:
         """Runs ``finish`` and lets the instance go."""
@@ -387,8 +401,7 @@ class Session:
         self.settings = sketch.settings
         width, height = self.settings.size
         if Size(width, height) != self.context.size:
-            self.context.size = Size(width, height)
-            self.context.canvas = Graphics(width, height)
+            self.context._resize(Size(width, height))
         self.context.clock.restep(self.settings.update_step)
 
     def _call(self, name: str):
@@ -399,6 +412,10 @@ class Session:
 
     def frame(self, time: float | None = None, scale: float | None = None) -> Frame:
         """The frame at a time on the sketch's clock, or at the present time.
+
+        A description ``draw`` returns is rendered into the context's tree
+        and the tree is shown. A sketch with no ``draw`` shows that tree
+        while a description stands in it, and the canvas otherwise.
 
         Moving the clock runs ``update`` once for every whole step passed,
         each with input edges that arrived since the step before; then
@@ -426,15 +443,24 @@ class Session:
         canvas = context.canvas
         canvas._wipe()
         product = self._call("draw")
-        if product is None:
-            product = canvas
-            self._check_return(canvas)
+        if isinstance(product, Element):
+            context.tree.render(product)
+            product = context.tree
+        elif product is None:
+            if not callable(getattr(self.instance, "draw", None)):
+                product = context._described()
+                if product is None and self._set_up is not None:
+                    product = context.tree
+                    product.render(self._set_up)
+            if product is None:
+                product = canvas
+                self._check_return(canvas)
         elif isinstance(product, composition.Layer):
             product = composition.stack(product)
         elif not (isinstance(product, composition.Node) or is_maker(product)):
-            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a Graphics, a Tree, "
-                            "a Page, a World, a Guest, or a composition such as stack(...) or layer(...) of them, "
-                            f"not {product!r}")
+            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
+                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Guest, or a "
+                            f"composition such as stack(...) or layer(...) of them, not {product!r}")
         self._names.turn()
         scale = self.settings.scale if scale is None else scale
         painter = Painter(clock.time, scale if live is None else live, canvas=canvas,
@@ -454,6 +480,8 @@ class Session:
         if self._warned or canvas.picture.transcript():
             return
         held = [name for name, value in vars(self.instance).items() if name != "context" and is_maker(value)]
+        if self.context._described() is not None:
+            held.append("context.tree")
         if held:
             self._warned = True
             warnings.warn(f"{type(self.instance).__name__}.draw() returned nothing, so the frame is the canvas, "

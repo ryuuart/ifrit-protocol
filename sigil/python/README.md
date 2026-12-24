@@ -11,7 +11,31 @@ the package by `tests/test_readme.py`.
 
 ## A sketch
 
-A sketch is a class under `@sketch`:
+A sketch is a class under `@sketch` whose `draw` returns what is shown:
+
+```python
+from math import sin
+
+from sigil import sketch
+from sigil.elements import box, text
+
+@sketch(size=(640, 360))
+class Hello:
+    def draw(self):
+        time = self.context.clock.time
+        return box(
+            text("Signal", size=32),
+            text(f"{time:.1f} seconds"),
+            box(width=280 + 200 * sin(time), height=12, fill="#efb87e"),
+            fill="#101820", ink="#e6edf3", padding=40, gap=16,
+        )
+```
+
+What it returns here is a description: one element of `sigil.elements`,
+holding others, laid out in boxes and set in type. Every frame describes
+the whole of what is shown, and only what differs from the frame before is
+worked out and painted again. A sketch may draw with verbs instead, on the
+canvas it is lent, and return nothing:
 
 ```python
 from math import sin
@@ -19,7 +43,7 @@ from math import sin
 from sigil import kit, sketch
 
 @sketch(size=(640, 360))
-class Hello:
+class Swing:
     def draw(self):
         canvas = self.context.canvas
         canvas.clear(kit.PALETTE.ground)
@@ -37,7 +61,7 @@ takes an argument:
 
 | Method | Runs | What it does |
 | --- | --- | --- |
-| `setup(self)` | once, before the first frame | makes the sketch's data and the makers it draws with |
+| `setup(self)` | once, before the first frame | makes the sketch's data and the makers it draws with; may return a description |
 | `update(self)` | once for every step of the clock | changes the data |
 | `draw(self)` | once for every frame shown | views the data, changes none of it, and returns what is shown |
 | `finish(self)` | when the sketch is restarted or closed | closes what `setup` opened |
@@ -64,19 +88,91 @@ is a class that works with no sketch at all:
 - `canvas`: a frame-sized `sigil.Graphics` the session lends. It is wiped
   to transparent, with its transform and paint put back as a new one has
   them, before every `draw`.
+- `tree`: a frame-sized `sigil.elements.Tree`, the one a description is
+  rendered into. It is made the first time it is asked for, is the same
+  tree in every frame, and is there to be asked and changed: `find(key)`,
+  `bounds(key)`, `hit(x, y)`.
 
-### What `draw` shows
+### A description
 
-When `draw` returns nothing, the frame is the canvas. Otherwise it
-returns a maker, or a composition of makers; a `layer(...)` by itself is
+One element returned from `draw` is rendered into `self.context.tree`
+every frame, and that tree is what is shown. The tree is told the clock's
+time as the frame is painted, so a `transition` runs on the sketch's clock.
+
+**The outermost element is the ground of the frame.** It fills the frame,
+unless it says how large it is, and what is so of everything is stated on
+it: `fill` is the background, `ink` and the type (`family`, `size` and the
+rest) are what text is set in unless it says otherwise, `sheet` is the
+style sheet, whose `:root` is that element, and `variables` are the values
+its declarations take by name.
+
+```python
+from sigil import sketch
+from sigil.elements import box, rule, text, var
+
+SHEET = [
+    rule(":root", fill="#101820", ink="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
+    rule(".title", size=32),
+    rule(".card", padding=12, border=(1, "solid", var("accent")), transition="opacity 300ms"),
+]
+
+@sketch(size=(640, 360))
+class Channels:
+    def draw(self):
+        pointer = self.context.pointer
+        under = self.context.tree.hit(pointer.x, pointer.y)
+        return box(
+            text("Channels", classes="title"),
+            (box(text(name), key=name, classes="card", opacity=1 if under and under.key == name else 0.5)
+             for name in ("Red", "Green", "Blue")),
+            sheet=SHEET,
+        )
+```
+
+What is described once is returned from `setup`: it is rendered once, and a
+sketch with no `draw` shows it from then on. `update` changes it where it
+is mounted, with `placed.set`, and nothing else is described again:
+
+```python
+from sigil import sketch
+from sigil.elements import box, text
+
+@sketch(size=(640, 360))
+class Counting:
+    def setup(self):
+        return box(text("Steps", size=32), text("0", key="count"), fill="#101820", ink="#e6edf3", padding=40)
+
+    def update(self):
+        self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
+```
+
+A sketch with no `draw` shows `self.context.tree` whenever a description
+stands in it, by whichever way it came there, and the canvas otherwise.
+`setup` returns a description or nothing, and anything else is refused.
+Saving the file while the sketch runs does not run `setup` again, so an
+edited description of `setup`'s is shown after a restart.
+
+`self.context.tree.render(description)` renders by hand, for a frame that
+shows the tree among other things: `return stack(self.camera,
+self.context.tree)`. It is given one element, as `draw` returns one.
+Two things are the tree's own and not the outermost element's: a rem is
+times 16 there, whatever `size` the element states, and `tree.measure`
+measures in the type and the sheets the tree was made with, which are none.
+A sketch that needs either otherwise holds a tree of its own.
+
+### What else `draw` shows
+
+When `draw` returns nothing, the frame is the canvas. It may also return
+a maker, or a composition of makers; a `layer(...)` by itself is
 the stack of that one layer. A maker is an object the sketch holds, made in
 `setup`:
 
 - `sigil.Graphics(width, height)`, a surface drawn on with verbs;
 - `sigil.page.Page(width, height, stylesheet=...)`, a document, handed
   its tree with `page.render(tree)` in every `draw`;
-- `sigil.elements.Tree(width, height)`, a tree of Sigil's own
-  elements, handed their description with `tree.render(description)`;
+- `sigil.elements.Tree(width, height)`, a second tree of elements beside
+  the sketch's, for one worn by a surface or shown inside another, handed
+  its description with `tree.render(description)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
   scene with `world.render(scene)` in every `draw`;
 - `sigil.guest.Guest(name, application)`, another program's picture,
@@ -118,8 +214,8 @@ class Pipeline:
 Whoever paints what `draw` returned gives every maker in it the clock's
 time, so a page's CSS transitions run on the sketch's clock. When `draw`
 returns nothing, leaves the canvas empty and the instance holds makers of
-its own, the sketch is told once that `draw` probably meant to return
-them.
+its own, or a description stands in the sketch's tree, the sketch is told
+once that `draw` probably meant to return them.
 
 ### Time
 
@@ -1311,8 +1407,11 @@ in columns or through a flow takes for each line all that fits, whatever its
 its own (`sketches/flowing_text.py`).
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
-maker. A sketch makes one in `setup`, hands it the whole description
-with `tree.render(description)` in `draw`, and returns or stacks it. Describing
+maker. A sketch has one, `self.context.tree`, which the description its
+`draw` returns is rendered into. It makes another in `setup` where it shows
+two, one inside the other or worn by a surface of a world, or where its
+elements are placed by another layout, and hands that one its whole
+description with `tree.render(description)` in `draw`. Describing
 again changes only what differs: a child with a key is the same child
 wherever it moves, one without is the next of its kind in order.
 Siblings of one kind given an equal key are matched among themselves in
@@ -2003,8 +2102,9 @@ frame where nothing changes the tree does no work for any of this.
 
 A sheet of specimens is made of pieces, each a function that answers an
 element, and `sigil.kit.SHEET` is the sheet of rules that styles them
-all. The tree is given the sheet, and with it the look's ground, ink and
-type:
+all. The tree is given the sheet, or in a sketch the outermost element is
+(`return kit.stage(..., sheet=kit.SHEET)`), and with it the look's ground,
+ink and type:
 
 ```python
 from sigil import kit, shapes

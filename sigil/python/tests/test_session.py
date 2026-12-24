@@ -7,6 +7,7 @@ import pytest
 import sigil
 from sigil import Graphics, Session, page, sketch
 from sigil.compositor import layer, previous, shader, solid, stack
+from sigil.elements import Tree, box, linear, row, rule, text, var
 from sigil.session import _FewerCollections
 
 
@@ -114,6 +115,172 @@ def test_draw_that_holds_makers_and_shows_an_empty_canvas_is_told_once():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         session.frame(0.1)
+
+
+def shows(size=(60, 40), **methods):
+    """A session of a sketch with these methods, stepped ten times a second."""
+    return Session(sketch(size=size, fps=10)(type("Shows", (), methods)))
+
+
+def test_a_description_draw_returns_is_shown_as_a_tree_of_the_sketchs_own_would_show_it(instrument):
+    sheet = [rule(":root", padding=6, gap=2), rule(".note", size=12, ink=var("accent"))]
+    given = {"nothing": {}, "a fill": dict(fill="#102030"), "a fill laid against the frame": dict(fill=linear("red", "blue")),
+             "ink and type": dict(ink="#ff8000", family=instrument, size=14), "a sheet": dict(sheet=sheet),
+             "variables": dict(sheet=sheet, variables=dict(accent="#00ff00")), "a border": dict(border="2px solid lime")}
+
+    def held(self):
+        return [text("ab", key="first"), row(text("cd", classes="note"), box(width="50%", height=5, fill="red"))]
+
+    def own(declared):
+        def setup(self):
+            self.tree = Tree(*self.context.size, **{"family": instrument, **declared})
+
+        def draw(self):
+            self.tree.render(held(self))
+            return self.tree
+        return shows(setup=setup, draw=draw)
+
+    for name, declared in given.items():
+        short = shows(draw=lambda self: box(*held(self), **{"family": instrument, **declared}))
+        frame, expected = short.frame(0.0), own(declared).frame(0.0)
+        assert str(frame.composition) == str(expected.composition) == "source tree"
+        assert frame.render("cpu") == expected.render("cpu"), name
+
+
+def test_what_draw_describes_is_one_tree_from_frame_to_frame_which_a_step_asks_and_changes():
+    asked = []
+
+    def update(self):
+        tree, pointer = self.context.tree, self.context.pointer
+        asked.append((tree.bounds("card"), getattr(tree.hit(pointer.x, pointer.y), "key", None)))
+
+    def draw(self):
+        return box(box(key="card", width=20, height=10, fill="#ffffff", transition="opacity 1s linear",
+                       opacity=0 if self.context.clock.time else 1), fill="#000000")
+
+    session = shows(update=update, draw=draw)
+    session.pointer(5, 5)
+    session.frame(0.0)
+    card = session.context.tree.find("card")
+    # The opacity began to change at the frame that described it so, on the sketch's clock.
+    seen = [session.frame(time).render("cpu").pixel(5, 5)[0] for time in (0.1, 0.6, 1.1)]
+    assert seen == [255, 128, 0] and session.context.tree.find("card") is card
+    assert asked[0] == ((0, 0, 20, 10), "card") and len(asked) == 11
+
+
+def test_what_setup_describes_is_rendered_once_and_shown_by_a_sketch_that_draws_nothing():
+    def setup(self):
+        return box(box(key="card", width=20, height=10, fill="#ffffff", transition="translate_x 1s linear"),
+                   fill="#000000")
+
+    def update(self):
+        if self.context.clock.time > 0.15:
+            self.context.tree.find("card").set(translate_x=20)
+
+    session = shows(setup=setup, update=update)
+    pictures = [session.frame(time) for time in (0.0, 0.1)]
+    assert [str(frame.composition) for frame in pictures] == ["source tree"] * 2
+    # Nothing was described again, so the second frame is the first one's picture.
+    assert pictures[0].surfaces["tree"] is pictures[1].surfaces["tree"]
+    # Set in the step at 0.2, it moves from the frame shown then, in the run a still is taken by too.
+    still = shows(setup=setup, update=update).render(0.7)
+    for time in (0.2, 0.7):
+        frame = session.frame(time)
+    assert frame.render("cpu") == still
+    assert [still.pixel(x, 5)[0] for x in (5, 15, 25, 35)] == [0, 255, 255, 0]
+
+
+def test_a_sketch_that_draws_nothing_shows_its_tree_while_it_holds_a_description_and_the_canvas_otherwise():
+    def update(self):
+        time = self.context.clock.time
+        if time > 0.15:
+            self.context.tree.render(box(fill="#00ff00"))
+        if time < 0.35:
+            self.context.canvas.clear("#ff0000")
+
+    session = shows(update=update)
+    assert [str(session.frame(time).composition) for time in (0.0, 0.1, 0.2, 0.3)] == [
+        "source canvas", "source canvas", "source tree", "source tree"]
+    # One that never asks for its tree has none made for it.
+    session = shows(draw=lambda self: self.context.canvas.clear("#ff0000"))
+    assert session.frame(0.0).render("cpu").pixel(5, 5) == (255, 0, 0, 255) and session.context._tree is None
+
+
+def test_a_draw_that_returns_something_else_shows_that_whatever_the_tree_holds():
+    described = lambda self: box(fill="#00ff00")
+    session = shows(setup=described, draw=lambda self: self.context.canvas.clear("#ff0000"))
+    assert str(session.frame(0.0).composition) == "source canvas"
+    session = shows(setup=described, draw=lambda self: stack(solid("#000000"), layer(self.context.tree, opacity=0.5)))
+    assert session.frame(0.0).render("cpu").pixel(5, 5) == (0, 128, 0, 255)
+    session = shows(setup=described, draw=lambda self: None)
+    with pytest.warns(UserWarning, match="returned nothing.*holds context.tree"):
+        session.frame(0.0)
+
+
+def test_what_is_no_description_is_refused_naming_the_method_that_returned_it():
+    for returned in (Tree(10, 10), [box()], "text", 0, False):
+        with pytest.raises(TypeError, match=r"^Shows\.setup\(\) returns nothing, or a description of what the sketch shows, "
+                                            r"one element such as box\(\.\.\.\), not "):
+            shows(setup=lambda self: returned).start()
+    for returned in ([box()], "text", 0):
+        with pytest.raises(TypeError, match=r"^draw\(\) returns nothing .* or what it shows: a description, one element "
+                                            r"such as box\(\.\.\.\), or a Graphics"):
+            shows(draw=lambda self: returned).frame(0.0)
+
+
+def test_a_description_that_is_refused_leaves_the_sketch_to_be_described_again():
+    def draw(self):
+        width = "bogus" if self.context.clock.frame == wrong else 20
+        return box(box(key="card", width=width, height=10, fill="#ffffff"), fill="#000000")
+
+    wrong = 1
+    session = shows(draw=draw)
+    session.frame(0.0)
+    with pytest.raises(ValueError, match="'width'"):
+        session.frame(0.1)
+    wrong = None
+    assert session.frame(0.2).render("cpu") == shows(draw=draw).frame(0.0).render("cpu")
+
+
+def test_the_outermost_element_fills_the_frame_unless_it_says_how_large_it_is():
+    def stands(element):
+        session = shows(draw=lambda self: element)
+        session.frame(0.0)
+        return session.context.tree.bounds("all")
+
+    assert stands(box("a", key="all", padding=4)) == (0, 0, 60, 40)
+    # What it holds may be larger than the frame, and it is not.
+    assert stands(box(box(width=200, height=300), key="all")) == (0, 0, 60, 40)
+    assert stands(box(key="all", margin=5)) == (5, 5, 50, 30)
+    assert stands(box(key="all", width=20, height="50%")) == (0, 0, 20, 20)
+    assert stands(box(key="all", width=20, height=10, margin="auto")) == (20, 15, 20, 10)
+
+
+def test_the_tree_of_a_sketch_is_as_large_as_the_sketch_becomes():
+    draw = lambda self: box(box(key="card", flex_grow=1, fill="#ffffff"), fill="#000000", padding=5)
+    session = shows(draw=draw)
+    session.frame(0.0)
+    tree = session.context.tree
+    session.take_settings(session.sketch.with_settings(size=(80, 20)))
+    assert session.context.tree is tree and tree.bounds("card") == (5, 5, 70, 10)
+    assert session.frame(0.1).render("cpu") == shows((80, 20), draw=draw).frame(0.1).render("cpu")
+    # A sketch begun again has a tree of its own, with nothing of the one before in it.
+    session.restart()
+    assert session.context.tree is not tree and session.context.tree.root is None
+
+
+def test_a_description_is_drawn_live_with_what_stands_still_shown_from_textures(needs_device):
+    def draw(self):
+        cards = (row((box(fill="#203040", width=10, height=10, border="1px solid #ffffff") for _ in range(16)), gap=2)
+                 for _ in range(12))
+        return box(row(cards, flex_direction="column", gap=2),
+                   box(width=20, height=20, fill="#ff0000", translate_x=self.context.clock.time * 10), fill="#101820")
+
+    session, still = shows((200, 200), draw=draw), shows((200, 200), draw=draw)
+    for number in range(20):
+        live = session.frame(number / 10).draw("live").image()
+    assert session.context.tree.counts.textured > 0
+    assert live.pixel(30, 160) == still.run_to(1.9).render("device").pixel(30, 160) == (255, 0, 0, 255)
 
 
 def test_makers_in_a_stack_are_painted_at_the_clocks_time(needs_page_engine):
