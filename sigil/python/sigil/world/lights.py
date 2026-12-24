@@ -129,9 +129,10 @@ class RectLight:
     width: float = 1.0
     height: float = 1.0
     color: object = "white"
-    #: In lumens.
+    #: In lumens, all of them out of the one face: far off it lights what it
+    #: faces four times as brightly as a lamp of as many does.
     intensity: float = 1_000_000.0
-    #: How far off the light has been brought to nothing, as a lamp's.
+    #: How far off its middle the light has been brought to nothing, as a lamp's.
     range: float | None = None
 
     def _lower(self) -> dict:
