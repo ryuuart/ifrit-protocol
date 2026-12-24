@@ -5,7 +5,7 @@ round an axis, :func:`superellipsoid` is a box as round as it is told to
 be, and :func:`read` reads glTF, OBJ, STL and PLY. What each answers is
 what :func:`sigil.world.shape` places in a scene::
 
-    shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), rotate=(0, 0.5, 0), material=material("gold"))
+    model(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), rotate=(0, 0.5, 0), material=material("gold"))
 
 A path is drawn with y running down and a scene has y running up: a solid
 stands the way its path looks, about the same origin, so a path drawn
@@ -111,14 +111,15 @@ def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, star
     return _lathed(given, segments, start, end, angle("crease_angle", crease_angle), _tolerance(tolerance))
 
 
-def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, columns: int = 48, rows: int = 32) -> Mesh:
+def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, width_segments: int = 48,
+                   height_segments: int = 32) -> Mesh:
     """A solid between a ball and a box, reaching ``radii`` from its middle along x, y and z.
 
     An ``exponent`` of 2 is an ellipsoid, and the higher it is the nearer
     the solid comes to a box with its edges rounded over; 1 is a solid of
-    eight flat faces. It is drawn in ``columns`` round the y axis and
-    ``rows`` from top to bottom. A texture wraps once round it, its middle
-    toward the viewer and its top at the top.
+    eight flat faces. It is drawn in ``width_segments`` round the y
+    axis and ``height_segments`` from top to bottom. A texture wraps once
+    round it, its middle toward the viewer and its top at the top.
     """
     try:
         across, up, deep = (number("radii", radius) for radius in radii)
@@ -129,9 +130,10 @@ def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, columns: in
     exponent = number("exponent", exponent)
     if exponent < 1.0:
         raise ValueError(f"'exponent' is at least 1, not {exponent:g}")
-    columns, rows = count("columns", columns, least=3), count("rows", rows, least=2)
+    columns = count("width_segments", width_segments, least=3)
+    rows = count("height_segments", height_segments, least=2)
     if columns * rows > MOST:
-        raise ValueError(f"'columns' times 'rows' is at most {MOST}, not {columns} times {rows}")
+        raise ValueError(f"'width_segments' times 'height_segments' is at most {MOST}, not {columns} times {rows}")
     return _superellipsoid((across, up, deep), exponent, columns, rows)
 
 

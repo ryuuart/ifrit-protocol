@@ -600,7 +600,7 @@ def test_a_frame_painted_live_is_drawn_from_vectors_wherever_it_is_not_drawn_as_
 
 
 def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_there(needs_device, instrument):
-    from sigil.world import World, camera, material, scene, sheet as plane, texture
+    from sigil.world import World, camera, material, plane, scene, texture
 
     @sketch(size=(WIDTH, HEIGHT))
     class Worn:

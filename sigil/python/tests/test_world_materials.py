@@ -7,7 +7,7 @@ import pytest
 
 from sigil import Graphics, world
 from sigil.painter import Painter
-from sigil.world import World, camera, lamp, lumens, material, scene, sheet, sphere, sun
+from sigil.world import World, camera, lamp, lumens, material, plane, scene, sphere, sun
 from sigil.world.materials import Material
 
 #: Each amount of a material that is from 0 to 1.
@@ -17,7 +17,7 @@ SHARES = ("clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmiss
 
 def crossed(**look):
     """The material of a surface as the renderer reads it."""
-    return scene(sheet(1, 1, material=material(**look)))._staged(Painter())[0]["objects"][0]["material"]
+    return scene(plane(1, 1, material=material(**look)))._staged(Painter())[0]["objects"][0]["material"]
 
 
 def test_a_materials_numbers_are_refused_by_name_where_they_describe_nothing():
@@ -107,10 +107,11 @@ def test_a_material_changed_keeps_the_rest_of_what_it_is():
 
 #: Every shape with a word of its own, each made with as little as it is told.
 SHAPES = {
-    "sheet": (1, 1), "box": (1, 1, 1), "sphere": (1,), "cylinder": (1, 1), "torus": (1, 0.2), "bent": (1, 1, 1),
-    "relief": (1, 1, lambda u, v: 0.0), "lathe": ([(1, 0), (1, 1)],), "parametric": (lambda u, v: (u, -v, 0.0),),
+    "plane": (1, 1), "box": (1, 1, 1), "sphere": (1,), "cylinder": (1, 1), "torus": (1, 0.2),
+    "curved_plane": (1, 1, 1), "heightfield": (1, 1, lambda u, v: 0.0), "lathe": ([(1, 0), (1, 1)],),
+    "parametric": (lambda u, v: (u, -v, 0.0),),
     "polyhedron": ([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)]), "dodecahedron": (1,),
-    "shape": (world.Mesh("sphere", (1.0,)),),
+    "model": (world.Mesh("sphere", (1.0,)),),
 }
 
 
@@ -234,26 +235,26 @@ def test_what_mirrors_nothing_and_is_black_is_not_seen(needs_device):
 
 def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_device):
     kept = World(SIZE, SIZE)
-    behind = sheet(9, 9, at=(0, 0, -1), material=material("#ffff00", unlit=True))
+    behind = plane(9, 9, at=(0, 0, -1), material=material("#ffff00", unlit=True))
     smooth = material(roughness=0.0)
-    assert shown(kept, behind, sheet(1, 1, material=smooth)).pixel(32, 32)[:3] == (0, 0, 0)
-    red, green, blue, _ = shown(kept, behind, sheet(1, 1, material=replace(smooth, transmission=1))).pixel(32, 32)
+    assert shown(kept, behind, plane(1, 1, material=smooth)).pixel(32, 32)[:3] == (0, 0, 0)
+    red, green, blue, _ = shown(kept, behind, plane(1, 1, material=replace(smooth, transmission=1))).pixel(32, 32)
     assert red > 200 and green > 200 and blue < 40
     # Two units of a body that takes the green out leave the red.
     body = replace(smooth, transmission=1, thickness=2, attenuation_color="#ff0000", attenuation_distance=1)
-    red, green, blue, _ = shown(kept, behind, sheet(1, 1, material=body)).pixel(32, 32)
+    red, green, blue, _ = shown(kept, behind, plane(1, 1, material=body)).pixel(32, 32)
     assert red > 200 and green < 40 and blue < 40
     # What comes through as much of the body as is stated has the colour that is stated.
-    white = sheet(9, 9, at=(0, 0, -1), material=material("white", unlit=True))
+    white = plane(9, 9, at=(0, 0, -1), material=material("white", unlit=True))
     body = replace(body, ior=1.0, attenuation_color="#60c0ff", attenuation_distance=2)
-    red, green, blue, _ = shown(kept, white, sheet(1, 1, material=body)).pixel(32, 32)
+    red, green, blue, _ = shown(kept, white, plane(1, 1, material=body)).pixel(32, 32)
     assert (red, green, blue) == pytest.approx((0x60, 0xC0, 0xFF), abs=4)
 
 
 def test_light_on_the_back_of_a_leaf_comes_out_at_its_front(needs_device):
     kept, back = World(SIZE, SIZE), sun((0, 0, 1), illuminance=WHITE / 2)
-    assert shown(kept, sheet(1, 1), back).pixel(32, 32)[:3] == (0, 0, 0)
-    assert shown(kept, sheet(1, 1, material=material(diffuse_transmission=1)), back).pixel(32, 32)[0] > 100
+    assert shown(kept, plane(1, 1), back).pixel(32, 32)[:3] == (0, 0, 0)
+    assert shown(kept, plane(1, 1, material=material(diffuse_transmission=1)), back).pixel(32, 32)[0] > 100
 
 
 def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
@@ -262,7 +263,7 @@ def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
     def away(**look):
         """How bright brushed metal is to the right of the middle of its shine, above it, and up to the right of it."""
         brushed = material("#cccccc", metallic=1.0, roughness=0.2, **look)
-        image = shown(kept, sheet(9, 9, material=brushed), near)
+        image = shown(kept, plane(9, 9, material=brushed), near)
         return [image.pixel(*at)[0] for at in ((43, 32), (32, 20), (40, 23), (40, 40))]
 
     across, up, *_ = away()

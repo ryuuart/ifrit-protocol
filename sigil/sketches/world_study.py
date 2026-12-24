@@ -80,7 +80,8 @@ class WorldStudy:
         # The forms are made once; each frame only turns them.
         self.forms = (
             lathe(PROFILE, segments=64, material=material(glazes[0], roughness=0.45, double_sided=True)),
-            parametric(knot, columns=180, rows=22, material=material(glazes[1], roughness=0.45, double_sided=True)),
+            parametric(knot, width_segments=180, height_segments=22,
+                       material=material(glazes[1], roughness=0.45, double_sided=True)),
             dodecahedron(0.52, material=material(glazes[2], roughness=0.45)),
         )
         # How each form stands on its plinth: its scale and the height of its centre.

@@ -6,7 +6,7 @@ from sigil import Session, _native, elements, sketch
 from sigil.compositor import shader, solid, stack
 from sigil.guest import Guest, publications, receiving
 from sigil.session import device
-from sigil.world import World, camera, material, scene, sheet
+from sigil.world import World, camera, material, plane, scene
 
 # Blue and red change places.
 SWAPPED = """
@@ -171,7 +171,7 @@ def test_whatever_shows_a_maker_shows_a_guest(offered):
 
     def worn(self):
         world = World(96, 64)
-        world.render(scene(sheet(2, 2, material=material(texture=self.guest, unlit=True)), camera(orthographic=2.0),
+        world.render(scene(plane(2, 2, material=material(texture=self.guest, unlit=True)), camera(orthographic=2.0),
                            tonemap="none"))
         return world
 
@@ -186,7 +186,7 @@ def test_whatever_shows_a_maker_shows_a_guest(offered):
             ("a shader's input", lambda self: shader(SWAPPED, self.guest),
              {(20, 12): blue, (70, 12): green, (20, 50): red, (70, 50): clear}),
             ("an element of a tree", element, {(20, 12): red, (50, 12): green, (20, 40): blue, (80, 12): clear}),
-            ("a world's sheet", worn, {(20, 12): red, (70, 12): green, (20, 50): blue}),
+            ("a world's plane", worn, {(20, 12): red, (70, 12): green, (20, 50): blue}),
         ]
         wrong = {}
         for what, shown, pixels in table:

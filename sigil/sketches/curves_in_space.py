@@ -14,7 +14,7 @@ import math
 
 from sigil import Graphics, curves, kit, sketch
 from sigil.elements import Tree, canvas, image
-from sigil.world import World, box, camera, material, scene, shape, sphere
+from sigil.world import World, box, camera, material, model, scene, sphere
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 360, 330
@@ -54,9 +54,9 @@ class CurvesInSpace:
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.plates, self.type, self.line = (World(WIDTH, HEIGHT, scale=2) for _ in range(3))
         cool, rose = material(PALETTE.cool, roughness=0.4), material(PALETTE.rose)
-        self.tube = shape(curves.tube(LOOP, 0.05), material=cool)
-        half = shape(curves.tube(LOOP, 0.05, end="50%"), material=cool)
-        band = shape(curves.ribbon(HUNG, 0.42), material=material(texture=tape(), roughness=0.6, double_sided=True))
+        self.tube = model(curves.tube(LOOP, 0.05), material=cool)
+        half = model(curves.tube(LOOP, 0.05, end="50%"), material=cool)
+        band = model(curves.ribbon(HUNG, 0.42), material=material(texture=tape(), roughness=0.6, double_sided=True))
         self.type.render(lit(band))
         self.line.render(lit(half, [sphere(0.09, at=point, material=rose) for point in POINTS]))
 

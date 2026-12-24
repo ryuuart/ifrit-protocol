@@ -7,7 +7,7 @@ import sigil
 from sigil import Graphics, fills, masks, surface
 from sigil.compositor import _signature, stack
 from sigil.painter import Painter, sources
-from sigil.world import World, camera, material, scene, sheet, sun, texture
+from sigil.world import World, camera, material, plane, scene, sun, texture
 
 SIZE = 64
 
@@ -32,7 +32,7 @@ def drawn(node, scale=1.0):
 
 
 def lit(thing, direction):
-    """How light a sheet two units across is, by row and column, under one sun."""
+    """How light a plane two units across is, by row and column, under one sun."""
     world = World(SIZE, SIZE)
     world.render(scene(thing, sun(direction, illuminance=1500), camera(orthographic=2.0), ambient=0.0,
                        background="#000000", tonemap="none"))
@@ -78,23 +78,23 @@ def test_a_normal_map_leans_away_from_what_is_raised_and_is_the_same_at_any_scal
 
 
 def test_a_relief_wears_its_drawing_and_stands_out_under_light_or_sinks(needs_device):
-    raised = sheet(2, 2, material=replace(surface.relief(square("#ffffff"), depth=6, shoulder=8), roughness=1.0))
+    raised = plane(2, 2, material=replace(surface.relief(square("#ffffff"), depth=6, shoulder=8), roughness=1.0))
     from_left, from_above = lit(raised, (1, 0, -1)), lit(raised, (0, -1, -1))
     assert from_left[32, 16] > from_left[32, 47] + 40
     assert from_above[16, 32] > from_above[47, 32] + 40
-    sunk = sheet(2, 2, material=replace(surface.relief(square("#ffffff"), depth=-6, shoulder=8), roughness=1.0))
+    sunk = plane(2, 2, material=replace(surface.relief(square("#ffffff"), depth=-6, shoulder=8), roughness=1.0))
     assert lit(sunk, (1, 0, -1))[32, 47] > lit(sunk, (1, 0, -1))[32, 16] + 40
     # The drawing keeps its colours, over a ground of its own.
     shown = World(SIZE, SIZE)
     unlit = replace(surface.relief(square("#ff0000"), background="#0000ff"), unlit=True)
-    shown.render(scene(sheet(2, 2, material=unlit), camera(orthographic=2.0), tonemap="none"))
+    shown.render(scene(plane(2, 2, material=unlit), camera(orthographic=2.0), tonemap="none"))
     image = shown.image()
     assert image.pixel(32, 32) == (255, 0, 0, 255) and image.pixel(4, 4) == (0, 0, 255, 255)
 
 
 def test_a_relief_is_the_materials_own_and_a_variant_may_say_any_part_of_it(needs_device):
     def seen(made):
-        return lit(sheet(2, 2, material=made), (1, 0, -1))
+        return lit(plane(2, 2, material=made), (1, 0, -1))
 
     def relief(**options):
         return surface.relief(square("#ffffff"), **options)
@@ -114,7 +114,7 @@ def test_a_relief_is_the_materials_own_and_a_variant_may_say_any_part_of_it(need
 
 def test_a_drawing_is_painted_once_for_every_map_made_from_it():
     title = square()
-    worn = sheet(2, 2, material=replace(
+    worn = plane(2, 2, material=replace(
         surface.relief(texture(title, density=2)), metallic=1, metallic_texture=surface.amount(title),
         roughness=1, roughness_texture=surface.amount(title, outside=0.9, inside=0.3)))
     painter = Painter()

@@ -75,7 +75,7 @@ def facing(height: float, *, fov: float = math.radians(35.0),
            target: Sequence[float] = (0.0, 0.0, 0.0), near: float = 0.1, far: float = 1000.0) -> Camera:
     """A camera in front of ``target`` at the distance from which ``height`` units there fill the frame.
 
-    A sheet as tall as ``height`` standing at the target is then exactly
+    A plane as tall as ``height`` standing at the target is then exactly
     as tall as the frame, so what it wears is seen at the size it was
     drawn until something moves.
     """

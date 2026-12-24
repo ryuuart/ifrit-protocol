@@ -19,7 +19,7 @@ from math import pi, radians, sin
 from sigil import Graphics, kit, motion, sketch
 from sigil.page import Element, Page, canvas, column, div, text
 from sigil.compositor import solid, stack
-from sigil.world import World, box, camera, group, material, scene, sheet, sun, texture
+from sigil.world import World, box, camera, group, material, plane, scene, sun, texture
 
 WIDTH, HEIGHT = 960, 540
 PAGE = (768, 384)
@@ -84,7 +84,7 @@ class Plaque:
         width, height, depth = PLATE
         plaque = group(
             box(width, height, depth, key="slab", material=material(STONE, roughness=0.85)),
-            sheet(width, height, at=(0, 0, depth / 2 + 0.001), key="face", material=material(
+            plane(width, height, at=(0, 0, depth / 2 + 0.001), key="face", material=material(
                 texture=painted["colour"],
                 relief=painted["height"], relief_depth=5, relief_shoulder=5,
                 metallic_texture=painted["metal"], roughness=0.7,

@@ -145,7 +145,7 @@ def test_a_ribbon_is_a_sheet_that_follows_the_curve():
     assert normals == pytest.approx(numpy.broadcast_to((0, 0, 1), normals.shape), abs=1e-12) and lit_from_outside(curves.ribbon(straight, 1))
     corners = {tuple(uv): tuple(point) for uv, point in zip(uvs.tolist(), points.tolist())}
     assert corners[0, 0] == pytest.approx((-2, 0.5, 0)) and corners[1, 1] == pytest.approx((2, -0.5, 0))
-    # Rolled back by a quarter turn it lies flat with its front up, as a sheet turned so does.
+    # Rolled back by a quarter turn it lies flat with its front up, as a plane turned so does.
     _, normals, _, _ = lanes(curves.ribbon(straight, 1, roll="-90deg"))
     assert normals[0] == pytest.approx(carried((0, 0, 1), turn(-math.pi / 2)))
     assert normals[0] == pytest.approx((0, 1, 0))

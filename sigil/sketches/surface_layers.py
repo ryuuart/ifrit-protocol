@@ -17,7 +17,7 @@ from math import cos, radians, sin
 from sigil import kit, sketch
 from sigil.elements import Tree, image
 from sigil.page import Element, Page, div
-from sigil.world import World, environment, facing, lamp, lumens, material, rect_light, scene, sheet, sphere
+from sigil.world import World, environment, facing, lamp, lumens, material, plane, rect_light, scene, sphere
 
 PALETTE = kit.PALETTE
 PANORAMA = (1024, 512)
@@ -81,7 +81,7 @@ class SurfaceLayers:
         self.room.render(room())
         self.wall.render(wall())
         self.around = environment(self.room, brightness=1600)
-        self.behind = sheet(6.4, 4.8, at=(0, 0, -2.2), key="wall",
+        self.behind = plane(6.4, 4.8, at=(0, 0, -2.2), key="wall",
                             material=material(texture=self.wall, unlit=True))
         self.shown = [(World(264, 300), sphere(0.8, material=make()), label, kit.source(make), caption)
                       for label, caption, make in layers()]

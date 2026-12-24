@@ -652,7 +652,7 @@ def test_a_tree_worn_by_a_world_shows_a_live_value_as_it_is_now(needs_device):
     @sketch(size=(64, 64))
     class Shown:
         def draw(self):
-            worn.render(world.scene(world.sheet(4, 3, material=world.material(texture=tree, unlit=True)),
+            worn.render(world.scene(world.plane(4, 3, material=world.material(texture=tree, unlit=True)),
                                     world.camera((0, 0, 3), (0, 0, 0))))
             return worn
 

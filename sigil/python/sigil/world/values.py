@@ -101,7 +101,7 @@ def turn(x: float = 0.0, y: float = 0.0, z: float = 0.0, *, about: Sequence[floa
     """A rotation: turns about the x, the y and then the z axis, or one turn of ``angle`` about an axis.
 
     A positive turn is anticlockwise seen from the end of its axis, so a
-    positive turn about y carries the right of a sheet away from the
+    positive turn about y carries the right of a plane away from the
     viewer and brings its left closer.
     """
     if about is not None:

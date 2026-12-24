@@ -70,7 +70,7 @@ turned in depth.
 | The matte and the mirrored light of an environment dialled apart | an environment's `diffuse` and `specular` | 8 | 1 | `environment(brightness=)` turns both together |
 | A drawing on a layer of a surface: a clear coat only where it says, a coat's own normals, brushing that follows an outline, several finishes on one page | `clearcoat` given a map, `clearcoatNormal`, `brushed`, finishes laid over one page | 6 | 0 | `clearcoat`, `anisotropy` and `sheen_color` are one amount over a whole material; a drawing says its colour, roughness, metal, relief and glow |
 | Ruby, emphasis marks, notes set in two lines, initial letters | `textAnnotation`, `kit::ruby`, `initialLetter`, `warichuSplit` | 4 | 4 | none |
-| One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a sheet in a world wears |
+| One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 2 | a transform is affine; a whole page can be what a plane in a world wears |
 | A thin film's colours, and glass that splits colours | `iridescence`, `iridescenceIor`, `iridescenceThickness`, `dispersion` | 3 | 0 | `specular_color` tints what a surface mirrors with one colour; `ior` bends every colour alike |
 | A light with an area that casts a shadow, or is round | `rectLight` with `castShadow`, `diskLight` | 2 | 1 | `rect_light` casts none; a `lamp` or a `spot` with a `radius` casts the shadow of a point |
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |

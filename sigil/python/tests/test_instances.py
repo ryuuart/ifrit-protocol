@@ -174,7 +174,7 @@ def test_a_body_at_many_places_is_the_bodies_stated_one_by_one(needs_device):
     body = world.box(0.3, 0.2, 0.1, material=world.material(roughness=0.7))
     many = world.instances(body, at, rotate=turns, scale=sizes, color=colors)
     single = [body.placed(at=place, rotate=turn, scale=size) for place, turn, size in zip(at, turns, sizes)]
-    single = [world.shape(one.mesh, at=one.at, rotate=one.rotation, scale=one.scale,
+    single = [world.model(one.mesh, at=one.at, rotate=one.rotation, scale=one.scale,
                           material=world.material(color, roughness=0.7))
               for one, color in zip(single, colors.tolist())]
 

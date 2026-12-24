@@ -7,7 +7,7 @@ import pytest
 from sigil import Graphics, Image, Picture
 from sigil.compositor import solid
 from sigil.painter import Painter
-from sigil.world import World, camera, environment, material, scene, sheet, sphere, texture
+from sigil.world import World, camera, environment, material, plane, scene, sphere, texture
 
 
 def panorama(*columns, width=64, height=32):
@@ -97,13 +97,13 @@ def test_what_surrounds_a_scene_crosses_only_where_it_has_it():
     def crossed(*things, **given):
         return scene(*things, **given)._staged(Painter())
 
-    plain, wears = crossed(sheet(1, 1))
+    plain, wears = crossed(plane(1, 1))
     assert plain["ambient"] == {"color": (1.0, 1.0, 1.0, 1.0), "brightness": 80.0}
     assert "environment" not in plain and wears == {}
     assert crossed(ambient_ground="black")[0]["ambient"]["ground"] == (0.0, 0.0, 0.0, 1.0)
 
     # The panorama is a surface of the frame, as every drawing in a world is, and one with what else wears it.
-    lowered, wears = crossed(sheet(1, 1, material=material(texture=sky)), environment=sky, background=sky)
+    lowered, wears = crossed(plane(1, 1, material=material(texture=sky)), environment=sky, background=sky)
     assert lowered["environment"] == {"texture": "texture", "brightness": 1000.0, "rotation": 0.0, "shown": True}
     assert lowered["objects"][0]["material"]["texture"] == "texture" and wears == {"texture": "texture"}
     # An image is handed over as it is, under a name no object's can be.
@@ -146,7 +146,7 @@ def test_a_surface_is_lit_by_the_sky_and_the_ground_as_far_as_it_faces_each(need
 
 
 def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
-    kept, matte = World(SIZE, SIZE), sheet(9, 9, material=material(roughness=1.0))
+    kept, matte = World(SIZE, SIZE), plane(9, 9, material=material(roughness=1.0))
     white = panorama("#ffffff")
     lit = shown(kept, matte, environment=white).pixel(32, 32)[0]
     assert lit > 240 > shown(kept, matte, environment=environment(white, brightness=250)).pixel(32, 32)[0] > 90
@@ -185,7 +185,7 @@ def test_an_environment_given_as_the_background_is_seen_behind_everything(needs_
 
 def test_a_panorama_drawn_on_further_is_what_surrounds_the_scene_from_then_on(needs_device):
     kept, sky = World(SIZE, SIZE), panorama("#ff0000")
-    matte = sheet(9, 9, material=material(roughness=1.0))
+    matte = plane(9, 9, material=material(roughness=1.0))
     assert strongest(shown(kept, matte, environment=sky).pixel(32, 32)) == "r"
     sky.fill("#0000ff")
     sky.rect(0, 0, 64, 32)

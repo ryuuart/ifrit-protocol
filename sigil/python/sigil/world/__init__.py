@@ -26,8 +26,8 @@ or by its place among the scene's objects when it has none.
 from .lights import lamp, lumens, rect_light, spot, sun
 from .materials import Material, material, texture
 from .objects import (
-    Mesh, Object, bent, box, cylinder, dodecahedron, group, instances, lathe, parametric, polyhedron, relief, shape,
-    sheet, sphere, torus,
+    Mesh, Object, box, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model, parametric,
+    plane, polyhedron, sphere, torus,
 )
 from .scenes import Scene, World, scene
 from .surroundings import environment
@@ -35,7 +35,7 @@ from .values import turn
 from .view import camera, facing
 
 __all__ = [
-    "Material", "Mesh", "Object", "Scene", "bent", "box", "camera", "cylinder", "dodecahedron", "environment", "facing",
-    "group", "instances", "lamp", "lathe", "lumens", "material", "parametric", "polyhedron", "rect_light", "relief",
-    "scene", "shape", "sheet", "sphere", "spot", "sun", "texture", "torus", "turn", "World",
+    "Material", "Mesh", "Object", "Scene", "World", "box", "camera", "curved_plane", "cylinder", "dodecahedron",
+    "environment", "facing", "group", "heightfield", "instances", "lamp", "lathe", "lumens", "material", "model",
+    "parametric", "plane", "polyhedron", "rect_light", "scene", "sphere", "spot", "sun", "texture", "torus", "turn",
 ]

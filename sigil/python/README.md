@@ -230,7 +230,7 @@ its own `tree.paint()`.
 from sigil import Graphics, sketch
 from sigil.page import Page, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, camera, material, scene, sheet, sun, texture
+from sigil.world import World, camera, material, plane, scene, sun, texture
 
 @sketch(size=(1100, 660))
 class Pipeline:
@@ -242,7 +242,7 @@ class Pipeline:
     def draw(self):
         self.dial.clear("#f1ead9")
         self.dial.circle(256, 256, 400)
-        self.view.render(scene(sheet(2, 2, material=material(texture=texture(self.dial, density=2))),
+        self.view.render(scene(plane(2, 2, material=material(texture=texture(self.dial, density=2))),
                                sun((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
         self.page.render(row(image(self.view), text("The page shows the world.")))
         backdrop = self.context.canvas
@@ -2688,7 +2688,7 @@ it like any other maker. It keeps its renderer and what it last
 rasterised, so it is held, not made anew each frame.
 
 ```python
-from sigil.world import World, facing, material, scene, sheet, sphere, sun
+from sigil.world import World, facing, material, plane, scene, sphere, sun
 
     def setup(self):
         self.page = Page(640, 360)
@@ -2697,7 +2697,7 @@ from sigil.world import World, facing, material, scene, sheet, sphere, sun
     def draw(self):
         self.page.render(...)
         self.world.render(scene(
-            sheet(6.4, 3.6, rotate=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
+            plane(6.4, 3.6, rotate=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
             sphere(0.5, at=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
             sun((-0.4, -0.6, -1.0), illuminance=6000),
             facing(4.4),
@@ -2705,11 +2705,11 @@ from sigil.world import World, facing, material, scene, sheet, sphere, sun
         return self.world
 ```
 
-- shapes: `sheet`, `box`, `sphere`, `cylinder`, `torus`, `bent` (a
-  sheet rolled about a vertical axis), `relief` (a sheet pushed toward
+- shapes: `plane`, `box`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
+  plane rolled about a vertical axis), `heightfield` (a plane pushed toward
   the viewer by a function), `lathe` (a profile turned about y),
   `parametric` (a surface through a function of two parameters),
-  `polyhedron`, `dodecahedron`, and `shape` over any `sigil.world.Mesh`;
+  `polyhedron`, `dodecahedron`, and `model` over any `sigil.world.Mesh`;
   a mesh of triangles keeps its points as it was given them and is read
   into the renderer once, so a large one made once and shown every frame
   costs nothing for its size
@@ -2824,7 +2824,7 @@ Each is the same all over the surface: no drawing says where.
 ```python
 from math import radians
 
-from sigil.world import World, facing, lathe, lumens, material, rect_light, scene, sheet, sphere
+from sigil.world import World, facing, lathe, lumens, material, plane, rect_light, scene, sphere
 
 lacquer = material("#b0243a", roughness=0.7, clearcoat=1, clearcoat_roughness=0.03)
 glass = material(roughness=0, transmission=1, thickness=0.4, ior=1.5,
@@ -2838,11 +2838,11 @@ world = World(640, 160)
 world.render(scene(
     sphere(0.4, at=(-2.5, 0, 0), material=lacquer),
     sphere(0.4, at=(-1.5, 0, 0), material=glass),
-    sheet(0.8, 0.8, at=(-0.5, 0, 0), material=paper),
+    plane(0.8, 0.8, at=(-0.5, 0, 0), material=paper),
     sphere(0.4, at=(0.5, 0, 0), material=brushed).placed(rotate=(radians(-90), 0, 0)),
     lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], at=(1.5, 0, 0), material=velvet),
     sphere(0.4, at=(2.5, 0, 0), material=glaze),
-    sheet(7, 2, at=(0, 0, -1), material=material("#335577", unlit=True)),
+    plane(7, 2, at=(0, 0, -1), material=material("#335577", unlit=True)),
     rect_light((0, 2, 3), width=3, height=1, intensity=lumens(5000, 3.6, width=3, height=1)),
     facing(1.6),
 ))
@@ -2986,14 +2986,14 @@ A world needs a graphics device.
 ## Solids: `sigil.solids`
 
 A mesh made from a path or from numbers, or read from a file. Each function answers a
-`sigil.world.Mesh`, which `sigil.world.shape` places in a scene:
+`sigil.world.Mesh`, which `sigil.world.model` places in a scene:
 
 ```python
 from sigil import shapes, solids
-from sigil.world import World, facing, material, scene, shape, sun
+from sigil.world import World, facing, material, model, scene, sun
 
-star = shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotate=(0.2, 0.5, 0), material=material("gold"))
-vase = shape(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])), at=(2, 0, 0))
+star = model(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotate=(0.2, 0.5, 0), material=material("gold"))
+vase = model(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])), at=(2, 0, 0))
 
 world = World(640, 360)
 world.render(scene(star, vase, sun(), facing(3)))
@@ -3013,7 +3013,9 @@ world.render(scene(star, vase, sun(), facing(3)))
 - `sigil.solids.superellipsoid(radii, exponent)` is a solid between a ball
   and a box, reaching `radii` from its middle along x, y and z: 2 is an
   ellipsoid, a higher exponent a box with its edges rounded over, and 1 has
-  eight flat faces. `columns` and `rows` are how finely it is drawn
+  eight flat faces. `width_segments` round it and `height_segments` from top
+  to bottom are how finely it is drawn, the words `sigil.world` has for the
+  same
 - `sigil.solids.read(file)` reads every mesh of a glTF (`.glb`,
   `.gltf`), `.obj`, `.stl` or `.ply` as one, a glTF's where its scene
   places them, and none of their materials or movement. `size=3` centres
@@ -3034,8 +3036,8 @@ leaves some of an extrusion out, so its front wears one material and the
 rest another:
 
 ```python
-page_side = shape(solids.extrude(path, 0.3, parts="front"), material=material(texture=self.page))
-stone_side = shape(solids.extrude(path, 0.3, parts=("sides", "back")), material=material("#d9d0b8"))
+page_side = model(solids.extrude(path, 0.3, parts="front"), material=material(texture=self.page))
+stone_side = model(solids.extrude(path, 0.3, parts=("sides", "back")), material=material("#d9d0b8"))
 ```
 
 The same path and settings answer the same mesh, so either call may stand
@@ -3051,14 +3053,14 @@ in the picture a camera takes of it:
 
 ```python
 from sigil import Graphics, curves
-from sigil.world import World, box, facing, material, scene, shape, sun
+from sigil.world import World, box, facing, material, model, scene, sun
 
 wire = curves.curve([(-2, 0, 0), (-0.5, 1, 1), (1, -0.6, 0), (2, 0.5, -1)])
 eye = facing(4)
 
 world = World(640, 360)
 world.render(scene(
-    shape(curves.tube(wire, 0.05), material=material("#8bd0bd")),
+    model(curves.tube(wire, 0.05), material=material("#8bd0bd")),
     [box(0.04, 0.3, 0.3, at=place.at, rotate=place.rotate) for place in curves.along(wire, 12)],
     sun(), eye,
 ))
@@ -3082,12 +3084,12 @@ graphics.path(curves.project(wire, eye, 640, 360))
 - `sigil.curves.project(curve, camera, width, height)` is the curve as a
   `Path` in a picture of that size, parted where it passes the camera
 
-Both bodies are a `sigil.world.Mesh` for `shape`, and take a `start=` and
+Both bodies are a `sigil.world.Mesh` for `model`, and take a `start=` and
 an `end=` too, so a tube grows along its curve or a banner travels round it.
 
 A place is a `Frame`: `at`, and three ways square to each other, `forward`
 along the curve, `up`, and `side` to the right of both. Its `rotate` turns
-a body's x axis forward, its y up and its z to the side, so a sheet set
+a body's x axis forward, its y up and its z to the side, so a plane set
 there reads along the curve. To turn a body in its frame as well, put it in
 a group: `group(box(1, 1, 1, rotate=(roll, 0, 0)), at=place.at,
 rotate=place.rotate)`. A camera rides a curve by
@@ -4155,14 +4157,14 @@ program, so a fill that moves with the clock is compiled once:
 A material's maps are drawings, and `sigil.surface` makes them from the
 drawing the material wears, so it is painted once and lit as more than a
 flat print. `sigil.surface.relief` is the whole of it in one call: a
-material whose drawing stands out of the sheet that wears it.
+material whose drawing stands out of the plane that wears it.
 
 ```python
 from dataclasses import replace
 
 from sigil import Graphics, kit
 from sigil.surface import amount, relief
-from sigil.world import World, facing, scene, sheet
+from sigil.world import World, facing, plane, scene
 
 title = Graphics(480, 240)
 title.fill("#efb87e")
@@ -4174,7 +4176,7 @@ plated = replace(relief(title, background="#6f6a5e"), metallic=1, metallic_textu
 
 world = World(480, 240)
 world.render(scene(
-    sheet(4.8, 2.4, material=plated),
+    plane(4.8, 2.4, material=plated),
     kit.three_point(),
     facing(2.4),
 ))

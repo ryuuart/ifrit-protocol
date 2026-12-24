@@ -22,7 +22,7 @@ from math import cos, pi, radians, sin, tau
 
 from sigil import sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import World, box, camera, group, lamp, material, scene, sheet, sphere, spot, sun, torus
+from sigil.world import World, box, camera, group, lamp, material, plane, scene, sphere, spot, sun, torus
 
 WIDTH, HEIGHT = 1280, 720
 LOOP = 8.0
@@ -37,8 +37,8 @@ for index in range(7):
 
 SLAB = box(1.6, 2, 0.28, at=(3, 1, -2.6), rotate=(0, radians(-25), 0), material=material("#4e9a6a", roughness=0.8))
 FORMS = [
-    sheet(18, 13, rotate=(-pi / 2, 0, 0), material=material("#b9b2a6", roughness=0.8)),
-    sheet(18, 7.6, at=(0, 3.8, -5.2), material=material("#9ea4ad", roughness=0.8)),
+    plane(18, 13, rotate=(-pi / 2, 0, 0), material=material("#b9b2a6", roughness=0.8)),
+    plane(18, 7.6, at=(0, 3.8, -5.2), material=material("#9ea4ad", roughness=0.8)),
     box(0.84, 2.8, 0.84, at=(-4.2, 1.4, -2), rotate=(0, radians(20), 0),
         material=material("#c75b3c", roughness=0.8)),
     sphere(0.7, at=(-2.5, 0.7, -1.1), material=material("#3d6fc4", roughness=0.45)),
