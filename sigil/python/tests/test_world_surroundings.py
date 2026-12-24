@@ -7,7 +7,7 @@ import pytest
 from sigil import Graphics, Image, Picture
 from sigil.compositor import solid
 from sigil.painter import Painter
-from sigil.world import World, camera, environment, scene, sheet, sphere, texture
+from sigil.world import World, camera, environment, material, scene, sheet, sphere, texture
 
 
 def panorama(*columns, width=64, height=32):
@@ -103,7 +103,7 @@ def test_what_surrounds_a_scene_crosses_only_where_it_has_it():
     assert crossed(ambient_ground="black")[0]["ambient"]["ground"] == (0.0, 0.0, 0.0, 1.0)
 
     # The panorama is a surface of the frame, as every drawing in a world is, and one with what else wears it.
-    lowered, wears = crossed(sheet(1, 1, texture=sky), environment=sky, background=sky)
+    lowered, wears = crossed(sheet(1, 1, material=material(texture=sky)), environment=sky, background=sky)
     assert lowered["environment"] == {"texture": "texture", "brightness": 1000.0, "rotation": 0.0, "shown": True}
     assert lowered["objects"][0]["material"]["texture"] == "texture" and wears == {"texture": "texture"}
     # An image is handed over as it is, under a name no object's can be.
@@ -136,17 +136,17 @@ def strongest(pixel):
 def test_a_surface_is_lit_by_the_sky_and_the_ground_as_far_as_it_faces_each(needs_device):
     kept = World(SIZE, SIZE)
     given = dict(ambient=998, ambient_color="#ff0000", ambient_ground="#0000ff")
-    ball = shown(kept, sphere(0.9, roughness=1.0), **given)
+    ball = shown(kept, sphere(0.9, material=material(roughness=1.0)), **given)
     assert strongest(ball.pixel(32, 8)) == "r" and strongest(ball.pixel(32, 56)) == "b"
     red, _, blue, _ = ball.pixel(32, 32)
     assert red == pytest.approx(blue, abs=12)
     # With no ground the light is of one colour from every side again.
-    even = shown(kept, sphere(0.9, roughness=1.0), ambient=998, ambient_color="#ff0000")
+    even = shown(kept, sphere(0.9, material=material(roughness=1.0)), ambient=998, ambient_color="#ff0000")
     assert strongest(even.pixel(32, 56)) == "r"
 
 
 def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
-    kept, matte = World(SIZE, SIZE), sheet(9, 9, roughness=1.0)
+    kept, matte = World(SIZE, SIZE), sheet(9, 9, material=material(roughness=1.0))
     white = panorama("#ffffff")
     lit = shown(kept, matte, environment=white).pixel(32, 32)[0]
     assert lit > 240 > shown(kept, matte, environment=environment(white, brightness=250)).pixel(32, 32)[0] > 90
@@ -156,7 +156,7 @@ def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
     # Straight ahead is the middle of the panorama, which a ball mirrors at its rim; what is at the panorama's edges is
     # behind the camera, and is what the middle of the ball mirrors.
     halves = panorama("#ff0000", "#0000ff", "#0000ff", "#ff0000")
-    mirror = sphere(0.9, metallic=1.0, roughness=0.0)
+    mirror = sphere(0.9, material=material(metallic=1.0, roughness=0.0))
     ball = shown(kept, mirror, environment=halves)
     assert strongest(ball.pixel(32, 32)) == "r"
     assert strongest(shown(kept, mirror, environment=environment(halves, rotation="180deg")).pixel(32, 32)) == "b"
@@ -165,7 +165,7 @@ def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
 def test_an_environment_is_turned_anticlockwise_seen_from_above(needs_device):
     # Green behind the camera, red to its left, blue to its right and black straight ahead.
     around = panorama("#00ff00", "#ff0000", "#ff0000", "#000000", "#000000", "#0000ff", "#0000ff", "#00ff00")
-    kept, mirror = World(SIZE, SIZE), sphere(0.9, metallic=1.0, roughness=0.0)
+    kept, mirror = World(SIZE, SIZE), sphere(0.9, material=material(metallic=1.0, roughness=0.0))
     for turned, seen in (("0deg", "g"), ("90deg", "r"), ("-90deg", "b")):
         ball = shown(kept, mirror, environment=environment(around, rotation=turned))
         assert strongest(ball.pixel(32, 32)) == seen, turned
@@ -185,7 +185,7 @@ def test_an_environment_given_as_the_background_is_seen_behind_everything(needs_
 
 def test_a_panorama_drawn_on_further_is_what_surrounds_the_scene_from_then_on(needs_device):
     kept, sky = World(SIZE, SIZE), panorama("#ff0000")
-    matte = sheet(9, 9, roughness=1.0)
+    matte = sheet(9, 9, material=material(roughness=1.0))
     assert strongest(shown(kept, matte, environment=sky).pixel(32, 32)) == "r"
     sky.fill("#0000ff")
     sky.rect(0, 0, 64, 32)

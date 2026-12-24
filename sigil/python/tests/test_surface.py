@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy
 import pytest
 
@@ -76,44 +78,45 @@ def test_a_normal_map_leans_away_from_what_is_raised_and_is_the_same_at_any_scal
 
 
 def test_a_relief_wears_its_drawing_and_stands_out_under_light_or_sinks(needs_device):
-    raised = sheet(2, 2, material=surface.relief(square("#ffffff"), depth=6, shoulder=8), roughness=1.0)
+    raised = sheet(2, 2, material=replace(surface.relief(square("#ffffff"), depth=6, shoulder=8), roughness=1.0))
     from_left, from_above = lit(raised, (1, 0, -1)), lit(raised, (0, -1, -1))
     assert from_left[32, 16] > from_left[32, 47] + 40
     assert from_above[16, 32] > from_above[47, 32] + 40
-    sunk = sheet(2, 2, material=surface.relief(square("#ffffff"), depth=-6, shoulder=8), roughness=1.0)
+    sunk = sheet(2, 2, material=replace(surface.relief(square("#ffffff"), depth=-6, shoulder=8), roughness=1.0))
     assert lit(sunk, (1, 0, -1))[32, 47] > lit(sunk, (1, 0, -1))[32, 16] + 40
     # The drawing keeps its colours, over a ground of its own.
     shown = World(SIZE, SIZE)
-    shown.render(scene(sheet(2, 2, material=surface.relief(square("#ff0000"), background="#0000ff"), unlit=True),
-                       camera(orthographic=2.0), tonemap="none"))
+    unlit = replace(surface.relief(square("#ff0000"), background="#0000ff"), unlit=True)
+    shown.render(scene(sheet(2, 2, material=unlit), camera(orthographic=2.0), tonemap="none"))
     image = shown.image()
     assert image.pixel(32, 32) == (255, 0, 0, 255) and image.pixel(4, 4) == (0, 0, 255, 255)
 
 
-def test_a_relief_is_the_materials_own_and_every_part_of_it_may_be_said_beside_it(needs_device):
-    def seen(**options):
-        return lit(sheet(2, 2, **options), (1, 0, -1))
+def test_a_relief_is_the_materials_own_and_a_variant_may_say_any_part_of_it(needs_device):
+    def seen(made):
+        return lit(sheet(2, 2, material=made), (1, 0, -1))
 
     def relief(**options):
         return surface.relief(square("#ffffff"), **options)
 
     same = {
-        "relief_depth": (seen(material=relief(), relief_depth=8), seen(material=relief(depth=8))),
-        "relief_shoulder": (seen(material=relief(), relief_shoulder=9), seen(material=relief(shoulder=9))),
+        "relief_depth": (seen(replace(relief(), relief_depth=8)), seen(relief(depth=8))),
+        "relief_shoulder": (seen(replace(relief(), relief_shoulder=9)), seen(relief(shoulder=9))),
     }
-    for name, (beside, said) in same.items():
-        numpy.testing.assert_array_equal(beside, said, name)
-    assert abs(same["relief_depth"][0] - seen(material=relief())).max() > 5
+    for name, (varied, said) in same.items():
+        numpy.testing.assert_array_equal(varied, said, name)
+    assert abs(same["relief_depth"][0] - seen(relief())).max() > 5
     # It is the relief that a normal map made of the same heights states.
     heights = surface.normal(surface.height(square("#ffffff"), shoulder=9), depth=4)
-    by_hand = seen(texture=relief().texture, normal_texture=heights)
+    by_hand = seen(material(texture=relief().texture, normal_texture=heights))
     assert abs(by_hand - same["relief_shoulder"][1]).max() <= 2
 
 
 def test_a_drawing_is_painted_once_for_every_map_made_from_it():
     title = square()
-    worn = sheet(2, 2, material=surface.relief(texture(title, density=2)), metallic_texture=surface.amount(title),
-                 roughness_texture=surface.amount(title, outside=0.9, inside=0.3))
+    worn = sheet(2, 2, material=replace(
+        surface.relief(texture(title, density=2)), metallic=1, metallic_texture=surface.amount(title),
+        roughness=1, roughness_texture=surface.amount(title, outside=0.9, inside=0.3)))
     painter = Painter()
     scene(worn)._staged(painter)
     painted = [name for name, made in painter.surfaces.items() if isinstance(made, sigil.Picture)]
@@ -134,12 +137,13 @@ def test_a_map_takes_its_size_from_its_makers_and_a_fill_is_given_one():
 
 
 def test_a_number_beside_a_map_is_what_its_white_stands_for():
-    title = square()
-    plated = sheet(1, 1, material=surface.relief(title), metallic_texture=surface.amount(title),
-                   roughness_texture=surface.amount(title), roughness=0.4).material
+    metal = surface.amount(square())
+    plated = material(metallic_texture=metal, roughness_texture=metal, roughness=0.4)
     assert (plated.metallic, plated.roughness) == (1.0, 0.4)
-    kept = sheet(1, 1, material=plated, metallic=0.5, metallic_texture=surface.amount(title)).material
-    assert (kept.metallic, kept.roughness) == (0.5, 0.4)
+    # A variant has the number its material had, until it is given another.
+    raised = surface.relief(square())
+    assert replace(raised, metallic_texture=metal).metallic == 0.0
+    assert replace(raised, metallic=1, metallic_texture=metal).metallic == 1.0
 
 
 def test_a_map_whose_numbers_move_is_the_same_composition():

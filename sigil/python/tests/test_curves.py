@@ -4,7 +4,7 @@ from collections import Counter
 import pytest
 
 from sigil import Path, curves, shapes
-from sigil.world import World, box, camera, facing, scene, sphere, turn
+from sigil.world import World, box, camera, facing, material, scene, sphere, turn
 
 numpy = pytest.importorskip("numpy")
 
@@ -193,8 +193,8 @@ def test_a_projected_curve_lies_on_what_the_world_shows_of_it(needs_device):
     seen = camera((2, 1.5, 5), (0, 0, 0), up=(0.2, 1, 0))
     world = World(240, 160)
     for share in ("0%", "30%", "100%"):
-        world.render(scene(sphere(0.05, at=curves.on_curve(bends, share).at, color="white", unlit=True), seen,
-                           background="black", tonemap="none"))
+        marker = sphere(0.05, at=curves.on_curve(bends, share).at, material=material("white", unlit=True))
+        world.render(scene(marker, seen, background="black", tonemap="none"))
         image = world.image()
         light = numpy.frombuffer(image.rgba8(), numpy.uint8).reshape(image.height, image.width, 4)[..., 0].astype(float)
         down, across = numpy.indices(light.shape) + 0.5

@@ -593,7 +593,7 @@ def test_a_frame_painted_live_is_drawn_from_vectors_wherever_it_is_not_drawn_as_
 
 
 def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_there(needs_device, instrument):
-    from sigil.world import World, camera, scene, sheet as plane, texture
+    from sigil.world import World, camera, material, scene, sheet as plane, texture
 
     @sketch(size=(WIDTH, HEIGHT))
     class Worn:
@@ -603,8 +603,9 @@ def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_ther
         def draw(self):
             self.number += 1
             self.tree.render(cards(first={"fill": ink(self.number)}))
-            self.world.render(scene(plane(WIDTH / HEIGHT * 2, 2, texture=texture(self.tree, density=1.5),
-                                          unlit=True), camera(orthographic=2.0), tonemap="none"))
+            worn = material(texture=texture(self.tree, density=1.5), unlit=True)
+            self.world.render(scene(plane(WIDTH / HEIGHT * 2, 2, material=worn), camera(orthographic=2.0),
+                                    tonemap="none"))
             # The frame reads the tree first, at its own pixels a unit, and shows only the world.
             return stack(layer(self.tree, opacity=0.0), self.world)
 

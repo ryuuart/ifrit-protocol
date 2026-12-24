@@ -7,7 +7,7 @@ import pytest
 
 from sigil import Graphics
 from sigil.painter import Painter
-from sigil.world import World, camera, lamp, lumens, material, scene, shape, sheet, sphere, sun
+from sigil.world import World, camera, lamp, lumens, material, scene, sheet, sphere, sun
 from sigil.world.materials import Material
 
 #: Each amount of a material that is from 0 to 1.
@@ -17,7 +17,7 @@ SHARES = ("clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmiss
 
 def crossed(**look):
     """The material of a surface as the renderer reads it."""
-    return scene(sheet(1, 1, **look))._staged(Painter())[0]["objects"][0]["material"]
+    return scene(sheet(1, 1, material=material(**look)))._staged(Painter())[0]["objects"][0]["material"]
 
 
 def test_a_materials_numbers_are_refused_by_name_where_they_describe_nothing():
@@ -99,10 +99,10 @@ def test_a_material_is_refused_in_the_same_words_however_it_is_made():
 
 def test_a_material_changed_keeps_the_rest_of_what_it_is():
     glass = material(transmission=0.9, thickness=2, ior=1.4, anisotropy_rotation="45deg", sheen_color="red")
-    worn = sphere(1, material=glass, ior=1.6).material
-    assert (worn.transmission, worn.thickness, worn.ior) == (0.9, 2.0, 1.6)
-    assert (worn.anisotropy_rotation, worn.sheen_color) == (math.pi / 4, "red")
-    assert shape(sphere(1).mesh, material=glass).material is glass
+    denser = replace(glass, ior=1.6)
+    assert (denser.transmission, denser.thickness, denser.ior) == (0.9, 2.0, 1.6)
+    assert (denser.anisotropy_rotation, denser.sheen_color) == (math.pi / 4, "red")
+    assert glass.ior == 1.4
 
 
 def test_a_material_tells_what_it_has_and_nothing_of_what_it_has_not():
@@ -170,56 +170,57 @@ FRONT = lamp((0, 0, 4), intensity=lumens(WHITE, 3))
 
 def test_a_clear_layer_shines_over_a_rough_surface(needs_device):
     kept = World(SIZE, SIZE)
-    bare = shown(kept, sphere(0.9, color="black", roughness=1.0), FRONT)
-    coated = shown(kept, sphere(0.9, color="black", roughness=1.0, clearcoat=1, clearcoat_roughness=0.2), FRONT)
+    rough = material("black", roughness=1.0)
+    bare = shown(kept, sphere(0.9, material=rough), FRONT)
+    coated = shown(kept, sphere(0.9, material=replace(rough, clearcoat=1, clearcoat_roughness=0.2)), FRONT)
     assert coated.pixel(32, 32)[0] > bare.pixel(32, 32)[0] + 60
     # In light dim enough that no shine is cut off at white.
     dim = lamp((0, 0, 4), intensity=lumens(0.08 * WHITE, 3))
 
     def shine(x, **coat):
-        return shown(kept, sphere(0.9, color="black", roughness=1.0, **coat), dim).pixel(x, 32)[0]
+        return shown(kept, sphere(0.9, material=replace(rough, **coat)), dim).pixel(x, 32)[0]
 
     whole = shine(32, clearcoat=1, clearcoat_roughness=0.2)
     assert shine(32) + 20 < shine(32, clearcoat=0.5, clearcoat_roughness=0.2) < whole - 20
     # A rougher layer spreads its shine wider, and it is dimmer in the middle.
     assert shine(32, clearcoat=1, clearcoat_roughness=0.6) < whole - 20
     # Taken off again, nothing of it is left.
-    assert shown(kept, sphere(0.9, color="black", roughness=1.0, clearcoat=0), FRONT).rgba8() == bare.rgba8()
+    assert shown(kept, sphere(0.9, material=replace(rough, clearcoat=0)), FRONT).rgba8() == bare.rgba8()
 
 
 def test_what_mirrors_nothing_and_is_black_is_not_seen(needs_device):
     kept = World(SIZE, SIZE)
-    ball = dict(color="black", roughness=0.4)
-    plain = shown(kept, sphere(0.9, **ball), FRONT)
+    black = material("black", roughness=0.4)
+    plain = shown(kept, sphere(0.9, material=black), FRONT)
     assert plain.pixel(32, 32)[0] > 60
-    assert shown(kept, sphere(0.9, specular=0, **ball), FRONT).pixel(32, 32)[:3] == (0, 0, 0)
-    red, green, blue, _ = shown(kept, sphere(0.9, specular_color="red", **ball), FRONT).pixel(32, 32)
+    assert shown(kept, sphere(0.9, material=replace(black, specular=0)), FRONT).pixel(32, 32)[:3] == (0, 0, 0)
+    red, green, blue, _ = shown(kept, sphere(0.9, material=replace(black, specular_color="red")), FRONT).pixel(32, 32)
     assert red > 60 and (green, blue) == (0, 0)
-    assert shown(kept, sphere(0.9, ior=2, **ball), FRONT).pixel(32, 32)[0] > plain.pixel(32, 32)[0] + 20
+    assert shown(kept, sphere(0.9, material=replace(black, ior=2)), FRONT).pixel(32, 32)[0] > plain.pixel(32, 32)[0] + 20
 
 
 def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_device):
     kept = World(SIZE, SIZE)
-    behind = sheet(9, 9, at=(0, 0, -1), color="#ffff00", unlit=True)
-    glass = dict(color="white", roughness=0.0)
-    assert shown(kept, behind, sheet(1, 1, **glass)).pixel(32, 32)[:3] == (0, 0, 0)
-    red, green, blue, _ = shown(kept, behind, sheet(1, 1, transmission=1, **glass)).pixel(32, 32)
+    behind = sheet(9, 9, at=(0, 0, -1), material=material("#ffff00", unlit=True))
+    smooth = material(roughness=0.0)
+    assert shown(kept, behind, sheet(1, 1, material=smooth)).pixel(32, 32)[:3] == (0, 0, 0)
+    red, green, blue, _ = shown(kept, behind, sheet(1, 1, material=replace(smooth, transmission=1))).pixel(32, 32)
     assert red > 200 and green > 200 and blue < 40
     # Two units of a body that takes the green out leave the red.
-    body = dict(transmission=1, thickness=2, attenuation_color="#ff0000", attenuation_distance=1)
-    red, green, blue, _ = shown(kept, behind, sheet(1, 1, **body, **glass)).pixel(32, 32)
+    body = replace(smooth, transmission=1, thickness=2, attenuation_color="#ff0000", attenuation_distance=1)
+    red, green, blue, _ = shown(kept, behind, sheet(1, 1, material=body)).pixel(32, 32)
     assert red > 200 and green < 40 and blue < 40
     # What comes through as much of the body as is stated has the colour that is stated.
-    white = sheet(9, 9, at=(0, 0, -1), color="white", unlit=True)
-    body = dict(transmission=1, ior=1.0, thickness=2, attenuation_color="#60c0ff", attenuation_distance=2)
-    red, green, blue, _ = shown(kept, white, sheet(1, 1, **body, **glass)).pixel(32, 32)
+    white = sheet(9, 9, at=(0, 0, -1), material=material("white", unlit=True))
+    body = replace(body, ior=1.0, attenuation_color="#60c0ff", attenuation_distance=2)
+    red, green, blue, _ = shown(kept, white, sheet(1, 1, material=body)).pixel(32, 32)
     assert (red, green, blue) == pytest.approx((0x60, 0xC0, 0xFF), abs=4)
 
 
 def test_light_on_the_back_of_a_leaf_comes_out_at_its_front(needs_device):
     kept, back = World(SIZE, SIZE), sun((0, 0, 1), illuminance=WHITE / 2)
     assert shown(kept, sheet(1, 1), back).pixel(32, 32)[:3] == (0, 0, 0)
-    assert shown(kept, sheet(1, 1, diffuse_transmission=1), back).pixel(32, 32)[0] > 100
+    assert shown(kept, sheet(1, 1, material=material(diffuse_transmission=1)), back).pixel(32, 32)[0] > 100
 
 
 def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
@@ -227,7 +228,8 @@ def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
 
     def away(**look):
         """How bright brushed metal is to the right of the middle of its shine, above it, and up to the right of it."""
-        image = shown(kept, sheet(9, 9, color="#cccccc", metallic=1.0, roughness=0.2, **look), near)
+        brushed = material("#cccccc", metallic=1.0, roughness=0.2, **look)
+        image = shown(kept, sheet(9, 9, material=brushed), near)
         return [image.pixel(*at)[0] for at in ((43, 32), (32, 20), (40, 23), (40, 40))]
 
     across, up, *_ = away()
@@ -244,13 +246,14 @@ def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
 
 
 def test_velvet_shines_along_its_edge(needs_device):
-    kept, ball = World(SIZE, SIZE), dict(color="black", roughness=1.0)
+    kept, black = World(SIZE, SIZE), material("black", roughness=1.0)
     lit = lamp((0, 0, 40), intensity=lumens(WHITE, 40))
-    bare = shown(kept, sphere(0.9, **ball), lit)
-    velvet = shown(kept, sphere(0.9, sheen_color="#0000ff", sheen_roughness=0.5, **ball), lit)
+    bare = shown(kept, sphere(0.9, material=black), lit)
+    fibres = replace(black, sheen_color="#0000ff", sheen_roughness=0.5)
+    velvet = shown(kept, sphere(0.9, material=fibres), lit)
     gained = [velvet.pixel(x, 32)[2] - bare.pixel(x, 32)[2] for x in (32, 32 + 24)]
     assert gained[1] > gained[0] + 10
     assert velvet.pixel(56, 32)[0] <= bare.pixel(56, 32)[0]
     # The rougher the fibres, the further in from the edge they shine.
-    rougher = shown(kept, sphere(0.9, sheen_color="#0000ff", sheen_roughness=1.0, **ball), lit)
+    rougher = shown(kept, sphere(0.9, material=replace(fibres, sheen_roughness=1.0)), lit)
     assert rougher.pixel(32, 32)[2] > velvet.pixel(32, 32)[2] + 10

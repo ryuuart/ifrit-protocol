@@ -17,7 +17,7 @@ from sigil.world import scenes, values
 def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
     page = Graphics(40, 30)
     made = scene(
-        sheet(4, 3, texture=page, key="card"),
+        sheet(4, 3, material=material(texture=page), key="card"),
         [sphere(1, at=(2, 0, 0)), None, sun((0, -1, 0))],
         lamp((1, 2, 3)),
         camera((0, 1, 8), fov=math.radians(30)),
@@ -142,9 +142,10 @@ def test_turns_and_shapes_are_what_their_words_say():
     seen = facing(4.0, fov=math.radians(90))
     assert seen.position == pytest.approx((0.0, 0.0, 2.0))
 
-    # A material given with changes is that material, changed.
+    # An object holds the material it is given, and a plain one of its own where it is given none.
     steel = material("#888888", metallic=1.0)
-    assert box(1, 1, 1, material=steel, roughness=0.1).material.describe() == "#888888, metallic 1 roughness 0.1"
+    assert box(1, 1, 1, material=steel).material is steel
+    assert box(1, 1, 1).material.describe() == "#ffffff, metallic 0 roughness 0.5"
 
 
 def flat(*things, **settings):
@@ -164,7 +165,7 @@ def test_a_world_wears_another_maker(needs_device):
             canvas.no_stroke()
             canvas.fill("#00ff00")
             canvas.rect(0, 0, 32, 32)
-            self.world.render(flat(sheet(1, 1, texture=canvas, unlit=True)))
+            self.world.render(flat(sheet(1, 1, material=material(texture=canvas, unlit=True))))
             return stack(solid("#0000ff"), self.world)
 
     frame = Session(Worn).frame(0.0)
@@ -194,7 +195,8 @@ def test_a_page_shows_a_world(needs_device, needs_page_engine):
 
         def draw(self):
             self.face.clear("#ff0000")
-            self.world.render(flat(sheet(1, 1, texture=self.face, unlit=True), background="#000000"))
+            worn = material(texture=self.face, unlit=True)
+            self.world.render(flat(sheet(1, 1, material=worn), background="#000000"))
             self.page.render(div(image(self.world), padding=16))
             return self.page
 
@@ -214,7 +216,7 @@ def test_a_maker_that_shows_itself_is_refused(needs_device, needs_page_engine):
 
         def draw(self):
             self.page.render(image(self.world, width=32, height=32))
-            self.world.render(flat(sheet(1, 1, texture=self.page)))
+            self.world.render(flat(sheet(1, 1, material=material(texture=self.page))))
             return self.page
 
     with pytest.raises(ValueError, match="shown inside itself"):
@@ -238,7 +240,7 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
 
         def draw(self):
             moved = self.context.clock.time / 1000
-            self.world.render(flat(shape(mesh, at=(moved, 0, 0), unlit=True)))
+            self.world.render(flat(shape(mesh, at=(moved, 0, 0), material=material(unlit=True))))
             return self.world
 
     session = Session(Shown)
@@ -269,7 +271,8 @@ WHITE = 998 * math.pi
 
 def matte(*lights, **settings):
     """A white matte sheet that fills the frame, under the lights and nothing else."""
-    return flat(sheet(9, 9, roughness=1.0), *lights, **{"ambient": 0.0, "background": "#000000", **settings})
+    return flat(sheet(9, 9, material=material(roughness=1.0)), *lights,
+                **{"ambient": 0.0, "background": "#000000", **settings})
 
 
 def test_a_lamp_reaches_as_far_as_its_range(needs_device):
@@ -309,7 +312,8 @@ def test_what_lies_past_a_cameras_far_is_lit_as_the_rest_is(needs_device):
                  spot((0, 0, 100), outer_cone_angle=0.5, intensity=lumens(0.4 * WHITE, 100))]
         for one in lamps:
             seen = camera((0, 0, distance), fov=2 * math.atan(100 / distance))
-            shown.render(scene(sheet(9e4, 9e4, roughness=1.0), one, seen, ambient=0.0, background="#000000", tonemap="none"))
+            shown.render(scene(sheet(9e4, 9e4, material=material(roughness=1.0)), one, seen, ambient=0.0,
+                               background="#000000", tonemap="none"))
             assert light(shown.image(), 16, 16) == pytest.approx(0.4, abs=0.03), (distance, one.describe())
 
 
@@ -371,8 +375,8 @@ def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
 def test_a_tonemap_brings_bright_light_into_range(needs_device):
     # A surface that gives off this much and is lit by nothing shows it as it is, but for the curve.
     given = (1.2, 0.5, 0.125)
-    glowing = sheet(9, 9, color="black", emissive=[1.055 * (part / 2) ** (1 / 2.4) - 0.055 for part in given],
-                    emissive_strength=2, roughness=1.0)
+    glow = [1.055 * (part / 2) ** (1 / 2.4) - 0.055 for part in given]
+    glowing = sheet(9, 9, material=material("black", emissive=glow, emissive_strength=2, roughness=1.0))
     luminance = 0.2126 * given[0] + 0.7152 * given[1] + 0.0722 * given[2]
     # The neutral curve lets a little go from every colour, brings the brightest part under white and pales the rest.
     peak, pressed = given[0] - 0.04, 1 - 0.24 ** 2 / (given[0] - 0.04 + 0.24 - 0.76)
@@ -391,7 +395,7 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
 
     # What is not lit is not brought into range, and neither is the background.
     orange = World(16, 16)
-    unlit = sheet(1, 9, at=(0.5, 0, 0), color="#ff9433", unlit=True)
+    unlit = sheet(1, 9, at=(0.5, 0, 0), material=material("#ff9433", unlit=True))
     for tonemap in scenes.TONEMAPS:
         orange.render(scene(unlit, camera(orthographic=2.0), background="#339966", tonemap=tonemap, exposure=3))
         image_ = orange.image()
@@ -406,7 +410,7 @@ def test_a_surface_is_lit_as_its_drawings_say(needs_device):
     raised.no_stroke()
     raised.fill("#ffffff")
     raised.rect(16, 16, 32, 32)
-    slab = sheet(2, 2, relief=raised, relief_depth=6, relief_shoulder=8, roughness=1.0)
+    slab = sheet(2, 2, material=material(relief=raised, relief_depth=6, relief_shoulder=8, roughness=1.0))
     assert slab.material.describe() == ("#ffffff, metallic 0 roughness 1, raised 6 where graphics 64 by 64 is white, "
                                         "over a shoulder of 8")
     shown = World(64, 64)
@@ -427,7 +431,7 @@ def test_a_surface_is_lit_as_its_drawings_say(needs_device):
     metal.no_stroke()
     metal.fill("#ffffff")
     metal.rect(0, 0, 1, 2)
-    plated = sheet(2, 2, metallic_texture=metal, roughness=1.0)
+    plated = sheet(2, 2, material=material(metallic_texture=metal, roughness=1.0))
     assert plated.material.metallic == 1.0
     shown = World(64, 64)
     shown.render(scene(plated, sun((0, 0, -1), illuminance=1500), camera(orthographic=2.0), ambient=0.0,
@@ -464,7 +468,7 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     worn = Graphics(16, 16)
     worn.clear("#00ff00")
     shown = World(32, 32)
-    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
+    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#000000"))
     assert shown.image().pixel(16, 16) == (0, 255, 0, 255)
     # Drawing further on the same graphics shows the next time the world is.
     worn.fill("#ff00ff")
@@ -476,18 +480,18 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     for colour, pixel in (("#ff00ff", (255, 0, 255, 255)), ("#00ffff", (0, 255, 255, 255))):
         other = Graphics(16, 16)
         other.clear(colour)
-        shown.render(flat(sheet(1, 1, texture=other, unlit=True), background="#000000"))
+        shown.render(flat(sheet(1, 1, material=material(texture=other, unlit=True)), background="#000000"))
         assert shown.image().pixel(16, 16) == pixel
-    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
+    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#000000"))
 
     # The scene around a drawing changes while the drawing stays, and the
     # same scene asked for again is the same frame.
     assert shown.image().pixel(1, 1) == (0, 0, 0, 255)
-    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#ff0000"))
+    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#ff0000"))
     assert shown.image().pixel(1, 1) == (255, 0, 0, 255)
     assert shown.image().pixel(1, 1) == (255, 0, 0, 255)
     assert shown.image().pixel(16, 16) == (255, 0, 255, 255)
-    shown.render(flat(sheet(1, 1, texture=worn, unlit=True), background="#000000"))
+    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#000000"))
 
     # A composition a drawing shows is a texture of the same device, so a
     # world wears a drawing that shows one: here a shader's two halves.
@@ -502,13 +506,14 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     sized.image(shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(frame.resolution.x / 255.0, 0.0, 0.0, 1.0); }"),
                 0, 0, 16, 16)
     fine = World(32, 32)
-    fine.render(flat(sheet(1, 1, texture=texture(sized, density=2), unlit=True), background="#000000"))
+    fine.render(flat(sheet(1, 1, material=material(texture=texture(sized, density=2), unlit=True)),
+                     background="#000000"))
     assert fine.image().pixel(16, 16) == (32, 0, 0, 255)
 
     # A world worn by a world is one too, and a density is pixels a unit
     # of the texture, which changes how fine it is and not where it lies.
     outer = World(32, 32)
-    outer.render(flat(sheet(2, 2, texture=texture(shown, density=2), unlit=True)))
+    outer.render(flat(sheet(2, 2, material=material(texture=texture(shown, density=2), unlit=True))))
     image = outer.image()
     assert image.pixel(12, 16) == (255, 255, 0, 255)
     assert image.pixel(20, 16) == (0, 0, 255, 255)

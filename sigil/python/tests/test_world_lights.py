@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from sigil.world import World, camera, lamp, lumens, rect_light, scene, sheet, sphere, spot, sun
+from sigil.world import World, camera, lamp, lumens, material, rect_light, scene, sheet, sphere, spot, sun
 from sigil.world.values import _linear
 
 #: The light in lux under which a white matte surface shows white.
@@ -99,7 +99,7 @@ def shown(world, *things, seen_through=camera(orthographic=2.0)):
 
 
 def test_a_rectangle_of_light_delivers_the_lux_it_is_stated_in(needs_device):
-    kept, matte, near = World(33, 33), sheet(9, 9, roughness=1.0), camera((0, 0, 3))
+    kept, matte, near = World(33, 33), sheet(9, 9, material=material(roughness=1.0)), camera((0, 0, 3))
     flat = camera(orthographic=2.0)
     for distance in (0.5, 4, 40):
         for width, height, eye in ((2, 1, near), (0.5, 3, near), (2, 1, flat)):
@@ -114,7 +114,7 @@ def test_a_rectangle_of_light_delivers_the_lux_it_is_stated_in(needs_device):
 
 
 def test_a_light_from_a_ball_is_mirrored_as_large_as_it_is(needs_device):
-    kept, ball = World(64, 64), sphere(0.9, color="black", roughness=0.1)
+    kept, ball = World(64, 64), sphere(0.9, material=material("black", roughness=0.1))
 
     def bright(light):
         return sum(part > 128 for part in shown(kept, ball, light).rgba8()[::4])
@@ -129,7 +129,7 @@ def test_a_light_from_a_ball_is_mirrored_as_large_as_it_is(needs_device):
 def test_a_rectangle_of_light_is_mirrored_as_wide_and_as_high_as_it_is_and_in_its_colour(needs_device):
     size = dict(width=1.5, height=0.5)
     light = rect_light((0, 0, 1), color="#ff0000", intensity=lumens(WHITE, 1, **size), **size)
-    image = shown(World(64, 64), sheet(9, 9, metallic=1.0, roughness=0.05), light)
+    image = shown(World(64, 64), sheet(9, 9, material=material(metallic=1.0, roughness=0.05)), light)
     lit = [image.pixel(x, y)[0] > 100 for y in range(64) for x in range(64)]
     across, up = sum(lit[32 * 64:33 * 64]), sum(lit[32::64])
     assert across > 2 * up > 16

@@ -6,7 +6,7 @@ from sigil import Session, _native, elements, sketch
 from sigil.compositor import shader, solid, stack
 from sigil.guest import Guest, publications, receiving
 from sigil.session import device
-from sigil.world import World, camera, scene, sheet
+from sigil.world import World, camera, material, scene, sheet
 
 # Blue and red change places.
 SWAPPED = """
@@ -171,7 +171,8 @@ def test_whatever_shows_a_maker_shows_a_guest(offered):
 
     def worn(self):
         world = World(96, 64)
-        world.render(scene(sheet(2, 2, texture=self.guest, unlit=True), camera(orthographic=2.0), tonemap="none"))
+        world.render(scene(sheet(2, 2, material=material(texture=self.guest, unlit=True)), camera(orthographic=2.0),
+                           tonemap="none"))
         return world
 
     with receiving():
