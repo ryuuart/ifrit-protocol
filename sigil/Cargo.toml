@@ -54,9 +54,10 @@ icu_segmenter = { version = "2.4", features = ["compiled_data"] }
 # feature reads each style value from CSS text.
 taffy = { version = "0.16.1", features = ["parse"] }
 
-# What an element's name is and holds: a map that hands out names of its own,
-# each with a generation, so that one let go never means another; and sets of
-# flags told apart by their type. Both are in the tree through others.
+# What an element's name is and holds, and what a box is: a map that hands out
+# names of its own, each with a generation, so that one let go never means
+# another; and sets of flags told apart by their type. Both are in the tree
+# through others.
 slotmap = "1.1.1"
 bitflags = "2.13.2"
 

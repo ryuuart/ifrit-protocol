@@ -43,10 +43,31 @@ for a caller that describes its boxes one property at a time:
   size, its padding or its border), those it never answered, and those given
   another parent since, a box before what it holds. A caller that asks after
   each compute reads back only what that compute moved, and nothing after a
-  compute that changed nothing. Taffy keeps no record of what a compute
-  changed, so this is a walk of the tree, comparing each box with what was
-  answered; a removed box is forgotten. A caller whose compute failed does
-  not ask, and the next answer holds what that compute moved as well.
+  compute that changed nothing. A removed box is forgotten. A caller whose
+  compute failed does not ask, and the next answer holds what that compute
+  moved as well.
+
+## How it is kept
+
+The tree is the crate's own, and Taffy's flex, grid and block algorithms,
+its caches and its rounding run over it by the traits Taffy gives for that.
+`TaffyTree`, its ready-made tree, rounds every box at every layout and says
+of none whether it moved, so what one changed text cost would grow with the
+page round it. Here three marks lead a layout, each from a box up through
+those it is in, so that a walk down enters only what leads to work:
+
+- a **change** to a box takes away what Taffy remembers of it and of the
+  boxes it is in, and only those are laid out again;
+- a box **laid out otherwise**, or placed against one that was, is rounded
+  again, and so is what stands in a box whose own corner moved, since an
+  edge is rounded where it falls in the root;
+- a box whose **rounded** layout came out another is noted until `changed`
+  answers it.
+
+So a layout costs by the boxes it works out and by what each of them holds,
+and not by the tree. A tree after any edits stands as one made afresh does.
+One that has a part of it laid out by itself, by a `compute` whose root is
+in another box, lays that part out again in its place the next time.
 
 ## Boundary
 
@@ -75,5 +96,7 @@ caller is `sigil-elements`, which knows both.
 - A content is asked its size and not its baseline, so a leaf aligned by
   its baseline stands on its bottom edge. A flex column has the baseline
   of its first child, which is how a caller says where one is.
+- A `Boxes` stays on the thread it was made on: a length in Taffy's style
+  may hold an address, so the style is not `Send`.
 - `display` is `flex`, `grid`, `block` or `none`. There is no inline
   layout: text is a leaf measured by the caller.

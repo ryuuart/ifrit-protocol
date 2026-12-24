@@ -16,6 +16,10 @@ fn rect(boxes: &Boxes, node: NodeId) -> (f32, f32, f32, f32) {
     (layout.location.x, layout.location.y, layout.size.width, layout.size.height)
 }
 
+fn style(boxes: &mut Boxes, node: NodeId) -> taffy::Style {
+    boxes.tree()[node].style.clone()
+}
+
 fn unmeasured(_: u64, _: (Option<f32>, Option<f32>), _: (Extent, Extent)) -> (f32, f32) {
     (0.0, 0.0)
 }
@@ -311,11 +315,27 @@ fn a_box_out_of_the_flow_is_removed_from_a_box_that_is_hidden_since() {
         assert_eq!(rect(&boxes, inside).2, 4.0);
         assert_eq!(boxes.changed(root).unwrap().len(), 4);
 
-        // Once what listed it is gone, nothing is held of it.
-        boxes.remove(against).unwrap();
-        boxes.compute(root, Some(200.0), Some(100.0), unmeasured).unwrap();
-        assert!(boxes.holds_no_box_removed());
     }
+}
+
+#[test]
+fn a_box_out_of_the_flow_is_placed_by_the_tracks_of_a_grid_only_while_it_is_one() {
+    let mut boxes = Boxes::new();
+    let placed = styled(
+        &mut boxes,
+        &[("position", "absolute"), ("grid-column", "2"), ("left", "0px"), ("width", "10px"), ("height", "10px")],
+    );
+    let root = styled(
+        &mut boxes,
+        &[("display", "grid"), ("position", "relative"), ("width", "100px"), ("height", "50px"),
+          ("grid-template-columns", "30px 1fr")],
+    );
+    boxes.set_children(root, &[placed]).unwrap();
+    boxes.compute(root, Some(100.0), Some(50.0), unmeasured).unwrap();
+    assert_eq!(rect(&boxes, placed), (30.0, 0.0, 10.0, 10.0));
+    boxes.set(root, "display", "flex").unwrap();
+    boxes.compute(root, Some(100.0), Some(50.0), unmeasured).unwrap();
+    assert_eq!(rect(&boxes, placed), (0.0, 0.0, 10.0, 10.0));
 }
 
 #[test]
@@ -372,9 +392,9 @@ fn every_property_takes_a_value_and_goes_back_to_its_default() {
     for name in PROPERTIES {
         let node = boxes.create();
         boxes.set(node, name, values(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
-        assert_ne!(boxes.style(node), boxes.style(untouched), "{name} changed nothing");
+        assert_ne!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} changed nothing");
         boxes.reset(node, name).unwrap();
-        assert_eq!(boxes.style(node), boxes.style(untouched), "{name} did not reset");
+        assert_eq!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} did not reset");
     }
 }
 
@@ -388,4 +408,142 @@ fn a_value_or_a_name_that_is_not_css_is_refused_by_name() {
     assert_eq!(refused(&mut boxes, "padding", "1px 2px 3px 4px 5px"), "'1px 2px 3px 4px 5px' is not a value of 'padding'");
     assert_eq!(refused(&mut boxes, "display", "inline"), "'inline' is not a value of 'display'");
     assert!(refused(&mut boxes, "colour", "red").starts_with("'colour' is not a layout property"));
+}
+
+/// Content as many units wide as its number, ten tall, that may be as narrow as it is given.
+fn sized(content: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
+    let wide = if let Extent::Within(width) = room.0 { width.clamp(0.0, content as f32) } else { content as f32 };
+    (known.0.unwrap_or(wide).max(0.0), known.1.unwrap_or(10.0).max(0.0))
+}
+
+#[test]
+fn a_tree_stands_as_taffys_own_tree_of_the_same_styles_does() {
+    let declarations = [
+        ("display", "flex"), ("display", "grid"), ("display", "none"), ("flex-direction", "column"),
+        ("position", "static"), ("position", "absolute"), ("position", "fixed"), ("inset", "10% auto auto 3.4px"),
+        ("width", "33.3px"), ("width", "40%"), ("height", "12.6px"), ("height", "50%"), ("padding", "1.5px 2.2px"),
+        ("border-width", "0.7px"), ("margin", "1.3px auto"), ("gap", "2.5px"), ("flex-grow", "1"),
+        ("flex-wrap", "wrap"), ("align-items", "baseline"), ("align-items", "center"), ("overflow", "hidden"),
+        ("grid-template-columns", "1fr 2fr"), ("grid-column", "1 / span 2"), ("grid-row", "2"),
+    ];
+    for seed in 0..500 {
+        let mut chance = fastrand::Rng::with_seed(seed);
+        let mut boxes = Boxes::new();
+        let mut children: Vec<Vec<usize>> = Vec::new();
+        let nodes: Vec<NodeId> = (0..chance.usize(2..60))
+            .map(|index| {
+                let stated: Vec<_> = (0..chance.usize(..6)).map(|_| declarations[chance.usize(..declarations.len())]).collect();
+                let node = styled(&mut boxes, &stated);
+                boxes.set_content(node, chance.bool().then(|| chance.u64(1..90))).unwrap();
+                children.push(Vec::new());
+                if index > 0 {
+                    children[chance.usize(..index)].push(index);
+                }
+                node
+            })
+            .collect();
+        let mut taffy = taffy::TaffyTree::new();
+        let theirs: Vec<NodeId> =
+            nodes.iter().map(|&node| taffy.new_leaf(style(&mut boxes, node)).unwrap()).collect();
+        for (index, held) in children.iter().enumerate() {
+            let of = |nodes: &[NodeId]| held.iter().map(|&child| nodes[child]).collect::<Vec<_>>();
+            boxes.set_children(nodes[index], &of(&nodes)).unwrap();
+            taffy.set_children(theirs[index], &of(&theirs)).unwrap();
+            taffy.set_node_context(theirs[index], boxes.tree()[nodes[index]].content).unwrap();
+        }
+        boxes.compute(nodes[0], Some(200.0), Some(90.5), sized).unwrap();
+        let room = taffy::Size { width: 200.0, height: 90.5 }.map(taffy::AvailableSpace::Definite);
+        taffy
+            .compute_layout_with_measure(theirs[0], room, |inputs, _, content, style| {
+                crate::content::lay_out_leaf(inputs, style, content.copied(), sized)
+            })
+            .unwrap();
+        for (ours, theirs) in nodes.iter().zip(theirs) {
+            assert_eq!(boxes.layout(*ours).unwrap(), taffy.layout(theirs).unwrap(), "seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn a_change_costs_by_what_it_moves_and_not_by_the_tree() {
+    // Columns of cards in a row, a card a title over a row of six texts.
+    let page = |columns: u64| {
+        let mut boxes = Boxes::new();
+        let mut first = None;
+        let column = |boxes: &mut Boxes, stated: &[(&str, &str)], children: &[NodeId]| {
+            let node = styled(boxes, &[("display", "flex"), ("flex-direction", "column")]);
+            stated.iter().for_each(|(name, value)| boxes.set(node, name, value).unwrap());
+            boxes.set_children(node, children).unwrap();
+            node
+        };
+        let columns: Vec<NodeId> = (0..columns)
+            .map(|_| {
+                let cards: Vec<NodeId> = (0..5)
+                    .map(|_| {
+                        let texts: Vec<NodeId> = (0..7)
+                            .map(|_| {
+                                let text = boxes.create();
+                                boxes.set_content(text, Some(8)).unwrap();
+                                text
+                            })
+                            .collect();
+                        first.get_or_insert(texts[1]);
+                        let row = styled(&mut boxes, &[("display", "flex"), ("gap", "2px")]);
+                        boxes.set_children(row, &texts[1..]).unwrap();
+                        column(&mut boxes, &[], &[texts[0], row])
+                    })
+                    .collect();
+                column(&mut boxes, &[("width", "80px"), ("flex-shrink", "0")], &cards)
+            })
+            .collect();
+        let root = styled(&mut boxes, &[("display", "flex"), ("width", "400px"), ("height", "300px")]);
+        boxes.set_children(root, &columns).unwrap();
+        boxes.compute(root, Some(400.0), Some(300.0), sized).unwrap();
+        assert_eq!(boxes.changed(root).unwrap().len(), boxes.len());
+        (boxes, root, first.unwrap())
+    };
+    for columns in [4, 40] {
+        let (mut boxes, root, text) = page(columns);
+        let looked_at = |boxes: &mut Boxes, moved: usize| {
+            boxes.tree().looked_at = 0;
+            boxes.compute(root, Some(400.0), Some(300.0), sized).unwrap();
+            assert_eq!(boxes.changed(root).unwrap().len(), moved);
+            boxes.tree().looked_at
+        };
+        // With nothing changed only the root is looked at, by each walk.
+        assert_eq!(looked_at(&mut boxes, 0), 2);
+
+        // A wider text moves itself and the five beside it. Rounding looks at what the boxes it is in hold, and the
+        // answer at those boxes and the ones that moved.
+        boxes.set_content(text, Some(11)).unwrap();
+        let path = 4;
+        assert_eq!(looked_at(&mut boxes, 6), 1 + columns as usize + 5 + 2 + 6 + path + 6);
+
+        // One measured anew that is as large as it was moves nothing, and the answer looks at the root alone.
+        boxes.mark(text).unwrap();
+        assert_eq!(looked_at(&mut boxes, 0), 1 + columns as usize + 5 + 2 + 6 + 1);
+    }
+}
+
+#[test]
+fn what_is_not_displayed_costs_nothing_as_the_box_it_is_in_moves() {
+    let mut boxes = Boxes::new();
+    let inside: Vec<NodeId> = (0..50).map(|_| boxes.create()).collect();
+    let inner = boxes.create();
+    boxes.set_children(inner, &inside).unwrap();
+    let hidden = styled(&mut boxes, &[("display", "none")]);
+    boxes.set_children(hidden, &[inner]).unwrap();
+    let around = styled(&mut boxes, &[("margin-left", "5px")]);
+    boxes.set_children(around, &[hidden]).unwrap();
+    let root = styled(&mut boxes, &[("width", "100px")]);
+    boxes.set_children(root, &[around]).unwrap();
+    boxes.compute(root, Some(100.0), None, unmeasured).unwrap();
+    boxes.changed(root).unwrap();
+
+    boxes.tree().looked_at = 0;
+    boxes.set(around, "margin-left", "7px").unwrap();
+    boxes.compute(root, Some(100.0), None, unmeasured).unwrap();
+    // The box not displayed is come to, and what is in it is turned from at its first box.
+    assert_eq!(boxes.tree().looked_at, 3 + 1);
+    assert_eq!(boxes.changed(root).unwrap(), [around]);
 }

@@ -3963,7 +3963,9 @@ dependencies = [
 name = "sigil-layout"
 version = "0.1.0"
 dependencies = [
+ "fastrand",
  "sigil-core",
+ "slotmap",
  "taffy",
 ]
 
