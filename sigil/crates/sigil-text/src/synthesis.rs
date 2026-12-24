@@ -5,10 +5,14 @@
 //! The font library says which run needs either. How far each goes is said
 //! here.
 
-use parley::StyleProperty;
+use std::ops::Range;
+
+use parley::{FontContext, FontFamilyName, FontWeight, FontWidth, StyleProperty, fontique};
 use sigil_picture::kurbo::Affine;
 
 use crate::paragraph::Ink;
+use crate::settings::stretches;
+use crate::{Paragraph, Partial, Style};
 
 /// Which way the letters of a face stand. The names are those of the CSS
 /// `font-style` property.
@@ -52,7 +56,8 @@ impl FontStyle {
 pub struct FontSynthesis {
     /// A bold, from a lighter face.
     pub weight: bool,
-    /// An italic or an oblique, from an upright face.
+    /// An italic or an oblique, from an upright face. An oblique that is not
+    /// made up is the italic of a family that has one.
     pub style: bool,
 }
 
@@ -64,6 +69,67 @@ impl Default for FontSynthesis {
     fn default() -> Self {
         Self { weight: true, style: true }
     }
+}
+
+impl Paragraph {
+    /// The style its faces are looked for in, over the whole text and then over
+    /// each stretch of it, where that is another than a style states: an italic
+    /// for an oblique that is not to be made up, in families that have no other
+    /// face that leans.
+    ///
+    /// workaround: Parley looks for a face as though a slant may always be made
+    /// up, and so finds the upright one for an oblique beside an italic.
+    pub(crate) fn styles_found(&self, context: &mut FontContext) -> Vec<(Option<Range<usize>>, FontStyle)> {
+        let is_kept = |synthesis: FontSynthesis| !synthesis.style;
+        if !is_kept(self.style.font_synthesis) && !self.spans.iter().any(|span| span.style.font_synthesis.is_some_and(is_kept)) {
+            return Vec::new();
+        }
+        let mut found = vec![(None, found_as(&self.style, context))];
+        let has_say = |partial: &Partial| {
+            partial.font_style.is_some()
+                || partial.font_synthesis.is_some()
+                || partial.family.is_some()
+                || partial.stretch.is_some()
+                || partial.weight.is_some()
+        };
+        let whole = |range: &Range<usize>| self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end);
+        for (range, ()) in stretches(&self.spans, self.text.len(), (), has_say, |(), _, _| {}) {
+            if whole(&range) {
+                let (style, _) = self.style_of(&range, self.spans.len());
+                found.push((Some(range), found_as(&style, context)));
+            }
+        }
+        found
+    }
+}
+
+/// The style a face for text in `style` is looked for in. The first of its
+/// families that has a face that leans, or can be made to by an axis, says.
+fn found_as(style: &Style, context: &mut FontContext) -> FontStyle {
+    if style.font_synthesis.style || !matches!(style.font_style, FontStyle::Oblique(degrees) if degrees != 0.0) {
+        return style.font_style;
+    }
+    let collection = &mut context.collection;
+    let asked = fontique::FontStyle::Oblique(Some(style.font_style.degrees()));
+    for name in FontFamilyName::parse_css_list(&style.family).map_while(Result::ok) {
+        let families: Vec<_> = match name {
+            FontFamilyName::Named(name) => collection.family_id(&name).into_iter().collect(),
+            FontFamilyName::Generic(generic) => collection.generic_families(generic).collect(),
+        };
+        for family in families.into_iter().filter_map(|id| collection.family(id)) {
+            let face = family.match_font(FontWidth::from_ratio(style.stretch), asked, FontWeight::new(style.weight), false);
+            let Some(face) = face else {
+                continue;
+            };
+            if face.style() == fontique::FontStyle::Italic {
+                return FontStyle::Italic;
+            }
+            if face.style() != fontique::FontStyle::Normal || face.has_slant_axis() || face.has_italic_axis() {
+                return style.font_style;
+            }
+        }
+    }
+    style.font_style
 }
 
 /// What slants the glyphs of `run`, each about its own origin, where its
@@ -101,7 +167,7 @@ mod tests {
 
     use crate::testing::{SANS, fonts};
     use super::*;
-    use crate::{Layout, Paragraph, Partial, Span, Style};
+    use crate::{Fonts, Layout, Span};
 
     fn set(text: &str, style: Style) -> Layout {
         Paragraph::new(text, Style { family: SANS.into(), size: 100.0, ..style }).layout(&mut fonts())
@@ -178,6 +244,76 @@ mod tests {
         };
         assert_eq!(varied(FontSynthesis::NONE), varied(FontSynthesis::default()));
         assert!(!varied(FontSynthesis::NONE)[0].0.is_empty());
+    }
+
+    /// Two faces in the family `Leaning`: the upright one of [`SANS`] and one
+    /// that says it is an italic.
+    fn with_an_italic() -> Fonts {
+        let face = |file: &str| std::fs::read(format!("{}/../../assets/fonts/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut italic = face("Optical.ttf");
+        // The lowest bit of `fsSelection` in the table called OS/2.
+        let table = skrifa::FontRef::new(&italic).unwrap().table_directory().table_records().iter()
+            .find(|table| table.tag() == skrifa::Tag::new(b"OS/2")).unwrap().offset() as usize;
+        italic[table + 63] |= 1;
+        let mut fonts = fonts();
+        for bytes in [face("Sans.ttf"), italic] {
+            fonts.register(bytes, Some("Leaning")).unwrap();
+        }
+        fonts
+    }
+
+    /// Whether each run of `own` is in the italic of [`with_an_italic`], and how
+    /// far it is slanted besides.
+    fn leaning(own: &Paragraph) -> Vec<(bool, f64)> {
+        let mut fonts = with_an_italic();
+        let sans = Paragraph::new("n", Style { family: "Leaning".into(), ..Style::default() }).layout(&mut fonts);
+        let layout = own.layout(&mut fonts);
+        let is_upright = |run: &crate::Run| run.glyphs.font.data.as_ref() == sans.runs[0].glyphs.font.data.as_ref();
+        layout.runs.iter().zip(made(&layout)).map(|(run, (_, slant, _))| (!is_upright(run), slant)).collect()
+    }
+
+    #[test]
+    fn an_oblique_that_is_not_made_up_is_the_italic_of_a_family_that_has_one() {
+        let kept = FontSynthesis { style: false, weight: true };
+        let of = |family: &str, font_style, font_synthesis| {
+            let style = Style { family: family.into(), font_style, font_synthesis, ..Style::default() };
+            leaning(&Paragraph::new("n", style))
+        };
+        let slanted = -14.0_f64.to_radians().tan();
+        for family in ["Leaning", "'Leaning', serif", "'Not Here', 'Leaning'"] {
+            assert_eq!(of(family, FontStyle::OBLIQUE, kept), [(true, 0.0)], "{family}");
+        }
+        assert_eq!(of("Leaning", FontStyle::Oblique(-8.0), kept), [(true, 0.0)]);
+        assert_eq!(of("Leaning", FontStyle::Italic, kept), [(true, 0.0)]);
+        // One that leans by nothing is upright, and one that is made up is the
+        // upright face slanted.
+        assert_eq!(of("Leaning", FontStyle::Oblique(0.0), kept), [(false, 0.0)]);
+        let made_up = of("Leaning", FontStyle::OBLIQUE, FontSynthesis::default());
+        assert!(!made_up[0].0 && (made_up[0].1 - slanted).abs() < 1e-6, "{made_up:?}");
+        // A family that is named after one with no italic has its own.
+        let two = format!("'{}', 'Leaning'", crate::testing::HAN);
+        assert_eq!(of(&two, FontStyle::OBLIQUE, kept), [(true, 0.0)]);
+        // A face with an axis for it leans as far as it is asked to.
+        let varied = |font_synthesis| {
+            let style = Style { family: "'Sigil Instrument Oblique', 'Leaning'".into(), font_style: FontStyle::Oblique(6.0), font_synthesis, ..Style::default() };
+            made(&Paragraph::new("n", style).layout(&mut with_an_italic()))
+        };
+        assert_eq!(varied(kept), varied(FontSynthesis::default()));
+    }
+
+    #[test]
+    fn a_span_that_is_not_made_up_is_in_the_italic_and_one_within_it_may_be_made_up() {
+        let part = |range, style| Span { range, style };
+        let own = Paragraph {
+            spans: vec![
+                part(1..5, Partial { font_style: Some(FontStyle::OBLIQUE), ..Partial::default() }),
+                part(2..3, Partial { font_synthesis: Some(FontSynthesis::default()), ..Partial::default() }),
+                part(4..5, Partial { font_style: Some(FontStyle::Normal), ..Partial::default() }),
+            ],
+            ..Paragraph::new("nnnnnn", Style { family: "Leaning".into(), font_synthesis: FontSynthesis::NONE, ..Style::default() })
+        };
+        let found: Vec<_> = leaning(&own).into_iter().map(|(italic, slant)| (italic, slant != 0.0)).collect();
+        assert_eq!(found, [(false, false), (true, false), (false, true), (true, false), (false, false)]);
     }
 
     #[test]

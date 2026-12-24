@@ -740,6 +740,7 @@ impl Paragraph {
             move |between: parley::LineBreakContext| kept_together(&kinsoku, between.before, between.after).then_some(false);
         let raises = self.raises(context, scratch);
         let boxes = self.raised_boxes(&raises, context, scratch);
+        let styles_found = self.styles_found(context);
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
         if !self.kinsoku.is_empty() || self.text.contains([JOINER, OBJECT]) {
             builder.set_line_break_override(Some(&kept_together));
@@ -760,6 +761,12 @@ impl Paragraph {
                 continue;
             }
             push_partial(&span.style, index, Ink::of(&self.style), |property| builder.push(property, start..end));
+        }
+        for (range, font_style) in styles_found {
+            match range {
+                None => builder.push_default(font_style.property()),
+                Some(range) => builder.push(font_style.property(), range),
+            }
         }
         self.push_settings(|property, range| match range {
             None => builder.push_default(property),
