@@ -477,6 +477,7 @@ def test_a_save_that_fails_leaves_what_was_there(tmp_path):
     mixed = [*frames(1), *frames(1, size=(32, 32))]
     for pictures, problem, words in (
         (breaks(), LookupError, "no more"), ([], ValueError, "given no frame"), (["a frame"], TypeError, "'a frame'"),
+        ([None], TypeError, "a video is saved from images, or from frames .* not None"),
         (mixed, ValueError, "64 by 48 pixels, was refused"), (frames(1, size=(33, 32)), ValueError, "cannot be written as asked"),
     ):
         with pytest.raises(problem, match=words):
