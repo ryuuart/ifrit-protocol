@@ -18,7 +18,7 @@ use crate::standing::JOINER;
 use crate::{
     Block, FontSmooth, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
     OverflowWrap, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
-    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WordBreak, Wrap, WritingMode, inline, unicode,
+    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, inline, unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -145,6 +145,8 @@ pub struct Style {
     pub overflow_wrap: OverflowWrap,
     /// Whether lines are broken for want of room.
     pub text_wrap_mode: TextWrapMode,
+    /// What becomes of the white space of the text.
+    pub white_space_collapse: WhiteSpaceCollapse,
     /// How the characters of a column stand.
     pub text_orientation: TextOrientation,
     /// Which characters of a column are set across it in the room of one.
@@ -192,6 +194,7 @@ impl Default for Style {
             word_break: WordBreak::Normal,
             overflow_wrap: OverflowWrap::Normal,
             text_wrap_mode: TextWrapMode::Wrap,
+            white_space_collapse: WhiteSpaceCollapse::Preserve,
             text_orientation: TextOrientation::Mixed,
             text_combine_upright: TextCombineUpright::None,
             font_smooth: FontSmooth::Auto,
@@ -236,6 +239,7 @@ impl Style {
             word_break,
             overflow_wrap,
             text_wrap_mode,
+            white_space_collapse,
             text_orientation,
             text_combine_upright,
             font_smooth,
@@ -275,6 +279,7 @@ pub struct Partial {
     pub word_break: Option<WordBreak>,
     pub overflow_wrap: Option<OverflowWrap>,
     pub text_wrap_mode: Option<TextWrapMode>,
+    pub white_space_collapse: Option<WhiteSpaceCollapse>,
     pub text_orientation: Option<TextOrientation>,
     pub text_combine_upright: Option<TextCombineUpright>,
     pub font_smooth: Option<FontSmooth>,
@@ -558,7 +563,7 @@ impl Paragraph {
             if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
                 sigil_core::report_once(
                     "text",
-                    "a span that starts or ends inside a character is not applied",
+                    SPLITS_A_CHARACTER,
                 );
                 continue;
             }
@@ -612,6 +617,9 @@ impl Paragraph {
     }
 }
 
+/// What is reported of a span whose bytes are not those of whole characters.
+pub(crate) const SPLITS_A_CHARACTER: &str = "a span that starts or ends inside a character is not applied";
+
 /// Pushes every property of `style` but the settings
 /// [`Paragraph::push_settings`] works out.
 fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)) {
@@ -628,6 +636,7 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(style.word_break.property());
     push(style.overflow_wrap.property());
     push(style.text_wrap_mode.property());
+    push(style.white_space_collapse.property());
     push(StyleProperty::Brush(Ink { color: style.color, span: None, smooth: style.font_smooth }));
 }
 
@@ -679,6 +688,9 @@ fn push_partial<'a>(
     }
     if let Some(text_wrap_mode) = partial.text_wrap_mode {
         push(text_wrap_mode.property());
+    }
+    if let Some(white_space_collapse) = partial.white_space_collapse {
+        push(white_space_collapse.property());
     }
     if let Some(color) = partial.color {
         push(StyleProperty::Brush(Ink { color, span: Some(index), smooth }));

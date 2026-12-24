@@ -24,6 +24,7 @@ use sigil_core::Color;
 use crate::Kinsoku;
 use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
+use crate::rewriting::Rewritten;
 use crate::wrap::{Piece, pieces};
 use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify, VerticalAlign};
 
@@ -210,6 +211,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         word_break,
         overflow_wrap,
         text_wrap_mode,
+        white_space_collapse,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
@@ -229,7 +231,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
-        (*word_break, *overflow_wrap, *text_wrap_mode),
+        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse),
         (*font_variant_position, lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
     )
 }
@@ -256,6 +258,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         word_break,
         overflow_wrap,
         text_wrap_mode,
+        white_space_collapse,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
@@ -278,7 +281,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
-        (*word_break, *overflow_wrap, *text_wrap_mode),
+        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse),
         (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
 }
@@ -516,13 +519,15 @@ impl Fonts {
 /// Set in other fonts it holds its text shaped in those instead.
 pub struct ShapedParagraph {
     paragraph: Paragraph,
+    /// The paragraph as it is set, where that is otherwise than it is written.
+    rewritten: Option<Rewritten>,
     hand: Hand,
 }
 
 impl ShapedParagraph {
     /// `paragraph`, with nothing shaped until it is first set or measured.
     pub fn new(paragraph: Paragraph) -> Self {
-        Self { paragraph, hand: Hand::default() }
+        Self { rewritten: paragraph.rewritten(), paragraph, hand: Hand::default() }
     }
 
     /// The paragraph, whose `width` is the one it was last set or measured
@@ -535,12 +540,22 @@ impl ShapedParagraph {
     /// sets one of that width.
     pub fn layout(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Layout {
         self.paragraph.width = width;
-        self.paragraph.layout_held(&mut self.hand, fonts)
+        match &mut self.rewritten {
+            None => self.paragraph.layout_held(&mut self.hand, fonts),
+            Some(own) => {
+                own.paragraph.width = width;
+                let set = own.paragraph.layout_held(&mut self.hand, fonts);
+                own.authored(set)
+            }
+        }
     }
 
     /// The paragraph set into `flow`, as [`Paragraph::layout_in`] sets it.
     pub fn layout_in(&mut self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.paragraph.layout_in_held(&mut self.hand, fonts, flow)
+        match &self.rewritten {
+            None => self.paragraph.layout_in_held(&mut self.hand, fonts, flow),
+            Some(own) => own.authored(own.paragraph.layout_in_held(&mut self.hand, fonts, flow)),
+        }
     }
 
     /// The width and the height [`ShapedParagraph::layout`] would answer at
@@ -557,7 +572,13 @@ impl ShapedParagraph {
     /// not at the end of a line what its face shapes there.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
         self.paragraph.width = width;
-        self.paragraph.measure_held(&mut self.hand, fonts)
+        match &mut self.rewritten {
+            None => self.paragraph.measure_held(&mut self.hand, fonts),
+            Some(own) => {
+                own.paragraph.width = width;
+                own.paragraph.measure_held(&mut self.hand, fonts)
+            }
+        }
     }
 
     /// The size of the paragraph made as narrow as it goes, and along a column
@@ -587,10 +608,12 @@ impl ShapedParagraph {
     /// How long the longest line is, its indent included, with a line for
     /// every part that is not broken.
     fn widest_part(&mut self, fonts: &mut Fonts) -> f32 {
-        let set = self.layout(Some(0.0), fonts);
+        let own = self.rewritten.as_ref().map_or(&self.paragraph, |own| &own.paragraph);
+        let own = Paragraph { width: Some(0.0), ..own.clone() };
+        let set = own.layout_held(&mut self.hand, fonts);
         let long = |line: &crate::Line| {
             let length = if set.vertical { line.bottom - line.top } else { line.width - line.hung };
-            length + self.paragraph.indent_at(line.text.start)
+            length + own.indent_at(line.text.start)
         };
         set.lines.iter().map(long).fold(0.0, f32::max)
     }

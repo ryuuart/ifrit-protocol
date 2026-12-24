@@ -121,7 +121,7 @@ impl<'a> Stated<'a> {
 /// picks are the same, in order, each with what `lay`, given each of those
 /// spans' place and style in the order the spans are given, makes of
 /// `whole`. A stretch no such span covers is left out.
-pub(super) fn stretches<'a, T: Copy>(
+pub(crate) fn stretches<'a, T: Copy>(
     spans: &'a [Span],
     length: usize,
     whole: T,

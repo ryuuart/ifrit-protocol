@@ -340,8 +340,34 @@ of the CSS properties:
   `Anywhere` is that the width of a character.
 - **`text_wrap_mode`**: with `Nowrap` a line breaks only where the text says.
 
+- **`white_space_collapse`**: what becomes of the white space, below.
+
 `ShapedParagraph::least_size` is the size of a paragraph made as narrow as it
 goes, which is as wide as the widest part of it that is not broken within.
+
+## White space
+
+A text is a string of its author's, so its spaces and its tabs are set and its
+breaks end paragraphs. That is `WhiteSpaceCollapse::Preserve`, the default here
+where the initial value in CSS is `collapse`. Under `Collapse` any run of white
+space is one space, and a break of the source is part of it, for text that is
+written over several lines in a source file; under `PreserveBreaks` the breaks
+are kept and end paragraphs. White space that collapses leaves nothing at the
+start or the end of a line. A break of the source between two characters of
+Chinese or Japanese is no space at all, and nor is one beside a zero-width space.
+A box counts as a letter does. The space that stays is of the style and of the
+byte its run starts at, and everything a layout says is of the text as it was
+written, white space that is left out being of the line before it.
+
+White space that is kept hangs past the end of a line, but with
+`WhiteSpaceCollapse::BreakSpaces`, which has every space take its room and lets
+a line break after each, and where the lines do not wrap.
+
+The values of the CSS `white-space` property are each a pair of this and
+`text_wrap_mode`: `normal` is `Collapse` and `Wrap`, `nowrap` is `Collapse` and
+`Nowrap`, `pre` is `Preserve` and `Nowrap`, `pre-wrap` is `Preserve` and `Wrap`,
+`pre-line` is `PreserveBreaks` and `Wrap`, and `break-spaces` is `BreakSpaces`
+and `Wrap`.
 
 ## Indents and limits
 

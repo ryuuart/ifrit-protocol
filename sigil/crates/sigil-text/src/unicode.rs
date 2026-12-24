@@ -3,8 +3,8 @@
 //! stands in a vertical column, and whether one is white space or ends its
 //! line. Positions are byte offsets into the text.
 
-use icu_properties::CodePointMapData;
-use icu_properties::props::{GeneralCategory, LineBreak, Script, VerticalOrientation};
+use icu_properties::{CodePointMapData, CodePointSetData};
+use icu_properties::props::{EmojiPresentation, GeneralCategory, LineBreak, Script, VerticalOrientation};
 use icu_properties::script::ScriptWithExtensions;
 use icu_segmenter::options::LineBreakOptions;
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
@@ -108,6 +108,11 @@ pub(crate) fn is_white_space(character: char) -> bool {
             GeneralCategory::SpaceSeparator | GeneralCategory::LineSeparator | GeneralCategory::ParagraphSeparator
         ),
     }
+}
+
+/// Whether a character is an emoji where nothing says how it is shown.
+pub(crate) fn is_emoji(character: char) -> bool {
+    CodePointSetData::new::<EmojiPresentation>().contains(character)
 }
 
 /// Whether a character keeps a box beside it on its line: one that holds the

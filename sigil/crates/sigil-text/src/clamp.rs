@@ -26,10 +26,13 @@ impl Paragraph {
     /// Vertical text is set the same way and then stood on end, so
     /// `width` is how long its columns may be.
     pub fn layout(&self, fonts: &mut Fonts) -> Layout {
-        self.layout_held(&mut Hand::default(), fonts)
+        match self.rewritten() {
+            None => self.layout_held(&mut Hand::default(), fonts),
+            Some(own) => own.authored(own.paragraph.layout_held(&mut Hand::default(), fonts)),
+        }
     }
 
-    /// [`Paragraph::layout`] of the text in `hand`.
+    /// [`Paragraph::layout`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_held(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
         let mut layout =
             if self.writing_mode.is_vertical() { self.columns(hand, fonts) } else { self.clamped(hand, fonts, None) };
@@ -71,10 +74,13 @@ impl Paragraph {
     /// whatever its `writing_mode`. The text is shaped once in `fonts` and
     /// kept, as [`Paragraph::layout`] keeps it.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.layout_in_held(&mut Hand::default(), fonts, flow)
+        match self.rewritten() {
+            None => self.layout_in_held(&mut Hand::default(), fonts, flow),
+            Some(own) => own.authored(own.paragraph.layout_in_held(&mut Hand::default(), fonts, flow)),
+        }
     }
 
-    /// [`Paragraph::layout_in`] of the text in `hand`.
+    /// [`Paragraph::layout_in`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_in_held(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let mut layout = self.clamped(hand, fonts, Some(flow));
         self.decorate(&mut layout, fonts);
