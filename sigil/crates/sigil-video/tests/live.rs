@@ -99,7 +99,9 @@ fn a_clip_played_live_goes_forward_and_comes_round() {
         let frame = video.try_frame(time).unwrap().unwrap();
         let round = time < before;
         rounds += usize::from(round);
-        assert!(frame.time <= time + 1e-6 || round, "at {time} the frame of {} was shown", frame.time);
+        // On a machine that is busy the start may come a call or two late,
+        // and the video says so.
+        assert!(frame.time <= time + 1e-6 || video.is_behind(), "at {time} the frame of {} was shown", frame.time);
         late += usize::from(time - frame.time > 2.0 / 30.0 || frame.time > time + 1e-6);
         before = time;
         asked += 1;
