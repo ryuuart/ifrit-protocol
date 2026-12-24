@@ -8,7 +8,7 @@ import weakref
 import pytest
 
 from sigil import sketch
-from sigil.elements import Shadow, Span, Tree, box, rule, span, text
+from sigil.elements import BoxLayout, Shadow, Span, Tree, box, rule, span, text
 from sigil.painter import Painter
 from sigil.session import Session
 
@@ -438,6 +438,48 @@ def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood_whether_or
         shown(shown(tree, [above], 0.0), [above], 0.5)
         found.append(placed.bounds)
     assert found == [(0, 30, 20, 10)] * 2
+
+
+class Ordered(BoxLayout):
+    """Boxes that note each time an element's children are given to them in order."""
+
+    def __init__(self):
+        super().__init__()
+        self.orders = []
+
+    def ordered(self, placed):
+        self.orders.append(len(placed.children))
+        super().ordered(placed)
+
+
+def test_a_thousand_elements_that_have_left_in_one_frame_are_taken_out_with_one_order():
+    tree = Tree(100, 100, layout=Ordered())
+    stays = box(box(key="stays", height=4), key="other")
+
+    def described(count):
+        rows = [box(box(key=("inside", index), height=1), key=index, height=1, transition="opacity 1s", ending_style={"opacity": 0})
+                for index in range(count)]
+        return [box(rows, key="list", height=20), stays]
+
+    shown(tree, described(1000), 0)
+    shown(tree, described(0), 1)
+    assert len(tree.find("list").children) == 1000 and tree.find(7) is None is tree.find(("inside", 7))
+    tree.layout.orders.clear()
+    tree.update(3)
+    assert tree.layout.orders == [0] and len(tree) == 4
+    assert [child.key for child in tree.root.children] == ["list", "other"] and tree.bounds("stays")[1] == 20
+
+
+def test_an_element_and_one_in_it_that_have_left_in_the_same_frame_go_together():
+    tree = Tree(100, 100)
+    leaves = dict(transition="opacity 1s", ending_style={"opacity": 0})
+    held = lambda *inside: box(box(*inside, key="outer", **leaves), key="page")
+    shown(tree, held(box(key="inner", height=4, **leaves), box(key="late", height=4, **leaves)), 0)
+    shown(tree, held(box(key="late", height=4, **leaves)), 1)
+    shown(tree, box(key="page"), 1)
+    assert len(tree) == 5
+    tree.update(2)
+    assert len(tree) == 2 and tree.find("page").children == []
 
 
 def test_an_ending_style_says_how_the_element_changes_as_it_leaves():

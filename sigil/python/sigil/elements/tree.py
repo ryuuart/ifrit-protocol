@@ -49,6 +49,7 @@ from .drawing import Drawing
 from .element import Element, _Following as _Followed, box
 from .following import Following, holds, refused
 from .ink import CURRENT
+from .keyed import Keyed
 from .kind import TEXT
 from .layout import BoxLayout, Layout
 from .placed import Place, Placed
@@ -104,9 +105,8 @@ class Tree:
         self._rem = self._size
         self._root: Placed | None = None
         self._mounted: dict[int, Placed] = {}
-        # The first element with each key, in the tree's order, or ``None``
-        # when something was mounted, let go or reordered since it was made.
-        self._by_key: dict | None = None
+        # The mounted elements by their keys, those leaving left out.
+        self._keyed = Keyed()
         # The time last told, in seconds, or ``None`` before the first.
         self._time: float | None = None
         # The elements with something held or changing, or leaving; and
@@ -227,7 +227,7 @@ class Tree:
         ``error``, the reason they are let go.
         """
         mounted = self._mounted
-        self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
+        self._mounted, self._root, self._keyed, self._offsets, self._stale = {}, None, Keyed(), set(), True
         self._unlocated, self._watched, self._live, self._moving = {}, set(), None, {}
         self._counts = self.counts
         self._drawing = Drawing(self)
@@ -288,6 +288,7 @@ class Tree:
                     element = self._follow(placed, element)
                     placed.element, placed.own, placed.shows = element, element._own, element.content
                 self._mounted[id(placed)] = placed
+                self._keyed.add(placed)
                 self._unlocated[placed] = None
                 self._drawing.mount(placed)
                 self.layout.mounted(placed)
@@ -297,7 +298,10 @@ class Tree:
                 if placed._leaving:
                     if element.__class__ is _Followed:
                         element = self._follow(placed, element)
-                    placed._leaving, placed._pinned, placed.element, self._by_key = False, {}, element, None
+                    placed._leaving, placed._pinned, placed.element = False, {}, element
+                    for each in self._walk(placed):
+                        self._keyed.add(each)
+                    self._keyed.reordered()
                     self._state(placed, before, element, context)
                 elif not _unchanged(placed._context, context):
                     if element.__class__ is _Followed or placed._following is not None:
@@ -410,7 +414,6 @@ class Tree:
         if ending.get("position") in ("absolute", "fixed"):
             placed._pinned = _pinned(placed, ending, self.layout.settings())
         self._state(placed, placed.element, placed.element, placed._context)
-        self._by_key = None
         if placed._changing is None or not placed._changing.under_way:
             return False
         # What it follows is no longer the sketch's to keep, so it leaves as it is. Each is to be looked at should
@@ -419,6 +422,8 @@ class Tree:
             if each._following is not None:
                 self._follows_now(each, None)
             each._altered, each._given = True, None
+            self._keyed.remove(each)
+        self._keyed.reordered()
         return True
 
     # -- what follows a signal -----------------------------------------------------
@@ -624,10 +629,10 @@ class Tree:
         if changed:
             self._drawing.order(placed)
             # Whatever is mounted or let go changes the children of the
-            # element it is in, so this is where the layout and the key
-            # index learn of it.
+            # element it is in, so this is where the layout learns of it.
             self.layout.ordered(placed)
-            self._by_key, self._stale = None, True
+            self._keyed.reordered()
+            self._stale = True
 
     def _styling(self, placed: Placed, element: Element) -> tuple:
         """The stylesheets in force at an element, the rules that match it, and it as they and it state it, every variable bound.
@@ -826,12 +831,18 @@ class Tree:
         """Has everything under way show what it does ``now``, each element after those it is in."""
         if self._moving and (self._waiting or now != self._time):
             self._waiting = False
-            for placed in sorted(self._moving, key=depth):
-                if placed in self._moving:
-                    self._advanced(placed, now)
+            left = []
+            try:
+                for placed in sorted(self._moving, key=depth):
+                    if placed in self._moving and self._advanced(placed, now):
+                        left.append(placed)
+            finally:
+                if left:
+                    self._take_out(left)
         self._time = now
 
-    def _advanced(self, placed: Placed, now: float | None) -> None:
+    def _advanced(self, placed: Placed, now: float | None) -> bool:
+        """Has one element show what it does ``now``, and says whether it has left."""
         changing = placed._changing
         held = (placed.own, placed.inherited, placed.shows, placed.settings, placed._styled)
         typed, own, placed.settings = self._at_size(changing.at(now), changing.target, placed._styled)
@@ -846,19 +857,24 @@ class Tree:
                 self._state_inside(placed)
             finally:
                 self._following = False
-        if not changing.under_way:
-            del self._moving[placed]
-            if placed._leaving:
-                self._take_out(placed)
+        if changing.under_way:
+            return False
+        del self._moving[placed]
+        return placed._leaving
 
-    def _take_out(self, placed: Placed) -> None:
-        """Lets go of an element that has left."""
-        parent = placed.parent
-        parent.children = [child for child in parent.children if child is not placed]
-        self._release([placed])
-        self._drawing.order(parent)
-        self.layout.ordered(parent)
-        self._by_key, self._stale = None, True
+    def _take_out(self, left: list[Placed]) -> None:
+        """Lets go of elements that have left, those in an element that has left too along with it."""
+        gone = dict.fromkeys(left)
+        outermost = [placed for placed in left if not _in_one_of(placed, gone)]
+        holding = dict.fromkeys(placed.parent for placed in outermost)
+        for parent in holding:
+            parent.children = [child for child in parent.children if child not in gone]
+        self._release(outermost)
+        for parent in holding:
+            self._drawing.order(parent)
+            self.layout.ordered(parent)
+        self._keyed.reordered()
+        self._stale = True
 
     def _watch(self) -> None:
         """Asks again what the content of each element whose kind says it is volatile depends on."""
@@ -883,6 +899,7 @@ class Tree:
         for child in placed.children:
             self._forget(child)
         self._mounted.pop(id(placed), None)
+        self._keyed.remove(placed)
         self._watched.discard(placed)
         self._moving.pop(placed, None)
         self._unlocated.pop(placed, None)
@@ -1091,13 +1108,7 @@ class Tree:
 
     def find(self, key) -> Placed | None:
         """The element with a key, the first in the tree's order when several have it."""
-        if self._by_key is None:
-            self._by_key = {}
-            if self._root is not None:
-                for placed in self._walk(self._root):
-                    if placed.key is not None:
-                        self._by_key.setdefault(placed.key, placed)
-        return self._by_key.get(key)
+        return self._keyed.find(key, lambda: self._walk(self._root))
 
     def bounds(self, key) -> tuple[float, float, float, float] | None:
         """``(x, y, width, height)`` of the element with a key."""
@@ -1371,6 +1382,14 @@ def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
         return False
     placed._given = element
     return True
+
+
+def _in_one_of(placed: Placed, some) -> bool:
+    """Whether an element is in one of some others, however deep."""
+    above = placed.parent
+    while above is not None and above not in some:
+        above = above.parent
+    return above is not None
 
 
 def _equal(one: dict, other: dict) -> bool:

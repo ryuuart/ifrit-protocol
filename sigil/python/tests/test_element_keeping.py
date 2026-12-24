@@ -1393,3 +1393,27 @@ def test_a_tree_let_go_on_another_thread_is_let_go_on_its_own(monkeypatch):
     # Its boxes waited for the thread that made them, and are let go there.
     assert (_bound.release(), _bound.release()) == (1, 0)
     assert raised == []
+
+
+def test_an_element_is_found_by_its_key_as_elements_come_go_and_move():
+    tree, leaves = Tree(100, 100), dict(transition="opacity 1s", ending_style={"opacity": 0})
+    a, b = (lambda **declared: box(box(key="twice", height=1), key="a", **declared)), box(box(key="twice", height=2), key="b")
+
+    def first():
+        return tree.find("twice").element.declared["height"]
+
+    tree.render([a(), b])
+    assert first() == 1 and tree.find("none") is None
+    tree.render([b, a()])
+    assert first() == 2
+    tree.render([a()])
+    assert first() == 1 and tree.find("b") is None
+    tree.render([a(**leaves), b])
+    tree.update(0)
+    assert first() == 1
+    tree.render([b])
+    assert tree.root.children[0].leaving and first() == 2 and tree.find("a") is None
+    tree.render([a(**leaves), b])
+    assert first() == 1 and tree.find("a") is tree.root.children[0]
+    tree.render(None)
+    assert tree.find("twice") is None
