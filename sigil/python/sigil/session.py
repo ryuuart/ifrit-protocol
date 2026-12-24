@@ -429,9 +429,12 @@ class Session:
         if product is None:
             product = canvas
             self._check_return(canvas)
+        elif isinstance(product, composition.Layer):
+            product = composition.stack(product)
         elif not (isinstance(product, composition.Node) or is_maker(product)):
-            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: "
-                            f"a Graphics, a Page, a World, or stack(...) of them, not {product!r}")
+            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a Graphics, a Tree, "
+                            "a Page, a World, a Guest, or a composition such as stack(...) or layer(...) of them, "
+                            f"not {product!r}")
         self._names.turn()
         scale = self.settings.scale if scale is None else scale
         painter = Painter(clock.time, scale if live is None else live, canvas=canvas,

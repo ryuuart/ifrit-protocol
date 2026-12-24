@@ -83,3 +83,14 @@ def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fr
         live = running.frame(index / 60).render("live")
         fresh = shown(lambda _: picture(made(), step)).frame(0)
         assert furthest(live, fresh.render("cpu")) <= 2, index
+
+
+def test_a_layer_returned_from_draw_is_the_stack_of_it_and_what_draw_refuses_is_told_what_it_takes():
+    tree = Tree(20, 20, fill="#ff0000")
+    placed = layer(tree, opacity=0.5, transform=Transform.translate(5, 0))
+    alone = shown(lambda _: placed, (40, 20)).frame(0)
+    stacked = shown(lambda _: stack(placed), (40, 20)).frame(0)
+    assert alone.transcript() == stacked.transcript()
+    assert [alone.render("cpu").pixel(x, 10) for x in (2, 10)] == [(0, 0, 0, 0), (255, 0, 0, 128)]
+    with pytest.raises(TypeError, match=r"a Graphics, a Tree, a Page, a World, a Guest, or .*layer\(\.\.\.\).*not 'red'"):
+        shown(lambda _: "red").frame(0)
