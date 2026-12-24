@@ -8,6 +8,7 @@ use std::thread::{self, JoinHandle};
 use super::probe::File;
 use crate::Error;
 use crate::closing::Closing;
+use crate::source::Source;
 
 /// Where in a file to begin decoding.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,12 +52,13 @@ impl Program {
     /// Starts decoding, unless the video is being dropped. Each picture
     /// comes as `filter` leaves it.
     pub(super) fn start(
-        path: &Path,
+        source: &Source,
         file: &File,
         filter: &str,
         begin: Begin,
         closing: &Arc<Closing>,
     ) -> Result<Option<Self>, Error> {
+        let path = source.path();
         let mut command = command("ffmpeg");
         // It says when each picture is shown in the log, at the level of
         // information; every line of that says its own level, by which a
@@ -74,7 +76,8 @@ impl Program {
                 command.args(["-noaccurate_seek", "-ss", &format!("{time:.6}")]);
             }
         }
-        command.arg("-i").arg(file_name(path));
+        let name = hand(&mut command, source).map_err(|problem| unreadable(path, &problem))?;
+        command.arg("-i").arg(name);
         // Each picture of the file is handed over once, whatever its time,
         // and those that cannot be decoded are passed over, however many.
         command.args(["-max_error_rate", "1", "-map", &format!("0:{}", file.stream), "-fps_mode", "passthrough"]);
@@ -217,6 +220,28 @@ pub(super) fn file_name(path: &Path) -> std::ffi::OsString {
     let mut name = std::ffi::OsString::from("file:");
     name.push(path);
     name
+}
+
+/// Hands `command` a file as its input, and answers the name it is read by.
+/// It is that file whatever has come to its path since it was opened, and
+/// it can be sought in.
+#[cfg(unix)]
+pub(super) fn hand(command: &mut Command, source: &Source) -> io::Result<&'static str> {
+    command.stdin(source.input()?);
+    Ok("file:/dev/stdin")
+}
+
+/// Where a program's input has no name it is told the file's own.
+#[cfg(not(unix))]
+pub(super) fn hand(_: &mut Command, source: &Source) -> io::Result<std::ffi::OsString> {
+    Ok(file_name(source.path()))
+}
+
+pub(super) fn unreadable(path: &Path, problem: &io::Error) -> Error {
+    Error::NotFound {
+        path: path.to_owned(),
+        reason: problem.to_string(),
+    }
 }
 
 /// Starts a program.

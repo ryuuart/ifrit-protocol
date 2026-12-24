@@ -11,12 +11,12 @@ mod pictures;
 mod probe;
 mod program;
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::closing::Closing;
 use crate::conform::{Conform, Difference, fits};
 use crate::reader::{Opened, rounding};
+use crate::source::Source;
 use crate::{Error, Frame};
 use pictures::Pictures;
 use probe::File;
@@ -26,7 +26,7 @@ use program::{Begin, Program};
 /// A file read through `ffmpeg`.
 #[derive(Debug)]
 pub(crate) struct Reader {
-    path: PathBuf,
+    source: Source,
     closing: Arc<Closing>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -54,22 +54,22 @@ pub(crate) struct Reader {
 
 impl Reader {
     pub(crate) fn open(
-        path: &Path,
+        source: Source,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         closing: &Arc<Closing>,
     ) -> Result<(Self, Opened), Error> {
-        let file = probe::file(path)?;
+        let file = probe::file(&source)?;
         fits(device, (file.width, file.height))?;
         fits(device, (file.info.width, file.info.height))?;
-        let pictures = Pictures::of(&file, || program::converts_light(path))?;
+        let pictures = Pictures::of(&file, || program::converts_light(source.path()))?;
         let planes = pictures.sizes.iter().map(|size| plane(device, *size)).collect();
         let opened = Opened {
             info: file.info.clone(),
             rounding: rounding(file.ticks, file.info.frame_rate),
         };
         let mut reader = Self {
-            path: path.to_owned(),
+            source,
             closing: Arc::clone(closing),
             device: device.clone(),
             queue: queue.clone(),
@@ -137,7 +137,8 @@ impl Reader {
         self.empty = begin == Begin::Start;
         // The one before is gone before the next is started.
         self.program = None;
-        self.program = Program::start(&self.path, &self.file, &self.pictures.filter, begin, &self.closing)?;
+        self.source.unchanged()?;
+        self.program = Program::start(&self.source, &self.file, &self.pictures.filter, begin, &self.closing)?;
         Ok(())
     }
 
@@ -147,7 +148,7 @@ impl Reader {
             return Ok(None);
         };
         let failed = |time: f64, reason: String| Error::Decode {
-            path: self.path.clone(),
+            path: self.source.path().to_owned(),
             time,
             reason,
         };

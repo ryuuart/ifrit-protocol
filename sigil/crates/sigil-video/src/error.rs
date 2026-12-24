@@ -23,6 +23,9 @@ pub enum Error {
     /// The file is in a format the reader knows and is not whole, or is
     /// not what its name says.
     Damaged { path: PathBuf, reason: String },
+    /// The file at the path is no longer the one that was opened, or was
+    /// written over since.
+    Replaced { path: PathBuf },
     /// The file is media with no moving picture in it, such as a song.
     NoPicture { path: PathBuf },
     /// The file was opened, and the pictures for this time, in seconds on
@@ -75,6 +78,11 @@ impl fmt::Display for Error {
             Self::Damaged { path, reason } => write!(
                 formatter,
                 "'{}' cannot be read as a video: it is damaged, cut short or no video at all: {reason}",
+                path.display()
+            ),
+            Self::Replaced { path } => write!(
+                formatter,
+                "the video '{}' was replaced or written over since it was opened, and has to be opened afresh",
                 path.display()
             ),
             Self::NoPicture { path } => {

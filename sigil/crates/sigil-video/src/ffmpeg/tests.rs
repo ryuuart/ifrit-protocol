@@ -1,6 +1,7 @@
 //! A file the system reads and ffmpeg reads too is one video, whichever
 //! reads it.
 
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
@@ -22,7 +23,7 @@ fn both_read_the_same(gpu: &sigil_compositor::Gpu, path: &Path, name: &str) {
 fn reads_as(gpu: &sigil_compositor::Gpu, path: &Path, system: &Path, name: &str) {
     let closing = Arc::default();
     let (mut apple, theirs) = crate::apple::Reader::open(system, &gpu.device, &gpu.queue, &closing).unwrap();
-    let (mut ffmpeg, ours) = Reader::open(path, &gpu.device, &gpu.queue, &closing).unwrap();
+    let (mut ffmpeg, ours) = Reader::open(Source::open(path).unwrap(), &gpu.device, &gpu.queue, &closing).unwrap();
     assert!((ours.info.duration - theirs.info.duration).abs() < 2e-3, "{name}: {ours:?}, {theirs:?}");
     assert!((ours.info.frame_rate - theirs.info.frame_rate).abs() < 1e-3, "{name}: {ours:?}, {theirs:?}");
     let (width, height) = (theirs.info.width, theirs.info.height);

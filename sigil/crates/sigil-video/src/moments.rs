@@ -24,7 +24,8 @@ const RETENTION: u64 = 120;
 /// not asked this turn, to the one that stood the least before it, or
 /// where none stood shortly before it to the one asked the longest ago.
 /// The file is opened once more only when every video was asked this turn,
-/// and no more than eight times in all. Past that a caller that waits has
+/// no more than eight times in all, and not where another file has taken its
+/// place or it was removed. Past that a caller that waits has
 /// its frame by a seek, and one that does not is given what the video that
 /// stands nearest shows.
 ///
@@ -152,9 +153,16 @@ impl Moments {
             return Ok(Ok(at));
         }
         if self.readings.len() < MOST {
-            let video = self.readings[0].video.another()?;
-            self.readings.push(Reading { video, time, turn: 0 });
-            return Ok(Ok(self.readings.len() - 1));
+            match self.readings[0].video.another() {
+                Ok(video) => {
+                    self.readings.push(Reading { video, time, turn: 0 });
+                    return Ok(Ok(self.readings.len() - 1));
+                }
+                // The file is no longer at its path, and what holds it goes
+                // on with it.
+                Err(Error::Replaced { .. } | Error::NotFound { .. }) => {}
+                Err(problem) => return Err(problem),
+            }
         }
         let apart = |at: &usize| (stands[*at].0 - time).abs();
         let nearest = (0..stands.len()).min_by(|one, other| apart(one).total_cmp(&apart(other)));
@@ -252,7 +260,7 @@ mod tests {
     }
 
     /// A file opened again is not waited for, comes round where it loops,
-    /// and says why should it not open.
+    /// and is refused where the file is no longer there.
     #[test]
     fn another_video_of_a_file_is_not_waited_for() {
         let Some(gpu) = device("another_video_of_a_file_is_not_waited_for") else { return };
@@ -262,8 +270,12 @@ mod tests {
         let mut another = video.another().unwrap();
         assert_eq!(another.info(), video.info());
         assert_eq!(Pixels::read(&gpu, &another.frame(clip.time(7)).unwrap().texture).number(), 7);
+        let other = clip.write("other");
+        std::fs::rename(other.path(), file.path()).unwrap();
+        let replaced = video.another().unwrap_err();
+        assert!(matches!(replaced, Error::Replaced { .. }), "{replaced}");
         std::fs::remove_file(file.path()).unwrap();
-        let gone = video.another().unwrap().frame(0.0).unwrap_err();
+        let gone = video.another().unwrap_err();
         assert!(matches!(gone, Error::NotFound { .. }), "{gone}");
     }
 

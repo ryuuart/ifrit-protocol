@@ -1,7 +1,7 @@
 use std::collections::HashMap;
-use std::path::Path;
 
-use super::program::{command, file_name, output};
+use super::program::{command, hand, output, unreadable};
+use crate::source::Source;
 use crate::{Error, Info};
 
 /// What `ffprobe` says of a file, with the pictures described as `ffmpeg`
@@ -41,12 +41,9 @@ const ASKED: &str = "stream=index,codec_type,codec_name,width,height,sample_aspe
     :stream_side_data=rotation,crop_top,crop_bottom,crop_left,crop_right:format=format_name,start_time,duration";
 
 /// Asks `ffprobe` what the file is.
-pub(super) fn file(path: &Path) -> Result<File, Error> {
-    let told = output(
-        path,
-        "ffprobe",
-        command("ffprobe").args(["-v", "error", "-show_entries", ASKED, "-of", "flat"]).arg(file_name(path)),
-    )?;
+pub(super) fn file(source: &Source) -> Result<File, Error> {
+    let path = source.path();
+    let told = probed(source, &["-show_entries", ASKED, "-of", "flat"])?;
     let damaged = |reason: String| Error::Damaged {
         path: path.to_owned(),
         reason,
@@ -121,7 +118,7 @@ pub(super) fn file(path: &Path) -> Result<File, Error> {
     let origin = start.max(0.0);
     let end = match answers.whole("duration") {
         Some(duration) => start + duration,
-        None => last_picture(path, at)?,
+        None => last_picture(source, at)?,
     };
     Ok(File {
         info: Info {
@@ -151,15 +148,9 @@ pub(super) fn file(path: &Path) -> Result<File, Error> {
 /// When the last picture is over, for a file that does not say how long it
 /// is, as one written while it was sent does not: found by reading it to
 /// its end, without decoding it.
-fn last_picture(path: &Path, stream: usize) -> Result<f64, Error> {
-    let told = output(
-        path,
-        "ffprobe",
-        command("ffprobe")
-            .args(["-v", "error", "-select_streams", &stream.to_string()])
-            .args(["-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"])
-            .arg(file_name(path)),
-    )?;
+fn last_picture(source: &Source, stream: usize) -> Result<f64, Error> {
+    let asked = ["-select_streams", &stream.to_string(), "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0"];
+    let told = probed(source, &asked)?;
     let ends = String::from_utf8_lossy(&told.stdout);
     let ends = ends.lines().filter_map(|line| {
         let mut words = line.split(',');
@@ -167,6 +158,13 @@ fn last_picture(path: &Path, stream: usize) -> Result<f64, Error> {
         Some(start + words.next().and_then(|length| length.parse::<f64>().ok()).unwrap_or(0.0))
     });
     Ok(ends.fold(0.0, f64::max))
+}
+
+/// What `ffprobe` says of the file, asked in these words.
+fn probed(source: &Source, asked: &[&str]) -> Result<std::process::Output, Error> {
+    let mut command = command("ffprobe");
+    let name = hand(&mut command, source).map_err(|problem| unreadable(source.path(), &problem))?;
+    output(source.path(), "ffprobe", command.args(["-v", "error"]).args(asked).arg(name))
 }
 
 /// Whether FFmpeg's order of pixels of this name has alpha in it. One that

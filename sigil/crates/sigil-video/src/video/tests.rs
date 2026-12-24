@@ -46,7 +46,7 @@ fn a_frame_let_go_gives_its_surface_back() {
     let Some(gpu) = device("a_frame_let_go_gives_its_surface_back") else { return };
     let clip = Clip::new(150, 1, 30);
     let file = clip.write("surfaces");
-    let (mut reader, _) = Reader::open(file.path(), &gpu.device, &gpu.queue, &Arc::default()).unwrap();
+    let (mut reader, _) = Reader::open(Source::open(file.path()).unwrap(), &gpu.device, &gpu.queue, &Arc::default()).unwrap();
     let held = reader.next().unwrap().unwrap();
     let kept = surface(&held);
     let mut seen = HashSet::new();

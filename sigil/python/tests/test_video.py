@@ -286,6 +286,27 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip,
     assert seen(live.session, 0.4) == 11 and told.asked[-1] == (11, True)
 
 
+def test_a_file_saved_again_while_it_is_shown_goes_on_as_it_was(tmp_path, needs_device):
+    for ending in (".mp4", ".webm"):
+        path = saved(frames(), tmp_path / f"again{ending}")
+        video = Video(path, loop=True)
+
+        def draw(self):
+            now = self.context.clock.time
+            for place in range(4):
+                self.context.canvas.image(video.frame(now - place / 10), 16 * place, 0, 16, 48)
+
+        session = showing(draw)
+        for index in range(0, 40, 4):
+            still = session.run_to(index / FPS).render()
+            shown = [still.pixel(16 * place + 8, 5) for place in range(4)]
+            assert [number(pixel) for pixel in shown] == [(index - 3 * place) % FRAMES for place in range(4)], ending
+            assert all(pixel[2] < 60 for pixel in shown), ending
+            if index == 0:
+                saved(frames(9, blue=200), path)
+        assert showing(lambda self: Video(path)).render(0.0).pixel(5, 5)[2] > 180
+
+
 def test_a_video_nothing_holds_is_let_go(clip, needs_device):
     video = Video(clip)
     session = showing(lambda self: self.video, setup=lambda self: setattr(self, "video", video))

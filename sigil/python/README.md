@@ -3367,7 +3367,10 @@ past the eighth, and a live frame shows some of them as the nearest time
 that is read. A video that runs backward seeks for every frame, so live it
 may show fewer of them. A live
 sketch loaded again for a changed `setup` opens its files again. A file
-replaced while it is open goes on as it was. `save` takes how finely to
+that `save` or anything else replaces while it is open goes on as it was
+until it is opened again, though a live frame then shows no more times of it
+at once than it did before; one that a program writes over in place is
+refused by name once the video comes round or is sent elsewhere. `save` takes how finely to
 code from the size and the rate of the frames, and has no word for it.
 
 ## Another program's picture: `sigil.guest`

@@ -5,6 +5,7 @@ use std::thread;
 use crate::closing::Closing;
 use crate::error::finite;
 use crate::reader::{Opened, Reader};
+use crate::source::{Mark, Source};
 use crate::timeline::{Step, Timeline};
 use crate::Error;
 
@@ -53,6 +54,10 @@ pub struct Frame {
 /// tick of it, and a frame counts as begun half a tick early, so that the
 /// k-th frame is the one at k over the frame rate.
 ///
+/// It goes on as it was where the file is replaced or removed. One that is
+/// written over where it lies cannot be read on from, and is refused with
+/// [`Error::Replaced`] at the next seek.
+///
 /// Going forward, frames are read before they are asked for. A time before
 /// the frame last asked for, or far after it, is sought: the file is
 /// decoded again from the last place before it that it can be decoded
@@ -70,17 +75,20 @@ pub struct Video {
     opening: Opening,
 }
 
-/// What a reader of the file is opened with.
+/// What a reader of the file is opened with, but for the file itself, which
+/// each holds for itself.
 #[derive(Clone, Debug)]
 struct Opening {
     path: PathBuf,
+    /// Tells the file from another at its path.
+    mark: Mark,
     device: wgpu::Device,
     queue: wgpu::Queue,
 }
 
 impl Opening {
-    fn open(&self, closing: &Arc<Closing>) -> Result<(Reader, Opened), Error> {
-        Reader::open(&self.path, &self.device, &self.queue, closing)
+    fn open(&self, source: Source, closing: &Arc<Closing>) -> Result<(Reader, Opened), Error> {
+        Reader::open(source, &self.device, &self.queue, closing)
     }
 
     /// Starts the thread that reads, which runs `body`.
@@ -125,8 +133,10 @@ impl Video {
     /// work of its own to `queue`, always before a frame that needs it is
     /// given.
     pub fn open(path: impl AsRef<Path>, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self, Error> {
+        let source = Source::open(path.as_ref())?;
         let opening = Opening {
             path: path.as_ref().to_owned(),
+            mark: source.mark(),
             device: device.clone(),
             queue: queue.clone(),
         };
@@ -136,7 +146,7 @@ impl Video {
             // The reader is opened here because it stays on the thread
             // it was opened on.
             let closing = Arc::new(Closing::default());
-            let (mut reader, Opened { info, rounding }) = match begun.open(&closing) {
+            let (mut reader, Opened { info, rounding }) = match begun.open(source, &closing) {
                 Ok(opened) => opened,
                 Err(problem) => {
                     let _ = answer.send(Err(problem));
@@ -172,10 +182,12 @@ impl Video {
     }
 
     /// The same file opened once more, for a time shown beside this one's,
-    /// without waiting for it: what the file is is known. Why it could not
-    /// be opened again, should it not be, is answered to whoever asks it
-    /// for a frame.
+    /// without waiting for it: what the file is is known. Refused where the
+    /// file at the path is no longer this one ([`Error::Replaced`],
+    /// [`Error::NotFound`]). Why it could not be read again, should it not
+    /// be, is answered to whoever asks it for a frame.
     pub fn another(&self) -> Result<Self, Error> {
+        let source = Source::again(&self.opening.path, self.opening.mark)?;
         let (rounding, looping) = {
             let timeline = self.shared.timeline();
             (timeline.rounding(), timeline.looping)
@@ -187,21 +199,15 @@ impl Video {
             changed: Condvar::new(),
             closing: Arc::default(),
         });
-        let (begun, expected, theirs) = (self.opening.clone(), self.info.clone(), Arc::clone(&shared));
+        let (begun, theirs) = (self.opening.clone(), Arc::clone(&shared));
         self.opening.spawn(move || {
             let mut leaving = Leaving {
                 shared: &theirs,
                 path: begun.path.clone(),
                 problem: None,
             };
-            match begun.open(&theirs.closing) {
-                Ok((mut reader, opened)) if opened.info == expected => read(&mut reader, &theirs),
-                Ok(_) => {
-                    leaving.problem = Some(Error::Damaged {
-                        path: begun.path.clone(),
-                        reason: "it is no longer the file that was opened first".to_owned(),
-                    });
-                }
+            match begun.open(source, &theirs.closing) {
+                Ok((mut reader, _)) => read(&mut reader, &theirs),
                 Err(problem) => leaving.problem = Some(problem),
             }
         })?;

@@ -1,7 +1,7 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use crate::closing::Closing;
+use crate::source::Source;
 use crate::{Error, Frame, Info};
 
 /// The least rounding any time is allowed, in seconds, for one worked out
@@ -26,7 +26,7 @@ pub(crate) struct Opened {
 #[allow(clippy::large_enum_variant, reason = "a video has one, on its thread's stack, and it is never moved about")]
 pub(crate) enum Reader {
     #[cfg(target_os = "macos")]
-    Apple(crate::apple::Reader),
+    Apple(crate::apple::Reader, Source),
     Ffmpeg(crate::ffmpeg::Reader),
 }
 
@@ -34,25 +34,23 @@ impl Reader {
     /// Opens the file and stands before its first frame. Reading gives up
     /// early once `closing` says so.
     pub(crate) fn open(
-        path: &Path,
+        source: Source,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         closing: &Arc<Closing>,
     ) -> Result<(Self, Opened), Error> {
-        let missing = |reason: String| Error::NotFound {
-            path: path.to_owned(),
-            reason,
-        };
-        let file = std::fs::metadata(path).map_err(|problem| missing(problem.to_string()))?;
-        if !file.is_file() {
-            return Err(missing("it is not a file".to_owned()));
-        }
         #[cfg(target_os = "macos")]
-        match crate::apple::Reader::open(path, device, queue, closing) {
+        match crate::apple::Reader::open(source.path(), device, queue, closing) {
             Err(Error::UnknownFormat { .. }) => {}
-            opened => return opened.map(|(reader, opened)| (Self::Apple(reader), opened)),
+            opened => {
+                let (reader, opened) = opened?;
+                // The system takes a file by its path alone, and holds it
+                // open from then on.
+                source.still_there()?;
+                return Ok((Self::Apple(reader, source), opened));
+            }
         }
-        let (reader, opened) = crate::ffmpeg::Reader::open(path, device, queue, closing)?;
+        let (reader, opened) = crate::ffmpeg::Reader::open(source, device, queue, closing)?;
         Ok((Self::Ffmpeg(reader), opened))
     }
 
@@ -62,7 +60,10 @@ impl Reader {
     pub(crate) fn seek(&mut self, time: f64) -> Result<(), Error> {
         match self {
             #[cfg(target_os = "macos")]
-            Self::Apple(reader) => reader.seek(time),
+            Self::Apple(reader, source) => {
+                source.unchanged()?;
+                reader.seek(time)
+            }
             Self::Ffmpeg(reader) => reader.seek(time),
         }
     }
@@ -71,7 +72,7 @@ impl Reader {
     pub(crate) fn next(&mut self) -> Result<Option<Frame>, Error> {
         match self {
             #[cfg(target_os = "macos")]
-            Self::Apple(reader) => reader.next(),
+            Self::Apple(reader, _) => reader.next(),
             Self::Ffmpeg(reader) => reader.next(),
         }
     }

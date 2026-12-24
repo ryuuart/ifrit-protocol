@@ -48,6 +48,7 @@ mod ffmpeg;
 mod moments;
 mod playback;
 mod reader;
+mod source;
 mod timeline;
 mod unfinished;
 mod video;

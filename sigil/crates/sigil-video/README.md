@@ -136,6 +136,13 @@ any other error the video is given up: every later call says it again, and
 no file is left. A coding error may come with a later frame than its own,
 or with `finish`.
 
+**The file is the one that was opened.** Each reader holds it open, and
+ffmpeg is handed it so and not by its name, so a file that is replaced, as a
+`Writer` does, or removed goes on as it was, through every seek and every
+round. `another` is refused then, with `Replaced` or `NotFound`. A file
+written over where it lies, with no new one made, cannot go on: the next seek
+is refused with `Replaced`, and frames read on before that may be of either.
+
 ## The frame at a time
 
 The frame at a time is the last that begins at or before it; before the
@@ -336,5 +343,10 @@ each other, over files both open, and ffmpeg writes what the system does.
 - The system gives a program a limited number of decoders, and each open
   video it reads holds one, so a great many videos open at once are
   refused with `Decode`.
-- A file replaced while it is open is not read again.
+- `Moments` opens no further reader of a file that was replaced or removed,
+  so of more times shown together than it then has readers for, a caller that
+  waits has each by a seek and one that does not sees some as the nearest.
+- A program is handed the file and not its name, so a format that only the
+  name tells is not known, and nor is a file that says which others to read,
+  as a playlist does.
 - Only the first picture track is read.
