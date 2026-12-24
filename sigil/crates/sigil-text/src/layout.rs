@@ -9,6 +9,7 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Stroke};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
+use crate::narrowing::{self, Widened};
 use crate::paragraph::Ink;
 use crate::units::Units;
 use crate::{Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis};
@@ -136,6 +137,7 @@ impl Layout {
         // The glyphs of the run being read, so that its lists are made once
         // it is known how many there are.
         let mut raws: Vec<parley::Glyph> = Vec::new();
+        let scaled = set.styles().iter().any(|style| style.brush.scale != 1.0);
         for (line_index, line) in set.lines().enumerate() {
             let metrics = line.metrics();
             let first_run = layout.runs.len();
@@ -155,6 +157,15 @@ impl Layout {
                 hung: 0.0,
             });
             let mut reach: Option<(f32, f32)> = None;
+            // How far what comes next on the line stands from where Parley has
+            // it, for letters before it that are not as wide as their face's.
+            // White space that hangs at the left hangs off letters that stay.
+            let mut moved = 0.0;
+            let widened = if scaled { Widened::of(&line, text) } else { Widened::default() };
+            layout.lines[line_index].width += widened.set;
+            if set.is_rtl() {
+                moved -= widened.hanging;
+            }
 
             // One shaped run can come out as several glyph runs, split where
             // the style changes. The clusters of a shaped run are walked
@@ -165,7 +176,9 @@ impl Layout {
                 let glyph_run = match item {
                     PositionedLayoutItem::GlyphRun(glyph_run) => glyph_run,
                     PositionedLayoutItem::InlineBox(object) => {
-                        layout.boxes.push(PlacedBox::read(&object, line_index));
+                        let mut placed = PlacedBox::read(&object, line_index);
+                        placed.x += moved;
+                        layout.boxes.push(placed);
                         continue;
                     }
                 };
@@ -184,31 +197,17 @@ impl Layout {
                 // line apart from the glyph's offset from that point,
                 // which only means something once the line is a column.
                 let mut upright = run.is_upright().then(|| Vec::with_capacity(raws.len()));
-                let mut stands_off = false;
-                let mut along = glyph_run.offset();
-                for raw in &raws {
-                    let (mut x, mut y) = (raw.x + along, raw.y + glyph_run.baseline());
-                    match &mut upright {
-                        Some(offsets) => {
-                            (x, y) = (x - raw.x, y - raw.y);
-                            offsets.push((raw.x, raw.y));
-                        }
-                        None => stands_off |= raw.x != 0.0,
-                    }
-                    glyphs.push(sigil_picture::Glyph { id: raw.id, x, y });
-                    advances.push(raw.advance);
-                    along += raw.advance;
-                }
-                let starts = stands_off.then(|| glyphs.iter().zip(&raws).map(|(glyph, raw)| glyph.x - raw.x).collect());
-
                 let mut skip = match walked {
                     Some((index, taken)) if index == run.index() => taken,
                     _ => 0,
                 };
-                let mut text = Vec::with_capacity(glyphs.len());
+                let scale = style.brush.scale;
+                // How much wider than Parley's each glyph's own advance is.
+                let mut wider: Vec<f32> = Vec::new();
+                let mut text = Vec::with_capacity(raws.len());
                 let mut taken = skip;
                 for cluster in run.visual_clusters() {
-                    if text.len() >= glyphs.len() {
+                    if text.len() >= raws.len() {
                         break;
                     }
                     let count = cluster.glyphs().count();
@@ -222,10 +221,38 @@ impl Layout {
                     for _ in 0..count {
                         text.push(cluster.text_range().start);
                     }
+                    if scale != 1.0 && upright.is_none() {
+                        wider.extend(cluster.glyphs().map(|glyph| glyph.advance * (scale - 1.0)));
+                        // The last of a cluster has the spacing after it, which
+                        // is not another width.
+                        if let Some((last, before)) = wider[text.len() - count..].split_last_mut() {
+                            *last = widened.at(cluster.text_range().start) - before.iter().sum::<f32>();
+                        }
+                    }
                     taken += count;
                 }
-                text.resize(glyphs.len(), run.text_range().start);
+                text.resize(raws.len(), run.text_range().start);
                 walked = Some((run.index(), taken));
+
+                let mut stands_off = false;
+                let mut along = glyph_run.offset() + moved;
+                for (index, raw) in raws.iter_mut().enumerate() {
+                    raw.x *= scale;
+                    let (mut x, mut y) = (raw.x + along, raw.y + glyph_run.baseline());
+                    match &mut upright {
+                        Some(offsets) => {
+                            (x, y) = (x - raw.x, y - raw.y);
+                            offsets.push((raw.x, raw.y));
+                        }
+                        None => stands_off |= raw.x != 0.0,
+                    }
+                    let by = wider.get(index).copied().unwrap_or(0.0);
+                    glyphs.push(sigil_picture::Glyph { id: raw.id, x, y });
+                    advances.push(raw.advance + by);
+                    along += raw.advance + by;
+                    moved += by;
+                }
+                let starts = stands_off.then(|| glyphs.iter().zip(&raws).map(|(glyph, raw)| glyph.x - raw.x).collect());
 
                 layout.runs.push(Run {
                     line: line_index,
@@ -237,7 +264,7 @@ impl Layout {
                         paint: Paint::Solid(style.brush.color),
                         paint_transform: None,
                         transform: Affine::IDENTITY,
-                        glyph_transform: synthesis::slant(run, &style.brush),
+                        glyph_transform: narrowing::drawn_at(scale, synthesis::slant(run, &style.brush)),
                         embolden: synthesis::embolden(run, &style.brush),
                         stroke: None,
                         antialias: style.brush.smooth == FontSmooth::Auto,

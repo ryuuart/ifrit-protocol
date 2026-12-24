@@ -155,6 +155,7 @@ pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<Kern>
                 before = None;
                 continue;
             }
+            let scale = cluster.style().brush.scale;
             let mut edges = Edges::NONE;
             let mut across = 0.0;
             for glyph in cluster.glyphs() {
@@ -164,7 +165,7 @@ pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<Kern>
             if let Some((left, advance, left_edges)) = before.take()
                 && let Some(gap) = left_edges.gap(advance, &edges)
             {
-                let moved = (even - gap).clamp(-FURTHEST, FURTHEST) * size;
+                let moved = (even - gap).clamp(-FURTHEST, FURTHEST) * size * scale;
                 if moved.abs() > 1e-4 {
                     moves.push(Kern { left: left.start, between: left.start.max(range.start), by: moved });
                 }

@@ -59,21 +59,28 @@ pub(crate) struct Adjustments {
     hyphens: Vec<Hyphen>,
     halves: Vec<Half>,
     tabs: Vec<Tab>,
+    /// Whether letters are set in another width than their face's, which is
+    /// taken from them as the lines are read.
+    scaled: bool,
 }
 
 impl Adjustments {
-    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>, halves: Vec<Half>, tabs: Vec<Tab>) -> Self {
+    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>, halves: Vec<Half>, tabs: Vec<Tab>, scaled: bool) -> Self {
         kerns.sort_by_key(|kern| kern.between);
-        Self { kerns, hyphens, halves, tabs }
+        Self { kerns, hyphens, halves, tabs, scaled }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.kerns.is_empty() && self.hyphens.is_empty() && self.halves.is_empty() && self.tabs.is_empty()
+        !self.scaled && self.kerns.is_empty() && self.hyphens.is_empty() && self.halves.is_empty() && self.tabs.is_empty()
+    }
+
+    pub(crate) fn is_scaled(&self) -> bool {
+        self.scaled
     }
 
     /// Whether lines that end only where the text says so are given nothing.
     pub(crate) fn is_for_breaks_alone(&self) -> bool {
-        self.kerns.is_empty() && self.tabs.is_empty()
+        !self.scaled && self.kerns.is_empty() && self.tabs.is_empty()
     }
 
     /// The mark at a byte, where it is one that changes at a line's edge.

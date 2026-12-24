@@ -303,6 +303,14 @@ an author writes tag by tag, is heeded over all of them and over
 `font_kerning`. Letters given `letter_spacing` lose their common ligatures
 unless `common` is `Some(true)`.
 
+A family with no condensed face is narrowed by `horizontal_scale`, a ratio of
+the width its letters have: each is drawn and advances by it, and lines are
+broken by what that comes to. No CSS property says it. Letter and word spacing
+stay as wide as they are stated, no height changes, and a character that stands
+in a column is narrowed across it and advances as far down as it did. Where a
+family has condensed faces or an axis for its width, `stretch` finds one that
+was drawn for it.
+
 `Kerning::Normal` has characters that stand in a column kerned as well, by the
 face's own table for a column, which `Auto` leaves out.
 

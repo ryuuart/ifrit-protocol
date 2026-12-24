@@ -3,12 +3,13 @@
 //! The shaper carries it with the colour, in one brush, while a span can
 //! state either without the other. So it is laid on after the colours: each
 //! stretch a span states it over is given the colour that lies there anew,
-//! with the smoothing beside it, and so are how far a slanted letter leans and
-//! what of a face may be made up.
+//! with the smoothing beside it, and so are how far a slanted letter leans, what
+//! of a face may be made up and how wide its letters are drawn.
 
 use std::ops::Range;
 
 use crate::{FontStyle, Paragraph, Partial};
+use crate::narrowing::drawable;
 use crate::paragraph::Ink;
 use crate::settings::stretches;
 
@@ -43,6 +44,9 @@ impl Paragraph {
                 ink.smooth = partial.font_smooth.unwrap_or(ink.smooth);
                 ink.synthesis = partial.font_synthesis.unwrap_or(ink.synthesis);
                 ink.lean = partial.font_style.map_or(ink.lean, FontStyle::degrees);
+                ink.scale = partial.horizontal_scale.map_or(ink.scale, drawable);
+                ink.letter_spacing = partial.letter_spacing.unwrap_or(ink.letter_spacing);
+                ink.word_spacing = partial.word_spacing.unwrap_or(ink.word_spacing);
             },
         );
         for (range, ink) in inked {
@@ -57,7 +61,12 @@ impl Paragraph {
 
 /// Whether `partial` says how letters are drawn, their colour aside.
 fn draws(partial: &Partial) -> bool {
-    partial.font_smooth.is_some() || partial.font_synthesis.is_some() || partial.font_style.is_some()
+    partial.font_smooth.is_some()
+        || partial.font_synthesis.is_some()
+        || partial.font_style.is_some()
+        || partial.horizontal_scale.is_some()
+        || partial.letter_spacing.is_some()
+        || partial.word_spacing.is_some()
 }
 
 #[cfg(test)]

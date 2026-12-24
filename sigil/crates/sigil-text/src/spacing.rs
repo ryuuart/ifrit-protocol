@@ -8,6 +8,7 @@ use std::ops::Range;
 use parley::{FontContext, Language, LayoutContext};
 
 use crate::adjust::Half;
+use crate::narrowing::widened;
 use crate::paragraph::Ink;
 use crate::{Paragraph, Partial, Span, Style};
 
@@ -167,7 +168,10 @@ impl Paragraph {
         set.break_all_lines(None);
         let runs: Vec<_> = set.lines().flat_map(|line| line.runs().collect::<Vec<_>>()).collect();
         let face = runs.first()?.font().data.id();
-        let advances: Vec<f32> = runs.iter().flat_map(|run| run.clusters().map(|cluster| cluster.advance())).collect();
+        let advances: Vec<f32> = runs
+            .iter()
+            .flat_map(|run| run.clusters().map(|cluster| cluster.advance() + widened(&cluster, run.is_upright(), 0.0)).collect::<Vec<_>>())
+            .collect();
         let [first, second] = advances[..] else {
             return None;
         };

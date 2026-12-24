@@ -13,6 +13,7 @@ use sigil_core::Color;
 
 use crate::Kinsoku;
 use crate::adjust::{Adjustments, Due};
+use crate::narrowing::drawable;
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
@@ -113,6 +114,11 @@ pub struct Style {
     /// The width of the face as a ratio of normal, for families that carry
     /// condensed or expanded faces.
     pub stretch: f32,
+    /// How wide each letter is drawn and advances, as a ratio of what its face
+    /// has, which narrows one that has no condensed face. Letter and word
+    /// spacing stay as they are stated, and a character that stands in a
+    /// column is narrowed across it and advances as far down.
+    pub horizontal_scale: f32,
     /// The distance between baselines.
     pub line_height: LineHeight,
     /// Added after every character, in the layout's units.
@@ -202,6 +208,7 @@ impl Default for Style {
             font_style: FontStyle::Normal,
             font_synthesis: FontSynthesis::default(),
             stretch: 1.0,
+            horizontal_scale: 1.0,
             line_height: LineHeight::Normal,
             letter_spacing: 0.0,
             word_spacing: 0.0,
@@ -255,6 +262,7 @@ impl Style {
             font_style,
             font_synthesis,
             stretch,
+            horizontal_scale,
             line_height,
             letter_spacing,
             word_spacing,
@@ -303,6 +311,7 @@ pub struct Partial {
     pub font_style: Option<FontStyle>,
     pub font_synthesis: Option<FontSynthesis>,
     pub stretch: Option<f32>,
+    pub horizontal_scale: Option<f32>,
     pub line_height: Option<LineHeight>,
     pub letter_spacing: Option<f32>,
     pub word_spacing: Option<f32>,
@@ -380,7 +389,7 @@ impl Partial {
 /// spans, and whether its edges are smoothed. A colour the paragraph's own style gave is a different brush
 /// from the same colour stated by a span, and so is the same colour
 /// stated by two spans, so none of them are set as one run.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ink {
     pub(crate) color: Color,
     pub(crate) span: Option<usize>,
@@ -389,6 +398,18 @@ pub(crate) struct Ink {
     /// that is slanted for want of a face that does.
     pub(crate) synthesis: FontSynthesis,
     pub(crate) lean: f32,
+    /// How wide a letter is as a ratio of its face's.
+    pub(crate) scale: f32,
+    /// The spacing after each letter and each space, which is as wide however
+    /// wide those are.
+    pub(crate) letter_spacing: f32,
+    pub(crate) word_spacing: f32,
+}
+
+impl Default for Ink {
+    fn default() -> Self {
+        Self::of(&Style::default())
+    }
 }
 
 impl Ink {
@@ -400,6 +421,9 @@ impl Ink {
             smooth: style.font_smooth,
             synthesis: style.font_synthesis,
             lean: style.font_style.degrees(),
+            scale: drawable(style.horizontal_scale),
+            letter_spacing: style.letter_spacing,
+            word_spacing: style.word_spacing,
         }
     }
 }
@@ -559,9 +583,11 @@ impl Paragraph {
         let mut layout = Layout::read(set, &self.text);
         let mut given = vec![0.0; layout.lines.len()];
         if !adjustments.is_empty() {
-            for (line, given) in given.iter_mut().enumerate() {
+            let shaped = set.lines().map(|line| line.metrics().advance - line.metrics().hanging_advance);
+            for ((line, given), shaped) in given.iter_mut().enumerate().zip(shaped) {
                 let nothing = Due::default();
-                *given = adjustments.give(&mut layout, line, dues.get(line).unwrap_or(&nothing), set.is_rtl());
+                *given = layout.lines[line].width - shaped;
+                *given += adjustments.give(&mut layout, line, dues.get(line).unwrap_or(&nothing), set.is_rtl());
             }
         }
         if self.opens_characters() {
@@ -596,7 +622,7 @@ impl Paragraph {
             let raises = self.raises(context, scratch);
             inline::center_in_column(&mut set, &self.raised_boxes(&raises, context, scratch));
         }
-        (set, Adjustments::new(kerns, hyphens, halves, self.tabs(context, scratch)))
+        (set, Adjustments::new(kerns, hyphens, halves, self.tabs(context, scratch), self.has_scaled_letters()))
     }
 
     /// The text shaped, with its letter spacing where it is `spaced`.

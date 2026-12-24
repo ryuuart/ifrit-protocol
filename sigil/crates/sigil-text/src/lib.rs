@@ -30,6 +30,7 @@ mod justify;
 mod kerning;
 mod kinsoku;
 mod layout;
+mod narrowing;
 mod outline;
 mod paragraph;
 mod place;

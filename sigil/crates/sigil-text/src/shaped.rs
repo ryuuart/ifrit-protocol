@@ -199,6 +199,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         font_style,
         font_synthesis,
         stretch,
+        horizontal_scale,
         line_height,
         letter_spacing,
         word_spacing,
@@ -239,6 +240,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
     } = style;
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), exact_font_style(*font_style), *font_synthesis, stretch.to_bits()),
+        horizontal_scale.to_bits(),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
         (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, exact_tab_size(*tab_size)),
@@ -256,6 +258,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         font_style,
         font_synthesis,
         stretch,
+        horizontal_scale,
         line_height,
         letter_spacing,
         word_spacing,
@@ -298,6 +301,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
     (
         (span.range.start, span.range.end),
         (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), font_style.map(exact_font_style), *font_synthesis, stretch.map(f32::to_bits)),
+        horizontal_scale.map(f32::to_bits),
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
@@ -605,7 +609,7 @@ impl ShapedParagraph {
     /// justified, wrapped by breaks chosen over the whole of it, with marks
     /// that hang, with room between its lines or paragraphs, cut back to its
     /// letters, in columns, of more lines than it may have, with letters
-    /// kerned by their outlines, or with hyphens or full-width marks that are
+    /// kerned by their outlines or narrowed, or with hyphens or full-width marks that are
     /// not at the end of a line what its face shapes there.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
         self.paragraph.width = width;

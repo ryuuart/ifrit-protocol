@@ -41,6 +41,8 @@ impl WritingMode {
 struct Face<'a> {
     font: Option<FontRef<'a>>,
     size: f32,
+    /// How wide its glyphs are drawn, as a ratio of what it has.
+    scale: f32,
     coords: Vec<NormalizedCoord>,
 }
 
@@ -49,6 +51,7 @@ impl<'a> Face<'a> {
         Self {
             font: FontRef::from_index(run.glyphs.font.data.as_ref(), run.glyphs.font.index).ok(),
             size: run.glyphs.size,
+            scale: run.glyphs.glyph_transform.as_ref().map_or(1.0, |drawn| drawn.as_coeffs()[0] as f32),
             coords: run.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect(),
         }
     }
@@ -67,7 +70,7 @@ impl<'a> Face<'a> {
         if plain.to_u32() != glyph {
             return None;
         }
-        font.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords)).advance_width(plain)
+        font.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords)).advance_width(plain).map(|across| across * self.scale)
     }
 }
 

@@ -10,6 +10,7 @@ use std::ops::Range;
 use parley::BreakReason;
 
 use crate::adjust::{Adjustments, Due, Half};
+use crate::narrowing::Widened;
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
 use crate::tabs::Tab;
@@ -59,6 +60,10 @@ pub(crate) struct Piece {
     /// How much wider than Parley's the hyphen is that is shaped for it, of
     /// which `ending` includes all.
     hyphen: f32,
+    /// How much wider than Parley's its letters are, where they are set in
+    /// another width than their face's: with another piece after it on its
+    /// line, and at the end of one.
+    widened: (f32, f32),
     /// How wide the bracket or quote it starts with is, and the bracket or
     /// quote, the stop or comma, its marks end with, each zero for none:
     /// what may hang past the edges of a line.
@@ -88,12 +93,23 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
     //    advance.
     set.break_all_lines(None);
     let mut clusters: Vec<(usize, f32)> = Vec::new();
+    let mut scaled: Vec<(usize, f32)> = Vec::new();
     for line in set.lines() {
         for run in line.runs() {
             clusters.extend(run.clusters().map(|cluster| (cluster.text_range().start, cluster.advance())));
         }
+        if adjustments.is_scaled() {
+            scaled.extend(Widened::of(&line, text).clusters());
+        }
     }
     clusters.sort_by_key(|(start, _)| *start);
+    for ((_, advance), (_, by)) in clusters.iter_mut().zip(&scaled) {
+        *advance += by;
+    }
+    let joined_wider = |bytes: &Range<usize>| -> f32 {
+        let from = scaled.partition_point(|(start, _)| *start < bytes.start);
+        scaled[from..].iter().take_while(|(start, _)| *start < bytes.end).map(|(_, by)| by).sum()
+    };
     // The room of a pair is with the first of the two, so it counts where the
     // other is on the line as well.
     for kern in adjustments.kerns() {
@@ -137,11 +153,12 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
             let end_mark = half(end, end_start);
             // A mark that met the one after it has its blank half back.
             let back = end_mark.filter(|mark| mark.halved).map_or(0.0, |mark| mark.by);
+            let widened = if adjustments.is_scaled() { Widened::of(&line, text) } else { Widened::default() };
             // A hyphen shaped for the piece stands in place of Parley's.
             let hyphen = adjustments.hyphen_after(&range).map_or(0.0, |hyphen| {
                 let clusters = line.runs().flat_map(|run| run.clusters().collect::<Vec<_>>());
                 let own = clusters.filter(|cluster| cluster.text_range().start == hyphen.at);
-                hyphen.width - own.map(|cluster| cluster.advance()).sum::<f32>()
+                hyphen.width - own.map(|cluster| cluster.advance()).sum::<f32>() - widened.at(hyphen.at)
             });
             // 3. Take the joined widths from the first setting by the
             //    piece's bytes, and the ending width from this one.
@@ -154,12 +171,14 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 marks: joined(range.start..marks_end),
                 space: joined(marks_end..range.end),
                 ending: metrics.advance - metrics.hanging_advance
+                    + widened.set
                     + adjustments.kerned_within(&range)
                     + hyphen
                     + back,
                 start: half(first, range.start).filter(|mark| mark.halved),
                 end_mark,
                 hyphen,
+                widened: (joined_wider(&range), widened.set),
                 opens: edge(first, range.start, hanging::is_opening),
                 closes: edge(end, end_start, hanging::is_closing) + if end.is_some_and(hanging::is_closing) { back } else { 0.0 },
                 stops: edge(end, end_start, hanging::is_stop) + if end.is_some_and(hanging::is_stop) { back } else { 0.0 },
@@ -413,7 +432,11 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
 /// once it is broken, besides what the marks at its edges are, so that Parley
 /// aligns it as one without.
 fn given(pieces: &[Piece], text: &Range<usize>, adjustments: &Adjustments) -> f32 {
-    adjustments.kerned_within(text) + pieces.last().map_or(0.0, |last| last.hyphen)
+    let Some((last, before)) = pieces.split_last() else {
+        return 0.0;
+    };
+    let widened = before.iter().map(|piece| piece.widened.0).sum::<f32>() + last.widened.1;
+    adjustments.kerned_within(text) + last.hyphen + widened
 }
 
 /// The pieces of a text shaped, handed out a line at a time to whoever finds
