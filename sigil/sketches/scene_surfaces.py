@@ -7,17 +7,25 @@ loops round them wears one more tree six times over and is lit, since it is
 print and not a display. The shelf before them wears nothing and shows what
 the lamps do. The camera goes round it all once in forty seconds.
 
+A display throws no shadow on the room it lights, and a scene has no word
+for a body that casts none. So the room is one world and the screens
+another, laid over it through a third, a matte that is white where a screen
+is seen and black where the shelf, the tape or the floor stands before it.
+
 EDIT THESE FIRST
   SPREAD — how many degrees of the arc lie between one card and the next.
   REPEATS — how many times the tape's card is printed along its length.
   STATIONS — what the tape goes through, evenly dealt round the middle, each a radius and a height.
 """
 
+from dataclasses import replace
 from math import cos, radians, sin, tau
 
 from sigil import curves, kit, sketch, solids
+from sigil.compositor import stack
 from sigil.elements import Tree, box, row, rule, text
 from sigil.fills import tile
+from sigil.masks import mask
 from sigil.world import World, bent, group, lamp, lumens, material, scene, shape, sheet, texture
 
 ARC, SPREAD = 300, 52  # The radius the cards and the strip are bowed to, and the degrees between two cards.
@@ -26,11 +34,14 @@ STATIONS = [(360, -116), (230, -180)] * 3  # By turns far out and high, and clos
 EXTENT = 300  # How far across the set is lit: the lamps, the floor and its depth are stated in it.
 
 STEP = tau / len(STATIONS)
+# What a camera set for a level of 9.7 stops divides the light by, given back: a light that delivers 1 then shows a
+# white matte surface at one part in pi of white.
+EXPOSURE = 1.2 * 2 ** 9.7
 LOOP = curves.curve([(radius * cos(STEP * index), height, radius * sin(STEP * index))
                      for index, (radius, height) in enumerate(STATIONS)], closed=True)
 
 STYLESHEET = [
-    rule(":root", font_family="Helvetica", font_smooth="never"),
+    rule(":root", font_family="Helvetica"),
     rule(".screen", height="100%", padding=16, gap=10),
     rule(".heading", font_size=22, color="#bfd4ef"),
     rule(".note", font_size=19, color="#7e93b4"),
@@ -108,36 +119,53 @@ def light(bearing: float, elevation: float, strength: float, **options):
                 intensity=lumens(strength, distance), **options)
 
 
+def three_lamps(bearing: float, elevation: float, key: float, fill: float, back: float):
+    """A key, a fill a quarter turn from it and lower, and a light from behind and higher.
+
+    They are lamps and not the suns of ``kit.three_point``, so that the
+    floor is lit in a pool under the key and darkens away from it.
+    """
+    return [light(bearing, elevation, key, shadows=True),
+            light(bearing + 90, 0.4 * elevation, fill), light(bearing + 180, 1.6 * elevation, back)]
+
+
 def screen(tree: Tree):
     """What a display is made of: its own light, seen from both sides."""
     return material(texture=tree, unlit=True, double_sided=True)
 
 
+def silhouettes(things: list, color: str):
+    """The same bodies, each filled flat with one colour."""
+    return [replace(thing, material=material(color, unlit=True, double_sided=True)) for thing in things]
+
+
 @sketch(size=(960, 620), capture_at=1.35, tags=("Geometry/Meshes",))
 class SceneSurfaces:
     def setup(self):
-        self.world = World(*self.context.size)
+        self.room, self.screens, self.matte = (World(*self.context.size) for _ in range(3))
         self.cards = [Tree(320, 214, stylesheet=STYLESHEET) for _ in SCREENS]
         self.strip = Tree(1024, 128, stylesheet=STYLESHEET)
         self.tape = Tree(512, 160, stylesheet=STYLESHEET)
         printed = texture(tile(self.tape), REPEATS * self.tape.width, self.tape.height)  # Side by side along the loop.
         bearings = [radians(SPREAD * (index - 1)) for index in range(len(SCREENS))]
-        self.set = [
-            # The console is built facing the viewer and turned to where the camera starts.
-            group(
-                [sheet(210, 140, at=(ARC * sin(bearing), 78, ARC * cos(bearing) - ARC), material=screen(card))
-                 for bearing, card in zip(bearings, self.cards)],
-                bent(560, 76, 560 / ARC, at=(0, -40, 0), material=screen(self.strip)),
-                shape(solids.superellipsoid((330, 9, 74), 6), at=(0, -96, 96),
-                      material=material((0.42, 0.45, 0.53), roughness=0.3)),
-                rotate=(0, radians(90), 0),
-            ),
+        # The console is built facing the viewer and turned to where the camera starts.
+        turned = (0, radians(90), 0)
+        self.displays = group(
+            [sheet(210, 140, at=(ARC * sin(bearing), 78, ARC * cos(bearing) - ARC), material=screen(card))
+             for bearing, card in zip(bearings, self.cards)],
+            bent(560, 76, 560 / ARC, at=(0, -40, 0), material=screen(self.strip)),
+            rotate=turned,
+        )
+        self.bodies = [
+            *group(shape(solids.superellipsoid((330, 9, 74), 6), at=(0, -96, 96),
+                         material=material((0.42, 0.45, 0.53), roughness=0.3)), rotate=turned),
             shape(curves.ribbon(LOOP, 46, roll="-90deg"),
                   material=material(texture=printed, roughness=0.4, double_sided=True)),
             sheet(4.2 * EXTENT, 4.2 * EXTENT, at=(0, -0.92 * EXTENT, 0), rotate=(radians(-90), 0, 0),
                   material=material((0.18, 0.18, 0.19))),
-            light(-22, 26, 2.2, shadows=True), light(68, 10.4, 0.75), light(158, 41.6, 1.2),
         ]
+        self.silhouettes = silhouettes(self.displays, "white") + silhouettes(self.bodies, "black")
+        self.lamps = three_lamps(-22, 26, key=2.2, fill=0.75, back=1.2)
 
     def draw(self):
         time = self.context.clock.time
@@ -145,9 +173,9 @@ class SceneSurfaces:
             card.render(content(time, accent))
         self.strip.render(strip(time))
         self.tape.render(tape(time))
-        # At this exposure a light that delivers 1 shows a white matte surface at one part in pi of white.
-        self.world.render(scene(
-            self.set, kit.turntable(time, 1020, 345, period=-40, azimuth="90deg", fov=radians(40)),
-            background=(0.025, 0.028, 0.038), ambient=0.06, exposure=998, tonemap="reinhard-luminance",
-        ))
-        return self.world
+        camera = kit.turntable(time, 1020, 345, period=-40, azimuth="90deg", fov=radians(40))
+        self.room.render(scene(self.bodies, self.lamps, camera, background=(0.025, 0.028, 0.038), ambient=0.06,
+                               exposure=EXPOSURE, tonemap="reinhard-luminance"))
+        self.screens.render(scene(self.displays, camera, background=None))
+        self.matte.render(scene(self.silhouettes, camera, background="black"))
+        return stack(self.room, mask(self.screens, self.matte, mode="luminance"))
