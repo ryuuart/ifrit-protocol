@@ -459,6 +459,7 @@ fn a_tree_stands_as_taffys_own_tree_of_the_same_styles_does() {
         ("flex-wrap", "wrap"), ("align-items", "baseline"), ("align-items", "center"), ("overflow", "hidden"),
         ("grid-template-columns", "1fr 2fr"), ("grid-column", "1 / span 2"), ("grid-row", "2"),
     ];
+    let mut compared = 0;
     for seed in 0..500 {
         let mut chance = fastrand::Rng::with_seed(seed);
         let mut boxes = Boxes::new();
@@ -495,8 +496,73 @@ fn a_tree_stands_as_taffys_own_tree_of_the_same_styles_does() {
                 crate::content::lay_out_leaf(inputs, style, content.copied(), sized)
             })
             .unwrap();
+        // A box wider than the room it was offered is as tall as it is at its own width here, and in Taffy's own tree
+        // as it was in the room.
+        if boxes.tree().overfull > 0 {
+            continue;
+        }
+        compared += 1;
         for (ours, theirs) in nodes.iter().zip(theirs) {
             assert_eq!(boxes.layout(*ours).unwrap(), taffy.layout(theirs).unwrap(), "seed {seed}");
+        }
+    }
+    assert!(compared > 300, "{compared}");
+}
+
+#[test]
+fn a_box_wider_than_its_room_is_as_tall_as_what_it_holds_is_at_its_own_width() {
+    // A picture twice as wide as it is tall, 200 by 100 left to itself; and as many cells of 10 by 10 as the number
+    // says, none narrower than three of them side by side.
+    fn content(content: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
+        if content == 0 {
+            return match known {
+                (Some(width), _) => (width, width / 2.0),
+                (_, Some(height)) => (height * 2.0, height),
+                _ => (200.0, 100.0),
+            };
+        }
+        let offered = match room.0 {
+            Extent::Within(width) => width,
+            Extent::Least => 0.0,
+            Extent::Most => f32::INFINITY,
+        };
+        let cells = |width: f32| (width / 10.0).floor().clamp(1.0, content as f32);
+        let width = known.0.unwrap_or(cells(offered).max(3.0) * 10.0);
+        // Set in the room offered, not in the width answered, as text is.
+        (width, (content as f32 / cells(known.0.unwrap_or(offered))).ceil() * 10.0)
+    }
+    let column = [("display", "flex"), ("flex-direction", "column"), ("align-items", "start")];
+    for (within, bound, number, expected) in [
+        ("15px", ("max-width", "none"), 6, (30.0, 20.0)),
+        ("15px", ("max-width", "20px"), 6, (20.0, 30.0)),
+        ("15px", ("max-width", "15px"), 6, (15.0, 60.0)),
+        ("300px", ("max-width", "20px"), 6, (20.0, 30.0)),
+        ("300px", ("min-width", "90px"), 6, (90.0, 10.0)),
+        ("120px", ("max-width", "none"), 0, (200.0, 100.0)),
+        ("120px", ("max-width", "100px"), 0, (100.0, 50.0)),
+        ("300px", ("max-height", "40px"), 0, (80.0, 40.0)),
+    ] {
+        // By itself, and in boxes that are as wide as what they hold.
+        for deep in 0..3 {
+            let mut boxes = Boxes::new();
+            let leaf = boxes.create();
+            boxes.set(leaf, bound.0, if bound.1 == "none" { "auto" } else { bound.1 }).unwrap();
+            boxes.set_content(leaf, Some(number)).unwrap();
+            let mut inside = leaf;
+            for _ in 0..deep {
+                let around = styled(&mut boxes, &column);
+                if number > 0 {
+                    boxes.set(around, "align-items", "stretch").unwrap();
+                }
+                boxes.set_children(around, &[inside]).unwrap();
+                inside = around;
+            }
+            let root = styled(&mut boxes, &column);
+            boxes.set(root, "width", within).unwrap();
+            boxes.set_children(root, &[inside]).unwrap();
+            boxes.compute(root, Some(400.0), None, content).unwrap();
+            assert_eq!((rect(&boxes, leaf).2, rect(&boxes, leaf).3), expected, "{within} {bound:?} {number} {deep}");
+            assert_eq!(rect(&boxes, root).3, expected.1, "{within} {bound:?} {number} {deep}");
         }
     }
 }

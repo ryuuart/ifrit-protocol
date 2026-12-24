@@ -49,6 +49,11 @@ struct Page {
 
 impl Page {
     fn new(leaves: usize) -> Self {
+        Self::set_in(leaves, Rc::new(RefCell::new(fonts())))
+    }
+
+    /// A page whose texts are set in `fonts`.
+    fn set_in(leaves: usize, fonts: Rc<RefCell<Fonts>>) -> Self {
         let mut boxes = Boxes::new();
         let root = boxes.create();
         for (name, value) in [("display", "flex"), ("flex-direction", "column"), ("align-items", "start")] {
@@ -62,7 +67,7 @@ impl Page {
         Self {
             boxes,
             texts: Texts::new(),
-            fonts: Rc::new(RefCell::new(fonts())),
+            fonts,
             root: root.into(),
             leaves: made.into_iter().map(u64::from).collect(),
         }
@@ -104,6 +109,76 @@ fn a_leaf_is_as_large_as_its_text_in_the_room_it_has() {
     // Four letters of 6 and a space of 3 on one line; and two lines of two letters.
     assert_eq!(page.size(0), (27.0, 10.0));
     assert_eq!(page.size(1).1, 20.0);
+}
+
+#[test]
+fn a_box_is_as_tall_as_its_text_in_the_width_the_box_comes_to() {
+    // Letters of 6 and spaces of 3: the last word is 66 long, and two lines hold the text beside it.
+    for (stated, expected) in [
+        (&[("width", "30px")][..], (66.0, 20.0)),
+        (&[("width", "30px"), ("display", "block")], (30.0, 30.0)),
+        (&[("width", "30px"), ("display", "grid")], (66.0, 20.0)),
+        (&[("width", "30px"), ("flex-direction", "row")], (66.0, 20.0)),
+    ] {
+        let mut page = Page::new(2);
+        let root = page.root.into();
+        page.boxes.set(root, "display", "flex").unwrap();
+        for (name, value) in stated {
+            page.boxes.set(root, name, value).unwrap();
+        }
+        page.boxes.set(root, "height", "100px").unwrap();
+        page.show(0, paragraph("aa bb cc wonderfully"));
+        page.show(1, paragraph("a"));
+        page.lay_out();
+        assert_eq!(page.size(0), expected, "{stated:?}");
+    }
+}
+
+#[test]
+fn a_box_is_as_large_as_its_text_set_at_the_extent_it_is_answered_whatever_bounds_it() {
+    let words = ["a", "ab", "abcd", "wonderfully", "abcdefghijklmn"];
+    let fonts = Rc::new(RefCell::new(fonts()));
+    let mut chance = fastrand::Rng::with_seed(7);
+    for case in 0..400 {
+        let mut page = Page::set_in(6, Rc::clone(&fonts));
+        let root = page.root.into();
+        let display = ["flex", "block", "grid"][chance.usize(..3)];
+        page.boxes.set(root, "display", display).unwrap();
+        page.boxes.set(root, "width", &format!("{}px", chance.u32(5..160))).unwrap();
+        let mut shown = Vec::new();
+        for index in 0..6 {
+            let text: Vec<&str> = (0..chance.usize(1..8)).map(|_| words[chance.usize(..words.len())]).collect();
+            let across = chance.usize(..4) > 0;
+            let paragraph = if across { paragraph(&text.join(" ")) } else { columns(&text.join(" ")) };
+            page.show(index, paragraph.clone());
+            page.set(index, "flex-shrink", "0");
+            let bound = ["", "max-width", "min-width", "padding", "align-self", "max-height"][chance.usize(..6)];
+            let length = format!("{}px", chance.u32(1..90));
+            match bound {
+                "" => {}
+                "align-self" => page.set(index, bound, "stretch"),
+                "padding" => page.set(index, bound, "2.5px 1.25px"),
+                "max-height" if across => {}
+                _ => page.set(index, bound, &length),
+            }
+            shown.push((paragraph, bound));
+        }
+        for (leaf, extent) in page.lay_out() {
+            let index = page.leaves.iter().position(|other| *other == leaf).unwrap();
+            let (paragraph, bound) = shown[index].clone();
+            let text = Paragraph { width: Some(extent), ..paragraph.clone() }.layout(&mut fonts.borrow_mut());
+            let layout = page.boxes.layout(leaf.into()).unwrap();
+            let (box_is, text_is) = if paragraph.writing_mode == WritingMode::HorizontalTb {
+                (layout.size.height - layout.padding.top - layout.padding.bottom, text.height)
+            } else if display == "flex" && matches!(bound, "" | "max-height") {
+                (layout.size.width, text.width)
+            } else {
+                continue;
+            };
+            // Rounded to the grid, a box is less than a unit from what it was laid out as.
+            assert!((box_is - text_is.ceil()).abs() < 1.0, "{case} {display} {bound}: {box_is} for {text_is}");
+        }
+    }
 }
 
 #[test]

@@ -143,7 +143,12 @@ impl Boxes {
     /// decided for the content, if any, inside the leaf's padding and
     /// border, and the room on offer along each axis. Taffy asks about one
     /// leaf more than once, at different widths, and remembers the answers
-    /// until the leaf is marked. The last a layout asks of a leaf it lays
+    /// until the leaf is marked. Where a width nothing had decided comes to
+    /// another than the content answered for the room on offer, being longer
+    /// than that room or bounded by the style, the height is asked for with
+    /// that width decided, and a width with its height in the same way; so a
+    /// box is as tall as what it holds is in the width the box has. The last
+    /// a layout asks of a leaf it lays
     /// out gives both lengths as decided, in a parent of any kind: they are
     /// the room the content is laid out in, before the leaf's edges are
     /// rounded to whole units, and what `measure` answers then is not read

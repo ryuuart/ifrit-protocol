@@ -185,6 +185,21 @@ def test_a_text_paints_the_lines_its_box_was_made_for_inside_its_padding_and_wha
         assert painted(live)[:2] == (lines, math.ceil(lines * size)), rooms
 
 
+@pytest.mark.parametrize("aligned", ("start", "baseline"))
+@pytest.mark.parametrize("deep", (0, 2))
+def test_a_text_wider_than_its_room_has_a_box_as_tall_as_the_lines_painted_in_it(instrument, aligned, deep):
+    # The longest word is 66 units, and only a bound makes the box less.
+    for stated, across in (({}, 66), ({"max_width": 40}, 40), ({"column_count": 2, "column_gap": 4}, 83)):
+        tree = Tree(400, 300, font_family=instrument, font_size=10, line_height=1.0)
+        inside = text("aa bb cc wonderfully aa bb", key="words", **stated)
+        for _ in range(deep):
+            inside = box(inside)
+        tree.render(box(inside, text("below", key="below"), align_items=aligned, width=30))
+        painted, _, _ = TEXT.placed(tree.find("words"))
+        assert tree.bounds("words")[2:] == (across, painted.height), stated
+        assert tree.bounds("below")[1] == painted.height, stated
+
+
 def test_a_text_set_in_a_room_rounded_to_whole_units_is_aligned_in_the_room_it_is_painted_in(instrument):
     def edges(align, inner):
         tree = Tree(140, 40, font_family=instrument, font_size=10)

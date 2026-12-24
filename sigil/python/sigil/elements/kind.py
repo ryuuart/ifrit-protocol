@@ -109,7 +109,10 @@ class Kind:
         A known length is one layout has already decided for the content,
         inside the padding and border. Otherwise the room on offer along an
         axis is a length, zero for the least the content can take, or
-        infinity for all it wants. When both are known they are the room
+        infinity for all it wants. A width that comes to another than the
+        content answered for the room on offer, as one wider than that room
+        does, is known when its height is asked for again, and so with a
+        height. When both are known they are the room
         the content is laid out in: the box layout tells each content it
         lays out so last, before it rounds the box's edges to whole units.
 

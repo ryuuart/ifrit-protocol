@@ -112,6 +112,10 @@ pub(crate) struct Tree {
     /// How many boxes the walks after a layout looked at.
     #[cfg(test)]
     pub looked_at: usize,
+    /// How many times a box was asked its height again in the width it came
+    /// to.
+    #[cfg(test)]
+    pub overfull: usize,
 }
 
 impl std::ops::Index<NodeId> for Tree {

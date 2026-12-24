@@ -1,12 +1,12 @@
 use taffy::{
     AvailableSpace, BlockContext, CacheTree, CalcHandle, DetailedGridInfo, DetailedLayoutInfo, Display, Layout,
     LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput,
-    LayoutOutput, LayoutPartialTree, NodeId, RunMode, Size, Style, TraversePartialTree, TraverseTree,
-    compute_block_layout, compute_cached_layout, compute_flexbox_layout, compute_grid_layout, compute_hidden_layout,
+    LayoutOutput, LayoutPartialTree, LengthPercentageAuto, NodeId, RequestedAxis, RunMode, Size, Style,
+    TraversePartialTree, TraverseTree, compute_block_layout, compute_cached_layout, compute_flexbox_layout, compute_grid_layout, compute_hidden_layout,
     compute_oof_layout, compute_root_layout,
 };
 
-use crate::content::{Extent, lay_out_leaf};
+use crate::content::{Extent, bounded, lay_out_leaf, overfills};
 use crate::tree::{Due, Tree};
 
 /// Lays out `root` and everything under it by Taffy's algorithms, asking
@@ -47,6 +47,9 @@ where
         }
         self.tree[node].hidden = false;
         compute_cached_layout(self, node, inputs, |laying, node, inputs| {
+            if let Some(output) = laying.as_wide_as_it_comes_to(node, inputs) {
+                return output;
+            }
             let laying_out = inputs.run_mode == RunMode::PerformLayout;
             if laying_out {
                 // Whatever the box holds is given a place in it, or was
@@ -77,6 +80,41 @@ where
             }
             output
         })
+    }
+
+    /// The size of a box whose width nothing has decided, as tall as what it
+    /// holds is in the width the box comes to, where that is not the room on
+    /// offer; `None` for any other, which Taffy sizes as it is asked.
+    ///
+    /// Taffy has what stretches across such a box take the room on offer,
+    /// and answers its height there, also where the box is wider than the
+    /// room by a word that does not break, or is bounded by its style.
+    fn as_wide_as_it_comes_to(&mut self, node: NodeId, inputs: LayoutInput) -> Option<LayoutOutput> {
+        let held = &self.tree[node];
+        let offered = inputs.available_space.width;
+        let bounds = (held.style.min_size.width, held.style.max_size.width);
+        let unbounded = LengthPercentageAuto::auto();
+        if inputs.run_mode != RunMode::ComputeSize
+            || inputs.axis == RequestedAxis::Horizontal
+            || inputs.known_dimensions != Size::NONE
+            || held.children.is_empty()
+            || held.style.display == Display::None
+            || (offered == AvailableSpace::MaxContent && bounds == (unbounded, unbounded))
+        {
+            return None;
+        }
+        let across = self.lay_out(node, LayoutInput { axis: RequestedAxis::Horizontal, ..inputs }, None).size;
+        let width = bounded(across, &self.tree[node].style, &inputs).width;
+        if width == across.width && !overfills(width, offered) {
+            return None;
+        }
+        #[cfg(test)]
+        {
+            self.tree.overfull += 1;
+        }
+        let known_dimensions = Size { width: Some(width), height: None };
+        let output = self.lay_out(node, LayoutInput { known_dimensions, ..inputs }, None);
+        Some(LayoutOutput { size: Size { width: across.width, ..output.size }, ..output })
     }
 
     /// Gives a box inside one that is not displayed no size, and so all it

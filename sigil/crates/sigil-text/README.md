@@ -98,6 +98,11 @@ Limits:
 - Fonts installed on the machine while a collection is in use are not
   noticed by a text already kept: it keeps the faces it was shaped in.
 - Two `Fonts` share nothing: a text set in each is shaped in each.
+- Text wrapped with `Wrap::Balance` or `Wrap::Pretty` says it is as wide as
+  the width it was set to, where a word in it is wider too, so a box made of
+  its size is narrower than that word. It is meant to be as wide as its
+  widest line then, as text wrapped with `Wrap::Wrap` is, and a test should
+  hold a layout's width to no less than any of its lines'.
 
 ## Units
 

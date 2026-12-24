@@ -27,7 +27,11 @@ for a caller that describes its boxes one property at a time:
   given, calling the caller's function for the size of each such content:
   with the number, the lengths already decided for the content inside
   the box's padding and border, and the room on offer as an `Extent`
-  along each axis. The last it asks of a box it lays out gives both
+  along each axis. A content wider than the room it was offered, or bounded
+  by its box's style, is asked its height again in the width it comes to, and
+  so are the boxes round it, so a box is as tall as what it holds is at its
+  own width, as in CSS and not as in Taffy's own tree. The last it asks of a
+  box it lays out gives both
   lengths as decided, in a block as in a flex box or a grid: the room the
   content is laid out in, before the box's edges are rounded. Taffy
   remembers what it was told, so a layout after no change asks nothing, and
