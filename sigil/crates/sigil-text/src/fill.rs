@@ -156,27 +156,28 @@ impl Paragraph {
                     if done(&breaker, &pieces) {
                         break;
                     }
-                    let mut whole = stretch.length.min(widest);
+                    let whole = Interval { length: stretch.length.min(widest), ..stretch };
+                    let mut widens = None;
                     let from_the_right = pieces.as_ref().is_some_and(|pieces| pieces.right_to_left);
                     let stretch = match own.filter(|_| lines == 0) {
                         Some(own) => {
                             let initial = &round.initials[own];
                             let indent = self.text_indent.of(true, initial.paragraph == 0).max(0.0);
-                            let stretch = Interval { length: whole, ..stretch };
-                            let Some(found) = held(stretch, &deep, (initial.advance + indent).min(widest), from_the_right) else {
+                            let Some(found) = held(whole, &deep, (initial.advance + indent).min(widest), from_the_right) else {
                                 continue;
                             };
                             edge = found;
-                            whole = if from_the_right { edge - stretch.start } else { stretch.start + whole - edge };
-                            cut(stretch, edge, initial.insets[0], from_the_right)
+                            // No band is wider for the line it starts, which is set
+                            // past the edge where that leaves nothing of it.
+                            widens = Some(if from_the_right { edge - whole.start } else { whole.start + whole.length - edge });
+                            cut(whole, edge, initial.insets[0], from_the_right)
                         }
-                        None if own.is_none() => round.cut(stretch, (line_top, page_top), opened_over, from_the_right),
-                        None => stretch,
+                        None if own.is_none() => round.cut(whole, (line_top, page_top), opened_over, from_the_right),
+                        None => whole,
                     };
-                    let length = stretch.length.min(widest);
-                    // No band is wider for the line an initial starts, which is
-                    // set past the edge where that leaves nothing of it.
-                    let widens = if own.is_some() && lines == 0 { whole } else { length };
+                    let length = stretch.length;
+                    let widens = widens.unwrap_or(length);
+                    let inset = if from_the_right { whole.length - length } else { stretch.start - whole.start };
                     if length <= 0.0 && widens < widest - 0.5 {
                         continue;
                     }
@@ -201,7 +202,7 @@ impl Paragraph {
                     let opened = self.opened_before(besides, &text, line_height);
                     let raised = raises.over(&text, line_height);
                     needed = (needed.0.max(opened.0).max(raised), needed.1.max(opened.1).max(raised));
-                    dues.push(due);
+                    dues.push(Due { inset, ..due });
                     lines += 1;
                     if last {
                         ended = true;

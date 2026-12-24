@@ -170,6 +170,7 @@ impl Edges<'_> {
         Due {
             hung: self.hung(pieces, from, to, width),
             over: (self.taken(pieces, from, to, width) + pieces[to - 1].trailing - width).clamp(0.0, pieces[to - 1].trailing),
+            inset: 0.0,
             start: pieces[from].start.map(|mark| (mark.at, mark.by)),
             end: end.filter(|(_, by)| *by != 0.0),
             tabs: self.tabs_of(pieces, from, to).collect(),
@@ -496,8 +497,6 @@ impl Paragraph {
         let right_to_left = set.is_rtl();
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(width);
-        // How far in each line starts for an initial.
-        let mut inset_by = Vec::new();
         let mut sinking = Sinking::new(self, initials);
         let mut stood = Vec::new();
         // What is due to each by where its text stands on it.
@@ -543,7 +542,7 @@ impl Paragraph {
                 // A line is aligned between edges as far out as its marks and
                 // the white space at its end hang, so what is between the text's own is its letters. What
                 // it is given afterwards is room it is aligned without.
-                let due = edges.due(paragraph, from, to, width);
+                let due = Due { inset, ..edges.due(paragraph, from, to, width) };
                 let (start, end) = (due.hung.0, due.hung.1 + due.over);
                 let last_indent = if to == paragraph.len() { self.last_line_indent } else { 0.0 };
                 state.set_line_x(if right_to_left { -end } else { inset + last_indent - start });
@@ -551,7 +550,6 @@ impl Paragraph {
                 dues.push(due);
                 let top = state.line_y() + f64::from(self.line_margin.0);
                 state.set_line_y(top);
-                inset_by.push(inset);
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
                 breaker.state_mut().set_line_max_advance(room);
                 if breaker.break_next_with_length(characters).is_none() {
@@ -565,9 +563,6 @@ impl Paragraph {
         }
         breaker.finish();
         let mut layout = self.read_adjusted(set, adjustments, &dues);
-        for (line, inset) in layout.lines.iter_mut().zip(inset_by) {
-            line.inset = inset;
-        }
         layout.initials = stood;
         layout.width = self.widest(&layout);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);

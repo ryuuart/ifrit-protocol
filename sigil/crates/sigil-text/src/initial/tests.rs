@@ -122,6 +122,8 @@ fn no_way_of_wrapping_sets_a_line_over_an_initial() {
     // A text no line of which is broken is as wide as the two together.
     let whole = Paragraph { width: None, ..paragraph("Haa bb", "3", &[0]) }.layout(&mut fonts());
     assert!(near(whole.width, THREE * 0.6 + 27.0), "{}", whole.width);
+    let spaced = Paragraph { width: None, paragraph_spacing: 5.0, ..paragraph("Haa bb", "3", &[0]) }.layout(&mut fonts());
+    assert!(near(spaced.width, whole.width), "{}", spaced.width);
 }
 
 #[test]
@@ -334,6 +336,24 @@ fn an_initial_with_no_room_for_all_of_it_goes_to_the_next_frame() {
     }
     let layout = paragraph(WORDS, "3", &[0]).layout_in(&mut fonts(), &mut Block { width: 60.0, height: Some(20.0) });
     assert_eq!((layout.lines.len(), layout.lines[0].top), (2, 0.0));
+}
+
+#[test]
+fn an_ellipsis_beside_an_initial_stands_within_the_flow() {
+    let own = Paragraph { ellipsis: Some("...".into()), width: Some(50.0), ..paragraph("Xaaaaaaaaaaa bbb ccc", "3", &[0]) };
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        for writing_mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+            let own = Paragraph { direction: Some(direction), writing_mode, ..own.clone() };
+            let plain = Paragraph { max_lines: Some(1), ..own.clone() }.layout(&mut fonts());
+            let flowed = own.layout_in(&mut fonts(), &mut Block { width: 50.0, height: Some(10.0) });
+            assert_eq!((flowed.lines.len(), flowed.overflow), (1, plain.overflow));
+            for layout in [plain, flowed] {
+                let line = &layout.lines[0];
+                let (start, end) = if layout.vertical { (line.top, line.bottom) } else { (line.left, line.left + line.width) };
+                assert!(start >= -0.01 && end <= 50.01, "{line:?}");
+            }
+        }
+    }
 }
 
 #[test]

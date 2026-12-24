@@ -48,7 +48,8 @@ pub struct Line {
     pub(crate) kept: (f32, f32),
     /// How much of `width` hangs past the edges the line was set between.
     pub(crate) hung: f32,
-    /// How far in it starts, beside its indent, for an initial letter.
+    /// How far in it starts, beside its indent, for an initial letter, from the
+    /// edge it is set at or that of its stretch of a flow.
     pub(crate) inset: f32,
 }
 

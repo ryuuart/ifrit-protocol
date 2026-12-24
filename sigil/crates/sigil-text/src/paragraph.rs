@@ -690,6 +690,7 @@ impl Paragraph {
         }
         for (line, due) in layout.lines.iter_mut().zip(dues) {
             line.hung = due.hung.0 + due.hung.1;
+            line.inset = due.inset;
         }
         if self.opens_characters() {
             self.open_characters(set, &given, &mut layout);
