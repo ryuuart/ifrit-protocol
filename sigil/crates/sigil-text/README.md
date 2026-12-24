@@ -465,6 +465,11 @@ left end, also after a Latin word. In a column it lies on its side, as
 Unicode has a hyphen do beside letters that lie and characters that stand,
 and under `TextOrientation::Upright` it stands in the room of a character.
 
+`hyphenate_character` is what the line ends in instead, by the name of the CSS
+property: `HyphenateCharacter::Text` of any text, which has no letter spacing of
+its own, and which shows nothing where it is empty, so that only the letters must
+fit.
+
 `hyphenate(text, language)` returns the text with a soft hyphen at every
 place the language's rules let a word break. The language is a tag such
 as `en-us`, `en-gb`, `de-1996` or `fr`; the rules for each ship inside

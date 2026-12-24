@@ -18,7 +18,7 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InitialLetter, InitialLetterWrap, InlineBox, Layout,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, HyphenateCharacter, InitialLetter, InitialLetterWrap, InlineBox, Layout,
     OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextAutospace, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
@@ -174,6 +174,8 @@ pub struct Style {
     pub word_break: WordBreak,
     /// Whether a word that no line has room for is broken.
     pub overflow_wrap: OverflowWrap,
+    /// What a line ends in where it breaks a word.
+    pub hyphenate_character: HyphenateCharacter,
     /// Whether lines are broken for want of room.
     pub text_wrap_mode: TextWrapMode,
     /// What becomes of the white space of the text.
@@ -251,6 +253,7 @@ impl Default for Style {
             line_break: LineBreak::Auto,
             word_break: WordBreak::Normal,
             overflow_wrap: OverflowWrap::Normal,
+            hyphenate_character: HyphenateCharacter::Auto,
             text_wrap_mode: TextWrapMode::Wrap,
             white_space_collapse: WhiteSpaceCollapse::Preserve,
             tab_size: TabSize::default(),
@@ -314,6 +317,7 @@ impl Style {
             line_break,
             word_break,
             overflow_wrap,
+            hyphenate_character,
             text_wrap_mode,
             white_space_collapse,
             tab_size,
@@ -372,6 +376,7 @@ pub struct Partial {
     pub line_break: Option<LineBreak>,
     pub word_break: Option<WordBreak>,
     pub overflow_wrap: Option<OverflowWrap>,
+    pub hyphenate_character: Option<HyphenateCharacter>,
     pub text_wrap_mode: Option<TextWrapMode>,
     pub white_space_collapse: Option<WhiteSpaceCollapse>,
     pub tab_size: Option<TabSize>,

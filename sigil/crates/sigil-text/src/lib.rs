@@ -74,7 +74,7 @@ pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;
 pub use frames::Frames;
 pub use hanging::{HangingEnd, HangingPunctuation};
-pub use hyphen::{SOFT_HYPHEN, hyphenate};
+pub use hyphen::{HyphenateCharacter, SOFT_HYPHEN, hyphenate};
 pub use indent::TextIndent;
 pub use initial::{InitialLetter, InitialLetterSink, InitialLetterWrap};
 pub use inline::{InlineBox, OBJECT, PlacedBox, VerticalAlign};

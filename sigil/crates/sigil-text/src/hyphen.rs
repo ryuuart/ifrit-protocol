@@ -16,16 +16,27 @@ use sigil_core::{Error, Result};
 use skrifa::{FontRef, MetadataProvider};
 
 use crate::paragraph::Ink;
-use crate::{Layout, Paragraph, Partial, Run, Span, Style};
+use crate::{Layout, Paragraph, Partial, Run, Span, Style, unicode};
 
 /// The character that marks where a word may break.
 pub const SOFT_HYPHEN: char = '\u{ad}';
+
+/// What a line ends in that breaks a word. The names are those of the CSS
+/// `hyphenate-character` property.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum HyphenateCharacter {
+    /// The hyphen of the face.
+    #[default]
+    Auto,
+    /// A text of the author's own, and nothing at all where it is empty.
+    Text(String),
+}
 
 /// The hyphens a line may end in, the one a face is asked for first ahead.
 const HYPHENS: [char; 2] = ['\u{2010}', '-'];
 
 /// The glyphs of a hyphen, as they are at the start of a line that stands on
-/// zero, and how wide it is.
+/// zero, and how long it is.
 type Glyphs = (Arc<Vec<Run>>, f32);
 
 /// A hyphen shaped apart from the text, for the lines that end at one soft
@@ -41,8 +52,9 @@ pub(crate) struct Hyphen {
 
 impl Paragraph {
     /// The hyphens of this text that are shaped here, in its order, each for
-    /// a soft hyphen at which Parley would end a line in none, or in one that
-    /// lies where the text stands. `set` is the text shaped.
+    /// a soft hyphen at which Parley would end a line in none, in one that lies
+    /// where the text stands, or in one where the author has another. `set` is
+    /// the text shaped.
     pub(crate) fn hyphens(
         &self,
         set: &mut parley::Layout<Ink>,
@@ -54,8 +66,8 @@ impl Paragraph {
         if !self.text[..self.text.ceil_char_boundary(last)].contains(SOFT_HYPHEN) {
             return Vec::new();
         }
-        // 1. The soft hyphens whose face has no hyphen, and those among
-        //    characters that all stand.
+        // 1. The soft hyphens whose face has no hyphen, those among characters
+        //    that all stand, and those the author has another character for.
         let stands = self.upright_in_column();
         let mut wanting = Vec::new();
         set.break_all_lines(None);
@@ -72,7 +84,8 @@ impl Paragraph {
                             .is_ok_and(|font| HYPHENS.iter().any(|hyphen| font.charmap().map(*hyphen).is_some()))
                     });
                     let upright = stands.iter().any(|range| range.contains(&at));
-                    if !drawn || upright {
+                    let stated = self.hyphenate_character(|index| self.spans[index].range.contains(&at));
+                    if !drawn || upright || *stated != HyphenateCharacter::Auto {
                         wanting.push((at, upright.then(|| run.font_size())));
                     }
                 }
@@ -94,10 +107,16 @@ impl Paragraph {
             .collect()
     }
 
-    /// A hyphen in the style of the text with the spans it is `over`, from
-    /// whichever face has one, and how wide it is: lying along the line, or
-    /// standing in the room of a character of the size `em`. None where no
-    /// face has one.
+    /// What stands where a word breaks in the text with the spans it is `over`.
+    fn hyphenate_character(&self, over: impl Fn(usize) -> bool) -> &HyphenateCharacter {
+        let stated = self.spans.iter().enumerate().rev().filter(|(index, _)| over(*index));
+        stated.filter_map(|(_, span)| span.style.hyphenate_character.as_ref()).next().unwrap_or(&self.style.hyphenate_character)
+    }
+
+    /// The hyphen in the style of the text with the spans it is `over`, and how
+    /// long it is: lying along the line, or its characters standing one under
+    /// another, each in the room of one of the size `em`. The face's own is of
+    /// whichever face has one, and None where none has.
     fn hyphen(
         &self,
         over: &[bool],
@@ -105,55 +124,91 @@ impl Paragraph {
         context: &mut FontContext,
         scratch: &mut LayoutContext<Ink>,
     ) -> Option<Glyphs> {
-        HYPHENS.into_iter().find_map(|hyphen| {
-            let text = String::from(hyphen);
-            // Every span keeps its place among them, so a run still names the
-            // one that coloured it.
-            let spans = self.spans.iter().zip(over).map(|(span, over)| Span {
-                range: 0..if *over { text.len() } else { 0 },
-                // In a column it is raised with the text before it.
-                style: Partial {
-                    letter_spacing: None,
-                    vertical_align: span.style.vertical_align.filter(|_| !self.stands()),
-                    ..span.style.clone()
-                },
-            });
-            let own = Paragraph {
-                spans: spans.collect(),
-                ..Paragraph::new(text.as_str(), Style { letter_spacing: 0.0, ..self.style.clone() })
-            };
-            let (mut set, _) = own.shape(context, scratch);
-            set.break_all_lines(None);
-            let Layout { mut runs, mut lines, .. } = Layout::read(&set, &text);
-            if runs.is_empty() || runs.iter().any(|run| run.glyphs.glyphs.iter().any(|glyph| glyph.id == 0)) {
-                return None;
+        match self.hyphenate_character(|index| over[index]) {
+            HyphenateCharacter::Auto => {
+                HYPHENS.into_iter().find_map(|hyphen| self.shaped_hyphen(String::from(hyphen), over, em, (context, scratch), false))
             }
-            let line = lines.pop()?;
-            for run in &mut runs {
-                for glyph in &mut run.glyphs.glyphs {
-                    glyph.y -= line.baseline;
+            HyphenateCharacter::Text(text) => {
+                let text: String = text.chars().filter(|character| !unicode::is_hard_line_break(*character)).collect();
+                if text.is_empty() {
+                    return Some(Glyphs::default());
                 }
-                if let Some(em) = em {
-                    // In the middle of the column, with the face's reach above
-                    // and below the baseline centred down the room.
-                    let down = (em + line.ascent - line.descent) / 2.0;
-                    run.upright =
-                        Some(run.glyphs.glyphs.iter().map(|glyph| (glyph.x - line.width / 2.0, down + glyph.y)).collect());
-                    run.starts = None;
-                    run.advances.fill(0.0);
-                    for glyph in &mut run.glyphs.glyphs {
-                        (glyph.x, glyph.y) = (0.0, 0.0);
-                    }
-                }
+                self.shaped_hyphen(text, over, em, (context, scratch), true)
             }
-            if let Some(em) = em
-                && let Some(advance) = runs.last_mut().and_then(|run| run.advances.last_mut())
-            {
-                *advance = em;
-            }
-            Some((Arc::new(runs), em.unwrap_or(line.width)))
-        })
+        }
     }
+
+    /// `text` as a hyphen, and none where no face has all of it unless it is
+    /// `stated`.
+    fn shaped_hyphen(
+        &self,
+        text: String,
+        over: &[bool],
+        em: Option<f32>,
+        (context, scratch): (&mut FontContext, &mut LayoutContext<Ink>),
+        stated: bool,
+    ) -> Option<Glyphs> {
+        // Every span keeps its place among them, so a run still names the
+        // one that coloured it.
+        let spans = self.spans.iter().zip(over).map(|(span, over)| Span {
+            range: 0..if *over { text.len() } else { 0 },
+            // In a column it is raised with the text before it.
+            style: Partial {
+                letter_spacing: None,
+                hyphenate_character: None,
+                vertical_align: span.style.vertical_align.filter(|_| !self.stands()),
+                ..span.style.clone()
+            },
+        });
+        let own = Paragraph {
+            spans: spans.collect(),
+            ..Paragraph::new(text.as_str(), Style { letter_spacing: 0.0, hyphenate_character: HyphenateCharacter::Auto, ..self.style.clone() })
+        };
+        let (mut set, _) = own.shape(context, scratch);
+        set.break_all_lines(None);
+        let Layout { mut runs, mut lines, .. } = Layout::read(&set, &text);
+        if !stated && (runs.is_empty() || runs.iter().any(|run| run.glyphs.glyphs.iter().any(|glyph| glyph.id == 0))) {
+            return None;
+        }
+        let line = lines.pop()?;
+        for run in &mut runs {
+            for glyph in &mut run.glyphs.glyphs {
+                glyph.y -= line.baseline;
+            }
+        }
+        let mut length = line.width;
+        if let Some(em) = em {
+            length = stand(&mut runs, em, (em + line.ascent - line.descent) / 2.0);
+        }
+        Some((Arc::new(runs), length))
+    }
+}
+
+/// Stands the characters of `runs`, which lie along a line on zero, one under
+/// another in the middle of a column, each in the room of one of the size `em`
+/// with its baseline so far `down` it, and says how long that is.
+fn stand(runs: &mut [Run], em: f32, down: f32) -> f32 {
+    let mut length = 0.0;
+    for run in runs {
+        let mut from = 0;
+        let mut offsets = Vec::with_capacity(run.text.len());
+        while from < run.text.len() {
+            let to = from + run.text[from..].iter().take_while(|byte| **byte == run.text[from]).count();
+            let start = run.glyphs.glyphs[from].x;
+            let middle = run.advances[from..to].iter().sum::<f32>() / 2.0;
+            for glyph in &mut run.glyphs.glyphs[from..to] {
+                offsets.push((glyph.x - start - middle, down + glyph.y));
+                (glyph.x, glyph.y) = (length, 0.0);
+            }
+            run.advances[from..to].fill(0.0);
+            run.advances[to - 1] = em;
+            length += em;
+            from = to;
+        }
+        run.upright = Some(offsets);
+        run.starts = None;
+    }
+    length
 }
 
 /// The dictionaries read so far: reading one out of the binary costs far
@@ -375,6 +430,58 @@ mod tests {
         // characters that stand.
         assert_eq!(turned(&column(crate::TextOrientation::Mixed, 25.0)), (true, 4.0));
         assert_eq!(crate::unicode::orientation('\u{2010}'), crate::unicode::Orientation::Sideways);
+    }
+
+    #[test]
+    fn a_word_breaks_in_what_its_style_says_and_the_line_is_fitted_with_it() {
+        use crate::HyphenateCharacter::{Auto, Text};
+        let own = |width, stated: HyphenateCharacter, spans| crate::Paragraph {
+            width: Some(width),
+            spans,
+            ..crate::Paragraph::new(
+                "aaa\u{ad}aaa\u{ad}aaa",
+                Style { family: crate::testing::SANS.into(), size: 10.0, letter_spacing: 1.0, hyphenate_character: stated, ..Style::default() },
+            )
+        };
+        let set = |width, stated| own(width, stated, vec![]).layout(&mut fonts());
+        // The glyphs of the soft hyphens, and how wide the first line is.
+        let shown = |layout: &Layout| {
+            let glyphs = layout.glyphs().into_iter().filter(|glyph| [3, 8].contains(&glyph.text) && glyph.advance > 0.0);
+            (glyphs.map(|glyph| (glyph.text, glyph.x)).collect::<Vec<_>>(), layout.lines[0].width)
+        };
+        // Letters are seven apart, and what breaks a word has no room between.
+        assert_eq!(shown(&set(56.0, Text("bb".into()))), (vec![(8, 42.0), (8, 48.0)], 54.0));
+        assert_eq!(shown(&set(53.0, Text("bb".into()))).0, [(3, 21.0), (3, 27.0)]);
+        // With nothing to show, the letters alone must fit.
+        let none = set(42.0, Text(String::new()));
+        assert_eq!((none.lines[0].text.end, none.lines.len()), (10, 2));
+        assert_eq!(shown(&none), (vec![], 42.0));
+        assert!(set(42.0, Auto).lines[0].text.end < 10);
+        // A span says it of the soft hyphens in it.
+        let span = Span { range: 6..13, style: Partial { hyphenate_character: Some(Text("b".into())), ..Partial::default() } };
+        let layout = own(28.0, Auto, vec![span]).layout(&mut fonts());
+        assert_eq!(layout.lines.iter().map(|line| line.width).collect::<Vec<_>>(), [25.0, 27.0, 21.0]);
+        // One that holds a soft hyphen of its own is set as it is written.
+        assert_eq!(set(42.0, Text("b\u{ad}".into())).lines[0].width, 27.0);
+    }
+
+    #[test]
+    fn what_breaks_a_word_stands_one_under_another_where_the_letters_stand() {
+        let style = Style {
+            family: crate::testing::SANS.into(),
+            size: 10.0,
+            text_orientation: crate::TextOrientation::Upright,
+            hyphenate_character: HyphenateCharacter::Text("bb".into()),
+            ..Style::default()
+        };
+        let own = crate::Paragraph { width: Some(44.0), writing_mode: crate::WritingMode::VerticalRl, ..crate::Paragraph::new("aa\u{ad}aaa", style) };
+        let layout = own.layout(&mut fonts());
+        let glyphs = layout.glyphs();
+        assert_eq!(glyphs[..4].iter().map(|glyph| glyph.text).collect::<Vec<_>>(), [0, 1, 2, 2]);
+        let down: Vec<f32> = glyphs[..4].windows(2).map(|pair| pair[1].y - pair[0].y).collect();
+        assert_eq!(down, [10.0; 3]);
+        assert!(glyphs[..4].iter().all(|glyph| glyph.x == glyphs[0].x));
+        assert_eq!(layout.lines[0].bottom, 40.0);
     }
 
     #[test]
