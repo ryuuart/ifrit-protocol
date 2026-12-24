@@ -88,7 +88,7 @@ class Flows:
             left = bool(self._flowing)
             self._changed = self._changed or left
         if before is settings:
-            return left or settings.shape_outside is not None and self._reshaped(placed)
+            return left
         if any(getattr(settings, name) is not None for name in _FLOWING):
             self._flowing.add(placed)
         else:
@@ -105,14 +105,7 @@ class Flows:
                 if thread.source is placed:
                     self.remeasured(placed)
             moved = True
-        return (moved or placed in self._flowing and _differ(("shape_outside", "shape_margin"), before, settings)
-                or settings.shape_outside is not None and self._reshaped(placed))
-
-    @staticmethod
-    def _reshaped(placed) -> bool:
-        """Whether the element is stated with another outline than it has, which its outside shape may follow."""
-        stated = placed._styled._own
-        return any(stated.get(name) != placed.own.get(name) for name in ("border_radius", "shape"))
+        return moved or placed in self._flowing and _differ(("shape_outside", "shape_margin"), before, settings)
 
     def ordered(self, placed) -> bool:
         """An element's children are others, or in another order; ``True`` where the boxes are to be given them later."""

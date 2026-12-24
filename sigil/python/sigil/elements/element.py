@@ -145,14 +145,20 @@ class Element:
         object.__setattr__(restated, "options", self.options)
         return restated
 
-    def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool, varies: bool = False) -> "Element":
-        """This element with its declarations as given, such as with the rules that match it beneath its own."""
+    def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool, varies: bool = False,
+                asked: list | None = None) -> "Element":
+        """This element with its declarations as given, such as with the rules that match it beneath its own.
+
+        ``asked`` is what tells apart the makers and functions among them that are not the element's own.
+        """
         stated = object.__new__(Element)
         for name in Element.__slots__:
             setattr(stated, name, getattr(self, name))
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._unresolved = self._unresolved or relative
         stated._varies = varies
+        if asked:
+            stated._asked = [*(self._asked or ()), *asked]
         stated.__class__ = _Made
         return stated
 
@@ -170,8 +176,12 @@ class Element:
             inherited = {**inherited, "variables": around}
         inherited, typed = style.bound(inherited, around.get)
         own, painted = style.bound(self._own, around.get)
-        return self._stated(border.settled(style.bound(self._settings, around.get)[0], own), own, inherited,
-                            typed or painted)
+        settings, _ = style.bound(self._settings, around.get)
+        # What an element that states a variable gives it is told apart there, and here where it is taken.
+        asked = [each for stated, taken in ((self._settings, settings), (self._own, own), (self._inherited, inherited))
+                 for each in live({name: value for name, value in taken.items()
+                                   if name != "variables" and value is not stated[name]})]
+        return self._stated(border.settled(settings, own), own, inherited, typed or painted, asked=asked)
 
     def _overlaid(self, given: dict) -> "Element":
         """This element with declarations already read, such as its ``ending_style``, laid over what it states."""
@@ -349,6 +359,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         settings, own, inherited, relative, simple, element._varies = style.declarations(kind, declared, layout)
         if not simple:
             asked = live(declared) or None
+        if layout is not None:
+            asked = [*(asked or ()), *live(settings)] or None
         # A layout given as an object may state one side's border beside every side's.
         if not plain or layout is not None:
             settings = border.settled(settings, own)
@@ -360,6 +372,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         element._unresolved, element._varies = isinstance(content, Span) and content._unresolved, False
     if options is not None and options is not _TEXT_AS_UNASKED:
         asked = [*(asked or ()), *live(options)] or None
+    if element.sheet is not None and element.sheet._changeable:
+        asked = [*(asked or ()), *element.sheet._live()]
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as

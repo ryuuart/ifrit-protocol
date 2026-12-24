@@ -566,6 +566,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             if settings is NOTHING:
                 settings = {}
             if value.__class__ not in SIMPLE:
+                simple = False
                 if reading:
                     given[name] = value = held(value)
                 varies = varies or variable.holds(value)

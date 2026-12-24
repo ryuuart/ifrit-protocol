@@ -8,10 +8,11 @@ import pytest
 
 from sigil import Graphics, Path, Session, render_cpu, sketch
 from sigil.compositor import stack
-from sigil.elements import Element, Tree, box, image, rule, text
+from sigil.elements import PAINT, Element, Kind, Tree, box, image, rule, text, var
 from sigil.elements.kind import IMAGE
 from sigil.page import Page, div
 from sigil.page import image as page_image
+from sigil.shapes import contain, inscribed
 
 RED, BLUE, WHITE = (255, 0, 0, 255), (0, 0, 255, 255), (255, 255, 255, 255)
 
@@ -293,6 +294,80 @@ def test_a_declared_function_that_cannot_be_hashed_is_asked_again_at_each_descri
     assert after == drawn(fresh()) != before
     levels.append(0.1)
     assert drawn(kept) == drawn(fresh()) == before
+
+
+class Dot(Kind):
+    """Fills its box with what the function in its ``look`` answers."""
+
+    name, declares = "dot", PAINT | {"look"}
+
+    def paint(self, graphics, placed):
+        graphics.no_stroke()
+        graphics.fill(placed.own["look"]["fill"](1, 1))
+        graphics.rect(*placed.inner)
+
+
+DOT = Dot()
+
+
+def square(**declared):
+    return box(width=40, height=40, **declared)
+
+
+# Each is what is described, and what the tree is made with, given the function.
+REACHED = {
+    "a rule of the tree": (lambda level: square(classes="x"), lambda level: dict(sheet=rule(".x", fill=level))),
+    "a rule of an element": (lambda level: box(square(classes="x"), sheet=rule(".x", fill=level)), None),
+    "a variable": (lambda level: box(square(fill=var("level")), variables={"level": level}), None),
+    "a variable past an element with a type of its own": (
+        lambda level: box(box(square(fill=var("level")), size=20), variables={"level": level}), None),
+    "a variable past an element with one of its own": (
+        lambda level: box(box(square(fill=var("level")), variables={"other": 1}), variables={"level": level}), None),
+    "a variable a rule states": (lambda level: box(box(square(fill=var("level")), size=20), classes="x"),
+                                 lambda level: dict(sheet=rule(".x", variables={"level": level}))),
+    "a variable of the surface": (lambda level: square(fill=var("level")), lambda level: dict(variables={"level": level})),
+    "a fallback": (lambda level: square(fill=var("level", level)), None),
+    "a dictionary": (lambda level: Element(DOT, width=40, height=40, look={"fill": level}), None),
+    "a dictionary's variable": (lambda level: box(Element(DOT, width=40, height=40, look={"fill": var("level")}),
+                                                  variables={"level": level}), None),
+}
+
+
+@pytest.mark.parametrize("anew", [True, False], ids=["an equal function", "the same function"])
+@pytest.mark.parametrize("described, made", REACHED.values(), ids=REACHED)
+def test_a_function_that_cannot_be_hashed_is_asked_again_whatever_it_reaches_the_element_by(described, made, anew):
+    levels = [0.2]
+    one = Leveled(levels, "red", "blue")
+
+    def level():
+        return Leveled(levels, "red", "blue") if anew else one
+
+    def fresh():
+        return Tree(40, 40, **({} if made is None else made(level())))
+
+    def drawn(tree):
+        tree.render(described(level()))
+        return render_cpu(tree.paint(), 40, 40).pixel(20, 20)
+
+    kept = fresh()
+    for given, color in ((0.2, RED), (0.9, BLUE), (0.1, RED)):
+        levels.append(given)
+        assert drawn(kept) == drawn(fresh()) == color
+
+
+def test_a_shape_fitted_to_a_box_that_is_written_anew_is_the_one_before_until_its_path_is_changed():
+    def described(make, path):
+        return box(square(fill="blue", shape=make(path)), sheet=rule(".x", shape=make(path)))
+
+    for make in (contain, inscribed, lambda path: contain(path, view_box=(0, 0, 10, 10))):
+        path = Path.polygon([(0, 0), (10, 0), (10, 10)])
+        tree = Tree(40, 40)
+        first = tree.picture(described(make, path))
+        stated = tree.counts.stated
+        assert tree.picture(described(make, path)) is first and tree.counts.stated == stated
+        path.line_to(0, 10)
+        fresh = Tree(40, 40).picture(described(make, path))
+        assert tree.picture(described(make, path)).transcript() == fresh.transcript() != first.transcript()
 
 
 def test_a_function_that_moves_a_text_and_cannot_be_hashed_is_asked_again_at_each_description(instrument):

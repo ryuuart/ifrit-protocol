@@ -47,18 +47,19 @@ def moved(placed) -> None:
     unclean(placed if placed.parent is None else placed.parent)
 
 
-def restated(placed, before, own: dict, inherited: dict, shows, settings) -> None:
+def restated(placed, before, own: dict, inherited: dict, shows, settings, styled) -> None:
     """Makes not clean what an element's statement changed of what its painting reads.
 
     ``before`` is the element as it was described, and the rest what the
-    placed element held before it was stated.
+    placed element held before it was stated, ``styled`` the element as it
+    and the rules that match it stated it.
     """
     if not placed._clean:
         return
     element = placed.element
     if not (element.kind is before.kind and same(shows, placed.shows) and same(inherited, placed.inherited)
             and same(settings, placed.settings) and same(before.options, element.options)
-            and same(before.painters, element.painters) and same(before._asked, element._asked)):
+            and same(before.painters, element.painters) and same(styled._asked, placed._styled._asked)):
         unclean(placed)
         return
     if own is placed.own:

@@ -22,8 +22,11 @@ from typing import Any, Callable, TypeAlias
 
 from sigil import _native, shapes
 
-__all__ = ["Cut", "Shape", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
+__all__ = ["Cut", "DECLARED", "Shape", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
+
+#: The declarations an element's outline is worked out from.
+DECLARED = ("border_radius", "corner_shape", "shape")
 
 #: A shape, as ``shape`` takes one: a path, which is stretched over the
 #: box, or a function of the box's width and height that answers one.

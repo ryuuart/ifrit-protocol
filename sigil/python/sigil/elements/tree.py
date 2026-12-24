@@ -31,6 +31,7 @@ from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from . import clean
+from . import outline as outlines
 from . import paint as painting
 from . import sheet as sheets
 from . import span as spans
@@ -38,6 +39,7 @@ from . import style
 from . import textures
 from . import transform as transforming
 from . import transition as transitions
+from .asked import changeable
 from .border import SIDES
 from .changing import Changing, Values
 from .containing import depth
@@ -277,10 +279,6 @@ class Tree:
                     placed.element = element
                     if placed.own is before._own:
                         placed.own = element._own
-                    elif before._asked != element._asked:
-                        # Its paint is its own over a rule's, or in units or on
-                        # its way, and holds what the one before showed.
-                        self._state(placed, before, element, context)
                     if placed.shows is before.content:
                         placed.shows = element.content
                     if placed._styled is before:
@@ -455,7 +453,7 @@ class Tree:
         finds what reaches it unchanged.
         """
         self._counts.stated += 1
-        held = (placed.own, placed.inherited, placed.shows, placed.settings)
+        held = (placed.own, placed.inherited, placed.shows, placed.settings, placed._styled)
         inherited = context[0]
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
         typed, own, content, *sizes = self._resolution(placed, styled, inherited) if resolution is None else resolution
@@ -466,7 +464,7 @@ class Tree:
         read_at = placed._sizes if changing is None else (changing.target.inherited["size"], placed._sizes[1])
         if settings is None:
             if (previous is None or previous.kind is not element.kind
-                    or not clean.same(previous._settings, styled._settings)
+                    or not clean.same(previous._settings, styled._settings) or not _asks_as(previous, styled)
                     or (sizes != read_at and _relative(styled))):
                 settings = _read(self.layout, element, styled, matched, sizes)
             else:
@@ -487,14 +485,16 @@ class Tree:
         """Has a placed element show these, its settings being set, and tells the layout and what is kept of it.
 
         ``held`` is what it held before: its own paint, its type, what it
-        shows and its settings. The layout is told once the element holds
+        shows, its settings, and the element as it was then stated. The layout is told once the element holds
         all it was stated with, so what it reads of it then is what is in
         force.
         """
-        if typed is not placed.inherited and typed is not placed._context[0] and _equal(typed, placed.inherited):
+        if (typed is not placed.inherited and typed is not placed._context[0] and _equal(typed, placed.inherited)
+                and not _answers_otherwise(typed, placed.inherited)):
             typed = placed.inherited
         placed.inherited, placed.own, placed.shows = typed, own, content
-        if self.layout.stated(placed, before) is not False or own is not held[0] and _reshaped(placed, held[0]):
+        if (self.layout.stated(placed, before) is not False
+                or (own is not held[0] or placed.settings is not held[3]) and _reshaped(placed, held[0], held[4])):
             self._stale = True
         kind = placed.element.kind
         if kind.measured:
@@ -579,7 +579,7 @@ class Tree:
 
     def _advanced(self, placed: Placed, now: float | None) -> None:
         changing = placed._changing
-        held = (placed.own, placed.inherited, placed.shows, placed.settings)
+        held = (placed.own, placed.inherited, placed.shows, placed.settings, placed._styled)
         typed, own, placed.settings = self._at_size(changing.at(now), changing.target, placed._styled)
         content = placed.shows
         if placed._styled._unresolved and typed["size"] != placed._sizes[0]:
@@ -963,13 +963,26 @@ def _pinned(placed: Placed, ending, taken) -> dict:
     return {name: value for name, value in stands.items() if name not in ending and name in taken}
 
 
-def _reshaped(placed: Placed, own: dict) -> bool:
-    """Whether the outline text runs round an element by is another than ``own``, its own paint before, gave it.
+def _reshaped(placed: Placed, own: dict, styled: Element | None) -> bool:
+    """Whether the outline text runs round an element by is another than it was, by its own paint before and all it stated.
 
     It is the one way what an element paints says where others stand.
     """
-    return (getattr(placed.settings, "shape_outside", None) is not None
-            and not all(clean.same(own.get(name), placed.own.get(name)) for name in ("border_radius", "shape")))
+    outside = getattr(placed.settings, "shape_outside", None)
+    if outside is None:
+        return False
+    return (not all(clean.same(own.get(name), placed.own.get(name)) for name in outlines.DECLARED)
+            or (changeable(outside) or changeable(placed.own.get("shape"))) and not _asks_as(styled, placed._styled))
+
+
+def _asks_as(before: Element | None, styled: Element) -> bool:
+    """Whether the makers and functions an element states answer as those it stated before."""
+    return before is not None and (before._asked is styled._asked or clean.same(before._asked, styled._asked))
+
+
+def _answers_otherwise(typed: dict, before: dict) -> bool:
+    """Whether type equal to that ``before`` holds another maker or function in place of one, which may answer otherwise."""
+    return any(value is not before[name] and changeable(value) for name, value in typed.items())
 
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:

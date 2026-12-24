@@ -7,7 +7,8 @@ from dataclasses import dataclass, field, make_dataclass
 import numpy
 import pytest
 
-from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box, canvas, rule, text
+from sigil import Path
+from sigil.elements import PAINT, BoxLayout, Element, Kind, Layout, Place, Tree, box, canvas, rule, text
 
 
 class Placing(Layout):
@@ -191,6 +192,62 @@ def test_text_runs_round_the_outline_an_element_has_now_however_it_came_to_it(in
     for time in (0.0, 0.5, 1.0):
         tree.update(time)
         assert lines(tree) == fresh(20 * (1 - time))
+
+
+@dataclass
+class Sized:
+    """A circle as wide as the last of its sizes; equal to another with equal sizes, and not hashable."""
+
+    sizes: list
+
+    def __call__(self, width, height):
+        return Path.circle(width / 2, height / 2, self.sizes[-1])
+
+
+OUTLINES = {
+    "the shape of the corners": ("round", "notch", "square"),
+    "a function that is the shape": (4, 20, 8),
+    "a function that is the shape outside": (4, 20, 8),
+    "a shape given as one object": (4, 20, 8),
+}
+
+
+@pytest.mark.parametrize("which", OUTLINES)
+def test_text_runs_round_an_outline_that_is_another_by_any_of_what_makes_it(instrument, which):
+    sizes = [0]
+
+    def described(value):
+        sizes.append(value)
+        stated = {
+            "the shape of the corners": dict(shape_outside="border-box", border_radius=20, corner_shape=value),
+            "a function that is the shape": dict(shape_outside="border-box", shape=Sized(sizes)),
+            "a function that is the shape outside": dict(shape_outside=Sized(sizes)),
+            "a shape given as one object": dict(layout=BoxLayout.Settings(shape_outside=Sized(sizes))),
+        }[which]
+        return box(box(float="left", width=40, height=40, **stated), text("aaa " * 30, key="text"))
+
+    def lines(tree, value):
+        tree.render(described(value))
+        tree.lay_out()
+        return [line.left for line in tree.find("text").text.lines]
+
+    def made():
+        return Tree(200, 200, family=instrument, size=10, line_height=1.0)
+
+    kept, found = made(), []
+    for value in OUTLINES[which]:
+        found.append(lines(kept, value))
+        assert found[-1] == lines(made(), value)
+    assert len({tuple(each) for each in found}) == 3
+
+
+def test_a_change_of_paint_beside_an_outline_in_ems_that_text_runs_round_arranges_nothing(instrument):
+    tree = Tree(200, 200, family=instrument, size=10)
+    for fill in ("red", "blue", "green"):
+        tree.render(box(box(float="left", width=40, height=40, shape_outside="border-box", border_radius="1em", fill=fill),
+                        text("aaa " * 30)))
+        tree.lay_out()
+    assert tree.counts.arranged == 1
 
 
 @pytest.mark.parametrize("states_where", [False, True])

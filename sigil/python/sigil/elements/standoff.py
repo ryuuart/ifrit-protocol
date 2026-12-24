@@ -210,7 +210,8 @@ def of(placed, side: str) -> tuple:
     settings, place = placed.settings, placed.place
     around = margins(placed)
     stated = settings.shape_outside
-    follows = (placed.own.get("border_radius"), placed.own.get("shape"), place.border, place.padding)
+    # A shape may be a function equal to the one before that answers otherwise, which what the element states tells.
+    follows = (*[placed.own.get(name) for name in outlines.DECLARED], placed._styled._asked, place.border, place.padding)
     made_from = (side, place.width, place.height, around, stated, settings.shape_margin or 0.0,
                  follows if stated is not None else None)
     return made_from, lambda: _made(placed, side, around, stated, settings.shape_margin or 0.0)

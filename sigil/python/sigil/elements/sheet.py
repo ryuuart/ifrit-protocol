@@ -39,6 +39,8 @@ from types import MappingProxyType
 from typing import Iterable, Iterator
 
 from . import border, covering, style, transition
+from .asked import changeable, live
+from .clean import same
 from .held import held
 from .kept import Kept
 from .selector import Compound, parsed
@@ -56,7 +58,7 @@ class Rule:
     alike are equal, and neither changes.
     """
 
-    __slots__ = ("selector", "declared", "_taken", "_compounds")
+    __slots__ = ("selector", "declared", "_taken", "_compounds", "_changeable")
 
     def __init__(self, selector: str, /, **declared):
         compounds = parsed(selector)
@@ -82,6 +84,8 @@ class Rule:
         object.__setattr__(self, "declared", MappingProxyType(read))
         object.__setattr__(self, "_taken", frozenset(name for name, value in declared.items() if value is None))
         object.__setattr__(self, "_compounds", compounds)
+        # Whether it states a maker or a function that may answer otherwise than one equal to it.
+        object.__setattr__(self, "_changeable", any(map(changeable, read.values())))
 
     def __setattr__(self, name, value):
         raise AttributeError("a rule is a value and does not change: write another")
@@ -114,11 +118,13 @@ class Sheet:
     same order are equal, and neither changes.
     """
 
-    __slots__ = ("rules", "_index")
+    __slots__ = ("rules", "_index", "_changeable")
 
     def __init__(self, *rules):
         object.__setattr__(self, "rules", tuple(_flattened(rules)))
         object.__setattr__(self, "_index", None)
+        # The rules that state a maker or a function that may answer otherwise than one equal to it.
+        object.__setattr__(self, "_changeable", tuple(each for each in self.rules if each._changeable))
 
     @classmethod
     def of(cls, given) -> "Sheet | None":
@@ -146,6 +152,10 @@ class Sheet:
 
     def __repr__(self) -> str:
         return f"Sheet({', '.join(repr(each) for each in self.rules)})"
+
+    def _live(self) -> list:
+        """What tells apart, now, the makers and functions its rules state that may answer otherwise than equal ones."""
+        return [told for each in self._changeable for told in live(each.declared)]
 
     def _candidates(self, kind: str, classes: frozenset[str], root: bool) -> Iterator[tuple[int, Rule, Compound]]:
         """The alternatives that may match an element, looked up by its classes, its kind and whether it is root.
@@ -205,13 +215,14 @@ class Matched:
     are their declarations merged in that order and sorted by the kind as
     an element's are; ``relative`` is whether one of the own or inherited
     holds an em or a rem, and ``varies`` whether one of any states or
-    takes a variable.
+    takes a variable. ``asked`` tells apart the makers and functions among
+    them, where one may answer otherwise than one equal to it.
     """
 
-    __slots__ = ("rules", "settings", "own", "inherited", "relative", "varies")
+    __slots__ = ("rules", "settings", "own", "inherited", "relative", "varies", "asked")
 
     def __init__(self, rules: tuple[Rule, ...], kind):
-        self.rules = rules
+        self.rules, self.asked = rules, None
         if not rules:
             self.settings, self.own, self.inherited, self.relative, self.varies = {}, {}, {}, False, False
             return
@@ -220,6 +231,8 @@ class Matched:
             merged = style.overlaid(covering.without(merged, each._taken), each.declared)
         self.settings, self.own, self.inherited, self.relative, _, self.varies = style.declarations(
             kind, merged, reading=False)
+        if any(each._changeable for each in rules):
+            self.asked = live(merged)
 
     def styled(self, element):
         """``element`` as if the rules' declarations were written on it beneath its own keywords.
@@ -237,7 +250,7 @@ class Matched:
         own = style.overlaid(own, element._own)
         inherited = style.overlaid(inherited, element._inherited)
         return element._stated(border.settled(settings, own), own, inherited, self.relative,
-                               self.varies or element._varies)
+                               self.varies or element._varies, self.asked)
 
     def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
         """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""
@@ -268,16 +281,18 @@ class Scope:
     ``depth`` counts the sheets outside this one, so a sheet given nearer
     an element is deeper. What each kind of element, carrying each set of
     classes, as the holder or not, matches here is kept for as long as
-    the scope is in force, up to a bound.
+    the scope is in force, up to a bound. ``asked`` tells apart the makers
+    and functions the sheet's rules state, as they were when it came into force.
     """
 
-    __slots__ = ("outer", "sheet", "holder", "depth", "_matched")
+    __slots__ = ("outer", "sheet", "holder", "depth", "asked", "_matched")
 
     def __init__(self, outer: "Scope | None", sheet: Sheet, holder):
         self.outer = outer
         self.sheet = sheet
         self.holder = holder
         self.depth = 0 if outer is None else outer.depth + 1
+        self.asked = sheet._live() if sheet._changeable else None
         self._matched = Kept(_KEPT)
 
     def matched(self, kind, classes: frozenset[str], root: bool) -> Matched:
@@ -311,9 +326,11 @@ def within(outer: Scope | None, sheet: Sheet, holder, previous: Scope | None) ->
     ``previous`` is what was in force at the holder before. When it is the
     holder's own and its sheet is the same or equal, it is kept, with
     what it matched if ``outer`` is the same too, so a sheet built anew
-    each frame is not indexed again.
+    each frame is not indexed again. A sheet with a rule whose function may
+    answer otherwise than it did is another, though the two are equal.
     """
-    if previous is None or previous.holder is not holder or not (previous.sheet is sheet or previous.sheet == sheet):
+    if (previous is None or previous.holder is not holder or not (previous.sheet is sheet or previous.sheet == sheet)
+            or sheet._changeable and not same(previous.asked, sheet._live())):
         return Scope(outer, sheet, holder)
     if previous.outer is outer:
         return previous

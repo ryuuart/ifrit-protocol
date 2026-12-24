@@ -37,6 +37,7 @@ from sigil._bound import bind
 from . import baseline as baselines
 from . import clean, covering
 from . import flowing
+from .asked import changeable
 from .containing import Containing
 from .element import Element
 from .flows import Flows
@@ -510,7 +511,8 @@ class BoxLayout(Layout):
             moved = True
         if self._added and not moved:
             # What a subclass reads of these is not known, so one that is another may move anything.
-            moved = any(not clean.same(getattr(settings, name), getattr(placed.settings, name)) for name in self._added)
+            moved = any(not clean.same(getattr(settings, name), value) or changeable(value)
+                        for name, value in ((name, getattr(placed.settings, name)) for name in self._added))
         return moved or flows or bool(parted)
 
     def _give(self, placed: Placed) -> bool:
