@@ -36,7 +36,8 @@ pub trait Flow {
     /// the flow's own top and which is `height` tall, left to right. An
     /// empty list is a band with no room, and the paragraph tries the next
     /// one down. `None` is the end of the flow: what is not yet set stays
-    /// unset.
+    /// unset. The same `top` is asked for again with another `height` where
+    /// what is to stand there is not as high as it was taken to be.
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>>;
 
     /// Where the top of the band last asked for, `top` down the flow,

@@ -442,8 +442,9 @@ within it.
   out of frames is given in the page's coordinates.
 - A flow of a caller's own implements the one question, `Flow::band`.
 
-The depth a band is asked for at is how far down the text has come, and
-it only grows. A flow whose bands stand elsewhere on the page, as the
+The depth a band is asked for at is how far down the text has come. The
+same depth is asked for again where the band is to be of another height, and
+otherwise it only grows. A flow whose bands stand elsewhere on the page, as the
 second of two columns does, also answers `Flow::page_top`: where the band
 it was last asked for stands.
 
@@ -665,9 +666,9 @@ The lines beside it start where its room ends, however they are broken, and
 those below it at the edge. Where its paragraph ends before that the next one goes
 on beside it, unless it has an initial of its own, which stands below the foot of
 the first; and a text that ends there is as tall as the initial. One that is
-raised over the first line has that line lower by as much. In a flow the first
-stretch that holds a line of the paragraph gives it its room, and a stretch on the
-other side of a shape is as long as it was. In a column it hangs from the head and
+raised over the first line has that line lower by as much. In a flow it stands clear
+of what the flow cuts out over all its depth, moved in or down together with the
+first line, and a stretch on the other side of a shape is as long as it was. In a column it hangs from the head and
 sinks across the columns, an upright character in the middle of those it is
 beside, and a letter that lies on its side with its capitals there. It is on the
 side the text reads from, past the indent, which the lines under the first have

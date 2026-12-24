@@ -107,7 +107,7 @@ pub(crate) struct Initial {
     /// How far each line beside it is moved off the edge it starts at.
     pub insets: Vec<f32>,
     /// How much of its line it takes.
-    advance: f32,
+    pub advance: f32,
     /// The room kept before its first line for what of it is over that.
     pub over: f32,
     /// How far it is from one baseline to the next.
@@ -115,7 +115,7 @@ pub(crate) struct Initial {
     /// How much of that is kept between two lines.
     pub between: f32,
     /// From the first line to the one it stands on.
-    down: f32,
+    pub down: f32,
     /// How far its letters reach, and those of the lines beside it.
     reach: (Reach, Reach),
     /// Whether its characters stand in the middle of its line, and are

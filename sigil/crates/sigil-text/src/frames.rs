@@ -99,8 +99,9 @@ impl Flow for Frames {
     }
 
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>> {
-        // Text set a second time asks again from the top.
-        while self.current > 0 && top < self.frames[self.current].entered {
+        // A band is asked for again where one of another height was, and text set
+        // a second time asks again from the top.
+        while self.current > 0 && top <= self.frames[self.current].entered {
             self.current -= 1;
         }
         loop {

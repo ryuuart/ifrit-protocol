@@ -219,6 +219,59 @@ fn what_a_line_of_a_flow_is_opened_for_stands_clear_of_an_initial() {
 }
 
 #[test]
+fn an_initial_stands_clear_of_what_a_flow_cuts_out_beside_its_lower_lines() {
+    let shapes = [
+        Rect::new(0.0, 12.0, 15.0, 60.0),
+        Rect::new(12.0, 12.0, 40.0, 60.0),
+        // Nothing is left beside it that would hold the initial.
+        Rect::new(15.0, 12.0, 90.0, 60.0),
+        Rect::new(60.0, 25.0, 100.0, 60.0),
+    ];
+    for shape in shapes {
+        for (writing_mode, direction) in [
+            (WritingMode::HorizontalTb, Direction::Ltr),
+            (WritingMode::HorizontalTb, Direction::Rtl),
+            (WritingMode::VerticalLr, Direction::Ltr),
+            (WritingMode::VerticalRl, Direction::Ltr),
+        ] {
+            let own = Paragraph { writing_mode, direction: Some(direction), ..paragraph(WORDS, "3", &[0]) };
+            let (mut flow, shape) = match writing_mode {
+                WritingMode::HorizontalTb => (Exclusions::new(100.0, None), shape),
+                WritingMode::VerticalLr => (Exclusions::on_page(writing_mode, 200.0, 100.0), Rect::new(shape.y0, shape.x0, shape.y1, shape.x1)),
+                WritingMode::VerticalRl => {
+                    (Exclusions::on_page(writing_mode, 200.0, 100.0), Rect::new(200.0 - shape.y1, shape.x0, 200.0 - shape.y0, shape.x1))
+                }
+            };
+            flow.exclude(&shape.to_path(0.1), 0.0);
+            let layout = own.layout_in(&mut fonts(), &mut flow);
+            assert_eq!(layout.overflow, None);
+            let letter = ink(&layout, 0);
+            for at in 1..WORDS.len() {
+                if WORDS.as_bytes()[at] != b' ' {
+                    let other = ink(&layout, at);
+                    assert!(letter.intersect(other).area() <= 0.01, "{letter:?} meets {other:?}");
+                    assert!(shape.intersect(other).area() <= 0.01, "{shape:?} meets {other:?}");
+                }
+            }
+            assert!(shape.intersect(letter).area() <= 0.01, "{shape:?} meets {letter:?}: {writing_mode:?} {direction:?}");
+        }
+    }
+}
+
+#[test]
+fn an_initial_on_a_line_of_larger_type_has_the_lines_as_far_down_as_it_goes_beside_it() {
+    let mut own = paragraph(WORDS, "3", &[0]);
+    own.spans.push(Span { range: 4..5, style: Partial { size: Some(24.0), ..Partial::default() } });
+    let layout = own.layout_in(&mut fonts(), &mut Block { width: 70.0, height: None });
+    let letter = ink(&layout, 0);
+    assert!(letter.y1 > 38.0);
+    for line in layout.lines.iter().filter(|line| line.top < letter.y1 as f32) {
+        assert!(f64::from(line.left) > letter.x1, "{line:?} meets {letter:?}");
+    }
+    assert_eq!(layout.lines.last().unwrap().left, 0.0);
+}
+
+#[test]
 fn a_word_with_no_room_beside_an_initial_is_set_all_the_same() {
     let own = paragraph("Haaaaaaaaaaaa bb", "3", &[0]);
     let mut block = Block { width: 80.0, height: None };

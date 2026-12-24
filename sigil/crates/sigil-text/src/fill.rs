@@ -130,6 +130,8 @@ impl Paragraph {
             // what stands there stays so, though what is left on it needs less.
             let mut opened_over = 0.0_f32;
             loop {
+                // An initial has its place in what is open as far down as it goes.
+                let deep = own.and_then(|own| flow.band(top, before + open.0 + height + round.initials[own].down - 0.01));
                 let Some(stretches) = flow.band(top, before + open.0 + height + open.1) else {
                     breaker.finish();
                     return false;
@@ -142,16 +144,24 @@ impl Paragraph {
                 let line_top = top + before + open.0;
                 opened_over = opened_over.max(open.0);
                 let page_top = flow.page_top(top) + before + open.0;
+                let deep = deep.unwrap_or_else(|| if own.is_some() { stretches.clone() } else { Vec::new() });
                 for stretch in stretches {
                     if done(&breaker, &pieces) {
                         break;
                     }
-                    let whole = stretch.length.min(widest);
+                    let mut whole = stretch.length.min(widest);
                     let from_the_right = pieces.as_ref().is_some_and(|pieces| pieces.right_to_left);
                     let stretch = match own.filter(|_| lines == 0) {
                         Some(own) => {
-                            edge = if from_the_right { stretch.start + whole } else { stretch.start };
-                            cut(stretch, edge, round.initials[own].insets[0], from_the_right)
+                            let initial = &round.initials[own];
+                            let indent = self.text_indent.of(true, initial.paragraph == 0).max(0.0);
+                            let stretch = Interval { length: whole, ..stretch };
+                            let Some(found) = held(stretch, &deep, (initial.advance + indent).min(widest), from_the_right) else {
+                                continue;
+                            };
+                            edge = found;
+                            whole = if from_the_right { edge - stretch.start } else { stretch.start + whole - edge };
+                            cut(stretch, edge, initial.insets[0], from_the_right)
                         }
                         None if own.is_none() => round.cut(stretch, (line_top, page_top), opened_over, from_the_right),
                         None => stretch,
@@ -224,9 +234,13 @@ impl Paragraph {
                 if let Some(initial) = own {
                     let indent = self.text_indent.of(true, round.initials[initial].paragraph == 0);
                     let from_the_right = pieces.as_ref().is_some_and(|pieces| pieces.right_to_left);
-                    let along = round.initials[initial].along(edge, 0.0, indent, from_the_right);
+                    let own = &round.initials[initial];
+                    let along = own.along(edge, 0.0, indent, from_the_right);
                     round.stood.push(Stood { initial, line: before_band.2, along, zero: 0.0 });
-                    round.beside = Some(Sunk { initial, edge, indent, top: line_top, page: page_top });
+                    // It goes down with the baseline of a line that larger type
+                    // is on, by no more than the line is higher for it.
+                    let lower = (tallest - (own.pitch - own.between)).max(0.0);
+                    round.beside = Some(Sunk { initial, edge, indent, top: line_top + lower, page: page_top + lower });
                 }
                 pitch = tallest;
                 kept.resize(kept.len() + lines, open);
@@ -258,7 +272,8 @@ struct Sunk {
     /// Where the stretch it stands in starts, and how far in from there it is.
     edge: f32,
     indent: f32,
-    /// How far down the flow and the page the top of its first line is.
+    /// How far down the flow and the page the top of its first line is, which is
+    /// where that of one in the text's own type would be.
     top: f32,
     page: f32,
 }
@@ -295,6 +310,15 @@ impl Round<'_> {
         let inset = initial.insets.get(line).or(initial.insets.last()).map_or(0.0, |inset| inset + sunk.indent);
         cut(stretch, sunk.edge, inset, from_the_right)
     }
+}
+
+/// The edge an initial stands at in the first place of `stretch` that holds one
+/// so `long`, of those that are open as far down as it goes.
+fn held(stretch: Interval, deep: &[Interval], long: f32, from_the_right: bool) -> Option<f32> {
+    let end = stretch.start + stretch.length;
+    let places = deep.iter().map(|open| (open.start.max(stretch.start), (open.start + open.length).min(end)));
+    let mut places = places.filter(|(start, end)| end - start >= long - 0.01);
+    if from_the_right { places.next_back().map(|(_, end)| end) } else { places.next().map(|(start, _)| start) }
 }
 
 /// `stretch` without what of it is within `inset` of `edge`.
