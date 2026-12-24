@@ -161,6 +161,6 @@ class LiquidGlass:
         return stack(
             field,
             glass,
-            layer(glow, blend="add"),
-            layer(shader(FILAMENT, threads), blend="add"),
+            layer(glow, blend_mode="plus-lighter"),
+            layer(shader(FILAMENT, threads), blend_mode="plus-lighter"),
         )

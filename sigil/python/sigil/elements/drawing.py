@@ -475,7 +475,7 @@ class Drawing:
             graphics._state.transform = graphics.transform @ Transform(transform)
             picture = self._painted(graphics, placed, True)
             if opacity < 1.0 or blend != "normal" or blur > 0.0:
-                with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None):
+                with graphics.layer(opacity=min(opacity, 1.0), blend_mode=blend, blur=blur or None):
                     self._lay(graphics, picture)
             else:
                 self._lay(graphics, picture)
@@ -692,8 +692,8 @@ def _placing(placed) -> tuple:
     moved = transforming.matrix(own, place.width, place.height, place.x, place.y)
     if moved is not None:
         transform = (Transform(transform) @ moved).coefficients
-    return (placed._node, transform, place.z, own.get("opacity", 1.0), own.get("blend", "normal"), own.get("blur", 0.0),
-            hidden)
+    return (placed._node, transform, place.z, own.get("opacity", 1.0), own.get("mix_blend_mode", "normal"),
+            own.get("blur", 0.0), hidden)
 
 
 def _says_the_same(placed) -> bool:

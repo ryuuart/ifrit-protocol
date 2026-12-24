@@ -51,20 +51,20 @@ impl Node {
     }
 
     /// Layers drawn bottom to top; each is `(node, opacity, blend,
-    /// transform)` with the blend one of normal, add, multiply or screen
-    /// and the transform six coefficients or `None`.
+    /// transform)` with the blend one of normal, plus-lighter, multiply
+    /// or screen and the transform six coefficients or `None`.
     #[staticmethod]
     fn stack(layers: Vec<(Node, f32, String, Option<[f64; 6]>)>) -> PyResult<Self> {
         let mut read = Vec::with_capacity(layers.len());
         for (node, opacity, blend, transform) in layers {
             let blend = match blend.as_str() {
                 "normal" => Blend::Normal,
-                "add" => Blend::Add,
+                "plus-lighter" => Blend::Add,
                 "multiply" => Blend::Multiply,
                 "screen" => Blend::Screen,
                 other => {
                     return Err(PyValueError::new_err(format!(
-                        "'{other}' is not a layer blend: use normal, add, multiply or screen"
+                        "'{other}' is not a layer blend: use normal, plus-lighter, multiply or screen"
                     )));
                 }
             };

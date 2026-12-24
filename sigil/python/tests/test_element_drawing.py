@@ -241,7 +241,7 @@ class Authored(Description):
             name = pick.choice(list(EFFECTS))
             return "set", self.key(), {name: pick.choice([*EFFECTS[name], None])}
         if chance < 0.5:
-            return "set", self.key(), self.restated(["background", "opacity", "rotate", "translate_x", "blend",
+            return "set", self.key(), self.restated(["background", "opacity", "rotate", "translate_x", "mix_blend_mode",
                                                      "border_radius",
                                                      "box_shadow", "color", "z_index", "overflow", "blur", "stroke",
                                                      "outline_color", "outline_style"], None)
@@ -394,7 +394,8 @@ def test_an_authors_kind_is_painted_again_when_the_last_it_held_goes():
 
 
 @pytest.mark.parametrize("stated",
-                         ({"opacity": 0.25}, {"rotate": "10deg"}, {"blend": "multiply"}, {"background": "#ff0000"}))
+                         ({"opacity": 0.25}, {"rotate": "10deg"}, {"mix_blend_mode": "multiply"},
+                          {"background": "#ff0000"}))
 def test_an_authors_kind_is_painted_again_when_anything_it_states_is_another(stated):
     class Reading(Kind):
         def paint(self, graphics, placed):

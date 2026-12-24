@@ -48,7 +48,7 @@ def test_each_kind_of_value_is_mixed_and_what_has_nothing_between_changes_at_onc
         "border_color": (None, "white", (0.5, 0.5, 0.5, 1.0)),
         "box_shadow": (None, shadow, (Shadow(0, 4, blur=2, color=(0, 0, 0, 0.5)),)),
         "stroke_dasharray": ((0, 4), (4, 8), (2.0, 6.0)),
-        "blend": ("normal", "multiply", "multiply"),
+        "mix_blend_mode": ("normal", "multiply", "multiply"),
         "opacity": (None, 0, 0.5),
         # Of the type in force and of the layout's settings.
         "font_weight": (400, 800, 600.0),
@@ -77,8 +77,8 @@ def test_a_value_with_nothing_between_changes_half_way_where_it_is_allowed_to():
     seen = []
     for blend, display, at in (("normal", "flex", 0.0), ("multiply", "none", 0.0), ("multiply", "none", 0.4),
                                ("multiply", "none", 0.6), ("multiply", "none", 1.0)):
-        shown(tree, box(key="a", blend=blend, display=display, transition="1s linear allow-discrete"), at)
-        seen.append((own(tree, "blend"), tree.find("a").settings.display))
+        shown(tree, box(key="a", mix_blend_mode=blend, display=display, transition="1s linear allow-discrete"), at)
+        seen.append((own(tree, "mix_blend_mode"), tree.find("a").settings.display))
     assert seen == [("normal", "flex"), ("normal", "flex"), ("normal", "flex"), ("multiply", "flex"),
                     ("multiply", "none")]
 

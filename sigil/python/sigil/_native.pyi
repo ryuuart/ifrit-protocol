@@ -206,7 +206,8 @@ class Node:
     @staticmethod
     def stack(layers: Sequence[tuple[Node, float, str, _Transform | None]]) -> Node:
         """Layers drawn bottom to top; each is `(node, opacity, blend,
-        transform)` with the blend one of normal, add, multiply or screen
+        transform)` with the blend one of normal, plus-lighter, multiply or
+        screen
         and the transform six coefficients or `None`.
         """
 
@@ -720,7 +721,7 @@ class Picture:
 
     def instances(self, mark: Picture, places: Buffer, transform: _Transform | None = None,
                   fills: Buffer | None = None, strokes: Buffer | None = None, opacities: Buffer | None = None,
-                  tints: Buffer | None = None, even_strokes: bool = False, blend: str = "normal") -> None:
+                  tints: Buffer | None = None, even_strokes: bool = False, blend_mode: str = "normal") -> None:
         """`mark` drawn at many places as one operation. `places` is a buffer
         of 64-bit numbers, six a place, the coefficients of the transform
         from the mark's units to those `transform` places. `fills` and
@@ -730,8 +731,8 @@ class Picture:
         and `tints`, laid out as `fills` is, all the colours it paints.
         With `even_strokes` a place moves the outline of a stroke and leaves
         its width and its paint as they are where the mark is placed.
-        `blend` is how each mark meets what is beneath it, the marks before
-        it among that, by a name `push` takes.
+        `blend_mode` is how each mark meets what is beneath it, the marks
+        before it among that, by a name `push` takes.
         """
 
     def surface(self, name: str, width: float, height: float, transform: _Transform | None = None,
@@ -766,7 +767,7 @@ class Picture:
         """
 
     def push(self, clip: Path | None = None, transform: _Transform | None = None, opacity: float = 1.0,
-             blend: str = "normal", blur: float | None = None,
+             blend_mode: str = "normal", blur: float | None = None,
              shadow: tuple[float, float, float, _Color] | None = None, even_odd: bool = False) -> None:
         """Opens a layer: what is drawn until the matching `pop` is drawn apart
         and composited as one. `shadow` is `(dx, dy, sigma, colour)`. The

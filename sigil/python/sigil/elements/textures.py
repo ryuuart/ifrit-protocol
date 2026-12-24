@@ -418,7 +418,7 @@ def _laid(placed, corner, blended: bool, blurred: float) -> tuple[tuple[float, f
         if moved is not None:
             across, skew, lean, down, right, below = moved.coefficients
             corner = (corner[0] + right, corner[1] + below) if (across, skew, lean, down) == (1.0, 0.0, 0.0, 1.0) else None
-    return corner, blended or own.get("blend", "normal") != "normal", max(blurred, own.get("blur", 0.0))
+    return corner, blended or own.get("mix_blend_mode", "normal") != "normal", max(blurred, own.get("blur", 0.0))
 
 
 def _painted(placed) -> bool:

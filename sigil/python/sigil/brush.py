@@ -170,7 +170,7 @@ class Brush:
     #: How much the stroke covers as a whole, however its dabs overlap.
     opacity: float = 1.0
     #: How the stroke meets what is beneath it: a blend of :meth:`sigil.Graphics.layer`.
-    blend: str = "normal"
+    blend_mode: str = "normal"
     #: A paint that stands still on the surface and lets the stroke through
     #: where it is opaque: the tooth of a paper, as ``image.pattern()``. It
     #: is laid where the pen is placed, and moves with it.
@@ -348,7 +348,7 @@ def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, fl
     colors[:, 3] = laid.opacity
 
     opacity = alpha * brush.opacity
-    if opacity == 1.0 and brush.blend == "normal" and brush.paper is None and clip is None:
+    if opacity == 1.0 and brush.blend_mode == "normal" and brush.paper is None and clip is None:
         _put(graphics, brush, laid, colors)
         return
     if brush.paper is not None:
@@ -356,13 +356,13 @@ def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, fl
         tried = Graphics(1, 1)
         tried.fill(brush.paper)
         tried.rect(0, 0, 1, 1)
-    with graphics.layer(opacity=opacity, blend=brush.blend, clip=clip, fill_rule=fill_rule):
+    with graphics.layer(opacity=opacity, blend_mode=brush.blend_mode, clip=clip, fill_rule=fill_rule):
         _put(graphics, brush, laid, colors)
         if brush.paper is not None:
             reach = laid.scale.max()
             left, top = laid.at.min(axis=0) - reach
             right, bottom = laid.at.max(axis=0) + reach
-            with graphics.layer(blend="destination-in"), graphics.state():
+            with graphics.layer(blend_mode="destination-in"), graphics.state():
                 graphics.no_stroke()
                 graphics.fill(brush.paper)
                 graphics.rect(left, top, right - left, bottom - top)
@@ -515,7 +515,8 @@ ink = Brush(size=12, spacing=0.05, pressure=(0.1, 0.7, 1, 0.75, 0.45, 0.05), siz
 nib = Brush(size=13, tip=Path.rect(-0.5, -0.5, 1, 1), spacing=0.03, roundness=0.14, rotate="-40deg", follow=False)
 
 #: A felt tip: an even, see-through band that darkens where strokes cross and not where one lies on itself.
-marker = Brush(size=14, tip=Path.rounded_rect(-0.5, -0.5, 1, 1, 0.25), spacing=0.04, opacity=0.75, blend="multiply")
+marker = Brush(size=14, tip=Path.rounded_rect(-0.5, -0.5, 1, 1, 0.25), spacing=0.04, opacity=0.75,
+               blend_mode="multiply")
 
 #: A burnt stick: coarse grains in a bed of dust, thinning out towards the edges.
 charcoal = Brush(
@@ -548,7 +549,7 @@ dry_brush = Brush(
 watercolor = Brush(
     size=26, dab=0.8, spacing=0.06, bristles=2, scatter=0.06, flow=0.07, hardness=0.94, opacity=0.6,
     pressure=(0.7, 1, 0.9, 1, 0.7), size_by=(Drive("pressure", (0.5, 1)), Drive("random", (0.75, 1.1))),
-    blend="multiply",
+    blend_mode="multiply",
 )
 
 #: A can of paint: a mist of fine drops, thickest along the middle.

@@ -113,7 +113,7 @@ class KaraokeWipe:
         graphics.no_stroke()
         graphics.stroke_join("round")
         # Only what has been sung throws light: a copy of the line, sung from black, blurred and added beneath it.
-        with graphics.layer(blur=9, blend="add"):
+        with graphics.layer(blur=9, blend_mode="plus-lighter"):
             self.sing(graphics, sung, arrived, KEY)
         self.sing(graphics, sung, arrived, PALE)
         self.ruler(graphics, arrived)

@@ -310,15 +310,15 @@ state is a stack:
   `end_shape`. The corners of a `polygon` are pairs, or an array of a row
   `(x, y)` each
 - one mark many times: `instances(mark, at, rotate=, scale=, fill=,
-  stroke=, opacity=, tint=, blend=, stroke_scaling=)` draws a path, an
+  stroke=, opacity=, tint=, blend_mode=, stroke_scaling=)` draws a path, an
   image, a picture or another graphics at every row of an array, below
-- layers: `with graphics.layer(opacity=, blend=, blur=, shadow=, clip=,
+- layers: `with graphics.layer(opacity=, blend_mode=, blur=, shadow=, clip=,
   fill_rule=):` draws a group apart and composites it as one. `fill_rule=`
   says what of a `clip=` that crosses itself is inside it, `"nonzero"` or
-  `"evenodd"`, whatever the pen's own `fill_rule` is. `blend=` names how the
-  group meets what is beneath it: a CSS `mix-blend-mode` name mixes
-  their colours, `"add"` sums them, and a 2D canvas's compositing name
-  says which of the two shows. `"destination-out"` cuts the group's
+  `"evenodd"`, whatever the pen's own `fill_rule` is. `blend_mode=` names
+  how the group meets what is beneath it: a CSS `mix-blend-mode` name mixes
+  their colours, `"plus-lighter"` sums them, and a 2D canvas's compositing
+  name says which of the two shows. `"destination-out"` cuts the group's
   shape out of what is beneath and `"destination-in"` keeps what is
   beneath only inside it, which is a mask; `"source-in"`,
   `"source-out"`, `"source-atop"`, `"destination-over"`,
@@ -383,20 +383,20 @@ glow, a gradient or a sprite, takes any colour and keeps its fade. `fill=` and
 numbers from 0 to 1 a row, or a list of colours. `palette[index]` over an
 array of colours is one from a palette.
 
-`blend=` is how each mark meets what is beneath it, the marks before it
-among that, by the names `layer` takes: `blend="add"` brightens where
-marks overlap. A name that changes what is beneath where the mark is not,
-such as `"destination-in"`, is refused, and goes on a layer round the whole
-call. A mark holds no layer of its own.
+`blend_mode=` is how each mark meets what is beneath it, the marks before it
+among that, by the names `layer` takes: `blend_mode="plus-lighter"`
+brightens where marks overlap. A name that changes what is beneath where the
+mark is not, such as `"destination-in"`, is refused, and goes on a layer
+round the whole call. A mark holds no layer of its own.
 
 A path painted with a composition is a window onto it: the composition
 stays where the pen is and each mark shows the part it lies over. A
 graphics or a picture used as a mark may neither show a composition nor be
 painted with one.
 
-`graphics.lines(ends, stroke=, blend=)` is the same for lines, each as wide
-as the pen's stroke: a row `(x0, y0, x1, y1)` a line, or two points, so the
-links of a cloth are `graphics.lines(cloth.positions[cloth.links])`.
+`graphics.lines(ends, stroke=, blend_mode=)` is the same for lines, each as
+wide as the pen's stroke: a row `(x0, y0, x1, y1)` a line, or two points, so
+the links of a cloth are `graphics.lines(cloth.positions[cloth.links])`.
 `Path.lines(ends)` is the same lines as one path, and
 `Path.polygons(corners)` many polygons as one: an array of shape `(n,
 corners, 2)`, or a run of polygons that need not have as many corners as one
@@ -928,10 +928,10 @@ Keyword arguments are declarations, of three groups:
   `corner_shape`, below; `box_shadow`; and `shape`, the outline all of those
   follow in place of the box. The group it makes with what is in it:
   `opacity` fades them as one, from 0 to 1, a number beyond either read as
-  that end, as CSS reads it; `blend` names how they meet what is beneath, by
-  the names `Graphics.layer` takes, `blur` blurs them by a Gaussian of that
-  sigma, and `filter`, `backdrop_filter` and `mask_image`, below, are
-  CSS's. Where they are painted: the transform declarations below.
+  that end, as CSS reads it; `mix_blend_mode` names how they meet what is
+  beneath, by the names `Graphics.layer` takes, `blur` blurs them by a
+  Gaussian of that sigma, and `filter`, `backdrop_filter` and `mask_image`,
+  below, are CSS's. Where they are painted: the transform declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `color`,
   `text_stroke`, `paint_order` and `text_shadow`, how its letters are
   painted; `align`, `text_align_last`, `text_justify` and `text_box_edge`,
@@ -1001,11 +1001,11 @@ refused where it is written, naming the declaration: `text("a",
 font_size="big")` is refused by `text`. So is a `background`, `border_color` or
 `color` that is not a colour or a paint (`background="#ff000"`), a fill laid
 against the box given as a `border_color` or a `color`, which are not
-laid against a box, a `blend` no layer has (`blend="overly"`), a
-`font_family`, `font_variation_settings` or `font_feature_settings` that is
-not text, `font_variation_settings` or `font_feature_settings` that are not
-a list of settings as CSS writes them, read whole
-(`font_feature_settings="liga"`), an `italic`, `underline` or
+laid against a box, a `mix_blend_mode` no layer has
+(`mix_blend_mode="overly"`), a `font_family`, `font_variation_settings` or
+`font_feature_settings` that is not text, `font_variation_settings` or
+`font_feature_settings` that are not a list of settings as CSS writes them,
+read whole (`font_feature_settings="liga"`), an `italic`, `underline` or
 `strikethrough` that is not `True` or `False`, an `align` that is not
 `start`, `center`, `end`, `left`, `right` or `justify`, and an image's `fit`
 that is not one of its four. A layout setting is the layout's to read, so
@@ -1086,10 +1086,10 @@ element, and a `font_size` any rule of the tree's stylesheet states for the
 surface (a `:root`, a `box` or a `*` rule alike) is what a rem is times.
 
 What an element reads when it is written, a rule reads when it is
-written: a `font_size`, a spacing, an `opacity`, a colour, a `blend`, a
-shadow, a transform, a `shape` or any type that is wrong is refused by
-`rule`, naming the selector. A layout setting is the layout's to read,
-so one a rule states is refused when the tree is rendered, by the
+written: a `font_size`, a spacing, an `opacity`, a colour, a
+`mix_blend_mode`, a shadow, a transform, a `shape` or any type that is wrong
+is refused by `rule`, naming the selector. A layout setting is the layout's
+to read, so one a rule states is refused when the tree is rendered, by the
 layout, naming the selector. What an
 element is given beside its declarations (`key`, `paint`, `content`,
 `options`, `layout`, `classes`, `stylesheet` and its children) is refused by
@@ -1283,7 +1283,8 @@ A background may be several fills, a list with the first on top, or CSS text
 of several gradients. `background_blend_mode` says how each meets those
 beneath it, by the names of CSS's `background-blend-mode`: one for all of
 them, or a list that is repeated where it is shorter. They are blended with
-one another and never with what is beneath the element, which `blend` is for.
+one another and never with what is beneath the element, which
+`mix_blend_mode` is for.
 
 ```python
 box(background=[linear("to right", "#ffffff66", "transparent"), "#8a3b2e"], background_blend_mode="overlay")
@@ -1628,8 +1629,8 @@ that follows the element's outline, and another type, colour, size, padding or
 border layout all of the element. How an element stands in what holds it is
 in none of them, so one moved (by its offset, by layout, or by
 `translate_x`, `rotate` and the rest of its transform), put in another
-order, or given another `opacity`, `blend` or `blur` draws nothing again.
-Nor does what holds an element that changed, or stands beside it: the
+order, or given another `opacity`, `mix_blend_mode` or `blur` draws nothing
+again. Nor does what holds an element that changed, or stands beside it: the
 recordings are put together anew along the way from the change up to the
 surface, by the engine. A part is let go when its element is, and when a
 render that raises leaves nothing mounted.
@@ -1672,13 +1673,13 @@ vectors where any of these holds: it is turned, scaled or skewed, or
 placed between pixels, by its own transform or by anything above it; it
 lies wholly off the tree's surface, or its texture would hold more pixels
 than the surface or be longer than 8192 of them; it or anything around it
-has a `blend` other than `"normal"`, or a `blur` of more than eight
+has a `mix_blend_mode` other than `"normal"`, or a `blur` of more than eight
 pixels; something within it blends with what lies beneath the part (an
-element in it with a `blend` other than `"normal"` that no element between
-them groups apart, by an `opacity`, a `blur` or an `overflow` cut);
+element in it with a `mix_blend_mode` other than `"normal"` that no element
+between them groups apart, by an `opacity`, a `blur` or an `overflow` cut);
 something within it has a `blur` (a `text_shadow` that blurs and the
 shadow of an element with a `shape` among them) and it lies partly off the
-surface or something within it mixes colours by its `blend`; with its
+surface or something within it mixes colours by its `mix_blend_mode`; with its
 texture more than three would lie over one place of it, one that holds
 such a blur counting as two; it shows a composition; or it is so small
 that drawing it costs less than showing a texture, about what ten glyphs
@@ -1800,14 +1801,14 @@ are units, px or pt: an em or a rem is times the type of an element that
 declares it, and a step declares nothing.
 `paint.bevel(depth=, size=, azimuth=)` lights the outline's edge from one
 side, as if it were raised, with a `highlight` toward the light and a
-`shadow` away from it. `paint.layer(*steps, opacity=, blend=, blur=, clip=)`
-paints steps apart and lays them down as one, as a layer of a graphics
-does, its `opacity` held to 0 to 1, and `clip=True` cuts them to the
-outline. So a `paint` list says exactly what an element is painted by and in
-what order, with a step of the sketch's own anywhere in it. `paint.Step` is
-the type of a step and `paint.Shape` that of a `shape`, so a step annotated
-`def hatch(graphics: Graphics, placed: Placed)` is completed as it is
-written:
+`shadow` away from it.
+`paint.layer(*steps, opacity=, blend_mode=, blur=, clip=)` paints steps
+apart and lays them down as one, as a layer of a graphics does, its
+`opacity` held to 0 to 1, and `clip=True` cuts them to the outline. So a
+`paint` list says exactly what an element is painted by and in what order,
+with a step of the sketch's own anywhere in it. `paint.Step` is the type of
+a step and `paint.Shape` that of a `shape`, so a step annotated
+`def hatch(graphics: Graphics, placed: Placed)` is completed as it is written:
 
 ```python
 from sigil import Path
@@ -2263,14 +2264,15 @@ no longer stated changes to what the declaration for every side gives it.
   in Oklab where either is written in `oklch()`, `lab()` or another of the
   wider functions. A value that is not stated is mixed as what it then is,
   so `opacity=0` moves to and from nothing stated. A gradient and a colour,
-  a `blend`, a `font_family`, a length and `"auto"`, or a percentage and a
-  length neither of which is zero, have nothing between them and change at
-  once, or half way with `transition="1s allow-discrete"`. A name a kind of
-  the sketch's own declares moves too, as the kind's even where a layout
-  setting is called so, by what its two values are: numbers, CSS text that
-  differs only in its numbers, lists of as many parts, a `NamedTuple` staying
-  one, and two colours where at least one is written as text. Two lists of
-  four numbers are mixed as numbers, not as colours.
+  a `mix_blend_mode`, a `font_family`, a length and `"auto"`, or a
+  percentage and a length neither of which is zero, have nothing between
+  them and change at once, or half way with
+  `transition="1s allow-discrete"`. A name a kind of the sketch's own
+  declares moves too, as the kind's even where a layout setting is called
+  so, by what its two values are: numbers, CSS text that differs only in its
+  numbers, lists of as many parts, a `NamedTuple` staying one, and two
+  colours where at least one is written as text. Two lists of four numbers
+  are mixed as numbers, not as colours.
 - **A change of mind** starts from where the value is. One turned back to
   where it came from takes as long to return as it had taken.
 - **What is inherited** moves in what holds it: an element that states an
@@ -3033,33 +3035,33 @@ from sigil.compositor import layer, previous, shader, solid, stack
         head = self.context.canvas
         head.circle(320, 180, 22)
         return stack(solid("#0b0e14"), layer(previous(), opacity=0.93),
-                     layer(head, blur=14, blend="add"), head)
+                     layer(head, blur=14, blend_mode="plus-lighter"), head)
 ```
 
 A graphics, a page or a tree in a composition is drawn from the
 composition's top left corner in its own units, and a world is stretched
 over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
 makers and nodes bottom to top,
-`layer(maker_or_node, opacity=, blend=, transform=, blur=)` places one, its
-`opacity` held to 0 to 1 and its `blur` a finite number of 0 or more,
+`layer(maker_or_node, opacity=, blend_mode=, transform=, blur=)` places one,
+its `opacity` held to 0 to 1 and its `blur` a finite number of 0 or more,
 `node.blurred(sigma)` blurs a node, `node.faded(amount, toward)` moves it
 that much of the way to a colour, or to nothing, `previous()` is the last finished
 frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
 `fn shade(uv: vec2<f32>) -> vec4<f32>` over its inputs (`input0`,
 `input1`, read with `sample(input0, uv)`) and uniforms (`params.name`).
-The blends `normal`, `add`, `multiply` and `screen` are each as the W3C
-compositing rules give it: the blend applies where a layer and what is
+The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
+W3C compositing rules give it: the blend applies where a layer and what is
 beneath it are both present, and each shows alone where the other is
-not, so a layer over nothing is itself; `add` sums
+not, so a layer over nothing is itself; `plus-lighter` sums
 light and alpha alike. The others are a 2D canvas's compositing names,
 `source-in`, `source-out`, `source-atop`, `destination-over`,
 `destination-in`, `destination-out`, `destination-atop` and `xor`: a layer
 that is `destination-out` erases what is beneath it, and one that is
 `destination-in` leaves it only where the layer is. A layer meets what its
 own stack holds and nothing else, so
-`stack(photograph, layer(word, blend="destination-in"))` is the photograph
-in the shape of the word, to be laid over something as a layer of another
-stack. A stack within a stack is composed apart and then
+`stack(photograph, layer(word, blend_mode="destination-in"))` is the
+photograph in the shape of the word, to be laid over something as a layer of
+another stack. A stack within a stack is composed apart and then
 laid over what is beneath it, so its layers blend only with each other.
 A composition draws the same on the device and in a still drawn without
 one, whatever its layers enlarge: a graphics, a page or a tree in a layer
@@ -3445,11 +3447,11 @@ colour counting by how opaque it is, as in CSS, so that red halfway to
 `"transparent"` is red seen half through,
 `with_alpha`, `rgba`, `css`, and
 `blend(backdrop, source, mode)`, the colour one shows painted over the
-other, by the names of CSS's `mix-blend-mode` and `"add"`, the alpha of the
-source being how much of it is laid on. A colour is
-CSS text, or three or four numbers from 0 to 1; a number past either end
-is refused by the name of what was given it, since a colour written from
-0 to 255 would be white: write `"rgb(230 212 173)"`.
+other, by the names of CSS's `mix-blend-mode`, the alpha of the source being
+how much of it is laid on. A colour is CSS text, or three or four numbers
+from 0 to 1; a number past either end is refused by the name of what was
+given it, since a colour written from 0 to 255 would be white: write
+`"rgb(230 212 173)"`.
 
 ### Many things in turn, and springs
 
@@ -3752,7 +3754,7 @@ share of it, so `size` alone makes it larger:
   bristle goes on landing or missing
 - **How it covers.** `flow` is how much one dab covers, and dabs laid over
   one another build up. `opacity` is how much the stroke covers as a whole,
-  however its dabs overlap, and `blend` how it meets what is beneath.
+  however its dabs overlap, and `blend_mode` how it meets what is beneath.
   `paper` is a paint that lets the stroke through where it is opaque: the
   tooth of a paper, as an image's `pattern()`. It is laid from the pen's
   origin, so every stroke drawn from one place shares it, and it moves
@@ -4166,7 +4168,8 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
   the colours of another drawing; `turbulence()` of `sigil.fills` ripples it
 - `sigil.filters.glow(drawing, radius=, strength=, color=)` lays the
   drawing over its own light, in its own colours or in one. Light that
-  falls over the drawing too is `layer(drawing, blur=, blend="add")`
+  falls over the drawing too is
+  `layer(drawing, blur=, blend_mode="plus-lighter")`
 
 Lengths are in units and a filter looks the same at any scale. **A filter
 draws within the size it is shown at**, so leave room round a drawing for
@@ -4540,10 +4543,11 @@ with what is published on the machine now.
   `layer` in it.
 - An element with `overflow="hidden"` draws what it holds as one group,
   which is then laid on its own background, so a blend inside it does not meet
-  that background: what is painted `"add"` there adds to nothing. A clip was
-  meant only to cut. A test should assert that `box(canvas(plain, width=100,
-  height=100), overflow="hidden", background="#221166")`, where `plain` draws
-  a black circle in `graphics.layer(blend="add")`, is `(34, 17, 102)` in the
+  that background: what is painted `"plus-lighter"` there adds to nothing. A
+  clip was meant only to cut. A test should assert that
+  `box(canvas(plain, width=100, height=100), overflow="hidden",
+  background="#221166")`, where `plain` draws a black circle in
+  `graphics.layer(blend_mode="plus-lighter")`, is `(34, 17, 102)` in the
   middle, as it is without `overflow`; it is `(0, 0, 0)`. Until then state
   the background on what is inside.
 - A text along a path is drawn by the pen, in a `canvas` or a paint step,

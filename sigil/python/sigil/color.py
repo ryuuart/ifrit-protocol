@@ -197,15 +197,16 @@ _BY_COLOR = {
 }
 
 _Mode = Literal["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn",
-                "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add"]
+                "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity",
+                "plus-lighter"]
 
 
 def blend(backdrop: Color, source: Color, mode: _Mode = "normal") -> tuple[float, float, float, float]:
     """The colour that ``source`` painted over ``backdrop`` shows, the two blended by ``mode``.
 
-    The modes are those of CSS's ``mix-blend-mode``, and ``"add"``, which
-    sums the two, as a layer of a graphics takes them. As there, the
-    encoded channels are what is blended, and the alpha of ``source`` is
+    The modes are those of CSS's ``mix-blend-mode``, ``"plus-lighter"``, which
+    sums the two, among them, as a layer of a graphics takes them. As there,
+    the encoded channels are what is blended, and the alpha of ``source`` is
     how much of it there is: ``blend(ink, with_alpha(flash, 0.5), "screen")``
     is an opaque ink half way to ``flash`` screened onto it.
 
@@ -214,7 +215,7 @@ def blend(backdrop: Color, source: Color, mode: _Mode = "normal") -> tuple[float
     it is 1.45 times as much, and never more than full.
     """
     (*under, held), (*over, opacity) = rgba(backdrop), rgba(source)
-    if mode == "add":
+    if mode == "plus-lighter":
         alpha = min(held + opacity, 1.0)
         painted = [one * held + other * opacity for one, other in zip(under, over)]
     else:

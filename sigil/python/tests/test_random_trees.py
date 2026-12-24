@@ -95,7 +95,7 @@ class Description:
              "border_radius": [3, "0.5em", (2, 4)],
              "box_shadow": [Shadow(2, 2, 3, color="#000000aa"), Shadow(0, 4, 12, color="#00000066"),
                             Shadow(0, 0, 2, 1, "#ff0000", inset=True)],
-             "opacity": [0, 0.5, 0.77, 1, var("faded")], "blend": ["multiply", "screen", "destination-out"],
+             "opacity": [0, 0.5, 0.77, 1, var("faded")], "mix_blend_mode": ["multiply", "screen", "destination-out"],
              "blur": [1.5, 3, 6], "rotate": ["90deg", "15deg"], "scale": [0.5, 1.5],
              "translate_x": [3, -40, 12, 0.5, "10px"], "translate_y": [2, -20, 0.37], "color": INKS,
              "font_size": [8, 14, "1.5em", "0.8rem"],
@@ -103,7 +103,8 @@ class Description:
              "text_stroke": ["1px #00ffff", ("0.1em", var("accent"))], "paint_order": ["stroke"],
              "classes": ["lit", "dim", "lit dim"], "stylesheet": STYLESHEETS}
     #: The declarations most nodes state none of, since a few would leave little to see or to keep.
-    RARE = {"display", "blend", "rotate", "scale", "translate_y", "width", "height", "stylesheet", "opacity", "blur",
+    RARE = {"display", "mix_blend_mode", "rotate", "scale", "translate_y", "width", "height", "stylesheet",
+            "opacity", "blur",
             "overflow", "overflow_x", "text_shadow", "text_stroke", "position", "float", "clear", "wrap_flow"}
 
     #: Box settings that state one side, or one gap, of another among them.

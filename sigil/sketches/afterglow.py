@@ -44,7 +44,7 @@ class Afterglow:
         trail = stack(
             solid("#0b0e14"),
             layer(previous(), opacity=FADE),
-            layer(head, blur=GLOW, blend="add", opacity=0.8),
+            layer(head, blur=GLOW, blend_mode="plus-lighter", opacity=0.8),
             head,
         )
         return shader(LENS, trail, bend=BEND)

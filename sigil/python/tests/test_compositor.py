@@ -23,7 +23,7 @@ def test_a_composition_takes_makers_and_reads_as_text_once_painted():
     composed = stack(
         solid("#101418"),
         canvas,
-        layer(canvas, blur=8, blend="add", opacity=0.5),
+        layer(canvas, blur=8, blend_mode="plus-lighter", opacity=0.5),
         shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }", previous(), gain=2),
     )
     assert str(composed).splitlines()[2] == "  graphics 40 by 20"
@@ -33,7 +33,7 @@ def test_a_composition_takes_makers_and_reads_as_text_once_painted():
         "stack",
         "  solid #101418ff",
         "  source canvas",
-        "  layer opacity 0.5 add",
+        "  layer opacity 0.5 plus-lighter",
         "    blur 8",
         "      source canvas",
         "  shader of 1 lines gain=2",
@@ -47,7 +47,7 @@ def test_a_composition_takes_makers_and_reads_as_text_once_painted():
     assert sorted(plain.sources()) == ["graphics", "graphics 2"]
     assert not plain.needs_device and not plain.feeds_back
     with pytest.raises(ValueError, match="'dodge' is not a layer blend"):
-        layer(canvas, blend="dodge")
+        layer(canvas, blend_mode="dodge")
     with pytest.raises(TypeError, match="made of makers and nodes, not 'canvas'"):
         stack("canvas")
     for written in (object(), 3, b"ab", [square("#f00"), object()]):
@@ -82,7 +82,7 @@ def test_the_device_and_the_reference_agree_on_a_stack(needs_device):
 
 
 def test_every_blend_draws_alike_on_the_device_and_the_reference(needs_device):
-    from sigil.compositor import BLENDS
+    from sigil.compositor import BLEND_MODES
 
     # Beneath: opaque on the left, half transparent in the middle, empty
     # on the right. Above: opaque along the top, half transparent below.
@@ -119,13 +119,13 @@ def test_every_blend_draws_alike_on_the_device_and_the_reference(needs_device):
     bare = [still for still, _ in drawn(beneath)]
     alone = [still for still, _ in drawn(stack(beneath, above))]
     differing = []
-    for blend in BLENDS:
-        for name, composition in [("flat", stack(beneath, layer(above, blend=blend))),
-                                  ("faint", stack(beneath, layer(above, blend=blend, opacity=0.5))),
-                                  ("moved", stack(beneath, layer(above, blend=blend,
+    for blend in BLEND_MODES:
+        for name, composition in [("flat", stack(beneath, layer(above, blend_mode=blend))),
+                                  ("faint", stack(beneath, layer(above, blend_mode=blend, opacity=0.5))),
+                                  ("moved", stack(beneath, layer(above, blend_mode=blend,
                                                                  transform=Transform.translate(20, 0)))),
-                                  ("nested", stack(beneath, stack(layer(above, blend=blend)))),
-                                  ("nested beneath", stack(stack(beneath, layer(above, blend=blend))))]:
+                                  ("nested", stack(beneath, stack(layer(above, blend_mode=blend)))),
+                                  ("nested beneath", stack(stack(beneath, layer(above, blend_mode=blend))))]:
             for index, (still, pixel) in enumerate(drawn(composition)):
                 if any(abs(a - b) > 1 for a, b in zip(still, pixel)):
                     differing.append((blend, name, index, still, pixel))
@@ -137,9 +137,9 @@ def test_every_blend_draws_alike_on_the_device_and_the_reference(needs_device):
 
 def test_a_layer_erases_and_masks_what_the_stack_holds_beneath_it(needs_device):
     ground, red, hole = solid("#0000ff"), square("#ff0000", size=30), square("#ffffff", x=20)
-    erased = stack(ground, stack(red, layer(hole, blend="destination-out")))
-    masked = stack(ground, stack(red, layer(hole, blend="destination-in")))
-    behind = stack(red, layer(hole, blend="destination-over"))
+    erased = stack(ground, stack(red, layer(hole, blend_mode="destination-out")))
+    masked = stack(ground, stack(red, layer(hole, blend_mode="destination-in")))
+    behind = stack(red, layer(hole, blend_mode="destination-over"))
     for composition, expected in [(erased, "rbb"), (masked, "brb"), (behind, "rrw")]:
         for target in ("cpu", "device"):
             image = framed(composition).render(target)

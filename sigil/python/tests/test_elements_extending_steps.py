@@ -43,7 +43,7 @@ def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_dev
     ways = {
         "a layer": lambda: stack(layer(tree, transform=larger)),
         "a faded layer over another": lambda: stack(solid("#8080ff"), layer(tree, transform=larger, opacity=0.5)),
-        "a masking layer": lambda: stack(solid("#8080ff"), layer(tree, transform=larger, blend="destination-in")),
+        "a masking layer": lambda: stack(solid("#8080ff"), layer(tree, transform=larger, blend_mode="destination-in")),
         "a stack in a layer": lambda: stack(layer(stack(solid("#ff0000"), layer(tree, transform=twice, opacity=0.5)),
                                                   transform=twice)),
         "one tree at two sizes": lambda: stack(layer(tree, transform=twice), layer(tree, transform=larger, opacity=0.5)),

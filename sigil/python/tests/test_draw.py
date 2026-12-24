@@ -120,7 +120,7 @@ def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
         with graphics.layer():
             graphics.fill("#ff0000")
             graphics.rect(0, 0, 30, 30)
-            with graphics.layer(blend=blend):
+            with graphics.layer(blend_mode=blend):
                 graphics.fill("#0000ff")
                 graphics.rect(20, 20, 20, 20)
         image = render_cpu(graphics.finish(), 40, 40)
@@ -138,9 +138,9 @@ def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
     assert drawn("destination-atop") == [clear, red, blue]
     assert drawn("xor") == [red, clear, blue]
 
-    with pytest.raises(ValueError, match="'erase' is not a blend: use a CSS mix-blend-mode name, a canvas "
-                                         "compositing name such as 'destination-out', or 'add'"):
-        with Graphics(4, 4).layer(blend="erase"):
+    with pytest.raises(ValueError, match="'erase' is not a blend: use a CSS mix-blend-mode name, or a canvas "
+                                         "compositing name such as 'destination-out'"):
+        with Graphics(4, 4).layer(blend_mode="erase"):
             pass
 
 

@@ -54,7 +54,7 @@ def gel(height):
     return box(width=112, height=height, border_radius=height / 2, paint=[
         paint.shadow(Shadow(0, 0.14 * height, 0.22 * height, color=with_alpha(tint("white", 0.15), 0.24))),
         paint.fill(body),
-        paint.layer(paint.fill(glow), blend="screen", clip=True),
+        paint.layer(paint.fill(glow), blend_mode="screen", clip=True),
         paint.fill(vignette),
         paint.stroke(with_alpha(tint("black", 0.55), 0.6), alignment="inside"),
         paint.shadow(

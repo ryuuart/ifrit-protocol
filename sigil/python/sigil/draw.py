@@ -337,7 +337,7 @@ class Graphics:
         return _Saving(self)
 
     @contextmanager
-    def layer(self, *, opacity: float = 1.0, blend: str = "normal", blur: float | None = None,
+    def layer(self, *, opacity: float = 1.0, blend_mode: str = "normal", blur: float | None = None,
               shadow: tuple | None = None, clip: Path | None = None,
               fill_rule: Literal["nonzero", "evenodd"] = "nonzero") -> Iterator["Graphics"]:
         """Draws what is inside the ``with`` apart, then composites it as one.
@@ -350,9 +350,9 @@ class Graphics:
         inside, whatever rule the pen fills shapes by. A layer takes a blur
         or a shadow, not both.
 
-        ``blend`` names how the group meets what is beneath it in the
+        ``blend_mode`` names how the group meets what is beneath it in the
         layer it is drawn in. A CSS mix-blend-mode name mixes their
-        colours, and ``"add"`` sums them. A compositing name of a 2D
+        colours, and ``"plus-lighter"`` sums them. A compositing name of a 2D
         canvas says which of the two shows, the source being this group
         and the destination what is beneath: ``"destination-out"`` cuts
         the group's shape out of what is beneath, ``"destination-in"``
@@ -363,8 +363,9 @@ class Graphics:
         cut meant for one drawing is made inside a layer that holds that
         drawing alone.
         """
-        self.picture.push(clip, coefficients(self._state.transform), opacity, blend, blur, shadow, _even_odd(fill_rule))
-        blended, blurred = blend != "normal", self._blurred
+        self.picture.push(clip, coefficients(self._state.transform), opacity, blend_mode, blur, shadow,
+                          _even_odd(fill_rule))
+        blended, blurred = blend_mode != "normal", self._blurred
         self._layers += 1
         self._blended += blended
         if blur:
@@ -427,7 +428,7 @@ class Graphics:
                                 state.cap, state.join, state.miter_limit,
                                 None if state.dash is None else list(state.dash), state.dash_offset)
 
-    def lines(self, ends, *, stroke=None, blend: str = "normal") -> None:
+    def lines(self, ends, *, stroke=None, blend_mode: str = "normal") -> None:
         """Many lines, each stroked as :meth:`line` strokes one, from an array of their ends.
 
         ``ends`` is a row ``(x0, y0, x1, y1)`` for each line, or two
@@ -436,16 +437,16 @@ class Graphics:
         numbers from 0 to 1 a row, or a list of colours. The lines are one
         operation of the picture, and one laid over another shows
         through it where they are see-through, or is blended with it as
-        ``blend`` says, in the words of :meth:`instances`.
+        ``blend_mode`` says, in the words of :meth:`instances`.
         """
         places = many.segments(ends)
         strokes = None if stroke is None else many.colors("stroke", stroke, len(places))
         if not len(places):
             return
-        self._scatter(Path.line(0, 0, 1, 0), None, places, strokes=strokes, even_strokes=True, blend=blend)
+        self._scatter(Path.line(0, 0, 1, 0), None, places, strokes=strokes, even_strokes=True, blend_mode=blend_mode)
 
     def _scatter(self, mark: Path, fill, places, *, fills=None, strokes=None, tints=None, even_strokes: bool = False,
-                 blend: str = "normal") -> None:
+                 blend_mode: str = "normal") -> None:
         """Draws a path at many places, filled with ``fill`` and outlined with the strokes of the pen.
 
         It is one operation of the picture, or where the pen has several
@@ -467,7 +468,7 @@ class Graphics:
             alone.path(mark)
             if len(alone.picture):
                 self.picture.instances(alone.picture, places, coefficients(state.transform), inside_colors, stroke_colors,
-                                       None, tints, even_strokes=even_strokes, blend=blend)
+                                       None, tints, even_strokes=even_strokes, blend_mode=blend_mode)
 
     def point(self, x: float, y: float) -> None:
         """A dot as wide as the stroke, in the stroke's paint."""
@@ -659,7 +660,8 @@ class Graphics:
                 self.draw(picture)
 
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
-                  stroke=None, opacity=None, tint=None, blend: str = "normal", stroke_scaling: bool = True) -> None:
+                  stroke=None, opacity=None, tint=None, blend_mode: str = "normal",
+                  stroke_scaling: bool = True) -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
         ``at`` is an array of ``(x, y)``, a row for each place, and the
@@ -687,10 +689,10 @@ class Graphics:
         mark paints, so an image or a gradient keeps its shades and what is
         white in it becomes the colour.
 
-        ``blend`` is how each mark meets what is beneath it, the marks
+        ``blend_mode`` is how each mark meets what is beneath it, the marks
         drawn before it among that, by the names :meth:`layer` takes, so
-        with ``"add"`` marks that overlap brighten one another. A name
-        that changes what is beneath where the mark is not, such as
+        with ``"plus-lighter"`` marks that overlap brighten one another. A
+        name that changes what is beneath where the mark is not, such as
         ``"destination-in"``, is for a layer round the whole call.
 
         A mark holds no layer: one goes round the whole call. A graphics
@@ -714,7 +716,7 @@ class Graphics:
             picture = self._apart(mark)
         elif isinstance(mark, Path):
             self._scatter(mark, self._state.fill, places, fills=fills, strokes=strokes, tints=tints,
-                          even_strokes=not stroke_scaling, blend=blend)
+                          even_strokes=not stroke_scaling, blend_mode=blend_mode)
             return
         elif isinstance(mark, Image):
             if fills is not None or strokes is not None:
@@ -727,7 +729,7 @@ class Graphics:
         if isinstance(mark, (Graphics, Picture)) and picture.surfaces():
             raise ValueError("a graphics or a picture drawn at many places shows no composition and is painted with none")
         self.picture.instances(picture, places, coefficients(self._state.transform), fills, strokes, opacities, tints,
-                               even_strokes=not stroke_scaling, blend=blend)
+                               even_strokes=not stroke_scaling, blend_mode=blend_mode)
 
     def _show(self, shown: composition.Node, width: float, height: float, density: float = 1.0) -> str:
         """The name the picture has a composition under at a size and a density, entering it if it is new here."""

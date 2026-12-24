@@ -460,7 +460,7 @@ def glow(drawing: Drawing, *, radius: float | str = 8.0, strength: float = 1.0, 
     The light is the drawing's own colours, or its shape in ``color``.
     ``strength`` multiplies it. What is drawn stays as it is; light that
     falls over a drawing as well is a ``layer`` of it with a ``blur``,
-    blended ``"add"``.
+    blended ``"plus-lighter"``.
     """
     node = _node(drawing)
     uniforms: dict[str, object] = {"strength": _amount("strength", strength)}

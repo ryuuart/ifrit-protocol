@@ -11,9 +11,9 @@ from sigil.session import Frame, Session
 
 WIDTH, HEIGHT = 240, 160
 
-# Every blend but normal: the CSS mixes, add, and the canvas compositing operations.
+# Every blend but normal: the CSS mixes, plus-lighter, and the canvas compositing operations.
 BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
-          "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add",
+          "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "plus-lighter",
           "source-in", "source-out", "source-atop", "destination-over", "destination-in", "destination-out",
           "destination-atop", "xor")
 
@@ -121,12 +121,12 @@ def scenes(family):
         found[f"a blur of {blur} inside a part moved aside"] = (filtered(blur, lambda number: 2 * (number // 5)),
                                                                 False)
     for blend in BLENDS:
-        isolated = box(width=12, height=12, background="#e0a030", blend=blend)
+        isolated = box(width=12, height=12, background="#e0a030", mix_blend_mode=blend)
         found[f"{blend} inside a part"] = (
             lambda number, isolated=isolated: cards(first={"background": ink(number)}, beside=[isolated]), False)
         # A mix of something blurred, which the part's edge cuts.
         blurred = box(box(width=50, height=20, background="#8f8a8fc8", blur=6), width=50, height=20,
-                      background="#8c958c", blend=blend)
+                      background="#8c958c", mix_blend_mode=blend)
         found[f"{blend} of a blur inside a part"] = (
             lambda number, blurred=blurred: [box(width=10, height=10, background=ink(number)), row(card("b"), gap=4),
                                              box(box(blurred, width=50, height=50, background="#64bcfe", scale=2),
@@ -135,7 +135,7 @@ def scenes(family):
         # Translucent ink, antialiased text and rounded corners over a dark gradient, blended as a group.
         found[f"{blend} around a part"] = (
             lambda number, blend=blend: [*cards(first={"background": ink(number)}),
-                                         box(card("g", background="#c0804080", color="#f8f0e0", blend=blend),
+                                         box(card("g", background="#c0804080", color="#f8f0e0", mix_blend_mode=blend),
                                              padding=4, background=linear("#000000", "#303030"))], False)
     return found
 
@@ -291,7 +291,7 @@ def painted(described, family, frames=8, scale=1.0, live=True, read="by the fram
 
 
 def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
-    multiply = box(width=12, height=12, background="#e0a030", blend="multiply")
+    multiply = box(width=12, height=12, background="#e0a030", mix_blend_mode="multiply")
 
     def beside(**declared):
         """The first card changes; the card beside it, a part of its own, declares ``declared``."""
@@ -322,9 +322,9 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
         ("off the surface", beside(translate_x=400), {}, 2),
         ("partly off the surface", beside(translate_x=150), {}, 3),
         ("faded and blurred", beside(opacity=0.5, blur=1), {}, 3),
-        ("blended", beside(blend="screen"), {}, 2),
-        ("inside a blended group", lambda number: [box(*cards(first={"background": ink(number)}), blend="screen")], {},
-         0),
+        ("blended", beside(mix_blend_mode="screen"), {}, 2),
+        ("inside a blended group",
+         lambda number: [box(*cards(first={"background": ink(number)}), mix_blend_mode="screen")], {}, 0),
         ("clipped by what holds it", lambda number: [box(*cards(first={"background": ink(number)}), overflow="hidden",
                                                          height=80, gap=4)], {}, 3),
         ("holding a blend", beside(holding=[multiply]), {}, 2),
@@ -334,7 +334,8 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
         ("holding a blur and cut by the surface's edge",
          beside(holding=[box(width=8, height=8, background="#e0a030", blur=1)], translate_x=150), {}, 2),
         ("whose ink reaches everywhere", beside(holding=[box(box(width=8, height=8, background="#e0a030",
-                                                                 blend="destination-in"), opacity=0.5)]), {}, 2),
+                                                                 mix_blend_mode="destination-in"), opacity=0.5)]), {},
+         2),
         ("under two parts shown before it", over(2), {}, 3),
         ("under three parts shown before it", over(3), {}, 3),
         # A part of little to draw is drawn for less than its texture is shown.
@@ -478,7 +479,7 @@ def test_a_long_list_scrolled_by_is_painted_from_its_recording(instrument, monke
     assert scrolled(0.37, 12) == scrolled(0.2, 12) == whole
     # One that holds a mix of colours tells nothing of what it is worth, so
     # it is looked into, and not again for a while when its rows are worth nothing.
-    mixed = box(width=8, height=8, background="#e0a030", blend="multiply", key="mixed")
+    mixed = box(width=8, height=8, background="#e0a030", mix_blend_mode="multiply", key="mixed")
     times, places = scrolled(1, 12, mixed, words="ok")
     assert times < 5 and places == 0
 

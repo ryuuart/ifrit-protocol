@@ -73,7 +73,7 @@ class P5FractalGarden:
         canvas, time = self.context.canvas, self.context.clock.time
         x, y = canvas.width / 2, canvas.height / 2
         canvas.clear(GROUND)
-        with canvas.layer(blend="soft-light", opacity=0.22):
+        with canvas.layer(blend_mode="soft-light", opacity=0.22):
             canvas.image(FIBRE, 0, 0, canvas.width, canvas.height)
 
         ink = shader(INK, TOOTH, time=time)
@@ -88,7 +88,7 @@ class P5FractalGarden:
         self.tips.no_stroke()
         self.tips.fill((1, 1, 1, 1 - THROUGH))
         self.tips.instances(Path.circle(0, 0, 4 + 0.5 * sin(time * 2.1)), np.stack([end.real, end.imag], axis=1))
-        with canvas.layer(blend="add"):
+        with canvas.layer(blend_mode="plus-lighter"):
             canvas.image(shader(SUMMED, ink, self.tips, through=THROUGH), 0, 0, canvas.width, canvas.height)
 
         bud = 42 + 5 * sin(time * 1.3)

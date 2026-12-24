@@ -2,7 +2,7 @@
 
 :func:`mixing` answers a function of an amount, 0 at one value and 1 at
 the other, or ``None`` where there is nothing between them: two names of a
-``blend``, a colour and a gradient, a length and ``"auto"``. Numbers,
+``mix_blend_mode``, a colour and a gradient, a length and ``"auto"``. Numbers,
 lengths and angles are mixed as numbers, and lists of them part by part. A
 colour is mixed as CSS mixes one, each channel multiplied by its alpha, so
 a colour that comes from ``"transparent"`` never passes through grey: in

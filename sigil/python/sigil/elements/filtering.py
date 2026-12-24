@@ -73,7 +73,7 @@ def paint(graphics: Graphics, placed, painted: Graphics, beneath, corner: tuple[
         # The mask meets only what the layer round it holds, which is the element alone.
         with graphics.layer(clip=_native.Path.rect(0.0, 0.0, width, height)):
             _filtered(graphics, placed, painted, steps, corner, time)
-            with graphics.layer(blend="destination-in"):
+            with graphics.layer(blend_mode="destination-in"):
                 _lay_mask(graphics, placed, by, width, height)
         return
     finer = _density(graphics, width, height)

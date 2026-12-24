@@ -10,10 +10,11 @@ shorthand that states them all::
 ``transition_property`` is names, ``"all"`` or ``"none"``;
 ``transition_duration`` and ``transition_delay`` are seconds or CSS time;
 ``transition_timing_function`` is what :func:`sigil.motion.ease` reads.
-A declaration with nothing between its two values, such as a ``blend``,
-changes at once; ``transition_behavior`` of ``"allow-discrete"`` has it
-change half way instead. Each is one value or a list, and a shorter list
-is repeated for the names left over, as CSS repeats it.
+A declaration with nothing between its two values, such as a
+``mix_blend_mode``, changes at once; ``transition_behavior`` of
+``"allow-discrete"`` has it change half way instead. Each is one value or a
+list, and a shorter list is repeated for the names left over, as CSS repeats
+it.
 
 ``starting_style`` is the declarations an element changes from when it is
 first mounted, and ``ending_style`` those it changes to once it is no

@@ -74,7 +74,7 @@ def test_a_colour_dodge_multiplies_the_channels_of_a_colour_by_more_than_one():
 
 # How one colour blends with another: the names CSS gives, and the sum.
 MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
-         "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add")
+         "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "plus-lighter")
 
 
 def test_a_colour_blended_with_another_is_what_a_layer_of_the_one_over_the_other_shows():
@@ -83,7 +83,7 @@ def test_a_colour_blended_with_another_is_what_a_layer_of_the_one_over_the_other
         pen.no_stroke()
         pen.fill(under)
         pen.rect(0, 0, 4, 4)
-        with pen.layer(blend=mode):
+        with pen.layer(blend_mode=mode):
             pen.fill(over)
             pen.rect(0, 0, 4, 4)
         return render_cpu(pen.finish(), 4, 4).pixel(2, 2)

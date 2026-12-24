@@ -420,13 +420,13 @@ def bevel(*, depth: float | str = 1.0, size: float | str = 2.0, azimuth: float |
                    shadows.Shadow(-across, -down, size, color=highlight, inset=True), shape=shape)
 
 
-def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float | str | None = None,
+def layer(*steps: Step, opacity: float = 1.0, blend_mode: str = "normal", blur: float | str | None = None,
           clip: Shape | bool | None = None) -> Step:
     """A step that paints others apart, then composites them as one, each option that of :meth:`sigil.Graphics.layer`.
 
     ``opacity`` and ``blur`` are as an element declares them: an opacity
     is held to 0 to 1, and a blur is a length, in units, px or pt.
-    ``blend`` is how they meet what the steps before painted. ``clip``
+    ``blend_mode`` is how they meet what the steps before painted. ``clip``
     cuts them: ``True`` to the element's outline, and a shape, as
     ``shape`` takes one, to that in the element's box.
     """
@@ -439,11 +439,11 @@ def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float
     if blur is not None:
         blur = _units("blur", blur, "a blur of zero or more")
     # A layer blends the ways there are: another is refused where it is written.
-    _native.Picture().push(opacity=opacity, blend=blend, blur=blur)
+    _native.Picture().push(opacity=opacity, blend_mode=blend_mode, blur=blur)
 
     def step(graphics: Graphics, placed: Placed) -> None:
         cut = None if clip is None else outlines.of(placed, None if clip is True else clip)
-        with graphics.layer(opacity=opacity, blend=blend, blur=blur, clip=cut):
+        with graphics.layer(opacity=opacity, blend_mode=blend_mode, blur=blur, clip=cut):
             for one in steps:
                 with graphics.state():
                     one(graphics, placed)
@@ -480,7 +480,7 @@ def _fills(graphics: Graphics, placed: Placed, filled, shape, blends: tuple) -> 
     # Set apart as one group, so that a blend meets the fills beneath it and nothing beneath the element.
     with graphics.layer() if named.count("normal") < len(named) else _UNGROUPED:
         for paint, blend in zip(reversed(filled), reversed(named)):
-            with graphics.layer(blend=blend) if blend != "normal" else _UNGROUPED:
+            with graphics.layer(blend_mode=blend) if blend != "normal" else _UNGROUPED:
                 _fill(graphics, placed, paint, shape)
 
 

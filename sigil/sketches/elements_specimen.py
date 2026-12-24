@@ -86,8 +86,10 @@ SPECIMENS = [
     ("translate_x 50%", tile(translate_x="50%")),
     ("rotate about a corner", tile(rotate=pi / 8, transform_origin=(0, 0))),
 
-    ("blend multiply", box(tile(), tile(background=PALETTE.warm, blend="multiply", margin_top=-22, margin_left=30))),
-    ("blend screen", box(tile(), tile(background=PALETTE.warm, blend="screen", margin_top=-22, margin_left=30))),
+    ("blend multiply",
+     box(tile(), tile(background=PALETTE.warm, mix_blend_mode="multiply", margin_top=-22, margin_left=30))),
+    ("blend screen",
+     box(tile(), tile(background=PALETTE.warm, mix_blend_mode="screen", margin_top=-22, margin_left=30))),
     ("blur 3", tile(blur=3)),
     ("z_index 1 on the first", row(tile(z_index=1, background=PALETTE.warm), tile(margin_left=-30))),
     ("overflow hidden", box(tile(width=90, margin_left=-20, margin_top=-10, rotate="15deg"),

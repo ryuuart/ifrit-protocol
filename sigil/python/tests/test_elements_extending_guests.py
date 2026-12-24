@@ -160,14 +160,14 @@ def multiplying_graphics(width):
     guest = Graphics(20, 20)
     guest.no_stroke()
     guest.fill("#ffff00")
-    with guest.layer(blend="multiply"):
+    with guest.layer(blend_mode="multiply"):
         guest.rect(0, 0, width, 20)
     return guest
 
 
 def multiplying_tree(width):
     guest = Tree(20, 20)
-    guest.render(box(width=width, height=20, flex_shrink=0, background="#ffff00", blend="multiply"))
+    guest.render(box(width=width, height=20, flex_shrink=0, background="#ffff00", mix_blend_mode="multiply"))
     return guest
 
 

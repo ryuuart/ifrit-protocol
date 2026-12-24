@@ -58,7 +58,7 @@ class Masked:
         # The cut meets only what the layer round it holds, which is the drawing alone, and nothing shows past the size.
         picture.push(Path.rect(0, 0, self.width, self.height))
         self._lay(self.drawing, picture, painter)
-        picture.push(blend="destination-out" if self.invert else "destination-in")
+        picture.push(blend_mode="destination-out" if self.invert else "destination-in")
         self._lay(self.by, picture, painter)
         picture.pop()
         picture.pop()

@@ -294,10 +294,11 @@ pub(crate) fn check_paint(value: &Bound<'_, PyAny>) -> PyResult<()> {
 /// beneath goes by the names CSS gives `mix-blend-mode`; which of the two
 /// shows where they overlap goes by the names a 2D canvas gives its
 /// compositing operations, where the source is the layer and the
-/// destination what is beneath it; `add` sums them.
+/// destination what is beneath it; `plus-lighter`, a name of CSS's, sums
+/// them.
 pub(crate) fn blend(name: &str) -> PyResult<BlendMode> {
     let compose = match name {
-        "add" => Some(Compose::Plus),
+        "plus-lighter" => Some(Compose::Plus),
         "source-in" => Some(Compose::SrcIn),
         "source-out" => Some(Compose::SrcOut),
         "source-atop" => Some(Compose::SrcAtop),
@@ -330,8 +331,8 @@ pub(crate) fn blend(name: &str) -> PyResult<BlendMode> {
         "luminosity" => Mix::Luminosity,
         other => {
             return Err(PyValueError::new_err(format!(
-                "'{other}' is not a blend: use a CSS mix-blend-mode name, a canvas compositing name such as \
-                 'destination-out', or 'add'"
+                "'{other}' is not a blend: use a CSS mix-blend-mode name, or a canvas compositing name such as \
+                 'destination-out'"
             )));
         }
     };
@@ -518,10 +519,10 @@ impl Picture {
     /// and `tints`, laid out as `fills` is, all the colours it paints.
     /// With `even_strokes` a place moves the outline of a stroke and leaves
     /// its width and its paint as they are where the mark is placed.
-    /// `blend` is how each mark meets what is beneath it, the marks before
+    /// `blend_mode` is how each mark meets what is beneath it, the marks before
     /// it among that, by a name `push` takes.
     #[pyo3(signature = (mark, places, transform=None, fills=None, strokes=None, opacities=None, tints=None,
-                        even_strokes=false, blend="normal"))]
+                        even_strokes=false, blend_mode="normal"))]
     #[allow(clippy::too_many_arguments)]
     fn instances(
         &mut self,
@@ -534,7 +535,7 @@ impl Picture {
         opacities: Option<PyBuffer<f32>>,
         tints: Option<PyBuffer<f32>>,
         even_strokes: bool,
-        blend: &str,
+        blend_mode: &str,
     ) -> PyResult<()> {
         let places: Vec<Affine> = rows("places", py, &places)?.into_iter().map(Affine::new).collect();
         let mut instances = sigil_picture::Instances::new(
@@ -554,7 +555,7 @@ impl Picture {
         if even_strokes {
             instances = instances.with_even_strokes();
         }
-        instances = instances.with_blend(self::blend(blend)?).map_err(refused)?;
+        instances = instances.with_blend(blend(blend_mode)?).map_err(refused)?;
         if !instances.is_empty() {
             self.inner.record(Op::Instances(instances));
         }
@@ -628,7 +629,7 @@ impl Picture {
     /// Opens a layer: what is drawn until the matching `pop` is drawn apart
     /// and composited as one. `shadow` is `(dx, dy, sigma, colour)`. The
     /// clip is filled by the non-zero rule, or with `even_odd` by that one.
-    #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend="normal", blur=None, shadow=None,
+    #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend_mode="normal", blur=None, shadow=None,
                         even_odd=false))]
     #[allow(clippy::too_many_arguments)]
     fn push(
@@ -636,7 +637,7 @@ impl Picture {
         clip: Option<&Path>,
         transform: Option<[f64; 6]>,
         opacity: f32,
-        blend: &str,
+        blend_mode: &str,
         blur: Option<f32>,
         shadow: Option<(f32, f32, f32, Bound<'_, PyAny>)>,
         even_odd: bool,
@@ -668,7 +669,7 @@ impl Picture {
             clip: clip.map(|clip| clip.inner.clone()),
             clip_rule: fill_rule(even_odd),
             transform: affine(transform),
-            blend: self::blend(blend)?,
+            blend: blend(blend_mode)?,
             opacity: opacity.clamp(0.0, 1.0),
             filter,
         });

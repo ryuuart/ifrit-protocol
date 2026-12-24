@@ -45,7 +45,7 @@ def describe(name, shown) -> str:
     """A layer's settings in words: its blend, its opacity where it is seen through, and what masks it."""
     opacity = f"{shown.opacity:.1f}" if shown.opacity < 1 else None
     mask = f"mask {MASKS[name]}" if name in MASKS else None
-    return " · ".join(filter(None, (shown.blend, opacity, mask)))
+    return " · ".join(filter(None, (shown.blend_mode, opacity, mask)))
 
 
 def placed(drawing: Graphics, transform: Transform) -> Graphics:
@@ -119,9 +119,9 @@ class PythonLayerStack:
     def draw(self):
         layers = {
             "rings": layer(self.rings),
-            "field": layer(self.field, blend="screen", opacity=0.8),
-            "hatch": layer(stack(placed(self.hatching, self.slide), layer(self.field, blend="destination-in"))),
-            "cut": layer(placed(self.disc, self.circling), blend="destination-out"),
+            "field": layer(self.field, blend_mode="screen", opacity=0.8),
+            "hatch": layer(stack(placed(self.hatching, self.slide), layer(self.field, blend_mode="destination-in"))),
+            "cut": layer(placed(self.disc, self.circling), blend_mode="destination-out"),
         }
 
         panel = self.context.canvas

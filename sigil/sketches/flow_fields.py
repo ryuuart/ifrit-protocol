@@ -109,13 +109,13 @@ def streamlines(graphics, time):
     graphics.stroke_cap("round")
     graphics.stroke_join("round")
     for line in np.stack(walk[:-1], axis=1):
-        with graphics.layer(blend="add"):  # light over light: lines are brighter where they cross
+        with graphics.layer(blend_mode="plus-lighter"):  # light over light: lines are brighter where they cross
             graphics.polygon(line.tolist(), closed=False)
 
     graphics.no_stroke()
     for index in seed[::8].tolist():
         size = 12 + 3 * math.sin(time * 1.6 + index)
-        with graphics.state(), graphics.layer(blend="add"):
+        with graphics.state(), graphics.layer(blend_mode="plus-lighter"):
             graphics.translate(*walk[-1][index])
             graphics.fill(Gradient.radial(-0.16 * size, -0.2 * size, 0.46 * size, [
                 (0, "rgb(255 255 224)"), (0.32, "rgb(77 240 255 / 0.96)"), (1, "rgb(46 20 107 / 0)")]))
@@ -164,7 +164,7 @@ class Deposit:
                 self.wet.stroke_weight((0.6, 1.2)[bristle % 2] * wider)
                 self.wet.line(*ends)
         self.marks.clear()
-        return stack(PAPER, previous(), layer(self.wet, blend="multiply"))
+        return stack(PAPER, previous(), layer(self.wet, blend_mode="multiply"))
 
 
 @sketch(size=(1240, 1060), capture_at=5.2)

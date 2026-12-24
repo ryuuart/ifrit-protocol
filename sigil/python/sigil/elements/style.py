@@ -74,7 +74,7 @@ BOX = frozenset({"background", "background_blend_mode", "border_radius", "corner
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred, filtered, masked.
-GROUP = frozenset({"opacity", "blend", "blur"}) | effect.EFFECTS
+GROUP = frozenset({"opacity", "mix_blend_mode", "blur"}) | effect.EFFECTS
 
 #: The declarations that paint an element: what every kind this package offers reads.
 PAINT = BOX | GROUP | TRANSFORM
@@ -334,7 +334,7 @@ def _blend(name: str, value) -> str:
         raise TypeError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}")
     try:
         # A layer takes the names there are: the binding holds the one list of them.
-        _native.Picture().push(blend=value)
+        _native.Picture().push(blend_mode=value)
     except ValueError as problem:
         raise ValueError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}: {problem}") from None
     return value
@@ -368,7 +368,7 @@ READ = {
     "text_shadow": shadow.text_shadows,
     **lettering.READ,
     "opacity": _opacity,
-    "blend": _blend,
+    "mix_blend_mode": _blend,
     "blur": _sigma,
     **effect.READ,
     "translate_x": positions.distance,

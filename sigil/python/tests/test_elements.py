@@ -56,7 +56,7 @@ def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_u
     tree = Tree(100, 50)
     with pytest.raises(TypeError, match="'colour' is not something a box declares under BoxLayout. "
                                         "BoxLayout takes align_content, .*; a box itself declares backdrop_filter, "
-                                        "background, background_blend_mode, blend, .*border_color, "):
+                                        "background, background_blend_mode, .*border_color, .*mix_blend_mode, "):
         tree.render(box(colour="red"))
     with pytest.raises(ValueError, match="on a row under BoxLayout: 'sideways' is not a value of 'flex-direction'"):
         tree.render(row(flex_direction="sideways"))
@@ -688,8 +688,8 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  stroke_linecap="round", stroke_linejoin="bevel", stroke_miterlimit=2, stroke_dasharray="1em 2 3",
                  stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_corners="1em",
                  stroke_alignment="outside",
-                 shape=ROUND, opacity=0.5, blend="multiply", blur="0.2em", translate_x="50%", translate_y="1em",
-                 rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
+                 shape=ROUND, opacity=0.5, mix_blend_mode="multiply", blur="0.2em", translate_x="50%",
+                 translate_y="1em", rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
                  mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"),
                  corner_shape="bevel round", offset_path='path("M0 0 L50 0")', offset_distance="50%",
@@ -705,12 +705,12 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
 def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
     tree = Tree(40, 40, background="#808080")
     tree.render(box(box(width=10, height=10, background="#ffffff"), key="group", width=20, height=20,
-                    background="#ff0000", opacity=0.5, blend="multiply", blur=2))
+                    background="#ff0000", opacity=0.5, mix_blend_mode="multiply", blur=2))
     expected = Graphics(40, 40)
     expected.no_stroke()
     expected.fill("#808080")
     expected.rect(0, 0, 40, 40)
-    with expected.layer(opacity=0.5, blend="multiply", blur=2):
+    with expected.layer(opacity=0.5, blend_mode="multiply", blur=2):
         expected.fill("#ff0000")
         expected.rect(0, 0, 20, 20)
         expected.fill("#ffffff")
@@ -718,7 +718,7 @@ def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
     assert tree.paint().transcript() == expected.finish().transcript()
 
     # Multiplied into mid grey, red keeps half its red and nothing else.
-    tree.render(box(width=20, height=20, background="#ff0000", blend="multiply"))
+    tree.render(box(width=20, height=20, background="#ff0000", mix_blend_mode="multiply"))
     assert pixels(tree).pixel(10, 10) == (128, 0, 0, 255) and pixels(tree).pixel(30, 30) == (128, 128, 128, 255)
 
     # An element faded to nothing is not painted, and neither is what it holds.
@@ -729,8 +729,8 @@ def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
 
     with pytest.raises(ValueError, match="'blur' takes a blur of zero or more"):
         box(blur=-1)
-    with pytest.raises(TypeError, match="'blend' takes the name of a blend"):
-        box(blend=3)
+    with pytest.raises(TypeError, match="'mix_blend_mode' takes the name of a blend"):
+        box(mix_blend_mode=3)
 
 
 def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
@@ -1152,7 +1152,7 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
         tree.render(box(*held, width=40, height=40, paint=list(steps), **declared))
         return pixels(tree).pixel(*at)
 
-    assert painted(red, paint.layer(green, blend="screen")) == (255, 255, 0, 255)
+    assert painted(red, paint.layer(green, blend_mode="screen")) == (255, 255, 0, 255)
     # Steps in one layer do not show through each other, and what one sets is not the next one's.
     assert painted(paint.layer(red, green, opacity=0.5)) == painted(paint.layer(green, opacity=0.5))
     assert painted(paint.layer(lambda graphics, placed: graphics.no_fill(),
@@ -1172,7 +1172,7 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
     assert painted(red, paint.layer(paint.layer(paint.strokes), opacity=0.0), at=(1, 20), stroke="#0000ff",
                    stroke_width=8) == (255, 0, 0, 255)
     for wrong in (lambda: paint.layer("red"), lambda: paint.layer(red, clip="outline"),
-                  lambda: paint.layer(red, blend="overly")):
+                  lambda: paint.layer(red, blend_mode="overly")):
         with pytest.raises((TypeError, ValueError), match="a layer holds steps|'clip' takes|'overly'"):
             wrong()
 
@@ -1771,7 +1771,8 @@ def test_a_declaration_written_again_reads_as_it_did_and_a_number_never_as_anoth
     written = {"font_size": ["1.25em", "12pt", 16], "font_weight": [700],
                "background": ["#ff0000", "linear-gradient(red, blue)"],
                "border_color": ["red blue", "currentcolor"], "rotate": ["45deg", 1], "line_height": ["normal", 2],
-               "translate_x": ["50%", "1em", 4], "opacity": [1, 0], "blend": ["multiply"], "mask_image": ["none"]}
+               "translate_x": ["50%", "1em", 4], "opacity": [1, 0], "mix_blend_mode": ["multiply"],
+               "mask_image": ["none"]}
     pairs = [(name, value) for name, values in written.items() for value in values]
     read = []
     for name, reader in list(style.READ.items()):
@@ -2340,7 +2341,7 @@ def test_type_a_rule_states_is_inherited_and_its_ems_and_rems_resolve_as_if_writ
 def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector():
     written = {
         lambda: rule(".x", opacity="x"): "in the rule '.x': 'opacity' takes a number, not 'x'",
-        lambda: rule(".x", blend="overly"): "in the rule '.x': 'blend' takes the name of a blend",
+        lambda: rule(".x", mix_blend_mode="overly"): "in the rule '.x': 'mix_blend_mode' takes the name of a blend",
         lambda: rule(".x", background="#ff000"): "in the rule '.x': 'background' takes a colour",
         lambda: rule(".x", background=5): "in the rule '.x': 'background' takes a colour",
         lambda: rule(".x", border_color=(1, 0)): "in the rule '.x': 'border_color' takes a colour",
@@ -2373,7 +2374,8 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     rendered([rule(".x", padding="1ex")], box(classes="x", padding=2))
 
     # An element's own colour or blend is refused where it is written, as a rule's is.
-    for declared, sentence in {(("blend", "overly"),): "'blend' takes the name of a blend, such as 'multiply', "
+    for declared, sentence in {(("mix_blend_mode", "overly"),
+                                ): "'mix_blend_mode' takes the name of a blend, such as 'multiply', "
                                                       "not 'overly': ",
                                (("background", "#ff000"),
                                 ): "'background' takes a colour, a paint or a fill laid against the box, "

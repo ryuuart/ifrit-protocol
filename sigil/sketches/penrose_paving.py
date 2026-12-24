@@ -167,7 +167,7 @@ def paving(fat, thin, light):
         if facing < 0:  # the joint behind a side turned from the sun lies in the sett's shadow
             graphics.fill(with_alpha(SHADE, -facing * 0.75))
             graphics.path(Path.polygons(pairs(joints[ways == way])))
-    with graphics.layer(blend="multiply"):
+    with graphics.layer(blend_mode="multiply"):
         graphics.fill(Gradient.radial(*pool, 1500, list(zip((0, 0.4, 0.8, 1), colors))))
         graphics.rect(0, 0, WIDTH, HEIGHT)
     return graphics

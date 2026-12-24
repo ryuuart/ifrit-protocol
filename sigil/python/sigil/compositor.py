@@ -14,7 +14,7 @@ height)``, it is made at the size it is shown at. Every node stands for
 the whole of that size, and a maker in one is drawn over it. A composition
 is built from the functions here::
 
-    frame = stack(solid("#101418"), canvas, layer(canvas, blur=12, blend="add", opacity=0.6))
+    frame = stack(solid("#101418"), canvas, layer(canvas, blur=12, blend_mode="plus-lighter", opacity=0.6))
 
 Everything a composition is made from stays on the graphics device: what a
 maker draws is rasterised into a texture there, a composition shown in a
@@ -33,7 +33,7 @@ from ._length import number
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
-__all__ = ["Node", "Composed", "solid", "layer", "stack", "shader", "previous", "BLENDS"]
+__all__ = ["Node", "Composed", "solid", "layer", "stack", "shader", "previous", "BLEND_MODES"]
 
 # How much shows of a layer and of what is beneath it, where the two meet: for each of them a share, and how much
 # is added to that share for each part the other is opaque. They are the operators Porter and Duff name.
@@ -51,7 +51,7 @@ _OPERATORS = {
 #: The ways a layer combines with what is beneath it. The first four lay it over that, their colours mixed; the
 #: rest are a 2D canvas's compositing operations by their names there, where the source is the layer and the
 #: destination what is beneath it: ``destination-out`` erases by the layer, and ``destination-in`` masks by it.
-BLENDS = ("normal", "add", "multiply", "screen", *_OPERATORS)
+BLEND_MODES = ("normal", "plus-lighter", "multiply", "screen", *_OPERATORS)
 
 #: ``input0`` is what is beneath, and ``input1`` the layer.
 COMPOSITE = """
@@ -282,7 +282,7 @@ class Layer:
 
     node: Node
     opacity: float = 1.0
-    blend: str = "normal"
+    blend_mode: str = "normal"
     transform: Transform = IDENTITY
 
 
@@ -306,9 +306,9 @@ class Stack(Node):
         laid: list[tuple] = []
         for item in self.layers:
             placed = None if item.transform == IDENTITY else item.transform.coefficients
-            shares = _OPERATORS.get(item.blend)
+            shares = _OPERATORS.get(item.blend_mode)
             if shares is None:
-                laid.append((item.node._native(), item.opacity, item.blend, placed))
+                laid.append((item.node._native(), item.opacity, item.blend_mode, placed))
                 continue
             # The device's own blends lay a layer over what is beneath, so one that takes from it, or that is
             # taken from, is a pass over the two, each composed apart.
@@ -323,8 +323,8 @@ class Stack(Node):
             notes = []
             if item.opacity != 1.0:
                 notes.append(f"opacity {item.opacity:g}")
-            if item.blend != "normal":
-                notes.append(item.blend)
+            if item.blend_mode != "normal":
+                notes.append(item.blend_mode)
             if item.transform != IDENTITY:
                 notes.append("placed (" + ", ".join(f"{part:g}" for part in item.transform.coefficients) + ")")
             if notes:
@@ -424,21 +424,22 @@ def solid(color: Color) -> Solid:
     return Solid(rgba(color))
 
 
-def layer(shown, *, opacity: float = 1.0, blend: str = "normal", transform: Transform | None = None,
+def layer(shown, *, opacity: float = 1.0, blend_mode: str = "normal", transform: Transform | None = None,
           blur: float | None = None) -> Layer:
     """A maker or a node as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units.
 
-    ``blend`` is one of :data:`BLENDS`, and meets only what the stack
-    itself holds beneath the layer: ``stack(photograph, layer(word,
-    blend="destination-in"))`` is the photograph where the word is, and
+    ``blend_mode`` is one of :data:`BLEND_MODES`, and meets only what the
+    stack itself holds beneath the layer: ``stack(photograph, layer(word,
+    blend_mode="destination-in"))`` is the photograph where the word is, and
     is laid over something else as a layer of another stack.
     """
-    if blend not in BLENDS:
-        raise ValueError(f"'{blend}' is not a layer blend: use one of {', '.join(BLENDS)}")
+    if blend_mode not in BLEND_MODES:
+        raise ValueError(f"'{blend_mode}' is not a layer blend: use one of {', '.join(BLEND_MODES)}")
     node = _node(shown)
     if blur is not None:
         node = node.blurred(number("blur", blur, "a blur of 0 or more", least=0.0))
-    return Layer(node, min(1.0, max(0.0, number("opacity", opacity))), blend, IDENTITY if transform is None else transform)
+    return Layer(node, min(1.0, max(0.0, number("opacity", opacity))), blend_mode,
+                 IDENTITY if transform is None else transform)
 
 
 def stack(*layers) -> Stack:
@@ -519,9 +520,9 @@ def _flatten_into(node: Node, surfaces: dict, width: float, height: float, pictu
             # A layer is drawn apart and then laid over what is beneath it
             # when it is not plain, and when it is a stack whose own layers
             # blend otherwise than normally: they blend only with each other.
-            plain = item.opacity == 1.0 and item.blend == "normal" and not _blends_within(item.node)
+            plain = item.opacity == 1.0 and item.blend_mode == "normal" and not _blends_within(item.node)
             if not plain:
-                picture.push(None, None, item.opacity, item.blend)
+                picture.push(None, None, item.opacity, item.blend_mode)
             _flatten_into(item.node, surfaces, width, height, picture, inner)
             if not plain:
                 picture.pop()
@@ -533,7 +534,7 @@ def _blends_within(node: Node) -> bool:
     """Whether a node is a stack with a layer that blends otherwise than normally."""
     while isinstance(node, Keyed):
         node = node.node
-    return isinstance(node, Stack) and any(item.blend != "normal" for item in node.layers)
+    return isinstance(node, Stack) and any(item.blend_mode != "normal" for item in node.layers)
 
 
 def _drawn_as_shown(composed: Node, surfaces: dict, picture_of: Callable[[str], object], width: float,

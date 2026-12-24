@@ -368,15 +368,15 @@ def test_marks_that_add_brighten_one_another_as_layers_that_add_do():
         graphics.stroke("#102040")
         return graphics
 
-    for blend in ("add", "screen"):
+    for blend in ("plus-lighter", "screen"):
         many, single = begun(), begun()
-        many.instances(Path.circle(0, 0, 4), at, blend=blend)
-        many.lines(ends, blend=blend)
+        many.instances(Path.circle(0, 0, 4), at, blend_mode=blend)
+        many.lines(ends, blend_mode=blend)
         for x, y in at.tolist():
-            with single.layer(blend=blend):
+            with single.layer(blend_mode=blend):
                 single.path(Path.circle(x, y, 4))
         for row in ends.tolist():
-            with single.layer(blend=blend):
+            with single.layer(blend_mode=blend):
                 single.line(*row)
         assert len(many.finish()) == 3
         assert pixels(many) == pixels(single)
@@ -384,12 +384,12 @@ def test_marks_that_add_brighten_one_another_as_layers_that_add_do():
     beside = Graphics(12, 4)
     beside.no_stroke()
     beside.fill("#404040")
-    beside.instances(Path.rect(0, 0, 8, 4), [(0, 0), (4, 0)], blend="add")
+    beside.instances(Path.rect(0, 0, 8, 4), [(0, 0), (4, 0)], blend_mode="plus-lighter")
     assert [pixels(beside).pixel(x, 2) for x in (2, 6, 10)] == [(64, 64, 64, 255), (128, 128, 128, 255), (64, 64, 64, 255)]
     with pytest.raises(ValueError, match="open a layer that blends so"):
-        beside.instances(Path.circle(0, 0, 4), at, blend="destination-in")
+        beside.instances(Path.circle(0, 0, 4), at, blend_mode="destination-in")
     with pytest.raises(ValueError, match="'glow' is not a blend"):
-        beside.instances(Path.circle(0, 0, 4), at, blend="glow")
+        beside.instances(Path.circle(0, 0, 4), at, blend_mode="glow")
 
 
 def test_marks_that_add_are_drawn_on_the_device_as_the_reference_draws_them(needs_device):
@@ -398,7 +398,7 @@ def test_marks_that_add_are_drawn_on_the_device_as_the_reference_draws_them(need
     graphics.no_stroke()
     graphics.fill("#30180c")
     # Some of them stand off the surface, and some across its edge.
-    graphics.instances(Path.circle(0, 0, 6), scattered(200, 2, 90) - 15, blend="add")
+    graphics.instances(Path.circle(0, 0, 6), scattered(200, 2, 90) - 15, blend_mode="plus-lighter")
     assert np.abs(on_the_device(graphics) - array(pixels(graphics))).max() <= 4
 
 
