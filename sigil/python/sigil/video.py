@@ -276,7 +276,7 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
         # A frame of a sketch drawn without a device has no texture.
         held = getattr(frame, "texture", frame) or frame.image()
         if not isinstance(held, (_native.Image, _native.Texture)):
-            raise TypeError(f"a video is saved from images, or from frames as Frame.draw draws them, not {frame!r}")
+            raise TypeError(f"a video is saved from images, or from frames as frame.draw() draws them, not {frame!r}")
         if writer is None:
             writer = begun(held.width, held.height)
         if isinstance(held, _native.Image):

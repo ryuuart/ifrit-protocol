@@ -84,8 +84,9 @@ import statistics
 import time
 
 import sigil
-from sigil import Frame, Session, compositor
+from sigil import Session, compositor
 from sigil.elements import Shadow, Tree, box, paint, row, rule, text
+from sigil.session import ComposedFrame
 from sigil.signals import computed, each, signal
 
 STYLESHEET = [
@@ -412,7 +413,7 @@ class Showing:
         self.session, self.number, self.textured, self.scale = Session(Shown), 0, 0, scale
         self.rested = getattr(case, "rested", None)
         # One pixel of another frame read back waits for everything drawn before it.
-        self.finish = Frame(1, 1, 0.0, 0, {}, compositor.solid("#000000"))
+        self.finish = ComposedFrame(1, 1, 0.0, 0, {}, compositor.solid("#000000"))
 
     def frame(self, target):
         """The next frame, drawn to ``target`` and finished: the nanoseconds of drawing it, and of all of it."""

@@ -796,7 +796,7 @@ def test_an_image_element_takes_its_source_size_and_shows_a_maker():
 def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_device):
     from sigil.compositor import shader
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     # Red on the left half of whatever it fills, blue on the right, and as
     # green as it was made wide.
@@ -814,7 +814,7 @@ def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_devic
     tree.render(row(image(halves, key="element", width=40, height=20, padding=5, border_radius=4),
                     box(key="painted", width=60, height=40, paint=over)))
     painter = Painter()
-    frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+    frame = ComposedFrame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
     # One composition, shown at two sizes: the element's content and the painted box.
     assert {(made.width, made.height) for made in frame.composed().values()} == {(30.0, 10.0), (60.0, 40.0)}
     drawn = frame.render("auto")

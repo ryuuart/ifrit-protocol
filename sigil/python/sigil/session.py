@@ -1,10 +1,10 @@
 """A sketch being run.
 
 A :class:`Session` owns one sketch's instance, its context and its clock,
-and turns a moment of it into a :class:`Frame`: what ``draw`` returned,
+and turns a moment of it into a :class:`ComposedFrame`: what ``draw`` returned,
 painted into named surfaces and the composition that joins them. A frame
-is still a description; :meth:`Frame.draw` draws one, which on the
-graphics device leaves it a texture there, and :meth:`Frame.render`
+is still a description; :meth:`ComposedFrame.draw` draws one, which on the
+graphics device leaves it a texture there, and :meth:`ComposedFrame.render`
 gives its pixels.
 
 The clock is the caller's. Nothing here reads the time of day, so the
@@ -44,7 +44,7 @@ from .sketch import Sketch, as_sketch
 if TYPE_CHECKING:
     from ._native import _Source
 
-__all__ = ["Drawn", "Frame", "Session", "device", "has_device"]
+__all__ = ["ComposedFrame", "Drawn", "Session", "device", "has_device"]
 
 _streams = itertools.count(1)
 
@@ -133,7 +133,7 @@ class Drawn:
 
 
 @dataclass
-class Frame:
+class ComposedFrame:
     """One moment of a sketch: what its makers made, and how it is composed."""
 
     width: float
@@ -413,7 +413,7 @@ class Session:
 
     # -- frames -----------------------------------------------------------
 
-    def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> Frame:
+    def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time on the sketch's clock, or at the present time.
 
         A description ``draw`` returns is rendered into the context's tree
@@ -430,7 +430,7 @@ class Session:
         """
         return self._frame(time, self._live, pixel_ratio)
 
-    def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None) -> Frame:
+    def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
         self.start()
         context = self.context
@@ -474,7 +474,7 @@ class Session:
                           names=self._names, live=live is not None)
         composed = painter.composition(product)
         width, height = self.settings.size
-        frame = Frame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
+        frame = ComposedFrame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
                       self.settings.pixel_ratio, self._stream)
         frame._session = self
         if painter.parts:
@@ -495,7 +495,7 @@ class Session:
                           f"which it left empty; it holds {', '.join(held)}: return what should be shown",
                           stacklevel=3)
 
-    def run_to(self, time: float, pixel_ratio: float | None = None) -> Frame:
+    def run_to(self, time: float, pixel_ratio: float | None = None) -> ComposedFrame:
         """Moves the clock frame by frame at the sketch's ``fps`` up to ``time`` and returns that frame.
 
         ``pixel_ratio`` is the pixels a unit it is to be drawn at, as for :meth:`frame`.
@@ -529,7 +529,7 @@ class Session:
             frame = self._frame(moment, None, pixel_ratio)
         return frame
 
-    def frames(self, count: int, time: float | None = None, pixel_ratio: float | None = None) -> Iterator[Frame]:
+    def frames(self, count: int, time: float | None = None, pixel_ratio: float | None = None) -> Iterator[ComposedFrame]:
         """``count`` frames one after another at the sketch's ``fps``, the first at ``time`` or at the present time.
 
         The first is reached as :meth:`run_to` reaches it, and each is

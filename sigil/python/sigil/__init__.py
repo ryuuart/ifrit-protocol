@@ -91,13 +91,13 @@ from ._native import (
 from .context import Context
 from .draw import Graphics
 from .geometry import Transform
-from .session import Frame, Session, device, has_device
+from .session import Session, device, has_device
 from .sketch import Settings, Sketch, as_sketch, declared, sketch
 
 __version__ = "0.1.0"
 
 __all__ = [
-    "Context", "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
+    "Context", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
     "motion", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
@@ -116,7 +116,7 @@ def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: 
 
     ``time`` is in seconds on the sketch's clock, the sketch's own
     ``capture_at`` when left out; ``to`` is the render target, as
-    :meth:`Frame.render` takes it.
+    :meth:`~sigil.session.ComposedFrame.render` takes it.
     """
     if not declared(target):
         target = load(target)
@@ -137,7 +137,7 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     leaves bare is black. What cannot be written is refused before the
     sketch runs.
 
-    ``to`` is the render target, as :meth:`Frame.draw` takes it, but that
+    ``to`` is the render target, as :meth:`~sigil.session.ComposedFrame.draw` takes it, but that
     ``auto`` is the graphics device for every frame where the machine has
     one, and the frames then stay on it as far as the kind of file lets
     them. ``progress_callback`` is called after each frame with how many

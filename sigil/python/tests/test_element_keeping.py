@@ -742,7 +742,7 @@ def test_a_change_to_a_still_tree_records_what_changed_alone_the_first_time_too(
 
 def test_a_small_part_that_filters_what_is_beneath_it_filters_all_of_it_from_the_first_paint(needs_device):
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     def described(fill):
         return row(box(box(width=30, height=30, backdrop_filter="invert(1)"), width=40, height=40),
@@ -752,7 +752,7 @@ def test_a_small_part_that_filters_what_is_beneath_it_filters_all_of_it_from_the
     for fill, beside in (("#203040", (32, 48, 64, 255)), ("#406080", (64, 96, 128, 255))):
         tree.render(described(fill))
         painter = Painter()
-        shown = Frame(80, 40, 0.0, 0, painter.surfaces, painter.composition(tree)).render("auto")
+        shown = ComposedFrame(80, 40, 0.0, 0, painter.surfaces, painter.composition(tree)).render("auto")
         # The surface's red shows through the box that holds the filter, and is inverted.
         assert [shown.pixel(*at) for at in ((15, 15), (35, 35), (50, 10))] == \
             [(0, 255, 255, 255), (255, 0, 0, 255), beside], fill
@@ -812,7 +812,7 @@ def test_an_image_that_shows_a_maker_shows_what_the_maker_has_each_time():
 def test_an_image_that_shows_a_composition_shows_what_it_makes_each_time(needs_device):
     from sigil.compositor import Shown
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     dial = Graphics(40, 20)
     tree = Tree(100, 40)
@@ -820,13 +820,13 @@ def test_an_image_that_shows_a_composition_shows_what_it_makes_each_time(needs_d
     for colour, red in (("#ff0000", 255), ("#0000ff", 0)):
         dial.clear(colour)
         painter = Painter()
-        frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+        frame = ComposedFrame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
         assert frame.render("auto").pixel(10, 10)[0] == red, colour
 
 
 def test_a_box_filled_with_a_maker_shows_what_the_maker_has_each_frame_and_what_stands_beside_it_is_kept(needs_device):
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     dial = Graphics(40, 20)
     tree = Tree(100, 40)
@@ -835,7 +835,7 @@ def test_a_box_filled_with_a_maker_shows_what_the_maker_has_each_frame_and_what_
         dial.clear(colour)
         before = tree.counts
         painter = Painter()
-        frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+        frame = ComposedFrame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
         assert frame.render("auto").pixel(10, 10)[0] == red, colour
     # The filled box is recorded; the green one is painted from what was kept.
     assert (tree.counts - before).recorded == 1

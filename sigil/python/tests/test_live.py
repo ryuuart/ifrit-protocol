@@ -259,14 +259,14 @@ def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
 def test_a_frame_drawn_on_the_device_is_a_texture_until_its_pixels_are_asked_for(needs_device):
     from sigil import Graphics
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     def framed(color):
         canvas = Graphics(8, 8)
         canvas.clear(color)
         painter = Painter()
         composed = painter.composition(canvas)
-        return Frame(8, 8, 0.0, 0, painter.surfaces, composed)
+        return ComposedFrame(8, 8, 0.0, 0, painter.surfaces, composed)
 
     red = framed("#ff0000").draw("device", 2.0)
     assert red.texture is not None and (red.width, red.height) == (16, 16)

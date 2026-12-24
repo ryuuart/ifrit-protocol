@@ -4790,12 +4790,12 @@ sigil.io.save(image, "plaque.png")
 sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
 
 session = sigil.Session(sigil.load("sketches/bounce.py"))
-frame = session.run_to(1.5)                               # a Frame: what the makers made, composed
+frame = session.run_to(1.5)                               # a ComposedFrame: what the makers made
 print(frame.transcript())                                 # the frame as text
 frame.render("cpu")                                       # pixels
 ```
 
-A `Frame` is still a description. `frame.draw(target)` draws it and
+A `sigil.session.ComposedFrame` is still a description. `frame.draw(target)` draws it and
 gives a `Drawn`, the frame as it was drawn: on the graphics device a
 texture there, `drawn.texture`, whose pixels `drawn.image()` reads back
 the first time they are asked for; off it, its pixels and no texture.
@@ -4842,7 +4842,7 @@ process, and it is put back when the last session finishes, unless
 something else has set it since. The collector still runs.
 `sigil.Session(sketch, fewer_collections=False)` leaves it alone. A program
 that makes sessions of its own calls `session.finish()` on each, or lets go
-of it and of its frames, since a `Frame` holds the session it came from.
+of it and of its frames, since a `ComposedFrame` holds the session it came from.
 
 ## Live: `sigil.live`, `sigil.prompt`
 

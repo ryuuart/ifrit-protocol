@@ -15,7 +15,7 @@ from sigil.draw import Graphics
 from sigil.elements import Element, Kind, Tree, box, clean, conic_gradient, image, linear_gradient, paint, row, text
 from sigil.elements.drawing import Drawing
 from sigil.painter import Painter
-from sigil.session import Frame
+from sigil.session import ComposedFrame
 from sigil.signals import signal
 from test_random_trees import HEIGHT, WIDTH, BoxLayout, Description, Stacked
 
@@ -24,7 +24,7 @@ def frame(tree, time=None):
     """The frame a tree makes, at the time it was last told or another, everything in it drawn from its recordings."""
     painter = Painter(time)
     composed = painter.composition(tree)
-    return Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, composed)
+    return ComposedFrame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, composed)
 
 
 def pixels(tree):
@@ -535,7 +535,7 @@ def pixels_of(shown, target="cpu"):
     """The colour a tree or a graphics has at a pixel of its surface, by a function of the pixel."""
     painter = Painter()
     composed = painter.composition(shown)
-    drawn = bytes(Frame(120, 90, 0.0, 0, painter.surfaces, composed).render(target).rgba8())
+    drawn = bytes(ComposedFrame(120, 90, 0.0, 0, painter.surfaces, composed).render(target).rgba8())
     return lambda x, y: tuple(drawn[(y * 120 + x) * 4:][:4])
 
 

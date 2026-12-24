@@ -7,7 +7,7 @@ from sigil.compositor import shader, solid, stack
 from sigil.elements import Tree, box, image, linear_gradient
 from sigil.masks import mask
 from sigil.painter import Painter
-from sigil.session import Frame
+from sigil.session import ComposedFrame
 
 SIZE = 40
 
@@ -25,7 +25,7 @@ def field(*rects, width=SIZE, height=SIZE):
 def frame_of(shown):
     painter = Painter()
     composition = painter.composition(shown)
-    return Frame(SIZE, SIZE, 0.0, 0, painter.surfaces, composition)
+    return ComposedFrame(SIZE, SIZE, 0.0, 0, painter.surfaces, composition)
 
 
 def drawn(shown, target="auto"):

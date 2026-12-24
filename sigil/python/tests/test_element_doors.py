@@ -11,7 +11,7 @@ from sigil.compositor import solid
 from sigil.elements import Shadow, Tree, box, conic_gradient, image, linear_gradient, row, rule, text
 from sigil.elements.between import mixing
 from sigil.painter import Painter
-from sigil.session import Frame, Session
+from sigil.session import ComposedFrame, Session
 
 SIZE = 80
 
@@ -25,7 +25,7 @@ def tree(*described, size=SIZE, **declared):
 def framed(made, scale=1.0):
     painter = Painter(pixel_ratio=scale)
     composed = painter.composition(made)
-    return Frame(made.width, made.height, 0.0, 0, painter.surfaces, composed, scale)
+    return ComposedFrame(made.width, made.height, 0.0, 0, painter.surfaces, composed, scale)
 
 
 def pixels(made, target="cpu", scale=1.0):
