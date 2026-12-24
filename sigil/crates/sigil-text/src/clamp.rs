@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::paragraph::Breaking;
 use crate::shaped::Hand;
-use crate::{Align, Flow, Fonts, Layout, OBJECT, Paragraph, Span, TextBoxTrim, unicode};
+use crate::{Align, Direction, Flow, Fonts, Layout, OBJECT, Paragraph, Span, TextBoxTrim, unicode};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -189,6 +189,8 @@ impl Paragraph {
             let after = |byte: usize| ends.partition_point(|end| *end <= byte);
             &ends[after(part.start)..after(part.end)]
         };
+        // What is left may not hold the letter that says which way it reads.
+        let reads = if whole.right_to_left { Direction::Rtl } else { Direction::Ltr };
         // 1. On the last line that is set less of it always fits where more
         //    does. It fitted where it stands, so it still fits once it has lost
         //    as much from its end as the ellipsis is wide, which is nearly
@@ -196,7 +198,7 @@ impl Paragraph {
         let last = whole.lines.iter().rposition(|line| line.text.start < unset);
         let start = last.map_or(0, |line| whole.lines[line].text.start);
         let guess = last.and_then(|line| self.last_with_room(ellipsis, &whole, line, fonts));
-        let mut set = |end| self.ended(end, ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
+        let mut set = |end| self.ended(end, ellipsis, reads, hand.beside_the_same(), fonts, again(&mut flow));
         if let Some(best) = longest(within(&(start..unset)), guess, &mut set) {
             return best;
         }
@@ -214,12 +216,12 @@ impl Paragraph {
             if !ends.first().is_some_and(|end| self.has_room_on_a_line(part.start..*end, ellipsis, widest, fonts)) {
                 continue;
             }
-            let mut set = |end| self.ended(end, ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
+            let mut set = |end| self.ended(end, ellipsis, reads, hand.beside_the_same(), fonts, again(&mut flow));
             if let Some(best) = longest(ends, None, &mut set) {
                 return best;
             }
         }
-        self.ended(ends[0], ellipsis, hand.beside_the_same(), fonts, again(&mut flow)).1
+        self.ended(ends[0], ellipsis, reads, hand.beside_the_same(), fonts, again(&mut flow)).1
     }
 
     /// The widest a line of the text may be, set to its width or into `flow`,
@@ -267,12 +269,13 @@ impl Paragraph {
             .max()
     }
 
-    /// The text up to byte `end` set with `ellipsis` after it, and
-    /// whether all of that fits.
+    /// The text up to byte `end` set with `ellipsis` after it, all of it in
+    /// lines that read as `reads` says, and whether all of that fits.
     fn ended(
         &self,
         end: usize,
         ellipsis: &str,
+        reads: Direction,
         mut hand: Hand,
         fonts: &mut Fonts,
         flow: Option<&mut dyn Flow>,
@@ -302,6 +305,7 @@ impl Paragraph {
             text,
             spans,
             ruby,
+            direction: Some(reads),
             max_lines: None,
             ellipsis: None,
             ..self.clone()
@@ -502,6 +506,24 @@ mod tests {
                     let cut = Paragraph { max_lines: Some(most), ellipsis: Some(ellipsis.into()), ..own }.layout(&mut fonts);
                     assert_eq!(cut.overflow, Some(longest), "{text:?} at {width} in {most} with {ellipsis:?}, {wrap:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_text_cut_before_its_first_letter_reads_the_way_it_did() {
+        let text = "123 \u{5D0}\u{5D1}\u{5D2} \u{5D3}\u{5D4}\u{5D5}";
+        let mut fonts = fonts();
+        let whole = Paragraph { width: None, ..paragraph(text) }.layout(&mut fonts).width.ceil() as i32;
+        for width in 12..whole {
+            let width = width as f32;
+            let own = Paragraph { width: Some(width), max_lines: Some(1), ellipsis: Some("...".into()), ..paragraph(text) };
+            for layout in [own.layout(&mut fonts), own.layout_in(&mut fonts, &mut Block { width, height: Some(10.0) })] {
+                let line = &layout.lines[0];
+                assert!((line.left + line.width - width).abs() < 0.01, "{line:?} in {width}");
+                let cut = layout.overflow.unwrap();
+                let (dots, kept): (Vec<_>, Vec<_>) = layout.glyphs().into_iter().partition(|glyph| glyph.text == cut);
+                assert!(kept.iter().all(|kept| dots.iter().all(|dot| dot.x < kept.x)), "{width}: {dots:?} {kept:?}");
             }
         }
     }
