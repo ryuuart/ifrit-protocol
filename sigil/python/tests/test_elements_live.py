@@ -628,6 +628,23 @@ def test_a_computed_that_asks_the_tree_that_follows_it_to_render_is_refused():
     assert tree.root is not None
 
 
+@pytest.mark.parametrize("described, written", [
+    (lambda live: box(background="#ff0000", height=live), int),
+    (lambda live: box(live), lambda height: box(background="#ff0000", height=height)),
+])
+def test_a_watcher_that_asks_the_tree_inside_a_write_is_refused_and_the_tree_goes_on_following(described, written):
+    live = signal(written(5))
+    tree = shown(described(live), 40, 40)
+    asking = Watcher(live, lambda: tree.lay_out())
+    asking.read()
+    with pytest.raises(RuntimeError, match="while watchers are being told"):
+        live.set(written(20))
+    asking.close()
+    assert pixels(tree) == pixels(shown(described(written(20)), 40, 40))
+    live.set(written(30))
+    assert pixels(tree) == pixels(shown(described(written(30)), 40, 40))
+
+
 # -- wherever a tree is shown -----------------------------------------------------
 
 

@@ -919,7 +919,8 @@ printed.watcher.close()
 write that may have changed the value it calls `notify()`, once, and not again
 until it has been read again. `notify` is called inside the write, so it only
 marks something of its own and runs nothing an author wrote; a read or a
-write of a signal in it is refused. `close()` ends it, and one that is let go
+write of a signal in it is refused, and so is asking a tree that follows it
+where something is. `close()` ends it, and one that is let go
 of is closed. A layout and a kind of elements follow a value so as well, and
 have the tree marked by what `notify` is given: `layout.rearrange`,
 `placed.repaint` or `placed.remeasure`, which *Components* tells of.

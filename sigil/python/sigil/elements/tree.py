@@ -33,7 +33,7 @@ from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
-from sigil.signals import Watcher
+from sigil.signals import Watcher, signal
 from . import clean
 from . import outline as outlines
 from . import paint as painting
@@ -782,7 +782,11 @@ class Tree:
         keep the others from showing what they follow. That is raised at the
         end, but for what was tried again only since something else changed,
         and is refused as it was.
+
+        Asked for inside a write, by a watcher that is told of it, it is
+        refused as any read is there, and everything is still to be read.
         """
+        _WRITTEN.peek()
         if self._pins and any(each.__class__ is Stretch for each in self._heard):
             # What is no longer described may be left standing where it is now.
             with suppress(Exception):
@@ -1708,6 +1712,9 @@ _BARE = stylesheets.Stylesheet(stylesheets.rule(":root", **dict.fromkeys(BoxLayo
 
 # What stands for a tree whose layout is to be asked again only if what an element follows turns out to have changed.
 _HEARD = object()
+
+# Stands for any signal: none is read, not even this one, while watchers are told of a write.
+_WRITTEN = signal(None)
 
 # What a tree is in the middle of, and from where a call made there comes.
 _INSIDE = {
