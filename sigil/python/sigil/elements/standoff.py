@@ -12,7 +12,9 @@ round a stated shape.
 Beside a float text runs on one side only, so what the shape leaves open
 on its other side is closed too, and none of it reaches past the
 element's margins. The shape is then read a unit at a time down the page
-into one outline, once for each shape and size.
+into one outline, once for each shape and size. For text whose lines run
+down the page the sides are its top and its bottom, and it is read a unit
+at a time across.
 """
 
 from __future__ import annotations
@@ -204,7 +206,8 @@ def of(placed, side: str) -> tuple:
 
     ``side`` is the side what it leaves open is closed on: ``"left"``,
     ``"right"``, ``"both"`` for one that takes the whole width, or
-    ``"none"``. An area made from equal values is equal, so it need be made
+    ``"none"``; and for text whose lines run down the page ``"top"``,
+    ``"bottom"`` or ``"height"`` for one that takes the whole height. An area made from equal values is equal, so it need be made
     only where they differ.
     """
     settings, place = placed.settings, placed.place
@@ -221,14 +224,24 @@ def _made(placed, side: str, around: tuple, stated, margin: float) -> Standoff:
     top, right, bottom, left = around
     width, height = placed.place.width, placed.place.height
     room = (-left, -top, width + right, height + bottom)
-    if stated is None or side == "both":
-        return Standoff((-FAR if side in ("left", "both") else room[0], room[1],
-                         FAR if side in ("right", "both") else room[2], room[3]))
+    if stated is None or side in ("both", "height"):
+        return Standoff((-FAR if side in ("left", "both") else room[0], -FAR if side in ("top", "height") else room[1],
+                         FAR if side in ("right", "both") else room[2], FAR if side in ("bottom", "height") else room[3]))
     path = _shape(placed, stated, room)
     if side == "none":
         x, y, wide, high = path.bounds()
         return Standoff((x - margin, y - margin, x + wide + margin, y + high + margin), path, margin)
+    if side in _TURNED:
+        # Across and down change places, so that what is closed above is closed on the left.
+        closed = _closed(path.transformed(_EXCHANGED), margin, _TURNED[side], (room[1], room[0], room[3], room[2]))
+        top, left, bottom, right = closed.edges
+        return Standoff((left, top, right, bottom), None if closed.path is None else closed.path.transformed(_EXCHANGED))
     return _closed(path, margin, side, room)
+
+
+# The side each is where across and down change places, and the change.
+_TURNED = {"top": "left", "bottom": "right"}
+_EXCHANGED = [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]
 
 
 def _shape(placed, stated, room: tuple) -> _native.Path:

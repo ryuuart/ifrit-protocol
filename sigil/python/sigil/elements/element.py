@@ -720,7 +720,7 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     Set in a vertical ``writing_mode`` the text stands in columns that
     break at the height layout gives it, and is as wide as its columns
     come to: an element that states a ``height`` is how such text is told
-    where to break.
+    where to break. Its columns run round what stands in their way as lines do.
 
     ``move`` paints the text piece by piece. It is a function given each
     :class:`sigil.glyphs.Piece` of it, and answers the

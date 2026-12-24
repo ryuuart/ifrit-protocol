@@ -47,11 +47,11 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 216 sketches | |
 | --- | ---: |
-| every word is said | 164 |
+| every word is said | 165 |
 | nothing is absent, and something is by hand | 34 |
-| something is absent | 18 |
+| something is absent | 17 |
 
-Of the 18, one thing is absent for 10, two for 5 and three for 3. Point
+Of the 17, one thing is absent for 9, two for 5 and three for 3. Point
 operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 2 with something by
 hand and 3 with something absent.
@@ -65,10 +65,10 @@ draw them want a word that no row above counts, told under
 "Alone" is the sketches for which the row is the only thing absent.
 What a scene's surroundings and a surface's layers still lack leads: 8
 sketches dial the matte and the mirrored light of an environment apart, and
-6 put a drawing on a layer of a surface. For 11 of the 18 everything absent
+6 put a drawing on a layer of a surface. For 11 of the 17 everything absent
 is in the scene: its surroundings and lights, the layers of its surfaces,
-its materials, the textures another library holds. For 3 it is in the 2D
-picture: vertical text round a shape, an element turned in depth.
+its materials, the textures another library holds. For 2 it is in the 2D
+picture: an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
@@ -80,7 +80,6 @@ picture: vertical text round a shape, an element turned in depth.
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
 | A texture another engine holds on the device, taken as it is | `importNative` | 1 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture and a video's frames come in; nothing in Python makes one from another engine's |
 | Substance materials | `substance::` | 1 | 1 | none |
-| Vertical text set round a shape | `contentFlowAround` on a vertical text | 1 | 1 | text set across flows round a float or a shape; a vertical text stands in a box |
 | A body that casts no shadow under a light that casts them | `castShadow(false)` | 1 | 0 | `shadows` is a light's: every body in its way casts one, a see-through one too; bodies in a world of their own, laid over the lit one through a matte of what stands before them, cast none on it (`scene_surfaces`) |
 | Compute passes on the device | `diligent::runtime` | 1 | 1 | a fragment program over a frame, and the last frame fed back |
 
@@ -112,11 +111,11 @@ counted as lacking it.
 | Notes set in two small lines within a line | `warichuSplit` | 1 | an `InlineBox` keeps the room in a layout of `sigil.text`, and the note is a layout of its own of two lines, `text_wrap="balance"`, drawn where the box is; a note too long for its line is cut in two by hand |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element (`threaded_story`) |
 
-Of the 198 sketches for which nothing is absent, 164 have every word. With
-generated fills past the stock ones said there are 170; with effects that
-reach inside a glyph as well, 175; with messages sent back and served as
-well, 180; and with washes that bleed and lines bent by a field as well,
-185.
+Of the 199 sketches for which nothing is absent, 165 have every word. With
+generated fills past the stock ones said there are 171; with effects that
+reach inside a glyph as well, 176; with messages sent back and served as
+well, 181; and with washes that bleed and lines bent by a field as well,
+186.
 
 ## What is said
 
@@ -157,7 +156,7 @@ well, 180; and with washes that bleed and lines bent by a field as well,
 | The letters of a text outlined and dressed by their own shape | `decorationOutline` | 13 | `text_stroke` on an element, a width and a colour or a `Stroke` with its join, cap and dashes, over the fill or under it by `paint_order`; `Piece.draw(stroke=)` and the pen's `stroke` for letters a sketch draws. What a picture shows, letters or any other silhouette, is outlined, bevelled and lit by `sigil.filters` and an element's `filter`. Not said: a stroke or a `color` laid against the box, and a line of its own for one span |
 | Glow | `Filter::glow` | 13 | `sigil.filters.glow(drawing, radius=, strength=, color=)`, the drawing over its own light |
 | Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; a blurred layer added back in `sigil.compositor` |
-| Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `float` with `shape_outside` and `shape_margin`, `wrap_flow` round an element out of the flow, `column_count` and `column_width` on a text, and `flow_into` and `flow_from` for one text continued through a chain of elements, `orphans` and `widows` kept. Not said: vertical text round a shape, and a break forced before a given paragraph |
+| Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `float` with `shape_outside` and `shape_margin`, `wrap_flow` round an element out of the flow, `column_count` and `column_width` on a text, and `flow_into` and `flow_from` for one text continued through a chain of elements, `orphans` and `widows` kept; vertical text round the same floats and shapes, or round any path in a `Flow` of `sigil.text` made with its `writing_mode`. Not said: a break forced before a given paragraph |
 | Text standing in columns | `WritingMode` | 11 | `writing_mode`, with `text_orientation` for which way characters stand and `text_combine_upright` for a few set across the column in the room of one |
 | Strokes laid by a brush: a tip put down many times along a path, by pressure, tilt, speed and chance | `brush::Tool`, `brush::Scatter`; `marker`, `line`, `spline` of a brush | 11 | `sigil.brush.paint(graphics, path, brush)`, with `pencil`, `ink`, `nib`, `marker`, `charcoal`, `pastel`, `crayon`, `dry_brush`, `watercolor` and `spray`, any setting of which may be changed and driven by the hand, its speed worked out from `time` where that is what is known; dabs are spaced by a share or in units, jittered, laid several at a place, scattered over a radius or an area and set off the way the pen leans; the tip may be a path, an image or a drawing. Not said: pigment gathered along the edge of a wet stroke, and a stroke of more than one colour |
 | Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `font_size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element; CSS's own in `sigil.page` |
@@ -298,6 +297,7 @@ what is set aside is told beside them and counts for neither.
 | `python_world_study` |  |  |  |
 | `stargate_slit_scan` |  |  |  |
 | `xcom_battlescape` |  |  |  |
+| `mawarikomi` |  |  |  |
 | `python_bindings` |  |  |  |
 | `python_numpy_bridge` |  |  |  |
 | `cjk_rules` |  |  |  |
@@ -451,7 +451,6 @@ what is set aside is told beside them and counts for neither.
 | `black_watch` |  | fills past the stock ones, bent outlines |  |
 | `spell_circle` |  | fills past the stock ones, sending and serving |  |
 | `stroke_atlas` |  | fills past the stock ones, open corners, motifs along an outline |  |
-| `mawarikomi` | vertical text round shapes |  |  |
 | `metroid_scan_visor` | depth |  |  |
 | `soft_boxes` | shadows of area lights | lights seen |  |
 | `surface_lobes` | thin films, environment dials, layer maps | painted surroundings |  |

@@ -1832,6 +1832,15 @@ reaches every text in its containing block that it stands over, so moving it
 by `left` and `top` parts the lines as it goes; an offset or a transform
 moves only where it is painted. On an element in the flow it says nothing.
 
+The columns of a vertical text run round the same things. Beside a float they
+start beneath it, or beneath the shape of it, and go the whole height of the text
+past its side; round an element that states `wrap_flow` they are above it and
+beneath it, `"start"` being above and `"end"` beneath:
+
+```python
+box(image(moon, float="right", width=120, shape_outside="circle()"), text(story, writing_mode="vertical-rl", height=300))
+```
+
 `column_count` and `column_width` set a text in columns, `column_gap`
 apart, with a `column_rule` such as `"1px solid #ccc"` between them. They
 are as near one height as the lines divide, in a room of a stated height
@@ -1866,8 +1875,9 @@ arrangement may fit such a text, so each layout of a tree that holds a
 float, a `wrap_flow` or a flow starts from none, and a tree kept from the
 frame before comes to the one a new tree comes to. Text set round something,
 in columns or through a flow takes for each line all that fits, whatever its
-`text_wrap`, and vertical text runs round nothing and stands in no columns but
-its own (`sketches/flowing_text.py`).
+`text_wrap`. A vertical text is not divided by `column_count` or `column_width`,
+which it passes over, and one that states `flow_into` is refused
+(`sketches/flowing_text.py`).
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch has one, `self.context.tree`, which the description its
@@ -5095,6 +5105,12 @@ with what is published on the machine now.
   of them belongs to a piece.
 - An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
   the edge of the room also where the lines beside it are centred.
+- The columns of a vertical text go on from one part of a page to the next in a
+  layout of `sigil.text`, through `Flow.columns` and `Flow.frames`, and not in
+  `sigil.elements`: `column_count` and `column_width` say nothing of one, where in
+  CSS they divide its height, and `flow_into` refuses one. A test should assert
+  that a vertical text 100 tall with `column_count=2` and no gap has a second row
+  of columns 50 down.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - A composition that is an element's `background`, or is given to

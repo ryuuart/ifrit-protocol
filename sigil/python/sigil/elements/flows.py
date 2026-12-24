@@ -39,6 +39,8 @@ _SET = (*sorted(COLUMNS - {"column_rule"}), "column_gap", "gap")
 
 # The side of an element text runs along, by ``wrap_flow``, as the side what it leaves open is closed on.
 _CLOSED = {"both": "none", "start": "right", "end": "left", "clear": "both"}
+# The same for text whose lines run down the page, which is above it or beneath it.
+_CLOSED_DOWN = {"both": "none", "start": "bottom", "end": "top", "clear": "height"}
 
 
 def _differ(names, before, after) -> bool:
@@ -68,11 +70,12 @@ class Flows:
         # Every text that may have an area in its room, and what may be in it.
         self._floated: list[tuple[object, list]] = []
         self._wrapped: list[tuple[object, list]] = []
-        # The areas each text was given, and what each standoff was made from.
+        # The areas each text was given, and the standoffs of each element by the side they are closed on, with what
+        # each was made from.
         self._areas: dict[object, tuple] = {}
         # Those each text had when the last layout was done, which it is painted with.
         self._painted: dict[object, tuple] = {}
-        self._standoffs: dict[object, tuple] = {}
+        self._standoffs: dict[object, dict[str, tuple]] = {}
 
     # -- what is described ------------------------------------------------
 
@@ -201,6 +204,10 @@ class Flows:
                 if name is not None and not left:
                     if name in sources:
                         raise ValueError(f"two texts flow into '{name}': a flow is one text, whose parts are spans")
+                    if TEXT.vertical(placed):
+                        raise ValueError(f"a text whose writing_mode is '{placed.element.options['writing_mode']}' does "
+                                         f"not flow into '{name}': only one whose lines run across goes on from one "
+                                         f"element to the next")
                     sources[name] = placed
                 if settings.flow_from is not None:
                     (leaving if left else regions.setdefault(settings.flow_from, [])).append(placed)
@@ -262,10 +269,12 @@ class Flows:
         found: dict[object, list] = {}
         for text, floats in self._floated:
             for floating, at in floats:
-                self._reach(found, text, floating, at)
+                # A float is level with the head of a text whose lines run down, which goes by beneath it.
+                self._reach(found, text, floating, "top" if _runs_down(text) else at)
         for exclusion, texts in self._wrapped:
             for text in texts:
-                self._reach(found, text, exclusion, _CLOSED[exclusion.settings.wrap_flow])
+                closed = _CLOSED_DOWN if _runs_down(text) else _CLOSED
+                self._reach(found, text, exclusion, closed[exclusion.settings.wrap_flow])
         again = False
         for text in self._areas.keys() | found.keys():
             areas = tuple(found.get(text, ()))
@@ -287,9 +296,10 @@ class Flows:
     def _reach(self, found: dict, text, placed, closed: str) -> None:
         """Adds what an element keeps clear to the areas of a text whose room it reaches."""
         made_from, make = standoff.of(placed, closed)
-        kept = self._standoffs.get(placed)
+        sides = self._standoffs.setdefault(placed, {})
+        kept = sides.get(closed)
         if kept is None or kept[0] != made_from:
-            kept = self._standoffs[placed] = (made_from, make())
+            kept = sides[closed] = (made_from, make())
         (left, top), (across, down) = _corner(text), _corner(placed)
         place = text.place
         area = Area(kept[1], across - left - place.border[3] - place.padding[3],
@@ -297,7 +307,15 @@ class Flows:
         x0, y0, x1, y1 = area.edges
         width, height = inner(text)
         if x0 < width and x1 > 0.0 and y1 > 0.0 and y0 < height:
+            if _runs_down(text) and text.element.options["writing_mode"] == "vertical-rl":
+                # Its first column stands at the right of its room, and what it runs round is written from there.
+                area = area._replace(x=area.x - width)
             found.setdefault(text, []).append(area)
+
+
+def _runs_down(text) -> bool:
+    """Whether the lines an element shows run down the page; what is shown of a flow runs across, whoever shows it."""
+    return THREAD not in text.state and TEXT.vertical(text)
 
 
 def _corner(placed) -> tuple[float, float]:
@@ -323,13 +341,13 @@ def _within(placed, around) -> bool:
 
 
 def _texts(placed, beside: bool) -> list:
-    """The texts in an element whose lines run across, itself among them.
+    """The texts in an element, itself among them.
 
     ``beside`` leaves out those a float before the element does not reach:
     in a box that is laid out apart, which is any but a plain block.
     """
     if placed.element.kind is TEXT:
-        return [] if TEXT.vertical(placed) else [placed]
+        return [placed]
     if beside and (placed.settings.display not in (None, "block") or _position(placed) in ("absolute", "fixed")):
         return []
     return [text for child in placed.children if not (beside and side(child)) for text in _texts(child, beside)]

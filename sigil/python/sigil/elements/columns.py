@@ -14,7 +14,9 @@ text that does not fit in the columns there are goes on in more beside
 them, past the edge of the box, unless the text is one that ends in an
 ellipsis or at a number of lines.
 
-A room may have areas taken out of it, which text runs round.
+A room may have areas taken out of it, which text runs round. A text whose
+lines run down the page stands in no columns but its own, one line to each,
+and runs round those areas too.
 """
 
 from __future__ import annotations
@@ -22,11 +24,13 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
+from sigil import _native
+from sigil.text import Flow
 from . import breaks, edging, ink
 from .breaks import Frame
 from .standoff import Standoff
 
-__all__ = ["Area", "Columns", "frames", "even", "of", "rules", "set_in"]
+__all__ = ["Area", "Columns", "frames", "even", "of", "rules", "set_down", "set_in"]
 
 # The most columns text goes on in beside the ones it is given.
 _BESIDE = 256
@@ -139,6 +143,26 @@ def set_in(paragraph, width: float, height: float | None, areas: tuple, columns:
         count *= 2
         made = setting(tall, columns._replace(count=count))
     return made
+
+
+def set_down(paragraph, height: float, areas: tuple, writing_mode: str):
+    """A paragraph whose lines run down the page set in a room ``height`` tall, round its areas.
+
+    It is as wide as its lines come to. The areas are written from the
+    head of the edge the first line stands at.
+    """
+    flow = Flow(None, height, writing_mode)
+    for area in areas:
+        left, top, right, bottom = area.edges
+        if bottom <= 0.0 or top >= height:
+            continue
+        path = area.standoff.path
+        if path is None:
+            top, bottom = max(top, -1.0), min(bottom, height + 1.0)
+            flow.exclude(_native.Path.rect(left, top, right - left, bottom - top))
+        else:
+            flow.exclude(path.transformed([1.0, 0.0, 0.0, 1.0, area.x, area.y]), area.standoff.margin)
+    return paragraph.layout(flow=flow)
 
 
 def rules(graphics, rule: tuple, columns: Columns, set_text, room: tuple[float, float, float, float], current) -> None:

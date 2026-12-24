@@ -98,6 +98,51 @@ def test_text_runs_round_an_element_out_of_the_flow_on_the_sides_it_says(tree):
     assert [left for left, top in starts(tree, "text") if top == 10] == [0]
 
 
+def upright(tree, mode, *around, height=50, count=20, **declared):
+    """A text of Han characters in columns, each character ten long and each column twenty across, beside elements."""
+    tree.render(box(*around, text("\u4e2d" * count, key="text", writing_mode=mode, height=height, line_height=2.0,
+                                  font_family="Sigil Instrument Han Sans", **declared), position="relative"))
+    return [(line.left, line.top, line.end - line.start) for line in tree.find("text").text.lines]
+
+
+def test_the_columns_of_a_vertical_text_start_beneath_a_float_and_follow_its_shape(tree):
+    beside, opposite = floated(height=20), floated(float="right", height=20)
+    assert upright(tree, "vertical-lr", beside, count=16) == [(0, 20, 3), (20, 20, 3), (40, 0, 5), (60, 0, 5)]
+    assert upright(tree, "vertical-rl", opposite, count=16) == [(60, 20, 3), (40, 20, 3), (20, 0, 5), (0, 0, 5)]
+    # The box is ten columns wide, so eight of them pass before those at its other side come to the float.
+    assert upright(tree, "vertical-rl", beside, count=46) == [
+        *((left, 0, 5) for left in range(180, 20, -20)), (20, 20, 3), (0, 20, 3)]
+    # Under a triangle that is deepest at the left, each column reaches as high as the shape is there.
+    corner = floated(width=40, height=40, shape_outside="polygon(0 0, 40px 0, 0 40px)")
+    assert [round(top) for _, top, _ in upright(tree, "vertical-lr", corner)[:3]] == [40, 20, 0]
+
+
+def test_a_vertical_text_is_above_and_beneath_an_element_out_of_the_flow_as_it_says(tree):
+    def stone(wrap_flow, **declared):
+        return box(key="stone", position="absolute", left=0, top=20, width=20, height=10, wrap_flow=wrap_flow, **declared)
+
+    for wrap_flow, first in (("auto", [(0, 5)]), ("both", [(0, 2), (30, 2)]), ("start", [(0, 2)]), ("end", [(30, 2)]),
+                             ("clear", [])):
+        for shape in ({}, dict(shape_outside="border-box")):
+            lines = upright(tree, "vertical-lr", stone(wrap_flow, **shape))
+            assert [(top, long) for left, top, long in lines if left == 0] == first, wrap_flow
+    # One text beside it runs across and the other down, and each goes by its own two sides.
+    across = text("aaa " * 12, key="across", position="absolute", left=0, top=0, width=100)
+    lines = upright(tree, "vertical-lr", across, stone("end", shape_outside="border-box"))
+    assert lines[0] == (0, 30, 2)
+    assert [left for left, _ in starts(tree, "across")] == [0, 0, 20, 0]
+    # The text is measured in what is left of it, and stays so however often it is asked.
+    before = tree.bounds("text")
+    tree.lay_out()
+    assert tree.bounds("text") == before
+
+
+def test_a_vertical_text_does_not_go_on_from_one_element_to_the_next(tree):
+    with pytest.raises(ValueError, match="a text whose writing_mode is 'vertical-rl' does not flow into 'story'"):
+        tree.render(text("\u4e2d", writing_mode="vertical-rl", flow_into="story"))
+        tree.lay_out()
+
+
 def test_columns_share_the_width_and_are_as_near_one_height_as_the_lines_divide(tree):
     table = [
         # What is stated of 30 words, how many columns that is, and how tall the text comes to.
@@ -286,12 +331,15 @@ def test_a_tree_described_many_times_flows_as_one_described_once(instrument):
     chance = random.Random(7)
 
     def child(index, depth=0):
-        kind = chance.choice(["text", "text", "float", "stone", "columns", "region", "block", "box"])
+        kind = chance.choice(["text", "text", "down", "float", "stone", "columns", "region", "block", "box"])
         key = f"{kind}{depth}{index}"
         words = "aaa " * chance.randint(1, 40)
         clear = chance.choice([None, None, "left", "right", "both"])
         if kind == "text":
             return text(words, key=key, clear=clear, text_align=chance.choice(["start", "center"]))
+        if kind == "down":
+            return text(words, key=key, clear=clear, writing_mode=chance.choice(["vertical-rl", "vertical-lr"]),
+                        height=chance.choice([30, 55]), width=chance.choice([None, 90]))
         if kind == "columns":
             return text(words, key=key, column_count=chance.randint(1, 3), height=chance.choice([None, 30]))
         if kind == "region":

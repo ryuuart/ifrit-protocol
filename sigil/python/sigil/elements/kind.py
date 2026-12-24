@@ -302,8 +302,12 @@ class _Text(Kind):
     def _set(self, placed: Placed, extent: float | None, height: float | None) -> typesetting.TextLayout:
         paragraph = self.paragraph(placed)
         # The most and the least a text can take are those of its words, whatever is in its room.
-        if not extent or self.vertical(placed):
+        if not extent:
             return paragraph._set(extent)
+        if self.vertical(placed):
+            areas = placed.state.get(threads.AREAS, ())
+            return (columned.set_down(paragraph, extent, areas, placed.element.options["writing_mode"]) if areas
+                    else paragraph._set(extent))
         areas, columns = placed.state.get(threads.AREAS, ()), columned.of(placed, extent)
         if not areas and columns is None:
             return paragraph._set(extent)
