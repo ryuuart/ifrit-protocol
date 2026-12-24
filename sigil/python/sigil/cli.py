@@ -41,7 +41,7 @@ def main(arguments: list[str] | None = None) -> int:
     render = commands.add_parser("render", help="write a still or a run of frames")
     render.add_argument("sketch")
     render.add_argument("-o", "--out", help="the file to write; frames are numbered before the extension")
-    render.add_argument("--at", type=float, help="seconds on the sketch's clock; its capture_at when left out")
+    render.add_argument("--time", type=float, help="seconds on the sketch's clock; its capture_at when left out")
     render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
     render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
@@ -63,7 +63,7 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
         live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
         live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
-        live.add_argument("--seconds", type=float, help="stop after this long, for scripts")
+        live.add_argument("--duration", type=float, help="stop after this many seconds, for scripts")
         if name != "repl":
             live.add_argument("--until-eof", action="store_true",
                               help="stop when standard input ends, for a program that started this one "
@@ -141,7 +141,7 @@ def _render(options) -> int:
     if options.fps:
         sketch = sketch.replace(fps=options.fps)
     session = Session(sketch)
-    start = session.settings.capture_at if options.at is None else options.at
+    start = session.settings.capture_at if options.time is None else options.time
     if options.transcript:
         sys.stdout.write(session.run_to(start).transcript())
         return 0
@@ -152,7 +152,7 @@ def _render(options) -> int:
         return 0
     stem, extension = os.path.splitext(out)
     step = 1.0 / session.settings.fps
-    first = 0.0 if options.at is None else options.at
+    first = 0.0 if options.time is None else options.time
     session.run_to(first, options.pixel_ratio)
     for index in range(options.frames):
         frame = session.frame(first + index * step, options.pixel_ratio)
@@ -237,12 +237,12 @@ def _live(options) -> int:
     prompt = None
     if options.command == "repl":
         prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change and "
-                                     "`self` is the running instance; seek(t), pause(), play(), "
+                                     "`self` is the running instance; seek(time), pause(), play(), "
                                      "restart() and save(path) drive it; save_sketch(name) keeps "
                                      "it in the sketchbook and open_sketch(name) runs another. "
                                      "Ctrl-D leaves.")
         prompt.start()
-    deadline = None if options.seconds is None else time.monotonic() + options.seconds
+    deadline = None if options.duration is None else time.monotonic() + options.duration
     ended = None
     if getattr(options, "until_eof", False):
         import threading

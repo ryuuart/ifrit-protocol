@@ -472,12 +472,12 @@ class Session:
                           names=self._names, live=live is not None)
         composed = painter.composition(product)
         width, height = self.settings.size
-        frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.pixel_ratio,
-                      self._stream)
+        frame = Frame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
+                      self.settings.pixel_ratio, self._stream)
         frame._session = self
         if painter.parts:
             frame._live, frame._parts = painter.pixel_ratio, painter.parts
-        clock.frame += 1
+        clock.frame_count += 1
         return frame
 
     def _check_return(self, canvas: Graphics) -> None:
@@ -516,7 +516,7 @@ class Session:
         frames = int((time - clock.time) / step + 1e-9)
         start = clock.time
         times = [start + index * step for index in range(1, frames + 1)]
-        if self.instance is None or clock.frame == 0:
+        if self.instance is None or clock.frame_count == 0:
             times.insert(0, start)
         if not times or times[-1] < time - 1e-9:
             times.append(time)
@@ -527,9 +527,10 @@ class Session:
             frame = self._frame(moment, None, pixel_ratio)
         return frame
 
-    def render(self, at: float | None = None, target: str = "auto", pixel_ratio: float | None = None) -> _native.Image:
-        """A still of the sketch at ``at`` seconds, or at the time its settings ask for."""
-        return self.run_to(self.settings.capture_at if at is None else at, pixel_ratio).render(target, pixel_ratio)
+    def render(self, time: float | None = None, target: str = "auto",
+               pixel_ratio: float | None = None) -> _native.Image:
+        """A still of the sketch at ``time``, in seconds, or at the time its settings ask for."""
+        return self.run_to(self.settings.capture_at if time is None else time, pixel_ratio).render(target, pixel_ratio)
 
     # -- input -----------------------------------------------------------
 

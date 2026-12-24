@@ -24,7 +24,7 @@ def speeds(points: Points) -> np.ndarray:
 def test_the_same_seconds_give_the_same_motion_at_any_frame_rate():
     def moved(frames_a_second: int) -> Points:
         points = physics.cloth(100, 40, 80, 60, columns=5, rows=4)
-        mouth = Emitter(at=((0, 200), 0), rate=70, life=(0.4, 0.9), values={"size": (2, 5)})
+        mouth = Emitter(at=((0, 200), 0), rate=70, lifetime=(0.4, 0.9), values={"size": (2, 5)})
         for _ in range(2 * frames_a_second):
             points.step(1 / frames_a_second, physics.gravity(), physics.wind(), physics.flock(), emitters=[mouth])
         return points
@@ -96,7 +96,7 @@ def test_neighbors_are_the_pairs_that_measuring_every_pair_finds():
 def test_each_weight_of_a_flock_does_what_it_is_named_for():
     def flown(**weights: float) -> Points:
         birds = Points()
-        birds.emit(Emitter(at=((0, 160), (0, 160)), speed=100, life=math.inf, seed="birds"), 60)
+        birds.emit(Emitter(at=((0, 160), (0, 160)), speed=100, lifetime=math.inf, seed="birds"), 60)
         unweighed = {"separation": 0, "alignment": 0, "cohesion": 0}
         birds.step(3, physics.flock(**unweighed | weights, radius=400, separation_radius=60, max_speed=100))
         return birds
@@ -157,12 +157,12 @@ def test_no_more_is_pushed_by_a_flock_than_its_force_allows():
 def test_points_that_cannot_be_added_leave_the_others_as_they_were():
     points = Points([(0, 0), (1, 0), (2, 0)])
     points.add([(3, 0)], size=4)
-    refused = {"velocities": {"velocities": [(0, 0)] * 2}, "life": {"life": [1, 2]}, "age": {"age": [1, 2]},
+    refused = {"velocities": {"velocities": [(0, 0)] * 2}, "lifetime": {"lifetime": [1, 2]}, "age": {"age": [1, 2]},
                "size": {"size": [1, 2]}, "ink": {"ink": np.eye(2)}}
     for name, options in refused.items():
         with pytest.raises(ValueError, match=f"'{name}' is one for all or one for each of the 3 points added"):
             points.add([(0, 0)] * 3, **options)
-    assert {len(each) for each in (points.positions, points.velocities, points.pinned, points.ages, points.lives,
+    assert {len(each) for each in (points.positions, points.velocities, points.pinned, points.ages, points.lifetimes,
                                    *points.values.values())} == {4} and set(points.values) == {"size"}
     points.step(0.1, physics.gravity())
 
@@ -183,7 +183,7 @@ def test_a_pair_is_a_tuple_or_a_list():
 
 def test_an_emitter_keeps_its_rate_and_bears_points_within_what_it_says():
     points = Points()
-    mouth = Emitter(at=((10, 20), 5), rate=50, angle=(-0.5, 0.5), speed=(80, 90), life=9,
+    mouth = Emitter(at=((10, 20), 5), rate=50, angle=(-0.5, 0.5), speed=(80, 90), lifetime=9,
                     values={"size": (2, 3), "kind": 4})
     points.step(2, emitters=[mouth])
     assert len(points) == 100
@@ -202,7 +202,7 @@ def test_an_emitter_keeps_its_rate_and_bears_points_within_what_it_says():
 
 def test_a_point_is_retired_at_the_end_of_its_life_and_takes_its_numbers_with_it():
     points = Points([(0, 0)])
-    points.add([(1, 0), (2, 0), (3, 0)], life=[0.5, 2, 1], size=[10, 20, 30], ink=np.eye(3))
+    points.add([(1, 0), (2, 0), (3, 0)], lifetime=[0.5, 2, 1], size=[10, 20, 30], ink=np.eye(3))
     np.testing.assert_array_equal(points.values["size"], [0, 10, 20, 30])
     points.step(0.25)
     np.testing.assert_allclose(points.progress, [0, 0.5, 0.125, 0.25])

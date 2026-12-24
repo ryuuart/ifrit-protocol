@@ -108,9 +108,9 @@ impl Page {
             .map_err(refused)
     }
 
-    /// Resolves styles and layout as of `seconds` on the caller's clock.
-    fn update(&mut self, seconds: f64) {
-        self.inner.update(seconds);
+    /// Resolves styles and layout as of `time`, in seconds on the caller's clock.
+    fn update(&mut self, time: f64) {
+        self.inner.update(time);
     }
 
     fn is_animating(&self) -> bool {

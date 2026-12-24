@@ -128,7 +128,7 @@ def timed(graphics, line):
     # Slow at both ends and quick between: each place's time is all the brush is told.
     slowing = brush.Drive("speed", (1, 0.12), over=(0, 900))
     pen = brush.Brush(size=26, spacing="1px", size_by=slowing)
-    brush.paint(graphics, line, pen, color="#15171c", seconds=(0, 0.6, 0.9, 1, 1.1, 1.2, 1.5, 2.1))
+    brush.paint(graphics, line, pen, color="#15171c", time=(0, 0.6, 0.9, 1, 1.1, 1.2, 1.5, 2.1))
 
 
 def aside(graphics, line):
@@ -163,7 +163,7 @@ def banded(graphics, line):
     graphics.path(brush.ribbon(line, (0, 40, 14, 34, 0)))
 
 
-PLACES = [("spacing in units", beads), ("jitter 0, 0.4", shaken), ("over radius, area", thrown), ("seconds", timed),
+PLACES = [("spacing in units", beads), ("jitter 0, 0.4", shaken), ("over radius, area", thrown), ("time", timed),
           ("offset", aside), ("hatch", hatched), ("fill", flooded), ("ribbon", banded)]
 
 

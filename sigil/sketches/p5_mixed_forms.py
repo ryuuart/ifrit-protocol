@@ -68,7 +68,7 @@ class P5MixedForms:
         self.tree.render([
             canvas(self.loop, position="absolute", inset=0),
             box(text("a card the tree keeps"),
-                text(f"frame {self.context.clock.frame + 1}", font_size=12),
+                text(f"frame {self.context.clock.frame_count + 1}", font_size=12),
                 position="absolute", left=210, top=360, width=300, height=80, padding=14, gap=4,
                 border_radius=12, background=(0.16, 0.20, 0.34, 0.92), font_size=15),
         ])

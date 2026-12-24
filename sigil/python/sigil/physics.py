@@ -14,7 +14,7 @@ all. :func:`gravity`, :func:`drag`, :func:`attract`, :func:`wind` and
 beside them. A constraint is a function of positions that answers where
 the points may be.
 
-An :class:`Emitter` says how points are born; one that has a life is
+An :class:`Emitter` says how points are born; one that has a lifetime is
 retired at the end of it. :meth:`Points.connect` keeps points a distance
 apart and :attr:`Points.pinned` holds them where they are, from which
 :func:`rope` and :func:`cloth` are made.
@@ -68,7 +68,7 @@ class Emitter:
     angle: Range | str | tuple[float | str, float | str] = (0.0, math.tau)
     speed: Range = 100.0
     #: How long each lives.
-    life: Range = 1.0
+    lifetime: Range = 1.0
     #: More numbers each point carries, by name, found in :attr:`Points.values`.
     values: Mapping[str, Range] = field(default_factory=dict)
     seed: int | str = 0
@@ -80,7 +80,7 @@ class Emitter:
             raise TypeError(f"'at' takes an x and a y, each a number or a range of them, not {self.at!r}") from None
         read = {"at": (_range("at", across), _range("at", down)), "rate": number("rate", self.rate, least=0, most=MOST),
                 "angle": _range("angle", self.angle, read_angle), "speed": _range("speed", self.speed),
-                "life": _range("life", self.life, endless), "seed": read_seed(self.seed),
+                "lifetime": _range("lifetime", self.lifetime, endless), "seed": read_seed(self.seed),
                 "values": {name: _range(name, between) for name, between in self.values.items()}}
         for name, value in read.items():
             object.__setattr__(self, name, value)
@@ -111,7 +111,7 @@ class Points:
         #: Seconds since each was born.
         self.ages: Array = np.empty(0)
         #: The age at which each is retired.
-        self.lives: Array = np.empty(0)
+        self.lifetimes: Array = np.empty(0)
         #: The other numbers the points carry, an array for each name.
         self.values: dict[str, np.ndarray] = {}
         #: How many times a step goes over the links and constraints: more is stiffer.
@@ -143,7 +143,7 @@ class Points:
     @property
     def progress(self) -> Array:
         """How much of its life each point has lived, from 0 to 1."""
-        return np.divide(self.ages, self.lives, out=np.ones(len(self)), where=self.lives > 0.0).clip(0.0, 1.0)
+        return np.divide(self.ages, self.lifetimes, out=np.ones(len(self)), where=self.lifetimes > 0.0).clip(0.0, 1.0)
 
     @property
     def links(self) -> NDArray[np.intp]:
@@ -152,9 +152,9 @@ class Points:
 
     # Points that come and go.
 
-    def add(self, positions: ArrayLike, velocities: ArrayLike = 0.0, *, life: ArrayLike = math.inf,
+    def add(self, positions: ArrayLike, velocities: ArrayLike = 0.0, *, lifetime: ArrayLike = math.inf,
             age: ArrayLike = 0.0, **values: ArrayLike) -> NDArray[np.intp]:
-        """Adds points, each with a life if it is given one and any numbers of its own, and answers their indices.
+        """Adds points, each with a lifetime if it is given one and any numbers of its own, and answers their indices.
 
         What is said of them is one for all or one for each, and a call
         that says neither is refused and adds none.
@@ -169,8 +169,8 @@ class Points:
                 raise ValueError(f"'{name}' is one for all or one for each of the {count} points added, "
                                  f"not {len(np.asarray(value))} of them") from None
 
-        velocities, ages, lives = each("velocities", velocities, (count, 2)), each("age", age, (count,)), each(
-            "life", life, (count,))
+        velocities, ages, lifetimes = each("velocities", velocities, (count, 2)), each("age", age, (count,)), each(
+            "lifetime", lifetime, (count,))
         carried = {}
         for name, value in values.items():
             value = np.asarray(value)
@@ -180,7 +180,7 @@ class Points:
         self.velocities = np.concatenate([self.velocities, velocities])
         self.pinned = np.concatenate([self.pinned, np.zeros(count, dtype=bool)])
         self.ages = np.concatenate([self.ages, ages])
-        self.lives = np.concatenate([self.lives, lives])
+        self.lifetimes = np.concatenate([self.lifetimes, lifetimes])
         # A number only some of the points were given is 0 for the others.
         self.values = {
             name: np.concatenate([
@@ -208,7 +208,8 @@ class Points:
         angle, speed = drawn("angle", emitter.angle), drawn("speed", emitter.speed)
         velocities = np.column_stack([np.cos(angle) * speed, np.sin(angle) * speed])
         places = np.column_stack([drawn("x", emitter.at[0]), drawn("y", emitter.at[1])])
-        return self.add(places + velocities * late[:, None], velocities, life=drawn("life", emitter.life), age=late,
+        return self.add(places + velocities * late[:, None], velocities,
+                        lifetime=drawn("life", emitter.lifetime), age=late,
                         **{name: drawn(f"value {name}", between) for name, between in emitter.values.items()})
 
     def keep(self, which: ArrayLike) -> None:
@@ -220,7 +221,7 @@ class Points:
         self._links = (np.cumsum(which) - 1)[self._links]
         self._keep_links(whole)
         self.positions, self.velocities = self.positions[which], self.velocities[which]
-        self.pinned, self.ages, self.lives = self.pinned[which], self.ages[which], self.lives[which]
+        self.pinned, self.ages, self.lifetimes = self.pinned[which], self.ages[which], self.lifetimes[which]
         self.values = {name: value[which] for name, value in self.values.items()}
 
     # Links.
@@ -286,7 +287,7 @@ class Points:
             self._steps += 1
             self._move(forces, constraints)
             self.ages = self.ages + self.time_step
-            self.keep(self.ages < self.lives)
+            self.keep(self.ages < self.lifetimes)
             for emitter in emitters:
                 # Counted from the start, so a rate that is no whole number a step is kept to.
                 first, last = (math.floor(emitter.rate * steps * self.time_step)

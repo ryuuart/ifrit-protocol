@@ -808,8 +808,8 @@ class Tree:
         return (self._relative or any(lengths.unresolved(value) for value in element._settings.values())
                 or any(lengths.unresolved(value) for value in element.kind.layout.values()))
 
-    def update(self, seconds: float) -> None:
-        """Shows the transitions under way as they are at ``seconds``, and begins those stated since the last time.
+    def update(self, time: float) -> None:
+        """Shows the transitions under way as they are at ``time``, in seconds, and begins those stated since.
 
         A sketch's frame does this with its own time as it paints the
         tree, so a sketch calls it only to ask where something stands
@@ -820,7 +820,7 @@ class Tree:
         self._refuse_while_busy("Tree.update")
         if self._heard:
             self._catch_up()
-        self._advance(float(seconds))
+        self._advance(float(time))
 
     def _advance(self, now: float | None) -> None:
         """Has everything under way show what it does ``now``, each element after those it is in."""

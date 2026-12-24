@@ -506,13 +506,13 @@ class Page:
 
     # -- document to picture --------------------------------------------
 
-    def update(self, seconds: float = 0.0) -> None:
+    def update(self, time: float = 0.0) -> None:
         """Resolves style and layout as of a time, then draws every canvas.
 
-        CSS transitions and animations are sampled at ``seconds``, which
-        is the caller's clock and need not move forward evenly.
+        CSS transitions and animations are sampled at ``time``, in seconds,
+        which is the caller's clock and need not move forward evenly.
         """
-        self._time = float(seconds)
+        self._time = float(time)
         self._native.update(self._time)
         self._laid_out = True
         # What a maker the page shows is painted by: the frame at work, or with none one at the page's own time.
@@ -556,11 +556,11 @@ class Page:
         """The page as a picture, as of the last :meth:`update`."""
         return self._native.paint()
 
-    def picture(self, tree=None, seconds: float = 0.0) -> _native.Picture:
-        """Renders a description if one is given, and paints the page at ``seconds``."""
+    def picture(self, tree=None, time: float = 0.0) -> _native.Picture:
+        """Renders a description if one is given, and paints the page at ``time``, in seconds."""
         if tree is not None:
             self.render(tree)
-        return Painter(seconds).content(self)
+        return Painter(time).content(self)
 
     # -- asking the document --------------------------------------------
 

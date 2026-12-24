@@ -59,7 +59,8 @@ def test_a_number_that_is_not_one_is_refused_by_the_name_it_was_given():
         ("amount", lambda: physics.drag(NAN)), ("y", lambda: physics.gravity(NAN)),
         ("x1", lambda: physics.rope(0, 0, NAN, 0, 3)),
         ("width", lambda: physics.cloth(0, 0, NAN, 1, columns=2, rows=2)),
-        ("at", lambda: physics.Emitter(at=(0, (0, NAN)))), ("life", lambda: physics.Emitter(at=(0, 0), life=NAN)),
+        ("at", lambda: physics.Emitter(at=(0, (0, NAN)))),
+        ("lifetime", lambda: physics.Emitter(at=(0, 0), lifetime=NAN)),
         ("speed", lambda: physics.Emitter(at=(0, 0), speed=(1, NAN))),
         ("bevel_size", lambda: solids.extrude(BLOCK, 1, bevel_size=NAN)),
         ("tolerance", lambda: solids.extrude(BLOCK, 1, tolerance=NAN)),
@@ -80,7 +81,7 @@ def test_more_of_a_thing_than_can_be_meant_is_refused_and_not_begun():
     assert unnamed([
         ("count", lambda: arrange.along(LINE, 10**9)), ("count", lambda: shapes.ticks(10**9)),
         ("sides", lambda: shapes.regular_polygon(10**9)), ("rows", lambda: arrange.cells(0, 0, 9, 9, rows=10**9)),
-        ("octaves", lambda: motion.noise(1, octaves=2000)),
+        ("num_octaves", lambda: motion.noise(1, num_octaves=2000)),
         ("rate", lambda: physics.Emitter(at=(0, 0), rate=1e9)),
         ("segments", lambda: solids.lathe([(1, 0), (1, 1)], segments=10**9)),
         ("count", lambda: physics.rope(0, 0, 1, 1, 10**9)),

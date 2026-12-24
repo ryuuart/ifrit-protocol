@@ -77,9 +77,9 @@ Before `setup` runs, the instance finds `self.context`, a
 is a class that works with no sketch at all:
 
 - `clock`, a `sigil.clock.Clock`: `time` (seconds on the sketch's
-  clock), `delta`, `frame` (how many frames were shown before this one),
-  `time_step`, and `alpha`, how far the moment shown is past the last step as
-  a fraction of one.
+  clock), `delta`, `frame_count` (how many frames were shown before this one),
+  `time_step`, and `overstep_fraction`, how far the moment shown is past the
+  last step as a fraction of one.
 - `pointer`, a `sigil.pointer.Pointer`: `x`, `y`, `pressed`, `inside`,
   `just_pressed`, `just_released`.
 - `keys`, a `sigil.keys.Keys`: `pressed(name)`, `just_pressed(name)`,
@@ -263,8 +263,8 @@ calls give the same frames on any machine. The session owns a fixed step,
 `time_step` seconds long, one frame at `fps` unless set. Moving the clock to a
 time runs `update` once for every whole step that passed, each with
 `clock.delta` the step and `clock.time` at that step; then `draw` runs
-once at the moment shown, with `clock.alpha` set. When the time passed
-falls short of a whole step by no more than `sigil.clock.TOLERANCE` of
+once at the moment shown, with `clock.overstep_fraction` set. When the time
+passed falls short of a whole step by no more than `sigil.clock.TOLERANCE` of
 one, that step is taken, so frames shown at the step's own pace run one
 step each and never none then two. No step is taken before the first
 frame.
@@ -3563,7 +3563,7 @@ place = place.step(400, 1 / 60)                                    # in `update`
   and a `total` as `stagger` does
 - `spring(time, start, end)` is where a spring is, let go at time 0, and a
   `Spring` one that keeps its `value` and `velocity` for a target that
-  moves: `step(target, elapsed)` answers the next, a `Spring` too, and one
+  moves: `step(target, delta)` answers the next, a `Spring` too, and one
   long step comes to what many short ones do. Either is said by a
   `stiffness` and a `damping`, or by a `period`, how long one swing takes
   undamped, and a `damping_ratio`, 1 for no overshoot. Damping is 0, a
@@ -3613,7 +3613,8 @@ one index that should differ take a seed each. `random` goes in steps
 with `step=`; to hold a value for a while, draw it for the step the time is
 in, `random(step_index(time, frequency=3))`. A tuple is a place:
 `random((column, row))` is a draw for a cell of a grid, and
-`noise((x, y), 0, 1, octaves=4)` a field, which `noise((x, y, time))` moves.
+`noise((x, y), 0, 1, num_octaves=4)` a field, which `noise((x, y, time))`
+moves.
 `falloff` is a number of 0 or more. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
 `hold`, `step_index` and `decay` take a NumPy array and give one back, and
@@ -3633,16 +3634,17 @@ import numpy as np
 from sigil import physics
 
 birds = physics.Points()
-birds.emit(physics.Emitter(at=((0, 640), (0, 360)), speed=120, life=math.inf), 200)
+birds.emit(physics.Emitter(at=((0, 640), (0, 360)), speed=120, lifetime=math.inf), 200)
 sparks = physics.Points()
-mouth = physics.Emitter(at=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420), life=(1, 2), values={"size": (2, 5)})
+mouth = physics.Emitter(at=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420), lifetime=(1, 2),
+                        values={"size": (2, 5)})
 cloth = physics.cloth(100, 40, 240, 160, columns=25, rows=17, pins=(0, 12, 24))
 
 for _ in range(60):                                        # what `update` does, once a step of the sketch's clock
     birds.step(1 / 60, physics.flock(cohesion=1.2), physics.attract(320, 180, radius=200))
     birds.positions %= (640, 360)                          # out at one side and in at the other
     sparks.step(1 / 60, physics.gravity(620), physics.drag(0.3), emitters=[mouth],
-                   constraints=[lambda positions: np.minimum(positions, (math.inf, 350))])
+                constraints=[lambda positions: np.minimum(positions, (math.inf, 350))])
     cloth.step(1 / 60, physics.gravity(), physics.drag(1), physics.wind(150))
 
 threads = cloth.positions[cloth.links]                     # both ends of every link: links × 2 × (x, y)
@@ -3672,11 +3674,11 @@ for a force of your own between points.
 
 An `Emitter` says how points are born, and each of its numbers may be a
 range `(low, high)` that chance draws between: `at`, `angle`, `speed`,
-`life` and the named `values` a point carries. Given to `step` it bears
+`lifetime` and the named `values` a point carries. Given to `step` it bears
 `rate` a second, and `points.emit(emitter, count)` bears a number at once;
-`points.add(positions, velocities, life=, **values)` adds points placed by
-hand. A point is retired at the end of its life, and `points.keep(which)`
-removes by any other rule. `points.progress` is how much of its life each
+`points.add(positions, velocities, lifetime=, **values)` adds points placed by
+hand. A point is retired at the end of its lifetime, and `points.keep(which)`
+removes by any other rule. `points.progress` is how much of its lifetime each
 has lived, `points.values["size"]` what it carries.
 
 `points.connect(first, second, length)` keeps points a length apart, or
@@ -3847,7 +3849,7 @@ time.
 
 **The hand.** `pressure=`, `speed=`, `tilt=`, `azimuth=` and `twist=` are
 what the hand did: one number for the whole path, or a run of them spread
-evenly along it, or standing at the distances given as `at=`. `seconds=`,
+evenly along it, or standing at the distances given as `at=`. `time=`,
 when the hand was at each of them, stands in the place of `speed=`, which is
 then worked out from it in units a second, starting from rest and smoothed;
 giving both is refused. Where no
@@ -4339,7 +4341,7 @@ another. `sketches/masks_and_tiles.py` shows each.
 ```python
 import sigil
 
-image = sigil.render("sketches/plaque.py", at=2.0)       # a still
+image = sigil.render("sketches/plaque.py", time=2.0)       # a still
 sigil.io.save(image, "plaque.png")
 
 session = sigil.Session(sigil.load("sketches/bounce.py"))
@@ -4440,7 +4442,7 @@ sketchbook.keep("dot", source)               # text made on the fly, as a sketch
 [entry.name for entry in sketchbook.entries()]
 
 sigil.load("orbit")                          # a kept name, wherever a file goes
-sigil.render("orbit", at=2.0)
+sigil.render("orbit", time=2.0)
 ```
 
 - `sigil.sketchbook.save(script, name=None, replace=False)` copies a
@@ -4513,10 +4515,10 @@ numbers.
 ## The command line
 
 ```
-python -m sigil render SKETCH [-o OUT] [--at T] [--pixel-ratio R]
+python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]
                               [--target auto|cpu|device] [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
-                              [--target T] [--pixel-ratio R] [--seconds N] [--until-eof]
+                              [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
 python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]

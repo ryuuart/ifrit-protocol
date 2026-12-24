@@ -26,7 +26,7 @@ def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
 
         def draw(self):
             clock = self.context.clock
-            calls.append(("draw", clock.time, clock.frame, round(clock.alpha, 6)))
+            calls.append(("draw", clock.time, clock.frame_count, round(clock.overstep_fraction, 6)))
 
         def finish(self):
             calls.append(("finish",))
@@ -81,7 +81,7 @@ def test_draw_returning_nothing_shows_the_canvas_wiped_for_every_frame():
             canvas = self.context.canvas
             canvas.no_stroke()
             canvas.fill("#ff0000")
-            if self.context.clock.frame == 0:
+            if self.context.clock.frame_count == 0:
                 canvas.translate(10, 0)
                 canvas.fill("#00ff00")
                 canvas.rect(0, 0, 10, 10)
@@ -234,7 +234,7 @@ def test_what_is_no_description_is_refused_naming_the_method_that_returned_it():
 
 def test_a_description_that_is_refused_leaves_the_sketch_to_be_described_again():
     def draw(self):
-        width = "bogus" if self.context.clock.frame == wrong else 20
+        width = "bogus" if self.context.clock.frame_count == wrong else 20
         return box(box(key="card", width=width, height=10, background="#ffffff"), background="#000000")
 
     wrong = 1
@@ -453,7 +453,7 @@ def test_a_frame_faded_into_the_next_arrives_at_the_colour_it_fades_toward(needs
         class Fading:
             def draw(self):
                 canvas = self.context.canvas
-                if self.context.clock.frame == 0:
+                if self.context.clock.frame_count == 0:
                     canvas.no_stroke()
                     canvas.fill(ink)
                     canvas.rect(0, 0, 10, 10)

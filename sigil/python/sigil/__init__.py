@@ -105,13 +105,13 @@ def load(path):
     return sketchbook.load(path)
 
 
-def render(target, at: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
+def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
     """A still of a sketch, given as a declared class or as the path of its file.
 
-    ``at`` is the time on the sketch's clock, the sketch's own
+    ``time`` is in seconds on the sketch's clock, the sketch's own
     ``capture_at`` when left out; ``to`` is the render target, as
     :meth:`Frame.render` takes it.
     """
     if not declared(target):
         target = load(target)
-    return Session(target).render(at, to, pixel_ratio)
+    return Session(target).render(time, to, pixel_ratio)

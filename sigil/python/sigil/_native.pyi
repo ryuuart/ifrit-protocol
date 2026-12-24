@@ -92,7 +92,7 @@ def lay_dabs(path: Path, brush: object, hand: Sequence[Buffer], seed: int,
     floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
     opacity. `brush` is a `sigil.brush.Brush`, read by its attributes, and
     `hand` is what was observed along the path, as buffers of 64-bit floats:
-    the pressure, speed, tilt, azimuth, twist and seconds, and the distances
+    the pressure, speed, tilt, azimuth, twist and time, and the distances
     they stand at. An empty one was not observed.
     """
 
@@ -484,8 +484,8 @@ class Page:
     def set_canvas(self, node: int, picture: Picture) -> None: ...
     def query(self, selector: str) -> int | None: ...
     def query_all(self, selector: str) -> list[int]: ...
-    def update(self, seconds: float) -> None:
-        """Resolves styles and layout as of `seconds` on the caller's clock."""
+    def update(self, time: float) -> None:
+        """Resolves styles and layout as of `time`, in seconds on the caller's clock."""
 
     def is_animating(self) -> bool: ...
     def bounds(self, node: int) -> tuple[float, float, float, float] | None:

@@ -69,7 +69,7 @@ class NoiseSheet:
         graphics.stroke(NOISE)
         graphics.stroke_width(3)
         x = numpy.arange(WIDTH + 1)
-        graphics.polygon(zip(x, motion.noise(x / WIDTH * 4 + time * 0.15, low, high, octaves=4)), closed=False)
+        graphics.polygon(zip(x, motion.noise(x / WIDTH * 4 + time * 0.15, low, high, num_octaves=4)), closed=False)
 
     def draw_walk(self, graphics):
         graphics.stroke(GROUND)

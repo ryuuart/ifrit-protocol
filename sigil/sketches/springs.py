@@ -46,30 +46,30 @@ class Spring:
     value: float = 0.0
     velocity: float = 0.0
 
-    def step(self, target: float, elapsed: float, period: float, damping: float) -> "Spring":
-        """The spring ``elapsed`` seconds later, flying at ``target``.
+    def step(self, target: float, delta: float, period: float, damping: float) -> "Spring":
+        """The spring ``delta`` seconds later, flying at ``target``.
 
         ``period`` is how long one ring would take with no damping.
         ``damping`` under one overshoots and rings; one or more arrives as
         fast as it can without crossing. The flight is solved, not
         integrated, so a step of any length lands where many short ones do.
         """
-        if elapsed <= 0.0:
+        if delta <= 0.0:
             return self
         rate = tau / period
         offset = self.value - target
         if damping < 1.0:
             ringing = rate * sqrt(1.0 - damping * damping)
-            fade = exp(-damping * rate * elapsed)
+            fade = exp(-damping * rate * delta)
             swing = (self.velocity + damping * rate * offset) / ringing
-            along, across = cos(ringing * elapsed), sin(ringing * elapsed)
+            along, across = cos(ringing * delta), sin(ringing * delta)
             moved = fade * (offset * along + swing * across)
             speed = -damping * rate * moved + fade * ringing * (swing * along - offset * across)
         else:
-            fade = exp(-rate * elapsed)
+            fade = exp(-rate * delta)
             slope = self.velocity + rate * offset
-            moved = fade * (offset + slope * elapsed)
-            speed = fade * (self.velocity - rate * slope * elapsed)
+            moved = fade * (offset + slope * delta)
+            speed = fade * (self.velocity - rate * slope * delta)
         return Spring(target + moved, speed)
 
     def settled(self, target: float, slack: float = 0.5) -> bool:

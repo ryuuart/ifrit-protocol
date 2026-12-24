@@ -22,7 +22,7 @@ PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 360, 420  # each panel's size, in units
 
 FLOCK = physics.flock(separation=1.5, alignment=1, cohesion=0.8, radius=50)
-MOUTH = physics.Emitter(at=((174, 186), 400), rate=500, angle=(-1.75, -1.39), speed=(480, 740), life=(1, 2))
+MOUTH = physics.Emitter(at=((174, 186), 400), rate=500, angle=(-1.75, -1.39), speed=(480, 740), lifetime=(1, 2))
 WIND = physics.wind(150, frequency=0.004)
 
 
@@ -35,7 +35,7 @@ class Flock:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.birds = physics.Points()
-        self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=120, life=math.inf), 240)
+        self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=120, lifetime=math.inf), 240)
         self.drops = physics.Points()
         self.cloth = physics.cloth(60, 50, 240, 260, columns=25, rows=27, pins=(0, 8, 16, 24))
 

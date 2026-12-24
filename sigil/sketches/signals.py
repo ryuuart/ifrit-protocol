@@ -33,7 +33,7 @@ SIGNALS = {
         0.5 + 0.5 * motion.sine(t, frequency=6) * motion.envelope(t, 0.4, attack=0.4, release=1.6)),
     "random": lambda t: motion.random(int(t * 8)),
     "noise": lambda t: motion.noise(t, 0, 1, frequency=4),
-    "noise, octaves=4": lambda t: motion.noise(t, 0, 1, frequency=4, octaves=4),
+    "noise, num_octaves=4": lambda t: motion.noise(t, 0, 1, frequency=4, num_octaves=4),
 }
 LASTS = "4s"
 

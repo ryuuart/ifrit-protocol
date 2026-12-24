@@ -16,7 +16,7 @@ const SETTLING: f64 = 0.04;
 /// for the whole path or a run of them standing evenly along it, or, where
 /// `at` says a distance for each, standing there; a smooth curve through
 /// them says what is between. One left empty was not observed: the pressure is then the brush's own and the rest are 0.
-/// `seconds` says when the hand was at each place, in the same way, and the speed is worked out from them.
+/// `time` says at which second the hand was at each place, in the same way, and the speed is worked out from them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stroke {
     pub pressure: Vec<f64>,
@@ -27,7 +27,7 @@ pub struct Stroke {
     /// When the hand was at each place, none before the last. Given in the
     /// place of `speed`, which is then in the path's units a second,
     /// starting from rest and smoothed.
-    pub seconds: Vec<f64>,
+    pub time: Vec<f64>,
     pub at: Vec<f64>,
     pub seed: u64,
     /// The part of the path that is painted, as shares of it. What is
@@ -43,7 +43,7 @@ impl Default for Stroke {
             tilt: Vec::new(),
             azimuth: Vec::new(),
             twist: Vec::new(),
-            seconds: Vec::new(),
+            time: Vec::new(),
             at: Vec::new(),
             seed: 0,
             part: (0.0, 1.0),
@@ -59,7 +59,7 @@ impl Stroke {
             ("tilt", &self.tilt),
             ("azimuth", &self.azimuth),
             ("twist", &self.twist),
-            ("seconds", &self.seconds),
+            ("time", &self.time),
         ] {
             if !values.iter().all(|value| value.is_finite()) {
                 return Err(Error::new(format!("'{name}' of a stroke holds a number that is not finite")));
@@ -69,12 +69,12 @@ impl Stroke {
         if !self.at.iter().all(|distance| distance.is_finite()) || !self.at.is_sorted() {
             return Err(Error::new("'at' of a stroke is finite distances along the path, none before the last"));
         }
-        if !self.seconds.is_empty() {
+        if !self.time.is_empty() {
             if !self.speed.is_empty() {
-                return Err(Error::new("a stroke is told its 'speed' or the 'seconds' it is worked out from, not both"));
+                return Err(Error::new("a stroke is told its 'speed' or the 'time' it is worked out from, not both"));
             }
-            if self.seconds.len() < 2 || !self.seconds.is_sorted() {
-                return Err(Error::new("'seconds' of a stroke is two times or more, none before the last"));
+            if self.time.len() < 2 || !self.time.is_sorted() {
+                return Err(Error::new("'time' of a stroke is two moments or more, none before the last"));
             }
         }
         if !(self.part.0.is_finite() && self.part.1.is_finite()) {
@@ -97,13 +97,13 @@ impl Stroke {
 
     /// How fast the hand was at each of its places along a path of a length.
     pub(crate) fn speeds(&self, length: f64) -> Cow<'_, [f64]> {
-        if self.seconds.is_empty() {
+        if self.time.is_empty() {
             return Cow::Borrowed(&self.speed);
         }
-        let even = length / (self.seconds.len() - 1) as f64;
+        let even = length / (self.time.len() - 1) as f64;
         let (mut felt, mut moved) = (0.0, 0.0);
         let mut speeds = vec![felt];
-        for (index, times) in self.seconds.windows(2).enumerate() {
+        for (index, times) in self.time.windows(2).enumerate() {
             moved += if self.at.is_empty() { even } else { self.at[index + 1] - self.at[index] };
             let taken = times[1] - times[0];
             // Two places read at one time have no speed between them, and the way goes to the next reading.

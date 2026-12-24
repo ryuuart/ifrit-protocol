@@ -235,8 +235,8 @@ fn a_speed_is_worked_out_from_when_the_hand_was_where_and_felt_a_little_late() {
         ..Brush::default()
     };
     // The speed at each ten units, the start left out, where a hand at rest covers nothing.
-    let speeds = |seconds: Vec<f64>, at: Vec<f64>| -> Vec<f64> {
-        let stroke = Stroke { seconds, at, ..Stroke::default() };
+    let speeds = |time: Vec<f64>, at: Vec<f64>| -> Vec<f64> {
+        let stroke = Stroke { time, at, ..Stroke::default() };
         lay(&line, &brush, &stroke).unwrap().opacities.into_iter().map(|flow| f64::from(flow) * 1000.0).collect()
     };
     // Ten units in every fiftieth of a second are five hundred a second, once the hand is up to it.
@@ -302,11 +302,11 @@ fn what_no_stroke_can_be_made_of_is_refused_by_name() {
     assert!(refusal(Brush { flow_by: empty, ..Brush::default() }, plain()).contains("'flow_by'"));
     let uneven = Stroke { pressure: vec![0.1, 0.2], at: vec![0.0, 1.0, 2.0], ..plain() };
     assert!(refusal(Brush::default(), uneven).contains("'pressure'"));
-    let timed = |seconds| Stroke { seconds, ..plain() };
-    assert!(refusal(Brush::default(), timed(vec![1.0])).contains("'seconds'"));
-    assert!(refusal(Brush::default(), timed(vec![1.0, 0.5])).contains("'seconds'"));
+    let timed = |time| Stroke { time, ..plain() };
+    assert!(refusal(Brush::default(), timed(vec![1.0])).contains("'time'"));
+    assert!(refusal(Brush::default(), timed(vec![1.0, 0.5])).contains("'time'"));
     assert!(refusal(Brush::default(), Stroke { speed: vec![1.0], ..timed(vec![0.0, 1.0]) }).contains("not both"));
-    assert!(refusal(Brush::default(), Stroke { at: vec![0.0, 1.0, 2.0], ..timed(vec![0.0, 1.0]) }).contains("'seconds'"));
+    assert!(refusal(Brush::default(), Stroke { at: vec![0.0, 1.0, 2.0], ..timed(vec![0.0, 1.0]) }).contains("'time'"));
     let broken = lay(&path("M0 0H1e999"), &Brush::default(), &plain());
     assert!(broken.is_err());
 }

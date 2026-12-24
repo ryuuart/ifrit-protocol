@@ -8,7 +8,7 @@ def test_moving_the_clock_stops_at_every_whole_step_then_stands_at_the_moment():
     stops = [(round(clock.time, 9), clock.delta) for _ in clock.steps_to(0.35)]
     assert stops == [(0.1, 0.1), (0.2, 0.1), (0.3, 0.1)]
     assert clock.time == 0.35 and clock.delta == pytest.approx(0.35)
-    assert clock.alpha == pytest.approx(0.5)
+    assert clock.overstep_fraction == pytest.approx(0.5)
     # A moment that has not moved takes no step.
     assert list(clock.steps_to(0.35)) == [] and clock.delta == 0.0
 
@@ -26,15 +26,15 @@ def test_an_interval_near_the_step_takes_exactly_one():
     # Further from a whole step than the tolerance, a step is not taken.
     early = Clock(1.0)
     assert list(early.steps_to(1 - TOLERANCE - 0.01)) == []
-    assert early.alpha == pytest.approx(1 - TOLERANCE - 0.01)
+    assert early.overstep_fraction == pytest.approx(1 - TOLERANCE - 0.01)
 
 
-def test_alpha_is_how_far_the_moment_is_past_the_last_step():
+def test_the_overstep_fraction_is_how_far_the_moment_is_past_the_last_step():
     clock = Clock(0.5)
     readings = []
     for moment in (0.1, 0.3, 0.6, 1.2):
         list(clock.steps_to(moment))
-        readings.append(round(clock.alpha, 6))
+        readings.append(round(clock.overstep_fraction, 6))
     assert readings == [0.2, 0.6, 0.2, 0.4]
 
 

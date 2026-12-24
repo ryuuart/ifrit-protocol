@@ -130,15 +130,15 @@ def test_a_brush_answers_what_the_hand_did():
     assert widths(pressure=[0.2, 0.2, 1, 1], at=[0, 70, 80, 120]) == [4, 4, 20]
 
 
-def test_a_speed_is_worked_out_from_the_seconds_of_each_place():
+def test_a_speed_is_worked_out_from_the_time_of_each_place():
     tool = Brush(size=20, spacing="1px", size_by=Drive("speed", over=(0, 100)))
-    widths = brush.dabs(LINE, tool, seconds=[0, 1, 5], at=[0, 60, 120]).scale[:, 0]
+    widths = brush.dabs(LINE, tool, time=[0, 1, 5], at=[0, 60, 120]).scale[:, 0]
     # Sixty units in the first second and fifteen in each of the last four.
     assert np.allclose([widths[59], widths[-1]], [12, 3], atol=0.05)
-    with pytest.raises(ValueError, match="'speed' or the 'seconds'"):
-        painted(speed=2, seconds=[0, 1])
-    with pytest.raises(ValueError, match="'seconds'"):
-        painted(seconds=2)
+    with pytest.raises(ValueError, match="'speed' or the 'time'"):
+        painted(speed=2, time=[0, 1])
+    with pytest.raises(ValueError, match="'time'"):
+        painted(time=2)
 
 
 def test_a_spacing_is_a_share_of_the_dab_or_text_in_units_and_a_drive_of_the_dab_moves_neither():

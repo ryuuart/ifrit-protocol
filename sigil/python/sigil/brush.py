@@ -23,7 +23,7 @@ changed, or a new one::
 A :class:`Drive` has a setting answer the hand: the pressure, the speed,
 the tilt, how far along the path a dab is, or chance. A path carries none
 of the first three, so a stroke is told them: ``pressure=(0.2, 1, 0.4)``
-stands evenly along the path. ``seconds=`` says when the hand was where,
+stands evenly along the path. ``time=`` says when the hand was where,
 and the speed is worked out from it. Where nothing is said the brush presses as
 its own ``pressure`` says, which is what gives a stock stroke its ends.
 
@@ -84,11 +84,12 @@ class Drive:
     is added.
 
     ``input`` is ``"pressure"``, from 0 to 1; ``"speed"``, in whatever
-    units the stroke says it, or units a second where it is told ``seconds``; ``"tilt"``, from 0 upright to 1 flat;
-    ``"azimuth"`` and ``"twist"``, the way the pen leans and how far it is
-    turned about its length, in radians; ``"distance"`` along the path in
-    its units; ``"progress"`` along it from 0 to 1; ``"bristle"``, a number
-    from 0 to 1 each bristle keeps; or ``"random"``, one drawn for each dab.
+    units the stroke says it, or units a second where it is told the
+    ``time``; ``"tilt"``, from 0 upright to 1 flat; ``"azimuth"`` and
+    ``"twist"``, the way the pen leans and how far it is turned about its
+    length, in radians; ``"distance"`` along the path in its units;
+    ``"progress"`` along it from 0 to 1; ``"bristle"``, a number from 0 to 1
+    each bristle keeps; or ``"random"``, one drawn for each dab.
     """
 
     input: Input
@@ -222,7 +223,7 @@ class Dabs(NamedTuple):
 
 
 def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = None, speed: Observed = None,
-         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, seconds: Observed = None,
+         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, time: Observed = None,
          at: Observed = None, start: float = 0.0, end: float = 1.0) -> Dabs:
     """Where a brush puts its tip along a path, for a sketch that draws its own thing there.
 
@@ -231,7 +232,7 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
     """
     _is_brush(brush)
     numbers(start=start, end=end)
-    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, seconds=seconds, at=at)
+    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, time=time, at=at)
     places, turns, sizes, opacities = (numpy.frombuffer(bytearray(laid)) for laid in
                                        lay_dabs(path, brush, hand, _chance(seed), (start, end)))
     return Dabs(places.reshape(-1, 2), turns, sizes.reshape(-1, 2), opacities)
@@ -239,7 +240,7 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
 
 def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None = None, size: float | None = None,
           seed: int | str = 0, pressure: Observed = None, speed: Observed = None, tilt: Observed = None,
-          azimuth: Observed = None, twist: Observed = None, seconds: Observed = None, at: Observed = None,
+          azimuth: Observed = None, twist: Observed = None, time: Observed = None, at: Observed = None,
           start: float = 0.0, end: float = 1.0) -> None:
     """Paints ``path`` with ``brush``, each subpath a stroke of its own.
 
@@ -250,7 +251,7 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
     ``pressure``, ``speed``, ``tilt``, ``azimuth`` and ``twist`` are what
     the hand did, each one number for the whole path or a run of them. A
     run stands evenly along the path, or, where ``at`` gives a distance
-    along it for each, there. ``seconds``, when the hand was at each of
+    along it for each, there. ``time``, the second the hand was at each of
     them, is given in the place of ``speed``, which is worked out from them
     in the pen's units a second, starting from rest and smoothed over some
     hundredths of a second. ``seed`` is what chance is drawn from.
@@ -261,7 +262,7 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
     """
     brush, colored = _loaded("paint", graphics, brush, color, size)
     laid = dabs(path, brush, seed=seed, pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist,
-                seconds=seconds, at=at, start=start, end=end)
+                time=time, at=at, start=start, end=end)
     _lay_on(graphics, brush, laid, colored)
 
 
@@ -389,7 +390,7 @@ def hatch(region: Path, spacing: float | Sequence[float] = 8.0, *, angle: float 
 
 def ribbon(path: Path, width: float | Sequence[float], *, width_by: Drives = (), pressure: Observed = None,
            speed: Observed = None, tilt: Observed = None, azimuth: Observed = None, twist: Observed = None,
-           seconds: Observed = None, at: Observed = None, start: float = 0.0, end: float = 1.0) -> Path:
+           time: Observed = None, at: Observed = None, start: float = 0.0, end: float = 1.0) -> Path:
     """The outline of a band along ``path``, a path to be filled with any paint, stroked or clipped to.
 
     ``width`` is how wide the band is, one number for all of it or a run of
@@ -402,7 +403,7 @@ def ribbon(path: Path, width: float | Sequence[float], *, width_by: Drives = (),
     a ring. Where it lies over itself it is filled once, by the nonzero rule.
     """
     numbers(start=start, end=end)
-    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, seconds=seconds, at=at)
+    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, time=time, at=at)
     return ribbon_path(path, _run("width", width), _drives("width_by", width_by), hand, (start, end))
 
 
@@ -475,7 +476,7 @@ def _chance(seed: object) -> int:
 def _hand(**observed: object) -> list[NDArray]:
     """What was observed along a path, each a run of numbers, in the order the crate takes them."""
     return [_observed(name, observed[name])
-            for name in ("pressure", "speed", "tilt", "azimuth", "twist", "seconds", "at")]
+            for name in ("pressure", "speed", "tilt", "azimuth", "twist", "time", "at")]
 
 
 def _run(name: str, value: object) -> tuple[float, ...]:

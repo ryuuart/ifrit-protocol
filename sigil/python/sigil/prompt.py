@@ -124,17 +124,17 @@ class Prompt:
         """What the prompt can say beyond the sketch's own names."""
         live = self.live
 
-        def seek(seconds: float) -> None:
+        def seek(time: float) -> None:
             """Sets the sketch's clock."""
-            live.clock.time = max(0.0, float(seconds))
+            live.playback.time = max(0.0, float(time))
             live.touch()
 
         def pause() -> None:
-            live.clock.playing = False
+            live.playback.playing = False
 
-        def play(rate: float = 1.0) -> None:
-            live.clock.rate = float(rate)
-            live.clock.playing = True
+        def play(playback_rate: float = 1.0) -> None:
+            live.playback.playback_rate = float(playback_rate)
+            live.playback.playing = True
 
         def save(path: str = "frame.png") -> str:
             """Writes the frame on show to a file."""

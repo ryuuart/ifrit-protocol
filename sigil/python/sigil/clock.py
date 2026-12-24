@@ -4,8 +4,8 @@ The clock is moved to a time by whoever runs the sketch. Between two
 moments it stops at every whole step that passed, so that whatever
 changes the sketch's data changes it in steps of one length however far
 apart the moments are; then it stands at the moment that is shown, with
-:attr:`Clock.alpha` saying how far that moment is past the last step.
-Nothing here reads the time of day.
+:attr:`Clock.overstep_fraction` saying how far that moment is past the last
+step. Nothing here reads the time of day.
 """
 
 from __future__ import annotations
@@ -33,12 +33,12 @@ class Clock:
         #: the time since the moment shown before while one is shown.
         self.delta = 0.0
         #: How many moments were shown before this one.
-        self.frame = 0
+        self.frame_count = 0
         #: Seconds a step lasts.
         self.time_step = float(time_step)
         #: How far the moment shown is past the last step, as a fraction
         #: of a step: 0 at the step, never a whole one.
-        self.alpha = 0.0
+        self.overstep_fraction = 0.0
         # Steps are counted from an origin so that adding never drifts.
         self._origin = 0.0
         self._steps = 0
@@ -54,8 +54,8 @@ class Clock:
 
         Each stop is yielded with :attr:`time` at that step and
         :attr:`delta` the :attr:`time_step`. Once the steps are taken the
-        clock stands at ``time``, with :attr:`alpha` set. A time before the
-        last step sets the clock back there and takes none.
+        clock stands at ``time``, with :attr:`overstep_fraction` set. A time
+        before the last step sets the clock back there and takes none.
         """
         time = float(time)
         if time < self.stepped - self.time_step * TOLERANCE:
@@ -75,7 +75,7 @@ class Clock:
         self.time = float(time)
         self.delta = self.time - self._shown
         self._shown = self.time
-        self.alpha = min(max((self.time - self.stepped) / self.time_step, 0.0), 1.0)
+        self.overstep_fraction = min(max((self.time - self.stepped) / self.time_step, 0.0), 1.0)
 
     def jump(self, time: float) -> None:
         """Stands the clock at ``time`` with no step taken on the way, as a clock that starts there."""
