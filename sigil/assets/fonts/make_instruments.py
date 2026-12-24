@@ -19,19 +19,9 @@ question arises (public domain, CC0). Each face is a few kilobytes.
                      and moves ink instead
     Oblique.ttf      a slnt axis whose far end shears every letter to the
                      right by 20 degrees, and no italic of any kind
-    Italic.ttf       an ital axis whose far end narrows every letter's ink,
-                     and no slnt axis
     Optical.ttf      an A and a V whose diagonals lean past their advances,
                      over an `n` for the reference an optical kerner reads
-    Marks.ttf        Latin bases and the whole combining-diacritics block,
-                     every mark zero-advance and separately encoded
-    Arabic.ttf       the letters of a right-to-left sentence, and lam+alef
-                     ligated under `rlig`
-    Devanagari.ttf   the letters of a conjunct-forming word, virama included
-    Cuneiform.ttf    four characters beyond the basic plane
     HanSans.ttf      one Han character and one kana, as one family
-    HanSerif.ttf     the same coverage as a SECOND family, so a fallback
-                     resolver has two faces to choose between
 
 Regenerate (requires fonttools) and commit what it writes:
 
@@ -68,10 +58,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # a font counts from. Fixed rather than read off the clock so that
 # regenerating a face whose glyphs did not move rewrites the same bytes.
 FIXED_TIMESTAMP = 3029529600
-
-# The combining marks a stacked base carries. The whole block, so a test may
-# stack any of them without asking which ones this generator remembered.
-COMBINING = range(0x0300, 0x0370)
 
 
 # ---------------------------------------------------------------------------
@@ -301,15 +287,11 @@ def variable():
 
 
 # ---------------------------------------------------------------------------
-# Oblique and Italic — a lean on its own axis, and an italic on its own axis
+# Oblique — a lean on its own axis
 
 # The far end of Oblique's slnt axis, in OpenType's sign: negative leans
 # right, as every face's does.
 SLNT_RANGE = (-20.0, 0.0, 0.0)
-ITAL_RANGE = (0.0, 0.0, 1.0)
-# Where Italic's ital master stops each letter's ink: narrower than the
-# upright's, on the same advance, so the italic moves ink and no advance.
-ITALIC_INK_RIGHT = 300
 
 
 def slanted_letters(family, shear_degrees=0.0, ink_right=500):
@@ -376,15 +358,6 @@ def oblique():
     )
 
 
-def italic():
-    return one_axis_face(
-        "ital",
-        "Italic",
-        ITAL_RANGE,
-        Master("Sigil Instrument Italic", ink_right=ITALIC_INK_RIGHT),
-    )
-
-
 # ---------------------------------------------------------------------------
 # Optical — a pair whose outlines leave more white than the face's own even
 # pair, so measuring the outlines closes it
@@ -414,105 +387,8 @@ def optical():
 
 
 # ---------------------------------------------------------------------------
-# Marks — bases and a whole block of zero-advance combining marks
-
-
-def marks():
-    glyphs = {"space": blank()}
-    metrics = {"space": (SPACE_ADVANCE, 0)}
-    character_map = {0x20: "space"}
-
-    bases = list(range(0x41, 0x5B)) + list(range(0x61, 0x7B)) + [0x01A0]
-    for code_point in bases:
-        name = glyph_name(code_point)
-        top = CAP_HEIGHT if code_point < 0x5B or code_point > 0xFF else X_HEIGHT
-        glyphs[name] = bar(100, 500, 0, top)
-        metrics[name] = (LETTER_ADVANCE, 100)
-        character_map[code_point] = name
-
-    # Every mark carries NO advance, so a base with any number of them set on
-    # it measures exactly as wide as the base alone. Nothing composes them
-    # into the base either: a mark stays its own glyph, which is what a case
-    # about clusters needs to see.
-    for index, code_point in enumerate(COMBINING):
-        name = glyph_name(code_point)
-        low = CAP_HEIGHT + 20 * (index % 5)
-        glyphs[name] = bar(150, 450, low, low + 15)
-        metrics[name] = (0, 150)
-        character_map[code_point] = name
-    return build("Sigil Instrument Marks", glyphs, metrics, character_map)
-
-
-# ---------------------------------------------------------------------------
-# Arabic — a right-to-left sentence's letters, and the one mandatory ligature
-
-ARABIC_SENTENCE = "العربية تكتب من اليمين إلى اليسار"
-LAM, ALEF = 0x0644, 0x0627
-
-
-def arabic():
-    glyphs = {"space": blank()}
-    metrics = {"space": (SPACE_ADVANCE, 0)}
-    character_map = {0x20: "space"}
-    letters = sorted({ord(ch) for ch in ARABIC_SENTENCE if ch != " "} | {LAM, ALEF})
-    for code_point in letters:
-        name = glyph_name(code_point)
-        glyphs[name] = bar(100, 500, 0, X_HEIGHT)
-        metrics[name] = (LETTER_ADVANCE, 100)
-        character_map[code_point] = name
-
-    glyphs["lam_alef"] = bar(100, 700, 0, CAP_HEIGHT)
-    metrics["lam_alef"] = (800, 100)
-    features = (
-        "languagesystem DFLT dflt;\n"
-        "languagesystem arab dflt;\n"
-        "feature rlig {\n"
-        "    sub %s %s by lam_alef;\n"
-        "} rlig;\n" % (glyph_name(LAM), glyph_name(ALEF))
-    )
-    return build("Sigil Instrument Arabic", glyphs, metrics, character_map, features)
-
-
-# ---------------------------------------------------------------------------
-# Devanagari — a word whose virama fuses two letters into one cluster
-
-DEVANAGARI_TEXT = "नमस्ते दुनिया"
-
-
-def devanagari():
-    glyphs = {"space": blank()}
-    metrics = {"space": (SPACE_ADVANCE, 0)}
-    character_map = {0x20: "space"}
-    for code_point in sorted({ord(ch) for ch in DEVANAGARI_TEXT if ch != " "}):
-        name = glyph_name(code_point)
-        glyphs[name] = bar(100, 500, 0, X_HEIGHT)
-        metrics[name] = (LETTER_ADVANCE, 100)
-        character_map[code_point] = name
-    return build("Sigil Instrument Devanagari", glyphs, metrics, character_map)
-
-
-# ---------------------------------------------------------------------------
-# Cuneiform — four characters beyond the basic plane, so every one of them is
-# a surrogate pair in UTF-16
-
-CUNEIFORM = [0x12000, 0x12031, 0x12038, 0x1204D]
-
-
-def cuneiform():
-    glyphs = {"space": blank()}
-    metrics = {"space": (SPACE_ADVANCE, 0)}
-    character_map = {0x20: "space"}
-    for code_point in CUNEIFORM:
-        name = glyph_name(code_point)
-        glyphs[name] = bar(100, 500, 0, CAP_HEIGHT)
-        metrics[name] = (LETTER_ADVANCE, 100)
-        character_map[code_point] = name
-    return build("Sigil Instrument Cuneiform", glyphs, metrics, character_map)
-
-
-# ---------------------------------------------------------------------------
-# Two Han faces — the same coverage under two family names, so a fallback
-# resolver asked twice has two distinct faces to hand back
+# Han — one Han character and one kana, neither of which Sans covers, so a
+# text set in Sans that holds either sends a fallback resolver to this face
 
 HAN, KANA = 0x4E2D, 0x3042
 
@@ -535,14 +411,8 @@ FACES = {
     "Sans.ttf": sans,
     "Variable.ttf": variable,
     "Oblique.ttf": oblique,
-    "Italic.ttf": italic,
     "Optical.ttf": optical,
-    "Marks.ttf": marks,
-    "Arabic.ttf": arabic,
-    "Devanagari.ttf": devanagari,
-    "Cuneiform.ttf": cuneiform,
     "HanSans.ttf": lambda: han("Sigil Instrument Han Sans", 940),
-    "HanSerif.ttf": lambda: han("Sigil Instrument Han Serif", 880),
 }
 
 
@@ -621,12 +491,6 @@ def failures():
         oblique_face["OS/2"].fsSelection & 1 == 0,
         "Oblique calls itself italic, so an italic would find it as one",
     )
-    italic_face = face("Italic.ttf")
-    check(
-        [axis.axisTag for axis in italic_face["fvar"].axes] == ["ital"],
-        "Italic no longer declares ital alone",
-    )
-
     variable_face = face("Variable.ttf")
     axes = {axis.axisTag: axis for axis in variable_face["fvar"].axes}
     check(
@@ -701,54 +565,9 @@ def failures():
         "Optical's A no longer leans past its advance",
     )
 
-    marks_face = face("Marks.ttf")
-    marks_cmap = marks_face.getBestCmap()
-    marks_advances = marks_face["hmtx"].metrics
-    check(
-        all(code_point in marks_cmap for code_point in COMBINING),
-        "Marks no longer covers the whole combining block",
-    )
-    check(
-        all(marks_advances[marks_cmap[code_point]][0] == 0 for code_point in COMBINING),
-        "a combining mark in Marks carries an advance",
-    )
-    check(0x01A0 in marks_cmap, "Marks lost the horned O a stacked sample uses")
-    check(
-        "GSUB" not in marks_face, "Marks gained a GSUB, which may compose a mark away"
-    )
-
-    arabic_face = face("Arabic.ttf")
-    arabic_cmap = arabic_face.getBestCmap()
-    check(
-        all(ord(ch) in arabic_cmap for ch in ARABIC_SENTENCE if ch != " "),
-        "Arabic no longer covers its own sentence",
-    )
-    check(
-        "lam_alef" in arabic_face.getGlyphOrder(), "Arabic lost the lam-alef ligature"
-    )
-
-    devanagari_cmap = face("Devanagari.ttf").getBestCmap()
-    check(
-        all(ord(ch) in devanagari_cmap for ch in DEVANAGARI_TEXT if ch != " "),
-        "Devanagari no longer covers its own word",
-    )
-    check(0x094D in devanagari_cmap, "Devanagari lost the virama")
-
-    cuneiform_cmap = face("Cuneiform.ttf").getBestCmap()
-    check(
-        all(code_point in cuneiform_cmap for code_point in CUNEIFORM),
-        "Cuneiform no longer covers the four characters a case shapes",
-    )
-
-    sans_ttf, serif_ttf = face("HanSans.ttf"), face("HanSerif.ttf")
-    for han_face, label in ((sans_ttf, "HanSans"), (serif_ttf, "HanSerif")):
-        han_cmap = han_face.getBestCmap()
-        check(HAN in han_cmap, "%s no longer covers the shared Han character" % label)
-        check(KANA in han_cmap, "%s no longer covers the kana" % label)
-    check(
-        sans_ttf["name"].getDebugName(1) != serif_ttf["name"].getDebugName(1),
-        "the two Han faces share a family name, so a resolver cannot tell them apart",
-    )
+    han_cmap = face("HanSans.ttf").getBestCmap()
+    check(HAN in han_cmap, "HanSans no longer covers the Han character")
+    check(KANA in han_cmap, "HanSans no longer covers the kana")
     check(
         HAN not in sans_face.getBestCmap(),
         "Sans covers the Han character, so it can no longer stand as the face that "
