@@ -127,6 +127,9 @@ class Tree:
         # The signals told of since the element that follows them was last
         # brought up to them, by that element.
         self._heard: dict[Placed, dict] = {}
+        # The elements asked to be painted or measured anew where that is
+        # still to be done, each with whether it is to be measured.
+        self._marked: dict[Placed, bool] = {}
         # Whether something the layout reads changed since it last arranged:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
@@ -144,9 +147,12 @@ class Tree:
         # How deep painting is in recordings it makes to keep: one made
         # inside another keeps nothing of its own.
         self._keeping = 0
+        # Whether elements are being recorded, whose cleanness is settled as each ends.
+        self._recording = False
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
+        self.layout._serve(self)
 
     @property
     def counts(self) -> Counts:
@@ -220,7 +226,8 @@ class Tree:
         """
         mounted = self._mounted
         self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
-        self._unlocated, self._watched, self._painted, self._moving, self._heard = {}, set(), None, {}, {}
+        self._unlocated, self._watched, self._painted, self._moving = {}, set(), None, {}
+        self._heard, self._marked = {}, {}
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._clean, placed._released = False, True
@@ -407,16 +414,35 @@ class Tree:
 
         One that is refused what it follows keeps what it had, and is
         raised; those after it are left for the next time this is asked.
+        Then the elements marked are made not clean, and measured anew.
         """
         busy, self._busy = self._busy, "following"
         try:
             for placed in sorted(self._heard, key=depth):
                 if placed in self._heard:
                     self._caught_up(placed, self._heard.pop(placed))
+            for placed in list(self._marked):
+                self._remade(placed, self._marked.pop(placed))
         finally:
             self._busy = busy
-        if self._stale is _HEARD and not self._heard:
+        if self._stale is _HEARD and not self._heard and not self._marked:
             self._stale = False
+
+    def _remade(self, placed: Placed, measured: bool) -> None:
+        """Has a marked element painted anew, and its content ``measured`` anew first where that was asked."""
+        if measured and placed.element.kind.measured:
+            try:
+                self._measured(placed, True)
+            except BaseException:
+                self._marked[placed] = True
+                raise
+        clean.unclean(placed)
+
+    def _remeasure(self, placed: Placed) -> None:
+        """Marks an element whose content is to be measured anew before the tree next lays out, and runs nothing."""
+        self._marked[placed] = True
+        if not self._stale:
+            self._stale = _HEARD
 
     def _caught_up(self, placed: Placed, heard: dict) -> None:
         """States an element again with what it follows as it is now, where that is not as it was."""
@@ -800,6 +826,7 @@ class Tree:
         self._watched.discard(placed)
         self._moving.pop(placed, None)
         self._unlocated.pop(placed, None)
+        self._marked.pop(placed, None)
         self._offsets.discard(placed)
         placed._clean, placed._released, placed._leaving = False, True, False
         placed._kept = placed._part = placed._past = None
@@ -831,7 +858,7 @@ class Tree:
         """
         if not self._stale:
             return
-        if self._heard:
+        if self._heard or self._marked:
             if self._busy is None:
                 self._catch_up()
         elif self._stale is _HEARD:
@@ -845,7 +872,7 @@ class Tree:
             return
         self._counts.arranged += 1
         # Done while it arranges, so a question asked from inside the layout is not an arrange of its own.
-        self._stale = _HEARD if self._heard else False
+        self._stale = _HEARD if self._heard or self._marked else False
         busy, self._busy = self._busy, "laying out"
         try:
             changed = self.layout.arrange(self._root, self.width, self.height)
@@ -944,7 +971,7 @@ class Tree:
         if self._busy == "painting":
             raise ValueError("a tree is shown inside itself, through the makers that show it: "
                              "a maker cannot be its own input")
-        if self._heard and self._busy is None:
+        if (self._heard or self._marked) and self._busy is None:
             self._catch_up()
         busy, self._busy = self._busy, "painting"
         try:
@@ -972,11 +999,12 @@ class Tree:
             clean.unclean(root)
         graphics = Graphics(self.width, self.height)
         showing = self._showing = self._run.paint(painter, self.width, self.height) if live else None
+        self._recording = True
         try:
             if root is not None:
                 painting.subtree(graphics, root)
         finally:
-            self._showing = None
+            self._showing, self._recording = None, False
         picture = graphics._paint(painter)
         parts = {}
         if showing is not None:

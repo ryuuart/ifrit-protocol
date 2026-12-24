@@ -30,6 +30,7 @@ import math
 import operator
 import re
 from typing import Any, ClassVar, Collection, Iterable, TypeAlias
+from weakref import WeakSet
 
 from sigil import _native
 from sigil import text as typesetting
@@ -62,6 +63,9 @@ class Layout:
     are what :meth:`read` answered for it; its ``element`` is the
     description; its ``children`` and ``parent`` are the mounted tree;
     ``placed.handle`` is the layout's to keep whatever it needs there.
+
+    One that places by something no element states, such as a gap it is made
+    with that may be a signal, says when that changed with :meth:`rearrange`.
     """
 
     #: A dataclass whose fields are the settings an element may state for
@@ -146,6 +150,24 @@ class Layout:
 
     def released(self, placed: Placed) -> None:
         """An element was let go. Everything in it was let go before it."""
+
+    def rearrange(self) -> None:
+        """Has every tree this layout is given to ask it for an arrange before anything's place is next asked.
+
+        The tree asks by itself where what is mounted changed. This is how
+        a layout says that something else it places by did. It only marks,
+        and runs nothing, so it may be what a
+        :class:`~sigil.signals.Watcher` tells::
+
+            def __init__(self, gap):
+                self.gap = Watcher(gap, self.rearrange)     # a signal, read with self.gap.read() in arrange
+        """
+        for tree in vars(self).get("_serves", ()):
+            tree._stale = True
+
+    def _serve(self, tree) -> None:
+        """Takes a tree this layout is given to as one that :meth:`rearrange` is told to, and does not hold it."""
+        vars(self).setdefault("_serves", WeakSet()).add(tree)
 
     def arrange(self, root: Placed, width: float, height: float) -> Iterable[Placed] | None:
         """Gives ``root`` and every element in it a :class:`Place`, as ``placed.place``, on a surface this size.

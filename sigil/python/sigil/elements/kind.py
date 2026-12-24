@@ -39,7 +39,7 @@ from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.geometry import Transform
 from sigil.painter import Painter, extent
-from . import breaks, clean
+from . import breaks
 from . import columns as columned
 from . import lettering
 from . import paint as painting
@@ -147,7 +147,9 @@ class Kind:
         stands beside it is still kept. A measured kind that says so is
         asked :meth:`depends` at every render and paint too. The canvas is
         one: its function is called each time it is painted, and may draw
-        otherwise each time.
+        otherwise each time. A kind that is told when what it reads changed
+        need not say so: it has the element painted again only then, with
+        ``placed.repaint()``, or measured again with ``placed.remeasure()``.
         """
         return False
 
@@ -368,7 +370,7 @@ class _Text(Kind):
         """
         if placed.state.get(_MEASURED) != extent:
             placed.state[_MEASURED] = extent
-            clean.unclean(placed)
+            placed.repaint()
 
     def measure(self, placed: Placed, known_width: float | None, known_height: float | None,
                 width: float, height: float) -> tuple[float, float]:

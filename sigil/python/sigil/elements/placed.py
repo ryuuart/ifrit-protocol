@@ -119,7 +119,7 @@ class Placed:
     #: What the element's kind last said its content's size depends on.
     depends: Any
     #: The kind's own workings for this element, emptied when
-    #: :attr:`depends` changes.
+    #: :attr:`depends` changes and when :meth:`remeasure` is asked for.
     state: dict[Any, Any]
     #: The layout's own: whatever it keeps for this element.
     handle: Any
@@ -345,6 +345,34 @@ class Placed:
         and leaves it out to replace it.
         """
         self._tree._paint_own(self, graphics)
+
+    def repaint(self) -> None:
+        """Has the element painted anew the next time the tree is painted, and what it is in with it.
+
+        A tree paints again what it recorded of an element while nothing the
+        element states or holds changes. This is how whatever its painting
+        reads besides says that it is another now, such as a kind, or a
+        layout that has it set its content otherwise. It only marks, and
+        runs nothing, so it may be what a :class:`~sigil.signals.Watcher`
+        tells. Asked while the tree is painted, it is of the next painting.
+        Of an element no longer mounted it is nothing.
+        """
+        if self._tree._recording:
+            # Whether the one being recorded is clean is settled once it is.
+            if not self._released:
+                self._tree._marked.setdefault(self, False)
+        else:
+            clean.unclean(self)
+
+    def remeasure(self) -> None:
+        """Has the size of the element's content asked of its kind anew before the tree next lays out, and it painted anew.
+
+        :attr:`state` is emptied first, as when what the kind's ``depends``
+        answers changed. As :meth:`repaint` it only marks, and is nothing of
+        an element no longer mounted.
+        """
+        if not self._released:
+            self._tree._remeasure(self)
 
     def __repr__(self) -> str:
         return f"<placed {self.element!r}>"

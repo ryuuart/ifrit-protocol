@@ -12,7 +12,7 @@ import sigil
 from sigil import Session, _native, sketch, world
 from sigil.elements import (PAINT, BoxLayout, BoxSettings, Element, Kind, Layout, Place, Shadow, Stroke, Tree, box,
                             canvas, image, row, rule, span, text, var)
-from sigil.signals import computed, signal
+from sigil.signals import Watcher, computed, signal
 
 from conftest import GAUGE, Lamp, pixels
 from test_random_trees import Description, Stacked
@@ -632,6 +632,140 @@ def test_a_layout_of_a_sketchs_own_is_told_of_a_changed_setting_as_of_one_set():
         assert tree.bounds("card")[0] == 30
         told.append(layout.told)
     assert told[0] == told[1]
+
+
+# -- a value that a kind or a layout follows itself -------------------------------
+
+
+class Followed(Kind):
+    """A bar as long as a value no element states, which the kind follows for each element it is painted in."""
+
+    name = "bar"
+
+    def __init__(self, level, measured=False):
+        self.level, self.measured, self.painted = level, measured, 0
+
+    def now(self, placed):
+        if "level" not in placed.state:
+            placed.state["level"] = Watcher(self.level, placed.remeasure if self.measured else placed.repaint)
+        return placed.state["level"].read()
+
+    def measure(self, placed, known_width, known_height, width, height):
+        return (self.now(placed), 10)
+
+    def paint(self, graphics, placed):
+        self.painted += 1
+        graphics.no_stroke()
+        graphics.fill("#ff0000")
+        graphics.rect(0, 0, self.now(placed), 10)
+
+
+class Lanes(Layout):
+    """Each element across from the one before it by a gap that no element states."""
+
+    def __init__(self, gap):
+        self.gap = Watcher(gap, self.rearrange)
+
+    def arrange(self, root, width, height):
+        root.place, gap = Place(0, 0, width, height), self.gap.read()
+        for index, outermost in enumerate(root.children):
+            outermost.place = Place(index * gap, 0, 5, 5)
+
+
+def test_a_kind_that_follows_a_value_has_its_element_painted_again_when_it_changes_and_not_otherwise():
+    level = signal(5)
+    kind = Followed(level)
+    tree = shown(box(Element(kind, height=10), box(height=5, fill="#0000ff")))
+    assert tree.paint() is tree.paint() and kind.painted == 1
+    assert moved(tree, lambda: level.set(20)) == (0, 0) and kind.painted == 2
+    assert same_as(tree, box(Element(Followed(signal(20)), height=10), box(height=5, fill="#0000ff")))
+    level.set(8)
+    level.set(9)
+    assert same_as(tree, box(Element(Followed(signal(9)), height=10), box(height=5, fill="#0000ff")))
+
+
+def test_a_measured_kind_that_follows_a_value_is_measured_again_when_it_changes():
+    level = signal(5)
+    tree = shown(row(Element(Followed(level, True), key="bar"), box(key="next", width=3, height=3, fill="#0000ff")))
+    assert tree.bounds("next")[0] == 5
+    assert moved(tree, lambda: level.set(20)) == (0, 1)
+    assert tree.bounds("bar") == (0, 0, 20, 10) and tree.bounds("next")[0] == 20
+    assert same_as(tree, row(Element(Followed(signal(20), True)), box(width=3, height=3, fill="#0000ff")))
+    level.set(7)
+    assert tree.bounds("next")[0] == 7
+
+
+def test_a_layout_that_follows_a_value_places_anew_when_it_changes_in_every_tree_it_is_given_to():
+    gap = signal(6)
+    layout = Lanes(gap)
+    trees = [shown([box(key="a"), box(key="b", fill="#ff0000")], layout=layout) for _ in range(2)]
+    assert [tree.bounds("b")[0] for tree in trees] == [6, 6]
+    for tree in trees:
+        assert moved(tree, lambda: gap.set(gap.peek() + 6)) == (0, 1)
+        assert same_as(tree, [box(), box(fill="#ff0000")], layout=Lanes(signal(gap.peek())))
+    assert moved(trees[0], lambda: None) == (0, 0)
+
+
+def test_a_layout_does_not_keep_a_tree_it_was_given_to():
+    layout = Lanes(signal(6))
+    gone = weakref.ref(shown(box(), layout=layout))
+    gc.collect()
+    assert gone() is None
+    layout.rearrange()
+
+
+def test_an_element_asked_to_be_painted_again_while_it_is_painted_is_at_the_next_painting():
+    level = signal(5)
+
+    class Written(Followed):
+        """A bar whose value is written once more as it is painted."""
+
+        def paint(self, graphics, placed):
+            super().paint(graphics, placed)
+            level.set(20)
+
+    kind = Written(level)
+    tree = shown(Element(kind, height=10))
+    tree.paint()
+    assert same_as(tree, box(box(width=20, height=10, fill="#ff0000"))) and kind.painted == 2
+    assert tree.paint() is tree.paint() and kind.painted == 2
+
+
+def test_an_element_no_longer_mounted_is_asked_nothing():
+    level = signal(5)
+    for measured in (False, True):
+        tree = shown(box(Element(Followed(level, measured), key="bar", height=10)))
+        tree.paint()
+        bar = tree.find("bar")
+        tree.render(box())
+        assert moved(tree, lambda: level.set(level.peek() + 1)) == (0, 0)
+        bar.repaint()
+        bar.remeasure()
+        assert moved(tree, lambda: None) == (0, 0)
+
+
+def test_a_kind_that_raises_as_it_is_measured_anew_is_asked_again():
+    class Counted(Kind):
+        name = "counted"
+        measured = True
+        size = 5
+
+        def depends(self, placed):
+            return 10 // self.size
+
+        def measure(self, placed, *room):
+            return (self.size, 5)
+
+    kind = Counted()
+    tree = shown(row(Element(kind, key="counted")))
+    assert tree.bounds("counted")[2] == 5
+    kind.size = 0
+    tree.find("counted").remeasure()
+    for ask in (tree.paint, tree.lay_out):
+        with pytest.raises(ZeroDivisionError):
+            ask()
+    kind.size = 8
+    assert tree.bounds("counted")[2] == 8
 
 
 # -- kept equals fresh ---------------------------------------------------------------

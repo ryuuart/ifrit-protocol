@@ -541,9 +541,11 @@ class Computed(Generic[Answer]):
 class Watcher(Generic[Answer]):
     """Follows one signal or computed for something that is neither, and is told when to read it again.
 
-    This is the door for a plug-in: whatever keeps a drawing, a layout or a
-    message worked out from a value follows the value through a watcher, as
-    the element tree follows those in a description::
+    This is the door for a plug-in: whatever keeps something worked out from
+    a value follows the value through a watcher, as the element tree follows
+    those in a description. A layout of elements has the watcher tell its
+    ``rearrange``, and a kind of element ``placed.repaint`` or
+    ``placed.remeasure``. Whatever keeps its own marks its own::
 
         class Printed:
             # What a value reads as, worked out again only after it changed.

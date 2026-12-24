@@ -18,7 +18,7 @@ the first one does, and a kept tree comes to what a new one comes to.
 
 from __future__ import annotations
 
-from . import clean, standoff
+from . import standoff
 from .columns import Area
 from .containing import _position
 from .floats import Floats, side
@@ -147,13 +147,13 @@ class Flows:
     @staticmethod
     def _repaint(thread: Thread) -> None:
         for region in thread.regions:
-            clean.unclean(region)
+            region.repaint()
 
     def _anew(self, placed) -> None:
         """A text is to be set again, as it is, in another room."""
         placed.state.pop("settings", None)
         placed.state.pop(SETTINGS, None)
-        clean.unclean(placed)
+        placed.repaint()
         self._remeasure(placed)
 
     def before(self, root) -> None:
@@ -181,7 +181,7 @@ class Flows:
         """Has every text painted anew whose room or place in a thread is not the one it was last painted with."""
         for text in self._areas.keys() | self._painted.keys():
             if self._areas.get(text) != self._painted.get(text):
-                clean.unclean(text)
+                text.repaint()
         self._painted = dict(self._areas)
         for thread in self._threads.values():
             if thread.moved():
@@ -214,7 +214,7 @@ class Flows:
             left = self._left.pop(placed)
             if placed.state.get(THREAD, (None,))[0] is left:
                 del placed.state[THREAD]
-                clean.unclean(placed)
+                placed.repaint()
                 self._remeasure(placed)
         for placed in leaving:
             shown = placed.state.get(THREAD)
@@ -235,7 +235,7 @@ class Flows:
                 for index, region in enumerate(shown):
                     region.state[THREAD] = (thread, index)
                     self._remeasure(region)
-                    clean.unclean(region)
+                    region.repaint()
             threads[name] = thread
         for thread in self._threads.values():
             self._disband(thread)
@@ -246,7 +246,7 @@ class Flows:
         for region in thread.regions:
             if not region._released and region.state.get(THREAD, (None,))[0] is thread:
                 del region.state[THREAD]
-                clean.unclean(region)
+                region.repaint()
                 self._remeasure(region)
 
     # -- where it stands --------------------------------------------------

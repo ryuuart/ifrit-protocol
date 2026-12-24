@@ -836,7 +836,9 @@ write that may have changed the value it calls `tell()`, once, and not again
 until it has been read again. `tell` is called inside the write, so it only
 marks something of its own and runs nothing an author wrote; a read or a
 write of a signal in it is refused. `close()` ends it, and one that is let go
-of is closed.
+of is closed. A layout and a kind of elements follow a value so as well, and
+have the tree marked by what `tell` is given: `layout.rearrange`,
+`placed.repaint` or `placed.remeasure`, which *Components* tells of.
 
 ## Components: `sigil.elements`
 
@@ -1882,6 +1884,36 @@ answers what is not a placed element, which is refused naming the layout
 and what it gave. Every element is worked out on the surface after that,
 so the next answer need not repeat what the failed one had placed.
 
+A layout that places by something no element states, such as a gap it is
+made with, says when that is another with its own `rearrange()`: every tree
+it was given to asks it for an arrange before anything's place is next
+asked. It only marks, and runs nothing, so it is what the watcher of a
+signal tells:
+
+```python
+from sigil.elements import Layout, Place, Tree, box
+from sigil.signals import Watcher, signal
+
+class Lanes(Layout):
+    """Each element across from the one before it by a gap, a signal or a computed."""
+
+    def __init__(self, gap):
+        self.gap = Watcher(gap, self.rearrange)
+
+    def arrange(self, root, width, height):
+        root.place = Place(0, 0, width, height)
+        gap = self.gap.read()
+        for index, child in enumerate(root.children):
+            child.place = Place(index * gap, 0, 20, 20)
+
+gap = signal(30)
+tree = Tree(480, 180, layout=Lanes(gap))
+tree.render([box(fill="#58a6ff"), box(key="second", fill="#58a6ff")])
+assert tree.bounds("second")[0] == 30
+gap.set(50)
+assert tree.bounds("second")[0] == 50
+```
+
 A layout that places by another rule (a ring, a packing, a solver of
 constraints, positions read from data) is a class with an `arrange` of
 its own, and its vocabulary is its own too. Its `Settings` is a dataclass
@@ -2049,6 +2081,43 @@ METER = Meter()
 def meter(level, **declared):
     return Element(METER, level=level, **declared)
 ```
+
+A kind that is told when what it reads changed need not be volatile, and is
+painted only then: `placed.repaint()` has the element painted again at the
+tree's next painting, and `placed.remeasure()` has its content measured again
+as well, with `placed.state` emptied first. Both only mark, and run nothing.
+So a kind follows a value that no element states through a watcher for each
+element, kept in `placed.state` and made in `paint`, or in `measure` for one
+that is `measured`:
+
+```python
+from sigil.elements import Element, Kind, Tree
+from sigil.signals import Watcher, signal
+
+loudness = signal(0.2)
+
+class Loudness(Kind):
+    """A bar as long as how loud it is now, whatever element it is."""
+
+    name = "loudness"
+
+    def paint(self, graphics, placed):
+        if "loudness" not in placed.state:
+            placed.state["loudness"] = Watcher(loudness, placed.repaint)
+        x, y, width, height = placed.inner
+        graphics.no_stroke()
+        graphics.rect(x, y, width * placed.state["loudness"].read(), height)
+
+tree = Tree(480, 180)
+tree.render(Element(Loudness(), height=8))
+still = tree.paint()
+assert tree.paint() is still
+loudness.set(0.9)
+assert tree.paint() is not still
+```
+
+Where the element can be given the value, a signal given for a name the kind
+declares does the same with nothing to follow.
 
 A kind may show another tree or a page laid out in whatever room the element
 comes to, where an `image` stretches it from the size it has. A frame paints
