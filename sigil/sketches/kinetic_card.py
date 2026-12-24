@@ -9,18 +9,26 @@ and change which letter goes when.
 
 EDIT THESE FIRST
   PERIOD: seconds from one start of every cascade to the next.
-  CASCADE: how long a letter's beat lasts, and how far each is behind the one before.
-  rise, slide, pop, spin, scatter: where a letter comes from, and the curve it comes home on.
+  STEP, DURATION: how far each letter is behind the one before, and how long its beat lasts.
+  rise, slide, pop, spin_in, scatter: where a letter comes from, and the curve it comes home on.
+  ACROSS, DOWN, LEAN: the seeds of a scatter. Another number is another scatter.
   PALE, ACCENT: the colours a tint runs between. The meters are in ACCENT.
 """
 
-from sigil import color, glyphs, kit, motion, sketch
-from sigil.elements import box, paint, row, rule, span, text
-from sigil.glyphs import Move, enter, jitter, wave
+import math
+
+from sigil import color, glyphs, kit, motion, sketch, text as typeset
+from sigil.elements import box, paint, row, rule, text
+from sigil.glyphs import Move, enter
 
 PERIOD = 3
-CASCADE = dict(each="110ms", duration="620ms")
+STEP, DURATION = "110ms", "620ms"
+SIZE = 29
 PALE, ACCENT = "rgb(46 23 15)", "rgb(250 92 64)"
+ACROSS, DOWN, LEAN = 7097110, 4232154, 3260158
+
+# The face of the word whose grade is swept. Its drawing for size 20 is a little wider than the one it has for this.
+GRADED = dict(font_family=".SF NS, SF Pro", font_weight=500, font_size=SIZE, letter_spacing=1.5)
 GRADES = 400, 1000
 
 STYLESHEET = [
@@ -35,48 +43,86 @@ STYLESHEET = [
     rule(".hairline", display="none"),  # The one that follows a heading; the stage's own two stay.
     rule(".content, .section", gap=26),
     rule(".specimen", height=100, padding=(22, 4)),
-    rule(".word", font_family="Helvetica Neue, Inter, Arial", font_weight=700, font_size=29, letter_spacing=1.5),
-    rule(".graded", font_family=".SF NS, SF Pro", font_weight=500),
+    rule(".word", font_family="Helvetica Neue, Inter, Arial", font_weight=700, font_size=SIZE, letter_spacing=1.5),
 ]
 
 
-# The moves. Each is told how far a letter is through its beat, from 0 to 1.
+# The moves. Each is told a letter's index and how far the letter is through
+# its beat, from 0 to 1, and answers what the letter is drawn with. A ``fade``
+# is the share of its beat a letter takes to become opaque.
 
 
-def rise(beat, distance):
-    return enter(0, beat, Move((0, distance)), duration=1)
+def rise(distance):
+    return lambda index, beat: dict(move=enter(0, beat, Move((0, distance)), duration=1))
 
 
-def slide(beat, distance):
-    return enter(0, beat, Move((distance, 0)), duration=1, easing="cubic-out", fade=0.59)
+def slide(distance):
+    return lambda index, beat: dict(
+        move=enter(0, beat, Move((distance, 0)), duration=1, easing="cubic-out", fade=1 / 1.7))
 
 
-def pop(beat, scale):
-    return enter(0, beat, Move(scale=scale), duration=1, easing="back-out", fade=0.45)
+def pop(scale):
+    return lambda index, beat: dict(move=enter(0, beat, Move(scale=scale), duration=1, easing="back-out", fade=1 / 2.2))
 
 
-def spin(beat, angle, distance):
-    return enter(0, beat, Move((0, distance), rotate=angle), duration=1, easing="cubic-out", fade=0.59)
+def spin_in(degrees, distance):
+    start = Move((0, distance), rotate=math.radians(degrees))
+    return lambda index, beat: dict(move=enter(0, beat, start, duration=1, easing="cubic-out", fade=1 / 1.7))
 
 
-def scatter(index, beat, reach):
-    start = jitter(index, 0, Move((reach, reach), rotate="24deg"))
-    return enter(0, beat, start, duration=1, easing="cubic-out", fade=0.59)
+def scatter(reach=40, lean=24):
+    """From anywhere within ``reach`` units, leaning up to ``lean`` degrees either way."""
+    def move(index, beat):
+        across, down = (motion.random(index, -reach, reach, seed=seed) for seed in (ACROSS, DOWN))
+        start = Move((across, down), rotate=math.radians(motion.random(index, -lean, lean, seed=LEAN)))
+        return dict(move=enter(0, beat, start, duration=1, easing="cubic-out", fade=1 / 1.7))
+    return move
 
 
-def appear(beat):
-    return Move(opacity=float(beat >= 0.5))
+def type_on():
+    return lambda index, beat: dict(move=Move(opacity=float(beat >= 0.5)))
 
 
-def tint(beat):
-    return color.mix(PALE, ACCENT, motion.smoothstep(0, 1, beat), "srgb")
+def tint(start=PALE, rest=ACCENT):
+    """Up to ``rest``, the colour the word is set in, from a darker one: a tint multiplies, and so only darkens."""
+    share = [dark / bright for dark, bright in zip(color.rgba(start)[:3], color.rgba(rest))]
+    return lambda index, beat: dict(tint=motion.lerp(share, [1, 1, 1], motion.smoothstep(0, 1, beat)))
 
 
-# The words, and what stands round them.
+def wave_loop(reach, lag):
+    """A swing of ``reach`` ems once a beat, each letter ``lag`` radians behind the one before."""
+    return lambda index, beat: dict(move=glyphs.wave(index, beat, Move((0, reach * SIZE)), each=lag / math.tau))
+
+
+def mix(first, second):
+    return lambda index, beat: first(index, beat) | second(index, beat)
+
+
+# The schedules, and the words with what stands round them.
+
+
+def stagger(each, *, origin="first", easing="linear"):
+    """When each of a number of letters sets out, their delays bent by an ``easing`` that keeps the last."""
+    def delays(count):
+        even = [motion.stagger(index, each, count=count, origin=origin) for index in range(count)]
+        last = max(even) or 1.0
+        return [last * motion.ease(easing)(delay / last) for delay in even]
+    return delays
+
+
+def cascade(phase, word, delays):
+    """How far each letter of a word is through its beat, where the whole word takes the clock's one turn."""
+    count = len(word.replace(" ", ""))
+    each = delays(count)
+    return [motion.beat(phase, index, count, each=each, duration=DURATION) for index in range(count)]
 
 
 def meter(beats):
-    """A bar under every letter where it rests, as full as the letter's beat."""
+    """A bar under every letter where it rests, as full as the letter's beat.
+
+    The kit's meter shows one share, and nothing stock draws a schedule
+    against the letters it moves, so this stands in for that piece.
+    """
     def draw(graphics, placed):
         x, y, *_ = placed.inner
         graphics.no_stroke()
@@ -88,38 +134,42 @@ def meter(beats):
     return draw
 
 
-def cell(word, beats, *letters, code, caption, **declared):
+def cell(word, beats, *, letters=paint.content, code, caption, **declared):
     """A word's name and the call that moves it, over its letters, their meter and a remark."""
-    lettering = text(*letters, paint=[paint.content, meter(beats)], **declared)
+    lettering = text(word, paint=[letters, meter(beats)], **declared)
     return kit.figure(box(lettering, classes="specimen"), label=word, code=code, caption=caption)
 
 
-def cascade(phase, word, **schedule):
-    """How far each letter of a word is through its beat, where the whole word takes the clock's one turn."""
-    count = len(word.replace(" ", ""))
-    return [motion.beat(phase, index, count, **CASCADE | schedule) for index in range(count)]
-
-
-def specimen(phase, word, move, caption, *, fill=lambda beat: None, code=None, **schedule):
-    """A word whose letters each make a ``move``, by their index and their beat, in a ``fill`` by their beat."""
-    beats = cascade(phase, word, **schedule)
+def specimen(phase, word, move, caption, *, schedule=None, **declared):
+    """A word whose letters each make a ``move``, under the call for it, or for its ``schedule`` where it has one."""
+    beats = cascade(phase, word, schedule() if schedule else stagger(STEP))
+    made = move()
 
     def posed(piece):
-        beat = beats[piece.index]
-        return dict(move=move(piece.index, beat), fill=fill(beat), transform_origin="baseline")
+        return dict(made(piece.index, beats[piece.index]), transform_origin="baseline")
 
-    return cell(word, beats, word, move=posed, classes="word", code=code or kit.source(move), caption=caption)
+    return cell(word, beats, move=posed, classes="word", code=kit.source(schedule or move), caption=caption, **declared)
 
 
 def graded(phase, word, caption):
-    """A word with every letter in a grade of its own, which is weight that takes no more room."""
-    beats = cascade(phase, word)
-    turns = iter(beats)
-    # The drawing for size 20 is a little wider and more open than the one the face has for this size.
-    letters = [span(letter, font_variation_settings=f'"opsz" 20, "GRAD" {motion.lerp(*GRADES, next(turns)):.0f}')
-               if letter != " " else letter for letter in word]
-    return cell(word, beats, *letters, classes="word graded", code="GRAD axis · {} → {}".format(*GRADES),
-                caption=caption)
+    """A word with every letter in a grade of its own, which is weight that takes no more room.
+
+    A piece of a text is drawn in the face the text was set in, so each
+    letter is set again in its own grade and drawn where the word has it.
+    """
+    beats = cascade(phase, word, stagger(STEP))
+
+    def letters(graphics, placed):
+        x, y, *_ = placed.inner
+        graphics.fill(placed.color)
+        for piece, beat in zip(glyphs.split(placed.text), beats):
+            glyph = piece.glyphs[0]
+            axes = f'"opsz" 20, "GRAD" {motion.lerp(*GRADES, beat):.0f}'
+            letter = typeset.layout(word[glyph.character], font_variation_settings=axes, **GRADED)
+            graphics.text(letter, x + glyph.x, y + glyph.y)
+
+    return cell(word, beats, letters=letters, code="GRAD axis · {} → {}".format(*GRADES), caption=caption,
+                font_variation_settings='"opsz" 20', **GRADED)
 
 
 @sketch(size=(1180, 1180), capture_at=PERIOD / 2, tags=("Typography/Effects", "Motion/Transitions"))
@@ -128,53 +178,47 @@ class KineticCard:
         phase = motion.loop(self.context.clock.time, PERIOD)
         return kit.stage(
             kit.section("01 / MOVE THE GLYPHS", kit.comparison(
-                specimen(phase, "RISE", lambda index, beat: rise(beat, 26),
-                         "up from below, fading in over the first third of its beat"),
-                specimen(phase, "SLIDE", lambda index, beat: slide(beat, -32),
-                         "in from the side; negative is from the left"),
-                specimen(phase, "POP", lambda index, beat: pop(beat, 0.35), "scale overshoot — back-out"),
-                specimen(phase, "SPIN IN", lambda index, beat: spin(beat, "70deg", 14),
+                specimen(phase, "RISE", lambda: rise(26), "up from below, fading in over the first third of its beat"),
+                specimen(phase, "SLIDE", lambda: slide(-32), "in from the side; negative is from the left"),
+                specimen(phase, "POP", lambda: pop(0.35), "scale overshoot — back.out(1.7)"),
+                specimen(phase, "SPIN IN", lambda: spin_in(70, 14),
                          "a tumble: rotation and a rise, eased out together"),
-                specimen(phase, "SCATTER", lambda index, beat: scatter(index, beat, 40),
-                         "each glyph from its own seeded offset and lean"),
+                specimen(phase, "SCATTER", lambda: scatter(40, 24), "each glyph from its own seeded offset and lean"),
                 gap=17,
             )),
             kit.section("02 / KEEP THE PEN POSITIONS", kit.comparison(
-                specimen(phase, "TYPE ON", lambda index, beat: appear(beat),
+                specimen(phase, "TYPE ON", lambda: type_on(),
                          "absent, then simply there — coverage only, no displacement"),
-                graded(phase, "AXIS SWEEP", "a grade swept letter by letter; advances hold, so nothing moves"),
-                specimen(phase, "TINT", lambda index, beat: Move(), fill=tint, code="tint(beat)",
-                         caption="nothing but colour: a letter comes up out of the pale one as its beat runs, and "
-                                 "rests in the accent"),
+                graded(phase, "AXIS SWEEP", "a grade swept at draw time; advance-invariant, so nothing moves"),
+                specimen(phase, "TINT", lambda: tint(PALE, ACCENT),
+                         "the element is set in the destination and the effect multiplies down to the origin",
+                         color=ACCENT),
                 gap=24,
             )),
             kit.section("03 / KEEP MOVING", row(
-                specimen(phase, "WAVE LOOP", lambda index, beat: wave(index, beat, Move((0, 2.9)), each=0.08),
-                         "the one that never lands: a loop read through the same beats, so a full meter is no rest")
+                specimen(phase, "WAVE LOOP", lambda: wave_loop(0.10, 0.5),
+                         "the one that never lands: a loop on the same wrapping phase, so its meter never fills")
                 .replace(width=340),
                 kit.section(
                     "READING THE CASCADE",
                     text("A full meter means that glyph has completed its beat. A partial meter marks a glyph in "
                          "motion; an empty one is still waiting.", classes="caption"),
-                    text("The wave reads its beat as a loop. It changes neither the entrance schedule nor the "
+                    text("The wave reads the shared clock as a loop. It changes neither the entrance schedule nor the "
                          "positions chosen by paragraph layout.", classes="caption"),
                     width=440, gap=16,
                 ),
                 gap=28,
             )),
             kit.section("04 / MIX, THEN CHANGE WHO STARTS", kit.comparison(
-                specimen(phase, "MIX", lambda index, beat: scatter(index, beat, 40),
-                         "both at the same local time: the letter comes home as its colour comes up",
-                         fill=tint, code="scatter and tint"),
-                specimen(phase, "BACKWARD", lambda index, beat: scatter(index, beat, 40),
-                         "the final glyph starts first; the cascade runs backward",
-                         code='origin="last"', origin="last"),
-                specimen(phase, "EDGES", lambda index, beat: scatter(index, beat, 40),
-                         "both ends start together and meet in the middle",
-                         code='origin="edges"', origin="edges"),
-                specimen(phase, "EASED", lambda index, beat: scatter(index, beat, 40),
+                specimen(phase, "MIX", lambda: mix(scatter(), tint()),
+                         "both at the same local time: the offset adds, the colour multiplies", color=ACCENT),
+                specimen(phase, "BACKWARD", scatter, "the final glyph starts first; the cascade runs backward",
+                         schedule=lambda: stagger(STEP, origin="last")),
+                specimen(phase, "EDGES", scatter, "both ends start together and meet in the middle",
+                         schedule=lambda: stagger(STEP, origin="edges")),
+                specimen(phase, "EASED", scatter,
                          "the delays crowd early and spread late; each motion is unchanged",
-                         code="each=[0.44 * share**2, …]", each=[0.44 * (index / 4)**2 for index in range(5)]),
+                         schedule=lambda: stagger(STEP, easing="quad-in")),
                 gap=22,
             )),
             title="A vocabulary of moving type",
