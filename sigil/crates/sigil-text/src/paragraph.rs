@@ -598,7 +598,8 @@ pub struct Paragraph {
     /// [`Layout::overflow`] says where it starts.
     pub max_lines: Option<usize>,
     /// What stands at the end of the text that is set when not all of it
-    /// is: the last of the text gives way until this fits after it.
+    /// is, or when its last line stands past the edge: the last of the text
+    /// gives way until this fits after it.
     pub ellipsis: Option<String>,
     /// Which way lines run and stack. For vertical text `width` is how
     /// long a column may be, and the layout's lines are its columns.

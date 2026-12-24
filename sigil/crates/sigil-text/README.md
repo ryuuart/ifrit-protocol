@@ -628,7 +628,9 @@ and `Layout::overflow` is the byte the unset text starts at, as it is
 when a flow runs out of room.
 
 `Paragraph::ellipsis` is what stands at the end of the text that is set
-when not all of it is, for either reason. The end of the text gives way a
+when not all of it is, for either reason, and where its last line stands past the
+edge for want of a place to break, as a label of one line under `Nowrap` does.
+The end of the text gives way a
 character at a time, a letter with its marks, a flag or a family of emoji
 going whole, and white space before the cut with it, until the ellipsis fits
 after what is left and every line stands within the width;
@@ -894,6 +896,9 @@ crate's `src/installed.rs`.
   text they are set beside, and no initial goes by the height of the letters of
   a script that hangs from its line, as CSS's `initial-letter-align: hanging` has
   it.
+- An ellipsis stands at the end of the text and nowhere else. A line past the
+  edge that others come after is left so, where CSS's `text-overflow` ends each
+  such line in one.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - A line of a text with stops of its own holds no more for the

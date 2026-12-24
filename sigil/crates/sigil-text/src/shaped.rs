@@ -704,7 +704,8 @@ impl ShapedParagraph {
     /// broken decides the size too, and is not guessed at: text that is
     /// justified, wrapped by breaks chosen over the whole of it, with marks
     /// that hang, with room between its lines or paragraphs, cut back to its
-    /// letters, in columns, with an initial letter, of more lines than it may have, with letters
+    /// letters, in columns, with an initial letter, of more lines than it may have, with an
+    /// ellipsis and a line past the edge, with letters
     /// kerned by their outlines or narrowed, or with hyphens or full-width marks that are
     /// not at the end of a line what its face shapes there.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
