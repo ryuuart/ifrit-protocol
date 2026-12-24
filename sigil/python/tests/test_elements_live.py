@@ -524,6 +524,33 @@ def test_a_value_an_element_cannot_take_is_refused_when_it_is_stated_and_leaves_
         tree.update(1)
 
 
+def test_what_a_kind_of_a_sketchs_own_cannot_show_is_refused_as_what_an_image_cannot():
+    class Swatch(Kind):
+        name = "swatch"
+
+        def check_content(self, content):
+            if not isinstance(content, str):
+                raise TypeError(f"swatch shows the name of a colour, not {content!r}")
+
+        def paint(self, graphics, placed):
+            graphics.no_stroke()
+            graphics.fill(placed.shows)
+            graphics.rect(0, 0, 5, 5)
+
+    swatch, shows = Swatch(), signal("red")
+    tree = shown(Element(swatch, content=shows, key="swatch", height=10))
+    before = pixels(tree)
+    shows.set(4)
+    with pytest.raises(TypeError, match="key='swatch'.*'content' follows.*swatch shows the name of a colour, not 4"):
+        tree.paint()
+    assert pixels(tree) == before
+    shows.set("blue")
+    assert same_as(tree, Element(swatch, content="blue", height=10))
+    for written in (lambda: Element(swatch, content=4), lambda: tree.find("swatch").set(content=4)):
+        with pytest.raises(TypeError, match="^swatch shows the name of a colour, not 4"):
+            written()
+
+
 def test_one_value_refused_does_not_keep_another_from_showing():
     fill, width = signal("#ff0000"), signal(10)
     tree = shown(box(key="card", fill=fill, width=width, height=10))

@@ -102,6 +102,8 @@ class Element:
         follows = content is not None and _is_live(content)
         if follows:
             content = held(content)
+        elif content is not None:
+            kind.check_content(content)
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
                    paint, key, layout, classes, sheet)
@@ -157,7 +159,7 @@ class Element:
                                 f"what is in it is its children, which are given where it is described, or changed "
                                 f"one by one with their own placed.set")
             if not _is_live(content):
-                _shows(self.kind, content)
+                self.kind.check_content(content)
         classes = declared.pop("classes", self.classes)
         sheet = declared.pop("sheet", self.sheet)
         if _SEVERAL.isdisjoint(declared) or not any(map(following.holds, declared.values())):
@@ -168,10 +170,14 @@ class Element:
         if layout is not None:
             layout = without(layout, {each for name, value in declared.items() if value is None
                                       for each in covering.covered(name)})
-        restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
-                           content=self.content if content is None else content, layout=layout,
-                           classes=classes, sheet=sheet, options=self.options,
-                           **{**covering.without(self._declared, declared), **declared})
+        # What it showed before was checked where it was given.
+        shows = self.content if content is None else content
+        follows = shows is not None and _is_live(shows)
+        restated = _described(_new(Element), self.kind, self.children, held(shows) if follows else shows, self.options,
+                              {**covering.without(self._declared, declared), **declared}, self.painters, self.key,
+                              layout, classes, sheet)
+        if follows:
+            _following(restated)
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(restated, "options", self.options)
         return restated
@@ -325,7 +331,7 @@ class _Following(_Made):
             content = (spans if isinstance(content, Span) else following).bound(content, values)
             if self.kind is TEXT:
                 content = _worded(content if isinstance(content, Span) else Span(content))
-            _shows(self.kind, content)
+            self.kind.check_content(content)
         present = _described(_new(Element), self.kind, self.children, content, self.options,
                              {name: following.bound(value, values) for name, value in self._declared.items()},
                              self.painters, self.key, self._typed, _named(self.classes, values), self.sheet)
@@ -349,14 +355,6 @@ def _following(element: Element) -> Element:
 def _is_live(content) -> bool:
     """Whether what an element shows is a signal or a computed, or text, a list or a dictionary with one in it."""
     return content._follows if content.__class__ is Span else following.holds(content)
-
-
-def _shows(kind: Kind, content) -> None:
-    """Refuses content that an element of one of the package's own kinds cannot show."""
-    if kind is IMAGE:
-        IMAGE.natural(content)
-    elif kind is CANVAS and not callable(content):
-        raise TypeError("canvas takes a function of a graphics")
 
 
 def _named(classes, values: Mapping):
@@ -711,8 +709,7 @@ def canvas(draw: Callable, *, paint: Step | Sequence[Step] | None = None, **decl
     """
     if draw.__class__ in following.LIVE:
         return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint))
-    if not callable(draw):
-        raise TypeError("canvas takes a function of a graphics")
+    CANVAS.check_content(draw)
     return _described(_new(Element), CANVAS, None, draw, None, declared, paint)
 
 
@@ -731,7 +728,7 @@ def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> 
     """
     if source.__class__ in following.LIVE:
         return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint))
-    IMAGE.natural(source)
+    IMAGE.check_content(source)
     return _described(_new(Element), IMAGE, None, source, None, declared, paint)
 
 

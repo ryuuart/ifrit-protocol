@@ -2051,7 +2051,10 @@ are rounded to whole units after its content is measured, so the room
 asked for, as text breaks into another line, has two ways round that:
 `measure` answers whole units, each rounded up with `math.ceil`, or it keeps
 in `placed.state` what it worked out for the room it was told last, and
-`paint` draws that. What a kind
+`paint` draws that. `check_content(content)` refuses, by raising, what an
+element of the kind cannot show: it is asked where `content` is written, and
+of each value of a signal given for it, so that a wrong one is refused once,
+naming the element and the signal, and the element keeps what it showed. What a kind
 raises in one of its methods is what the sketch reads. Fonts set one text at
 a time, so laying a tree out from inside the setting of another text, as
 from the `band` of a flow, raises `RuntimeError`. The box, text, canvas and
@@ -2350,7 +2353,8 @@ leaves follows nothing from then on, and shows what it showed while its
 element, the declaration and the signal named, and so is a computed whose
 function raises. The error comes out of what asked: the paint, `tree.bounds`,
 `tree.update`. The element keeps the value it had, and the next change is
-read as any other.
+read as any other. What a kind of the sketch's own cannot show it refuses in
+`check_content`; without that a wrong value is met where the kind paints it.
 
 **What is not live:**
 

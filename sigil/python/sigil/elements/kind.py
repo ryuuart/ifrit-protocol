@@ -78,6 +78,17 @@ class Kind:
     # To an element of any other kind they are names like any other, for the kind to declare or the layout to take.
     _given: frozenset[str] = frozenset()
 
+    def check_content(self, content: Any) -> None:
+        """Raises for content that an element of the kind cannot show, saying what it takes.
+
+        It is asked where content is written, for an element that is made or
+        with ``placed.set``, and of each value of a signal given for it
+        before the element shows that. What is raised of a signal names the
+        element and the signal, and the element keeps what it showed. A
+        kind that says nothing here meets whatever it is given in its other
+        methods.
+        """
+
     def depends(self, placed: Placed) -> object:
         """What the size of the element's content depends on.
 
@@ -543,6 +554,10 @@ class _Canvas(Kind):
     name = "canvas"
     _sets_out = True
 
+    def check_content(self, content: Any) -> None:
+        if not callable(content):
+            raise TypeError("canvas takes a function of a graphics")
+
     def volatile(self, placed: Placed) -> bool:
         """A canvas's function is called every time it is painted, and may draw otherwise each time."""
         return True
@@ -593,6 +608,9 @@ class _Image(Kind):
                             "canvas(lambda graphics: graphics.draw(picture))")
         raise TypeError(f"image() shows an Image, a maker or a composition, not {source!r}: a file or an array is read "
                         f"with sigil.io.image")
+
+    def check_content(self, content: Any) -> None:
+        self.natural(content)
 
     def depends(self, placed: Placed) -> object:
         return self.natural(placed.element.content)
