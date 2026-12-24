@@ -134,8 +134,9 @@ class Tree:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
         # Whether the layout answers a statement as this package's own do,
-        # which read nothing of what an element shows.
-        self._wordless = False
+        # which read nothing of what an element shows: worked out in a render
+        # when it is first asked, and ``None`` from one render to the next.
+        self._wordless: bool | None = None
         self._counts = Counts()
         # The picture last answered, the size of the surface it was painted
         # at and the parts it shows from textures by name, while the surface
@@ -202,7 +203,7 @@ class Tree:
                 self._lay_out()
         self._busy = "rendering"
         try:
-            self._wordless = getattr(self.layout.stated, "__func__", None) in (Layout.stated, BoxLayout.stated)
+            self._wordless = None
             surface = box(description, **self._declared)
             self._rem = self._size
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
@@ -348,6 +349,8 @@ class Tree:
         sheet, a function or a maker, or that sends its text into a flow or
         shows one; and none under a layout with a ``stated`` of its own.
         """
+        if self._wordless is None:
+            self._wordless = getattr(self.layout.stated, "__func__", None) in (Layout.stated, BoxLayout.stated)
         words = element.content
         if (words.__class__ is not str or before.content.__class__ is not str or words == before.content
                 or not self._wordless or placed._changing is not None

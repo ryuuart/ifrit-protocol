@@ -370,6 +370,16 @@ def test_a_layout_that_reads_what_is_stated_is_told_of_every_text(reworded):
     assert not reworded
 
 
+def test_a_layout_given_a_stated_between_renders_is_told_from_the_next_one(reworded):
+    del told[:]
+    layout = BoxLayout()
+    tree = tree_of(text("one"), text("two"), layout=layout)
+    assert reworded and not told
+    layout.stated = lambda placed, before: told.append((placed.element.content, before and before.content))
+    tree.render(text("three"))
+    assert ("three", "two") in told
+
+
 class Counted(Kind):
     """A kind outside the package that shows a string as so many bars, and is asked of it as it is stated."""
 
