@@ -106,10 +106,13 @@ pub(super) fn file(path: &Path) -> Result<File, Error> {
     let pixels = if decoder.is_some() { "yuva420p".to_owned() } else { said("pix_fmt").to_owned() };
 
     // The shortest rate that all the frames keep to says it exactly where
-    // they are evenly spaced, and the mean where they are not.
+    // they are evenly spaced, and the mean where they are not. Evenly
+    // spaced frames whose times are rounded to a coarse clock have a mean
+    // that is off by a part of its tick.
     let (even, mean) = (fraction(said("r_frame_rate")), fraction(said("avg_frame_rate")));
+    let tick = fraction(said("time_base")).unwrap_or(0.0);
     let frame_rate = match (even, mean) {
-        (Some(even), Some(mean)) if (even - mean).abs() < mean * 1e-4 => even,
+        (Some(even), Some(mean)) if (1.0 / even - 1.0 / mean).abs() < (0.5 * tick).max(1e-4 / mean) => even,
         (even, mean) => mean.or(even).unwrap_or(0.0),
     };
     // Some formats begin their clock at any number. One that begins before
@@ -134,7 +137,7 @@ pub(super) fn file(path: &Path) -> Result<File, Error> {
         demuxer: answers.said("format.format_name").to_owned(),
         width,
         height,
-        ticks: fraction(said("time_base")).map_or(0.0, |tick| 1.0 / tick),
+        ticks: if tick > 0.0 { 1.0 / tick } else { 0.0 },
         origin,
         pixels,
         range: said("color_range").to_owned(),

@@ -59,7 +59,8 @@ programs are not found.
 The frame at a time is the last that begins at or before it; before the
 first it is the first, and after the last the last. A frame's time in a
 file is a whole number of ticks of the file's clock, so where the clock is
-finer than the frames their times have been rounded, up as often as down.
+finer than the frames, or does not tick a whole number of times for each,
+their times have been rounded, up as often as down.
 A frame therefore counts as begun half a tick early, and the k-th frame is
 the one at k over the frame rate.
 

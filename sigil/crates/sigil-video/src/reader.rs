@@ -78,10 +78,35 @@ impl Reader {
 }
 
 /// How far a frame's time in a file may be from its true one: half a tick
-/// of the file's clock, of `ticks` to a second, where the clock is finer
-/// than the frames and their times had to be rounded to it. A clock that
-/// ticks once or twice a frame was made for them, and rounded nothing. The
-/// least rounding comes on top, for a time that falls on half a tick.
+/// of the file's clock, of `ticks` to a second, where the frames' times had
+/// to be rounded to it. They had to where the clock is finer than the
+/// frames, or is not and yet does not tick a whole number of times for
+/// each. One that ticks once or twice a frame was made for them, and
+/// rounded nothing. The least rounding comes on top, for a time that falls
+/// on half a tick.
 pub(crate) fn rounding(ticks: f64, frame_rate: f64) -> f64 {
-    if ticks > frame_rate * 4.0 { 0.5 / ticks + ROUNDING } else { ROUNDING }
+    let each = ticks / frame_rate;
+    let rounded = each > 4.0 || each > 1.5 && (each - each.round()).abs() > 1e-3;
+    if rounded { 0.5 / ticks + ROUNDING } else { ROUNDING }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Half a tick is allowed for only where times had to be rounded.
+    #[test]
+    fn a_time_may_be_off_where_the_clock_does_not_fit_the_frames() {
+        for (ticks, frame_rate, rounded) in [
+            (30.0, 30.0, false),
+            (24000.0, 24000.0 / 1001.0, true),
+            (600.0, 24000.0 / 1001.0, true),
+            (100.0, 30.0, true),
+            (100.0, 25.0, false),
+            (100.0, 50.0, false),
+            (60.0, 30.0, false),
+        ] {
+            assert_eq!(rounding(ticks, frame_rate) > ROUNDING, rounded, "{ticks} ticks at {frame_rate}");
+        }
+    }
 }
