@@ -143,7 +143,7 @@ impl Paragraph {
             }
             return;
         }
-        if !self.is_annotated() || layout.vertical != self.writing_mode.is_vertical() {
+        if !self.is_annotated() {
             return;
         }
         let besides = self.besides(&layout.bases, false, fonts);
@@ -199,7 +199,7 @@ impl Paragraph {
     /// Sets what stands beside the lines of `layout`, which are where they
     /// stay.
     pub(crate) fn annotate(&self, layout: &mut Layout, fonts: &mut Fonts) {
-        if !self.is_annotated() || layout.vertical != self.writing_mode.is_vertical() {
+        if !self.is_annotated() {
             return;
         }
         let bases = std::mem::take(&mut layout.bases);

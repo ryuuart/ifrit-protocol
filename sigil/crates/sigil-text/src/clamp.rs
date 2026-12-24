@@ -34,9 +34,9 @@ impl Paragraph {
 
     /// [`Paragraph::layout`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_held(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
-        self.round_initials(false, hand, fonts, |own, hand, fonts| {
+        self.round_initials(hand, fonts, |own, hand, fonts| {
             let mut layout =
-                if own.writing_mode.is_vertical() { own.columns(hand, fonts) } else { own.clamped(hand, fonts, None) };
+                if own.writing_mode.is_vertical() { own.columns(hand, fonts, None) } else { own.clamped(hand, fonts, None) };
             own.open_lines(&mut layout, fonts);
             own.step_lines(&mut layout);
             own.trim_box(&mut layout, fonts);
@@ -85,9 +85,9 @@ impl Paragraph {
     /// full width overflows its line. Text the flow has no room for is
     /// left unset and [`Layout::overflow`] says where it starts. A line
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
-    /// A flow's bands lie across, and text set in one is set across
-    /// whatever its `writing_mode`. The text is shaped once in `fonts` and
-    /// kept, as [`Paragraph::layout`] keeps it.
+    /// Text in columns is set in them, and reads what the flow says of lines
+    /// as of columns. The text is shaped once in `fonts` and kept, as
+    /// [`Paragraph::layout`] keeps it.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         match self.rewritten() {
             None => self.layout_in_held(&mut Hand::default(), fonts, flow),
@@ -97,8 +97,9 @@ impl Paragraph {
 
     /// [`Paragraph::layout_in`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_in_held(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.round_initials(true, hand, fonts, |own, hand, fonts| {
-            let mut layout = own.clamped(hand, fonts, Some(flow));
+        self.round_initials(hand, fonts, |own, hand, fonts| {
+            let mut layout =
+                if own.writing_mode.is_vertical() { own.columns(hand, fonts, Some(flow)) } else { own.clamped(hand, fonts, Some(flow)) };
             own.open_lines(&mut layout, fonts);
             own.finish(&mut layout, hand, fonts);
             layout

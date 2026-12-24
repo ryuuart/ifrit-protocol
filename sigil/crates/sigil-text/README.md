@@ -441,6 +441,16 @@ it only grows. A flow whose bands stand elsewhere on the page, as the
 second of two columns does, also answers `Flow::page_top`: where the band
 it was last asked for stands.
 
+Text in columns is set into a flow too. A flow speaks of the lines of a text:
+along them, and from one to the next. A band of one that holds columns is therefore
+a strip of the page from its head to its foot, and its stretches are the head above
+a shape and the foot below it. `Exclusions::on_page` makes a part of the page of a
+width and a height for a `WritingMode`, which a column fills from the right or from
+the left, and a shape cut out of it, or out of `Frames` made of such parts, is where
+the page has it. Columns that stack from the right start at `Flow::height`, how far
+the flow goes, from its left; those of a flow that says no height start as far from
+there as they come to reach.
+
 A word wider than a stretch waits for a wider one. Text the flow has no
 room for is left unset, and `Layout::overflow` is the byte it starts at.
 
@@ -836,7 +846,6 @@ crate's `src/installed.rs`.
 
 ## Known limits
 
-- Vertical text is not set into a flow: a flow's bands lie across.
 - An initial stands at the edge its lines start at also where they are centred or
   stand at the end, and each is aligned in the room beside it. In CSS it goes
   with the first line, and the lines under that are aligned in what is left past
@@ -892,7 +901,8 @@ crate's `src/installed.rs`.
   face with serifs comes out tight.
 - A word is what white space parts, so text written without spaces is
   one word a stretch.
-- A flow's stretches lie along x. A line that runs in another direction
+- A flow's stretches lie along x, or along y for text in columns. A line that
+  runs in another direction
   is a layout placed with `Layout::along`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
   carry no underline.

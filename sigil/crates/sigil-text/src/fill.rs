@@ -8,6 +8,7 @@ use crate::adjust::Due;
 use crate::annotation::Beside;
 use crate::initial::{Initial, Stood};
 use crate::paragraph::Ink;
+use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::wrap::Pieces;
 use crate::{Flow, Fonts, Interval, Layout, LineHeight, Paragraph};
@@ -30,6 +31,7 @@ impl Paragraph {
     pub(crate) fn set_in(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let bases = if self.ruby.is_empty() { Vec::new() } else { hand.shaped(self, fonts, |shaped| shaped.bases().to_vec()) };
         let besides = self.besides(&bases, self.writing_mode.is_vertical(), fonts);
+        let raises = if self.stands() { self.raises(&mut fonts.context, &mut fonts.scratch) } else { Raises::default() };
         let mut kept = Vec::new();
         let initials = hand.initials();
         let mut round = Round { initials: &initials, ..Round::default() };
@@ -40,10 +42,11 @@ impl Paragraph {
                 && !self.limits_hyphenated_lines()
                 && self.bounds().is_none()
                 && besides.is_empty()
+                && raises.is_empty()
                 && initials.is_empty();
             if plain && !shaped.is_adjusted(Some(flow.width())) {
                 let set = shaped.unbroken(self);
-                let room = self.fill(set, None, &besides, (&mut dues, &mut kept), &mut round, flow);
+                let room = self.fill(set, None, (&besides, &raises), (&mut dues, &mut kept), &mut round, flow);
                 let mut layout = self.read(set);
                 layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
                 return (room, layout);
@@ -51,7 +54,7 @@ impl Paragraph {
             let (set, pieces, adjustments) = shaped.measured(&self.text);
             self.arrange(set);
             let pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
-            let room = self.fill(set, Some(pieces), &besides, (&mut dues, &mut kept), &mut round, flow);
+            let room = self.fill(set, Some(pieces), (&besides, &raises), (&mut dues, &mut kept), &mut round, flow);
             let mut layout = self.read_adjusted(set, adjustments, &dues);
             // What hangs past the right of a line is past the edge it ends at.
             let past = |due: &Due| if layout.right_to_left { due.hung.0 } else { due.hung.1 };
@@ -76,13 +79,14 @@ impl Paragraph {
     /// flow had room for all of it. What a line holds is Parley's to say, or
     /// that of the `pieces`, where lines are given what Parley does not count,
     /// and `dues` then takes what is due to each. `kept` takes the room each
-    /// is given before it and after it for what stands `besides` it, and the
+    /// is given before it and after it for what stands `besides` it or is raised
+    /// in it, and the
     /// lines go `round` the initials of its paragraphs.
     fn fill(
         &self,
         set: &mut parley::Layout<Ink>,
         mut pieces: Option<Pieces<'_>>,
-        besides: &[Beside],
+        (besides, raises): (&[Beside], &Raises),
         (dues, kept): (&mut Vec<Due>, &mut Vec<(f32, f32)>),
         round: &mut Round<'_>,
         flow: &mut dyn Flow,
@@ -173,7 +177,8 @@ impl Paragraph {
                     }
                     tallest = tallest.max(line_height);
                     let opened = self.opened_before(besides, &text, line_height);
-                    needed = (needed.0.max(opened.0), needed.1.max(opened.1));
+                    let raised = raises.over(&text, line_height);
+                    needed = (needed.0.max(opened.0).max(raised), needed.1.max(opened.1).max(raised));
                     dues.push(due);
                     lines += 1;
                     if last {

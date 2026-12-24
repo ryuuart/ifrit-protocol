@@ -231,17 +231,14 @@ const STARTS_NOTHING: &str =
 
 impl Paragraph {
     /// Sets this text as `set` does one that has no initials, and puts those
-    /// it has where its lines left room for them. The text lies `across`
-    /// where its lines do, whatever its writing mode.
+    /// it has where its lines left room for them.
     pub(crate) fn round_initials(
         &self,
-        across: bool,
         hand: &mut Hand,
         fonts: &mut Fonts,
         set: impl FnOnce(&Paragraph, &mut Hand, &mut Fonts) -> Layout,
     ) -> Layout {
-        let mode = if across { WritingMode::HorizontalTb } else { self.writing_mode };
-        let Some((rest, initials)) = self.parted(mode, fonts) else {
+        let Some((rest, initials)) = self.parted(fonts) else {
             return set(self, hand, fonts);
         };
         hand.make_room_for(initials.clone());
@@ -255,7 +252,7 @@ impl Paragraph {
 
     /// The initials of this text and the text without them, for one that has
     /// any.
-    fn parted(&self, mode: WritingMode, fonts: &mut Fonts) -> Option<(Rewritten, Arc<[Initial]>)> {
+    fn parted(&self, fonts: &mut Fonts) -> Option<(Rewritten, Arc<[Initial]>)> {
         if !self.has_initials() {
             return None;
         }
@@ -272,7 +269,7 @@ impl Paragraph {
                 letter.size >= 1.0 && letter.size.is_finite() && !range.is_empty() && !self.text[range.clone()].contains(OBJECT)
             });
             if let Some((range, letter)) = heeded {
-                initials.push(self.initial(paragraph, range, letter, mode, fonts));
+                initials.push(self.initial(paragraph, range, letter, fonts));
             }
         }
         let heeded = |span: &Span| initials.iter().any(|initial| initial.range.start == span.range.start);
@@ -289,8 +286,8 @@ impl Paragraph {
     }
 
     /// The initial `letter` says the bytes in `range` are, set for lines that
-    /// run as `mode` has them.
-    fn initial(&self, paragraph: usize, range: Range<usize>, letter: InitialLetter, mode: WritingMode, fonts: &mut Fonts) -> Initial {
+    /// run as those of this text do.
+    fn initial(&self, paragraph: usize, range: Range<usize>, letter: InitialLetter, fonts: &mut Fonts) -> Initial {
         let pitch = self.pitch(fonts);
         let (lines, down) = ((letter.size - 1.0) * pitch, (letter.stands_on() - 1.0) * pitch);
         // 1. The size of its type. A Han character is as tall as its square
@@ -298,6 +295,7 @@ impl Paragraph {
         let style = self.style_of(&range, self.spans.len()).0;
         let text = &self.text[range.clone()];
         let first = text.chars().find(|character| !unicode::is_punctuation(*character)).or(text.chars().next());
+        let mode = self.writing_mode;
         let stands = mode.is_vertical() && self.stands();
         let squared = first.is_some_and(unicode::is_ideographic)
             || stands && style.text_orientation == TextOrientation::Upright;
@@ -404,9 +402,9 @@ impl Paragraph {
         if stood.is_empty() {
             return;
         }
-        let mode = if layout.vertical { self.writing_mode } else { WritingMode::HorizontalTb };
+        let mode = self.writing_mode;
         let stands = layout.vertical && self.stands();
-        let trims = !matches!(self.text_box_trim, TextBoxTrim::None | TextBoxTrim::TrimStart) && layout.vertical == self.writing_mode.is_vertical();
+        let trims = !matches!(self.text_box_trim, TextBoxTrim::None | TextBoxTrim::TrimStart);
         let trimmed = if trims { self.edges(fonts) } else { None };
         // 1. As far as the line it stands on would go, though the text ends
         //    before that.

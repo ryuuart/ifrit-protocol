@@ -14,7 +14,7 @@ use sigil_picture::kurbo::Affine;
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::raising::{Raise, Raises};
+use crate::raising::Raises;
 use crate::{Fonts, Layout, Paragraph, Run};
 
 /// Which way lines run and stack. The names are those of the CSS
@@ -80,8 +80,9 @@ impl<'a> RunFace<'a> {
 impl Layout {
     /// The layout of `paragraph` stood on end: its lines as columns that
     /// stack from the right, or from the left where its mode is
-    /// [`WritingMode::VerticalLr`].
-    pub(crate) fn upend(self, paragraph: &Paragraph, fonts: &mut Fonts) -> Layout {
+    /// [`WritingMode::VerticalLr`]. The right is as far `across` as is said, or
+    /// as the columns reach.
+    pub(crate) fn upend(self, paragraph: &Paragraph, across: Option<f32>, fonts: &mut Fonts) -> Layout {
         let text = paragraph.text.as_str();
         // What is raised in a column that characters stand in the middle of,
         // and how much wider each has to be on both sides for it.
@@ -91,12 +92,10 @@ impl Layout {
         let opened: Vec<f32> = self
             .lines
             .iter()
-            .map(|line| {
-                let reach = raises.within(&line.text).map(Raise::reach).fold(0.0, f32::max);
-                (reach - (line.bottom - line.top) / 2.0).max(0.0)
-            })
+            // One that was set into a flow was given that room there.
+            .map(|line| (raises.over(&line.text, line.bottom - line.top) - line.kept.0.min(line.kept.1)).max(0.0))
             .collect();
-        let across = self.height + 2.0 * opened.iter().sum::<f32>();
+        let across = across.unwrap_or(self.height) + 2.0 * opened.iter().sum::<f32>();
         let mut before = 0.0;
         let quarter = Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]);
         // Where a line's left edge and its baseline go across the page.

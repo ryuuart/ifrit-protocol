@@ -60,6 +60,17 @@ impl Raise {
 pub(crate) struct Raises(Vec<(Range<usize>, Raise)>);
 
 impl Raises {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// How much is added on both sides of a column `high` across that holds the
+    /// bytes in `range`, for what is raised in it to be within.
+    pub(crate) fn over(&self, range: &Range<usize>, high: f32) -> f32 {
+        let reach = self.within(range).map(Raise::reach).fold(0.0, f32::max);
+        (reach - high / 2.0).max(0.0)
+    }
+
     /// How far the character at `byte` is raised.
     pub(crate) fn at(&self, byte: usize) -> f32 {
         self.within(&(byte..byte + 1)).next().map_or(0.0, |raise| raise.by)

@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use sigil_picture::kurbo::Affine;
 
-use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak};
+use crate::{Flow, Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak};
 use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::units::Units;
@@ -317,23 +317,24 @@ impl Paragraph {
         cells
     }
 
-    /// The text in `hand` set in columns, with whatever its styles stand otherwise
-    /// than Unicode does standing so.
-    pub(crate) fn columns(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
+    /// The text in `hand` set in columns, into `flow` where there is one, with
+    /// whatever its styles stand otherwise than Unicode does standing so.
+    pub(crate) fn columns(&self, hand: &mut Hand, fonts: &mut Fonts, flow: Option<&mut dyn Flow>) -> Layout {
+        let across = flow.as_ref().and_then(|flow| flow.height());
         let cells = self.cells();
         if cells.is_empty() {
-            return self.clamped(hand, fonts, None).upend(self, fonts);
+            return self.clamped(hand, fonts, flow).upend(self, across, fonts);
         }
-        let across = self.across(&cells).set(&mut Hand::default(), fonts);
+        let apart = self.across(&cells).set(&mut Hand::default(), fonts);
         // 1. The cells' rooms down the column, in a text that has an object
         //    in place of each and spaces it as it does a letter.
         let rooms: Vec<f32> = cells
             .iter()
-            .zip(&across.lines)
+            .zip(&apart.lines)
             .map(|(cell, line)| if cell.stands == Stands::Lying { line.width } else { cell.em })
             .collect();
         let (standing, parts, objects) = self.with_objects(&cells, &rooms);
-        let mut layout = standing.clamped(&mut hand.beside_the_same(), fonts, None).upend(&standing, fonts);
+        let mut layout = standing.clamped(&mut hand.beside_the_same(), fonts, flow).upend(&standing, across, fonts);
         // 2. What it says of its text is said of the author's.
         for line in &mut layout.lines {
             line.text = parts.authored(line.text.start)..parts.authored(line.text.end);
@@ -352,7 +353,7 @@ impl Paragraph {
         //    the text they are of is.
         let raises = if self.stands() { self.raises(&mut fonts.context, &mut fonts.scratch) } else { Raises::default() };
         let mut own_runs: Vec<Vec<&Run>> = vec![Vec::new(); cells.len()];
-        for run in &across.runs {
+        for run in &apart.runs {
             if let Some(runs) = own_runs.get_mut(run.line) {
                 runs.push(run);
             }
@@ -372,7 +373,7 @@ impl Paragraph {
         for placed in std::mem::take(&mut layout.boxes) {
             match objects.get(placed.index) {
                 Some(Object::Cell(index)) => {
-                    let (cell, own) = (&cells[*index], &across.lines[*index]);
+                    let (cell, own) = (&cells[*index], &apart.lines[*index]);
                     let line = &mut layout.lines[placed.line];
                     line.ascent = line.ascent.max(own.ascent);
                     line.descent = line.descent.max(own.descent);
